@@ -64,6 +64,10 @@
     "tour": {
       "type": "string",
       "minLength": 1
+    },
+    "camera": {
+      "type": "string",
+      "minLength": 1
     }
   },
   "required": [

@@ -123,9 +123,15 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}workspace/saved-versions.tsx`]: ["@versions"],
   [`${parts}workspace/versions-list.tsx`]: ["@versions"],
 
+  // Sums the screens and the helper share.
+  [`${src}lib/kinora-shots.ts`]: ["@motion", "@chat"],
+  [`${src}lib/tour-edits.ts`]: ["@motion", "@chat"],
+
   // The helper's own code.
   [`${src}server/ai-models.ts`]: ["@chat"],
   [`${src}server/ai-runs.ts`]: ["@chat", "@motion"],
+  [`${src}server/kinora-changes.ts`]: ["@chat", "@motion"],
+  [`${src}server/tour-line.ts`]: ["@chat", "@motion"],
   [`${src}server/builders.ts`]: ["@teamwork", "@home"],
   [`${src}server/file-in.ts`]: ["@model", "@sharing"],
   [`${src}server/jobs.ts`]: ["@model"],

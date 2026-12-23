@@ -3,10 +3,12 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { type RunSettings, startRun } from "@kinemate/ai";
 import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai/testing";
-import type { RunEvent, UsageLine } from "@kinemate/schema";
+import type { CameraLine, RunEvent, SentLine, TourShot, UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
+  changeLook,
   changeMotion,
   ChatNotFoundError,
   type HeldLock,
@@ -15,6 +17,7 @@ import {
   listProposals,
   PartListMissingError,
   readChat,
+  readLook,
   readMotion,
   releaseLock,
   saveSettings,
@@ -112,6 +115,18 @@ async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => 
 
 /** Waits until the ended run has written its usage line and deleted its folder. */
 const settled = () => runs.stopAll();
+
+/** Makes `edit` while a change's card waits, then accepts the change, which must then be refused. */
+async function refusedAfter(edit: () => Promise<unknown>): Promise<void> {
+  const events = await follow(async (event, run) => {
+    if (event.type !== "change") return;
+    await edit();
+    runs.decide(infeed(), run, event.id, true);
+  });
+  await settled();
+  expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "failed", why: expect.stringContaining("changed while") });
+}
+
 const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath(), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
 const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost" && event.type !== "session").map((event) => event.type);
 const runFolders = () => readdir(path.join(scratch, "home", "cache", "runs")).catch(() => []);
@@ -458,7 +473,7 @@ describe("chats with more than one turn", () => {
       expect(await runCheck()).not.toContain(up);
       const motion = (await readMotion(root, "infeed"))!;
       await changeMotion(held, [{ change: "found", belts: motion.belts, groups: motion.groups.map((group) => ({ ...group, startsAt: 25 })), stations: motion.stations }]);
-      await runs.motionChanged(infeed());
+      await runs.workChanged(infeed());
       expect(await runCheck()).toContain(up);
       runs.answer(infeed(), run, event.id, "Yes");
     });
@@ -610,15 +625,11 @@ describe("Kinora's changes to the motion", () => {
   it("makes no change you accept once a step it touches changed while its card waited", async () => {
     await savedMotion();
     await start([faster(0.2)], "faster", { find: false });
-    const events = await follow(async (event, run) => {
-      if (event.type !== "change") return;
-      // Your edit, sent before the card showed: the stopper goes only 20 mm now.
+    // Your edit, sent before the card showed: the stopper goes only 20 mm now.
+    await refusedAfter(async () => {
       const motion = await readMotion(root, "infeed");
       await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, to: 20, by: "you" } as never }]);
-      runs.decide(infeed(), run, event.id, true);
     });
-    await settled();
-    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "failed", why: expect.stringContaining("changed while") });
     const s1 = (await readMotion(root, "infeed"))?.steps[0];
     expect(s1).toMatchObject({ to: 20, time: 0.3 });
   });
@@ -672,6 +683,24 @@ describe("Kinora's changes to the motion", () => {
     expect(await timeOf("s1")).toBe(0.3);
   });
 
+  it("shows no card for a change that was still worked out as its run ended", async () => {
+    await savedMotion();
+    let hand: RunSettings["onChange"];
+    runs = helper({
+      launch: async (settings, connection) => {
+        hand = settings.onChange;
+        return startRun(settings, connection);
+      },
+    });
+    await start([], "faster", { find: false });
+    await follow();
+    await settled();
+    expect(await hand!("c1", { format: 1, why: "Not needed.", steps: [{ id: "s1", step: null }] }, new AbortController().signal)).toBeNull();
+    const { events } = await runs.news(infeed());
+    expect(events.at(-1)?.type).toBe("end");
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
   it("gives a run going on the check of the motion after Undo", async () => {
     await savedMotion();
     await saveSettings({ askBeforeChange: false });
@@ -685,6 +714,158 @@ describe("Kinora's changes to the motion", () => {
       expect(await runCheck()).not.toContain("pushes what it meets");
       runs.answer(infeed(), run, event.id, "Yes");
     });
+  });
+});
+
+describe("Kinora's changes to the showcase tour", () => {
+  const shot = (id: string, at: number, seconds: number): TourShot => ({ id, title: id, from: [1, 0, 0], move: "hold", at, seconds });
+  /** The tour as the page made it from the motion: the helper can't make it itself. */
+  const line: SentLine = { shots: [shot("whole", 0, 6), shot("stopper", 8, 5)], shown: { stopper: { start: { position: [4000, 0, 0], target: [0, 0, 0] }, end: { position: [3000, 0, 0], target: [0, 0, 0] } } } };
+  const shorter = (seconds: number, id = "stopper") => ({ call: "change_shots", args: { changes: [{ shot: id, seconds, why: "Shorter." }] } });
+  const tour = async () => (await readLook(root, "infeed")).tour?.shots?.map(({ id, seconds }) => [id, seconds]);
+  /** The camera line of the run that goes on, as the tool box's `camera_line` tool reads it. */
+  const runLine = async () => JSON.parse(await readFile(path.join(scratch, "home", "cache", "runs", (await runFolders())[0]!, "camera.json"), "utf8")) as CameraLine;
+
+  /** The module's motion with a cycle of 20 s, so a tour has a line. */
+  beforeEach(async () => {
+    await savedMotion();
+    const motion = await readMotion(root, "infeed");
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 20, by: "you" } }]);
+  });
+
+  it("shows a change card, waits for Accept, writes the whole tour down, and Undo makes it the automatic one again; the chosen shots reach Kinora", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    const { id } = await start([shorter(3)], "shorter", { find: false, line, shots: [{ shot: "stopper", words: "Shot 2: stopper" }] });
+    const events = await follow(async (event, run) => {
+      if (event.type !== "change") return;
+      expect(await runLine()).toMatchObject({ made: true, shots: [{ number: 1, id: "whole" }, { number: 2, id: "stopper", starts: 8, ends: 13, shown: line.shown.stopper }] });
+      expect(await tour()).toBeUndefined();
+      runs.decide(infeed(), run, event.id, true);
+    });
+    await settled();
+
+    expect(events[0]).toMatchObject({ type: "turn", shots: [{ shot: "stopper", words: "Shot 2: stopper" }] });
+    expect(events[0]).not.toHaveProperty("line");
+    const [prompt] = await prompts(record);
+    expect(prompt).toContain("The engineer chose this shot of the showcase tour");
+    expect(prompt).toContain('"number": 2');
+    expect(events.find((event) => event.type === "change")).toMatchObject({ ask: true, why: "Shorter.", steps: [], shots: [{ id: "stopper", before: { seconds: 5 }, after: { seconds: 3 }, stood: line.shown.stopper, lasts: { before: 5, after: 3 } }] });
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied", shots: [{ id: "stopper", stood: line.shown.stopper }], made: [{ id: "whole" }, { id: "stopper", seconds: 5 }] });
+    expect(await tour()).toEqual([["whole", 6], ["stopper", 3]]);
+
+    await runs.undo(held, workspace, id);
+    expect(await tour()).toBeUndefined();
+  });
+
+  it("leaves the tour as it was when you reject", async () => {
+    await start([shorter(3)], "shorter", { find: false, line });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+    expect(await tour()).toBeUndefined();
+  });
+
+  it("makes no change you accept once its shot changed while the card waited", async () => {
+    await start([shorter(3)], "shorter", { find: false, line });
+    await refusedAfter(() => changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] } })));
+    expect(await tour()).toEqual([["whole", 6], ["stopper", 9]]);
+  });
+
+  it("changes your own tour, not the one the page sent, gives a run going on the line after your edit, and Undo refuses when you changed the shot since", async () => {
+    await saveSettings({ askBeforeChange: false });
+    await changeLook(held, (look) => ({ ...look, tour: { look: "caption", shots: [shot("whole", 0, 6), shot("mine", 8, 5)] } }));
+    const ready = { call: "ask_engineer", args: { question: "Ready?", options: ["Yes", "No"] } };
+    const { id } = await start([ready, shorter(3, "mine"), ready], "shorter", { find: false, line });
+    const events = await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      if (event.id !== "q1") {
+        // Asked again after its own change: that one stands in the line too.
+        expect(await runLine()).toMatchObject({ shots: [{ id: "whole" }, { id: "mine", ends: 11 }] });
+        return runs.answer(infeed(), run, event.id, "Yes");
+      }
+      expect(await runLine()).toMatchObject({ made: false, shots: [{ id: "whole" }, { id: "mine", ends: 13 }] });
+      await changeLook(held, (look) => ({ ...look, tour: { ...look.tour, shots: [shot("whole", 0, 6), shot("mine", 8, 7)] } }));
+      await runs.workChanged(infeed());
+      expect(await runLine()).toMatchObject({ shots: [{ id: "whole" }, { id: "mine", ends: 15 }] });
+      runs.answer(infeed(), run, event.id, "Yes");
+    });
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).not.toHaveProperty("made");
+    expect(await tour()).toEqual([["whole", 6], ["mine", 3]]);
+    // What else the tour holds stays.
+    expect((await readLook(root, "infeed")).tour).toMatchObject({ look: "caption" });
+
+    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("mine", 8, 4)] } }));
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: mine changed after Kinora's change");
+    expect(await tour()).toEqual([["whole", 6], ["mine", 4]]);
+  });
+
+  it("Undo all takes back changes to the motion and to the tour together, or neither", async () => {
+    await saveSettings({ askBeforeChange: false });
+    const slower = { call: "change_steps", args: { changes: [{ step: "s1", time: 25, why: "It is slow." }] } };
+    const { id } = await start([slower, shorter(3)], "slower", { find: false, line });
+    await follow();
+    await settled();
+    const timeOf = async () => (await readMotion(root, "infeed"))?.steps[0]?.time;
+    expect([await timeOf(), await tour()]).toEqual([25, [["whole", 6], ["stopper", 3]]]);
+
+    const saved = await readLook(root, "infeed");
+    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] } }));
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow(UndoClashError);
+    expect(await timeOf()).toBe(25);
+
+    await changeLook(held, () => saved);
+    await runs.undo(held, workspace, id);
+    expect([await timeOf(), await tour()]).toEqual([20, undefined]);
+  });
+
+  it("Undo takes back a shot nobody touched, also once the cycle got shorter than where it stands", async () => {
+    await saveSettings({ askBeforeChange: false });
+    const { id } = await start([shorter(3)], "shorter", { find: false, line });
+    await follow();
+    await settled();
+    const motion = await readMotion(root, "infeed");
+    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 7, by: "you" } }]);
+    await runs.undo(held, workspace, id);
+    expect(await tour()).toBeUndefined();
+  });
+
+  it("Undo leaves the tour as it is when the motion can't go back", async () => {
+    await saveSettings({ askBeforeChange: false });
+    const quick = { call: "change_steps", args: { changes: [{ step: "s1", time: 5, why: "It is slow." }] } };
+    const { id } = await start([shorter(3), quick], "shorter", { find: false, line });
+    await follow();
+    await settled();
+    // A step in the time that got free: with the first one as long as before, both would move the stopper at once.
+    const motion = await readMotion(root, "infeed");
+    await changeMotion(held, [{ change: "add", step: { ...motion!.steps[0]!, id: "s2", start: { first: true, wait: 8 }, by: "you" } }]);
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("at the same time");
+    expect(await tour()).toEqual([["whole", 6], ["stopper", 3]]);
+  });
+
+  it("never writes down an automatic tour whose steps are gone: the page makes it anew", async () => {
+    await saveSettings({ askBeforeChange: false });
+    const old: SentLine = { ...line, shots: [shot("whole", 0, 6), { ...shot("stopper", 0, 5), step: "gone" }] };
+    await start([shorter(3)], "shorter", { find: false, line: old });
+    const events = await follow();
+    await settled();
+    expect(events.some((event) => event.type === "change")).toBe(false);
+    expect(await tour()).toBeUndefined();
+    // On a tour of the engineer's own that shot stays, and is of no step from then on.
+    await changeLook(held, (look) => ({ ...look, tour: { shots: old.shots } }));
+    await start([shorter(3)], "shorter", { find: false });
+    await follow();
+    await settled();
+    expect(await tour()).toEqual([["whole", 6], ["stopper", 3]]);
+  });
+
+  it("tells Kinora there is no line to change when the page sent none", async () => {
+    const { id } = await start([shorter(3)], "shorter", { find: false });
+    const events = await follow();
+    await settled();
+    expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: true });
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
   });
 });
 

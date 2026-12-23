@@ -1,5 +1,5 @@
 import type { StepTime, Timing } from "./ai-run.ts";
-import { SHOT_SECONDS, TOUR_SECONDS, type TourShot, type TourTransition } from "./look.ts";
+import { type CameraLine, type SentLine, SHOT_SECONDS, TOUR_SECONDS, type TourShot, type TourTransition } from "./look.ts";
 
 /** How long the camera takes to go from one shot to the next, in seconds. */
 export const TOUR_GLIDE = 1.5;
@@ -19,6 +19,8 @@ const TOUR_BRIDGE = 1;
 /** Places on the tour's line are kept to the thousandth of a second, so two that differ by less than two of them are the same. */
 export const SAME_PLACE = 2e-3;
 export const toMs = (seconds: number) => Math.round(seconds * 1000) / 1000 + 0;
+/** The loop of the cycle in which the line stands at `line` seconds, the first one 0. What stands before the cycle's start is in the first. */
+export const loopOf = (line: number, cycle: number) => Math.floor((Math.max(0, line) + SAME_PLACE) / cycle);
 
 /** What the line needs of the cycle: when each step runs, and how long the cycle is. */
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -267,4 +269,42 @@ export function paced<S extends Shot>(shots: readonly S[], pace: number, timing:
     over = there + seconds;
     return putAt({ ...shot, seconds }, there, timing);
   });
+}
+
+/** What says how a shot is framed. While it stays the same, so does where its camera stands. */
+const framed = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify([parts, step, from, move, camera]);
+
+/**
+ * The camera line of the tour `shots`, as Kinora reads it. `sent` is the line as the page showed it, which
+ * says where each camera stood: only shots framed as they were then still stand there. `made` says the tour
+ * is the one made from the motion.
+ */
+export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { made, sent }: { made: boolean; sent?: SentLine }): CameraLine {
+  const { cycle } = timing;
+  const then = new Map(sent?.shots.map((shot) => [shot.id, framed(shot)]));
+  const blocks = blocksOf(shots, timing);
+  const seen = blocks.filter(({ covered }) => !covered);
+  /** When the film leaves a shot: it stays on over a short gap, until the camera sets off for the next one. */
+  const leaves = new Map(seen.map((block, n) => [block, seen[n + 1] && follows(block, seen[n + 1]!) ? seen[n + 1]!.from - transitionTime(seen[n + 1]!.shot.transition) : block.to]));
+  const line = blocks.map((block, n) => {
+    const { shot: { at: _, ...shot }, from, covered } = block;
+    const to = leaves.get(block) ?? block.to;
+    const loop = loopOf(from, cycle);
+    const starts = toMs(from - loop * cycle);
+    const shown = then.get(shot.id) === framed(shot) ? sent!.shown[shot.id] : undefined;
+    return { number: n + 1, ...shot, cycle: loop + 1, starts, ends: toMs(starts + to - from), ...(covered && { hidden: true as const }), ...(shown && { shown }) };
+  });
+  const gapAt = (from: number, to: number) => {
+    const loop = loopOf(from, cycle);
+    return { cycle: loop + 1, from: toMs(from - loop * cycle), to: toMs(to - loop * cycle) };
+  };
+  const opens = seen[0]?.from ?? 0;
+  const gaps = seen.flatMap((block, n) => {
+    const next = seen[n + 1];
+    // Up to the end of the loop it lies in: the line goes on from there, or ends.
+    const to = next ? next.from - transitionTime(next.shot.transition) : (loopOf(block.to - SAME_PLACE * 2, cycle) + 1) * cycle;
+    return (next ? follows(block, next) : to - block.to <= TOUR_BRIDGE) ? [] : [gapAt(block.to, to)];
+  });
+  // The film starts at the first shot, so what the cycle does before it is skipped too.
+  return { format: 1, made, cycle, shots: line, gaps: [...(opens > TOUR_BRIDGE ? [gapAt(0, opens)] : []), ...gaps] };
 }

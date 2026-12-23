@@ -23,6 +23,11 @@ const SAVE_AFTER = 400;
  */
 export function useChoice<T extends object>(path: string, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
+  /** The choice as it is now, also between two changes that come before the page draws again: each starts from the one before. */
+  const newest = useRef(chosen);
+  useEffect(() => {
+    newest.current = chosen;
+  }, [chosen]);
   /** What the module's file holds, as far as this window knows. */
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
   /** Whether you tried a choice of your own while someone else builds. Only Reset ends it. */
@@ -41,6 +46,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
 
   /** Shows `next`, and saves it in the window that builds. */
   function put(next: T) {
+    newest.current = next;
     setChosen(next);
     if (!canSave) return;
     if (waiting.current) clearTimeout(waiting.current.timer);
@@ -61,7 +67,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   /** Changes the choice to `next`. An `alone` change, such as a shot you add, is one undo step of its own, however quick the next one. */
   function change(next: T, alone = false) {
     // A window that doesn't build only tries a choice, for itself.
-    history.record(name, chosen, next, { alone, personal: !canSave });
+    history.record(name, newest.current, next, { alone, personal: !canSave });
     if (!canSave) setTrying(true);
     put(next);
   }
@@ -87,5 +93,5 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     setChosen(kept);
     setTrying(false);
   };
-  return { chosen, change, state, reset };
+  return { chosen, newest: () => newest.current, change, state, reset };
 }

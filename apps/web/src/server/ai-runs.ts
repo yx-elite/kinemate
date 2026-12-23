@@ -1,21 +1,21 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenText, type Connection, type EndEvent, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
-  allowedIn,
   CHANGE_ACCEPTED,
   CHANGE_REJECTED,
   type ChangedGroup,
+  type ChangedShot,
   type ChangedStep,
   type Chat,
   type ChosenRef,
+  type ChosenShot,
   type ChosenStep,
   costOf,
   DEFAULT_RUN_CHOICE,
   defaultModelOf,
   draftOf,
   EMPTY_MOTION,
-  kinoraChange,
   type MotionFile,
   ownerOf,
   type PlanLimit,
@@ -29,8 +29,8 @@ import {
   type RunEvent,
   type RunModel,
   type RunNews,
-  sameKinoraChange,
-  type ToolboxChange,
+  type SentLine,
+  timing,
   undoChanges,
   USAGE_ASKED_LENGTH,
   type UsageLine,
@@ -52,7 +52,6 @@ import {
   LockLostError,
   makeChatFolder,
   makeRunFolder,
-  MotionChangeError,
   noteRun,
   readCache,
   readChat,
@@ -68,7 +67,10 @@ import {
   writeRunCheck,
 } from "@kinemate/workspace";
 import { helperBuilders } from "./builders";
+import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type ModuleRef, moduleKey } from "./module-ref";
+import { lineOf, ownShots, saveShots, tourNow } from "./tour-line";
+import { madeTour, shotsBefore } from "@/lib/kinora-shots";
 import { AGENT } from "@/lib/agent";
 
 /**
@@ -132,7 +134,7 @@ export class NothingToUndoError extends KinemateError {
   }
 }
 
-/** Steps changed after Kinora's change, so undoing it would lose those edits. Nothing was undone. */
+/** Steps or shots changed after Kinora's change, so undoing it would lose those edits. Nothing was undone. */
 export class UndoClashError extends KinemateError {
   constructor(names: readonly string[]) {
     const which = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
@@ -146,7 +148,10 @@ export type Setup = { connection: Connection; python: string };
 /** The model and effort you chose, and whether every tool use asks you first. No model: the AI's own default. */
 type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 
-type Turn = { message: string; find: boolean; choice: Choice; steps?: ChosenStep[]; refs?: ChosenRef[] };
+/** What goes with a message: the steps, the shots of the tour and the things of the machine you chose for it. */
+type Pointed = { steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] };
+/** `line` is the showcase tour as the page showed it when you sent the message: the chat doesn't keep it. */
+type Turn = { message: string; find: boolean; choice: Choice; line?: SentLine } & Pointed;
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -160,7 +165,7 @@ type Current = {
   /** The chat's first message, and whether it asked to find what moves. */
   hint: string;
   find: boolean;
-  /** The newest turn: what you sent, the steps you chose on the timeline with it, and how you chose to run it. */
+  /** The newest turn: what you sent, what you chose with it, and how you chose to run it. */
   turn: Turn;
   startedAt: string;
   /** Every event of every turn. */
@@ -178,8 +183,8 @@ type Current = {
   add?: (event: RunEvent) => void;
   /** Answers a change of Kinora's that waits for the engineer: true to accept it. */
   decide?: (change: string, accept: boolean) => void;
-  /** Writes the check of the cycle as it plays now into the run folder, for the tool box. */
-  refreshCheck?: () => Promise<void>;
+  /** Writes what the tool box knows of the cycle and the tour, as they are now, into the run folder. */
+  refreshFacts?: () => Promise<unknown>;
   /** Done once its usage line is written and its folder is gone. */
   finished?: Promise<void>;
 };
@@ -218,7 +223,7 @@ export function createRuns({
   lockCheckEvery?: number;
   limits?: { quietLimitMs: number; answerWithin: number };
   kept?: RunsKept;
-  /** Does work on the module's motion in its queue, so a change of Kinora's never runs at the same time as yours. */
+  /** Does work on the module's motion or look in its queue, so a change of Kinora's never runs at the same time as yours. */
   inTurn?: <T>(module: ModuleRef, work: () => Promise<T>) => Promise<T>;
 } = {}) {
   /** Wakes every page that waits for news. */
@@ -278,10 +283,11 @@ export function createRuns({
    * starts a new one from the chat so far when it can't. With `from`, you rewound the chat to turn
    * `from` (0 is the first) and sent it again, edited: the turns from there on are gone, also from
    * Kinora's memory, and a run that goes on is stopped first. `steps` are the steps you chose on
-   * the timeline: the message is about them, and Kinora gets each with its fields as they are now.
-   * `refs` are the parts and groups you pointed at, each with its number in the chat.
+   * the timeline: the message is about them, and Kinora gets each with its fields as they are now, as it
+   * does with the `shots` of the tour. `refs` are the parts and groups you pointed at, each with its number
+   * in the chat. `line` is the tour as the page shows it.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, steps, refs }: { chat?: string; find?: boolean; from?: number; steps?: ChosenStep[]; refs?: ChosenRef[] } = {}): Promise<{ id: string }> {
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine } & Pointed = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     const key = moduleKey(held);
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
@@ -298,13 +304,13 @@ export function createRuns({
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
     const others = [...kept.chats.values()];
-    const turn: Turn = { message, find, choice, ...(steps && steps.length > 0 && { steps }), ...(refs && refs.length > 0 && { refs }) };
+    const turn: Turn = { message, find, choice, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
       previous && cut !== undefined
         ? rewound(previous, cut, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshCheck: undefined }
+          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
@@ -341,8 +347,8 @@ export function createRuns({
   /**
    * What the run is told before your message: the timeline as it is now, the chat so far, for a
    * run that can't resume the chat's session, and the module's newest saved proposal when the chat
-   * doesn't hold it, the steps you chose, as the timeline plays them, and the things you pointed at,
-   * by their numbers. A file that can't be read is left out: the chat still goes on.
+   * doesn't hold it, the steps you chose, as the timeline plays them, the shots you chose, as the camera's
+   * row has them, and the things you pointed at, by their numbers. A file that can't be read is left out: the chat still goes on.
    */
   async function whatIsKnown(held: HeldLock, current: Current, parts: PartBoxes | undefined): Promise<{ earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
     const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
@@ -353,7 +359,9 @@ export function createRuns({
     const ids = current.turn.steps?.map((step) => step.id) ?? [];
     const drafted = draftOf(motion, newest) ?? motion;
     const earlierRefs = current.events.flatMap((event) => (event.type === "turn" ? (event.refs ?? []) : []));
-    const chosen = [chosenText(drafted, ids), chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
+    const tour = current.turn.shots && (await tourNow(held, drafted, current.turn.line).catch(() => undefined));
+    const shots = tour && chosenShotsText(lineOf(tour, current.turn.line), current.turn.shots!.map(({ shot }) => shot));
+    const chosen = [chosenText(drafted, ids), shots, chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
     return {
       ...(timeline && { timeline }),
       ...(chosen && { chosen }),
@@ -449,18 +457,24 @@ export function createRuns({
     };
     note();
 
-    /** What holds what in `motion`, placed by the part list's boxes, and where things stand as each step starts, for the tour guide. */
-    const factsOf = (motion: MotionFile) => ({ check: checkText(motion, parts), tour: tourText(motion, parts ?? []) });
-    /** Writes what holds what in the cycle as it plays now, Kinora's waiting draft if any, for the tool box's `cycle` tool. A file that can't be read leaves it as it was. */
-    const refreshCheck = async () => {
-      const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
-      const playing = draftOf(motion, newest) ?? motion;
-      if (playing) await writeRunCheck(folder, factsOf(playing)).catch(() => {});
+    const { line } = current.turn;
+    /**
+     * Writes what the tool box knows of the cycle as it plays now, and gives it: what holds what, placed by
+     * the part list's boxes, for its `cycle` tool, where things stand as each step starts, for its tour guide,
+     * and the tour's camera line, for its shot tools. A file that can't be read leaves it as it was.
+     */
+    const refreshFacts = async () => {
+      const motion = await playing(held);
+      if (!motion) return undefined;
+      const tour = await tourNow(held, motion, line).catch(() => undefined);
+      const facts = { check: checkText(motion, parts), tour: tourText(motion, parts ?? []), ...(tour && { camera: lineOf(tour, line) }) };
+      await writeRunCheck(folder, facts).catch(() => {});
+      return facts;
     };
-    await refreshCheck();
-    current.refreshCheck = refreshCheck;
+    await refreshFacts();
+    current.refreshFacts = refreshFacts;
 
-    // Kinora's changes being written into the motion now: the run's end waits for them, so a deleted chat never gets one after.
+    // Kinora's changes being written into their file now: the run's end waits for them, so a deleted chat never gets one after.
     const applying = new Set<Promise<unknown>>();
     // Kinora's changes that wait for the engineer's Accept or Reject, by id: true accepts, false rejects, null is no answer.
     const waits = new Map<string, (accept: boolean | null) => void>();
@@ -506,7 +520,7 @@ export function createRuns({
       };
       try {
         const id = await saveProposal(held, file);
-        await refreshCheck();
+        await refreshFacts();
         return id;
       } catch (error) {
         if (!(error instanceof LockLostError)) throw error;
@@ -533,40 +547,8 @@ export function createRuns({
       resolve(accept);
     };
 
-    /**
-     * Writes Kinora's change into the saved motion as it is now, and gives its steps and groups as
-     * saved. Refused when it would differ from the change its card `shown` showed: a step or group it
-     * touches changed since, such as by your edit sent just before, which it would put back.
-     */
-    const apply = async (change: ToolboxChange, shown: { steps: ChangedStep[]; groups: ChangedGroup[] }) => {
-      const made = kinoraChange(await motionOf(held), change);
-      if (!sameKinoraChange(made, shown)) throw new MotionChangeError("A step or group this change touches changed while it waited. Read the cycle again, then hand in the change again.");
-      const saved = await changeMotion(held, made.changes);
-      // As saved, so Undo compares with what the file really holds.
-      return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), groups: made.groups, saved };
-    };
-
-    /**
-     * A change Kinora makes to the saved motion through a step tool, `change_group` or
-     * `propose_see_through`. It shows in the chat as a card, and with Ask before on (Settings › AI)
-     * waits for the engineer's Accept. Steps the engineer allowed in this run don't ask again, and
-     * parts to turn see-through are only a proposal on the step's card, so they go in at once. A
-     * change to a group always asks. Made through the one change path, in the
-     * module's queue, from the motion as it is then. The answer tells the tool box how it went.
-     */
-    const onChange: NonNullable<RunSettings["onChange"]> = async (file, change, ended) => {
-      // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
-      const id = `${turnNumber}.${file}`;
-      let shown: { steps: ChangedStep[]; groups: ChangedGroup[] };
-      try {
-        shown = kinoraChange(await motionOf(held), change);
-      } catch (error) {
-        return errorText(error);
-      }
-      if (shown.steps.length === 0 && shown.groups.length === 0) return "Nothing changed: the steps are like that already.";
-      const allowed = allowedIn(change.allowed, shown.steps.flatMap((step) => (step.before ? [step.before] : [])));
-      const ask = !change.seeThrough && (await loadSettings()).askBeforeChange && (shown.groups.length > 0 || !shown.steps.every((step) => allowed.has(step.id)));
-      onEvent({ type: "change", id, why: change.why, steps: shown.steps, ...(shown.groups.length > 0 && { groups: shown.groups }), ask });
+    /** Makes the change `id`, once the engineer accepted it when it must `ask`, and gives what the tool box is told. */
+    const settle = async (id: string, made: KinoraChange, ask: boolean, ended: AbortSignal): ReturnType<NonNullable<RunSettings["onChange"]>> => {
       if (ask) {
         const accept = await decision(id);
         if (current.ended) return null;
@@ -579,7 +561,7 @@ export function createRuns({
         const done = await inTurn(held, async () => {
           // A run told to end while this waited its turn, such as one you stopped or rewound, changes nothing.
           if (ended.aborted) return null;
-          const work = apply(change, shown);
+          const work = made.write();
           applying.add(work);
           try {
             return await work;
@@ -588,12 +570,10 @@ export function createRuns({
           }
         });
         if (!done) return null;
-        const { steps, groups, saved } = done;
-        onEvent({ type: "change-end", id, result: "applied", steps, ...(groups.length > 0 && { groups }) });
+        onEvent({ type: "change-end", id, result: "applied", ...done });
         // Kinora sees what the change did at once, as the 3D view plays it.
-        const facts = factsOf(saved);
-        await writeRunCheck(folder, facts).catch(() => {});
-        return { answer: CHANGE_ACCEPTED, check: facts.check };
+        const facts = await refreshFacts();
+        return { answer: CHANGE_ACCEPTED, ...(!done.shots && facts && { check: facts.check }) };
       } catch (error) {
         if (error instanceof LockLostError) {
           stopCurrent(current, "lock-lost");
@@ -605,7 +585,29 @@ export function createRuns({
       }
     };
 
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.refs && { refs: current.turn.refs }) });
+    /**
+     * A change Kinora makes to the saved motion or to the showcase tour, through one of its tools (see
+     * `kinora-changes.ts`). It shows in the chat as a card, and with Ask before on (Settings › AI) waits for
+     * the engineer's Accept. Made in the module's queue, on the file as it is then. The answer tells the tool
+     * box how it went.
+     */
+    const onChange: NonNullable<RunSettings["onChange"]> = async (file, change, ended) => {
+      // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
+      const id = `${turnNumber}.${file}`;
+      try {
+        const made = await (change.shots ? tourChange(held, change.shots, async () => tourNow(held, await playing(held), line), line) : motionChange(held, change));
+        if (made.nothing) return made.nothing;
+        const ask = made.asks && (await loadSettings()).askBeforeChange;
+        // The run may have ended while this was worked out: nobody would close its card then.
+        if (current.ended) return null;
+        onEvent({ type: "change", id, why: change.why, ...made.shown, ask });
+        return await settle(id, made, ask, ended);
+      } catch (error) {
+        return errorText(error);
+      }
+    };
+
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
@@ -640,10 +642,10 @@ export function createRuns({
     /** Starts a turn on the module whose lock `held` is: a new chat, or the next turn of its current one. Fails with `AiRunBusyError` while another run goes on. */
     start,
 
-    /** The engineer changed the module's motion: a run going on there gets the check of the cycle as it is now, so its next `cycle` call never reads an old one. */
-    async motionChanged(module: ModuleRef) {
+    /** The engineer changed the module's motion or its tour: a run going on there gets the cycle and the camera line as they are now, so its next `cycle` or `camera_line` call never reads an old one. */
+    async workChanged(module: ModuleRef) {
       const current = ofModule(module);
-      if (current && !current.ended) await current.refreshCheck?.();
+      if (current && !current.ended) await current.refreshFacts?.();
     },
 
     /**
@@ -690,7 +692,7 @@ export function createRuns({
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */
     answer: (module: ModuleRef, id: string, question: string, answer: string | null) => going(module, id).answer(question, answer),
 
-    /** Accepts or rejects a change to the motion the module's run `id` waits on. */
+    /** Accepts or rejects a change to the motion or the tour the module's run `id` waits on. */
     decide: (module: ModuleRef, id: string, change: string, accept: boolean) => {
       going(module, id);
       ofModule(module)?.decide?.(change, accept);
@@ -698,10 +700,11 @@ export function createRuns({
 
     /**
      * Takes back Kinora's changes in the module's chat `id`: the change `change`, or every one it
-     * made when left out (Undo all), in one write through the one change path, and gives the saved
-     * motion. Refuses with `UndoClashError` when a step they touched changed since, by you or by a
-     * later change of Kinora's, so no edit is ever lost. The chat notes what was undone. For the
-     * module's builder; `workspaceId` names the workspace for the chat file.
+     * made when left out (Undo all), and gives the saved motion. The motion and the tour change
+     * together, or neither does. Refuses with `UndoClashError`, before anything is written, when a step or a
+     * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost.
+     * The chat notes what was undone. For the module's builder; `workspaceId` names the workspace for the
+     * chat file.
      */
     async undo(held: HeldLock, workspaceId: string, id: string, change?: string): Promise<MotionFile> {
       const current = ofModule(held);
@@ -709,15 +712,19 @@ export function createRuns({
       const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
       if (made.length === 0) throw new NothingToUndoError();
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
-      const { changes, clashes } = undoChanges(
-        motion,
-        made.flatMap((found) => found.steps),
-        made.flatMap((found) => found.groups),
-      );
-      if (clashes.length > 0) throw new UndoClashError(clashes.map((step) => stepName(motion, made, step)));
-      const saved = changes.length > 0 ? await changeMotion(held, changes) : motion;
-      // A run going on gets the check of the motion as it is now, as after the engineer's own change.
-      if (!current.ended) await current.refreshCheck?.();
+      const [steps, groups, shots] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups), made.flatMap((found) => found.shots)];
+      const { changes, clashes } = undoChanges(motion, steps, groups);
+      const own = shots.length > 0 ? await ownShots(held) : undefined;
+      const tour = shots.length > 0 ? shotsBefore(own, shots, madeTour(current.events), timing((await playing(held))?.steps ?? [])) : undefined;
+      const names = [...clashes.map((step) => stepName(motion, steps, step)), ...(tour?.clashes ?? [])];
+      if (names.length > 0) throw new UndoClashError(names);
+      if (tour) await saveShots(held, tour.shots);
+      const saved = changes.length === 0 ? motion : await changeMotion(held, changes).catch(async (failure: unknown) => {
+        if (tour) await saveShots(held, own);
+        throw failure;
+      });
+      // A run going on gets the cycle and the camera line as they are now, as after the engineer's own change.
+      if (!current.ended) await current.refreshFacts?.();
       const undone: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
       if (current.add) current.add(undone);
       else {
@@ -776,32 +783,34 @@ export function createRuns({
   };
 }
 
-/**
- * The saved motion Kinora's change goes into. Refused, in words Kinora can act on, while its draft
- * waits for the engineer: then the step tools change the draft, as the tool box knows too.
- */
-async function motionOf(held: HeldLock): Promise<MotionFile> {
-  const [motion, [newest]] = await Promise.all([readMotion(held.root, held.moduleId), listProposals(held.root, held.moduleId)]);
-  if (!motion) throw new Error("There is no saved motion yet. Hand in a proposal first.");
-  if (newest && newest.id !== motion.fromProposal) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
-  return motion;
-}
-
 /** A model for a usage line or a proposal, left out when none is known. */
 const withModel = (model: string | undefined) => (model ? { model } : {});
 
 /** Words for what went wrong, without the code name of Kinemate's errors. */
-const errorText = (error: unknown) => (error instanceof MotionChangeError ? error.message : error instanceof Error ? error.message : String(error));
+const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** Kinora's changes in a chat that are in the motion and not undone yet, oldest first, with their steps and groups as they went in. */
-export function madeChanges(events: readonly RunEvent[]): { id: string; steps: ChangedStep[]; groups: ChangedGroup[] }[] {
+/** The motion that plays in the module now: Kinora's draft while it waits for the engineer, else the saved one. */
+async function playing(held: HeldLock): Promise<MotionFile | null> {
+  const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
+  return draftOf(motion, newest) ?? motion;
+}
+
+/** A change of Kinora's that went in, with what it touched as it went in. */
+type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[] };
+
+/** Kinora's changes in a chat that are in the motion or the tour and not undone yet, oldest first. */
+export function madeChanges(events: readonly RunEvent[]): MadeChange[] {
   const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
-  return events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && !undone.has(event.id) ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [] }] : []));
+  return events.flatMap((event) =>
+    event.type === "change-end" && event.result === "applied" && !undone.has(event.id)
+      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [] }]
+      : [],
+  );
 }
 
 /** A step or a group by name, for the words of a clash: what the step moves, from the motion now, or from the change when the step is gone. */
-function stepName(motion: MotionFile, made: readonly { steps: ChangedStep[] }[], id: string): string {
-  const step = motion.steps.find((found) => found.id === id) ?? made.flatMap((found) => found.steps).find((found) => found.id === id)?.before;
+function stepName(motion: MotionFile, steps: readonly ChangedStep[], id: string): string {
+  const step = motion.steps.find((found) => found.id === id) ?? steps.find((found) => found.id === id)?.before;
   const owner = step ? ownerOf(step) : id;
   return [...motion.groups, ...motion.belts].find((found) => found.id === owner)?.name ?? id;
 }

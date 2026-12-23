@@ -23,9 +23,10 @@ export type History = ReturnType<typeof useHistory>;
 /**
  * The changes you made on this page, to step back and forward through. Each group of choices says
  * how to put a value back with `follow`, and tells each change with `record`. While `canEdit` is
- * false only the personal steps undo and redo: the others would change the module.
+ * false only the personal steps undo and redo: the others would change the module. A step that changed
+ * the group `held` waits too, such as the tour's while a change of Kinora's to it waits for your answer.
  */
-export function useHistory(canEdit: boolean) {
+export function useHistory(canEdit: boolean, held?: string) {
   const [apply] = useState(() => new Map<string, (value: unknown) => void>());
   /** `made` counts every change, undo and redo, also one that joins the step before. */
   const [{ done, undone, made }, setSteps] = useState<{ done: Step[]; undone: Step[]; made: number }>({ done: [], undone: [], made: 0 });
@@ -46,7 +47,7 @@ export function useHistory(canEdit: boolean) {
     });
   }
 
-  const allowed = (step: Step | undefined): step is Step => step !== undefined && (canEdit || Boolean(step.personal));
+  const allowed = (step: Step | undefined): step is Step => step !== undefined && (canEdit || Boolean(step.personal)) && !(held !== undefined && held in step.changes);
 
   /** Puts each choice `step` changed back to what it held `when`. */
   const put = (step: Step, when: "before" | "after") => {

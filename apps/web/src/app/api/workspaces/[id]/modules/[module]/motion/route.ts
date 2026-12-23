@@ -16,6 +16,6 @@ export const GET = moduleListRoute(readMotion);
  */
 export const POST = builderChangeRoute({ on: z.string(), accept: ProposalId.optional(), changes: z.array(MotionChange).min(1).optional() }, async (module, window, { on, accept, changes }) => {
   const saved = await (accept ? helperBuilders().acceptProposal(module, window, accept, on) : helperBuilders().changeMotion(module, window, changes ?? [], on));
-  await helperRuns().motionChanged(module);
+  await helperRuns().workChanged(module);
   return saved;
 });

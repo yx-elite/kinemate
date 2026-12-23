@@ -86,6 +86,7 @@ describe("run folders", () => {
       beat: path.join(folder, "beat"),
       check: path.join(folder, "check.txt"),
       tour: path.join(folder, "tour.txt"),
+      camera: path.join(folder, "camera.json"),
       answerWithin: 1800,
       motion: "/m/motion.json",
       proposals: "/m/proposals",

@@ -1,4 +1,6 @@
-import { type Carries, type ChangedGroup, type ChangedStep, GROUND, type MotionFile, type MotionStep, ownerOf } from "@kinemate/schema";
+import { type Carries, type ChangedGroup, type ChangedShot, type ChangedStep, GROUND, type MotionFile, type MotionStep, ownerOf } from "@kinemate/schema";
+import { rowText, type ShotNames, type ShotRow, shotRows, shotsAsk } from "@/components/tour/shot-words";
+import { AGENT } from "@/lib/agent";
 import { round, wordsFor } from "./timeline/words";
 
 /** A profile in a word: its name, or "own" for corners you dragged. */
@@ -12,6 +14,23 @@ const partsText = (count: number) => (count === 1 ? "1 part" : `${count} parts`)
 
 /** A change's reason after "Because", its first word in lower case unless it is a name such as "CDQ". */
 export const becauseText = (why: string) => `Because ${/^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why}`;
+
+type Change = { steps: readonly ChangedStep[]; groups: readonly ChangedGroup[]; shots: readonly ChangedShot[] };
+
+/** What a change of Kinora's that waits for you says: its headline, and a line for each step or group under it, or a row for each of several shots. */
+export function askText({ steps, groups, shots }: Change, names: ShotNames): { headline: string; facts?: string; lines: string[]; rows: ShotRow[] } {
+  if (shots.length === 0) return { headline: `${AGENT} wants to change the motion`, lines: changeLines(names.motion, steps, groups), rows: [] };
+  return { ...shotsAsk(shots, names), lines: [] };
+}
+
+/** Each thing a change of Kinora's touched, in one short line. */
+export const linesOf = ({ steps, groups, shots }: Change, names: ShotNames): string[] => (shots.length > 0 ? shotRows(shots, names).map(rowText) : changeLines(names.motion, steps, groups));
+
+/** Why, in Kinora's words: a reason for a change to the motion, and what the change of a shot does for the film. */
+export const whyText = ({ shots, why }: Pick<Change, "shots"> & { why: string }) => (shots.length > 0 ? why : becauseText(why));
+
+/** What Kinora asks to change, by name. */
+export const changesWhat = ({ shots }: Pick<Change, "shots">) => (shots.length > 0 ? "the tour" : "the motion");
 
 /**
  * Each step and each group a change of Kinora's touched, in one short line, for its card and its

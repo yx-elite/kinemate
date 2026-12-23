@@ -1,14 +1,17 @@
 "use client";
 
-import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type ShotCamera, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
-import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
+import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
+import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
+import type { TourAct } from "@/components/motion/kinora-act";
 import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
+import { shotsBefore, withShots } from "@/lib/kinora-shots";
+import { sameShots } from "@/lib/tour-edits";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
@@ -102,6 +105,11 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   );
   /** Plays the tour on the whole stage, from its shot of the id `first`, or from its start. */
   const play = (first?: string) => player.play(settled(), first);
+  /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. An `alone` change is one undo step of its own. */
+  const changeShots = (next: readonly TourShot[] | null, alone = false) => {
+    const { look } = choice.newest();
+    choice.change({ ...(look && { look }), ...(next && { shots: [...next] }) }, alone);
+  };
   const [asked, heard] = useAsked();
   const canPlay = on && shots.length > 0;
   const start = useEffectEvent(() => {
@@ -181,9 +189,35 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
     },
     shotParts,
     play,
-    /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. An `alone` change is one undo step of its own. */
-    changeShots: (next: readonly TourShot[] | null, alone = false) => choice.change(next ? { ...choice.chosen, shots: [...next] } : choice.chosen.look ? { look: choice.chosen.look } : {}, alone),
-    changeLook: (next: TourLook) => (canEdit ? choice.change({ ...choice.chosen, look: next }) : setOwnLook(next)),
+    changeShots,
+    /** The tour as it goes with your message to Kinora, with where the camera of each shot stands as the shot starts and ends. Undefined while the 3D view can't frame it. */
+    sent(): SentLine | undefined {
+      const line = on ? settled() : [];
+      const frames = line.length > 0 ? framesOf(line, FILM_SHAPE) : null;
+      if (!frames) return undefined;
+      const shown = line.map((shot, at): [string, ShotEnds] => {
+        const seconds = startOf(shot.step);
+        return [shot.id, { start: inMm(frames[at]!(0, seconds)), end: inMm(frames[at]!(1, seconds)) }];
+      });
+      return { shots: [...line], shown: Object.fromEntries(shown) };
+    },
+    /**
+     * Kinora changed the tour in the helper, or you undid its changes there: makes the same change on the
+     * shots here, as one undo step, so an edit of yours still on its way stays. The shots keep the places
+     * they come with: the motion here may still be the one from before Kinora added a step.
+     */
+    took({ shots: changed, made: wrote, undone }: Pick<TourAct, "shots" | "made" | "undone">) {
+      if (!canEdit) return;
+      const { shots: kept } = choice.newest();
+      if (undone) {
+        const { shots: before } = shotsBefore(kept, changed, wrote, times);
+        if (kept && !(before && sameShots(before, kept))) changeShots(before ?? null, true);
+        return;
+      }
+      const line = kept?.some(({ at }) => at === undefined) ? onLine(kept, times) : (kept ?? wrote ?? settled());
+      if (line.length > 0) changeShots(withShots(line, changed), true);
+    },
+    changeLook: (next: TourLook) => (canEdit ? choice.change({ ...choice.newest(), look: next }) : setOwnLook(next)),
   };
 }
 

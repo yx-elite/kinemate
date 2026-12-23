@@ -1,10 +1,8 @@
 import { blocksOf, dollyOf, onLine, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
+import { shot, timing } from "./test-shots";
 import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, snapsOf, snapTo, splitAt, splitShot } from "./tour-edits";
 
-/** A cycle of 20 s: the lift goes up at 8 s and the pusher at 14 s. */
-const timing = { cycle: 20, times: new Map([["up", { start: 8, end: 9 }], ["push", { start: 14, end: 15 }]]) };
-const shot = (id: string, seconds: number, more: Partial<TourShot> = {}): TourShot => ({ id, title: id, from: [0, -1, 1], move: "push", seconds, ...more });
 /** The whole machine to 6 s, the lift from 7.5 to 11.5 s, the pusher from 13.5 to 17.5 s, and the end from 19 to 24 s, in the next loop. */
 const shots = onLine([shot("whole", 6), shot("lift", 4, { step: "up" }), shot("pusher", 4, { step: "push" }), shot("end", 5)], timing);
 const spots = (list: readonly TourShot[]) => blocksOf(list, timing).map(({ shot: { id }, from, to, covered }) => [id, from, to, ...(covered ? ["covered"] : [])]);

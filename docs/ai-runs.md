@@ -20,7 +20,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's nineteen tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's twenty-three tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -362,6 +362,10 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
 | `tour_guide()` | How to film a showcase tour of this machine: the playbook, recipes by kind of machine, the machine's box, up, front and distances, and where each product stands as each step starts (below) |
 | `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, maybe its step, and maybe its own camera: the engineer plays it and uses it if they like it (below) |
+| `camera_line(shot)` | The showcase tour's shots as they stand on the timeline: each with its number, when it starts and ends, and where its camera stands, and the stretches no shot shows. With `shot`, that one with all its parts (below) |
+| `change_shots(changes)` | Changes only the fields it names of the shots it names, with a reason (below) |
+| `add_shot(shot, why)` | Adds one shot to the tour, also a walk (below) |
+| `remove_shot(shot, why)` | Takes one shot out of the tour (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -369,7 +373,7 @@ The instructions say to name the site each fact came from. The chat shows them a
 globe: "Searching the web for AB32-25 cylinder" and "Reading example.com" (`toolWords` in
 `tools.ts`). A page that can't be read fails its row and says why under it, like any tool.
 
-The first five, `cycle`, `select_steps` and `play` only read, and are marked so. `select_steps` and
+The first five, `cycle`, `select_steps`, `play` and `camera_line` only read, and are marked so. `select_steps` and
 `play` check what they name, then the page shows it: their tool event carries `show` (the steps, or
 from and to in seconds), and once the tool ended well the timeline chooses the first step, or plays
 that part of the cycle. Lengths are mm in the drawing's own axes. A path names a part from the top assembly down, as in
@@ -574,11 +578,40 @@ the same card as the suggested views. A click on a shot plays the tour from ther
 it. **Use tour** puts its shots on the timeline in place of the builder's, as one change of `look.json`,
 and **Undo** brings the one before back. A window that doesn't build only plays it.
 
-**Steps you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
+**Changing the tour's shots.** For a change to the tour that is there, such as "make shot 6 closer",
+Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on the timeline, and
+`change_shots`, `add_shot` and `remove_shot` change it (`tour.py` in the tool box, `CameraLine` and
+`ShotEdit` in `@kinemate/schema`).
+
+- **The line comes with your message.** The tour made from the motion exists only on the Motion page,
+  which looks along it to settle it. So the page sends its line with each message (`SentLine`: the shots,
+  and where each camera stands), and the helper writes it to `camera.json` in the run folder, at the start and
+  after each change (`tour-line.ts`). Shots saved in `look.json` win over the ones sent. A message sent from
+  another page has no line of its own to send: without saved shots, Kinora hears that the Motion page must
+  be open. Once a step is gone that a sent shot shows, such as after a new draft, the page makes that tour
+  anew: then Kinora can't change the old line, and asks you to send the message again.
+- **Times as the film shows them.** A shot stays on for up to a second after its own length, until the camera
+  sets off for the next one. The line, the change card and the chat all count that way, as the timeline does.
+- **The same path as a step's change.** The tool writes `c1.change.json` with `shots` in place of `steps`, and
+  waits. The helper makes the change on the line as it is then (`kinoraShots` in `lib/kinora-shots.ts`), with
+  the timeline's own rules: a shot may not cover another, and up to 100 fit. The order of the edits in one
+  change is no matter. With Ask before on it always asks first. A shot you changed while the card waited is never written
+  over: Kinora hears that it must read the line again.
+- **The first change makes the tour yours.** It writes the whole line into `look.json`, as an edit by hand
+  does. The `change-end` event says so (`made`, the shots before it), so taking back every change brings
+  back the tour made from the motion.
+- **Undo and Undo all** work as for steps, shot by shot. One chat's changes to the motion and to the tour go
+  back together, or neither does. A shot that only moved to its place again, because the cycle got shorter,
+  counts as untouched. In whatever order you undo them, the last one brings the automatic tour back.
+
+What you see while it waits is in "Kinora and the camera's row" in [motion.md](motion.md).
+
+**Steps and shots you chose.** **Chat with Kinora** on a step's card puts the step as a chip above the box.
 The message carries the chips as `steps` (id and words), the `turn` event keeps them, and the run's
 first message says, before your words, "The engineer chose this step on the timeline … Change only
 it, with the step tools:" with each step's fields as they are now (`chosenText` in
-`timeline-text.ts`).
+`timeline-text.ts`). A shot's card has the same button: its chip goes in the same `steps`, by `shot` in
+place of `id`, and the first message gives that shot from the line (`chosenShotsText`).
 
 **Things you point at.** **Add to chat** in a part's menu (or the A key on the selected part) and
 **@** in the chat's box point Kinora at one thing of the machine: a part or sub-assembly by its
@@ -630,14 +663,17 @@ first", with the tag "Approved step". Then:
 
 Claude Code keeps running when the program that started it dies, so a closed or crashed app
 would leave it running and spending. Every second the helper writes Claude Code's process number
-into `beat` in the run folder. The tool box watches it, and once it is more than 5 seconds old, or
-never came, it ends that process, then itself. It doesn't simply end its parent: on Windows that is
-the `.venv` launcher that started the tool box's Python, not Claude Code.
+into `beat` in the run folder. The tool box watches it: after 30 seconds with no new one, or once the
+file is gone, it ends that process, then itself. It counts its own looks, four a second, not the time
+on the clock, so a computer that wakes up from sleep doesn't end the run. 5 seconds were too short: with
+a big machine on a busy computer (a load of 43), a helper that was fine wrote none for over 7 seconds.
+The tool box doesn't simply end its parent: on Windows that is the `.venv` launcher that started its
+Python, not Claude Code.
 
 When the helper starts again, it ends what such a run left (`closeLeftoverRuns`): it writes the
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
 estimate; adds that end to the run's chat; and deletes the run folder. Deleting the folder also
-deletes `beat`, so a Claude Code that still runs is ended by its tool box within seconds. A
+deletes `beat`, so a Claude Code that still runs is ended by its tool box at once. A
 proposal handed in before the close is already saved. The run itself never goes on, but the chat
 does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).
 

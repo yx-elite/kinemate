@@ -1,6 +1,6 @@
 import { describe, expect, test } from "vitest";
-import { SuggestedTour, Tour, type TourShot } from "./look.ts";
-import { againOf, arriveFor, blocksOf, filmAt, filmOf, goInto, lineAt, onLine, paced, playFrom, playheadAt, putAt, shotAt, TOUR_FADE, TOUR_GLIDE, TOUR_SETTLE } from "./tour.ts";
+import { CameraLine, type ShotEnds, SuggestedTour, Tour, type TourShot } from "./look.ts";
+import { againOf, arriveFor, blocksOf, cameraLineOf, filmAt, filmOf, goInto, lineAt, onLine, paced, playFrom, playheadAt, putAt, shotAt, TOUR_FADE, TOUR_GLIDE, TOUR_SETTLE } from "./tour.ts";
 
 /** A cycle of 10 s: the lift starts at 2 s, the stopper at 6 s. */
 const timing = {
@@ -244,6 +244,51 @@ describe("a tour with longer or shorter shots", () => {
       { seconds: 4, at: 7.25, cycle: 3 },
     ]);
     expect(paced(shots, 0.5, timing)[3]).toMatchObject({ seconds: 1, at: 0, cycle: 3 });
+  });
+});
+
+describe("the camera line, as Kinora reads it", () => {
+  const cycle = { cycle: 20, times: new Map([["lift", { start: 8, end: 12 }]]) };
+  const shot = (id: string, rest: Partial<TourShot>): TourShot => ({ id, title: id, from: [1, 0, 0], move: "hold", seconds: 4, at: 0, ...rest });
+  const ends: ShotEnds = { start: { position: [4000, 0, 0], target: [0, 0, 0] }, end: { position: [3000, 0, 0], target: [0, 0, 0] } };
+  const line = (shots: TourShot[], more: Partial<Parameters<typeof cameraLineOf>[2]> = {}) => cameraLineOf(shots, cycle, { made: false, ...more });
+
+  test("numbers the shots, and says when each shows in its loop, and where no shot does", () => {
+    const read = line([shot("open", {}), shot("lift", { step: "lift", at: -0.5 }), shot("late", { at: 2, cycle: 2 })]);
+    expect(CameraLine.safeParse(read).success).toBe(true);
+    expect(read.shots.map(({ number, id, cycle, starts, ends }) => [number, id, cycle, starts, ends])).toEqual([
+      [1, "open", 1, 0, 4],
+      [2, "lift", 1, 7.5, 11.5],
+      [3, "late", 2, 2, 6],
+    ]);
+    expect(read.gaps).toEqual([
+      { cycle: 1, from: 4, to: 6 },
+      { cycle: 1, from: 11.5, to: 20.5 },
+      { cycle: 2, from: 6, to: 20 },
+    ]);
+  });
+
+  test("says what the film skips before its first shot, which it starts with", () => {
+    expect(line([shot("lift", { step: "lift", at: -0.5 })]).gaps).toEqual([{ cycle: 1, from: 0, to: 7.5 }, { cycle: 1, from: 11.5, to: 20 }]);
+    expect(line([shot("open", { at: 1, seconds: 19 })]).gaps).toEqual([]);
+  });
+
+  test("ends a shot as the film leaves it: it stays on over a gap of up to a second", () => {
+    const read = line([shot("open", { seconds: 5 }), shot("lift", { step: "lift", at: -0.5 })]);
+    expect(read.shots[0]).toMatchObject({ seconds: 5, starts: 0, ends: 6 });
+    expect(read.gaps).toEqual([{ cycle: 1, from: 11.5, to: 20 }]);
+  });
+
+  test("marks a shot that a later one covers", () => {
+    const read = line([shot("open", { at: 1 }), shot("over", { at: 1.5, seconds: 18 })]);
+    expect(read.shots.map(({ id, hidden }) => [id, hidden])).toEqual([["open", true], ["over", undefined]]);
+  });
+
+  test("says where a camera stood only while the shot is framed as the page showed it", () => {
+    const sent = { shots: [shot("open", {}), shot("lift", { step: "lift", at: -0.5 })], shown: { open: ends, lift: ends } };
+    const read = line([shot("open", { seconds: 6 }), shot("lift", { step: "lift", at: -0.5, from: [0, 1, 0] })], { made: true, sent });
+    expect(read.made).toBe(true);
+    expect(read.shots.map(({ shown }) => shown)).toEqual([ends, undefined]);
   });
 });
 

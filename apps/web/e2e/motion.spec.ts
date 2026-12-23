@@ -70,7 +70,7 @@ const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
@@ -1544,6 +1544,167 @@ test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tou
   await offer.getByRole("button", { name: "Bring the tour before back" }).click();
   await expect.poll(kept).toBeNull();
   await expect(offer.getByRole("button", { name: "Use tour" })).toBeVisible();
+});
+
+/** Kinora's card with a change that waits for you, in the chat or over the bar, and one line in the chat for each change it made. */
+const kinoraAsks = (page: Page) => page.getByRole("region", { name: "Kinora asks to change the tour" });
+const kinoraChanges = (page: Page) => card(page).getByRole("region", { name: "Kinora\u2019s change" });
+/** Opens the chat, if it is shut, and waits until Kinora is done. */
+async function chatWhenDone(page: Page) {
+  if (!(await card(page).isVisible())) await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await expect(footer(card(page))).toContainText("Done");
+}
+
+test("you chat about a shot from its card; Kinora's change waits: the film shows its shot or the one now, nothing of the tour can be changed meanwhile, Reject leaves the tour, Accept makes it yours, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { dock, shots, shot, film, view } = await onCameraRow(page);
+  const second = await shots.nth(1).getAttribute("aria-label");
+  await shots.nth(1).click();
+  await shot.getByRole("button", { name: "Chat with Kinora" }).click();
+  await expect(bar(page).getByRole("list", { name: "Chosen for the message" })).toHaveText(/^Shot 2: /);
+  const change = { shot: "shot-top", seconds: 5, why: "It is over sooner." };
+  await script([{ call: "camera_line" }, { call: "change_shots", args: { changes: [change] } }, { call: "change_shots", args: { changes: [change] } }, { say: "Shot 2 is shorter now." }]);
+  await hintBox(page).fill("Make it shorter.");
+  await sendButton(page).click();
+
+  // The change waits. The line shows it as a ghost, with its old length dashed, and the film shows Kinora's shot.
+  await expect(kinoraAsks(page)).toContainText("Shot 2: shorter, 8 to 5 s");
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain('"id": "shot-top"');
+  await expect(dock).toContainText("Kinora\u2019s change \u00b7 1 shot");
+  await expect(shots.nth(1)).toHaveAccessibleName(/, Kinora\u2019s change$/);
+  const versions = film.getByRole("radiogroup", { name: "The film to look at" });
+  await expect(versions.getByRole("radio", { name: "Kinora\u2019s" })).toBeChecked();
+
+  // Neither the pointer nor the keyboard changes the shot now, and nothing is saved.
+  await expect(shot).toContainText("Accept or reject Kinora\u2019s change first.");
+  await expect(shot.getByRole("button", { name: "Push in" })).toBeDisabled();
+  await expect(shot.getByRole("button", { name: "Delete the shot" })).toBeDisabled();
+  const wayIn = shot.getByRole("radiogroup", { name: "How the film goes into the shot" });
+  await wayIn.getByRole("radio", { name: "Glide" }).focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(wayIn.getByRole("radio", { name: "Glide" })).toBeChecked();
+  await shots.nth(1).focus();
+  await page.keyboard.press("Delete");
+  await expect(shots.nth(1)).toHaveAccessibleName(/, Kinora\u2019s change$/);
+  await expect(dock.getByRole("button", { name: "Add a shot" })).toBeDisabled();
+
+  // The change opened by itself once: after the tour on the whole stage you are back where you were.
+  await view("Free view").click();
+  await page.keyboard.press("s");
+  const tour = page.getByRole("region", { name: "Showcase tour" });
+  await expect(tour).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tour).toBeHidden();
+  await expect(view("Free view")).toBeChecked();
+  await view("Camera view").click();
+
+  // Now shows the tour as it is.
+  await versions.getByRole("radio", { name: "Now" }).click();
+  await expect(shots.nth(1)).toHaveAccessibleName(second!);
+  expect(await savedTour()).toEqual({});
+
+  // Rejected, the tour stays the one made from the motion. The next change shows as Kinora's again.
+  await kinoraAsks(page).getByRole("button", { name: "Reject" }).click();
+  await expect(kinoraAsks(page)).toBeVisible();
+  await expect(versions.getByRole("radio", { name: "Kinora\u2019s" })).toBeChecked();
+  expect(await savedTour()).toEqual({});
+  await kinoraAsks(page).getByRole("button", { name: "Accept" }).click();
+  await expect.poll(async () => (await savedTour()).shots?.map(({ seconds }) => seconds)[1]).toBe(5);
+  await expect(versions).toHaveCount(0);
+  await expect(dock).toContainText("4 shots");
+  await expect(shots.nth(1)).not.toHaveAccessibleName(/Kinora/);
+  await expect(shot.getByRole("button", { name: "Push in" })).toBeEnabled();
+  await expect(view("Camera view")).toBeChecked();
+
+  // Undo brings back the tour made from the motion, as if Kinora never changed it.
+  await chatWhenDone(page);
+  await expect(kinoraChanges(page).first()).toContainText("You rejected it.");
+  await kinoraChanges(page).last().getByRole("button", { name: "Undo this change" }).click();
+  await expect.poll(savedTour).toEqual({});
+  await expect(shots.nth(1)).toHaveAccessibleName(second!);
+});
+
+test("Kinora shortens two shots in one change, adds a walk whose way shows on the floor before you accept it, and takes a shot out; Undo all brings the tour made from the motion back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { dock, shots, shot, view } = await onCameraRow(page);
+  const names = () => shots.evaluateAll((all) => all.map((one) => one.getAttribute("aria-label")));
+  const before = await names();
+  // The conveyor is drawn with Y up, so the floor is X and Z.
+  const walk = { title: "Walk along the belt", start: 12, seconds: 3, camera: { eye: 1600, points: [{ at: [-1000, 0, 3000] }, { at: [1000, 0, 3000] }] } };
+  await script([
+    { call: "change_shots", args: { changes: ["whole", "shot-top"].map((id) => ({ shot: id, seconds: 4, why: "The start goes by faster." })) } },
+    { call: "tour_guide" },
+    { call: "add_shot", args: { shot: walk, why: "A visitor sees how long the line is." } },
+    { call: "remove_shot", args: { shot: "shot-stop1", why: "The stopper is hard to see." } },
+    { say: "Done." },
+  ]);
+  await hintBox(page).fill("Make the start faster, then walk along the belt.");
+  await sendButton(page).click();
+
+  // Several shots in one change: each has its row, and its ghost on the line.
+  const accept = kinoraAsks(page).getByRole("button", { name: "Accept" });
+  await expect(kinoraAsks(page)).toContainText("2 shots: shorter, 14 to 8 s");
+  await expect(kinoraAsks(page).getByRole("listitem")).toHaveText([/^Shot 1.*6 to 4 s$/, /^Shot 2.*8 to 4 s$/]);
+  await expect(dock.locator("[data-ghost]")).toHaveCount(2);
+  await accept.click();
+
+  // A new walk opens in Free view, its way on the floor. Its points can be moved once it is yours.
+  await expect(kinoraAsks(page)).toContainText("New walk: Walk along the belt");
+  await expect(kinoraAsks(page)).toContainText("2 m \u00b7 3 s \u00b7 1.6 m high");
+  await expect(view("Free view")).toBeChecked();
+  const point = page.getByRole("button", { name: "Point 1 of the walk" });
+  await expect(point).toBeDisabled();
+  // The change before can be undone once you answered this one.
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  await expect(undo).toBeDisabled();
+  await accept.click();
+  await expect(point).toBeEnabled();
+  await expect.poll(async () => (await savedTour()).shots?.map(({ title }) => title)).toContain("Walk along the belt");
+
+  await expect(kinoraAsks(page)).toContainText("Shot 4: removed");
+  await accept.click();
+  await expect.poll(async () => (await savedTour()).shots?.length).toBe(4);
+  await expect(undo).toBeEnabled();
+
+  await chatWhenDone(page);
+  await card(page).getByRole("button", { name: "Undo all of Kinora\u2019s changes" }).click();
+  await expect.poll(savedTour).toEqual({});
+  await expect.poll(names).toEqual(before);
+  await expect(shot).toHaveCount(0);
+});
+
+test("with Ask before off, two changes of Kinora's that come at once both stay, and the title you were typing meanwhile goes on its own shot", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await changeSettings({ askBeforeChange: false });
+  const { shots, shot } = await onCameraRow(page);
+  await shots.nth(2).click();
+  // The page hears nothing of the run until both changes are in the file, as after a computer slept.
+  let hear = () => {};
+  const silence = new Promise<void>((resolve) => (hear = resolve));
+  await page.route("**/ai/runs/current*", async (route) => {
+    await silence;
+    await route.continue();
+  });
+  const shorter = (id: string, seconds: number) => ({ call: "change_shots", args: { changes: [{ shot: id, seconds, why: "It goes by faster." }] } });
+  await script([shorter("whole", 4), shorter("shot-top", 5), { say: "Both are shorter." }]);
+  await hintBox(page).fill("Make the first two shorter.");
+  await sendButton(page).click();
+  const title = shot.getByRole("textbox", { name: "Title of the shot" });
+  await title.fill("Mine");
+  const seconds = async () => (await savedTour()).shots?.slice(0, 2).map((one) => one.seconds);
+  await expect.poll(seconds).toEqual([4, 5]);
+  hear();
+  await chatWhenDone(page);
+  await expect(kinoraChanges(page)).toHaveCount(2);
+  await title.press("Enter");
+  await expect.poll(async () => (await savedTour()).shots?.map((one) => one.title)[2]).toBe("Mine");
+  expect(await seconds()).toEqual([4, 5]);
+
+  // Undone one by one, in the order they were made, only your title is left.
+  for (const change of [0, 1]) await kinoraChanges(page).nth(change).getByRole("button", { name: "Undo this change" }).click();
+  await expect.poll(seconds).toEqual([6, 8]);
+  expect((await savedTour()).shots?.[2]?.title).toBe("Mine");
 });
 
 test("a belt's row menu sets its arrow to stops, never or always, for everyone, in look.json", { tag: ["@motion", "@look"] }, async ({ page }) => {

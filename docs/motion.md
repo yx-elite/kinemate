@@ -459,7 +459,7 @@ or S, plays it on the whole stage of the Motion page. On Model and Look the same
 Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
 timeline, in the camera's row (below).
 
-**Shots.** A tour is a list of up to 20 shots (`Tour` in `@kinemate/schema`). Each has a title (48
+**Shots.** A tour is a list of up to 100 shots (`Tour` in `@kinemate/schema`). Each has a title (48
 characters at most), maybe a few words, the parts it frames (the whole machine without them), the
 side it looks from (one of nine, from back left to front right, or the top), how the camera moves
 (`push` in, `orbit`, `crane` up, `slide` or `pull` back), how long it lasts once the camera got
@@ -628,7 +628,7 @@ it automatic. Every change is one change of `look.json` (`tour`), so the stage's
 changes to one thing, such as a slider you pull, are one step of Undo together. A shot or a point of a walk
 that you add or take away is always a step of its own (`alone` in `use-choice.ts`). A
 shot needs no approving, unlike a step: it only says what the film shows, never how the machine moves. Only the
-builder changes the shots; everyone sees and plays them. The sums are in `tour-edits.ts` and
+builder changes the shots; everyone sees and plays them. The sums are in `lib/tour-edits.ts` and
 `timeline/camera-layout.ts`, and the line itself in `tour/use-camera-line.ts`. A phone has no camera's row.
 
 **The pictures.** The 3D view draws each shot's picture once, one at a time, and keeps it, so Undo draws
@@ -689,3 +689,25 @@ as a film crew would, with this machine's numbers and where each product stands 
 Then it answers with `suggest_tour`, placing each camera close to what it shows, and its card in the
 chat plays the tour from any shot; **Use tour** puts its shots on the timeline, and Undo brings yours back (see
 "Suggested tour" in `docs/ai-runs.md`).
+
+**Kinora and the camera's row.** Kinora also reads the shots you have and changes them: "make shot 6 closer",
+"walk in from the front", "the end is too slow". **Chat with Kinora** on a shot's card puts that shot in your
+message. Unlike your own edits, its changes wait for you, with **Ask before Kinora changes the motion** on. The
+card says what changes, such as "Shot 6: closer, 3.1 to 1.9 m away" or "3 shots: shorter, 15 to 9 s" with a row
+for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, there are two tours
+(`version` in `use-camera-line.ts`):
+
+- **Now / Kinora's**, on the film in Camera view, picks the one you see: the film, the row, the pictures and
+  the shot's card all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
+- **On the row** a changed shot is washed out, in the main colour, with its number (`shot-ghost`). Its old place
+  is a dashed outline (`bar-was`).
+- **What opens by itself, once:** one changed shot opens in Camera view, a new walk in Free view with its way on
+  the floor, and for a removed one the film shows what comes in its place. Several changed shots only turn the
+  row to the cycle they are in.
+- **Nothing of the tour can be changed meanwhile**: not on the row or the card, not with **Use tour**, and Undo
+  waits at the tour's last step (`held` in `use-history.ts`). A bar you were dragging still goes where you let go
+  of it (`keep` in `use-camera-line.ts`). If it was the same shot, Accept writes nothing, and Kinora reads the
+  line again.
+
+Accept makes them yours, and each change has **Undo** in the chat (see "Changing the tour's shots" in
+`docs/ai-runs.md`).

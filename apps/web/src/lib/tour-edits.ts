@@ -1,4 +1,4 @@
-import { blocksOf, goInto, onLine, putAt, SAME_PLACE, type ShotBlock, SHOT_SECONDS, shownBlocks, type Timing, toMs, TOUR_SETTLE, type TourShot, transitionTime, walkOf } from "@kinemate/schema";
+import { blocksOf, goInto, loopOf, onLine, putAt, SAME_PLACE, type ShotBlock, SHOT_SECONDS, shownBlocks, type Timing, toMs, TOUR_SETTLE, type TourShot, transitionTime, walkOf } from "@kinemate/schema";
 
 type Shots = readonly TourShot[];
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -59,7 +59,7 @@ export function changeShot(shots: Shots, id: string, change: Partial<TourShot>, 
   if (!("step" in change) || change.step === shot.step) return next;
   const line = blockOf(shots, id, timing)!.from;
   const time = timing.times.get(change.step ?? "");
-  return placeShot(next, id, { from: time ? Math.floor(Math.max(0, line) / timing.cycle) * timing.cycle + time.start - TOUR_SETTLE : line }, timing);
+  return placeShot(next, id, { from: time ? loopOf(line, timing.cycle) * timing.cycle + time.start - TOUR_SETTLE : line }, timing);
 }
 
 /**

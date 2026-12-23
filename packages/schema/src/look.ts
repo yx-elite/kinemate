@@ -405,6 +405,9 @@ export const ShotWalk = z.object({
 });
 export type ShotWalk = z.infer<typeof ShotWalk>;
 
+/** A shot's own camera: from one view to another, or a walk. */
+const OwnCamera = z.union([ShotCamera, ShotWalk]);
+
 /** What a shot of the tour is, without the id the tour keeps it by: the shape Kinora suggests. */
 const ShotFields = z.object({
   title: z.string().trim().min(1).max(TOUR_TITLE_MAX),
@@ -414,10 +417,13 @@ const ShotFields = z.object({
   move: ShotMove,
   step: z.string().min(1).optional(),
   seconds: z.number().min(TOUR_SECONDS.least).max(TOUR_SECONDS.most),
-  camera: ShotCamera.optional(),
+  camera: OwnCamera.optional(),
   transition: TourTransition.optional(),
   seeThrough: ShotSeeThrough.optional(),
 });
+
+/** What the tour keeps a shot by. */
+export const ShotId = z.string().min(1).max(40);
 
 /**
  * One shot of the showcase tour: a title and a few words that say what it shows, the parts it frames
@@ -433,13 +439,71 @@ const ShotFields = z.object({
  * `at` finds its place after the one before it (`onLine` in `tour.ts`).
  */
 export const TourShot = ShotFields.extend({
-  id: z.string().min(1).max(40),
-  camera: z.union([ShotCamera, ShotWalk]).optional(),
+  id: ShotId,
   seconds: z.number().min(SHOT_SECONDS.least).max(SHOT_SECONDS.most),
   at: z.number().optional(),
   cycle: z.number().int().min(1).optional(),
 });
 export type TourShot = z.infer<typeof TourShot>;
+
+/** Where a shot's camera stands as the shot starts and as it ends, in mm in the drawing's axes, however it is framed. */
+export const ShotEnds = z.object({ start: ShotPose, end: ShotPose });
+export type ShotEnds = z.infer<typeof ShotEnds>;
+
+/**
+ * One shot a change of Kinora's touched: as it was, and as it is after. Null for a shot that wasn't there
+ * yet, or is gone. `stood` is where its camera stood before, as the page said with your message: a shot
+ * that Kinemate frames doesn't say so itself. `lasts` is how many seconds the film stays on it, before and
+ * after: up to a second longer than the shot says, when the next one follows it.
+ */
+export const ChangedShot = z.object({ id: ShotId, before: TourShot.nullable(), after: TourShot.nullable(), stood: ShotEnds.optional(), lasts: z.object({ before: z.number(), after: z.number() }).partial().optional() });
+export type ChangedShot = z.infer<typeof ChangedShot>;
+
+/**
+ * The showcase tour's shots as the page shows them, sent with your message to Kinora: the helper can't make
+ * the tour of the motion itself, as the 3D view looks along it. `shown` says where the camera of each shot
+ * stands, by the shot's id: one that Kinemate frames doesn't say so itself.
+ */
+export const SentLine = z.object({ shots: z.array(TourShot).min(1).max(SHOTS_MAX), shown: z.record(ShotId, ShotEnds) });
+export type SentLine = z.infer<typeof SentLine>;
+
+/**
+ * The showcase tour's camera line, as Kinora reads it: its shots in the line's order, each with its number,
+ * as the screens count them, and when it shows, in seconds of the cycle in the loop `cycle`: it `ends` as the
+ * film leaves it, which is up to a second later than its own `seconds` say. `hidden` is one
+ * that a later shot covers whole. `gaps` are the stretches no shot shows, which the film skips. `made` says
+ * the tour is still the one made from the motion.
+ */
+export const CameraLine = z.object({
+  format: z.literal(1),
+  made: z.boolean(),
+  /** How long the cycle is, in seconds. */
+  cycle: z.number().positive(),
+  shots: z.array(TourShot.omit({ at: true }).extend({ number: z.number().int().min(1), cycle: z.number().int().min(1), starts: z.number(), ends: z.number(), hidden: z.literal(true).optional(), shown: ShotEnds.optional() })),
+  gaps: z.array(z.object({ cycle: z.number().int().min(1), from: z.number(), to: z.number() })),
+});
+export type CameraLine = z.infer<typeof CameraLine>;
+
+/**
+ * What Kinora sets on one shot of the tour: only the fields it names, and null takes one away. `start` is
+ * the second of the cycle at which the camera is there, in the loop `cycle`, counted from 1. A shot of a
+ * step is there half a second before that step, unless `start` says otherwise. A new shot has its `title`,
+ * its `seconds`, and a `start` or a `step` at least.
+ */
+export const ShotEdit = z
+  .object({
+    ...ShotFields.shape,
+    words: ShotFields.shape.words.unwrap().nullable(),
+    parts: ShotFields.shape.parts.unwrap().nullable(),
+    step: ShotFields.shape.step.unwrap().nullable(),
+    camera: OwnCamera.nullable(),
+    seeThrough: ShotSeeThrough.nullable(),
+    seconds: z.number().min(SHOT_SECONDS.least).max(SHOT_SECONDS.most),
+    start: z.number().min(0),
+    cycle: z.number().int().min(1),
+  })
+  .partial();
+export type ShotEdit = z.infer<typeof ShotEdit>;
 
 /** The walk of a shot whose camera walks, or undefined. */
 export const walkOf = ({ camera }: Pick<TourShot, "camera">): ShotWalk | undefined => (camera && "points" in camera ? camera : undefined);

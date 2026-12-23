@@ -1,7 +1,7 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
 hand in a proposal of what moves, change single steps of the cycle or how one group carries or is
-mounted, show steps on the timeline, name the parts that hide a step's move, and suggest views and
-a showcase tour.
+mounted, show steps on the timeline, name the parts that hide a step's move, suggest views and a
+showcase tour, and change single shots of the tour.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -12,9 +12,11 @@ from __future__ import annotations
 import argparse
 import json
 import sys
+from collections.abc import Callable
 from functools import cache
 from pathlib import Path
 from typing import Annotated, Any
+from uuid import uuid4
 
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import SCHEMAS, shape_problem
@@ -38,7 +40,7 @@ from .run_folder import (
     marks_of,
     watch_heartbeat,
 )
-from .tour import camera_problems, guide
+from .tour import cycle_from, guide, needs_cycle, shot_problems
 
 LOOK = ToolAnnotations(readOnlyHint=True, idempotentHint=True, openWorldHint=False)
 SPEAK = ToolAnnotations(readOnlyHint=False, destructiveHint=False, openWorldHint=False)
@@ -143,6 +145,36 @@ def _group_change_shape() -> dict[str, Any]:
     }
 
 
+def _shot_fields() -> dict[str, Any]:
+    """The fields of a shot of the tour that can change, null to clear the ones that may go."""
+    changed = _shared_shape("ToolboxChange")["properties"]["shots"]["items"]["properties"]["shot"]
+    return next(found for found in changed["anyOf"] if found["type"] == "object")["properties"]
+
+
+def _shot_change_shape() -> dict[str, Any]:
+    """A change to one shot: its id, why, and the fields to change."""
+    return {
+        "type": "object",
+        "properties": {
+            "shot": {"type": "string"},
+            "why": {"type": "string", "minLength": 1},
+            **_shot_fields(),
+        },
+        "required": ["shot", "why"],
+        "additionalProperties": False,
+    }
+
+
+def _new_shot_shape() -> dict[str, Any]:
+    """A shot to add to the tour: any of its fields, with what each one has."""
+    return {
+        "type": "object",
+        "properties": _shot_fields(),
+        "required": ["title", "seconds"],
+        "additionalProperties": False,
+    }
+
+
 Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
 # The longest name a view may have, as the shared shape says.
@@ -150,6 +182,11 @@ VIEW_NAME_MAX: int = _shared_shape("SuggestedViews")["items"]["properties"]["nam
 Shots = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedTour"))]
 # The longest title a shot of the tour may have, as the shared shape says.
 SHOT_TITLE_MAX: int = _shared_shape("SuggestedTour")["items"]["properties"]["title"]["maxLength"]
+ShotChanges = Annotated[
+    list[dict[str, Any]],
+    WithJsonSchema({"type": "array", "items": _shot_change_shape(), "minItems": 1}),
+]
+NewShot = Annotated[dict[str, Any], WithJsonSchema(_new_shot_shape())]
 Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
 StepChanges = Annotated[
     list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
@@ -160,6 +197,9 @@ GroupChange = Annotated[dict[str, Any], WithJsonSchema(_group_change_shape())]
 
 MOST_QUESTIONS = 4
 """How many questions one ask_engineer call may hold."""
+
+FEW_PARTS = 3
+"""How many parts of a long list an answer about every shot names."""
 
 MoreQuestions = Annotated[
     list[dict[str, Any]],
@@ -198,6 +238,58 @@ def checked_question(asked: dict[str, Any]) -> dict[str, Any]:
     if not several and len(recommended) > 1:
         raise ToolError('Recommend one option, or set "several" to let them tick more.')
     return {"question": question, "options": options, **marks_of(several, recommended)}
+
+
+def short(value: Any) -> Any:
+    """`value` with every number to two decimals, so an answer isn't long for nothing."""
+    if isinstance(value, dict):
+        return {key: short(item) for key, item in value.items()}
+    if isinstance(value, list):
+        return [short(item) for item in value]
+    return round(value, 2) if isinstance(value, float) else value
+
+
+def few_parts(shot: dict[str, Any]) -> dict[str, Any]:
+    """`shot` with only the first parts of each long list, and how many more there are: on a big
+    machine the lists are nearly all of the camera line."""
+    lists = {key: shot[key] for key in ("parts", "seeThrough") if isinstance(shot.get(key), list)}
+    cut = {
+        key: [*parts[:FEW_PARTS], f"and {len(parts) - FEW_PARTS} more"]
+        for key, parts in lists.items()
+        if len(parts) > FEW_PARTS + 1
+    }
+    return shot | cut
+
+
+def set_on(shot: dict[str, Any], fields: dict[str, Any]) -> dict[str, Any]:
+    """The `fields` a change sets on `shot`, to check. A walk may go through things the shot looks
+    through, so a change to one of the two is checked with the other."""
+    pair = ("camera", "seeThrough")
+    keeps = {key: shot[key] for key in pair if key in shot and any(one in fields for one in pair)}
+    return {key: value for key, value in (keeps | fields).items() if value is not None}
+
+
+def unfit_fields(fields: dict[str, Any]) -> list[str]:
+    """What is wrong with the `fields` a change sets on a shot where the shape would only say that
+    nothing fits: a null on a field every shot has, and a camera with a piece missing."""
+    may_go = {
+        key for key, shape in _shot_fields().items() if {"type": "null"} in shape.get("anyOf", [])
+    }
+    problems = [
+        f'- "{key}" can\'t be cleared: leave it out to keep it as it is.'
+        for key, value in fields.items()
+        if value is None and key not in may_go
+    ]
+    camera = fields.get("camera")
+    if isinstance(camera, dict):
+        needs = ("points", "eye") if "points" in camera or "eye" in camera else ("start", "end")
+        problems += [
+            f'- The camera has no "{key}": it goes from its "start" to its "end", or walks '
+            'through its "points" with its "eye" that high above the floor.'
+            for key in needs
+            if key not in camera
+        ]
+    return problems
 
 
 def read_request(folder: Path) -> dict[str, Any]:
@@ -324,14 +416,19 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         """Checks a whole draft and writes it for the helper, which saves it as a proposal."""
         write_json(Path(request["proposal"]), checked(proposal, cycle, refused))
 
-    async def change(content: dict[str, Any], done: str) -> str:
-        """Hands a change to the saved motion to the helper and waits until the engineer accepted
-        or rejected it, or until it is in, when they don't ask first."""
+    async def change(
+        content: dict[str, Any], done: str, after: Callable[[], str] | None = None
+    ) -> str:
+        """Hands a change to the saved motion or the tour to the helper and waits until the
+        engineer accepted or rejected it, or until it is in, when they don't ask first. Then it
+        says `done`, and the facts after it: the helper's check, or what `after` finds in the run
+        folder, which the helper wrote again."""
         answer, check = await hand_change(
             Path(request["questions"]), content, request["answerWithin"]
         )
         if answer == CHANGE_ACCEPTED:
-            return done if check is None else f"{done}\n\n{check}"
+            facts = after() if after else check
+            return done if facts is None else f"{done}\n\n{facts}"
         if answer == CHANGE_REJECTED:
             return "The engineer rejected this change."
         if answer is None:
@@ -612,21 +709,46 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         )
 
     @server.tool(annotations=LOOK)
-    def tour_guide() -> dict[str, Any]:
+    def tour_guide(start: float = 0) -> dict[str, Any]:
         """How to film a showcase tour of this machine, as a film crew would: read it before
         suggest_tour. The `playbook` and `recipes` by kind of machine say what to film and how;
         `machine` gives its box, up, front and right; `distances` how far a wide, station and
         close-up camera stands, in mm; `example` a wide shot worked out; and `cycle` what moves,
         with where each product and group stands as each step starts, so each camera is placed
-        where the product is at that time."""
+        where the product is at that time. With `start`, a second of the cycle, it gives only
+        `cycle` from there on: a long cycle takes more than one answer."""
         facts = Path(request["tour"]) if "tour" in request else None
         known = facts.read_text(encoding="utf-8") if facts is not None and facts.exists() else None
+        if known is not None and start > 0:
+            return {"cycle": cycle_from(known, start)}
         return guide(machine(), request.get("front"), known)
+
+    def check_shots(shots: list[tuple[str, dict[str, Any]]], refused: str) -> None:
+        """Checks shots of the tour, or the fields a change sets on them, against the part list
+        and the cycle, and refuses them with what to fix."""
+        # The steps a shot may wait for and the groups a camera may follow: only read when needed.
+        steps: set[str] = set()
+        groups: list[dict[str, Any]] = []
+        if any(needs_cycle(shot) for _, shot in shots):
+            cycle = read_cycle()
+            steps = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
+            steps |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
+            # A group the draft has is the one that plays: its parts stand in for the saved ones.
+            drafted = {
+                group["id"]: group for group in (cycle.draft["groups"] if cycle.draft else [])
+            }
+            saved = cycle.saved["groups"] if cycle.saved else []
+            groups = [*drafted.values(), *(group for group in saved if group["id"] not in drafted)]
+        problems = shot_problems(shots, machine(), steps, groups, SHOT_TITLE_MAX)
+        if problems:
+            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
+            raise ToolError(f"{refused} Fix these, then try again:\n{listed}")
 
     @server.tool(annotations=LOOK)
     def suggest_tour(shots: Shots) -> str:
-        """Suggests a showcase tour, when the engineer asks for one: the cycle plays on and on
-        while the camera goes from shot to shot, for a demo or a video. Read tour_guide first.
+        """Suggests a whole new showcase tour, when the engineer asks for one: the cycle plays on
+        and on while the camera goes from shot to shot, for a demo or a video. Read tour_guide
+        first. To change single shots of the tour they have, use change_shots instead.
         Two to twenty shots, in order. Each shot has a short `title`, a line of `words` saying
         what to watch for, the `parts` it frames (copy paths from the tools; leave it out for the
         whole machine, or for the parts of its step), the side it looks `from` as for
@@ -636,7 +758,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         tour_guide shows: a `start` and an `end`, each a `position` and a `target` in mm, and
         `follow`, what it rides along with (its poses are then as the step starts): the id of a
         carried thing or group, or the path of a part or sub-assembly inside one, such as the
-        gripper at the end of a turning arm. `transition` is how the tour goes into a shot: it
+        gripper at the end of a turning arm. Or give it a walk: `points` on the floor, each with
+        what it `looks` at, and `eye`. `transition` is how the tour goes into a shot: it
         glides there when left out, or a `cut` or a `fade` through dark. `seeThrough` draws parts
         see-through while the shot shows: `auto` for the parts in the way of what it looks at, or
         a list of paths. The engineer previews the tour and uses it in place of theirs. Changes
@@ -644,51 +767,119 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
             raise ToolError(f"Not suggested: {problem}")
-        nodes = machine().nodes
-        # The steps a shot may wait for and the groups a camera may follow: only read when needed.
-        known: set[str] = set()
-        groups: list[dict[str, Any]] = []
-        if any("step" in shot or "follow" in shot.get("camera", {}) for shot in shots):
-            cycle = read_cycle()
-            known = {found["id"] for found in (cycle.draft["cycle"] if cycle.draft else [])}
-            known |= {found["id"] for found in (cycle.saved["steps"] if cycle.saved else [])}
-            # A group the draft has is the one that plays: its parts stand in for the saved ones.
-            drafted = {
-                group["id"]: group for group in (cycle.draft["groups"] if cycle.draft else [])
-            }
-            saved = cycle.saved["groups"] if cycle.saved else []
-            groups = [*drafted.values(), *(group for group in saved if group["id"] not in drafted)]
-        problems: list[str] = camera_problems(shots, machine(), groups)
-        for at, shot in enumerate(shots, start=1):
-            title = shot["title"].strip()
-            if not title:
-                problems.append(f"Shot {at} has no title: give each a short one.")
-            elif len(title.encode("utf-16-le")) // 2 > SHOT_TITLE_MAX:
-                problems.append(
-                    f'"{title}" is too long: keep a title to {SHOT_TITLE_MAX} characters.'
-                )
-            glass = shot.get("seeThrough")
-            listed = shot.get("parts", []) + (glass if isinstance(glass, list) else [])
-            unknown = next((path for path in listed if path not in nodes), None)
-            if unknown is not None:
-                problems.append(
-                    f'"{unknown}" in shot {at} is no path in the part list. '
-                    "Copy paths from the tools."
-                )
-            step = shot.get("step")
-            if step is not None and step not in known:
-                names = ", ".join(sorted(known)) or "none"
-                problems.append(
-                    f'Shot {at} waits for step "{step}", which the cycle hasn\'t. '
-                    f"The steps are: {names}."
-                )
-        if problems:
-            listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
-            raise ToolError(f"Not suggested. Fix these, then try again:\n{listed}")
+        check_shots(
+            [(f"shot {at}", shot) for at, shot in enumerate(shots, start=1)], "Not suggested."
+        )
         return (
             f"Suggested a tour of {len(shots)} shots. The engineer previews it in the chat and "
             "uses it in place of theirs."
         )
+
+    def read_line() -> dict[str, Any]:
+        """The camera line of the tour as it is now, which the helper keeps in the run folder."""
+        file = Path(request["camera"]) if "camera" in request else None
+        if file is None or not file.exists():
+            raise ToolError(
+                "There is no camera line yet. It shows on the engineer's Motion page once the "
+                "machine has a cycle."
+            )
+        line = json.loads(file.read_text(encoding="utf-8"))
+        problem = shape_problem("CameraLine", line)
+        if problem is not None:
+            raise ToolError(f"The camera line can't be read: {problem}")
+        return line
+
+    def named_shot(line: dict[str, Any], id: Any) -> dict[str, Any]:
+        """The shot of the camera line with this id, or a ToolError that lists them."""
+        found = next((shot for shot in line["shots"] if shot["id"] == id), None)
+        if found is None:
+            known = ", ".join(f"{shot['number']} is {shot['id']}" for shot in line["shots"])
+            raise ToolError(f'There is no shot "{id}". The ids by number: {known}.')
+        return found
+
+    async def film(shots: list[dict[str, Any]], checks: list[Any], why: str) -> str:
+        """Hands a change to shots of the tour to the helper, and says how they are after it.
+        `checks` are the shots to check first, each with its name in words."""
+        content = {"why": why.strip() or "No reason given.", "shots": shots}
+        unfit = [problem for one in shots for problem in unfit_fields(one["shot"] or {})]
+        if unfit:
+            listed = "\n".join(unfit)
+            raise ToolError(f"Nothing changed. Fix these, then try again:\n{listed}")
+        problem = shape_problem("ToolboxChange", {"format": 1, **content})
+        if problem is not None:
+            raise ToolError(f"Nothing changed: {problem}")
+        check_shots(checks, "Nothing changed.")
+
+        def after() -> str:
+            line = read_line()
+            named = {shot["id"] for shot in shots}
+            now = [few_parts(shot) for shot in line["shots"] if shot["id"] in named]
+            return json.dumps(short({"shots": now, "gaps": line["gaps"]}), ensure_ascii=False)
+
+        return await change(content, "Done. It is on the engineer's camera row now.", after)
+
+    @server.tool(annotations=LOOK)
+    def camera_line(shot: str = "") -> dict[str, Any]:
+        """The showcase tour as the engineer sees it on the camera's row of the timeline. Each
+        shot has its `number`, as the engineer counts them, its `id` for the shot tools, when it
+        `starts` and `ends`, in seconds of the cycle in loop number `cycle`, and its fields as
+        for suggest_tour. `camera` is a camera of its own. For any other shot Kinemate places the
+        camera, and `shown` says where it stands as the shot starts and ends: place one from there
+        to make a shot closer. `gaps` are the stretches of the cycle no shot shows: the film skips
+        them. Over a gap of up to a second the shot before stays on, so it `ends` later than its
+        `seconds` say: to end it a little sooner, start the next one sooner too. `made` true means
+        the tour is still the automatic one, made from the cycle; your first change makes it the
+        engineer's own. To change such a tour and steps too, change its shots first: once a step is
+        gone it is made again. Read it before you change shots. Long lists of parts end with "and 9
+        more": give the id of one `shot` to read that shot with all its parts, before you change
+        its `parts` or `seeThrough`."""
+        line = read_line()
+        if shot:
+            return short(named_shot(line, shot))
+        shots = [few_parts(one) for one in line["shots"]]
+        return short({key: line[key] for key in line if key != "format"} | {"shots": shots})
+
+    @server.tool(annotations=SPEAK)
+    async def change_shots(changes: ShotChanges) -> str:
+        """Changes fields of the shots of the showcase tour you name, and leaves every other shot
+        as it is. Each change names its `shot` by the id from camera_line, says `why` in one short
+        sentence, and sets only the fields that change, as for suggest_tour: `title`, `words`,
+        `parts`, `from`, `move`, `step`, `camera` (from `start` to `end`, with `follow`, or a walk
+        with `points` and `eye`), `transition`, `seeThrough` and `seconds`, and `start`, the second
+        of the cycle at which it starts, in loop number `cycle`. Null clears `words`, `parts`,
+        `step`, `seeThrough` or `camera`, which hands the camera back to Kinemate. A shot may not
+        cover another: shorten or move that one in the same call. To make a shot closer, move its
+        camera toward its target and keep the target. The engineer may be asked to accept each
+        change first: this waits for that."""
+        line = read_line()
+        edits, checks = [], []
+        for one in changes:
+            shot = named_shot(line, one.get("shot"))
+            fields = {key: value for key, value in one.items() if key not in ("shot", "why")}
+            edits.append({"id": shot["id"], "shot": fields})
+            checks.append((f"shot {shot['number']}", set_on(shot, fields)))
+        whys = dict.fromkeys(str(one.get("why", "")).strip() for one in changes)
+        return await film(edits, checks, " ".join(why for why in whys if why))
+
+    @server.tool(annotations=SPEAK)
+    async def add_shot(shot: NewShot, why: str) -> str:
+        """Adds one shot to the showcase tour, with its `title`, its `seconds`, and the `start` in
+        the cycle at which it starts or the `step` it waits for, and any other field as for
+        change_shots. The film cuts to it unless its `transition` says otherwise. Put it where the
+        camera line has a gap, or shorten its neighbours first. Say `why` in one short sentence.
+        For a camera that walks in like a visitor, give `camera` its `points` and `eye`: read
+        tour_guide first."""
+        read_line()
+        fields = {key: value for key, value in shot.items() if value is not None}
+        edit = {"id": f"k{uuid4().hex[:8]}", "shot": fields}
+        return await film([edit], [("the new shot", fields)], why)
+
+    @server.tool(annotations=SPEAK)
+    async def remove_shot(shot: str, why: str) -> str:
+        """Takes one shot out of the showcase tour, by its id from camera_line. Say `why` in one
+        short sentence. The film skips the stretch it leaves."""
+        gone = named_shot(read_line(), shot)
+        return await film([{"id": gone["id"], "shot": None}], [], why)
 
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:
