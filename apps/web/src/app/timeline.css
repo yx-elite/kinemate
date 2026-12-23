@@ -85,6 +85,9 @@
   [data-resizing] & {
     transition-duration: 0s;
   }
+  [data-settling] & {
+    transition-property: height, transform;
+  }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }

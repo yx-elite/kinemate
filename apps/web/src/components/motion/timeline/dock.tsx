@@ -464,7 +464,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
       style={phone ? undefined : { height: shut && !flush ? BAR : height }}
       className={cn("tl-dock pointer-events-auto relative flex flex-col p-0", flush ? "panel-ground on-stage" : "menu overflow-hidden", phone && !shut && "max-h-[45dvh]")}
     >
-      {!phone && !shut && <div {...edge} className={cn("focus-ring absolute inset-x-3 z-10 h-2 cursor-row-resize touch-none", flush ? "-top-1" : "top-0")} />}
+      {!phone && !shut && <div {...edge} className={cn("pull-edge focus-ring absolute z-10 h-2", flush ? "inset-x-0 -top-1 [--line:50%]" : "inset-x-3 top-0 [--line:0px]")} />}
       <div className="@container/bar flex h-10 shrink-0 items-center gap-0.5 px-1.5 text-(length:--fs-row)">
         {!phone && (
           <Tool label="To the start" shortcut="cycleStart" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>

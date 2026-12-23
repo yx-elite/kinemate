@@ -82,8 +82,8 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
 
   return (
     <DropdownMenu onOpenChange={(open) => open && onRead()}>
-      <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={`${name}. Showing: ${said}`} title={`${name}\n${said}`} className={cn("min-w-0 shrink gap-1.5 text-foreground", lone && "on-stage min-w-22")} />}>
-        <span className="stage-name max-w-44 min-w-12 truncate text-sm font-semibold">{name}</span>
+      <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={`${name}. Showing: ${said}`} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
+        <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
         {now && changed && <PulseDot state="ok" />}
         {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
         <ChevronDown className="-mr-1 size-3.5! text-muted-foreground" />

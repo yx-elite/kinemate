@@ -442,6 +442,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       Their colours are the colours you pick, so they are the one place a screen draws any hue.
   - The words in the stage's panels come in three sizes: `text-(length:--fs-note)` 11 px, `--fs-row` 12 px and
     `--fs-name` 13 px, one more each with Text size › Larger (`data-text` on `<html>`). Never smaller than 11 px.
+    Every title of a panel or a card there is `--fs-name`. Only the module's name, the title of them all, is one
+    step bigger (`--fs-title`, 14 px). All in the main font.
   - The view cube is glass while See-through is on (`glass` of `<ViewCube>`): you see its far edges, the axes and
     the machine through it, and the names on it stay solid.
   - One corner scale: slim things 3 px (`--radius-sm`, such as a tick's box: a bigger corner turns
@@ -571,7 +573,10 @@ truth files say what moves and where each pin is; the score can't score them yet
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,
     such as the side panel, slides it from where it was. A reload never plays a slide.
-  - A width you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`.
+  - A width or height you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`, on a thin strip that wears
+    `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the side panel, the sides
+    of the 3D view, their halves and the timeline. The light stands on the panel's own ground, never on the 3D
+    view. The drag itself has no easing; a double-click or an arrow key glides to the new size.
 - `@kinemate/design` generates its SVG files, its `theme.css`,
   `apps/web/src/app/icon.svg` and the drawn background tiles in `apps/web/public/tiles/`
   (`src/tiles.ts`). Never edit them by hand. Regenerate them with

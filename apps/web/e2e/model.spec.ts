@@ -1631,7 +1631,7 @@ async function middleBesideParts(page: Page): Promise<[number, number]> {
   return [(card.x + card.width + right.x) / 2, stage.y + stage.height / 2];
 }
 
-test("parts dragged wide leave the model framed beside them, and the floating card stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
+test("parts dragged wide leave the model framed beside them, a double-click sets them back, and the floating card stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   /** Pulls an edge 400 px to the right. */
   const pull = async (edge: Locator) => {
@@ -1645,6 +1645,11 @@ test("parts dragged wide leave the model framed beside them, and the floating ca
   await pull(side);
   await expect(side).toHaveAttribute("aria-valuenow", "480");
   await expectFramed(page, [parts(page)]);
+  // A double-click sets it back: the panel glides there, and the next drag follows the pointer at once again.
+  await side.dblclick();
+  await expect(side).toHaveAttribute("aria-valuenow", "260");
+  await expect(page.locator("html")).not.toHaveAttribute("data-settling");
+  expect(Math.round((await parts(page).boundingBox())!.width)).toBe(260);
 
   // A narrow window has no room for sides, so the parts float. Beside the wide card a tall, thin strip
   // is left, where the camera stands far back to fit the model in. Zoomed all the way out from there,

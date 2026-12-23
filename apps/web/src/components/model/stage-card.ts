@@ -8,8 +8,8 @@ export const CARD_TITLE_ROW = "flex h-12 shrink-0 items-center gap-2 pr-1.5 pl-3
 /** The foot of such a card, with buttons on the card's own left and right lines. */
 export const CARD_FOOT = "flex shrink-0 items-center gap-1.5 border-t px-3 py-2";
 
-/** The name in that row, the same on every card of the stage. */
-export const CARD_TITLE = "text-sm font-semibold";
+/** The name in that row, the same on every card and panel of the stage. One step under the module's name, which is the title of them all. */
+export const CARD_TITLE = "text-(length:--fs-name) font-semibold";
 
 /**
  * The column at the top middle of the stage, under the bar: notes and the Section card stand here

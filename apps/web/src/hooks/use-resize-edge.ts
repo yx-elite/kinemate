@@ -1,5 +1,19 @@
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
+/** A little longer than `flow` takes, so its glide is never cut short. */
+const SETTLE_MS = 500;
+let settled: ReturnType<typeof setTimeout> | undefined;
+/** For as long as a panel glides to a size you did not drag, `data-settling` is on <html>. */
+function settle() {
+  const { dataset } = document.documentElement;
+  dataset.settling = "";
+  clearTimeout(settled);
+  settled = setTimeout(() => delete dataset.settling, SETTLE_MS);
+}
+
+/** Tells the edge's light where the pointer is, with no drawing by React: it moves with every move of the pointer. */
+const light = ({ currentTarget, nativeEvent }: PointerEvent<HTMLElement>, across: boolean) => currentTarget.style.setProperty("--at", `${across ? nativeEvent.offsetX : nativeEvent.offsetY}px`);
+
 /**
  * An edge you drag to change a width, for a `role="separator"` element: spread `edge` on it. The
  * arrow keys change the width in steps, and a double-click or Home sets it back. The owner keeps
@@ -7,8 +21,12 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } fr
  * one unless said. Moving the edge away from the card makes the card wider. On the `top` side the
  * edge changes a height the same way, such as the timeline's under the 3D view.
  *
+ * It wears `pull-edge`: a soft light on its line that follows the pointer (`--at`), the same on
+ * every edge of the app.
+ *
  * While you drag any edge, `data-resizing` is on <html>: what glides when a panel opens (`flow`)
- * then follows the pointer at once.
+ * then follows the pointer at once. A reset or an arrow key puts `data-settling` there instead, so
+ * the panel glides to its new size, and everything that keeps to it glides along.
  */
 export function useResizeEdge({ label, width, least, most, onWidth, onReset, side = "right" }: { label: string; width: number; least: number; most: number; onWidth: (width: number) => void; onReset: () => void; side?: "left" | "right" | "top" }) {
   const outward = side === "right" ? 1 : -1;
@@ -37,25 +55,32 @@ export function useResizeEdge({ label, width, least, most, onWidth, onReset, sid
       "aria-valuemin": least,
       "aria-valuemax": most,
       "aria-valuenow": width,
+      "data-active": dragging || undefined,
       title: "Drag to resize · Double-click to reset",
       onPointerDown(event: PointerEvent<HTMLElement>) {
         // No text gets selected while the edge moves.
         event.preventDefault();
         event.currentTarget.setPointerCapture(event.pointerId);
+        light(event, across);
         start.current = { at: at(event), width };
         setDragging(true);
       },
       onPointerMove(event: PointerEvent<HTMLElement>) {
+        light(event, across);
         if (start.current) onWidth(start.current.width + outward * (at(event) - start.current.at));
       },
       onPointerUp: end,
       onPointerCancel: end,
-      onDoubleClick: onReset,
+      onDoubleClick() {
+        settle();
+        onReset();
+      },
       onKeyDown(event: KeyboardEvent<HTMLElement>) {
         const steps: Record<string, number> = across ? { ArrowUp: -16, ArrowDown: 16 } : { ArrowLeft: -16, ArrowRight: 16 };
         const step = steps[event.key];
         if (!step && event.key !== "Home") return;
         event.preventDefault();
+        settle();
         if (step) onWidth(width + outward * step);
         else onReset();
       },

@@ -2,7 +2,7 @@
 
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { type PointerEvent, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { IssueUrl } from "@/components/error-details";
 import { consumeWelcomeHandoff } from "@/components/reveal";
@@ -57,16 +57,6 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
   const drawerOpen = drawerPage === pathname;
 
   const { dragging, edge } = useResizeEdge({ label: "Resize side panel", width, least: PANEL_MIN, most: PANEL_MAX, onWidth: setWidth, onReset: resetWidth });
-  const [hoverY, setHoverY] = useState<number | null>(null);
-  const updateHoverY = (event: PointerEvent<HTMLDivElement>) => setHoverY(event.clientY - event.currentTarget.getBoundingClientRect().top);
-
-  const active = dragging || hoverY !== null;
-  const edgeHighlight =
-    hoverY !== null
-      ? {
-          backgroundImage: `linear-gradient(to bottom, transparent ${hoverY - 100}px, color-mix(in oklab, var(--km-ink) ${dragging ? 85 : 50}%, transparent) ${hoverY}px, transparent ${hoverY + 100}px)`,
-        }
-      : undefined;
 
   const [frameScope, animateFrame] = useAnimate<HTMLDivElement>();
   const reduceMotion = useReducedMotion();
@@ -126,26 +116,7 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
           </aside>
           {!folded && !stage && (
             <div className="relative z-20 w-0 shrink-0 max-md:hidden">
-              <div
-                {...edge}
-                onPointerDown={(event) => {
-                  updateHoverY(event);
-                  edge.onPointerDown(event);
-                }}
-                onPointerMove={(event) => {
-                  updateHoverY(event);
-                  edge.onPointerMove(event);
-                }}
-                onPointerLeave={() => {
-                  if (!dragging) setHoverY(null);
-                }}
-                className="focus-ring absolute inset-y-0 -left-1.5 w-3 cursor-col-resize"
-              >
-                <div
-                  style={edgeHighlight}
-                  className={`pointer-events-none absolute inset-y-0 left-1 w-[2px] transition-opacity duration-150 ${active ? "opacity-100" : "opacity-0"}`}
-                />
-              </div>
+              <div {...edge} className="pull-edge focus-ring absolute inset-y-0 -left-1.5 w-3" />
             </div>
           )}
           <ScrollArea viewportRef={main} viewport={<main data-arrives={before !== null ? "" : undefined} />} className="min-w-0 flex-1" viewportClassName="relative">

@@ -1,20 +1,23 @@
 /* The panels beside the 3D view: the sides they dock on, the strip of upright names, and what shows while you drag one. */
 
-/* The words of the stage's panels come in three sizes, one step bigger with Text size › Larger (`data-text` on <html>). */
+/* The words of the stage's panels come in three sizes under the module's name (`--fs-title`), one step bigger with Text size › Larger (`data-text` on <html>). */
 :root {
   --fs-note: 11px;
   --fs-row: 12px;
   --fs-name: 13px;
+  --fs-title: 14px;
   &[data-text="larger"] {
     --fs-note: 12px;
     --fs-row: 13px;
     --fs-name: 14px;
+    --fs-title: 15px;
   }
   /* On a phone you hold it further away and tap, so nothing is smaller than one step up. */
   @media (width < 48rem) {
     --fs-note: 12px;
     --fs-row: 13px;
     --fs-name: 14px;
+    --fs-title: 15px;
   }
 }
 
@@ -28,15 +31,54 @@
   }
 }
 
+/* An edge you drag to make something wider or taller (`useResizeEdge`), the same all over the app: a soft light on its line
+   follows the pointer along it, stronger while you drag. `--at` is where the pointer is, and `--line` where the light stands in
+   the strip you can take: on the panel's own ground, never half on the 3D view, where a bright floor would swallow it. */
+@utility pull-edge {
+  cursor: col-resize;
+  touch-action: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 auto 0 var(--line, calc(50% - 2px));
+    width: 2px;
+    background-image: linear-gradient(to bottom, transparent calc(var(--at, 50%) - 100px), var(--km-ink) var(--at, 50%), transparent calc(var(--at, 50%) + 100px));
+    opacity: 0;
+    transition: opacity 150ms ease-out;
+    pointer-events: none;
+  }
+  &[aria-orientation="horizontal"] {
+    cursor: row-resize;
+    &::before {
+      inset: var(--line, calc(50% - 2px)) 0 auto;
+      width: auto;
+      height: 2px;
+      background-image: linear-gradient(to right, transparent calc(var(--at, 50%) - 100px), var(--km-ink) var(--at, 50%), transparent calc(var(--at, 50%) + 100px));
+    }
+  }
+  @media (hover: hover) {
+    :root:not([data-dragging]) &:hover::before {
+      opacity: 0.5;
+    }
+  }
+  :root &[data-active]::before {
+    opacity: 0.85;
+  }
+}
+
 /* How everything on the stage moves when a panel opens, folds or goes elsewhere: one curve and one time, so the panel, the
    bars and the cube glide as one. Only moved and faded, by the graphics chip, so a 3D view beside it never stutters. While
-   you drag an edge (`data-resizing` on the stage) it all follows at once. */
+   you drag an edge (`data-resizing` on <html>) it all follows at once. Only when you set an edge back, or step it with the arrow
+   keys (`data-settling`), do sizes glide too: a rare move, and it lands with all that keeps to it. */
 @utility flow {
   transition-property: transform, opacity, visibility;
   transition-duration: 420ms;
   transition-timing-function: var(--ease-fluid);
   [data-resizing] & {
     transition-duration: 0s;
+  }
+  [data-settling] & {
+    transition-property: transform, opacity, visibility, width, height, top, right, bottom, left, flex-basis;
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
@@ -136,18 +178,15 @@
   }
 }
 
-/* The line between a side's two halves. It darkens while you point at it or drag it. */
+/* The line between a side's two halves, under the light of its edge. */
 @utility panel-split {
-  &::before {
+  &::after {
     content: "";
     position: absolute;
-    inset: 3.5px 0 auto;
+    inset: 3px 0 auto;
     height: 1px;
     background-color: var(--km-line-strong);
-    transition: background-color 150ms ease-out;
-  }
-  &:is(:hover, [data-active])::before {
-    background-color: var(--km-muted);
+    pointer-events: none;
   }
 }
 
@@ -159,6 +198,9 @@
     clip-path 700ms var(--ease-fluid) 40ms,
     opacity 200ms ease-out,
     visibility 0s;
+  [data-settling] &:not([data-shut]) {
+    transition: width 420ms var(--ease-fluid);
+  }
   &[data-shut] {
     clip-path: inset(90% 0 0 0 round 12px);
     opacity: 0;
@@ -230,9 +272,6 @@
     background-color: transparent;
     box-shadow: none;
     backdrop-filter: none;
-  }
-  & .stage-name {
-    font-size: var(--fs-name);
   }
 }
 
