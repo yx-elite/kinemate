@@ -34,6 +34,7 @@ import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
 import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { type CameraPose, type CutPose, placeOf, poseIn, type ViewPose } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
+import { createFarShapes, type Standing, standingOf } from "./far-shapes.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
 import { createFloorGrid } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
@@ -45,11 +46,13 @@ import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
 import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
-import { boxOf, createMoving, middleOfBox } from "./moving.ts";
+import { boxOf, createMoving, middleOfBox, placeOnce } from "./moving.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
-import { createEase, createPace } from "./pace.ts";
+import { createEase, createPace, sharpnessOf } from "./pace.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
+import { inSpareMoments } from "./spare-moments.ts";
+import { createShades, SUN_ONLY } from "./shades.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -85,14 +88,10 @@ const GENTLE_SECONDS = 0.9;
 const LOOKED_AT = 0.05;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
-/**
- * The most pixels drawn for each pixel of the screen while the picture moves: you turn, move or zoom, the
- * camera glides, the machine steps aside for a panel, or its cycle plays. A sharper picture comes back once
- * all of that rests, so it stays smooth at Ultra too. `createEase` takes off more on a computer that needs it.
- */
-const SHARP_WHILE_MOVING = 1;
-/** A picture on a screen area of no more pixels than this stays as sharp while it moves, such as a machine on a card, at most 1216 by 372: it costs little, and thin wires would sparkle. */
-const SMALL_PICTURE = 460_000;
+/** How long after the last change of size the picture is made at the new size, in milliseconds. Until then it is drawn at the old one, stretched. */
+const SIZED_MS = 120;
+/** How much bigger or smaller the picture must get, as a share of its pixels, before how sharp this computer can draw it is found again. */
+const OTHER_SIZE = 0.25;
 /** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
 const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 /**
@@ -461,6 +460,12 @@ export type Stage = {
    */
   viewOf(paths: readonly string[], from: readonly [number, number, number], cuts?: boolean): CutPose | null;
   /**
+   * Views of the whole machine from each of `sides`, as `viewOf` gives them, for a page that asks again as its box changes size:
+   * the machine is looked at once, as it stands now, and each call of what this gives back only fits it in the free part as that is then.
+   * Null while no model shows.
+   */
+  viewsOfAll(sides: readonly (readonly [number, number, number])[]): (() => CameraPose[]) | null;
+  /**
    * Where a tour's shot of the parts at `paths` stands the camera, looking from `from`, as `viewOf`
    * does, but framed in the whole box, as nothing covers the machine while a tour plays. It frames
    * the parts where they stand at each of the cycle's `seconds`, so a part that travels stays in the
@@ -644,6 +649,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const key = new DirectionalLight(stageLights.key);
   key.castShadow = !plain;
   key.shadow.radius = 4;
+  // The sun sees what everyone does, and the shades that cast the shadow while a cycle plays.
+  key.shadow.camera.layers.enable(SUN_ONLY);
   const fill = new DirectionalLight(FILL_LIGHT.colour);
   const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
   const floor = new Mesh(new PlaneGeometry(1, 1), floorShadow);
@@ -657,6 +664,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const marks = createMarks();
   // Someone who asked for less motion sees parts turn see-through at once.
   const glass = createSeeThrough(still ? 0 : undefined);
+  const farShapes = createFarShapes();
+  const shades = createShades();
+  upright.add(shades.group);
+  /** The model on the stage as it stood when it loaded, for the far shapes of the one that takes its place. */
+  let standing: Standing | undefined;
   const fading = createFading();
   const faceMarker = createFaceMarker();
   const moveArrow = createMoveArrow();
@@ -815,6 +827,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }
 
     labels.show(shown && labelsOn ? labelsOf(shown.motion) : []);
+    shade();
   };
 
   /** Puts the belts' chevrons on what carries them at the playhead, and an arrow on each long move going on then. */
@@ -855,6 +868,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (sameCut(next, cut.cut)) return;
     cut.show(next);
     looks.clip(model ?? null, next ? cut.planes : null);
+    shade();
     placeCut();
     dirty = true;
     if (told) tellCut?.(next);
@@ -889,6 +903,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       if (marks.shown) mark();
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
+    shades.place(poses);
     if (marks.shown && cycle && (marksMove ??= markedMoves())) marks.follow();
     placePins();
     rideArrows(poses);
@@ -981,6 +996,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // things that fade are drawn again, from the parts that show now.
     faded = [];
     pose();
+    shade();
     dirty = true;
   };
   /** Fades the parts in `seeing` to glass, and every other one back to solid. */
@@ -990,8 +1006,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     glass.set(new Map(seeing.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
     applyHidden();
   };
-  /** Whether every shape of the model has its search tree, and the next slice of building them, if one waits. */
-  let trees: { built: boolean; next?: () => void } = { built: false };
+  /** Whether every shape of the model has its search tree, or they are being built. */
+  let trees = { built: false, building: false };
   /**
    * Builds the model's search trees in spare moments, a few shapes at a time, so the first look for
    * what is in the way finds them ready: its rays cross half the machine, and building the trees of
@@ -1000,20 +1016,32 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * opens.
    */
   const buildTrees = () => {
-    if (trees.built || trees.next || !model) return;
-    const building = trees;
-    const later = (slice: (more: () => boolean) => void) =>
-      typeof requestIdleCallback === "function" ? requestIdleCallback((idle) => slice(() => idle.timeRemaining() > 2)) : setTimeout(() => {
-        const until = performance.now() + 4;
-        slice(() => performance.now() < until);
-      }, 16);
-    building.next = () =>
-      later((more) => {
-        if (trees !== building || !model) return;
-        building.built = prepareSome(model, more);
-        if (!building.built) building.next!();
-      });
-    building.next();
+    if (trees.built || trees.building) return;
+    const these = trees;
+    these.building = true;
+    inSpareMoments((more) => trees !== these || !model || (these.built = prepareSome(model, more)));
+  };
+  let stopShading: (() => void) | undefined;
+  /** What casts a shadow changed: each part casts its own again. */
+  const unshade = () => {
+    stopShading?.();
+    stopShading = undefined;
+    shades.forget();
+  };
+  /** Makes the shades of the cycle's groups and of what stands still, once the page has a moment. A cut goes through the shadows too, so there each part keeps its own. */
+  const shade = () => {
+    unshade();
+    if (plain || !standing || !parts || !cycle || cut.cut) return;
+    const making = shades.make(standing, parts, cycle.paths, [...hidden, ...glass.held()], farShapes.lightest);
+    stopShading = inSpareMoments((more) => {
+      while (more()) {
+        if (!making.next().done) continue;
+        // They were made as drawn: each goes where its group is now.
+        if (cycle) shades.place(posesAt(cycle, playhead));
+        return true;
+      }
+      return false;
+    });
   };
   /** Makes the see-through parts solid again, and looks again when the camera rests if something is still looked at. */
   const solidAgain = () => {
@@ -1026,7 +1054,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
-    marks.show(parts ? markedPaths().flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : []);
+    const pieces = parts ? markedPaths().flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
+    marks.show(pieces);
+    farShapes.keep(pieces.map(({ mesh }) => mesh));
     marksMove = undefined;
     placePins();
     dirty = true;
@@ -1292,9 +1322,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let wentAt = -Infinity;
   /** How much less sharp a moving picture is drawn here, so it stays smooth. */
   const ease = createEase();
-  const small = () => container.clientWidth * container.clientHeight * screenPixels ** 2 <= SMALL_PICTURE;
-  /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while the picture moves. */
-  const sharpness = (graded: Graded) => (turning || going ? Math.min(graded.sharpness, small() ? 2 : SHARP_WHILE_MOVING) * ease.share : graded.sharpness);
+  /** How big the box on the page is. Measured only when it changes: asking the page in every picture would make it lay itself out in the middle of a drag. */
+  let boxSize = { width: container.clientWidth, height: container.clientHeight };
+  /** When the picture was last drawn again only for what blinks or flows in it, such as the selected part, and whether it still does. */
+  let beatAt = -Infinity;
+  let beating = false;
+  /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while pictures follow each other. */
+  const sharpness = (graded: Graded) => sharpnessOf(graded.sharpness, boxSize.width * boxSize.height * screenPixels ** 2, { moving: turning || going, busy: beating, share: ease.share });
   /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
     const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
@@ -1349,12 +1383,32 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // What stands between the camera and the machine in the factory steps aside, such as a row of racks.
     if (laidOut && factory.facing(camera.position)) dirty = true;
   };
+  /** Draws one picture, with what is far away in its lighter shape. */
+  const render = () => {
+    camera.updateMatrixWorld();
+    farShapes.draw(camera, canvas.height, () => renderer.render(scene, camera));
+  };
   /** Draws the scene as it stands. Its shadow is drawn again only when something but the camera changed. */
   const paint = () => {
     zoomGrid();
     if (cut.cut) cut.size(camera.position);
     renderer.shadowMap.needsUpdate = dirty;
-    renderer.render(scene, camera);
+    render();
+  };
+  /** Draws the picture and what lies over it, and leaves nothing to draw. */
+  const drawAll = () => {
+    paint();
+    if (pins.shown) pins.draw(camera, boxSize.width, boxSize.height);
+    if (labels.shown) labels.draw(camera, boxSize.width, boxSize.height);
+    dirty = glowed = viewed = false;
+    if (tellView) {
+      const at = camera.matrixWorld.elements;
+      const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
+      if (toldView.length === 0 || axes.some((value, index) => Math.abs(value - toldView[index]) > 1e-6)) {
+        toldView = axes;
+        tellView(axes);
+      }
+    }
   };
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
@@ -1435,22 +1489,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       blinked = now;
       glowed = true;
     }
+    if (glowed) beatAt = now;
+    if (beating !== now - beatAt < REST_MS) {
+      beating = !beating;
+      sharpen();
+    }
     counted.offered++;
     // Without a graphics chip the time goes into triangles, never into pixels.
     if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds)) sharpen();
     if (dirty || glowed || viewed) {
-      paint();
-      if (pins.shown) pins.draw(camera, container.clientWidth, container.clientHeight);
-      if (labels.shown) labels.draw(camera, container.clientWidth, container.clientHeight);
-      dirty = glowed = viewed = false;
-      if (tellView) {
-        const at = camera.matrixWorld.elements;
-        const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
-        if (toldView.length === 0 || axes.some((value, index) => Math.abs(value - toldView[index]) > 1e-6)) {
-          toldView = axes;
-          tellView(axes);
-        }
-      }
+      drawAll();
       counted.drawn++;
     }
     reportCost(now);
@@ -1461,7 +1509,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function zoomGrid() {
     grid.mesh.visible = gridOn && shape !== undefined;
     // The camera's picture is as tall as the box and the card along its bottom.
-    const height = container.clientHeight + shown.bottom;
+    const height = boxSize.height + shown.bottom;
     const seen = grid.mesh.visible && height ? grid.zoom((2 * camera.position.distanceTo(controls.target) * HALF_VIEW_TAN) / height) : null;
     if (seen === square) return;
     square = seen;
@@ -1472,22 +1520,41 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let open = 1;
   /** The same for the free part's height: 1 with nothing along the bottom. */
   let openHigh = 1;
-  const resize = () => {
-    const { clientWidth: width, clientHeight: height } = container;
-    if (!width || !height || filming) return;
-    ease.again();
-    sharpen();
+  /** The size the picture is made at, in CSS pixels, and the wait before it is made at another. */
+  let made = { width: 0, height: 0 };
+  let sizing: ReturnType<typeof setTimeout> | undefined;
+  /** Makes the picture as big as the box. The graphics chip throws the old one away for it, so it is drawn at once. */
+  const fitBox = () => {
+    sizing = undefined;
+    const { width, height } = boxSize;
+    if (!live || !width || !height || filming) return;
+    if (Math.abs((width * height) / (made.width * made.height || Infinity) - 1) > OTHER_SIZE) ease.again();
+    made = { width, height };
+    renderer.setPixelRatio(screenPixels * sharpness(gradedBy(quality, lowered)));
     renderer.setSize(width, height, false);
-    renderer.domElement.style.width = "100%";
-    renderer.domElement.style.height = "100%";
+    if (model) drawAll();
+  };
+  /**
+   * The box changed its size. A picture of a new size is slow to make, so while you pull a window's edge the old
+   * one stays and fills the box: the camera already sees the box's own shape, so nothing in it looks stretched.
+   */
+  const resize = () => {
+    boxSize = { width: container.clientWidth, height: container.clientHeight };
+    const { width, height } = boxSize;
+    if (!width || !height || filming) return;
     look();
     refit();
+    clearTimeout(sizing);
+    if (made.width === 0) return fitBox();
+    sizing = setTimeout(fitBox, SIZED_MS);
+    if (model) drawAll();
   };
+  Object.assign(renderer.domElement.style, { width: "100%", height: "100%" });
 
   /** A card that leaves no room beside it lies over the model: the whole box counts as free. */
   const besideCards = () => ({
-    ...(container.clientWidth - covered.left - covered.right >= LEAST_FREE ? covered : { left: 0, right: 0 }),
-    bottom: container.clientHeight - covered.bottom >= LEAST_FREE ? covered.bottom : 0,
+    ...(boxSize.width - covered.left - covered.right >= LEAST_FREE ? covered : { left: 0, right: 0 }),
+    bottom: boxSize.height - covered.bottom >= LEAST_FREE ? covered.bottom : 0,
   });
 
   /**
@@ -1497,7 +1564,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * around that point. A card along the bottom does the same up and down.
    */
   function look() {
-    const { width, height } = filming ?? { width: container.clientWidth, height: container.clientHeight };
+    const { width, height } = filming ?? boxSize;
     if (!width || !height) return;
     const { left, right, bottom } = shown;
     camera.aspect = (width + left + right) / (height + bottom);
@@ -1813,9 +1880,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    */
   function framing(corners: Vector3[], from: Vector3, whole = false, room = PART_ROOM): { target: Vector3; distance: number } {
     const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
+    return framingSeen(seenFrom(corners, centre, from), centre, whole, room);
+  }
+
+  /** The same, of what the camera `seen` from there around `centre`. */
+  function framingSeen(seen: Seen, centre: Vector3, whole = false, room = PART_ROOM): { target: Vector3; distance: number } {
     const [wide, high] = whole ? [container.clientWidth / (container.clientHeight || 1), 1] : [open, openHigh];
-    const { distance, shift } = fit(seenFrom(corners, centre, from), (VIEW_TAN * wide) / room, (VIEW_TAN * high) / room);
-    return { target: centre.add(shift), distance };
+    const { distance, shift } = fit(seen, (VIEW_TAN * wide) / room, (VIEW_TAN * high) / room);
+    return { target: centre.clone().add(shift), distance };
   }
 
   /** The corners of the pieces of the parts at `paths` that show, or of the whole machine for no `paths`, where they stand now, in the scene. */
@@ -1912,6 +1984,12 @@ async function show(src: string, sameMachine: boolean) {
     // A choice or a cut made meanwhile changed only the model that was on the stage.
     if (materials !== dressed) looks.apply(made, index, materials);
     looks.clip(made, cut.cut ? cut.planes : null);
+    const stood = standingOf(made, index);
+    placeOnce(made);
+    if (sameMachine && standing) farShapes.pair(standing, stood);
+    else farShapes.forget();
+    standing = stood;
+    unshade();
     const old = model;
     if (old) {
       upright.remove(old);
@@ -1930,7 +2008,7 @@ async function show(src: string, sameMachine: boolean) {
     glass.clear();
     seeing = [];
     seeAgain = looking();
-    trees = { built: false };
+    trees = { built: false, building: false };
     if (seeTarget) buildTrees();
     hiding.apply(parts, hidden);
     if (cycle) {
@@ -1973,7 +2051,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     snapshot() {
       // Read in the same task as the draw: the browser clears the picture once it is on screen.
-      renderer.render(scene, camera);
+      render();
       return renderer.domElement.toDataURL("image/webp", 0.85);
     },
     fitView: () => aim(lookingFrom(), true),
@@ -2015,6 +2093,22 @@ async function show(src: string, sameMachine: boolean) {
       if (!cuts) return pose;
       const middle = new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert());
       return { ...pose, cut: cutFacing(middle, from) };
+    },
+    viewsOfAll(sides) {
+      if (!model || !shape) return null;
+      model.updateWorldMatrix(true, true);
+      upright.updateMatrixWorld();
+      const corners = shownCorners();
+      const centre = new Box3().setFromPoints(corners).getCenter(new Vector3());
+      const looks = sides.map((from) => {
+        const side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
+        return { side, seen: seenFrom(corners, centre, side) };
+      });
+      return () =>
+        looks.map(({ side, seen }) => {
+          const { target, distance } = framingSeen(seen, centre, false, 1);
+          return poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
+        });
     },
     shotOf(paths, from, seconds = []) {
       if (!model || !parts || !shape) return null;
@@ -2079,6 +2173,8 @@ async function show(src: string, sameMachine: boolean) {
           filming = null;
           lowered = was.lowered;
           grade();
+          // The picture has the film's size now: the box's own comes back at once.
+          made = { width: 0, height: 0 };
           resize();
           if (!was.steering) steer(null);
           tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
@@ -2122,7 +2218,7 @@ async function show(src: string, sameMachine: boolean) {
           allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
           camera.updateMatrixWorld();
           renderer.shadowMap.needsUpdate = true;
-          renderer.render(scene, camera);
+          render();
           // Read at once, in the same task as the render: the canvas keeps no picture after it.
           picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
           picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
@@ -2292,7 +2388,9 @@ async function show(src: string, sameMachine: boolean) {
     setMaterials(next) {
       materials = next;
       if (!model || !parts) return;
+      unshade();
       looks.apply(model, parts, materials);
+      shade();
       // The things that fade are drawn again, in copies of their new materials.
       fading.forget();
       if (faded.length > 0) applyHidden();
@@ -2453,6 +2551,7 @@ async function show(src: string, sameMachine: boolean) {
       letGo();
       loads++;
       cancelAnimationFrame(frame);
+      clearTimeout(sizing);
       watch.disconnect();
       controls.dispose();
       if (model) looks.restore(model);
@@ -2464,7 +2563,10 @@ async function show(src: string, sameMachine: boolean) {
       marks.dispose();
       glass.dispose();
       fading.dispose();
-      trees = { built: true };
+      unshade();
+      shades.dispose();
+      farShapes.forget();
+      trees = { built: true, building: false };
       faceMarker.dispose();
       moveArrow.dispose();
       motionArrows.dispose();

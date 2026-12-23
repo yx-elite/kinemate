@@ -455,6 +455,20 @@ describe("camera poses and fitting a part", () => {
     expect(stage.viewOf(["Machine/Knob"], [1, -1, 1])).toBeNull();
   });
 
+  it("fits the whole machine from several sides again without looking at it again, as one view would", async () => {
+    const stage = await staged();
+    const sides = [[1, -1, 1], [0, -1, 0]] as const;
+    const views = stage.viewsOfAll(sides)!;
+    const same = () => views().forEach((view, at) => expect(apart(view, stage.viewOf([], sides[at]!)!)).toBeLessThan(1e-9));
+    same();
+    // A card that opens takes room from the machine: the same looks, fitted again.
+    const wide = views()[0]!;
+    stage.setCovered(300);
+    play(200);
+    same();
+    expect(apart(views()[0]!, wide)).toBeGreaterThan(0.01);
+  });
+
   it("goes on gliding to a view when a card opens on the way, and ends framed beside it", async () => {
     const stage = await staged();
     stage.viewFrom([0, 0, 1]);

@@ -408,12 +408,19 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
   }
 
   let frame = 0;
+  /** The cube's size on the page, told when it changes. Asking for it in every picture would make the page lay itself out while it is busy. */
+  let size = { width: 0, height: 0 };
+  const watch = new ResizeObserver(([{ contentRect }]) => {
+    size = contentRect;
+    ask();
+  });
+  watch.observe(canvas);
   /** Draws on the next frame, once. */
   function ask() {
     if (frame) return;
     frame = requestAnimationFrame(() => {
       frame = 0;
-      const { clientWidth: width, clientHeight: height } = canvas;
+      const { width, height } = size;
       if (!width || !height) return;
       if (canvas.width !== Math.round(width * renderer.getPixelRatio())) renderer.setSize(width, height, false);
       camera.aspect = width / height;
@@ -489,6 +496,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);
+      watch.disconnect();
       canvas.remove();
       const textures: Texture[] = [...faces.map(({ texture }) => texture), marks.texture];
       for (const made of [shape, seamShape, bodyShape, band, markShape, ...faceLook, bevelLook, seamLook, bodyLook, farLook, farSeamLook, outlineLook, tint, ringLook, markLook, ...textures, ...owned]) made.dispose();

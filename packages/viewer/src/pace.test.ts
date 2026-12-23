@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEase, createPace, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
+import { createEase, createPace, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, sharpnessOf, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
 
 const slow = SLOW_BELOW - 1;
 
@@ -87,5 +87,28 @@ describe("createEase", () => {
     expect(ease.share).toBe(share);
     ease.took(3);
     expect(ease.share).toBe(share);
+  });
+});
+
+describe("sharpnessOf", () => {
+  const rests = { moving: false, busy: false, share: 0.8 };
+  const fullHd = 1920 * 1040;
+  const retina = 2880 * 1720;
+
+  it("draws the chosen sharpness while the picture rests, and at most the screen's own while it moves", () => {
+    expect(sharpnessOf(1.5, fullHd, rests)).toBe(1.5);
+    expect(sharpnessOf(1.5, fullHd, { moving: true, busy: false, share: 1 })).toBe(1);
+    expect(sharpnessOf(0.75, fullHd, { moving: true, busy: false, share: 0.8 })).toBeCloseTo(0.6);
+  });
+
+  it("never draws more pixels than the graphics chip can keep up with on a sharp screen", () => {
+    expect(sharpnessOf(1.5, retina, rests) ** 2 * retina).toBeCloseTo(8_000_000, -1);
+    // A part that blinks draws the whole picture again thirty times a second.
+    expect(sharpnessOf(1.5, retina, { ...rests, busy: true }) ** 2 * retina).toBeCloseTo(4_500_000, -1);
+    expect(sharpnessOf(1.5, fullHd, { ...rests, busy: true })).toBe(1.5);
+  });
+
+  it("keeps a small picture sharp while it moves", () => {
+    expect(sharpnessOf(2, 600 * 400, { moving: true, busy: true, share: 1 })).toBe(2);
   });
 });

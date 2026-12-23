@@ -31,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "film" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshot" | "fitView" | "viewFrom" | "watchView" | "pose" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "steer" | "onScreen" | "middleOf" | "snapshots" | "film" | "inTheWayOf" | "fitPart" | "fitParts" | "fitBox" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -247,6 +247,7 @@ export function ModelPreview({
     pose: () => stage.current?.pose() ?? null,
     goTo: (pose) => stage.current?.goTo(pose),
     viewOf: (paths, from, cuts) => stage.current?.viewOf(paths, from, cuts) ?? null,
+    viewsOfAll: (sides) => stage.current?.viewsOfAll(sides) ?? null,
     shotOf: (paths, from, seconds) => stage.current?.shotOf(paths, from, seconds) ?? null,
     steer: (pose, beside) => stage.current?.steer(pose, beside),
     onScreen: (points) => stage.current?.onScreen(points) ?? points.map(() => null),

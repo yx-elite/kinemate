@@ -29,6 +29,28 @@ export function createPace() {
   };
 }
 
+/** The most pixels drawn for each pixel of the screen while the picture moves. A sharper picture comes back once it rests, so it moves smoothly at Ultra too. */
+const SHARP_WHILE_MOVING = 1;
+/** A picture on a screen area of no more pixels than this stays as sharp while it moves, such as a machine on a card, at most 1216 by 372: it costs little, and thin wires would sparkle. */
+const SMALL_PICTURE = 460_000;
+/**
+ * The most pixels in one picture, while pictures follow each other and for one that stays. A Retina screen has so
+ * many pixels already that Ultra would draw over ten million: half a gigabyte of the graphics chip's memory, and
+ * the page's own panels wait for each. The first is Ultra on a full HD screen.
+ */
+const MOST_PIXELS = { busy: 4_500_000, still: 8_000_000 };
+
+/**
+ * How many pixels to draw for each of the `pixels` of the screen, along one side, when `chosen` is the sharpness
+ * someone picked. `moving` is a picture that moves, `share` how much of its sharpness this computer can draw then
+ * (`createEase`), and `busy` one that is drawn again and again while it stands, such as while a part blinks.
+ */
+export function sharpnessOf(chosen: number, pixels: number, { moving, busy, share }: { moving: boolean; busy: boolean; share: number }): number {
+  const most = Math.sqrt((moving || busy ? MOST_PIXELS.busy : MOST_PIXELS.still) / pixels);
+  if (!moving) return Math.min(chosen, most);
+  return Math.min(chosen, most, pixels <= SMALL_PICTURE ? 2 : SHARP_WHILE_MOVING) * share;
+}
+
 /** A moving picture under this many pictures a second looks rough beside the page's own 60. */
 const ROUGH_BELOW = 50;
 /** How many moving pictures say how fast it goes: about a third of a second on a computer that needs help. */

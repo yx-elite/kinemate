@@ -11,6 +11,8 @@ each file uses is in [formats.md](formats.md).
 - It draws only when something changed: a turn, a zoom, a resize, a new model. A model that stands
   still costs nothing.
 - Repeated parts are drawn as copies of one shape, so 200 screws are one drawing.
+- What is far away is drawn in its lighter shape, the one the simpler copy has for it, once nobody can see the
+  difference: less than one pixel (`far-shapes.ts`). Thin things, such as the wires of a fence, always keep their own.
 - Shaders are built beside the page before the model is first drawn, so the page doesn't stop
   for them.
 - The Model page shows `model-far.glb` first, the simpler copy. Then `model.glb` takes its place
@@ -238,24 +240,32 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   screen that has more than 2 pixels for each CSS pixel counts as 2. **Shadow detail** is how many
   pixels wide the picture is that the shadow is drawn from. Both are under **Advanced**, to set by
   hand. Choosing a level takes a value set by hand back.
+- **Never more pixels than a chip can hold.** A picture has at most 8 million pixels, and 4.5 million while pictures
+  follow each other (`sharpnessOf` in `pace.ts`). Ultra on a Retina screen would be over 10 million, and the page's own
+  panels would wait for each picture.
 - **Automatic**, the choice of a module nobody changed, starts at High. When turning the model
   stays below 27 pictures a second for a second and a half, it steps down to Standard, once, and
   the tab says so. A file that is loading doesn't count. It never steps back up by itself: choose
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
 - **Sharp when still.** While the picture moves, it is drawn at 1× at most, and at its own sharpness again
-  0.2 s after it rests (`SHARP_WHILE_MOVING` in `stage.ts`): while you turn, move or zoom, while the camera
+  0.2 s after it rests (`SHARP_WHILE_MOVING` in `pace.ts`): while you turn, move or zoom, while the camera
   glides or the machine steps aside for a panel, in the tour, and while the cycle plays. So
   Ultra or a sharpness above 1× looks the same in a still picture, and moves smoothly. On the 220 MB full line at Ultra and
   2× sharpness, on an Apple M4 at Retina size, turning went from 17 to 48 pictures a second.
 - **Less sharp only where it must be.** A moving picture that stays under 50 pictures a second is drawn with fewer
   pixels, down to 0.6 of its sharpness along each side (`createEase` in `pace.ts`). It judges ten pictures at a time. When
   fewer pixels don't make it faster, the time goes elsewhere, such as into a slow screen, so it gives them back. It
-  starts over for another machine, quality or size of the view. Not without a graphics chip, where the time goes into triangles.
+  starts over for another machine, quality or a view of quite another size. Not without a graphics chip, where the time goes into triangles.
 - **The shadow stays while the camera moves.** The sun stands still with the machine, so turning
   the camera, or a panel that opens beside the machine, draws the picture again but not the shadow. Only a change to the machine draws the
   shadow again: a part that moves, hides, fades or is cut. At Automatic on the same full line this
   took turning from 37 to 48 pictures a second.
+- **A cycle casts few shadows.** While it plays, the shadow is drawn in every picture. So everything that stands still
+  casts it as one shape, and each moving group as one more that goes along with it (`shades.ts`). They are made in
+  spare moments; until then, and while the machine is cut, each part casts its own.
+- **Dragging an edge or the window** keeps the picture's size and lets the page show it bigger or smaller, and draws
+  it in its new size once the edge stands still for 120 ms. A new size takes a new picture from the graphics chip.
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
 - **Floor grid** is the same switch as under Display. It is yours, not part of the saved
   quality.
@@ -956,9 +966,26 @@ graphics chip, page frames a second:
   clashes and the pins' trouble only when they are read; only Kinora's words read them. The clash
   check places each thing once a moment, not once for each other thing: 62 ms, with the same
   answers. `piecesOf` finds the pieces of a sub-assembly once, not on every frame.
-- **What is left is the graphics chip.** While the cycle plays, the shadow is drawn again in every
-  picture: 1,255 draws and 14 million triangles, twice what one still picture holds. That is why
-  Ultra plays slower than it turns.
+- **What was left was the graphics chip.** While the cycle plays, the shadow is drawn again in every
+  picture: 1,255 draws and 14 million triangles, twice what one still picture held.
+
+On 2026-12-24, the same cell in a window of the desktop app's kind (Electron), 1900 × 1000 on a plain
+1920 × 1080 monitor of 100 Hz. Old and new took turns, two rounds, while other programs kept the Mac
+busy (a load of about 6), so read how much better it got, not the numbers alone:
+
+| Page frames a second | Before | After |
+|---|---|---|
+| Playing the cycle | 33 to 34 | 46 to 48 |
+| Turning the camera | 41 to 43 | 59 to 60 |
+| Turning while it plays | 30 to 31 | 38 to 45 |
+| Dragging the edge of a side | 10 to 11 | 42 to 44 |
+| Dragging the timeline's edge | 6 | 78 to 82 |
+| Resizing the window | 22 | 64 to 81 |
+
+- **A picture holds half as much:** about 632 draws and 3.7 million triangles while the cycle plays,
+  with simpler shapes for what is far away and few shapes for the shadow.
+- **An edge you drag no longer makes the browser work the whole page out again.** The slowest frame
+  while you pull the timeline's edge was 220 ms, and is 40 ms now.
 
 ## Without a graphics chip
 
