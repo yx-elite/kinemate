@@ -2,19 +2,21 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import type { ComponentProps, ReactNode, Ref } from "react";
+import type { ReactNode } from "react";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import { BrandName } from "@/components/brand-name";
-import { Tag } from "@/components/tag";
-import type { AnimatedIcon, IconHandle } from "@/components/still-icon";
+import { SearchIcon } from "@/components/icons/search";
+import { Keys } from "@/components/keys";
+import type { AnimatedIcon } from "@/components/still-icon";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useThumb } from "@/hooks/use-thumb";
+import { useFold } from "./app-shell";
 
-/** A panel row. Rows, the title and the back link all start 16 px in, so their left edges line up. */
+/** A panel row: one icon and one line of words. Rows, the title and the back link all start 16 px in, so their left edges line up. */
 export const panelRow =
-  "item flex h-9 w-full shrink-0 items-center gap-2.5 px-2 text-left text-sm transition-[background-color,box-shadow] aria-[current=page]:font-medium";
+  "item flex h-8 w-full shrink-0 items-center gap-2.5 px-2 text-left text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium [&_svg]:shrink-0 [&>:first-child]:text-muted-foreground aria-[current=page]:[&>:first-child]:text-foreground";
 
 /** The panel's column. Every panel starts with this. The raised look of the page you are on slides from row to row, also when a page draws the panel anew: `name` says which panel it is. */
 export function PanelBody({ name, children }: { name: string; children: ReactNode }) {
@@ -49,8 +51,8 @@ export function PanelSplit({ top, children }: { top: ReactNode; children: ReactN
 /** The panel's name. Without a back link above it, it sits in the 56 px top band. */
 export function PanelTitle({ children, action, brand }: { children: string; action?: ReactNode; /** The title is the app's own name, in the logo's font. */ brand?: boolean }) {
   return (
-    <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:mb-3 [[data-panel-back]~&]:h-9">
-      <h2 title={children} className="truncate font-heading text-[17px] leading-6 font-semibold tracking-tight">
+    <div className="flex h-band shrink-0 items-center justify-between gap-2 px-2 [[data-panel-back]~&]:-mt-3 [[data-panel-back]~&]:mb-2 [[data-panel-back]~&]:h-9">
+      <h2 title={children} className="min-w-0 flex-1 truncate font-heading text-[15px] leading-6 font-semibold tracking-tight">
         {brand ? <BrandName /> : children}
       </h2>
       {action}
@@ -71,65 +73,52 @@ export function PanelBack({ href, children }: { href: string; children: string }
 
 /** The name of a group of rows. Its button, such as "+", sits on the right where the rows' "..." sit. */
 export function PanelLabel({ children, action }: { children: string; action?: ReactNode }) {
-  if (!action) return <div className="shrink-0 px-2 pt-4 pb-1 text-xs font-medium text-muted-foreground">{children}</div>;
+  if (!action) return <div className="shrink-0 px-2 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">{children}</div>;
   return (
-    <div className="flex shrink-0 items-center justify-between gap-2 pt-3 pl-2 text-xs font-medium text-muted-foreground">
+    <div className="flex shrink-0 items-center justify-between gap-2 pt-4 pb-0.5 pl-2 text-xs font-medium text-muted-foreground">
       {children}
       {action}
     </div>
   );
 }
 
-function Tile({ icon: Icon, iconRef }: { icon: AnimatedIcon; iconRef?: Ref<IconHandle> }) {
+/** The search box of a panel: a field you click, which opens the quick search with room for its answers. Its icon stands over the rows' icons. */
+export function PanelSearch() {
+  const { openSearch } = useFold();
+  const { ref, hover } = useIconHover();
   return (
-    <span className="tile">
-      <Icon ref={iconRef} size={14} />
-    </span>
+    <button type="button" onClick={openSearch} aria-label="Search" className="field-link mt-1 mb-1.5 flex h-8 w-full shrink-0 items-center gap-2.5 px-2 text-left text-[13px] text-muted-foreground" {...hover}>
+      <SearchIcon ref={ref} size={16} />
+      <span className="min-w-0 flex-1 truncate">Search…</span>
+      <Keys id="search" className="mr-0.5 pointer-coarse:hidden" />
+    </button>
   );
 }
 
-/** A row that goes to a page. `action`, such as a "..." button, sits on its right, beside the link and not in it. */
-export function PanelLink({ href, icon, label, current, action }: { href: string; icon: AnimatedIcon; label: string; current?: boolean; action?: ReactNode }) {
+/**
+ * A row that goes to a page. `title` is what it says while you point at it. `end` is what stands at its right, such as a
+ * pin, and `action`, such as a "..." button, takes that place while you point at the row. It stands beside the link and not in it.
+ */
+export function PanelLink({ href, icon: Icon, label, title, current, end, action }: { href: string; icon: AnimatedIcon; label: string; title?: string; current?: boolean; end?: ReactNode; action?: ReactNode }) {
   const { ref, hover } = useIconHover();
   return (
     <PanelActionRow action={action}>
-      <Link href={href} aria-current={current ? "page" : undefined} className={cn(panelRow, action && "pr-9")} {...hover}>
-        <Tile icon={icon} iconRef={ref} />
-        <span className="truncate">{label}</span>
+      <Link href={href} title={title} aria-current={current ? "page" : undefined} className={panelRow} {...hover}>
+        <Icon ref={ref} size={16} />
+        <span className="min-w-0 flex-1 truncate">{label}</span>
+        {end && <span className={cn("flex shrink-0 items-center gap-1.5", action && "transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:pr-7 [@media(hover:none)]:opacity-100!")}>{end}</span>}
       </Link>
     </PanelActionRow>
   );
 }
 
-/** A panel row with a button on its right, such as "...", beside the row's link and not in it. Give the link `pr-9`. */
-export function PanelActionRow({ action, children }: { action?: ReactNode; children: ReactNode }) {
+/** A panel row with a button on its right, such as "...", beside the row's link and not in it. */
+function PanelActionRow({ action, children }: { action?: ReactNode; children: ReactNode }) {
   if (!action) return children;
   return (
     <div className="group relative flex shrink-0">
       {children}
       <span className="absolute top-1/2 right-1 -translate-y-1/2">{action}</span>
-    </div>
-  );
-}
-
-/** A row that does something instead of going somewhere, such as opening a dialog. */
-export function PanelButton({ icon, label, onMouseEnter, onMouseLeave, onFocus, onBlur, ...props }: ComponentProps<"button"> & { icon: AnimatedIcon; label: string }) {
-  const { ref, hover } = useIconHover({ onMouseEnter, onMouseLeave, onFocus, onBlur });
-  return (
-    <button type="button" {...props} {...hover} className={panelRow}>
-      <Tile icon={icon} iconRef={ref} />
-      <span className="truncate">{label}</span>
-    </button>
-  );
-}
-
-/** A page that comes in a later milestone: its name, greyed out, with the milestone that brings it. */
-export function PanelSoon({ icon, label, tag }: { icon: AnimatedIcon; label: string; tag: string }) {
-  return (
-    <div aria-disabled className={cn(panelRow, "pointer-events-none text-muted-foreground")}>
-      <Tile icon={icon} />
-      <span className="truncate">{label}</span>
-      <Tag className="ml-auto">{tag}</Tag>
     </div>
   );
 }

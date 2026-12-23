@@ -15,6 +15,9 @@ test.beforeAll(() => {
   execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
 
+/** What sways and runs the machine on its stage, and stands still where drawing would keep the processor busy. */
+const live = (page: Page) => page.locator("[data-live]").filter({ has: preview(page) });
+
 /** A picture of the middle of the preview, where only the model shows: clear of the lines of text over its edges and of the toast in the corner. The fade-in is left out too. */
 async function middleOfPreview(page: Page) {
   const whole = (await preview(page).boundingBox())!;
@@ -41,14 +44,17 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 
   const facts = page.getByLabel("Model facts");
-  await expect(facts.getByText(truth.counts.leafInstances.toLocaleString(), { exact: true })).toBeVisible();
+  await expect(facts).toContainText(`Parts${truth.counts.leafInstances.toLocaleString()} · `);
   // The size is the box around every placed part, in whole mm.
   const { parts } = PartsFile.parse(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").parts, "utf8")));
   const size = [0, 1, 2].map((axis) => Math.round(Math.max(...parts.map((part) => part.box[1][axis]!)) - Math.min(...parts.map((part) => part.box[0][axis]!))).toLocaleString());
-  await expect(facts.getByText(size.join(" × "), { exact: true })).toBeVisible();
+  await expect(facts.getByText(`${size.join(" × ")} mm`, { exact: true })).toBeVisible();
+  // It has no motion yet, and the card says so in the place of its cycle.
+  await expect(page.getByLabel("Motion facts")).toContainText("Cycle–");
+  await expect(page.getByText("No motion yet")).toBeVisible();
 
   // Two pictures a second apart are the same.
-  await expect(preview(page)).toHaveAttribute("data-turning", "false");
+  await expect(live(page)).toHaveAttribute("data-live", "false");
   const picture = await middleOfPreview(page);
   let before = await picture();
   await expect
@@ -80,7 +86,7 @@ test("where the browser has a graphics chip, the Overview's model turns by itsel
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 
   // The picture changes while nobody touches it.
-  await expect(preview(page)).toHaveAttribute("data-turning", "true");
+  await expect(live(page)).toHaveAttribute("data-live", "true");
   const picture = await middleOfPreview(page);
   const first = await picture();
   await expect.poll(async () => (await picture()).equals(first), { timeout: 10_000 }).toBe(false);

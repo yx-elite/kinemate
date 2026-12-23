@@ -12,8 +12,9 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSepara
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { useThumb } from "@/hooks/use-thumb";
+import { useWindowKeys } from "@/hooks/use-window-keys";
 import { api } from "@/lib/api";
-import { coverFallback, coverOf } from "@/lib/cover";
+import { CoverChip } from "@/components/home/cover-chip";
 import { onNamesChanged } from "@/lib/module-signals";
 import { useShortcut } from "@/lib/shortcuts";
 import { afterClose, closeTab, followDisk, type ModuleTab, orderTabs, tabKey, tabOf } from "@/lib/tabs";
@@ -39,12 +40,6 @@ function TrackPage() {
   const href = search ? `${pathname}?${search}` : pathname;
   useEffect(() => visitPage(href), [href]);
   return null;
-}
-
-/** A workspace's cover as a small chip, the same colours as its card on Home. */
-function Cover({ workspace }: { workspace: string }) {
-  const image = useMemo(() => coverFallback(coverOf(workspace)), [workspace]);
-  return <span aria-hidden className="tab-cover size-3.5 shrink-0 dark:brightness-82 dark:saturate-90" style={{ backgroundImage: image }} />;
 }
 
 type TabProps = { tab: ModuleTab; on: boolean; flat: boolean; held: boolean; onShow: () => void; onClose: () => void; onHold: (held: boolean) => void };
@@ -91,7 +86,7 @@ function ModuleTabItem({ tab, on, flat, held, onShow, onClose, onHold }: TabProp
     >
       <Tooltip>
         <TooltipTrigger render={<span className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch" />}>
-          <Cover workspace={tab.workspace} />
+          <CoverChip id={tab.workspace} />
           <span className="min-w-0 flex-1 truncate">{tab.name}</span>
         </TooltipTrigger>
         <TooltipContent side="bottom">{tab.workspaceName}</TooltipContent>
@@ -162,7 +157,7 @@ export function TabStrip() {
   useShortcut("reopenTab", reopen);
 
   // Ctrl+W or ⌘W closes the module's tab, Ctrl+Tab goes to the next tab, and Ctrl or ⌘ with 1 to 9 picks one: 9 is the last.
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
+  useWindowKeys((event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
     const order = [null, ...keys];
     const key = event.key.toLowerCase();
@@ -175,11 +170,6 @@ export function TabStrip() {
     } else return;
     event.preventDefault();
   });
-  useEffect(() => {
-    const hear = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", hear);
-    return () => window.removeEventListener("keydown", hear);
-  }, []);
 
   // A module renamed or deleted, here or by a teammate: its tab follows. A tab opened while the answer was on its way stays.
   const follow = async () => {
@@ -333,7 +323,7 @@ export function TabStrip() {
             <DropdownMenuSeparator />
             {state.tabs.map((tab) => (
               <DropdownMenuItem key={tabKey(tab)} aria-current={tabKey(tab) === active ? "true" : undefined} onClick={() => show(tabKey(tab))}>
-                <Cover workspace={tab.workspace} />
+                <CoverChip id={tab.workspace} />
                 <span className="min-w-0 truncate">{tab.name}</span>
                 <span className="ml-auto max-w-32 shrink-0 truncate pl-6 text-xs text-muted-foreground">{tab.workspaceName}</span>
               </DropdownMenuItem>

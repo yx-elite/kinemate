@@ -39,6 +39,9 @@ export const testMachines = path.resolve(".cache", "e2e-test-machines");
 export const fakeHeard = "The two belts run right to left on top, and the pallets come back underneath.";
 // API keys saved by the tests go under this keychain name, never under yours.
 export const testKeychain = "Kinemate browser tests";
+// The side panel is away on a new computer. The tests go from page to page through it, so each one starts as
+// someone who left it open. A test that starts as a new computer starts with no cookies (board.spec.ts).
+const leftPanelOpen = { cookies: [{ name: "km-side-panel", value: "open", domain: "127.0.0.1", path: "/", expires: -1, httpOnly: false, secure: false, sameSite: "Lax" as const }], origins: [] };
 
 /** What the first helper runs with. A real try starts it again with the same (kinora-real.spec.ts). */
 export const firstHelperEnv = {
@@ -72,7 +75,7 @@ export default defineConfig({
   retries: process.env.CI ? 1 : 0,
   // The second one watches the time each test takes: see e2e/time-budget.ts.
   reporter: [[process.env.CI ? "github" : "list"], ["./e2e/time-budget.ts"]],
-  use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure" },
+  use: { baseURL: `http://127.0.0.1:${port}`, trace: "retain-on-failure", storageState: leftPanelOpen },
   // Chromium's pretend microphone plays a beep, and the page may use it without asking.
   projects: [
     {

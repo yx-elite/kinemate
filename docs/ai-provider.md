@@ -178,13 +178,13 @@ days and 12 months (runs, cost or tokens); and a table of runs, 15 to a page, wi
 the tokens and the cost. The provider list comes from the runs, so a new way to the AI shows up on
 its own.
 
-**The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-plan it shows the AI's mark, the plan name, the email and every window, small; with an API key,
-what today and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+**The usage tracker** is one quiet row at the foot of the side panel (`usage-tracker.tsx`). On a
+plan it shows the AI's mark, the plan name and the limit you are nearest to; with an API key, what
+today cost. Point at it, or reach it with the keyboard, and the rest rises from behind it: the email
+and every limit, or what this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
 `GET /api/usage/account` when a page opens, when the window comes to the front, once a minute, and
-as soon as you choose another AI. It keeps the old AI's usage until the new one answers, then the
-old words fade up and away, the new ones rise in, the box eases to its new height and the new bars
-fill from empty. It stays away until the AI is set up.
+as soon as you choose another AI. It keeps the old AI's usage until the new one answers. It stays
+away until the AI is set up.
 
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:

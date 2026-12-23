@@ -136,7 +136,7 @@ just as it is now is marked Current and offers no Restore, which would change no
 ## Deleting a module or a workspace
 
 **A module** is deleted from its menu, after you type its name: "..." in its page header, or "..."
-or a right-click on its row in the side panel or on the Overview. It is refused while someone else
+or a right-click on its tile in the workspace or its row in the side panel. It is refused while someone else
 may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
 first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
 nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
@@ -246,6 +246,8 @@ It holds:
 - `defaultFolder`: where new workspaces go.
 - `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
   when you last opened it.
+- `recentModules`: the modules you opened, newest first, so the one you opened last stands first in its workspace.
+- `pinned`: the workspaces and modules you pinned to the top of their lists.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),

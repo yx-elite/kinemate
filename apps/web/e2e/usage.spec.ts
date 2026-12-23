@@ -177,17 +177,29 @@ test("Settings › Usage shows a cost Kinemate estimated as estimated, and one i
   await expect(runs.nth(2)).toContainText("≈ $0.12");
 });
 
-test("the side panel's foot shows your plan, its account and each window, and opens Settings", { tag: ["@settings", "@home"] }, async ({ page }) => {
+test("the side panel's foot shows your plan and its nearest limit, every limit while you point at it, and opens Settings", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const usage = tracker(page);
-  await expect(usage).toContainText("Claude Max");
+  // One quiet row: the limit of all models you are nearest to, not the one of a single model.
+  await expect(usage).toHaveText("Claude MaxWeekly 70%");
+  await usage.hover();
   await expect(usage).toContainText("engineer@example.com");
   const windows = usage.getByRole("listitem");
   await expect(windows).toHaveCount(3);
   await expect(windows.nth(0)).toContainText(/^5-hour · .*4%$/);
   await expect(windows.nth(2)).toContainText(/^Weekly Fable · .*100%/);
 
-  await usage.click();
+  // It goes when you leave, and the keyboard opens it too.
+  await page.getByRole("main").hover();
+  await expect(windows).toHaveCount(0);
+  await usage.getByRole("link").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(windows).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(windows).toHaveCount(0);
+
+  await usage.getByRole("link").click();
   await expect(page).toHaveURL(/\/settings\/ai$/);
 });
 
@@ -195,7 +207,8 @@ test("with an API key the side panel's foot shows what today and this month cost
   await changeSettings({ provider: { kind: "api-key" } });
   await writeFile(usageFile, `${JSON.stringify(line(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true }))}\n`);
   await page.goto("/settings/appearance");
-  await expect(tracker(page)).toContainText("API key");
+  await expect(tracker(page)).toHaveText("API keyToday $0.50");
+  await tracker(page).hover();
   await expect(tracker(page)).toContainText("Today$0.50");
   await expect(tracker(page)).toContainText("This month$0.50");
   await expect(tracker(page).getByRole("meter")).toHaveCount(0);

@@ -140,15 +140,15 @@ afterEach(() => {
 });
 
 /** A stage on a page box of its own, until the test ends. */
-function newStage() {
-  const stage = createStage(new pretend.Element() as unknown as HTMLElement, false);
+function newStage(size: { clientWidth?: number; clientHeight?: number } = {}) {
+  const stage = createStage(Object.assign(new pretend.Element(), size) as unknown as HTMLElement, false);
   stages.push(stage);
   return stage;
 }
 
 /** A stage with the machine on it, its first frames shown. */
-async function staged() {
-  const stage = newStage();
+async function staged(size?: { clientWidth: number; clientHeight: number }) {
+  const stage = newStage(size);
   await stage.load("machine.glb");
   play(10);
   return stage;
@@ -214,6 +214,14 @@ describe("createStage", () => {
     expect(pictures.length).toBeGreaterThan(before);
     expect(pictures.slice(before).some(({ shadow }) => shadow)).toBe(false);
     play(300);
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
+  });
+
+  it("keeps a small picture, such as a card's, as sharp while it moves", async () => {
+    const stage = await staged({ clientWidth: 400, clientHeight: 300 });
+    stage.setQuality({ preset: "ultra" });
+    play(2);
+    drag(80, 0);
     expect(pretend.renderer.getPixelRatio()).toBe(1.5);
   });
 

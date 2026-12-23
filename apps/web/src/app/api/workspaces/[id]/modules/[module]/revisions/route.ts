@@ -17,6 +17,7 @@ export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]
         placement: placedBy(placement, guessUp(revision.program)),
         parts,
         model: model && {
+          shapes: model.counts.shapes,
           bytes: model.files.model,
           farBytes: model.files.far,
           triangles: model.counts.triangles,

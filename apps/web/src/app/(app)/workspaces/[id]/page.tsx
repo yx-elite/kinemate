@@ -1,10 +1,14 @@
-import { catchKinemateError, displayPath, KinemateError, openWorkspaceById } from "@kinemate/workspace";
+import path from "node:path";
+import { catchKinemateError, displayPath, KinemateError, moduleCards, openWorkspaceById } from "@kinemate/workspace";
+import { cookies } from "next/headers";
 import { Frame } from "@/components/app-shell/frame";
 import { Missing } from "@/components/page/missing";
-import { PageBody, PageHeader } from "@/components/page/page-header";
+import { PageHeader } from "@/components/page/page-header";
+import { WidePage } from "@/components/page/wide-page";
 import { WorkspacePanel } from "@/components/panels/workspace-panel";
-import { ModuleRows, NoModules } from "@/components/workspace/module-rows";
-import { AddModuleButton } from "@/components/workspace/workspace-actions";
+import { ModuleBoard, NoModules } from "@/components/workspace/module-board";
+import { moduleViewOf } from "@/components/workspace/module-views";
+import { PAGE_COOKIES } from "@/lib/page-cookies";
 
 export default async function WorkspacePage({ params }: PageProps<"/workspaces/[id]">) {
   const { id } = await params;
@@ -12,17 +16,19 @@ export default async function WorkspacePage({ params }: PageProps<"/workspaces/[
   const workspace = await catchKinemateError(openWorkspaceById(id));
   if (workspace instanceof KinemateError) return <Missing title="Kinemate can't open this workspace" message={workspace.message} />;
 
-  const { name, path, modules, broken } = workspace;
+  const { name, path: root, broken } = workspace;
+  const [modules, kept] = await Promise.all([moduleCards({ id, path: root }, workspace.modules), cookies()]);
+  const view = moduleViewOf(kept.get(PAGE_COOKIES.modules)?.value);
   return (
-    <Frame
-      panel={<WorkspacePanel workspace={{ id, name, path }} modules={modules} current="overview" />}
-      title={name}
-      current={{ id, name }}
-    >
-      <PageBody>
-        <PageHeader title={name} description={displayPath(path)} actions={modules.length + broken.length > 0 && <AddModuleButton workspaceId={id} />} />
-        {modules.length + broken.length > 0 ? <ModuleRows workspace={{ id, path }} modules={modules} broken={broken} /> : <NoModules workspaceId={id} />}
-      </PageBody>
+    <Frame panel={<WorkspacePanel workspace={{ id, name, path: root }} modules={modules} />} title={name} stage={view === "showroom" && modules.length > 0} current={{ id, name }}>
+      {modules.length + broken.length > 0 ? (
+        <ModuleBoard key={id} workspace={{ id, name, path: root, folder: displayPath(path.dirname(root)) }} modules={modules} broken={broken} view={view} />
+      ) : (
+        <WidePage>
+          <PageHeader title={name} description={displayPath(root)} />
+          <NoModules workspaceId={id} />
+        </WidePage>
+      )}
     </Frame>
   );
 }

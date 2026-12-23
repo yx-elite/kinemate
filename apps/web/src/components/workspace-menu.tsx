@@ -1,13 +1,14 @@
 "use client";
 
-import type { WorkspaceCard } from "@kinemate/schema";
-import { ArrowUpRight, Copy, FolderOpen, Trash2, X } from "lucide-react";
+import { pinOf, type WorkspaceCard } from "@kinemate/schema";
+import { ArrowUpRight, Copy, FolderOpen, Pin, PinOff, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
 import { type Action, RowMenu } from "@/components/action-menu";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
+import { usePins } from "@/hooks/use-pins";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 import { namesChanged } from "@/lib/module-signals";
@@ -27,6 +28,7 @@ type Props = {
 export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, children }: Props) {
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
+  const pin = usePinAction(pinOf(workspace.id));
   const leave = () => {
     namesChanged();
     if (leaveOnRemove) router.push("/");
@@ -50,7 +52,7 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
         label={`More actions for ${workspace.name}`}
         className={className}
         groups={[
-          [...open, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
+          [...open, pin, { label: revealLabel(), icon: FolderOpen, soon: "Soon" }, { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
           [
             { label: "Remove from list", icon: X, onSelect: remove },
             { label: "Delete workspace", icon: Trash2, danger: true, onSelect: () => setDeleting(true) },
@@ -81,6 +83,13 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       </AppDialog>
     </>
   );
+}
+
+/** The menu row that pins a workspace or a module to the top of its list, or takes it off again. */
+export function usePinAction(pin: string): Action {
+  const { isPinned, toggle } = usePins();
+  const pinned = isPinned(pin);
+  return { label: pinned ? "Unpin" : "Pin to the top", icon: pinned ? PinOff : Pin, onSelect: () => toggle(pin) };
 }
 
 /** Copies a folder's path, and says whether that worked. */

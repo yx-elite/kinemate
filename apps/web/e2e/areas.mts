@@ -101,13 +101,18 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${moduleApi}versions/`]: ["@versions"],
 
   // Components.
+  [`${parts}board/`]: ["@home"],
   [`${parts}desktop/`]: ["@desktop"],
   [`${parts}home/`]: ["@home"],
   [`${parts}look/`]: ["@look"],
+  [`${parts}machine/`]: ["@home", "@model"],
   [`${parts}model/`]: ["@model", "@look", "@motion"],
   [`${parts}model/version-switch.tsx`]: ["@model", "@versions"],
   [`${parts}motion/`]: ["@motion", "@chat"],
   [`${parts}motion/timeline/`]: ["@motion"],
+  [`${parts}page/shelf.tsx`]: ["@home"],
+  [`${parts}page/wide-page.tsx`]: ["@home", "@model", "@versions"],
+  [`${parts}panels/building-now.tsx`]: ["@home"],
   [`${parts}panels/home-panel.tsx`]: ["@home"],
   [`${parts}panels/workspace-panel.tsx`]: ["@home"],
   [`${parts}panels/settings-panel.tsx`]: ["@settings"],
@@ -120,8 +125,16 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}voice/`]: ["@settings", "@chat"],
   [`${parts}workspace/`]: ["@home", "@model", "@versions"],
   [`${parts}workspace/history-list.tsx`]: ["@versions"],
+  [`${parts}workspace/sessions.ts`]: ["@versions"],
   [`${parts}workspace/saved-versions.tsx`]: ["@versions"],
   [`${parts}workspace/versions-list.tsx`]: ["@versions"],
+
+  // Only what these pages use.
+  [`${src}app/folders.css`]: ["@home", "@model", "@versions"],
+  [`${src}app/machines.css`]: ["@home", "@model"],
+  [`${src}hooks/use-pins.ts`]: ["@home"],
+  [`${src}hooks/use-reflow.ts`]: ["@home"],
+  [`${src}lib/module-facts.ts`]: ["@home", "@model"],
 
   // The helper's own code.
   [`${src}server/ai-models.ts`]: ["@chat"],

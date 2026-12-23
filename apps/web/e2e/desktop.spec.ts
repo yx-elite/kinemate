@@ -1,6 +1,6 @@
 import { expect, type Page, test } from "@playwright/test";
 import { fakeApp, inDesktopApp as inApp, type WindowState } from "./desktop-app";
-import { ask, freshLine } from "./helpers";
+import { ask, freshLine, tile } from "./helpers";
 
 // The desktop app's top row: the tabs, and on Windows the window's buttons. The app hides the
 // system's title bar and the page draws the row. The tests stand in for the app's bridge.
@@ -266,7 +266,7 @@ test("a renamed module's tab takes the new name, and a deleted module's tab clos
   await page.getByRole("dialog").getByRole("button", { name: "Rename" }).click();
   await expect.poll(() => tabNames(page)).toEqual(["Home", "Pallet infeed, Line", "Outfeed, Line"]);
 
-  await page.getByRole("main").getByRole("link", { name: /Outfeed/ }).click({ button: "right" });
+  await tile(page, "Outfeed").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete module…" }).click();
   await page.getByRole("dialog").getByLabel("Type Outfeed to confirm").fill("Outfeed");
   await page.getByRole("dialog").getByRole("button", { name: "Delete module" }).click();

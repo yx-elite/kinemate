@@ -49,7 +49,20 @@ export type CardBuilder = z.infer<typeof CardBuilder>;
 export const CardBuilders = z.record(z.string(), z.array(CardBuilder));
 export type CardBuilders = z.infer<typeof CardBuilders>;
 
-/** One workspace card on the home screen. */
+/** A module as its card shows it. Each number is null while there is none, such as the parts of a STEP file that isn't processed yet. */
+export const ModuleCard = ModuleSummary.extend({
+  /** How many parts the machine has. */
+  parts: z.number().int().nullable(),
+  /** How long its cycle takes, in seconds. */
+  cycle: z.number().nullable(),
+  /** Its newest saved version, such as "v003". */
+  version: z.string().nullable(),
+  /** When you opened it last on this computer. */
+  openedAt: z.iso.datetime().nullable(),
+});
+export type ModuleCard = z.infer<typeof ModuleCard>;
+
+/** One workspace on the home screen, with the few of its modules that show there. */
 export const WorkspaceCard = z.object({
   id: z.uuid(),
   name: z.string(),
@@ -57,11 +70,19 @@ export const WorkspaceCard = z.object({
   /** The folder that holds the workspace, written for people, such as "~/Documents". */
   folder: z.string(),
   network: z.boolean(),
-  modules: z.number().int(),
+  openedAt: z.iso.datetime(),
+  /** How many modules it has in all. */
+  count: z.number().int(),
+  /** Its first modules, in their usual order. */
+  modules: z.array(ModuleCard),
   /** Set when workspace.json can't be read. */
   problem: z.string().nullable(),
 });
 export type WorkspaceCard = z.infer<typeof WorkspaceCard>;
+
+/** A module you opened lately, to go back to. */
+export const OpenedModule = z.object({ workspace: z.object({ id: z.uuid(), name: z.string() }), module: ModuleSummary, openedAt: z.iso.datetime() });
+export type OpenedModule = z.infer<typeof OpenedModule>;
 
 /** A starting place in the folder browser, such as Documents or a drive. */
 export const Place = z.object({ label: z.string(), path: z.string(), kind: z.enum(["home", "folder", "drive"]) });
@@ -159,9 +180,10 @@ export const RevisionRow = Revision.extend({
   placement: Placement,
   /** `size` is how long, wide and high the machine is along X, Y and Z, in mm. Null when no part is placed. */
   parts: z.object({ placed: z.int().nonnegative(), skipped: z.int().nonnegative(), size: z.tuple([z.number(), z.number(), z.number()]).nullable() }).nullable(),
-  /** `bytes` and `farBytes` are the sizes of model.glb and model-far.glb. */
+  /** `bytes` and `farBytes` are the sizes of model.glb and model-far.glb. `shapes` is how many different parts there are: copies of one count once. */
   model: z
     .object({
+      shapes: z.int().nonnegative(),
       bytes: z.int().nonnegative(),
       farBytes: z.int().nonnegative(),
       triangles: z.int().nonnegative(),

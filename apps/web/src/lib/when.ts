@@ -27,6 +27,18 @@ export function dayText(iso: string): string {
 /** The time of day, such as "9:45 AM", as version rows show it. */
 export const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
 
+/** From one time to another on the same day, such as "8:42 – 9:06 AM", or only the end of a stretch that began on an earlier day. */
+export const stretchText = (from: string, to: string) =>
+  dayText(from) === dayText(to) ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).formatRange(new Date(from), new Date(to)) : timeText(to);
+
+/** How long something took, such as "24 min", "2 h" or "1 h 5 min". */
+export function howLong(from: string, to: string): string {
+  const minutes = Math.round((Date.parse(to) - Date.parse(from)) / MINUTE);
+  if (minutes < 1) return "less than a minute";
+  const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
+  return [hours > 0 && `${hours} h`, rest > 0 && `${rest} min`].filter(Boolean).join(" ");
+}
+
 /** Things in the order given, split by the day of their time (`at`), each day named by `dayText`. */
 export function byDay<Item>(items: readonly Item[], at: (item: Item) => string): { day: string; items: Item[] }[] {
   const days: { day: string; items: Item[] }[] = [];

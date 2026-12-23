@@ -91,6 +91,8 @@ const REST_MS = 200;
  * all of that rests, so it stays smooth at Ultra too. `createEase` takes off more on a computer that needs it.
  */
 const SHARP_WHILE_MOVING = 1;
+/** A picture on a screen area of no more pixels than this stays as sharp while it moves, such as a machine on a card, at most 1216 by 372: it costs little, and thin wires would sparkle. */
+const SMALL_PICTURE = 460_000;
 /** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
 const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 /**
@@ -454,8 +456,8 @@ export type Stage = {
    * Where a view of the parts at `paths` stands the camera, looking from `from`: a direction in the
    * machine's own frame, such as [1, -1, 1]. It frames the pieces of them that show, as `fitParts`
    * would from there, in the machine's own frame as `pose` gives it. With `cuts`, the view cuts the
-   * machine through the middle of those pieces, square to `from`. Moves nothing. Null while no
-   * model shows, or when none of the parts shows.
+   * machine through the middle of those pieces, square to `from`. No `paths` frame the whole machine.
+   * Moves nothing. Null while no model shows, or when none of the parts shows.
    */
   viewOf(paths: readonly string[], from: readonly [number, number, number], cuts?: boolean): CutPose | null;
   /**
@@ -468,10 +470,10 @@ export type Stage = {
   shotOf(paths: readonly string[], from: readonly [number, number, number], seconds?: readonly number[]): CameraPose | null;
   /**
    * Holds the camera at `pose` until the next call, for a tour that moves it each frame: no glide and
-   * no turning by hand, and the picture fills the whole box. Null gives the camera back where it
-   * stands now.
+   * no turning by hand, and the picture fills the whole box, or its free part when it stands `beside` the cards. Null
+   * gives the camera back where it stands now.
    */
-  steer(pose: CameraPose | null): void;
+  steer(pose: CameraPose | null, beside?: boolean): void;
   /** Where `points`, in metres in the machine's own frame, fall on the box, in CSS pixels from its top left: null for one behind the camera. */
   onScreen(points: readonly (readonly number[])[]): ({ x: number; y: number } | null)[];
   /** The middle of the pieces of the parts at `paths` that show, where they stand now, in the machine's own frame. Null when none shows. */
@@ -479,9 +481,10 @@ export type Stage = {
   /**
    * A small picture for each of `shots`: the machine seen from its pose, with the cycle at its
    * `at` seconds, `width` CSS pixels wide and as tall as the box is for its width, as a PNG data
-   * address. The view on screen stays as it was. None while no model shows.
+   * address. The view on screen stays as it was. None while no model shows. Both formats keep what is
+   * see-through beside the machine: a WebP is a tenth of the size, for pictures you keep many of.
    */
-  snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number): string[];
+  snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number, format?: "image/png" | "image/webp"): string[];
   /**
    * Films with pictures of `width` by `height` pixels, in the shape of the box, until the film ends.
    * Meanwhile the box shows the picture drawn last, and nothing moves by itself. Null while no model shows.
@@ -1289,8 +1292,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let wentAt = -Infinity;
   /** How much less sharp a moving picture is drawn here, so it stays smooth. */
   const ease = createEase();
+  const small = () => container.clientWidth * container.clientHeight * screenPixels ** 2 <= SMALL_PICTURE;
   /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while the picture moves. */
-  const sharpness = (graded: Graded) => (turning || going ? Math.min(graded.sharpness, SHARP_WHILE_MOVING) * ease.share : graded.sharpness);
+  const sharpness = (graded: Graded) => (turning || going ? Math.min(graded.sharpness, small() ? 2 : SHARP_WHILE_MOVING) * ease.share : graded.sharpness);
   /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
     const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
@@ -1843,8 +1847,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     moveTo(target, target.clone().addScaledVector(from, away), true, gentle ? GENTLE_SECONDS : GLIDE_SECONDS);
   }
 
-  /** Holds the camera at `next`, or gives it back for null. */
-  function steer(next: CameraPose | null) {
+  /** Holds the camera at `next`, in the whole box or `beside` the cards, or gives it back for null. */
+  function steer(next: CameraPose | null, beside = false) {
     if (!model || !shape) return;
     if (!next) {
       if (!steering) return;
@@ -1855,16 +1859,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       controls.update();
       return;
     }
-    if (!steering) {
+    const wanted = beside ? { ...besideCards() } : { left: 0, right: 0, bottom: 0 };
+    if (!steering || shown.left !== wanted.left || shown.right !== wanted.right || shown.bottom !== wanted.bottom) {
       steering = true;
       glide = undefined;
       yours = true;
       controls.enabled = false;
-      shown = { left: 0, right: 0, bottom: 0 };
+      shown = wanted;
       look();
     }
     upright.updateMatrixWorld();
     const { position, target } = placeOf(upright.matrixWorld, next);
+    // The controls would tell that the view moved, but they keep still.
+    if (!camera.position.equals(position) || !controls.target.equals(target)) viewed = true;
     controls.target.copy(target);
     camera.position.copy(position);
     camera.lookAt(target);
@@ -1997,12 +2004,12 @@ async function show(src: string, sameMachine: boolean) {
     viewOf(paths, from, cuts = false) {
       if (!model || !parts || !shape) return null;
       const pieces = shownPieces(paths);
-      if (pieces.length === 0) return null;
+      if (paths.length > 0 && pieces.length === 0) return null;
       model.updateWorldMatrix(true, true);
       upright.updateMatrixWorld();
       const side = leaning(new Vector3(...from).transformDirection(upright.matrixWorld));
-      const corners = pieceCorners(pieces, shownHiding);
-      const { target, distance } = framing(corners, side);
+      const corners = paths.length > 0 ? pieceCorners(pieces, shownHiding) : shownCorners();
+      const { target, distance } = framing(corners, side, false, paths.length > 0 ? PART_ROOM : 1);
       const pose = poseIn(upright.matrixWorld, target.clone().addScaledVector(side, Math.max(distance, CLOSEST)), target);
       if (!cuts) return pose;
       const middle = new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert());
@@ -2095,7 +2102,7 @@ async function show(src: string, sameMachine: boolean) {
       upright.updateMatrixWorld();
       return new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert()).toArray();
     },
-    snapshots(shots, width) {
+    snapshots(shots, width, format = "image/png") {
       const { clientWidth: boxWidth, clientHeight: boxHeight } = container;
       const picture = document.createElement("canvas").getContext("2d");
       if (!model || !shape || !boxWidth || !boxHeight || !picture) return [];
@@ -2116,8 +2123,9 @@ async function show(src: string, sameMachine: boolean) {
           renderer.shadowMap.needsUpdate = true;
           renderer.render(scene, camera);
           // Read at once, in the same task as the render: the canvas keeps no picture after it.
+          picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
           picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
-          return picture.canvas.toDataURL("image/png");
+          return picture.canvas.toDataURL(format, 0.85);
         }),
       );
       camera.position.copy(position);

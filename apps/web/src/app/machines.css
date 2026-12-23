@@ -1,0 +1,185 @@
+/* Machines on the pages outside the 3D workspace: the small studio each one stands in, the pictures that turn under the
+   pointer, the Showroom, and the small picture of a cycle. */
+
+:root {
+  --studio-lit: var(--km-surface);
+  --studio-mid: color-mix(in oklab, var(--km-surface) 55%, var(--km-bg));
+  --studio-far: color-mix(in oklab, var(--km-bg) 92%, var(--km-line-strong));
+  @variant dark {
+    --studio-lit: color-mix(in oklab, var(--km-paper) 26%, var(--km-surface));
+    --studio-mid: color-mix(in oklab, var(--km-paper) 13%, var(--km-surface));
+    --studio-far: color-mix(in oklab, var(--km-paper) 5%, var(--km-surface));
+  }
+}
+
+/* A machine's own small studio: plain and neutral, with the light from above, so the machine is the only thing in colour.
+   The hairline is drawn over it, so no other colour shows in a corner. Empty (`data-empty`), it is a dashed place. While
+   its machine is on the way (`data-waits`), a soft light sweeps across it. */
+@utility studio {
+  position: relative;
+  display: block;
+  flex-shrink: 0;
+  overflow: hidden;
+  border-radius: var(--studio-corner, var(--radius-lg));
+  background: radial-gradient(85% 95% at 50% 28%, var(--studio-lit), var(--studio-mid) 58%, var(--studio-far));
+  @apply edge-over;
+  &[data-empty] {
+    background: none;
+    &::after {
+      border: 1px dashed var(--edge-strong);
+      box-shadow: none;
+    }
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &[data-waits]::before {
+      content: "";
+      position: absolute;
+      inset: 0;
+      background: linear-gradient(105deg, transparent 30%, var(--studio-lit) 50%, transparent 70%);
+      animation: studio-waits 1.8s ease-in-out infinite;
+    }
+  }
+}
+
+@keyframes studio-waits {
+  from {
+    transform: translateX(-100%);
+  }
+  75%,
+  to {
+    transform: translateX(100%);
+  }
+}
+
+/* The same light over a whole page, for the one machine of the Showroom. */
+@utility studio-stage {
+  background: radial-gradient(72% 64% at 50% 42%, var(--studio-lit), var(--studio-mid) 56%, var(--studio-far));
+}
+
+/* A module as a tile, which opens with a click. The one whose details show beside it wears a ring round its picture, a small gap
+   away, which grows out of the picture's edge. */
+@utility module-tile {
+  position: relative;
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  & .studio {
+    outline: 2px solid transparent;
+    outline-offset: -1px;
+    transition:
+      outline-color 160ms ease-out,
+      outline-offset 220ms var(--ease-fluid),
+      box-shadow 220ms ease-out;
+  }
+  &:hover .studio {
+    box-shadow: var(--shadow-card-hover);
+  }
+  &[data-chosen] .studio {
+    outline-color: var(--km-primary);
+    outline-offset: 2px;
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & .studio {
+      transition: none;
+    }
+  }
+}
+
+/* A link that covers its whole card or row, under the buttons on it. Its focus ring follows the card's corner, inside its edge. */
+@utility covers {
+  position: absolute;
+  z-index: 1;
+  inset: 0;
+  border-radius: inherit;
+  outline: none;
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+
+/* The machine in its studio: its still, and the board it turns on while you point at it, which takes the still's place. */
+@utility turntable {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  & > * {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    object-fit: contain;
+    user-select: none;
+  }
+  & > canvas {
+    visibility: hidden;
+  }
+  & > canvas[data-on] {
+    visibility: visible;
+  }
+  &:has(> canvas[data-on]) > img {
+    visibility: hidden;
+  }
+  @starting-style {
+    opacity: 0;
+  }
+  transition: opacity 400ms ease-out;
+}
+
+/* What stands over a machine that fills its place: frosted, so the studio glows through. Solid when See-through is off.
+   A dark note over a light background, or a light one over a dark, would come out mid grey: there `--note` lets less through. */
+@utility live-note {
+  border-radius: var(--note-corner, calc(var(--radius-lg) + 4px));
+  background-color: var(--km-surface);
+  box-shadow: var(--shadow-float);
+  :root:not([data-solid]) & {
+    background-color: color-mix(in oklab, var(--km-surface) var(--note, 62%), transparent);
+    backdrop-filter: blur(24px) saturate(1.4);
+    @media (prefers-reduced-transparency: reduce) {
+      background-color: var(--km-surface);
+      backdrop-filter: none;
+    }
+  }
+}
+
+/* A row that scrolls sideways: what is past an end fades out there. The row's own ends stand 16 px in, clear of it. */
+@utility strip-fade {
+  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
+}
+
+/* A cycle as a small picture of its timeline: a thin row for each thing that moves, in the row's own colour, and a playhead. */
+@utility mini-cycle {
+  position: relative;
+  display: grid;
+  gap: 3px;
+  padding-block: 3px;
+  overflow: hidden;
+  & > svg {
+    width: 100%;
+    height: 7px;
+    border-radius: 2px;
+    background-color: color-mix(in oklab, var(--km-ink) 8%, transparent);
+    fill: color-mix(in srgb, var(--hue) 78%, var(--km-surface));
+  }
+  /* As wide as the picture, so moving it by a share of its own width moves the line by that share of the cycle. */
+  & > i {
+    position: absolute;
+    inset: 0;
+    border-left: 1.5px solid var(--km-live);
+  }
+}
+
+/* How long a cycle is beside the longest one of its list: one bar in the text colour. */
+@utility cycle-bar {
+  height: 6px;
+  overflow: hidden;
+  border-radius: 9999px;
+  background-color: var(--edge);
+  & > i {
+    display: block;
+    height: 100%;
+    min-width: 6px;
+    border-radius: inherit;
+    background-color: color-mix(in oklab, var(--km-ink) 55%, transparent);
+  }
+}

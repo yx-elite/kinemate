@@ -35,7 +35,8 @@
 }
 
 :root[data-theme="dark"],
-:root[data-tone="dark"] :is(.menu, .on-stage) {
+:root[data-tone="dark"] :is(.menu, .on-stage),
+.dark-island {
   --km-bg: #222428;
   --km-panel: #181A1E;
   --km-shell: #0B0D11;

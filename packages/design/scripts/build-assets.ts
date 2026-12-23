@@ -17,10 +17,10 @@ function uiVars(colors: UiColors, indent: string): string[] {
 /**
  * A dark island on a light page: the cards and menus over a dark 3D stage (the `menu` recipe), and
  * a lone control there (`on-stage`), while the stage says its background is dark (`data-tone` on
- * <html>). They take the dark colours, so their words and lines show on the dark that glows through
+ * <html>), and a card that says so itself (`dark-island`). They take the dark colours, so their words and lines show on the dark that glows through
  * them.
  */
-const DARK_ISLAND = ':root[data-tone="dark"] :is(.menu, .on-stage)';
+const DARK_ISLAND = ':root[data-tone="dark"] :is(.menu, .on-stage),\n.dark-island';
 
 // Dark applies when chosen, or when the system is dark and light was not chosen, and on a dark island.
 function themeCss(): string {

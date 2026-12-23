@@ -6,7 +6,8 @@ import { ask, makeLine } from "./helpers";
 import { changeSettings } from "./provider";
 
 const folder = path.join(testWorkspaces, "home");
-const card = (page: Page, name: string) => page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("link", { name: `Open ${name}` }) });
+const folderOf = (page: Page, name: string) => page.getByRole("main").getByRole("listitem").filter({ has: page.getByRole("link", { name: `Open ${name}` }) });
+const buildingNow = (page: Page) => page.getByRole("complementary", { name: "Side panel" }).getByRole("region", { name: "Building now" });
 
 // Each test starts with an empty recent list.
 test.beforeEach(async ({ baseURL }) => {
@@ -15,27 +16,25 @@ test.beforeEach(async ({ baseURL }) => {
 });
 test.afterEach(() => rm(folder, { recursive: true, force: true }));
 
-test("a module someone else builds shows as a face on its workspace card, opens from the list, and goes when they stop", { tag: ["@home", "@teamwork"] }, async ({ page, baseURL }) => {
+test("a module someone else builds shows their face on its workspace's folder, opens from the side panel, and goes when they stop", { tag: ["@home", "@teamwork"] }, async ({ page, baseURL }) => {
   const workspace = await makeLine(baseURL!, folder);
   await ask(secondHelper, "workspaces/open", { path: workspace.path });
   const lock = { route: `workspaces/${workspace.id}/modules/infeed/lock`, window: crypto.randomUUID() };
   await ask(secondHelper, lock.route, { window: lock.window, action: "take" });
 
   await page.goto("/");
-  const summary = card(page, "Line").getByRole("button", { name: "1 active" });
-  await expect(summary.getByRole("img", { name: "Engineer B" })).toBeVisible();
-  // Pointing at the card with one builder slides "Open" in beside the face.
-  await card(page, "Line").hover();
-  await summary.hover();
-  const row = page.getByRole("list", { name: "Building now" }).getByRole("link");
-  await expect(row).toHaveText(/Engineer B\s*Infeed/);
+  const face = folderOf(page, "Line").getByRole("img", { name: "Engineer B is building" });
+  await expect(face).toBeVisible();
+  const row = buildingNow(page).getByRole("link");
+  await expect(row).toHaveText(/Infeed\s*Engineer B/);
   await row.click();
   await expect(page).toHaveURL(/\/modules\/infeed$/);
 
   await ask(secondHelper, lock.route, { window: lock.window, action: "stop" });
   await page.goto("/");
-  await expect(card(page, "Line").getByRole("link", { name: "Open Line" })).toBeVisible();
-  await expect(summary).toBeHidden({ timeout: 10_000 });
+  await expect(folderOf(page, "Line").getByRole("link", { name: "Open Line" })).toBeVisible();
+  await expect(face).toBeHidden({ timeout: 10_000 });
+  await expect(buildingNow(page)).toBeHidden();
 });
 
 /** Opens home with 20 workspaces. Returns how long the second load took to learn who builds what, in ms. */
@@ -50,7 +49,7 @@ async function loadHomeWith20(page: Page, baseURL: string): Promise<number> {
   return page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
 }
 
-test("home with 20 workspaces shows every card and learns who builds what", { tag: ["@home"] }, async ({ page, baseURL }) => {
+test("home with 20 workspaces shows every folder and learns who builds what", { tag: ["@home"] }, async ({ page, baseURL }) => {
   await loadHomeWith20(page, baseURL!);
 });
 
@@ -76,11 +75,8 @@ test("a teammate sees the name and picture you chose in Settings on the module y
     await fetch(`${secondHelper}/api/workspaces/recent`, { method: "DELETE", headers: { origin: secondHelper } });
     await ask(secondHelper, "workspaces/open", { path: workspace.path });
     await page.goto(secondHelper);
-    const summary = card(page, "Line").getByRole("button", { name: "1 active" });
-    await expect(summary.getByRole("img", { name: "Ana Lim" })).toBeVisible();
-    await card(page, "Line").hover();
-    await summary.hover();
-    await expect(page.getByRole("list", { name: "Building now" }).getByRole("link")).toHaveText(/Ana Lim\s*Infeed/);
+    await expect(folderOf(page, "Line").getByRole("img", { name: "Ana Lim is building" })).toBeVisible();
+    await expect(buildingNow(page).getByRole("link")).toHaveText(/Infeed\s*Ana Lim/);
   } finally {
     await ask(baseURL!, lock.route, { window: lock.window, action: "stop" });
     await changeSettings({ profile: undefined });

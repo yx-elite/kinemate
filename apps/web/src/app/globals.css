@@ -7,11 +7,13 @@
 @import "./timeline.css";
 @import "./details.css";
 @import "./motion.css";
+@import "./machines.css";
+@import "./folders.css";
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
 @custom-variant dark {
   /* Also a dark island: the cards and menus over a dark 3D stage on a light page (`data-tone` on <html>, set by the stage). */
-  &:where([data-theme="dark"], [data-theme="dark"] *, :root[data-tone="dark"] :is(.menu, .on-stage), :root[data-tone="dark"] :is(.menu, .on-stage) *) {
+  &:where([data-theme="dark"], [data-theme="dark"] *, :root[data-tone="dark"] :is(.menu, .on-stage), :root[data-tone="dark"] :is(.menu, .on-stage) *, .dark-island, .dark-island *) {
     @slot;
   }
   @media (prefers-color-scheme: dark) {
@@ -27,7 +29,8 @@
 /* Every colour comes from @kinemate/design. This file only gives shadcn's names to our tokens.
    A dark island sets them again from its own dark tokens. */
 :root,
-:root[data-tone="dark"] :is(.menu, .on-stage) {
+:root[data-tone="dark"] :is(.menu, .on-stage),
+.dark-island {
   --background: var(--km-shell);
   --foreground: var(--km-ink);
   --card: var(--km-surface);
@@ -57,7 +60,8 @@
  * Dark: shadows don't show on dark, so a faint light ring and a light top edge do the work.
  */
 :root,
-:root[data-tone="dark"] :is(.menu, .on-stage) {
+:root[data-tone="dark"] :is(.menu, .on-stage),
+.dark-island {
   --edge: color-mix(in oklab, var(--km-carbon) 9%, transparent);
   --edge-strong: color-mix(in oklab, var(--km-carbon) 15%, transparent);
   --fill-raised: var(--km-surface);
@@ -226,12 +230,12 @@
   --font-mono: var(--font-geist-mono);
   /* Titles are in the main font, set apart by weight and size. The logo alone keeps the display font. */
   --font-heading: var(--font-sans);
-  /* One corner scale: slim chips 3 px, a timeline step's bar, tags and tiles 6 px, controls 8 px, menus 12 px, cards and floats 20 px, the shell 16 px. */
+  /* One corner scale: slim chips 3 px, a timeline step's bar, tags and tiles 6 px, controls 8 px, menus 12 px, cards, titled frames, floats and the shell 16 px. */
   /* Slim chips on the motion timeline, such as the time over the playhead: a bigger corner makes so small a chip a pill. */
   --radius-sm: 3px;
   --radius-md: 6px;
   --radius-lg: 8px;
-  --radius-xl: 20px;
+  --radius-xl: 16px;
   --radius-2xl: 16px;
   /* One spacing scale, used as px-gutter, p-card, gap-stack, mb-section and h-band. */
   --spacing-gutter: var(--gutter);
@@ -349,6 +353,27 @@
   }
 }
 
+/* A field that is a button, such as the search box of the side panel: it opens the place where you type. Its edge and its words
+   darken while you point at it, as the field you are about to write in. */
+@utility field-link {
+  @apply field;
+  cursor: text;
+  transition:
+    box-shadow 160ms ease-out,
+    color 160ms ease-out;
+  &:hover {
+    color: var(--foreground);
+    box-shadow:
+      0 0 0 1px color-mix(in oklab, var(--foreground) 26%, transparent),
+      0 1px 2px -1px color-mix(in oklab, var(--km-carbon) 10%, transparent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: 1px;
+    box-shadow: var(--shadow-field);
+  }
+}
+
 /* The raised look of the chosen part of a `Segmented` choice, as a layer of its own under the words,
    so it slides from one part to the next. While it shows, the parts themselves stay flat (`segment-flat`). */
 @utility segment-thumb {
@@ -365,6 +390,7 @@
 }
 @utility segment-flat {
   &[data-checked][data-checked],
+  &[aria-current="true"][aria-current="true"],
   &[aria-current="page"][aria-current="page"] {
     background-color: transparent;
     background-image: none;
@@ -525,12 +551,8 @@
   background-color: var(--km-surface);
 }
 
-/* A pane that cuts what it holds at its corners, such as the live preview in the Share window: everything in it is cut
-   in one go, and the hairline is drawn over it, so no other colour shows in a corner. */
-@utility pane-cut {
-  border-radius: var(--radius-lg);
-  clip-path: inset(0 round var(--radius-lg));
-
+/* A hairline over what a box holds, along its corner. For a box whose contents reach its edge, where a ring outside would be cut off. */
+@utility edge-over {
   &::after {
     content: "";
     position: absolute;
@@ -541,15 +563,23 @@
   }
 }
 
+/* A pane that cuts what it holds at its corners, such as the live preview in the Share window: everything in it is cut
+   in one go, and the hairline is drawn over it, so no other colour shows in a corner. */
+@utility pane-cut {
+  @apply edge-over;
+  border-radius: var(--radius-lg);
+  clip-path: inset(0 round var(--radius-lg));
+}
+
 /* A field or a pane 8 px inside a card, such as the chat's bar and Kinora's questions in the chat card: its corner is
-   the card's 20 px less those 8 px, so the two corners stay parallel. */
+   the card's less those 8 px, so the two corners stay parallel. */
 @utility field-inset {
   @apply field;
-  border-radius: calc(var(--radius-lg) + 4px);
+  border-radius: calc(var(--radius-xl) - 8px);
 }
 @utility pane-inset {
   @apply pane;
-  border-radius: calc(var(--radius-lg) + 4px);
+  border-radius: calc(var(--radius-xl) - 8px);
 }
 
 /* The box beside an answer you tick with others: a ring with the slim corner, filled with a check once ticked (`data-on`). */
@@ -647,14 +677,6 @@
   }
 }
 
-/* A whole card you can click: it lifts a little more on hover. */
-@utility card-link {
-  transition: box-shadow 0.2s;
-  &:hover {
-    box-shadow: var(--shadow-card-hover);
-  }
-}
-
 /* A place where something will go: a dashed outline, no fill. */
 @utility slot {
   border-radius: var(--radius-xl);
@@ -710,6 +732,12 @@
   [data-tone="dark"] & {
     color: var(--km-ink);
   }
+}
+
+/* One card that is a dark island by itself, on a page whose other cards and menus stay light, such as the card over a machine
+   that stands on a dark background of its own. */
+@utility dark-island {
+  color: var(--km-ink);
 }
 
 /* A floating tray for dialogs: tinted outer shell lifted by a long soft shadow. */
@@ -810,12 +838,6 @@ html[data-desktop] {
     border-radius: 0;
     box-shadow: none;
   }
-}
-
-/* A card's contents and their ground, cut along the card's curve in one go (see "Sharp on every screen" in AGENTS.md).
-   For a layer inside a `card` whose colour differs from the card's, such as a 3D preview's backdrop. */
-@utility clip-card {
-  clip-path: inset(0 round var(--radius-xl));
 }
 
 /* The small square behind a row's icon. Every row gets the same tile; the raised row marks the current page. */

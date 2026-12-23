@@ -51,6 +51,11 @@ export async function makeLine(helper: string, parent: string): Promise<{ id: st
 /** Where the panels beside the 3D view stand on a new computer. */
 export const BOTH_SIDES = { left: [["parts"]], right: [["details", "chat"]], float: [] };
 
+/** The link of a module on its workspace's page: its tile, or its row in the list. */
+export const tile = (page: Page, module: string) => page.getByRole("main").getByRole("link", { name: module, exact: true });
+/** The whole tile or row of a module there, with what stands on it. */
+export const tileCard = (page: Page, module: string) => page.getByRole("article").filter({ has: page.getByRole("link", { name: module, exact: true }) });
+
 export const sourceCard = (page: Page) => page.getByRole("region", { name: "Source files" });
 /** The Overview's preview of a processed revision: it shows once processing has made the 3D model. */
 export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d+ in 3D$/ });

@@ -2,14 +2,15 @@
 
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
-import { type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { IssueUrl } from "@/components/error-details";
 import { consumeWelcomeHandoff } from "@/components/reveal";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { TAKES_ROOM } from "@/hooks/use-reflow";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { GLIDE } from "@/lib/glide";
-import { rememberStagePanel } from "@/lib/stage-panel";
+import { remember } from "@/lib/page-cookies";
 import { FoldContext, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, useFold } from "./app-shell";
 import type { You } from "./profile-menu";
 import { Rail } from "./rail";
@@ -26,29 +27,44 @@ let shownBefore: boolean | null = null;
  * The rail, then the shell with the panel and the page. On a `stage` page, such as the 3D model, the
  * page gets the whole shell. Coming from another page by a link, the panel slides away, and going
  * back it slides in again. You can open it on the stage: it lies over the page instead of pushing
- * it aside, so the 3D model never moves. A reload shows it as you left it, with no motion.
+ * it aside, so the 3D model never moves. A reload shows it as you left it, with no motion. A page can become a
+ * stage and stop being one while it shows (`useFrameStage`), and the panel glides the same way.
+ * On a `menu` page, such as the settings, the panel is the way from page to page, so it always comes open.
  */
-export function FrameShell({ panel, title, current, you, stage, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; you: You; stage?: { panelOpen: boolean }; children: ReactNode }) {
+export function FrameShell({ panel, title, current, you, stage, menu = false, children }: { panel: ReactNode; title: string; current: RailWorkspace | null; you: You; stage?: { panelOpen: boolean }; menu?: boolean; children: ReactNode }) {
   const fold = useFold();
   const { width, setWidth, resetWidth } = fold;
   const [before] = useState(shownBefore);
+  const [onStage, setStage] = useState(stage !== undefined);
+  /** Whether the panel showed just before this page came, or before it became a stage or stopped being one. A new one plays the glide. */
+  const [came, setCame] = useState({ shown: before });
   // A link into a stage page, such as "Open in 3D", always gives the whole stage. Only a reload
   // brings the panel back as you left it.
   const [laidOver, setLaidOver] = useState(before === null && (stage?.panelOpen ?? false));
   useEffect(() => {
-    if (stage && before !== null) rememberStagePanel(false);
-  }, [stage, before]);
-  const folded = stage ? !laidOver : fold.folded;
+    if (onStage && before !== null) remember("stagePanel", "shut");
+  }, [onStage, before]);
+  const [menuAway, setMenuAway] = useState(false);
+  const folded = onStage ? !laidOver : menu ? menuAway : fold.folded;
   useEffect(() => {
     shownBefore = !folded;
   }, [folded]);
-  // On a stage page, every panel button opens and closes the laid-over panel.
-  const stageFold = {
+  const state = {
     ...fold,
     folded,
-    toggle: () => {
-      rememberStagePanel(!laidOver);
-      setLaidOver(!laidOver);
+    // On a stage page, every panel button opens and closes the laid-over panel.
+    ...(onStage && {
+      toggle: () => {
+        remember("stagePanel", laidOver ? "shut" : "open");
+        setLaidOver(!laidOver);
+      },
+    }),
+    ...(menu && { toggle: () => setMenuAway(!menuAway) }),
+    setStage: (on: boolean) => {
+      if (on === onStage) return;
+      setCame({ shown: !folded });
+      setStage(on);
+      setLaidOver(false);
     },
   };
   const pathname = usePathname();
@@ -79,42 +95,43 @@ export function FrameShell({ panel, title, current, you, stage, children }: { pa
 
   const aside = useRef<HTMLElement>(null);
   const main = useRef<HTMLElement>(null);
-  // The page before showed the panel and this one doesn't, or the other way round: the panel
-  // glides there from where it was, and the page beside it moves along. Only `translate` moves,
-  // the same property the folded panel is hidden with, so the graphics chip does it all.
-  const [arrives] = useState(before !== null && before === folded && (stage ? "away" : !folded && "back"));
-  useLayoutEffect(() => {
+  // The page before showed the panel and this one doesn't, or the other way round, or this page just became a stage or
+  // stopped being one: the panel glides there from where it was, and the page beside it moves along. Only `translate`
+  // moves, the same property the folded panel is hidden with, so the graphics chip does it all.
+  const glideThere = useEffectEvent(() => {
     const [panel, page] = [aside.current, main.current];
-    if (!arrives || reduceMotion || !panel || !page) return;
-    const { transitionDuration, transitionTimingFunction: easing } = getComputedStyle(panel);
-    const glide = (element: HTMLElement, from: string, to: string) => element.animate({ translate: [from, to] }, { duration: parseFloat(transitionDuration) * 1000, easing });
-    const playing = arrives === "away" ? [glide(panel, "0", "-100%")] : [glide(panel, "-100%", "0"), glide(page, `-${panel.offsetWidth}px`, "0")];
+    if (came.shown === null || came.shown === !folded || reduceMotion || !panel || !page) return;
+    const { transitionTimingFunction: easing } = getComputedStyle(panel);
+    const glide = (element: HTMLElement, from: string, to: string) => element.animate({ translate: [from, to] }, { duration: 300, easing });
+    const playing = folded ? [glide(panel, "0", "-100%")] : [glide(panel, "-100%", "0"), glide(page, `-${panel.offsetWidth}px`, "0")];
     return () => playing.forEach((moving) => moving.cancel());
-  }, [arrives, reduceMotion]);
+  });
+  useLayoutEffect(() => glideThere(), [came]);
 
   return (
     <IssueUrl value={you.issueUrl}>
-    <FoldContext value={stage ? stageFold : fold}>
+    <FoldContext value={state}>
       {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
       <div ref={frameScope} className={`grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[52px_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0 ${dragging ? "select-none" : ""}`}>
         <Rail current={current} you={you} />
         <div className="shell-frame flex min-h-0 min-w-0">
-        <div className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
+        <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
           <aside
             ref={aside}
             aria-label="Side panel"
             // A folded panel is out of sight, so the keyboard and screen readers skip it too.
             inert={folded}
             aria-hidden={folded}
-            style={{ width: stage || !folded ? width : 0 }}
-            className={cn("shrink-0 overflow-hidden bg-panel max-md:hidden", GLIDE, stage ? "absolute inset-y-0 left-0 z-30 transition-transform" : "relative transition-[width]", stage && folded && "-translate-x-full", dragging && "transition-none")}
+            {...(!onStage && TAKES_ROOM)}
+            style={{ width: onStage || !folded ? width : 0 }}
+            className={cn("shrink-0 overflow-hidden bg-panel max-md:hidden", GLIDE, onStage ? "absolute inset-y-0 left-0 z-30 transition-transform" : "relative transition-[width]", onStage && folded && "-translate-x-full", dragging && "transition-none")}
           >
             {/* The panel keeps its width and hangs on the right edge, so it slides out whole, line and all. */}
             <div style={{ width }} className="absolute inset-y-0 right-0 flex flex-col border-r">
               <PanelWithUsage panel={panel} />
             </div>
           </aside>
-          {!folded && !stage && (
+          {!folded && !onStage && (
             <div className="relative z-20 w-0 shrink-0 max-md:hidden">
               <div {...edge} className="pull-edge focus-ring absolute inset-y-0 -left-1.5 w-3" />
             </div>

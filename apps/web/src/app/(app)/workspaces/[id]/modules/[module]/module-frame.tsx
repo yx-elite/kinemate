@@ -1,5 +1,5 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
-import { catchKinemateError, KinemateError, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
+import { catchKinemateError, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import type { ModulePage } from "@/components/app-shell/nav";
@@ -30,18 +30,27 @@ export async function ModuleFrame({
   viewing?: Viewing;
   children: (loaded: Loaded) => ReactNode;
 }) {
-  const { id, module: moduleId } = await params;
-  const workspace = await catchKinemateError(openWorkspaceById(id));
-  if (workspace instanceof KinemateError) return <Missing title={CANT_OPEN} message={workspace.message} />;
+  const { id, module } = await params;
   // Next.js hands a page its id still encoded, unlike a helper route: "förderband" comes as "f%C3%B6rderband".
-  const found = workspace.modules.find((candidate) => candidate.id === decodeURIComponent(moduleId));
+  const moduleId = decodeURIComponent(module);
+  const workspace = await catchKinemateError(openWorkspaceById(id, moduleId));
+  if (workspace instanceof KinemateError) return <Missing title={CANT_OPEN} message={workspace.message} />;
+  const found = workspace.modules.find((candidate) => candidate.id === moduleId);
   if (!found) return <Missing title={CANT_OPEN} message={new ModuleNotFoundError().message} />;
   const loaded = { workspace, module: found };
   // The STEP file the module is on is the module as it is now, whatever the address names.
   const shown = viewing?.revision === found.revision ? { version: viewing?.version } : viewing;
 
+  const settings = await loadSettings();
+  const others = inUsualOrder(workspace.id, workspace.modules.filter((other) => other.id !== found.id), settings);
+
   return (
-    <Frame panel={<ModulePanel workspace={workspace} module={found} current={current} viewing={shown} />} title={title(loaded)} stage={stage} current={{ id: workspace.id, name: workspace.name }}>
+    <Frame
+      panel={<ModulePanel workspace={{ id: workspace.id, name: workspace.name, path: workspace.path }} module={{ id: found.id, name: found.name }} others={others} current={current} viewing={shown} />}
+      title={title(loaded)}
+      stage={stage}
+      current={{ id: workspace.id, name: workspace.name }}
+    >
       <OpenTab workspace={workspace.id} module={found.id} name={found.name} workspaceName={workspace.name} />
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
         {children(loaded)}

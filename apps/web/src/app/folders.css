@@ -1,0 +1,171 @@
+/* A workspace on Home as a real folder: a back with a tab, its machines as papers in it, and a front flap with the name.
+   While you point at it the flap leans forward and the papers spring out and float over it. Only transforms move. */
+
+:root {
+  --folder-back: color-mix(in oklab, var(--km-line-strong) 52%, var(--km-hover));
+  --folder-front: linear-gradient(180deg, var(--km-surface), color-mix(in oklab, var(--km-hover) 85%, var(--km-surface)));
+  --folder-frost: linear-gradient(180deg, color-mix(in oklab, var(--km-surface) 58%, transparent), color-mix(in oklab, var(--km-surface) 82%, transparent));
+  --folder-light: color-mix(in oklab, var(--km-paper) 70%, transparent);
+  /* A soft spring: quick out, a little past the end, and back. */
+  --ease-spring: linear(0, 0.07, 0.229, 0.421, 0.607, 0.765, 0.887, 0.973, 1.026, 1.054, 1.063, 1.06, 1.051, 1.039, 1.027, 1.017, 1.008, 1.003, 0.999, 0.997, 1);
+  @variant dark {
+    --folder-back: color-mix(in oklab, var(--km-paper) 15%, var(--km-surface));
+    --folder-front: linear-gradient(180deg, color-mix(in oklab, var(--km-paper) 25%, var(--km-surface)), color-mix(in oklab, var(--km-paper) 17%, var(--km-surface)));
+    --folder-frost: linear-gradient(180deg, color-mix(in oklab, var(--km-paper) 17%, transparent), color-mix(in oklab, var(--km-paper) 9%, transparent));
+    --folder-light: color-mix(in oklab, var(--km-paper) 20%, transparent);
+  }
+}
+
+/* The column of a page that uses the room it has: Home, a workspace and the pages of a module (`WidePage`). They share it, so
+   the title stays where it is as you go from one to the next. Its steps are those of `shelf`, and it glides from one to another. */
+@utility page-wide {
+  box-sizing: content-box;
+  margin-inline: auto;
+  padding-inline: var(--gutter);
+  @container shelf (width >= 30rem) {
+    padding-inline: clamp(var(--gutter), 7cqw, 112px);
+  }
+  @container shelf (width >= 50rem) {
+    max-width: 836px;
+  }
+  @container shelf (width >= 75rem) {
+    max-width: 1128px;
+  }
+  @container shelf (width >= 100rem) {
+    max-width: 1420px;
+  }
+  &:not(.shelf) {
+    @media (prefers-reduced-motion: no-preference) {
+      transition: max-width 420ms var(--ease-fluid);
+    }
+  }
+}
+
+/* A page of folders or tiles (`Shelf`): as many to a row as fit with room round them, in a column in the middle. When a
+   panel takes some of the page, there are fewer to a row, of about the same size, and never less room between them. */
+@utility shelf {
+  --row: 2;
+  --shelf-gap: 20px;
+  @container shelf (30rem <= width < 50rem) {
+    max-width: 544px;
+  }
+  @container shelf (width >= 30rem) {
+    --shelf-gap: 40px;
+  }
+  @container shelf (width >= 50rem) {
+    --row: 3;
+  }
+  @container shelf (width >= 75rem) {
+    --row: 4;
+  }
+  @container shelf (width >= 100rem) {
+    --row: 5;
+  }
+}
+@utility shelf-row {
+  display: grid;
+  grid-template-columns: repeat(var(--row), minmax(0, 1fr));
+  column-gap: var(--shelf-gap);
+}
+
+/* The folder's place in the grid. An open folder stands over its neighbours, also while it closes. */
+@utility folder-place {
+  position: relative;
+  transition: z-index 0s 420ms;
+  &:hover,
+  &:focus-within {
+    z-index: 2;
+    transition-delay: 0s;
+  }
+}
+
+@utility folder {
+  position: relative;
+  display: block;
+  aspect-ratio: 240 / 178;
+  perspective: 900px;
+  & > .folder-back {
+    /* A touch inside the flap at the bottom, so none of it looks out round the flap's corners. */
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: calc(100% - 1px);
+    border-radius: 0 0 var(--radius-xl) var(--radius-xl);
+    fill: var(--folder-back);
+    pointer-events: none;
+  }
+  & > a:focus-visible ~ .folder-front {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  /* Open: under the pointer, reached with the keyboard, or while its menu is open. With less motion nothing flies out. */
+  &:is(:hover, [data-open], :has(> a:focus-visible)) > .folder-front {
+    box-shadow:
+      inset 0 1px 0 var(--folder-light),
+      var(--shadow-card-hover);
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    &:is(:hover, [data-open], :has(> a:focus-visible)) {
+      & > .folder-front {
+        transform: rotateX(-24deg);
+      }
+      & > .folder-paper {
+        transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(var(--size));
+        transition: transform 620ms var(--ease-spring) calc(var(--i) * 45ms);
+        & > .studio {
+          animation: folder-float 3.4s ease-in-out calc(500ms + var(--i) * 260ms) infinite alternate;
+        }
+      }
+    }
+  }
+}
+
+/* One machine as a paper. `--x` and `--y` say where it floats, in shares of its own size, and `--turn` how far it leans there. */
+@utility folder-paper {
+  position: absolute;
+  top: 11%;
+  left: 11%;
+  width: 78%;
+  pointer-events: none;
+  transform: translateY(var(--rest-y, 0%)) rotate(var(--rest-turn, 0deg));
+  transition: transform 340ms var(--ease-fluid);
+  & > .studio {
+    --studio-corner: 12px;
+    box-shadow: var(--shadow-card-hover);
+    transition: translate 340ms var(--ease-fluid);
+  }
+}
+
+@utility folder-front {
+  position: absolute;
+  inset: 47% 0 0;
+  display: flex;
+  align-items: flex-end;
+  gap: 8px;
+  padding: 0 10px 11px 14px;
+  border-radius: var(--radius-xl);
+  background: var(--folder-front);
+  /* Frosted, so the papers glow through it. Solid when See-through is off. */
+  :root:not([data-solid]) & {
+    background: var(--folder-frost);
+    backdrop-filter: blur(14px) saturate(1.5);
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--folder-front);
+      backdrop-filter: none;
+    }
+  }
+  box-shadow:
+    inset 0 1px 0 var(--folder-light),
+    var(--shadow-card);
+  pointer-events: none;
+  transform-origin: 50% 100%;
+  transition:
+    transform 340ms var(--ease-fluid),
+    box-shadow 200ms ease-out;
+}
+
+@keyframes folder-float {
+  to {
+    translate: 0 7px;
+  }
+}

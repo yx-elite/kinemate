@@ -1,7 +1,11 @@
 import { ArrowChoices, Background, Light, Materials, Quality, SavedViews, Tour } from "@kinemate/schema";
+import { readLook } from "@kinemate/workspace";
 import type { z } from "zod";
 import { helperBuilders } from "@/server/builders";
-import { builderChangeRoute } from "@/server/module-ref";
+import { builderChangeRoute, moduleListRoute } from "@/server/module-ref";
+
+/** What the builder chose for how the module shows, for a picture of it on another page. Everyone sees it. */
+export const GET = moduleListRoute(readLook);
 
 /** A choice the request may send, or take back with null. */
 const chosen = <T extends z.ZodType>(shape: T) => shape.nullable().optional();

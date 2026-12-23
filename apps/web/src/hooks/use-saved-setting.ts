@@ -73,7 +73,7 @@ function write<T extends object>(settings: T, entries: Entry[]): T {
  * `error`, unless a newer change of the same setting came after it: that one stays. `value` and
  * `setValue` are the settings as the page shows them. `maps` names the settings that are maps, such
  * as the model of each AI: a change to one names only the entries it changes, is saved as is, and a
- * failed one puts back only those entries.
+ * failed one puts back only those entries. `change` ends once the save did, also when it failed.
  */
 export function useSavedSetting<T extends object>(value: T, setValue: (update: (now: T) => T) => void, save: (change: Partial<T>) => Promise<unknown>, maps: readonly (keyof T & string)[] = []) {
   const [error, setError] = useState<string>();
@@ -86,7 +86,7 @@ export function useSavedSetting<T extends object>(value: T, setValue: (update: (
     setError(undefined);
     const saved = sending.current.then(() => save(change));
     sending.current = saved.catch(() => undefined);
-    saved.then(
+    return saved.then(
       () => edits.saved(number),
       (failure: Error) => {
         const back = edits.failed(number);

@@ -1,7 +1,7 @@
-import { catchKinemateError, currentPersonWithProfile, KinemateError, listRecent, summarizeWorkspace } from "@kinemate/workspace";
+import { catchKinemateError, currentPersonWithProfile, KinemateError, listRecent, recentName } from "@kinemate/workspace";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
-import { STAGE_PANEL_COOKIE } from "@/lib/stage-panel";
+import { PAGE_COOKIES } from "@/lib/page-cookies";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { FrameShell, type RailWorkspace } from "./frame-shell";
 
@@ -13,6 +13,8 @@ type Props = {
   current?: RailWorkspace | null;
   /** The page is a 3D stage that fills the shell, with the panel folded away. */
   stage?: boolean;
+  /** The panel is the page's own menu, as in the settings, so it always comes open. */
+  menu?: boolean;
   children: ReactNode;
 };
 
@@ -21,12 +23,13 @@ type Props = {
  * Each page draws its own frame with data it loaded on the server, so the panel is right
  * in the first HTML and never flashes.
  */
-export async function Frame({ panel, title, current, stage, children }: Props) {
+export async function Frame({ panel, title, current, stage, menu, children }: Props) {
   return (
     <FrameShell
       panel={panel}
       title={title}
-      stage={stage ? { panelOpen: (await cookies()).get(STAGE_PANEL_COOKIE)?.value === "open" } : undefined}
+      menu={menu}
+      stage={stage ? { panelOpen: (await cookies()).get(PAGE_COOKIES.stagePanel)?.value === "open" } : undefined}
       current={current === undefined ? await lastOpened() : current}
       you={{ person: await currentPersonWithProfile(), version: VERSION, issueUrl: REPORT_PROBLEM_URL }}
     >
@@ -38,6 +41,5 @@ export async function Frame({ panel, title, current, stage, children }: Props) {
 async function lastOpened(): Promise<RailWorkspace | null> {
   const recent = await catchKinemateError(listRecent());
   if (recent instanceof KinemateError || !recent[0]) return null;
-  const { id, name } = await summarizeWorkspace(recent[0]);
-  return { id, name };
+  return { id: recent[0].id, name: await recentName(recent[0]) };
 }

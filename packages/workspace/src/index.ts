@@ -36,4 +36,5 @@ export { exportPath, saveExport } from "./exports.ts";
 export { openMachine, type OpenedMachine } from "./open-machine.ts";
 export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
 export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
-export { listRecentBuilders, listRecentCards, listSearchWorkspaces, summarizeWorkspace } from "./workspace-summary.ts";
+export { inUsualOrder, moduleCards } from "./module-cards.ts";
+export { listRecentBuilders, listSearchWorkspaces, loadHome, recentName } from "./workspace-summary.ts";

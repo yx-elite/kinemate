@@ -2,6 +2,7 @@ import { access, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
+import { tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
 
@@ -74,7 +75,7 @@ test("a module is added from its dialog, and the same name twice is refused", { 
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "lock.json"))).toBe(true);
 
   await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Packer" }).click();
-  await expect(main(page).getByRole("link", { name: /Infeed.*No STEP yet/ })).toBeVisible();
+  await expect(tile(page, "Infeed")).toBeVisible();
 
   await page.getByRole("button", { name: "Add module" }).first().click();
   await dialog(page).getByLabel("Name").fill("INFEED");
@@ -87,7 +88,7 @@ test("a module named in any language opens its own pages", { tag: ["@home", "@mo
   const workspace = await makeWorkspace(request, baseURL!, "Linie");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Förderband" });
   await page.goto(`/workspaces/${workspace.id}`);
-  await main(page).getByRole("link", { name: /Förderband.*No STEP yet/ }).click();
+  await tile(page, "Förderband").click();
   await expect(main(page).getByRole("heading", { name: "Förderband" })).toBeVisible();
   await page.getByRole("link", { name: "Model" }).click();
   await expect(page.getByText("No STEP file yet")).toBeVisible();
@@ -160,7 +161,7 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   await expect(main(page).getByRole("link", { name: /Infeed/ })).toHaveCount(0);
   expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
 
-  await main(page).getByRole("link", { name: /Gripper/ }).click({ button: "right" });
+  await tile(page, "Gripper").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Delete module…" }).click();
   await dialog(page).getByLabel("Type Gripper to confirm").fill("Gripper");
   await dialog(page).getByRole("button", { name: "Delete module" }).click();

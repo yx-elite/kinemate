@@ -2,13 +2,15 @@
 
 import { MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useLayoutEffect, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { DesktopRow } from "@/components/desktop/desktop-row";
+import { ShotMaker } from "@/components/machine/machine-shots";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
+import { remember } from "@/lib/page-cookies";
 import { useShortcut } from "@/lib/shortcuts";
 
 const ease = [0.37, 0, 0.63, 1] as const;
@@ -24,6 +26,8 @@ type PanelState = {
   setWidth: (width: number) => void;
   resetWidth: () => void;
   openSearch: () => void;
+  /** Tells the frame whether the page is a 3D stage now: see `useFrameStage`. */
+  setStage: (on: boolean) => void;
 };
 
 const clampWidth = (width: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)));
@@ -35,14 +39,24 @@ export const FoldContext = createContext<PanelState>({
   setWidth: () => {},
   resetWidth: () => {},
   openSearch: () => {},
+  setStage: () => {},
 });
 
 /** Side panel fold and width state. Persists while you move between pages. */
 export const useFold = () => use(FoldContext);
 
-/** What every app screen shares. Each page draws its own `Frame`, with its own panel. */
-export function AppShell({ children }: { children: ReactNode }) {
-  const [folded, setFolded] = useState(false);
+/**
+ * For a page that is a 3D stage only at times, such as a workspace in its Showroom: the side panel glides away while it is
+ * `on`, and back after. The page tells `Frame` too, so the first HTML is right.
+ */
+export function useFrameStage(on: boolean) {
+  const { setStage } = useFold();
+  useLayoutEffect(() => setStage(on), [on]); // eslint-disable-line react-hooks/exhaustive-deps
+}
+
+/** What every app screen shares. Each page draws its own `Frame`, with its own panel. `panelOpen` is how you left the side panel; it starts away. */
+export function AppShell({ panelOpen, children }: { panelOpen: boolean; children: ReactNode }) {
+  const [folded, setFolded] = useState(!panelOpen);
   const [width, setRawWidth] = useState(PANEL_DEFAULT);
   const [searchOpen, setSearchOpen] = useState(false);
   const router = useRouter();
@@ -51,11 +65,15 @@ export function AppShell({ children }: { children: ReactNode }) {
     <FoldContext
       value={{
         folded,
-        toggle: () => setFolded((prev) => !prev),
+        toggle: () => {
+          remember("panel", folded ? "open" : "shut");
+          setFolded(!folded);
+        },
         width,
         setWidth: (next) => setRawWidth(clampWidth(next)),
         resetWidth: () => setRawWidth(PANEL_DEFAULT),
         openSearch: () => setSearchOpen(true),
+        setStage: () => {},
       }}
     >
       <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>
@@ -66,6 +84,7 @@ export function AppShell({ children }: { children: ReactNode }) {
             {children}
             <CommandSearch open={searchOpen} onOpenChange={setSearchOpen} />
             <ShortcutsPanel />
+            <ShotMaker />
             <Toaster position="bottom-right" />
           </ProviderStatusProvider>
         </TooltipProvider>

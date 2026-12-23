@@ -24,6 +24,8 @@ type Props<V extends string> = {
   wide?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
   narrow?: boolean;
+  /** Every part shows only its icon, with its name for when you point at it. */
+  icons?: boolean;
 };
 
 /** A segment of the compact choice: 22 px, so with the track's 3 px around it the choice is 28 px, like a small button. Menus use it too. */
@@ -42,13 +44,13 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow, icons }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
     <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("choices relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW)} flat={placed} narrow={narrow} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
       ))}
     </RadioGroup>
   );
@@ -57,18 +59,18 @@ export function Segmented<V extends string>({ label, value, onChange, choices, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean }) {
+function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow, icons }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
       value={value}
       disabled={soon !== undefined}
-      title={soon}
+      title={soon ?? (icons ? label : undefined)}
       className={cn(segment, sizing, flat && "segment-flat", soon && "gap-1.5")}
       {...hover}
     >
       {Icon && <Icon ref={ref} size={15} />}
-      <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only")}>{label}</span>
+      <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only", icons && "sr-only")}>{label}</span>
       {soon && <Tag>Soon</Tag>}
       {count !== undefined && <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>}
     </Radio.Root>

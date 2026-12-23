@@ -91,7 +91,7 @@ export default async function SettingsSectionPage({ params }: PageProps<"/settin
   const page = SECTIONS[section as SettingsSlug];
   if (!meta || !page) notFound();
   return (
-    <Frame panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
+    <Frame menu panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
       <PageBody>
         <PageHeader title={meta.label} description={page.description} />
         {await page.content()}

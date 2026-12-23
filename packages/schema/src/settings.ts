@@ -21,6 +21,10 @@ export type Provider = z.infer<typeof Provider>;
 export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOpenedAt: z.iso.datetime() });
 export type RecentWorkspace = z.infer<typeof RecentWorkspace>;
 
+/** One module you opened on this computer, and when. */
+export const RecentModule = z.object({ workspaceId: z.uuid(), moduleId: z.string(), lastOpenedAt: z.iso.datetime() });
+export type RecentModule = z.infer<typeof RecentModule>;
+
 /** Your own settings, in settings.json. Never inside a workspace. */
 /**
  * A hint you saved to ask Kinora again: type / in the chat's bar and pick it by its name. Kept on
@@ -135,6 +139,10 @@ export const AppSettings = z.object({
   defaultFolder: z.string().nullable(),
   theme: Theme,
   recentWorkspaces: z.array(RecentWorkspace),
+  /** The modules you opened, newest first. Older files leave it out. */
+  recentModules: z.array(RecentModule).default([]),
+  /** The workspaces and modules you pinned (`pinOf`): they stand first in every list. Older files leave it out. */
+  pinned: z.array(z.string().max(300)).max(500).default([]),
   /** True once you chose how to talk to the AI, or chose "Set up later". Older files leave it out. */
   welcomed: z.boolean().default(false),
   /** How teammates see you. Older files leave it out. */
@@ -179,6 +187,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFolder: null,
   theme: "system",
   recentWorkspaces: [],
+  recentModules: [],
+  pinned: [],
   welcomed: false,
   skills: [],
   spendingLimitUsd: 2,
@@ -207,6 +217,7 @@ export const SettingsChange = z
     theme: AppSettings.shape.theme,
     defaultFolder: AppSettings.shape.defaultFolder,
     profile: AppSettings.shape.profile,
+    pinned: AppSettings.shape.pinned.unwrap(),
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
     models: AppSettings.shape.models.unwrap(),

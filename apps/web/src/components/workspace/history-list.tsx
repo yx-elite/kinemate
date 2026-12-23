@@ -12,7 +12,8 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
 import { onVersionsChanged } from "@/lib/module-signals";
-import { byDay, timeText } from "@/lib/when";
+import { byDay, howLong, stretchText, timeText } from "@/lib/when";
+import { type HistoryRow, joinSessions } from "./sessions";
 
 /** How many events the list shows at first, and how many more each "Show more" adds. */
 const PAGE = 50;
@@ -49,7 +50,7 @@ function useHistory(workspaceId: string, moduleId: string, limit: number, onLock
 }
 
 /**
- * The History card of the Versions page: who built, stopped, took over, saved, restored and deleted,
+ * The History card of the Versions page: who built and for how long, took over, saved, restored and deleted,
  * newest first and split by day. It shows the newest 50, and "Show more" asks for 50 more. A version
  * in a row leads to viewing it on the 3D stage while it is still in `versions`.
  */
@@ -78,7 +79,7 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
         ) : (
           <>
             <div className="divide-y divide-border/50">
-              {byDay(list.events, (event) => event.at).map(({ day, items }) => (
+              {byDay(joinSessions(list.events), (event) => event.at).map(({ day, items }) => (
                 <section key={day} aria-label={day} className="pt-1.5 pb-1.5">
                   <h3 className="flex h-7 items-center px-4 text-xs font-medium text-muted-foreground">{day}</h3>
                   <ul aria-label={`History, ${day}`}>
@@ -87,7 +88,7 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
                         <PersonAvatar person={event.by} className="size-6" />
                         <p className="min-w-0 flex-1 py-0.5 text-sm leading-5 text-pretty">
                           <span className="font-medium">{shownName(event.by)}</span> {whatHappened(event, version)}
-                          {(ABOUT_THE_LOCK.has(event.kind) || twoComputers.has(event.by.user)) && (
+                          {(ABOUT_THE_LOCK.has(event.kind) || event.since || twoComputers.has(event.by.user)) && (
                             // On a phone the computer gets its own short line, so the sentence never breaks round it.
                             <span className="whitespace-nowrap text-muted-foreground max-sm:block max-sm:text-xs">
                               <span className="max-sm:hidden"> · </span>on {event.by.computer}
@@ -95,7 +96,7 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
                           )}
                         </p>
                         <time dateTime={event.at} title={new Date(event.at).toLocaleString()} className="shrink-0 py-0.5 text-xs leading-5 text-muted-foreground tabular-nums">
-                          {timeText(event.at)}
+                          {event.since ? stretchText(event.since, event.at) : timeText(event.at)}
                         </time>
                       </li>
                     ))}
@@ -143,12 +144,12 @@ function peopleOnTwoComputers(events: readonly HistoryEvent[]): Set<string> {
 const takenFrom = (by: Person, from: Person) => (from.user === by.user ? from.computer : shownName(from));
 
 /** What someone did, as the rest of a sentence that starts with their name. `version` writes a version's number. */
-function whatHappened(event: HistoryEvent, version: (id: string | undefined) => ReactNode): ReactNode {
+function whatHappened(event: HistoryRow, version: (id: string | undefined) => ReactNode): ReactNode {
   switch (event.kind) {
     case "build":
       return "started building";
     case "stop":
-      return "stopped building";
+      return event.since ? `built for ${howLong(event.since, event.at)}` : "stopped building";
     case "take-over":
       return event.from ? `took over from ${takenFrom(event.by, event.from)}` : "took over";
     case "save":

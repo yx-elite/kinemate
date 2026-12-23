@@ -81,7 +81,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
 test("processing counts every part of the truth file, and the model is framed at a desk and on a phone", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
-  await expect(page.getByLabel("Model facts").getByText(truth.counts.leafInstances.toLocaleString(), { exact: true })).toBeVisible();
+  await expect(page.getByLabel("Model facts")).toContainText(`Parts${truth.counts.leafInstances.toLocaleString()} · `);
 
   // The preview frames the whole model in the space the parts tree leaves free, at the desk and
   // on a phone, where the tree is a drawer.

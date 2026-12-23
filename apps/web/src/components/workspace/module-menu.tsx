@@ -1,6 +1,6 @@
 "use client";
 
-import { moduleNameProblem } from "@kinemate/schema";
+import { moduleNameProblem, pinOf } from "@kinemate/schema";
 import { ArrowUpRight, Copy, FolderOpen, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -14,9 +14,10 @@ import { useAction } from "@/hooks/use-action";
 import { DeleteForm } from "@/components/delete-form";
 import { ApiError, api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { moduleFolder } from "@/lib/module-facts";
 import { namesChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
-import { copyPath, revealLabel } from "@/components/workspace-menu";
+import { copyPath, revealLabel, usePinAction } from "@/components/workspace-menu";
 
 type Props = {
   workspace: { id: string; path: string };
@@ -37,16 +38,15 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
   const [deleting, setDeleting] = useState(false);
   const [renaming, setRenaming] = useState(false);
   const here = moduleHref(workspace.id, module.id);
-
-  const sep = workspace.path.includes("\\") ? "\\" : "/";
-  const folder = [workspace.path.replace(/[\\/]+$/, ""), "modules", module.id].join(sep);
+  const pin = usePinAction(pinOf(workspace.id, module.id));
 
   const groups: Action[][] = [
     [
       { label: "Open", icon: ArrowUpRight, href: here },
+      pin,
       { label: "Rename…", icon: Pencil, onSelect: () => setRenaming(true) },
       { label: revealLabel(), icon: FolderOpen, soon: "Soon" },
-      { label: "Copy folder path", icon: Copy, onSelect: () => copyPath(folder) },
+      { label: "Copy folder path", icon: Copy, onSelect: () => copyPath(moduleFolder(workspace, module.id).path) },
     ],
     [{ label: "Delete module…", icon: Trash2, danger: true, onSelect: () => setDeleting(true) }],
   ];

@@ -37,7 +37,7 @@
 }
 
 /* Dark mode. The primary button keeps your accent; only these values change. */
-:root, :root[data-tone="dark"] :is(.menu, .on-stage) {
+:root, :root[data-tone="dark"] :is(.menu, .on-stage), .dark-island {
   @variant dark {
     --btn2-top: #34343c;
     --btn2-bottom: #28282f;

@@ -273,11 +273,20 @@ truth files say what moves and where each pin is; the score can't score them yet
     place other brands' colours show. Lime stays the only bright colour of Kinemate's own screens. A
     logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the rail keeps
     its icons colourless: its AI button shows the mark in one colour (`mono`).
-  - Workspace covers are the one place for soft pastels: `WorkspaceCover` in
-    `components/home/workspace-cover.tsx` draws a grainy mesh gradient from one of the
-    `coverFamilies` in `@kinemate/design`. The family and where its colours sit come from the
-    workspace id. It is the same in both themes, only dimmed in dark mode. Never use the
-    cover pastels for buttons, text or status.
+  - A workspace's own soft pastels show only as a small chip, on its modules' tabs in the desktop app (`CoverChip`
+    in `components/home/cover-chip.tsx`), from one of the `coverFamilies` in `@kinemate/design`. The family and
+    where its colours sit come from the workspace id. Never behind a machine, and never for buttons, text or status.
+  - The pages outside the 3D workspace are calm, and the machines are the only thing in colour on them:
+    - Home shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
+      tiles, as one big machine at a time (the Showroom) or as a list, with one switch that is remembered. The order is
+      the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
+    - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
+      puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
+    - The side panel is a plain list: a small icon and a name to a row, never a picture of a machine. It is away on a
+      new computer, and stays as you leave it. The page makes room for it: fewer folders to a row, never less room
+      between them.
+    - A machine stands in its own small `studio`, plain and neutral, everywhere but on its Overview, where a background
+      its builder chose shows too.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use
     the recipe names, never one-off corner, ring, shadow or blur classes. A lint rule fails
     on `rounded-*` (except `rounded-full` for dots), `shadow-*`, `ring-*`, `border-dashed`
@@ -327,10 +336,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
       in the full text colour, never muted. Only one line of words and a button: menus and
       cards on the stage use `menu`, which is frosted there.
-    - `card`: a plain card with no title band, such as an alert card or a model preview. Add
-      `card-link` when the whole card is a link.
+    - `card`: a plain card with no title band, such as an alert card.
     - `tray` and `sheet`: a titled section, such as a settings group (`<SectionCard>`) or a
-      workspace card on Home. The tray is the outer frame, 5 px around the sheet
+      workspace's modules as a list. The tray is the outer frame, 5 px around the sheet
       (`--tray-inset`). The sheet is the raised surface inside it, its corner 5 px tighter so
       the two corners stay parallel.
     - `pane`: a flat framed box inside a sheet, such as the folder browser or a file path. `pane-cut` also
@@ -404,8 +412,22 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
-    - `panel-card` and `tile-lg`: the AI usage box at the foot of the side panel, with the shell's
-      16 px corner, and the 36 px tile of its icon, as tall as the two lines beside it.
+    - `panel-card` and `tile-lg`: the note about a new version at the foot of the side panel, and the 36 px tile of its
+      icon, as tall as the two lines beside it. The AI usage there is one quiet row (`UsageTracker`): point at it and
+      every limit rises from behind it.
+    - `field-link`: a field you click, which opens something with room for what you type, such as Search in the side panel.
+    - `page-wide`, `shelf` and `shelf-row` (`apps/web/src/app/folders.css`): the column of a page that uses the room it
+      has. Home, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
+      from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row, 40 px apart.
+    - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
+      papers in it and a frosted flap with its name. Point at it and the flap leans, and the papers spring out and float
+      over it. It is drawn from shapes, by us.
+    - `studio`, `turntable`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
+      the light a machine stands in, its picture that turns with the pointer (drawn once on this computer, `machine-shots.tsx`),
+      its tile, its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats
+      on a machine's stage, such as the facts on the Overview. A module with no motion keeps that card, with a blank cycle.
+    - `dark-island`: something of the page that stands on a dark background while the page is light, such as that card.
+      It wears the dark theme's colours, as a `menu` does over a dark stage.
     - `mark` and `mark-bar`: the marks of a chart, such as the squares of the Usage heatmap and the
       bars beside it. One series only, in the text colour at a strength that says how much: cool grey,
       never lime.
@@ -426,8 +448,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
     - `still`: a small picture of a shot of the showcase tour, in the Tour card and the storyboard.
-    - `tile`: the small square behind a panel row's icon. Every row gets the same tile; the
-      current page is shown by its raised row, not by colour.
+    - `tile`: the small square behind an icon of a list, such as in Search.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
@@ -451,11 +472,12 @@ truth files say what moves and where each pin is; the score can't score them yet
     timeline (`--radius-bar`), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`: buttons and fields), tab groups 10 px with
     7 px parts (`choices`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
-    padding), cards and floats 20 px (`--radius-xl`), the shell 16 px (`--radius-2xl`).
+    padding), cards, floats and the shell 16 px (`--radius-xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
     - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up
-      (`px-gutter`). The page column `pageColumn` in `page-header.tsx` uses it.
+      (`px-gutter`). The page column `pageColumn` in `page-header.tsx` uses it. A `page-wide` page has more: up
+      to 112 px.
     - `card`: 20 px inside cards and dialogs (`p-card`, `px-card`).
     - `stack`: 16 px between cards (`gap-stack`).
     - `section`: 24 px under a page header (`mb-section`).
@@ -482,7 +504,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     edge over two half-lit pixels. So:
     - A box that cuts its contents at a round corner never paints a different colour under them.
       Cut apart, the box's own colour shows as a thin line or a dim corner round the contents.
-      Cut the contents and their ground in one go with `clip-path`, as `clip-card` does.
+      Cut the contents and their ground in one go with `clip-path`, or draw the hairline over them, as `studio` does.
       A cut also hides a ring outside the box, so draw that ring on a box around it.
       Never move a ring inside onto a dark fill: there it comes out the grey of the page round it
       and the edge vanishes.
@@ -543,7 +565,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     dock's card alike. One answer: a click on an option sends it. Several (`several`): rows you
     tick, then one Send. Questions asked together (`set`) are one card, `QuestionSet`: answer or
     skip to go on, Back to change, and one Send at the last. What Kinora would pick is marked
-    "Recommended". The dock's card has the card corner, 20 px, and opens the chat with the icon at
+    "Recommended". The dock's card has the card corner, 16 px, and opens the chat with the icon at
     its top right.
   - Context and popover menus (`ActionMenu`, `ProfileMenu`, AI menu) use static icons.
     Keep animated icons (`lucide-animated` + `useIconHover`) on outer chrome (rail,

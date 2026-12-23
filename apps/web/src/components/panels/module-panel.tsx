@@ -2,14 +2,28 @@
 
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
 import { useFold } from "@/components/app-shell/app-shell";
-import { LATER_MODULE_PAGES, MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
-import { PanelBack, PanelBody, PanelLink, PanelSoon, PanelTitle } from "@/components/app-shell/panel";
+import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
+import { PanelBack, PanelBody, PanelLabel, PanelLink, PanelTitle } from "@/components/app-shell/panel";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { Button } from "@/components/ui/button";
 import { modulePageHref, type Viewing, workspaceHref } from "@/lib/hrefs";
+import { ModuleRows } from "./workspace-panel";
 
-/** The panel inside a module: its pages, then the ones still to come. `viewing` is the saved version or the STEP file the stage shows, if any. */
-export function ModulePanel({ workspace, module, current, viewing }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: ModuleSummary; current: ModulePage; viewing?: Viewing }) {
+/** How many other modules it lists, so it needs no scrolling. The workspace's own page has them all. */
+const OTHERS = 6;
+
+type Props = {
+  workspace: Pick<OpenedWorkspace, "id" | "name" | "path">;
+  module: Pick<ModuleSummary, "id" | "name">;
+  /** The other modules of the workspace, in their usual order. */
+  others: ModuleSummary[];
+  current: ModulePage;
+  /** The saved version or the STEP file the stage shows, if any. */
+  viewing?: Viewing;
+};
+
+/** The panel inside a module: its pages, and the other modules of its workspace. */
+export function ModulePanel({ workspace, module, others, current, viewing }: Props) {
   const { toggle } = useFold();
   return (
     <PanelBody name="module">
@@ -26,9 +40,12 @@ export function ModulePanel({ workspace, module, current, viewing }: { workspace
       {MODULE_PAGES.map(({ page, label, icon }) => (
         <PanelLink key={page} href={modulePageHref(page, workspace.id, module.id, viewing)} icon={icon} label={label} current={page === current} />
       ))}
-      {LATER_MODULE_PAGES.map((page) => (
-        <PanelSoon key={page.label} icon={page.icon} label={page.label} tag={page.milestone} />
-      ))}
+      {others.length > 0 && (
+        <>
+          <PanelLabel>Other modules</PanelLabel>
+          <ModuleRows workspace={workspace} modules={others.slice(0, OTHERS)} />
+        </>
+      )}
     </PanelBody>
   );
 }
