@@ -57,11 +57,14 @@ export function SourceFiles({
   // Bringing back a version can put the module on another revision.
   const again = useEffectEvent(() => void read());
   useEffect(() => onVersionsChanged(again), []);
-  // A job that leaves the list has finished, so its revision has new results to show.
+  // A job that leaves the list has finished, so its revision has new results to show. A quick job can
+  // also start and end between two reads of the list. So while a result is missing and nothing makes
+  // it, look for it at each read.
   const seen = useRef("");
   const { jobs, busy, start, cancel, read: readJobs } = useModuleJobs(workspaceId, moduleId, (list: ModuleJob[]) => {
     const ids = list.map((job) => `${job.id}:${job.state}`).join();
-    if (ids !== seen.current) void read();
+    const missing = !list.some(isLive) && revisions?.some((revision) => !revision.parts || !revision.model);
+    if (ids !== seen.current || missing) void read();
     seen.current = ids;
   });
   const running = jobs.find(isLive);
