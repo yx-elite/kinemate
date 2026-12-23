@@ -57,8 +57,8 @@ import { SelectedPart } from "./selected-part";
 import { OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { CARD_TITLE, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { PanelEmpty, PanelHead, PanelProvider, usePanel } from "./panel";
-import { DockPlace, EDGE, PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "./panel-frame";
-import { shareStack } from "./panels";
+import { DockPlace, PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "./panel-frame";
+import { EDGE, shareStack } from "./panels";
 import { usePanels } from "./use-panels";
 import { StageNav } from "./stage-nav";
 import type { StepFile } from "./version-switch";
@@ -336,9 +336,7 @@ export function ModelStage({
   const [stepArrow, setStepArrow] = useState<MoveArrow | null>(null);
   /** The motion as you drag a bar on the timeline, or as Kinora's cursor acts it out: the 3D view plays it meanwhile. */
   const [trying, setTrying] = useState<MotionFile | null>(null);
-  /** With panels at the sides the timeline runs from edge to edge under them; with none it floats too. */
-  const flush = panels.docks && (panels.sides.left.used || panels.sides.right.used);
-  const dockRoom = dockHeight ? dockHeight + (flush ? 0 : EDGE) : 0;
+  const { flush, dock: dockRoom } = panels;
   const [phoneChat, setPhoneChat] = useState(false);
   /** Whether you use the bar on the dock now. */
   const [engaged, setEngaged] = useState(false);
@@ -542,8 +540,12 @@ export function ModelStage({
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
+  // What floats on the stage keeps to its free part: beside the panels and above the timeline. Each is moved by itself, as a
+  // variable on the stage would make the browser work out everything on it anew with each move of an edge.
+  const keepRight = { transform: `translate(${-right}px, ${-dockRoom}px)` };
+
   return (
-    <div ref={stageBox} style={{ ...backdrop.style, "--dock": `${dockRoom}px`, "--left": `${left}px`, "--right": `${right}px` } as CSSProperties} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
+    <div ref={stageBox} style={backdrop.style} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
       {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
       <motion.div
         aria-hidden
@@ -633,7 +635,7 @@ export function ModelStage({
       )}
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
       {(shown || version || otherFile) && !aside && (
-        <div className={cn(STAGE_TOP, "keep-middle-top flow")}>
+        <div style={{ transform: `translateX(${Math.round((left - right) / 2)}px)` }} className={cn(STAGE_TOP, "flow")}>
           {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions === undefined || versions.live === version.id} />}
           {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
           {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
@@ -661,6 +663,7 @@ export function ModelStage({
         <Away away={(!phone && engaged && ask.overTools) || aside}>
           <StageTools
             box={tools}
+            style={keepRight}
             lead={phone && !viewingWhy && <UndoRedo history={history} />}
             view={view}
             selected={selected}
@@ -716,7 +719,7 @@ export function ModelStage({
         </Away>
       )}
       {shown && (
-        <div className={cn("keep-left flow pointer-events-none absolute bottom-3 left-3 max-md:bottom-16", aside && "invisible")}>
+        <div style={{ transform: `translate(${left}px, ${-dockRoom}px)` }} className={cn("flow pointer-events-none absolute bottom-3 left-3 max-md:bottom-16", aside && "invisible")}>
           <div style={phone ? undefined : { transform: `translateY(${-ask.cubeLift}px)` }} className="flow">
             <Away away={!phone && engaged && ask.overCube}>
               <div className="flex flex-col items-start gap-2">
@@ -731,7 +734,7 @@ export function ModelStage({
       {phone && (
         <>
           {/* Their buttons stand over the tools, so none covers another. */}
-          <div className="keep-right flow absolute right-3 bottom-16 flex gap-2">
+          <div style={keepRight} className="flow absolute right-3 bottom-16 flex gap-2">
             <Away away={aside}>{partsTree}</Away>
             {page === "look" && shown && (
               <Away away={aside}>
@@ -880,7 +883,7 @@ export function ModelStage({
             initial={{ opacity: 0, y: 8 }}
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: 8 }}
-            style={{ marginLeft: phone ? undefined : (left - right) / 2 }}
+            style={{ marginLeft: phone ? undefined : Math.round((left - right) / 2) }}
             className="float absolute inset-x-3 bottom-3 md:left-1/2 md:w-96 md:-translate-x-1/2 max-md:bottom-16"
           >
             <ProcessingCard job={job} parts={parts} canCancel={canEdit} busy={busy} onCancel={() => cancel(job.id)} />

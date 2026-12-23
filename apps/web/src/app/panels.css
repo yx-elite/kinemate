@@ -78,9 +78,6 @@
   &:is(.invisible, .panel-behind) {
     transition-duration: 420ms;
   }
-  [data-resizing] & {
-    transition-duration: 0s;
-  }
   [data-settling] & {
     transition-property: transform, opacity, visibility, width, height, top, right, bottom, left, flex-basis;
     transition-duration: 420ms;
@@ -88,19 +85,6 @@
   @media (prefers-reduced-motion: reduce) {
     transition: none;
   }
-}
-
-/* What floats on the stage keeps to its free part: beside the panels (`--left`, `--right`, as wide as each side) and above the
-   timeline (`--dock`), all set on the stage. Used with `flow`. */
-@utility keep-left {
-  transform: translate(var(--left, 0px), calc(var(--dock, 0px) * -1));
-}
-@utility keep-right {
-  transform: translate(calc(var(--right, 0px) * -1), calc(var(--dock, 0px) * -1));
-}
-/* The same for a note along the top, in the middle of the free part. */
-@utility keep-middle-top {
-  transform: translateX(calc((var(--left, 0px) - var(--right, 0px)) / 2));
 }
 
 /* The ground the docked panels stand on, the strip of their names and the timeline along the foot: with a hairline to the
@@ -145,6 +129,12 @@
 }
 @utility panel-dock {
   color: var(--km-ink);
+  /* Once it is out of sight the browser leaves out all that is in it, such as a long chat, until you open it again. */
+  &.flow:is(.invisible, .panel-behind) {
+    content-visibility: hidden;
+    transition-property: transform, opacity, visibility, content-visibility;
+    transition-behavior: allow-discrete;
+  }
   /* On its way to another place: a card above the rest, until it has landed. */
   &[data-gliding] {
     z-index: 30;

@@ -9,7 +9,7 @@ import { useBox } from "@/hooks/use-box";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useRoomy } from "@/hooks/use-roomy";
-import { CORNERS_KEY, type Drop, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP } from "./panels";
+import { CORNERS_KEY, type Drop, EDGE, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP } from "./panels";
 
 export type StagePage = "model" | "look" | "motion";
 export type Point = { x: number; y: number };
@@ -78,6 +78,8 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
   /** The panels in front now, one for each stack of an open side. */
   const fronts = new Set(SIDES.flatMap((side) => (sides[side].open ? sides[side].stacks.flatMap((stack) => frontOf(stack, recent, here) ?? []) : [])));
   const floats = (id: PanelId) => places.float.includes(id);
+  /** With panels at the sides the timeline runs from edge to edge under them; with none it floats too. */
+  const flush = docks && (sides.left.used || sides.right.used);
   const fold = (side: Side, shut: boolean) => keepFold(JSON.stringify({ ...folds, [side]: shut }));
   /** Opens a panel: its side unfolds and it comes to the front. A floating chat opens. */
   const show = (id: PanelId) => {
@@ -135,6 +137,9 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
     at,
     box,
     split,
+    flush,
+    /** How much of the stage's foot the timeline takes: what stands above it ends there. */
+    dock: bottom && bottom + (flush ? 0 : EDGE),
     setWidth: (side: Side, next: number) => (side === "left" ? setLeftWidth : setRightWidth)(next),
     setSplit: (side: Side, next: number) => keepSplit(JSON.stringify({ ...split, [side]: Math.min(0.75, Math.max(0.25, next)) })),
     /** Which stack of its side a panel stands in. */

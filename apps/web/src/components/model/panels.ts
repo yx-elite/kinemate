@@ -11,6 +11,8 @@ export type Drop = { to: "stay" } | { to: "float" } | { to: Side; at: "all" | "a
 export const SIDE_WIDTH = { left: { least: 220, start: 260, most: 480 }, right: { least: 296, start: 312, most: 560 } } as const;
 /** How wide the strip of upright names is. */
 export const STRIP = 32;
+/** How far the floating cards stand from the stage's edge, in pixels. */
+export const EDGE = 12;
 /** Where this browser keeps the corners of the floating panels you moved. */
 export const CORNERS_KEY = "km-panels-at";
 /** How far from the stage's edge a dragged panel starts to dock there, in pixels. */

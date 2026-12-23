@@ -3,7 +3,7 @@
 import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
 import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
-import { type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Keys } from "@/components/keys";
@@ -69,6 +69,7 @@ export function StageTools({
   onBelowFloor,
   lead,
   box,
+  style,
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
@@ -81,6 +82,8 @@ export function StageTools({
   lead?: ReactNode;
   /** Hears the bar's own box, so the stage knows how much room it takes. */
   box?: Ref<HTMLDivElement>;
+  /** Moves the bar into the free part of the stage. */
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const fit = () => (selected === null ? view.current?.fitView() : view.current?.fitPart(selected));
@@ -102,7 +105,7 @@ export function StageTools({
   }, []);
 
   return (
-    <div ref={box} className="menu keep-right flow absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
+    <div ref={box} style={style} className="menu flow absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
       <div role="toolbar" aria-label="View" className="flex items-center gap-1">
         {lead && (
           <>

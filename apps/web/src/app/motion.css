@@ -115,3 +115,14 @@
   background-color: transparent;
   box-shadow: none;
 }
+
+/* While you drag an edge, or the window's own (`data-resizing` on <html>), everything keeps to it at once. A glide of its
+   own, such as that of a field that gets wider, would come after the rest and look slow. */
+[data-resizing] {
+  & *,
+  & *::before,
+  & *::after {
+    transition-duration: 0s !important;
+    transition-delay: 0s !important;
+  }
+}

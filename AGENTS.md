@@ -602,14 +602,17 @@ truth files say what moves and where each pin is; the score can't score them yet
     stand is a setting (`panels` in settings.json, with three ready-made layouts in Settings › Appearance and on
     the Display card); widths, the split and folds stay in the browser. A folded side leaves a 32 px strip of
     upright names. In a window under 1080 px they all float, and on a phone they are drawers.
-  - What floats on the stage keeps to its free part: `--left`, `--right` and `--dock` on the stage say how much the
-    panels and the timeline take, and `keep-left`, `keep-right` and `keep-middle-top` with `flow` move it along.
+  - What floats on the stage keeps to its free part: `model-stage.tsx` moves each thing by its own `transform`, by how much
+    the panels and the timeline take (`left`, `right` and `dockRoom`), and `flow` makes it glide. Never put such a number in a
+    CSS variable on the stage: each move of an edge would make the browser work out thousands of elements anew.
     The 3D view lies under everything, and Fit keeps the machine in the free part (`covered`).
   - While the chat is shut, its bar always stands at the foot of the free part, for a viewer too.
   - Panels and cards glide with `GLIDE` in `src/lib/glide.ts`, next to a `transition-*`
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,
     such as the sidebar, slides it from where it was. A reload never plays a slide.
+  - A long list is drawn a few rows first and the rest just after (`useGrowing` in `src/hooks/use-growing.ts`), so the
+    click that opens it is answered at once. What a shut panel holds is not drawn (`content-visibility` in `panels.css`).
   - A width or height you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`, on a thin strip that wears
     `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the sidebar, the sides
     of the 3D view, their halves and the timeline. The light stands on the panel's own ground, never on the 3D

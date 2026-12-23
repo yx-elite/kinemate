@@ -5,6 +5,7 @@ import { ArrowRightLeft, MapPin, MoveVertical, Package, RotateCw } from "lucide-
 import type { ReactNode } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
+import { useGrowing } from "@/hooks/use-growing";
 import { round, wordsFor } from "./timeline/words";
 
 /** Parts to mark and frame together, with the key of the row that showed them. */
@@ -27,8 +28,11 @@ function reach(group: Group, holder: (id: string) => string): string {
 export function ProposalView({ proposal: listed, shown, onShow }: { proposal: ProposalListed; shown: string | null; onShow: (show: Shown) => void }) {
   const { belts, groups, stations, cycle } = listed.proposal;
   const words = wordsFor(listed.proposal, cycle);
+  /** How many rows are drawn so far, over all the lists. */
+  const drawn = useGrowing(belts.length + groups.length + stations.length + cycle.length);
+  const some = <Row,>(rows: Row[], before: number) => rows.slice(0, Math.max(0, drawn - before));
   const row = (key: string, icon: ReactNode, name: string, detail: string, paths: string[], sure: string) => (
-    <li key={key} className="flex h-7 items-center">
+    <li key={key} className="row-lazy flex h-7 items-center">
       <Button variant="quiet" size="sm" aria-pressed={shown === key} title={name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5 text-(length:--fs-row)" onClick={() => onShow({ key, paths })}>
         <span className="shrink-0 text-foreground">{icon}</span>
         <span className="truncate text-foreground">{name}</span>
@@ -41,12 +45,12 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
     <div className="flex flex-col">
       {belts.length > 0 && (
         <Section title="Belts" count={belts.length}>
-          {belts.map((belt) => row(`belt:${belt.id}`, <KIND_ICONS.belt size={14} />, belt.name, `${belt.parts.length} parts`, belt.parts, belt.sure))}
+          {some(belts, 0).map((belt) => row(`belt:${belt.id}`, <KIND_ICONS.belt size={14} />, belt.name, `${belt.parts.length} parts`, belt.parts, belt.sure))}
         </Section>
       )}
       {groups.length > 0 && (
         <Section title="Moving groups" count={groups.length}>
-          {groups.map((group) => {
+          {some(groups, belts.length).map((group) => {
             const Icon = KIND_ICONS[group.kind];
             return row(`group:${group.id}`, <Icon size={14} />, group.name, reach(group, words.holderOf), group.parts, group.sure);
           })}
@@ -54,7 +58,7 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
       )}
       {stations.length > 0 && (
         <Section title="Stations" count={stations.length}>
-          {stations.map((station) => (
+          {some(stations, belts.length + groups.length).map((station) => (
             <li key={station.name} className="flex h-7 items-center gap-2 px-1.5 text-(length:--fs-row)">
               <MapPin size={14} className="shrink-0" />
               <span className="truncate">{station.name}</span>
@@ -64,9 +68,9 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
       )}
       {cycle.length > 0 && (
         <Section title="First draft of the cycle" count={cycle.length} ordered>
-          {cycle.map((step, at) => {
+          {some(cycle, belts.length + groups.length + stations.length).map((step, at) => {
             return (
-              <li key={step.id} title={step.why} className="flex min-h-7 items-baseline gap-2 px-1.5 py-1.5 text-(length:--fs-row) leading-4.5">
+              <li key={step.id} title={step.why} className="row-lazy flex min-h-7 items-baseline gap-2 px-1.5 py-1.5 text-(length:--fs-row) leading-4.5">
                 <span className="shrink-0 text-right text-muted-foreground tabular-nums" style={{ minWidth: `${Math.max(2, String(cycle.length).length)}ch` }}>
                   {at + 1}
                 </span>

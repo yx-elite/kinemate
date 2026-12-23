@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { connection } from "next/server";
 import { SavedChoices } from "@/components/saved-choices";
+import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -51,6 +52,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
     >
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: MARK_DESKTOP }} />
+        <WindowEdge />
         <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned }} provider={provider?.kind ?? null}>{children}</SavedChoices>
       </body>
     </html>

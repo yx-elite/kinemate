@@ -11,11 +11,9 @@ import type { AnimatedIcon } from "@/components/still-icon";
 import { useIconHover } from "@/components/animated-icon";
 import { type PanelPlace, PanelProvider } from "./panel";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
-import { type Box, type Drop, dropAt, type Side, SIDE_WIDTH, sideOf, STRIP } from "./panels";
+import { type Box, type Drop, dropAt, EDGE, type Side, SIDE_WIDTH, sideOf, STRIP } from "./panels";
 import { type Panels, type Point, pointOn } from "./use-panels";
 
-/** How far the floating cards stand from the stage's edge, in pixels. */
-export const EDGE = 12;
 /** How much of the left side's top the module's name bar takes, once it stands there. */
 const NAME_ROOM = 44;
 /** How far you pull a title before its panel lifts, so a click stays a click. */
@@ -259,6 +257,8 @@ export function PanelFrame({
 }) {
   const ref = useRef<HTMLElement>(null);
   const { side } = place;
+  /** The stage above the timeline. In numbers, not in a variable on the stage: that would make the browser work out everything on it anew with each move of an edge. */
+  const above = `100% - ${panels.dock}px`;
   const stack = side ? panels.stack(side, id) : 0;
   useGlideOver(ref, side ? `${side}/${stack}/${panels.sides[side].stacks.length}` : "float");
   const moved = panels.at[id];
@@ -277,8 +277,8 @@ export function PanelFrame({
     const front = panels.fronts.has(id);
     const cut = panels.split[side] * 100;
     // The module's name stands on top of the left side, so what is at its top starts under it.
-    const top = stack === 0 ? (side === "left" ? NAME_ROOM : 0) : `calc((100% - var(--dock, 0px)) * ${cut / 100})`;
-    const high = stacks.length === 1 ? `calc(100% - var(--dock, 0px) - ${typeof top === "number" ? top : 0}px)` : stack === 0 ? `calc((100% - var(--dock, 0px)) * ${cut / 100} - ${typeof top === "number" ? top : 0}px)` : `calc((100% - var(--dock, 0px)) * ${1 - cut / 100})`;
+    const top = stack === 0 ? (side === "left" ? NAME_ROOM : 0) : `calc((${above}) * ${cut / 100})`;
+    const high = stacks.length === 1 ? `calc(${above} - ${typeof top === "number" ? top : 0}px)` : stack === 0 ? `calc((${above}) * ${cut / 100} - ${typeof top === "number" ? top : 0}px)` : `calc((${above}) * ${1 - cut / 100})`;
     return (
       <section
         ref={ref}
@@ -293,8 +293,8 @@ export function PanelFrame({
       </section>
     );
   }
-  const spot: CSSProperties = moved ? { left: `min(${moved.x}px, calc(100% - ${(float.width ?? 312) + EDGE}px))`, top: `min(${moved.y}px, calc(100% - var(--dock, 0px) - 160px))` } : float.corner;
-  const top = moved ? `min(${moved.y}px, calc(100% - var(--dock, 0px) - 160px))` : `${float.corner.top ?? 60}px`;
+  const spot: CSSProperties = moved ? { left: `min(${moved.x}px, calc(100% - ${(float.width ?? 312) + EDGE}px))`, top: `min(${moved.y}px, calc(${above} - 160px))` } : float.corner;
+  const top = moved ? `min(${moved.y}px, calc(${above} - 160px))` : `${float.corner.top ?? 60}px`;
   const shut = float.open === false || !shown;
   /** How far it steps out from under the app's side panel, which lies over the stage. In its usual corner it also keeps beside the panels docked there, and to the left of the open chat. */
   const step = moved ? Math.max(0, panels.nav + EDGE - moved.x) : edge === "right" ? panels.nav + panels.left : -(panels.right + (float.aside ?? 0));
@@ -310,10 +310,10 @@ export function PanelFrame({
         transform: step ? `translateX(${step}px)` : undefined,
         width: float.width,
         maxWidth: `calc(100% - ${2 * EDGE + Math.abs(step)}px)`,
-        maxHeight: `calc(100% - ${top} - var(--dock, 0px) - ${EDGE}px)`,
-        ...(float.tall && { height: moved ? `min(560px, calc(100% - ${top} - var(--dock, 0px) - ${EDGE}px))` : `calc(100% - ${top} - var(--dock, 0px) - 3.5rem)` }),
+        maxHeight: `calc(${above} - ${top} - ${EDGE}px)`,
+        ...(float.tall && { height: moved ? `min(560px, calc(${above} - ${top} - ${EDGE}px))` : `calc(${above} - ${top} - 3.5rem)` }),
       }}
-      className={cn("absolute flex flex-col", float.bare ? "pointer-events-none" : "menu overflow-hidden p-0", float.open !== undefined ? "panel-unfold" : "flow", dragging && "select-none")}
+      className={cn("absolute flex flex-col", float.bare ? "pointer-events-none" : "menu overflow-hidden p-0", float.open !== undefined ? "panel-unfold" : cn("flow", shut && "invisible opacity-0"), dragging && "select-none")}
     >
       <PanelProvider value={place}>{children}</PanelProvider>
       {float.onWidth && <div {...resize} className={cn("pull-edge focus-ring absolute inset-y-3 w-2", edge === "right" ? "right-0 [--line:calc(100%-2px)]" : "left-0 [--line:0px]")} />}
@@ -335,14 +335,15 @@ const slid = (shown: boolean, side: Side, out: number, nav: number) => {
 export function PanelSide({ side, panels, names, grips, here, shown }: { side: Side; panels: Panels; names: PanelNames; grips: Pick<PanelGrips, "name" | "dragged">; here: (id: PanelId) => boolean; shown: boolean }) {
   const { stacks, used, open, width, strip, beside } = panels.sides[side];
   const range = SIDE_WIDTH[side];
+  const bottom = panels.dock;
   const { edge } = useResizeEdge({ label: `Resize the ${side} side`, side: side === "left" ? "right" : "left", width, least: range.least, most: range.most, onWidth: (next) => panels.setWidth(side, next), onReset: () => panels.setWidth(side, range.start) });
   if (!used) return null;
   return (
     <>
-      <div style={{ [side]: beside, width, transform: slid(open && shown, side, width + beside, panels.nav) }} data-side={side} className={cn("panel-ground on-stage flow absolute top-0 bottom-(--dock)", !(open && shown) && "invisible")} />
-      {open && shown && <div {...edge} style={{ [side]: beside + width - 4, transform: slid(true, side, 0, panels.nav) }} className={cn("pull-edge on-stage flow focus-ring absolute top-0 bottom-(--dock) z-20 w-2", side === "right" && "[--line:50%]")} />}
+      <div style={{ [side]: beside, bottom, width, transform: slid(open && shown, side, width + beside, panels.nav) }} data-side={side} className={cn("panel-ground on-stage flow absolute top-0", !(open && shown) && "invisible")} />
+      {open && shown && <div {...edge} style={{ [side]: beside + width - 4, bottom, transform: slid(true, side, 0, panels.nav) }} className={cn("pull-edge on-stage flow focus-ring absolute top-0 z-20 w-2", side === "right" && "[--line:50%]")} />}
       {stacks.length > 1 && open && shown && <SplitEdge side={side} panels={panels} beside={beside} />}
-      <nav aria-label={`${side === "left" ? "Left" : "Right"} panels`} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, STRIP, panels.nav), [side]: 0, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 bottom-(--dock) flex w-8 flex-col", !strip && "invisible")}>
+      <nav aria-label={`${side === "left" ? "Left" : "Right"} panels`} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, STRIP, panels.nav), [side]: 0, bottom, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 flex w-8 flex-col", !strip && "invisible")}>
         {stacks.map((stack, at) => (
           <StripGroup key={stack.join()} under={at === 0 && side === "left" && open} grow={stacks.length > 1 && open ? (at === 0 ? panels.split[side] : 1 - panels.split[side]) : undefined}>
             {({ flat }) =>
@@ -394,7 +395,7 @@ function SplitEdge({ side, panels, beside }: { side: Side; panels: Panels; besid
   const high = panels.ground()?.height ?? 600;
   const now = Math.round(high * panels.split[side]);
   const { edge } = useResizeEdge({ label: "Resize the halves", side: "top", width: high - now, least: Math.round(high * 0.25), most: Math.round(high * 0.75), onWidth: (below) => panels.setSplit(side, 1 - below / high), onReset: () => panels.setSplit(side, 0.5) });
-  return <div {...edge} style={{ [side]: beside, width: panels.sides[side].width, top: `calc((100% - var(--dock, 0px)) * ${panels.split[side]} - 4px)`, transform: slid(true, side, 0, panels.nav) }} className="panel-split pull-edge on-stage flow focus-ring absolute z-20 h-2" />;
+  return <div {...edge} style={{ [side]: beside, width: panels.sides[side].width, top: `calc((100% - ${panels.dock}px) * ${panels.split[side]} - 4px)`, transform: slid(true, side, 0, panels.nav) }} className="panel-split pull-edge on-stage flow focus-ring absolute z-20 h-2" />;
 }
 
 /**

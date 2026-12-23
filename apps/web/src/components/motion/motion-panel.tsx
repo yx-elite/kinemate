@@ -174,6 +174,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [watched, setWatched] = useState<{ turn: string; seen: boolean }>();
   const turn = current && `${current.run.id}:${turns}`;
   if (going && turn && watched?.turn !== turn) setWatched({ turn, seen: false });
+  /** Whether the chat was open yet. The newest proposal can be hundreds of rows, so it is drawn only for someone who looks. */
+  const [looked, setLooked] = useState(open);
+  if (open && !looked) setLooked(true);
   if (open && ended && watched?.turn === turn && watched && !watched.seen) setWatched({ ...watched, seen: true });
   const fresh = ended && current !== null && watched?.turn === turn && !watched.seen;
   /** When the newest turn started, for the clock that counts up. */
@@ -487,7 +490,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
               </>
             )}
             {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draft.trim(), find: true })} /> : <OnlyBuilder />)}
-            {followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
+            {looked && followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
           </ChatScroll>
           {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
           {asking && open && <div className="shrink-0 px-2 pb-2">{bar("card")}</div>}

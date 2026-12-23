@@ -24,8 +24,8 @@ const light = ({ currentTarget, nativeEvent }: PointerEvent<HTMLElement>, across
  * It wears `pull-edge`: a soft light on its line that follows the pointer (`--at`), the same on
  * every edge of the app.
  *
- * While you drag any edge, `data-resizing` is on <html>: what glides when a panel opens (`flow`)
- * then follows the pointer at once. A reset or an arrow key puts `data-settling` there instead, so
+ * While you drag any edge, `data-resizing` is on <html>: no glide plays then (`motion.css`), so everything
+ * follows the pointer at once. A reset or an arrow key puts `data-settling` there instead, so
  * the panel glides to its new size, and everything that keeps to it glides along.
  */
 export function useResizeEdge({ label, width, least, most, onWidth, onReset, side = "right" }: { label: string; width: number; least: number; most: number; onWidth: (width: number) => void; onReset: () => void; side?: "left" | "right" | "top" }) {

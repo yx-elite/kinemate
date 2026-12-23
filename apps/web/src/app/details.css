@@ -12,6 +12,15 @@
   background-color: var(--edge);
 }
 
+/* A row of a long list. While it is out of sight the browser neither lays it out nor draws it, so a list of hundreds costs as
+   much as the rows you see. */
+@utility row-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+  /* The outline of a button in it still shows round it. */
+  overflow-clip-margin: 4px;
+}
+
 /* A row of the parts tree, 22 px high with a 6 px corner. It fills while you point at it or its menu is open, and rises while
    its part is the chosen one. Its buttons (`tree-act`) take the place of its amount (`tree-amount`) then. On a touch screen
    its eye always shows, beside the amount. */

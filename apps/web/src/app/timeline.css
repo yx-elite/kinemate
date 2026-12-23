@@ -81,9 +81,6 @@
       transform: translateY(calc(100% - 40px));
     }
   }
-  [data-resizing] & {
-    transition-duration: 0s;
-  }
   [data-settling] & {
     transition-property: height, transform;
   }
