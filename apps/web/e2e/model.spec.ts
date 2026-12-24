@@ -994,7 +994,14 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
   await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
   await page.getByRole("menuitem", { name: "Add to chat" }).click();
   await expect(chips.getByRole("listitem")).toHaveCount(1);
-  await chips.getByRole("button", { name: "Take off Pallet (SUB):6" }).click();
+  // It keeps its number also beside another part, so "@1" in your words still means it.
+  for (const pallet of ["Pallet (SUB):5", "Pallet (SUB):6"]) {
+    await page.getByRole("textbox", { name: "Message Kinora" }).blur();
+    await tree.getByRole("button", { name: `More for ${pallet}` }).click();
+    await page.getByRole("menuitem", { name: "Add to chat" }).click();
+  }
+  await expect(chips.getByRole("listitem")).toHaveText(["2Pallet (SUB):5", "1Pallet (SUB):6"]);
+  for (const pallet of ["Pallet (SUB):5", "Pallet (SUB):6"]) await chips.getByRole("button", { name: `Take off ${pallet}` }).click();
   await expect(preview(page)).not.toHaveAttribute("data-pins");
 });
 

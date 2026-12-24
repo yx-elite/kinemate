@@ -174,8 +174,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const current = followed && followed.run.id !== putAside ? followed : null;
   const going = current !== null && !ended;
   const still = useReducedMotion();
-  /** The things the chat on screen points at so far, and with the chips that wait, every numbered thing there is now. */
-  const chatRefs = useMemo(() => (current && chat ? chatRefsOf(chat) : []), [current, chat]);
+  /** The things the chat on screen points at so far, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
+  const chatRefs = useMemo(() => refsOf([{ refs: current && chat ? chatRefsOf(chat) : [] }, { refs: sent?.chips?.filter(isRef) }]), [current, chat, sent]);
   const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
   /** A thing with its number: the one it has in this chat already, or the next. */
   const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
@@ -274,12 +274,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     });
   useImperativeHandle(handle, () => ({
     ask(asked) {
-      // Chips chosen before stay, so you can ask about several; what you typed stays too.
-      const keys = new Set(asked.map(chosenKey));
-      setChips((before) => {
-        const kept = before.filter((chip) => !keys.has(chosenKey(chip)));
-        return asked.reduce<Chosen[]>((chosen, one) => [...chosen, isThing(one) ? numbered(one, [...chatRefs, ...chosen.filter(isRef)]) : one], kept);
-      });
+      // Chips chosen before stay, so you can ask about several; what you typed stays too. One you choose again
+      // goes last and keeps its number, which your words may name.
+      setChips((before) => asked.reduce<Chosen[]>((chosen, one) => [...chosen.filter((chip) => chosenKey(chip) !== chosenKey(one)), isThing(one) ? numbered(one, [...chatRefs, ...chosen.filter(isRef)]) : one], before));
       setPage({ kind: "now" });
       showBox();
       for (const one of asked) if (isThing(one)) landChip(numberFor(one, [...chatRefs, ...chips.filter(isRef)]), still === true);
