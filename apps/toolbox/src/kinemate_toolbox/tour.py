@@ -14,6 +14,9 @@ FIELD_OF_VIEW = 35
 """The 3D view's lens, in degrees from the top of the picture to its bottom."""
 CLOSE_LEAST = 250
 """The closest a camera stands to what it looks at in a close-up, in mm."""
+STANDS_AWAY = 1
+"""The least a camera stands away from the point it looks at, in mm. `ShotPose` in packages/schema's
+look.ts."""
 EYES = 1600
 """How high over the floor a grown person's eyes are, in mm."""
 OVER_EYES = 100
@@ -259,8 +262,9 @@ def _walk_problems(
 def _camera_problems(
     name: str, shot: dict[str, Any], machine: Machine, groups: list[dict[str, Any]]
 ) -> list[str]:
-    """What is wrong with the camera of `shot`: one inside a part, one that looks away from the
-    machine or stands far off it, and a `follow` that nothing in `groups` moves."""
+    """What is wrong with the camera of `shot`: one on the point it looks at, one inside a part, one
+    that looks away from the machine or stands far off it, and a `follow` that nothing in `groups`
+    moves."""
     camera = shot["camera"]
     box = machine.box()
     size, middle = box.facts()["size"], box.facts()["at"]
@@ -269,6 +273,11 @@ def _camera_problems(
     problems: list[str] = []
     for end in ("start", "end"):
         position, target = camera[end]["position"], camera[end]["target"]
+        if math.dist(position, target) < STANDS_AWAY:
+            problems.append(
+                f"At its {end}, the camera of {name} stands on the point it looks at: move it "
+                "back. Use the distances of tour_guide."
+            )
         inside = next(
             (path for path, part in machine.parts.items() if _inside(position, part["box"])),
             None,
@@ -323,8 +332,8 @@ def shot_problems(
     title_max: int,
 ) -> list[str]:
     """What is wrong with `shots`, each with its name in words, such as "shot 3": its camera or
-    its walk, its title, a path the part list hasn't, and a step the cycle hasn't. A shot may be
-    only the fields a change sets."""
+    its walk, its title, blank words, no side to look from, a path the part list hasn't, and a step
+    the cycle hasn't. A shot may be only the fields a change sets."""
     problems: list[str] = []
     for name, shot in shots:
         camera = shot.get("camera")
@@ -336,6 +345,12 @@ def shot_problems(
             problems.append(f"{_start(name)} has no title: give each a short one.")
         elif len(title.encode("utf-16-le")) // 2 > title_max:
             problems.append(f'"{title}" is too long: keep a title to {title_max} characters.')
+        if not shot.get("words", "-").strip():
+            problems.append(
+                f"{_start(name)} has blank words: say what to watch for, or leave them out."
+            )
+        if not any(shot.get("from", [1])):
+            problems.append(f'{_start(name)} looks from no side: give "from" a -1 or 1.')
         glass = shot.get("seeThrough")
         listed = shot.get("parts", []) + (glass if isinstance(glass, list) else [])
         unknown = next((path for path in listed if path not in machine.nodes), None)

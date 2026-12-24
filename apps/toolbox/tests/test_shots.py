@@ -133,6 +133,8 @@ def test_refuses_what_a_shot_cant_have(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
     server = _server(conveyor, tmp_path)
+    # Answers a change that gets through, so the test fails at once and never waits.
+    _takes_changes(tmp_path / "questions")
 
     def refused(**fields: Any) -> str:
         return error(server, "change_shots", changes=[{"why": "Test.", "shot": "stop"} | fields])
@@ -141,6 +143,8 @@ def test_refuses_what_a_shot_cant_have(
     assert "1 is whole, 2 is stop" in refused(shot="3")
     assert "Nothing changed" in refused(seconds=0)
     assert "no title" in refused(title=" ")
+    assert "Shot 2 looks from no side" in refused(**{"from": [0, 0, 0]})
+    assert "Shot 2 has blank words" in refused(words=" ")
     # What the shape alone would only call unfit is said in words.
     assert '"transition" can\'t be cleared' in refused(transition=None, words=None)
     assert '"words"' not in refused(transition=None, words=None)

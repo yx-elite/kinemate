@@ -245,6 +245,30 @@ def test_suggests_a_tour_of_shots_and_refuses_what_it_cant_show(
     assert "Not suggested" in error(server, "suggest_tour", shots=[shot, {**shot, "seconds": 2}])
 
 
+def test_a_tour_the_chat_cant_show_is_refused_with_what_to_fix(server: MCPServer) -> None:
+    machine = answer(server, "tour_guide")["machine"]
+    shot = {"title": "The line", "from": [1, -1, 1], "move": "push", "seconds": 4}
+
+    def refused(**fields: Any) -> list[str]:
+        """What it says is wrong with a tour whose second shot has these fields."""
+        said = error(server, "suggest_tour", shots=[shot, shot | fields])
+        assert "Not suggested. Fix these" in said
+        return [line for line in said.split("\n") if line.startswith("- ")]
+
+    [problem] = refused(**{"from": [0, 0, 0]})
+    assert "Shot 2 looks from no side" in problem
+    [problem] = refused(words="  ")
+    assert "Shot 2 has blank words" in problem
+    # A camera just over the machine that looks at a point half a millimetre under it.
+    over = [machine["middle"][0], machine["high"][1] + 10, machine["middle"][2]]
+    near = {"position": over, "target": [over[0], over[1] - 0.5, over[2]]}
+    back = {"position": over, "target": [over[0], over[1] - 1, over[2]]}
+    [problem] = refused(camera={"start": back, "end": near})
+    assert "At its end, the camera of shot 2 stands on the point it looks at" in problem
+    fits = shot | {"words": "Pallets go round.", "camera": {"start": back, "end": back}}
+    assert not call(server, "suggest_tour", shots=[shot, fits]).is_error
+
+
 def test_the_tour_guide_gives_the_playbook_and_the_machines_numbers(
     conveyor: tuple[Path, dict[str, Any]], server: MCPServer, tmp_path: Path
 ) -> None:

@@ -561,9 +561,10 @@ rides along with: the id of a carried thing or a moving group, or the path of a 
 inside one, such as the gripper at the end of a turning arm, and maybe its `transition`, how the
 tour goes into it: a `cut`, a `fade` through dark, or a glide when left out, and maybe `seeThrough`,
 the parts it draws see-through: `auto` for what is in the way, or a list of paths. The tool box checks the shape, that each
-path is in the part list (its parts and its see-through list), that each step is in the cycle, that no camera stands inside a part, looks
-away from the machine or stands far off it, and that the cycle moves what each `follow` names. It
-changes nothing.
+path is in the part list (its parts and its see-through list), that each step is in the cycle, that
+each shot looks from some side and has no blank words, that no camera stands on the point it looks
+at or inside a part, looks away from the machine or stands far off it, and that the cycle moves what
+each `follow` names. So a tour it calls suggested is one the chat shows. It changes nothing.
 
 **The tour guide.** The prompt tells Kinora to call `tour_guide()` before `suggest_tour`. It
 answers with a `playbook` (one story that follows the product, close-ups 3 to 6 times the size of
