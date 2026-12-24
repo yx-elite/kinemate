@@ -80,6 +80,24 @@ describe("the reader", () => {
     expect(reader.read({ sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "…" } })).toEqual([{ type: "text", text: "A stopper rises." }]);
   });
 
+  it("knows a program at work from one that only shows it is still there", () => {
+    const reader = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+    for (const update of [
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "A stopper " } },
+      { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "The rod" } },
+      { sessionUpdate: "tool_call", toolCallId: "call_1", status: "pending" },
+    ])
+      expect(reader.atWork(update), JSON.stringify(update)).toBe(true);
+    for (const update of [
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "" } },
+      { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ Model produced invalid output." } },
+      { sessionUpdate: "agent_thought_chunk" },
+      { sessionUpdate: "usage_update", used: 1200, size: 200_000 },
+      { sessionUpdate: "session_info_update", title: "Stoppers" },
+    ])
+      expect(reader.atWork(update), JSON.stringify(update)).toBe(false);
+  });
+
   it("reads agy's notices as how the turn ended, and lets its retries pass", () => {
     const reader = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
     expect(reader.read(update("\n⚠ Model produced invalid output."))).toEqual([]);

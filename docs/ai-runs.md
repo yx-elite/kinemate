@@ -61,7 +61,7 @@ sends one `end` event with the time and the cost:
 | `done` | Claude Code finished |
 | `stopped` / `lock-lost` | `stop()`, by the engineer or because the builder lock went |
 | `spending-limit` | Claude Code's own limit, or Kinemate's estimate passed it first |
-| `time-limit` | Claude did nothing (no event) for longer than the quiet limit: it hung. A busy run never stops for time. Time a question or a permission waits for you doesn't count |
+| `time-limit` | Claude did nothing for longer than the quiet limit: it hung. A busy run never stops for time: each event, and each piece of a message or of its thinking (`working`), starts the clock again. Empty pieces and news such as the room left in the session don't. Time a question or a permission waits for you doesn't count |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, also a tool box that didn't connect: Claude Code only marks it `failed` and goes on without it (measured), so the runner stops the run itself |
 

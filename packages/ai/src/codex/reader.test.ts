@@ -28,6 +28,16 @@ describe("reading Codex", () => {
     expect(reader.read("item/completed", on({ item: { type: "agentMessage", id: "msg_2", text: "Done." } }))).toEqual([{ type: "text", text: "Done." }]);
   });
 
+  it("knows a Codex at work from one that only shows it is still there", () => {
+    const reader = reading();
+    expect(reader.atWork("item/agentMessage/delta", on({ itemId: "msg_1", delta: "A stopper " }))).toBe(true);
+    expect(reader.atWork("item/reasoning/summaryTextDelta", on({ itemId: "rs_1", delta: "The rod" }))).toBe(true);
+    expect(reader.atWork("item/started", on({ item: { type: "reasoning", id: "rs_1" } }))).toBe(true);
+    expect(reader.atWork("item/agentMessage/delta", on({ itemId: "msg_1", delta: "" }))).toBe(false);
+    expect(reader.atWork("item/agentMessage/delta", on({ turnId: "another", itemId: "msg_1", delta: "Hello" }))).toBe(false);
+    expect(reader.atWork("mcpServer/startupStatus/updated", on({ name: "kinemate", status: "ready" }))).toBe(false);
+  });
+
   it("tells the tool box's tools by their own names, and other servers' as other tools", () => {
     const reader = reading();
     const call = { type: "mcpToolCall", id: "exec-1", server: "kinemate", tool: "overview", arguments: {}, status: "inProgress" };

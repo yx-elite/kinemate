@@ -75,7 +75,7 @@ function endingOf(stopReason: unknown, said?: Ending): Ending {
 
 /** One start of the program, until it says how the turn ended. */
 function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnection): Attempt {
-  const { prompt, resume, before, settings, work, tools, emit, permit, signal } = input;
+  const { prompt, resume, before, settings, work, tools, emit, working, permit, signal } = input;
   const reader = new AcpReader(spec, settings.model, tools, resume ? before : undefined);
   let peer: AcpPeer | undefined;
   let session: string | undefined;
@@ -132,6 +132,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
         {
           update(params) {
             if (replaying || params.sessionId !== session || !isObject(params.update)) return;
+            if (reader.atWork(params.update)) working();
             for (const event of reader.read(params.update)) emit(event);
           },
           permission: answer,

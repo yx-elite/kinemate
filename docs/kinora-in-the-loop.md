@@ -331,7 +331,7 @@ each change out; a click or Escape skips it.
 | `done` | Kinora finished |
 | `stopped` | You pressed **Stop**, or edited an earlier message while Kinora worked |
 | `lock-lost` | This window no longer builds the module. A proposal handed in after that is not saved |
-| `time-limit` | Kinora did nothing for 10 minutes: no words and no tool use. A busy run never stops for time. Time spent waiting for you doesn't count |
+| `time-limit` | Kinora did nothing for 10 minutes: no words, no thinking and no tool use. A busy run never stops for time. Time spent waiting for you doesn't count |
 | `spending-limit` | The run passed the spending limit in Settings (US $2 unless you change it) |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, such as a tool box that didn't connect |

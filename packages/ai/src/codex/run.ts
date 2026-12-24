@@ -118,7 +118,7 @@ export async function answerCodex(method: string, params: Record<string, unknown
 
 /** One start of Codex, until it says how the turn ended. */
 function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt {
-  const { prompt, resume, before, settings, work, request, tools, emit, permit, signal } = input;
+  const { prompt, resume, before, settings, work, request, tools, emit, working, permit, signal } = input;
   const reader = new CodexReader(settings.model, tools, resume ? before : undefined);
   let peer: CodexPeer | undefined;
   let prepared: PreparedHome | undefined;
@@ -147,6 +147,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
         { cwd: work, env: codexEnvironment(prepared) },
         {
           notification(method, params) {
+            if (reader.atWork(method, params)) working();
             for (const event of reader.read(method, params)) emit(event);
             if (method === "turn/completed" && reader.ending) turnEnded();
           },

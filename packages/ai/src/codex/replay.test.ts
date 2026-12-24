@@ -47,4 +47,14 @@ describe("a Codex chat", () => {
     expect(mismatch).toBeNull();
     expect(events).toContainEqual({ type: "text", text: "A stopper rises 25 mm." });
   }, 30_000);
+
+  it("never ends at the quiet limit while Codex goes on writing, however long the message", async () => {
+    const lines = (await readFile(recorded("codex", "one turn"), "utf8")).trim().split("\n");
+    const at = lines.findIndex((line) => line.includes('"method":"item/agentMessage/delta"'));
+    const piece = JSON.parse(lines[at]!) as { frame: { params: object } };
+    const pieces = Array.from({ length: 10 }, (_, n) => JSON.stringify({ ...piece, afterMs: 500, frame: { ...piece.frame, params: { ...piece.frame.params, delta: `${n} ` } } }));
+    const { events, end } = await playTurn([...lines.slice(0, at), ...pieces, ...lines.slice(at).filter((line) => !line.includes('"method":"item/agentMessage/delta"'))].join("\n"), { quietLimitMs: 3500 });
+    expect(end.end).toBe("done");
+    expect(events).toContainEqual({ type: "text", text: "0 1 2 3 4 5 6 7 8 9" });
+  }, 20_000);
 });

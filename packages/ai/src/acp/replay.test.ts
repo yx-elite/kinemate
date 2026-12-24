@@ -53,11 +53,11 @@ describe("real Antigravity 1.5.25 turns, played back", () => {
   });
 });
 
-// Real turns of OpenCode on a stand-in model, from the contract's recordings. Each costs $0.00084, which
-// OpenCode tells for the whole session, once, after everything it had to say.
-describe("what an OpenCode turn costs", async () => {
-  const recorded = await contractTranscripts(path.join(RECORDINGS, "contract"));
+// Real turns of OpenCode on a stand-in model, from the contract's recordings.
+const recorded = await contractTranscripts(path.join(RECORDINGS, "contract"));
 
+// Each costs $0.00084, which OpenCode tells for the whole session, once, after everything it had to say.
+describe("what an OpenCode turn costs", () => {
   it("still shows Kinora's answer when it is more than the spending limit", async () => {
     const { events, end } = await playTurn("opencode", recorded("opencode", "one turn"), { spendingLimitUsd: 0.0005 });
     expect(end.end).toBe("spending-limit");
@@ -90,4 +90,28 @@ describe("what an OpenCode turn costs", async () => {
     expect(failed.end).toMatchObject({ end: "failed", usd: 0.25 });
     expect(sessionOf(failed.events)).toMatchObject({ id: "session-1", total: { usd: 0.25 } });
   });
+});
+
+describe("the quiet limit", () => {
+  /** The recorded turn, with `updates` in place of its answer, one each `everyMs`. */
+  async function saying(updates: object[], everyMs: number): Promise<object[]> {
+    const lines = (await readFile(recorded("opencode", "one turn"), "utf8")).trim().split("\n").slice(1).map((line) => JSON.parse(line) as { label?: string });
+    const at = lines.findIndex(({ label }) => label === "session/update agent_message_chunk");
+    const said = updates.map((update) => ({ type: "receive", label: "said", afterMs: everyMs, frame: { jsonrpc: "2.0", method: "session/update", params: { sessionId: "session-1", update } } }));
+    return [...lines.slice(0, at), ...said, ...lines.slice(at).filter(({ label }) => label !== "session/update agent_message_chunk")];
+  }
+  const piece = (sessionUpdate: string, text: string) => ({ sessionUpdate, content: { type: "text", text } });
+
+  it("never stops a program that goes on writing or thinking, however long the message", async () => {
+    const pieces = Array.from({ length: 10 }, (_, at) => piece(at < 5 ? "agent_thought_chunk" : "agent_message_chunk", `${at} `));
+    const { events, end } = await playTurn("opencode", await saying(pieces, 500), { quietLimitMs: 3500 });
+    expect(end.end).toBe("done");
+    expect(events).toContainEqual({ type: "text", text: "5 6 7 8 9" });
+  }, 20_000);
+
+  it("stops a program that only shows it is still there", async () => {
+    const signs = [piece("agent_message_chunk", ""), piece("agent_thought_chunk", ""), { sessionUpdate: "usage_update", used: 1200, size: 200_000 }, { sessionUpdate: "session_info_update", title: "Stoppers" }];
+    const { end } = await playTurn("opencode", await saying(Array.from({ length: 10 }, () => signs).flat(), 200), { quietLimitMs: 1000 });
+    expect(end.end).toBe("time-limit");
+  }, 20_000);
 });

@@ -133,6 +133,14 @@ export class CodexReader {
     }
   }
 
+  /**
+   * True for a notification in which Kinora says, thinks or does something in this turn, also when it
+   * makes no event yet. An empty piece, or news such as a server's state, comes from a Codex that hangs too.
+   */
+  atWork(method: string, params: Record<string, unknown>): boolean {
+    return method.startsWith("item/") && params.delta !== "" && !this.other(params);
+  }
+
   private started(item: Record<string, unknown>): RunEvent[] {
     const found = toolOfItem(item);
     if (!found || typeof item.id !== "string") return item.type === "reasoning" ? this.flush() : [];

@@ -25,6 +25,8 @@ export type AttemptInput = {
   tools: ToolUses;
   /** Hands on one run event. */
   emit(event: RunEvent): void;
+  /** Tells the run Kinora is at work with nothing to show yet, such as a piece of a message or its thinking, so it isn't quiet. */
+  working(): void;
   /**
    * Asks the engineer if `tool` may run, and waits for the answer. A tool box or web tool runs at
    * once unless they chose Ask first. `id` is the program's own id for the request, if it has one.
@@ -122,6 +124,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   const waiting = new Set<string>();
   /** When Kinora last did something, or the engineer last answered. A busy run never stops for time, only one that went quiet. */
   let heard = performance.now();
+  const working = () => void (heard = performance.now());
   const wait = (id: string) => waiting.add(id);
   const answered = (id: string) => {
     if (!waiting.delete(id)) return false;
@@ -154,7 +157,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
     if (ended) return;
-    heard = performance.now();
+    working();
     if (event.type === "limit" && !talk.capabilities.planLimit) return;
     const overLimit = event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd;
     if (held && QUIET.has(event.type)) {
@@ -268,7 +271,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   /** One start of the program, until it says how it ended. An ending that rejects is a failed turn. */
   const once = (prompt: string, resume?: string, before?: SessionTotal): Promise<Ending> => {
     tools = new ToolUses();
-    attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, permit, signal: abort.signal });
+    attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, working, permit, signal: abort.signal });
     return attempt.ending.catch((error: unknown): Ending => ({ end: "failed", message: errorText(error) }));
   };
 
