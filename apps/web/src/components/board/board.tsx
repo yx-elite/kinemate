@@ -2,6 +2,7 @@
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import type { ModuleCard } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Info } from "lucide-react";
 import { createContext, type ReactNode, use, useState } from "react";
 import { cn } from "cn";
@@ -62,7 +63,7 @@ export function Board({ modules, showroom = false, children }: Props) {
   const [present, setPresent] = useState(false);
   const hasRoom = useWindowFrom(DOCKED_FROM);
   const [width, setWidth] = useKeptWidth("km-details-width", WIDTH);
-  const { edge, dragging } = useResizeEdge({ label: "Resize details", side: "left", width, least: WIDTH.least, most: WIDTH.most, onWidth: setWidth, onReset: () => setWidth(WIDTH.start) });
+  const { edge, dragging } = useResizeEdge({ label: t("workspace.details.resize"), side: "left", width, least: WIDTH.least, most: WIDTH.most, onWidth: setWidth, onReset: () => setWidth(WIDTH.start) });
   const chosen = modules.find((thing) => keyOf(thing) === key) ?? modules[0] ?? null;
   const isShown = (thing: BoardModule) => open && chosen !== null && keyOf(thing) === keyOf(chosen);
   const choose = (thing: BoardModule) => setKey(keyOf(thing));
@@ -93,7 +94,7 @@ export function Board({ modules, showroom = false, children }: Props) {
         )}
         {chosen && (
           <aside
-            aria-label="Details"
+            aria-label={t("workspace.details.name")}
             {...TAKES_ROOM}
             inert={!open}
             style={{ width: open ? width : 0 }}
@@ -111,7 +112,7 @@ export function Board({ modules, showroom = false, children }: Props) {
         <DialogPortal>
           <DialogOverlay />
           <DialogPrimitive.Popup
-            aria-label="Details"
+            aria-label={t("workspace.details.name")}
             className="float fixed inset-x-2 bottom-2 z-50 flex h-[78dvh] flex-col overflow-hidden outline-none transition-transform duration-300 ease-(--ease-fluid) data-ending-style:translate-y-[104%] data-starting-style:translate-y-[104%] motion-reduce:transition-none sm:inset-y-2 sm:left-auto sm:h-auto sm:w-[360px] sm:data-ending-style:translate-x-[104%] sm:data-ending-style:translate-y-0 sm:data-starting-style:translate-x-[104%] sm:data-starting-style:translate-y-0"
           >
             {details}
@@ -128,10 +129,10 @@ export function DetailsButton({ thing, className }: { thing: BoardModule; classN
   const shown = isShown(thing);
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label={`Details of ${thing.module.name}`} aria-pressed={shown} onClick={() => toggleDetails(thing)} className={className} />}>
+      <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label={t("workspace.details.of", { module: thing.module.name })} aria-pressed={shown} onClick={() => toggleDetails(thing)} className={className} />}>
         <Info />
       </TooltipTrigger>
-      <TooltipContent>{shown ? "Hide details" : "Details"}</TooltipContent>
+      <TooltipContent>{t(shown ? "workspace.details.hide" : "workspace.details.name")}</TooltipContent>
     </Tooltip>
   );
 }

@@ -1,6 +1,7 @@
 "use client";
 
 import { CheckResult, type Provider, type ProviderEntry, type ProviderKind } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
@@ -13,7 +14,6 @@ import { SettingsRow, SettingsStatus } from "@/components/settings/settings-card
 import { StatusDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
 import { useWindows } from "@/lib/shortcuts";
 import { statusLine, useProviderStatus } from "./ai-status";
@@ -69,8 +69,8 @@ export function AiSettings({ provider, account }: { provider: Provider | null; a
   }
   return (
     <SectionCard
-      title="AI provider"
-      description={<Turn id={active ?? "none"}>{active ? `${AGENT} runs on ${infoOf(active).name}, your own copy on this computer.` : `Not set up yet. Pick the AI that runs ${AGENT}.`}</Turn>}
+      title={t("provider.name")}
+      description={<Turn id={active ?? "none"}>{active ? t("provider.runsOn", { program: infoOf(active).name }) : t("provider.notSetUp")}</Turn>}
     >
       <div className="px-4 pt-4">
         <ProviderTabs value={shown} onChange={pick} disabled={checks.saving} />
@@ -119,15 +119,15 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
     <fieldset disabled={checks.running || checks.saving} className="min-w-0">
       <dl className="divide-y divide-border/50">
         <SettingsStatus
-          label="Status"
+          label={t("provider.state.name")}
           value={
             status && summary.dot ? (
               <span className="flex flex-wrap items-center gap-2">
                 <StatusDot state={summary.dot}>{ready ? statusLine({ ...status, kind: info.id }) : summary.text}</StatusDot>
-                {active && <Tag>Active</Tag>}
+                {active && <Tag>{t("provider.state.active")}</Tag>}
               </span>
             ) : (
-              <span className="text-muted-foreground">Checking…</span>
+              <span className="text-muted-foreground">{t("provider.state.checking")}</span>
             )
           }
           detail={detailOf(entry)}
@@ -136,7 +136,7 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
               <div className="flex items-center gap-1">
                 {kind === "claude-code" && <SignOut onSignedOut={checks.reset} after={settle} />}
                 <Button variant={active ? "raised" : "default"} size="sm" disabled={checks.running} onClick={test}>
-                  {checks.running ? "Testing…" : active ? "Test again" : `Use ${info.name}`}
+                  {checks.running ? t("provider.testing") : active ? t("provider.testAgain") : t("provider.use", { program: info.name })}
                 </Button>
               </div>
             )
@@ -144,7 +144,7 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
         >
           {problem && (
             <div className="flex flex-col items-start gap-2">
-              <FixActions fix={fixOf(problem, info, windows)} onTryAgain={test} again="Check again" />
+              <FixActions fix={fixOf(problem, info, windows)} onTryAgain={test} again={t("provider.checkAgain")} />
             </div>
           )}
           <FoldingChecks list={checks.list} onTryAgain={(step) => void checks.retry(step).then(settle)} className="border-t border-border/50" />
@@ -152,19 +152,14 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
         {account && <PlanLimitsRow {...account} show={active && ready} />}
         {info.key &&
           (entry?.keySaved ? (
-            <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: other === info.key.mode ? "Use key" : "Use sign-in", run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
+            <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: t(other === info.key.mode ? "provider.key.use" : "provider.key.useSignIn"), run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
           ) : (
             <KeyRow keyOf={info.key} checks={checks} after={settle} />
           ))}
         {ready && <ModelRow kind={kind} name={info.name} />}
         {info.note && (
-          <SettingsRow label={info.note.label} description={info.note.command ? undefined : info.note.text}>
-            {info.note.command && (
-              <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">
-                <span>{info.note.text}</span>
-                <CopyCommand command={info.note.command} />
-              </div>
-            )}
+          <SettingsRow label={info.note.label()} description={"command" in info.note ? undefined : info.note.text()}>
+            {"command" in info.note && <div className="flex flex-wrap items-center gap-2 text-[13px] text-muted-foreground">{info.note.text(<CopyCommand command={info.note.command} />)}</div>}
           </SettingsRow>
         )}
       </dl>
@@ -176,7 +171,7 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
 function KeyRow({ keyOf, checks, after }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks>; after: () => void }) {
   const field = useKeyField(keyOf, checks, { after });
   return (
-    <SettingsRow label={keyOf.name} description="Saved in your keychain once it answers a test question.">
+    <SettingsRow label={t("provider.key.name", { service: keyOf.service })} description={t("provider.key.about")}>
       <ApiKeyField {...field} />
     </SettingsRow>
   );
@@ -193,8 +188,8 @@ function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInf
   const alone = kind === "api-key";
   return (
     <SettingsRow
-      label={info.key!.name}
-      description="Kept in this computer's keychain, never in a file."
+      label={t("provider.key.name", { service: info.key!.service })}
+      description={t("provider.key.kept")}
       action={
         <div className="flex items-center gap-1">
           {use && (
@@ -202,13 +197,13 @@ function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInf
               {use.label}
             </Button>
           )}
-          <AskFirst label="Remove key" title="Remove your API key?" description="Kinemate deletes it from this computer's keychain." done="API key removed" atEdge run={() => api.delete("provider/key", { kind })} after={after}>
-            {alone && active ? "The AI stops working until you set it up again." : kind === "claude-code" ? `${info.name} keeps its own sign-in.` : `${info.name} goes back to its own sign-in.`}
+          <AskFirst label={t("provider.key.remove")} title={t("provider.key.removeAsk")} description={t("provider.key.removeAbout")} done={t("provider.key.removed")} atEdge run={() => api.delete("provider/key", { kind })} after={after}>
+            {alone && active ? t("provider.key.thenStops") : t(kind === "claude-code" ? "provider.key.thenKeeps" : "provider.key.thenGoesBack", { program: info.name })}
           </AskFirst>
         </div>
       }
     >
-      <p className="text-foreground">Saved in your keychain</p>
+      <p className="text-foreground">{t("provider.key.saved")}</p>
     </SettingsRow>
   );
 }
@@ -222,13 +217,13 @@ function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
   const { models, asked } = useModelList(kind);
   return (
     <SettingsRow
-      label="Model"
-      description={error ?? (models.length > 0 || !asked ? `What ${AGENT} runs on. The chat's bar changes it too.` : `${name} can't list its models, so it picks one itself.`)}
+      label={t("provider.model.name")}
+      description={error ?? (models.length > 0 || !asked ? t("provider.model.about") : t("provider.model.noList", { program: name }))}
       action={
         models.length > 0 ? (
-          <SelectMenu label="Model" value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => chooseModel(kind, model)} />
+          <SelectMenu label={t("provider.model.name")} value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => chooseModel(kind, model)} />
         ) : (
-          <span className="text-[13px] text-muted-foreground">{asked ? "Its own default" : `Asking ${name}…`}</span>
+          <span className="text-[13px] text-muted-foreground">{asked ? t("provider.model.ownDefault") : t("provider.model.asking", { program: name })}</span>
         )
       }
     />
@@ -240,12 +235,13 @@ function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
  * out on the whole computer. Afterwards the status offers Sign in again.
  */
 function SignOut({ onSignedOut, after }: { onSignedOut: () => void; after: () => void }) {
+  const program = infoOf("claude-code").name;
   return (
     <AskFirst
-      label="Sign out"
-      title="Sign out of Claude Code?"
-      description="Kinemate runs claude auth logout in your own Claude Code."
-      done="Signed out of Claude Code"
+      label={t("provider.signOut.name")}
+      title={t("provider.signOut.ask", { program })}
+      description={t("provider.signOut.about", { program, command: "claude auth logout" })}
+      done={t("provider.signOut.done", { program })}
       run={async () => {
         const check = await api.post("provider/sign-out", CheckResult, {});
         if (!check.ok && check.problem !== "signed-out") throw new Error(check.message);
@@ -253,7 +249,7 @@ function SignOut({ onSignedOut, after }: { onSignedOut: () => void; after: () =>
       }}
       after={after}
     >
-      This signs Claude Code out on this computer, including in your terminal and other apps. You can sign in again any time.
+      {t("provider.signOut.warning", { program })}
     </AskFirst>
   );
 }

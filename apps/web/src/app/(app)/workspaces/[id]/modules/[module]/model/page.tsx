@@ -1,4 +1,5 @@
 import { guessUp, type ModuleSummary, type OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { listRevisions, readLook, readPlacement, readVersion, VersionNotFoundError } from "@kinemate/workspace";
 import { redirect } from "next/navigation";
 import { ModelStage } from "@/components/model/model-stage";
@@ -17,7 +18,7 @@ import { ModuleFrame } from "../module-frame";
  * the same page of the module as it is now. The switch beside the module's name says which of these
  * the stage shows, and leads to the others.
  */
-const TITLES = { model: "Model", look: "Look", motion: "Motion" };
+type StagePage = "model" | "look" | "motion";
 
 /** A version that isn't there, or was deleted, is nothing to view. */
 const notFound = (error: unknown) => {
@@ -30,14 +31,14 @@ export default async function ModelPage({ params, searchParams }: PageProps<"/wo
   const page = view === "look" || view === "motion" ? view : "model";
   const text = (value: unknown) => (typeof value === "string" ? value : undefined);
   return (
-    <ModuleFrame params={params} current={page} stage viewing={{ version: text(version), revision: text(revision) }} title={({ module }) => `${module.name} · ${TITLES[page]}`}>
+    <ModuleFrame params={params} current={page} stage viewing={{ version: text(version), revision: text(revision) }} title={({ module }) => `${module.name} · ${t(`pages.${page}`)}`}>
       {({ workspace, module }) => <Stage workspace={workspace} module={module} page={page} asked={{ revision: text(revision), part: text(part), version: text(version) }} />}
     </ModuleFrame>
   );
 }
 
 /** Reads what the stage shows, of the module as it is now or of the saved version the address names, and draws the stage. */
-async function Stage({ workspace, module, page, asked }: { workspace: OpenedWorkspace; module: ModuleSummary; page: keyof typeof TITLES; asked: { revision?: string; part?: string; version?: string } }) {
+async function Stage({ workspace, module, page, asked }: { workspace: OpenedWorkspace; module: ModuleSummary; page: StagePage; asked: { revision?: string; part?: string; version?: string } }) {
   const viewing = asked.version === undefined ? null : await readVersion(workspace.path, module.id, asked.version).catch(notFound);
   if (asked.version !== undefined && !viewing) redirect(modulePageHref(page, workspace.id, module.id));
   const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), viewing?.machine.look ?? readLook(workspace.path, module.id), viewing?.machine.placement ?? readPlacement(workspace.path, module.id)]);

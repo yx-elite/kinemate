@@ -1,7 +1,7 @@
 "use client";
 
 import { NOTE_LONGEST, noteProblem as problemOf, SaveResult } from "@kinemate/schema";
-import { told } from "@kinemate/words";
+import { t, told } from "@kinemate/words";
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useBuilder } from "@/components/builder-state";
@@ -50,15 +50,15 @@ export function useVersionNote({ onSend, onAnswer }: { onSend: () => void; onAns
     onSend();
     try {
       const result = await saveVersion(module, note);
-      if (result.kind === "same") toast(`This is saved already, as ${result.version.id}. Nothing new was saved.`);
+      if (result.kind === "same") toast(t("versions.save.same", { version: result.version.id }));
       else {
-        toast.success(`Saved as ${result.version.id}`);
+        toast.success(t("versions.save.saved", { version: result.version.id }));
         // A note typed again while this save was on its way stays.
         setTyped((now) => (now === typed ? "" : now));
       }
       onAnswer?.();
     } catch (failure) {
-      toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't save the version.");
+      toast.error(failure instanceof ApiError ? failure.message : t("versions.save.failed"));
     } finally {
       setSaving(false);
     }
@@ -79,14 +79,14 @@ export function NoteField({ typed, onTyped, hint, small, children }: { typed: st
   return (
     <div className="flex flex-col gap-2">
       <label htmlFor={noteId} className="flex items-baseline justify-between text-[13px] font-medium">
-        Note
-        <span className="text-xs font-normal text-muted-foreground">Optional</span>
+        {t("versions.note.name")}
+        <span className="text-xs font-normal text-muted-foreground">{t("versions.note.optional")}</span>
       </label>
       <Input
         id={noteId}
         value={typed}
         onChange={(event) => onTyped(event.target.value)}
-        placeholder="Before the gripper change"
+        placeholder={t("versions.note.example")}
         autoComplete="off"
         autoFocus
         aria-invalid={!!problem}
@@ -115,9 +115,9 @@ export function VersionNoteForm({ note: { typed, setTyped, save } }: { note: Ver
         save();
       }}
     >
-      <NoteField typed={typed} onTyped={setTyped} hint="Enter saves, with or without a note." small>
+      <NoteField typed={typed} onTyped={setTyped} hint={t("versions.note.enterSaves")} small>
         <Button type="submit" size="sm" disabled={!!noteProblem(typed.trim())}>
-          Save
+          {t("common.save")}
         </Button>
       </NoteField>
     </form>
@@ -146,9 +146,9 @@ export function useVersionKeys(ask: () => void, on = true) {
     if (event.code !== "KeyS" || !(event.metaKey || event.ctrlKey) || event.shiftKey || event.getModifierState("AltGraph")) return;
     event.preventDefault();
     if (event.repeat) return;
-    if (!event.altKey) toast(`Kinemate saves every change by itself. To keep a point you can go back to, save a version (${shortcutText("saveVersion", mac)}).`, { id: SAVES_ITSELF });
+    if (!event.altKey) toast(t("versions.save.byItself", { keys: shortcutText("saveVersion", mac) }), { id: SAVES_ITSELF });
     else if (canEdit) ask();
-    else toast("Start building to save a version.", { id: SAVES_ITSELF });
+    else toast(t("versions.save.startFirst"), { id: SAVES_ITSELF });
   });
   // Before the page's other keys, so the browser's own box never opens, whatever has the focus.
   useEffect(() => {

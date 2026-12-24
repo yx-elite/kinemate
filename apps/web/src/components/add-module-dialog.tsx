@@ -1,6 +1,7 @@
 "use client";
 
 import { moduleIdFor, moduleNameProblem } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type ReactElement, useState } from "react";
 import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
@@ -9,9 +10,10 @@ import { StepPicker } from "@/components/step-slot";
 import { DialogBody } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { sendingWords, useNewModule } from "@/hooks/use-new-module";
+import { drawn } from "@/lib/drawn";
 import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
-import { isStepFile, nameFromFile, NOT_STEP } from "@/lib/import-step";
+import { isStepFile, nameFromFile } from "@/lib/import-step";
 
 export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string; trigger: ReactElement }) {
   return (
@@ -34,7 +36,7 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
   function choose(next: File) {
     action.clearError();
     if (!isStepFile(next.name)) {
-      setRefused(NOT_STEP);
+      setRefused(t("machine.notStep"));
       return;
     }
     setRefused(undefined);
@@ -54,33 +56,31 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
       }}
     >
       <SplitSheet
-        side={<StepPicker title={file?.name ?? "Drop its STEP file"} detail={file ? `${fileSize(file.size)} · click to change` : "or click to choose it"} disabled={action.pending} onFile={choose} className="dialog-drop min-h-[212px]" />}
-        title="Add module"
-        description="One section of the machine. Its STEP file can also come later."
+        side={<StepPicker title={file?.name ?? t("shell.addModule.drop")} detail={file ? t("shell.addModule.chosen", { size: fileSize(file.size) }) : t("shell.addModule.orClick")} disabled={action.pending} onFile={choose} className="dialog-drop min-h-[212px]" />}
+        title={t("shell.addModule.title")}
+        description={t("shell.addModule.about")}
       >
         <DialogBody>
           <NameField
-            label="Name"
+            label={t("shell.addModule.name")}
             value={name}
             onChange={(value) => {
               setName(value);
               action.clearError();
             }}
             problem={problem ?? action.error}
-            placeholder="For example: Infeed"
+            placeholder={t("shell.addModule.nameExample")}
             disabled={action.pending || made}
           />
           <ErrorNote>{refused}</ErrorNote>
         </DialogBody>
       </SplitSheet>
       <FormFooter
-        submitLabel={sendingWords(sent, "Add module")}
+        submitLabel={sendingWords(sent, t("shell.addModule.submit"))}
         disabled={!name.trim() || !!problem || action.pending}
         note={
           folder && (
-            <span className="truncate">
-              Its folder: <code className="font-mono">modules/{folder}</code>
-            </span>
+            <span className="truncate">{drawn("shell.addModule.folder", { folder: <code className="font-mono">modules/{folder}</code> })}</span>
           )
         }
       />

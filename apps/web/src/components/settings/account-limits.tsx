@@ -1,6 +1,7 @@
 "use client";
 
 import type { Provider, ProviderKind, UsageStart, UsageTotal } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { RefreshCw } from "lucide-react";
 import Link from "next/link";
 import { useState } from "react";
@@ -8,7 +9,7 @@ import { Reveal } from "@/components/reveal";
 import { useIconHover } from "@/components/animated-icon";
 import { GaugeIcon } from "@/components/icons/gauge";
 import { KeyIcon } from "@/components/icons/key";
-import { KIND_NAMES } from "@/components/provider/providers";
+import { kindName } from "@/components/provider/providers";
 import { ProviderMark } from "@/components/provider-mark";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
 import { PlanLimits, timeText } from "@/components/settings/plan-limits";
@@ -32,41 +33,45 @@ export function AccountLimits({ provider, start, spendingLimitUsd, spendingLimit
   // Kept here, above the rows that turn with the AI, so a switch never shows an older limit.
   const limit = useSpendingLimit({ spendingLimitUsd, spendingLimitOn });
   return (
-    <SettingsCard title="Account and limits" turn={`${kind}:${onPlan ? "plan" : "paid"}`} description={onPlan ? `Read from ${program}. Reading it doesn't use your plan.` : withKey ? "What your API key paid for runs on this computer." : `What runs on ${program} cost on this computer.`}>
+    <SettingsCard title={t("settings.ai.account.title")} turn={`${kind}:${onPlan ? "plan" : "paid"}`} description={onPlan ? t("settings.ai.account.aboutPlan", { program }) : withKey ? t("settings.ai.account.aboutKey") : t("settings.ai.account.aboutProgram", { program })}>
       {onPlan ? (
-        <SettingsRow label="Signed in as">
+        <SettingsRow label={t("settings.ai.account.signedInAs")}>
           <Account
             kind={kind}
-            name={plan?.plan ?? `${program} plan`}
-            tag="Plan"
-            detail={plan === undefined ? "Reading your plan…" : plan?.email}
+            name={plan?.plan ?? t("settings.ai.account.programPlan", { program })}
+            tag={t("settings.ai.account.plan")}
+            detail={plan === undefined ? t("settings.ai.account.readingPlan") : plan?.email}
           />
         </SettingsRow>
       ) : (
-        <SettingsRow label="Paid by">
-          {withKey ? <Account icon={KeyIcon} name="API key" tag="Pay as you go" detail="Kept in this computer's keychain" /> : <Account icon={GaugeIcon} name={program} tag="Pay as you go" detail={`Paid through your own ${program} setup`} />}
+        <SettingsRow label={t("settings.ai.account.paidBy")}>
+          {withKey ? (
+            <Account icon={KeyIcon} name={t("settings.ai.account.key")} tag={t("settings.ai.account.payAsYouGo")} detail={t("settings.ai.account.keyKept")} />
+          ) : (
+            <Account icon={GaugeIcon} name={program} tag={t("settings.ai.account.payAsYouGo")} detail={t("settings.ai.account.paidThrough", { program })} />
+          )}
         </SettingsRow>
       )}
       {!onPlan && (
-        <SettingsRow label="Spent" tag={!exact && <Tag>Estimated</Tag>} description={exact ? undefined : `${program} says no price. Kinemate works it out from the tokens.`}>
+        <SettingsRow label={t("settings.ai.spent.name")} tag={!exact && <Tag>{t("settings.ai.spent.estimated")}</Tag>} description={exact ? undefined : t("settings.ai.spent.noPrice", { program })}>
           <div className="grid grid-cols-3 gap-4">
-            <Total label="Today" total={summary.today} />
-            <Total label="This week" total={summary.week} />
-            <Total label="This month" total={summary.month} />
+            <Total label={t("settings.ai.spent.today")} total={summary.today} />
+            <Total label={t("settings.ai.spent.week")} total={summary.week} />
+            <Total label={t("settings.ai.spent.month")} total={summary.month} />
           </div>
         </SettingsRow>
       )}
       <SettingsRow
-        label="Spending limit per run"
-        description={onPlan ? "Only for runs you pay as you go. On a plan, its plan limits stop runs instead." : exact ? "A run stops when it costs this much. A normal run costs about $0.30, a big machine up to $1." : "A run stops when Kinemate's estimate of its cost reaches this much."}
+        label={t("settings.ai.spendingLimit.name")}
+        description={t(onPlan ? "settings.ai.spendingLimit.aboutPlan" : exact ? "settings.ai.spendingLimit.aboutExact" : "settings.ai.spendingLimit.aboutEstimated")}
       >
         <SpendingLimit state={limit} onPlan={onPlan} />
       </SettingsRow>
       <SettingsRow
-        label="All runs"
+        label={t("settings.ai.account.allRuns")}
         action={
           <Link href="/settings/usage" className={buttonVariants({ variant: "link", size: "sm", className: "-mr-2.5" })}>
-            Usage ›
+            {t("settings.ai.account.usage")}
           </Link>
         }
       />
@@ -82,7 +87,7 @@ export function AccountLimits({ provider, start, spendingLimitUsd, spendingLimit
 function useAccount(provider: Provider, start: UsageStart) {
   const { summary = start.summary, plan, refresh, provider: read, planLimit = start.planLimit, withKey = start.withKey, exactCost = start.exactCost } = useUsage(start);
   const kind = read ?? provider.kind;
-  return { kind, read, summary, plan, refresh, onPlan: planLimit, withKey, exact: exactCost, limits: plan?.limits.length ? plan.limits : summary.limits, program: KIND_NAMES[kind] };
+  return { kind, read, summary, plan, refresh, onPlan: planLimit, withKey, exact: exactCost, limits: plan?.limits.length ? plan.limits : summary.limits, program: kindName(kind) };
 }
 
 export type AccountProps = Pick<Props, "provider" | "start">;
@@ -103,8 +108,8 @@ export function PlanLimitsRow({ provider, start, show }: AccountProps & { show: 
 function LimitsRow({ plan, refresh, limits, program, grow }: Omit<ReturnType<typeof useAccount>, "read" | "onPlan"> & { grow: boolean }) {
   return (
     <SettingsRow
-      label="Plan limits"
-      description={plan?.limits.length ? "Every limit your plan has. When one is full, runs wait until it resets." : limits.length ? `As your last run left them, ${timeText(limits[0].seenAt)}. ${program} couldn't read your plan just now.` : `Shown once ${program} can read your plan, or after your first run.`}
+      label={t("settings.ai.planLimits.name")}
+      description={plan?.limits.length ? t("settings.ai.planLimits.all") : limits.length ? t("settings.ai.planLimits.lastRun", { time: timeText(limits[0].seenAt), program }) : t("settings.ai.planLimits.notYet", { program })}
       action={<Reread at={limits[0]?.seenAt} onRead={refresh} />}
     >
       {limits.length > 0 && (
@@ -112,8 +117,8 @@ function LimitsRow({ plan, refresh, limits, program, grow }: Omit<ReturnType<typ
           <PlanLimits limits={limits} grow={grow} />
           {plan && plan.extraUsage !== null && (
             <div className="flex justify-between gap-3 text-sm text-muted-foreground">
-              <span>Extra usage</span>
-              <span>{plan.extraUsage ? "On" : "Off"}</span>
+              <span>{t("settings.ai.planLimits.extra")}</span>
+              <span>{t(plan.extraUsage ? "settings.ai.planLimits.extraOn" : "settings.ai.planLimits.extraOff")}</span>
             </div>
           )}
         </div>
@@ -156,7 +161,7 @@ function Reread({ at, onRead }: { at?: string; onRead: () => Promise<void> }) {
       }}
     >
       <RefreshCw aria-hidden />
-      {reading ? "Reading…" : at ? `Read ${timeText(at)}` : "Read now"}
+      {reading ? t("settings.ai.planLimits.reading") : at ? t("settings.ai.planLimits.readAt", { time: timeText(at) }) : t("settings.ai.planLimits.readNow")}
     </Button>
   );
 }
@@ -167,7 +172,7 @@ function Total({ label, total }: { label: string; total: UsageTotal }) {
       <span className="text-xs text-muted-foreground">{label}</span>
       <span className="text-base font-medium tabular-nums">{totalUsdText(total)}</span>
       <span className="text-xs text-muted-foreground">
-        {total.runs} {total.runs === 1 ? "run" : "runs"} · {tokensText(total)}
+        {t("counts.runs", { count: total.runs })} · {tokensText(total)}
       </span>
     </div>
   );

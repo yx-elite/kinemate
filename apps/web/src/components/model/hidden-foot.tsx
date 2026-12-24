@@ -1,10 +1,10 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { CircleHelp, Eye, EyeOff, Focus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
-import { countOf } from "@/lib/run-text";
 import { CheckList, type Fasteners } from "./fasteners";
 import { Tool } from "./stage-tools";
 import type { HiddenParts } from "./use-hidden-parts";
@@ -71,7 +71,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
             </Tool>
           }
         >
-          <span className="text-foreground tabular-nums">{countOf(hiding.count, "part")}</span> hidden
+          <span className="text-foreground tabular-nums">{t("counts.parts", { count: hiding.count })}</span> hidden
         </Line>,
       );
     if (hasFasteners) {

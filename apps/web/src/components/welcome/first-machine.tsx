@@ -1,7 +1,7 @@
 "use client";
 
 import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
-import { told } from "@kinemate/words";
+import { t, told } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
@@ -15,7 +15,7 @@ import { useParentFolder } from "@/hooks/use-parent-folder";
 import { api } from "@/lib/api";
 import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
-import { isStepFile, nameFromFile, NOT_STEP } from "@/lib/import-step";
+import { isStepFile, nameFromFile } from "@/lib/import-step";
 import { folderName } from "@/lib/module-facts";
 import { NameForm, OtherWay, type StepView } from "./step-page";
 
@@ -36,7 +36,7 @@ export function useFirstMachine() {
   function choose(next: File) {
     action.clearError();
     if (!isStepFile(next.name)) {
-      setRefused(NOT_STEP);
+      setRefused(t("machine.notStep"));
       return;
     }
     setRefused(undefined);
@@ -53,7 +53,7 @@ export function useFirstMachine() {
   const open = (onOpen: (href: string) => void) =>
     action.run(async () => {
       if (!file || !parent) return;
-      const of = `${parent}\n${name.trim()}`;
+      const of = [parent, name.trim()].join("\n");
       if (made.current?.of !== of) {
         made.current = { workspace: (await api.post("workspaces", OpenedWorkspace, { parent, name })).id, of };
         forget();
@@ -79,9 +79,9 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
   if (!file) {
     return {
       id: "machine",
-      title: "Open your first machine",
-      text: "A STEP file from any design program.",
-      fields: <StepPicker title="Drop your file here" detail="or click to choose it" onFile={onFile} className="slot-in h-52 w-full" />,
+      title: t("welcome.machine.title"),
+      text: t("welcome.machine.text"),
+      fields: <StepPicker title={t("welcome.machine.drop")} detail={t("welcome.machine.choose")} onFile={onFile} className="slot-in h-52 w-full" />,
       busy,
       error: machine.error,
       others: (
@@ -89,24 +89,24 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
           <OpenFolderDialog
             trigger={
               <Button variant="quiet" size="sm">
-                Open a shared folder
+                {t("welcome.machine.shared")}
               </Button>
             }
           />
-          <OtherWay label="Look around first" onClick={() => onOpen("/")} />
+          <OtherWay label={t("welcome.machine.lookAround")} onClick={() => onOpen("/")} />
         </>
       ),
     };
   }
-  const next = { label: sendingWords(sent, "Open machine"), disabled: !machine.ready, onClick: () => machine.open(onOpen) };
+  const next = { label: sendingWords(sent, t("welcome.workspace.open")), disabled: !machine.ready, onClick: () => machine.open(onOpen) };
   return {
     id: "name",
-    title: "Name your workspace",
+    title: t("welcome.workspace.title"),
     text: `${file.name} · ${fileSize(file.size)}`,
     fields: (
       <>
         <NameForm onEnter={next}>
-          <Input aria-label="Workspace" value={machine.name} onChange={(event) => machine.setName(event.target.value)} placeholder="For example: Line 4" autoComplete="off" spellCheck={false} autoFocus aria-invalid={!!problem} disabled={busy} className="welcome-name" />
+          <Input aria-label={t("welcome.workspace.name")} value={machine.name} onChange={(event) => machine.setName(event.target.value)} placeholder={t("welcome.workspace.example")} autoComplete="off" spellCheck={false} autoFocus aria-invalid={!!problem} disabled={busy} className="welcome-name" />
         </NameForm>
         <Folder machine={machine} />
       </>
@@ -114,7 +114,7 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
     busy,
     error: machine.error ?? (problem ? told(problem) : undefined),
     next,
-    others: busy && <OtherWay label="Cancel" onClick={machine.drop} />,
+    others: busy && <OtherWay label={t("common.cancel")} onClick={machine.drop} />,
   };
 }
 
@@ -123,23 +123,23 @@ function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachin
   return (
     <p className="mt-3 flex h-7 items-center justify-center text-[13px] text-muted-foreground">
       <span className="truncate" title={parent}>
-        {parent ? `Saved in ${folderName(parent)}` : "No folder yet"}
+        {parent ? t("shell.newWorkspace.savedIn", { folder: folderName(parent) }) : t("shell.newWorkspace.noFolder")}
       </span>
       <AppDialog
         wide
         trigger={
           <Button variant="link" size="sm" className="px-2 text-foreground" disabled={busy || parent === undefined}>
-            Change
+            {t("common.change")}
           </Button>
         }
       >
         {(close) => (
           <FolderBrowser
-            title="Choose a folder"
-            description="Pick the folder that will hold the new workspace."
+            title={t("shell.newWorkspace.folder.title")}
+            description={t("shell.newWorkspace.folder.about")}
             mode="choose"
             start={parent || undefined}
-            confirmLabel="Use this folder"
+            confirmLabel={t("shell.newWorkspace.folder.submit")}
             onCancel={close}
             onConfirm={async (folder) => () => {
               setParent(folder);

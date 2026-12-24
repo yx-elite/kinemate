@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { ArrowUpRight, Check, Copy } from "lucide-react";
 import { createContext, use } from "react";
 import { AppDialog, DialogHeading } from "@/components/app-dialog";
@@ -26,14 +27,14 @@ export function ErrorDetails({ title, message, lines }: { title: string; message
       wide
       trigger={
         <Button variant="quiet" size="sm" className="-my-1">
-          Details
+          {t("common.details")}
         </Button>
       }
     >
       {() => (
         <>
           <DialogSheet>
-            <DialogHeading title={title} description="The last lines Kinemate wrote before it stopped. Your user name is left out." />
+            <DialogHeading title={title} description={t("shell.errorDetails.about")} />
             <DialogBody>
               <ScrollArea className="field max-h-80">
                 <pre className="p-3 font-mono text-xs whitespace-pre-wrap wrap-anywhere">{safe.join("\n")}</pre>
@@ -43,10 +44,10 @@ export function ErrorDetails({ title, message, lines }: { title: string; message
           <DialogFooter>
             <Button variant="raised" onClick={copy}>
               {copied ? <Check /> : <Copy />}
-              {copied ? "Copied" : "Copy"}
+              {t(copied ? "common.copied" : "common.copy")}
             </Button>
             <Button nativeButton={false} render={<a href={report} target="_blank" rel="noreferrer" />}>
-              Report on GitHub
+              {t("shell.errorDetails.report")}
               <ArrowUpRight />
             </Button>
           </DialogFooter>

@@ -1,5 +1,5 @@
 import { DEFAULT_SETTINGS } from "@kinemate/schema";
-import { locale } from "@kinemate/words";
+import { locale, t } from "@kinemate/words";
 import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
@@ -24,10 +24,7 @@ const unbounded = Unbounded({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
-  title: "Kinemate",
-  description: "AI-assisted machine animation for STEP files.",
-};
+export const generateMetadata = (): Metadata => ({ title: "Kinemate", description: t("home.description") });
 
 // The saved theme and see-through go on <html> before the page is sent, so it never flashes the wrong
 // look. A broken settings file must not stop the app from opening: Settings explains the problem.

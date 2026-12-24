@@ -1,6 +1,7 @@
 "use client";
 
 import { CHECK_STEPS, type CheckPassed, type CheckProblem, type CheckRequest, CheckResult, type CheckStep, type Fix, type ProviderKind } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowUpRight, Check, X } from "lucide-react";
 import { Reveal } from "@/components/reveal";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -15,15 +16,6 @@ import { SignIn } from "./sign-in";
 
 /** One tick on the screen: not started, running, or done with its result. */
 type Tick = { step: CheckStep; state: "waiting" | "running" } | { step: CheckStep; state: "done"; result: CheckResult };
-
-/** What each tick says when it is done, and while it runs, for the program `name`. */
-const labels = (name: string): Record<CheckStep, { done: string; running: string }> => ({
-  installed: { done: `${name} is installed`, running: `Looking for ${name}…` },
-  "signed-in": { done: "You are signed in", running: "Checking that you are signed in…" },
-  "test-question": { done: "Test question answered", running: "Asking a test question…" },
-  "key-works": { done: "The key works", running: "Trying the key…" },
-  "key-saved": { done: "The key is saved in your keychain", running: "Saving the key…" },
-});
 
 /**
  * Runs the ticks for one way of talking to the AI, one at a time, and stops at the first problem.
@@ -148,7 +140,7 @@ const ANSWERED: readonly CheckStep[] = ["test-question", "key-works"];
 function passedText(ticks: readonly Tick[]): string {
   const answered = ticks.find((tick) => ANSWERED.includes(tick.step));
   const words = answered?.state === "done" && answered.result.ok ? answered.result.detail : "";
-  return [`${ticks.length} checks passed`, words].filter(Boolean).join(" · ");
+  return [t("provider.checks.allPassed", { count: ticks.length }), words].filter(Boolean).join(" · ");
 }
 
 /** What stopped the ticks, or nothing while they run or once they passed. */
@@ -200,7 +192,7 @@ export function FoldingChecks({ list, onTryAgain, className }: { list: { ticks: 
 /** The ticks of one AI, top to bottom. A failed tick shows what went wrong, its fix and Try again. */
 export function CheckList({ ticks, info, onTryAgain, narrow }: { ticks: Tick[]; info: ProviderInfo; onTryAgain: (step: CheckStep) => void; narrow?: boolean }) {
   return (
-    <ol aria-label="Checks" className={cn("flex flex-col", !narrow && "divide-y divide-border/50")}>
+    <ol aria-label={t("provider.checks.name")} className={cn("flex flex-col", !narrow && "divide-y divide-border/50")}>
       {ticks.map((tick) => (
         <TickRow key={tick.step} tick={tick} info={info} narrow={narrow} onTryAgain={() => onTryAgain(tick.step)} />
       ))}
@@ -210,7 +202,6 @@ export function CheckList({ ticks, info, onTryAgain, narrow }: { ticks: Tick[]; 
 
 /** `narrow` keeps a passed tick's detail under its name, for a small menu. */
 function TickRow({ tick, info, narrow, onTryAgain }: { tick: Tick; info: ProviderInfo; narrow?: boolean; onTryAgain: () => void }) {
-  const label = labels(info.name)[tick.step];
   const windows = useWindows();
   const result = tick.state === "done" ? tick.result : null;
   const state = tick.state === "done" ? (tick.result.ok ? "passed" : "failed") : tick.state;
@@ -221,7 +212,7 @@ function TickRow({ tick, info, narrow, onTryAgain }: { tick: Tick; info: Provide
           <TickIcon state={state} />
         </span>
         <span className={cn("text-sm leading-5", state === "waiting" && "text-muted-foreground", state === "failed" && "font-medium")}>
-          {state === "running" ? label.running : label.done}
+          {state === "running" ? t(`provider.checks.running.${tick.step}`, { program: info.name }) : t(`provider.checks.done.${tick.step}`, { program: info.name })}
         </span>
         {result?.ok && (
           <span className={cn("col-start-2 text-xs leading-5 tabular-nums text-muted-foreground", !narrow && "sm:col-start-3 sm:text-right")}>
@@ -229,7 +220,7 @@ function TickRow({ tick, info, narrow, onTryAgain }: { tick: Tick; info: Provide
           </span>
         )}
         {result && !result.ok && (
-          <span className={cn("col-start-2 text-xs leading-5 font-medium text-bad", !narrow && "sm:col-start-3 sm:text-right")}>Failed</span>
+          <span className={cn("col-start-2 text-xs leading-5 font-medium text-bad", !narrow && "sm:col-start-3 sm:text-right")}>{t("provider.checks.state.failed")}</span>
         )}
       </div>
       <Reveal show={!!result && !result.ok}>{result && !result.ok && <Problem problem={result} fix={fixOf(result, info, windows)} onTryAgain={onTryAgain} />}</Reveal>
@@ -238,10 +229,10 @@ function TickRow({ tick, info, narrow, onTryAgain }: { tick: Tick; info: Provide
 }
 
 function TickIcon({ state }: { state: "waiting" | "running" | "passed" | "failed" }) {
-  if (state === "passed") return <Check aria-label="Passed" className="size-4 text-ok" strokeWidth={2.5} />;
-  if (state === "failed") return <X aria-label="Failed" className="size-4 text-bad" strokeWidth={2.5} />;
-  if (state === "running") return <Spinner label="Running" />;
-  return <span aria-label="Not started" className="size-2 rounded-full border-[1.5px] border-muted-foreground/60" />;
+  if (state === "passed") return <Check aria-label={t("provider.checks.state.passed")} className="size-4 text-ok" strokeWidth={2.5} />;
+  if (state === "failed") return <X aria-label={t("provider.checks.state.failed")} className="size-4 text-bad" strokeWidth={2.5} />;
+  if (state === "running") return <Spinner label={t("provider.checks.state.running")} />;
+  return <span aria-label={t("provider.checks.state.waiting")} className="size-2 rounded-full border-[1.5px] border-muted-foreground/60" />;
 }
 
 /** What went wrong, the one thing to do about it, and Try again. */
@@ -255,7 +246,7 @@ function Problem({ problem, fix, onTryAgain }: { problem: CheckProblem; fix: Fix
 }
 
 /** The one thing to do about a problem (Sign in, a command or a page), and Try again, or `again` for another word. */
-export function FixActions({ fix, onTryAgain, again = "Try again" }: { fix: Fix | null; onTryAgain: () => void; again?: string }) {
+export function FixActions({ fix, onTryAgain, again = t("common.tryAgain") }: { fix: Fix | null; onTryAgain: () => void; again?: string }) {
   const tryAgain = (
     <Button variant="raised" size="sm" className="min-w-24" onClick={onTryAgain}>
       {again}

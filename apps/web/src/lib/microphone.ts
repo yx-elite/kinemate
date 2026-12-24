@@ -1,3 +1,5 @@
+import { t } from "@kinemate/words";
+
 /** Every speech model takes 16,000 samples a second, one channel. */
 const RATE = 16_000;
 
@@ -7,10 +9,10 @@ export type Capture = { stop: () => void };
 /** Why the microphone can't be used, in words that say what to do. */
 export function microphoneProblem(error: unknown): string {
   const name = error instanceof DOMException ? error.name : "";
-  if (name === "NotAllowedError" || name === "SecurityError") return "The browser blocks the microphone. Allow it for this page: click the icon left of the address, turn the microphone on, then try again.";
-  if (name === "NotFoundError") return "No microphone was found. Plug one in, or pick another in Settings › Voice.";
-  if (name === "NotReadableError") return "Another app is using the microphone. Close it, then try again.";
-  return "Kinemate couldn't start the microphone. Try again.";
+  if (name === "NotAllowedError" || name === "SecurityError") return t("voice.microphone.blocked");
+  if (name === "NotFoundError") return t("voice.microphone.notFound");
+  if (name === "NotReadableError") return t("voice.microphone.busy");
+  return t("voice.microphone.cannotStart");
 }
 
 /**
@@ -90,7 +92,7 @@ export async function listMicrophones(): Promise<{ value: string; label: string 
   const devices = await navigator.mediaDevices.enumerateDevices();
   return devices
     .filter((device) => device.kind === "audioinput" && device.deviceId && device.deviceId !== "default" && device.deviceId !== "communications")
-    .map((device, index) => ({ value: device.deviceId, label: device.label || `Microphone ${index + 1}` }));
+    .map((device, index) => ({ value: device.deviceId, label: device.label || t("voice.microphone.unnamed", { number: index + 1 }) }));
 }
 
 /** Glues the chunks of a recording into one, to send to the helper. */

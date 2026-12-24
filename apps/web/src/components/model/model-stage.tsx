@@ -43,7 +43,7 @@ import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
 import { lookHref, modelHref, moduleApi, moduleHref, modulePageHref, viewingOf } from "@/lib/hrefs";
-import { ProcessingCard, STEP_WORDS } from "@/components/workspace/processing-card";
+import { ProcessingCard, stepText } from "@/components/workspace/processing-card";
 import { ShareButton } from "@/components/share/share-button";
 import { useVersions } from "@/components/workspace/saved-versions";
 import { isLive, revisionJob, useModuleJobs } from "@/components/workspace/use-module-jobs";
@@ -1038,7 +1038,7 @@ function waitingText({ revision, tree, model, preview, job, canEdit, busy, start
     };
   }
   if (model) return { icon: LoaderCircle, busy: true, title: "Opening the 3D model", detail: "" };
-  if (job?.step) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: STEP_WORDS[job.step] };
+  if (job?.step) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: stepText(job.step) };
   if (job) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
   if (tree && model === null) {
     return canEdit

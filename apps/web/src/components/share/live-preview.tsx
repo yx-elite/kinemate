@@ -1,6 +1,7 @@
 "use client";
 
 import { type Playback, PlayerSays } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDark } from "@/hooks/use-dark";
@@ -29,7 +30,7 @@ export function LivePreview({ share }: { share: Share }) {
   // On the customer's own colours it follows yours, as it will follow theirs.
   const playback = share.preview?.playback && { ...share.preview.playback, theme: share.preview.playback.theme ?? (dark ? "dark" : "light") } satisfies Playback;
   return (
-    <div ref={box} role="img" aria-label="What your customer sees" className="stage-floor relative size-full overflow-hidden">
+    <div ref={box} role="img" aria-label={t("share.html.preview")} className="stage-floor relative size-full overflow-hidden">
       {size.scale > 0 && pages.map((page) => <Page key={page} src={previewSrc(share)} playback={page === wanted ? playback : undefined} size={size} visible={page === shown} onReady={() => setShown(page)} />)}
     </div>
   );
@@ -59,7 +60,7 @@ function Page({ src, playback, size, visible, onReady }: { src: string; playback
   return (
     <iframe
       ref={frame}
-      title="What your customer sees"
+      title={t("share.html.preview")}
       src={opened}
       tabIndex={-1}
       style={{ width: PAGE_WIDTH, height: size.height, transform: `scale(${size.scale})` }}

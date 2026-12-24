@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { CopyButton } from "@/components/copy-button";
 
@@ -21,7 +22,7 @@ export function CopyCommand({ command }: { command: string }) {
   return (
     <span className="field inline-flex h-7 items-center gap-1 pr-0.5 pl-2.5">
       <code className="font-mono text-[12.5px] text-foreground">{command}</code>
-      <CopyButton text={command} label={`Copy ${command}`} />
+      <CopyButton text={command} label={t("provider.copyCommand", { command })} />
     </span>
   );
 }

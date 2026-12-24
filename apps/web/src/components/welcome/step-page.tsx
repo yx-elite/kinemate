@@ -13,7 +13,7 @@ export function StepFields({ view: { title, text, fields } }: { view: StepView }
   return (
     <>
       <h1 className="font-heading text-2xl leading-[1.2] font-semibold tracking-tight text-balance">{title}</h1>
-      <p className="mt-2 truncate text-sm leading-6 text-muted-foreground">{text}</p>
+      <p className="mt-2 line-clamp-2 text-sm leading-6 text-balance wrap-anywhere text-muted-foreground">{text}</p>
       <div className="mt-9">{fields}</div>
     </>
   );

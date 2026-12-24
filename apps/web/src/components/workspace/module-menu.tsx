@@ -1,6 +1,7 @@
 "use client";
 
 import { moduleNameProblem, pinOf } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowUpRight, Box, Copy, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -43,21 +44,21 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
 
   const groups: Action[][] = [
     [
-      { label: "Open", icon: ArrowUpRight, href: here },
-      ...(module.revision ? [{ label: "Open in 3D", icon: Box, href: modulePageHref("model", workspace.id, module.id) }] : []),
+      { label: t("common.open"), icon: ArrowUpRight, href: here },
+      ...(module.revision ? [{ label: t("workspace.openIn3d"), icon: Box, href: modulePageHref("model", workspace.id, module.id) }] : []),
       pin,
-      { label: "Rename…", icon: Pencil, onSelect: () => setRenaming(true) },
+      { label: t("workspace.menu.rename"), icon: Pencil, onSelect: () => setRenaming(true) },
     ],
     [
       showAction(`${here.slice(1)}/show`),
-      { label: "Copy folder path", icon: Copy, onSelect: () => copyPath(moduleFolder(workspace, module.id).path) },
+      { label: t("workspace.copyPath"), icon: Copy, onSelect: () => copyPath(moduleFolder(workspace, module.id).path) },
     ],
-    [{ label: "Delete module…", icon: Trash2, danger: true, onSelect: () => setDeleting(true) }],
+    [{ label: t("workspace.menu.delete"), icon: Trash2, danger: true, onSelect: () => setDeleting(true) }],
   ];
 
   return (
     <>
-      <RowMenu label={`More actions for ${module.name}`} groups={groups} className={className}>
+      <RowMenu label={t("workspace.menu.more", { module: module.name })} groups={groups} className={className}>
         {children}
       </RowMenu>
       <AppDialog open={renaming} onOpenChange={setRenaming}>
@@ -66,14 +67,14 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
           <DeleteForm
-            title={`Delete ${module.name}?`}
-            description={`Its folder is modules/${module.id}.`}
-            submitLabel="Delete module"
+            title={t("workspace.delete.title", { module: module.name })}
+            description={t("workspace.delete.about", { folder: module.id })}
+            submitLabel={t("workspace.delete.action")}
             typeToConfirm={module.name}
             onDelete={async () => {
               await api.delete(here.slice(1), { window: windowId() });
               return () => {
-                toast.success(`Deleted ${module.name}`);
+                toast.success(t("workspace.delete.done", { module: module.name }));
                 namesChanged();
                 close();
                 // Deleting the module you look at leads to its workspace; anywhere else the lists just update.
@@ -82,7 +83,7 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
               };
             }}
           >
-            This deletes the module with all its STEP files and versions, for everyone who opens this workspace. It can&apos;t be undone.
+            {t("workspace.delete.what")}
           </DeleteForm>
         )}
       </AppDialog>
@@ -108,7 +109,7 @@ function RenameForm({ workspaceId, module, close }: { workspaceId: string; modul
           try {
             const renamed = await api.post(moduleHref(workspaceId, module.id).slice(1), z.object({ name: z.string() }), { seen: module.name, name, window: windowId() });
             return () => {
-              toast.success(`Renamed to ${renamed.name}`);
+              toast.success(t("workspace.rename.done", { module: renamed.name }));
               namesChanged();
               close();
               router.refresh();
@@ -122,10 +123,10 @@ function RenameForm({ workspaceId, module, close }: { workspaceId: string; modul
       }}
     >
       <DialogSheet>
-        <DialogHeading title="Rename module" description={`Its folder stays modules/${module.id}.`} />
+        <DialogHeading title={t("workspace.rename.title")} description={t("workspace.rename.about", { folder: module.id })} />
         <DialogBody>
           <NameField
-            label="Name"
+            label={t("workspace.rename.name")}
             value={name}
             onChange={(value) => {
               setName(value);
@@ -136,7 +137,7 @@ function RenameForm({ workspaceId, module, close }: { workspaceId: string; modul
           />
         </DialogBody>
       </DialogSheet>
-      <FormFooter submitLabel="Rename" disabled={!name.trim() || same || !!problem || action.pending} />
+      <FormFooter submitLabel={t("common.rename")} disabled={!name.trim() || same || !!problem || action.pending} />
     </form>
   );
 }

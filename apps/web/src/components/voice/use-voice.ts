@@ -2,6 +2,7 @@
 
 import type { LiveText } from "@kinemate/schema";
 import { SpeechState } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type PointerEvent, type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
@@ -109,7 +110,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     try {
       const text = (await said.end()).trim();
       if (text) heard.current(text);
-      else setError("Nothing was heard. Check your microphone in Settings › Voice.");
+      else setError(t("voice.microphone.nothingHeard"));
     } catch (failure) {
       setError((failure as Error).message);
     } finally {

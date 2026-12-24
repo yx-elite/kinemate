@@ -55,9 +55,17 @@ number in a blank is written this way by itself. `listText(names)` is "Lift, Gri
 
 `{{agent}}` is a blank that fills itself with Kinora's name.
 
-Not every screen has moved yet. A file that has is in the `translated` list in
-`apps/web/eslint.config.mjs`, and lint then fails on a text written straight into it. Add the file to
-that list once its texts have moved.
+A sentence with a link, keys or bold words in it is still one text. `drawn` in `apps/web/src/lib/drawn.ts`
+puts the drawn thing in its blank, so each language can put it where it belongs:
+`drawn("…happened", { person: <b>{name}</b> })`.
+
+Texts that many screens share have a file of their own. Look there first: `common` (Cancel, Done), `counts`
+("4 parts"), `when` ("5 min ago"), `pages`, `shortcuts`, `machine` and `runs`. The functions in
+`apps/web/src/lib/when.ts`, `module-facts.ts` and `run-text.ts` write most of them.
+
+Not every screen has moved yet. The files that still wait are in `englishFiles` in
+`apps/web/eslint.config.mjs`, beside a few whose words nobody reads in their own language. In every other
+file lint fails on a text written straight into it. Take a file off that list once its texts have moved.
 
 ### A message with two readers
 
@@ -96,8 +104,8 @@ brackets. Pick it and look around:
 - A text without accents was never moved into `packages/words`.
 - A text with no bracket at its end is cut off, and would be in German too.
 
-The browser test `apps/web/e2e/language.spec.ts` looks for both on every finished page. When you finish
-a page, add it there.
+The browser test `apps/web/e2e/language.spec.ts` looks for both on the finished pages and in their windows.
+When you finish a page, add it there.
 
 ## Add a language
 

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Boxes } from "lucide-react";
 import { type DragEvent, useRef, useState } from "react";
 import { cn } from "cn";
@@ -54,7 +55,7 @@ export function StepPicker({ title, detail, disabled, onFile, className }: { tit
         ref={picker}
         type="file"
         accept=".step,.stp"
-        aria-label="STEP file"
+        aria-label={t("shell.stepFile")}
         hidden
         onChange={(event) => {
           const chosen = event.target.files?.[0];

@@ -1,6 +1,7 @@
 "use client";
 
 import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { type ReactElement, useState } from "react";
 import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
@@ -38,12 +39,12 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
         <div className={cn(browsing && "sm:w-[630px]")}>
           {browsing ? (
             <FolderBrowser
-              title="Choose a folder"
-              description="Pick the folder that will hold the new workspace."
+              title={t("shell.newWorkspace.folder.title")}
+              description={t("shell.newWorkspace.folder.about")}
               mode="choose"
               start={parent || undefined}
-              cancelLabel="Back"
-              confirmLabel="Use this folder"
+              cancelLabel={t("common.back")}
+              confirmLabel={t("shell.newWorkspace.folder.submit")}
               onCancel={() => setBrowsing(false)}
               onConfirm={async (folder) => () => {
                 setParent(folder);
@@ -60,30 +61,30 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                 });
               }}
             >
-              <SplitSheet side={<FolderPicture name={name} />} title="New workspace" description="One folder for one customer job, with all its modules.">
+              <SplitSheet side={<FolderPicture name={name} />} title={t("shell.newWorkspace.title")} description={t("shell.newWorkspace.about")}>
                 <DialogBody>
                   <NameField
-                    label="Name"
+                    label={t("shell.newWorkspace.name")}
                     value={name}
                     onChange={(value) => {
                       setName(value);
                       action.clearError();
                     }}
                     problem={problem ?? action.error}
-                    placeholder="For example: Line 4 conveyor"
+                    placeholder={t("shell.newWorkspace.nameExample")}
                   />
                 </DialogBody>
               </SplitSheet>
               <FormFooter
-                submitLabel="Create workspace"
+                submitLabel={t("shell.newWorkspace.submit")}
                 disabled={!name.trim() || !!problem || !parent || action.pending}
                 note={
                   <>
                     <span title={parent} className="truncate">
-                      {parent === undefined ? "Finding your default folder…" : parent ? `Saved in ${shortPath(parent)}` : "No folder yet"}
+                      {parent === undefined ? t("shell.newWorkspace.findingFolder") : parent ? t("shell.newWorkspace.savedIn", { folder: shortPath(parent) }) : t("shell.newWorkspace.noFolder")}
                     </span>
                     <Button type="button" variant="link" size="sm" className="px-1 text-xs text-foreground" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
-                      Change
+                      {t("common.change")}
                     </Button>
                   </>
                 }

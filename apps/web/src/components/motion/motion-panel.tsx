@@ -26,7 +26,7 @@ import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import { moduleApi } from "@/lib/hrefs";
-import { END_SHORT, END_WORDS, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
+import { endShort, endText, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
 import Link from "next/link";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
@@ -548,7 +548,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     if (fresh && chat?.end) {
       const bad = chat.end.end !== "done";
       const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
-      const words = bad ? END_WORDS[chat.end.end] : handedInNow ? `${AGENT} found what moves` : `${AGENT} is done`;
+      const words = bad ? endText(chat.end.end) : handedInNow ? `${AGENT} found what moves` : `${AGENT} is done`;
       return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
     if (canEdit) return bar("dock");
@@ -657,7 +657,7 @@ function EndNote({ chat }: { chat: ChatState }) {
       <section aria-label="Why it stopped" className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-(length:--fs-name)">
         <p className="flex items-center gap-2 font-semibold leading-snug">
           <CircleAlert aria-hidden size={14} className="shrink-0 text-bad" />
-          {END_WORDS[end.end]}
+          {endText(end.end)}
         </p>
         <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
           {end.message ?? `${AGENT} stopped here. What it found is kept.`}
@@ -696,7 +696,7 @@ function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean
         {end && (
           <>
             <p className={cn("truncate", bad ? "text-bad" : "text-foreground")}>
-              {bad && end.end !== "stopped" ? `Stopped · ${END_SHORT[end.end]}` : END_WORDS[end.end]} · {secondsText(end.seconds)}
+              {bad && end.end !== "stopped" ? `Stopped · ${endShort(end.end)}` : endText(end.end)} · {secondsText(end.seconds)}
             </p>
             {end.message && !bad && <p>{end.message}</p>}
           </>
@@ -836,7 +836,7 @@ function PastChats({
 function ChatDot({ chat, going }: { chat: ChatListed; going: boolean }) {
   if (going) return <StatusDot state="busy">Working</StatusDot>;
   if (!chat.ended) return <StatusDot state="empty">Didn&apos;t end</StatusDot>;
-  return <StatusDot state={chat.ended.end === "done" ? "ok" : chat.ended.end === "stopped" ? "empty" : "bad"}>{END_WORDS[chat.ended.end]}</StatusDot>;
+  return <StatusDot state={chat.ended.end === "done" ? "ok" : chat.ended.end === "stopped" ? "empty" : "bad"}>{endText(chat.ended.end)}</StatusDot>;
 }
 
 /** What chats cost together: each chat's turns, added up. */
@@ -947,7 +947,7 @@ function PastChat({
       </ChatScroll>
       {chat?.end && spent && (
         <div className="flex h-11 shrink-0 items-center border-t px-3 text-(length:--fs-name) text-muted-foreground">
-          {END_WORDS[chat.end.end]} · {secondsText(spent.seconds)} · {totalUsdText(spent)}
+          {endText(chat.end.end)} · {secondsText(spent.seconds)} · {totalUsdText(spent)}
         </div>
       )}
     </RefsProvider>

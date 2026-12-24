@@ -2,6 +2,7 @@
 
 import type { LookFile, MotionFile, Quality } from "@kinemate/schema";
 import { type backdropOf, type CameraPose, ModelPreview, type PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
 import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
@@ -154,7 +155,7 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
       <ModelPreview
         ref={view}
         src={farModelSrc(workspaceId, moduleId, revision)}
-        label={label ?? "The machine, running"}
+        label={label ?? t("machine.runningUnnamed")}
         dark={dark}
         backdrop={scene?.scene}
         floor={scene?.floor}

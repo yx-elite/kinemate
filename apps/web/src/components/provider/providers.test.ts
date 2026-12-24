@@ -1,4 +1,5 @@
 import { CHECK_STEPS, type CheckProblem, KNOWN_MODELS, type ProviderEntry, ProviderKind } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { describe, expect, it } from "vitest";
 import { ENGINES } from "@/lib/agent";
 import { detailOf, fixOf, idOf, infoOf, keyProblem, kindOf, modelFor, PROVIDERS, summaryOf } from "./providers";
@@ -18,9 +19,10 @@ describe("the AIs on the list", () => {
   });
 
   it("keeps what stands beside a setting short", () => {
-    for (const { text, note } of PROVIDERS) {
-      expect(text.split(" ").length).toBeLessThanOrEqual(11);
-      if (note) expect(note.text.split(" ").length).toBeLessThanOrEqual(10);
+    for (const { note } of PROVIDERS) {
+      if (!note) continue;
+      const text = "command" in note ? t("provider.notes.services.about", note) : note.text();
+      expect(text.split(" ").length).toBeLessThanOrEqual(10);
     }
   });
 

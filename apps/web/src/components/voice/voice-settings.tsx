@@ -1,65 +1,37 @@
 "use client";
 
 import type { SpeechState, VoiceSettings as Voice } from "@kinemate/schema";
+import { locale, t } from "@kinemate/words";
 import { useState } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { type Choice, Segmented } from "@/components/segmented";
 import { SelectMenu, type SelectOption } from "@/components/select-menu";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
 import { Switch } from "@/components/ui/switch";
-import { AGENT } from "@/lib/agent";
 import { Keys } from "@/components/keys";
 import { MicrophoneCard } from "./microphone-card";
 import { CloudList, LocalList } from "./model-list";
 import { useSpeech } from "./use-speech";
 import { WordsCard } from "./words-card";
 
-const MODES: readonly Choice<Voice["mode"]>[] = [
-  { value: "auto", label: "Auto" },
-  { value: "hold", label: "Hold" },
-  { value: "toggle", label: "Toggle" },
+const modes = (): Choice<Voice["mode"]>[] => [
+  { value: "auto", label: t("voice.mode.auto") },
+  { value: "hold", label: t("voice.mode.hold") },
+  { value: "toggle", label: t("voice.mode.toggle") },
 ];
-
-const MODE_HELP: Record<Voice["mode"], string> = {
-  auto: "Tap to start and tap again to stop, or hold and talk.",
-  hold: "Talks while you hold the key or the button.",
-  toggle: "Tap to start, tap again to stop.",
-};
 
 /** The languages you can pick. Each model understands some of them: one that doesn't finds the language itself. */
-const LANGUAGES: readonly SelectOption<string>[] = [
-  { value: "auto", label: "Auto-detect" },
-  ...Object.entries({
-    en: "English",
-    de: "German",
-    fr: "French",
-    es: "Spanish",
-    it: "Italian",
-    pt: "Portuguese",
-    nl: "Dutch",
-    pl: "Polish",
-    cs: "Czech",
-    sv: "Swedish",
-    da: "Danish",
-    fi: "Finnish",
-    ro: "Romanian",
-    hu: "Hungarian",
-    el: "Greek",
-    ru: "Russian",
-    uk: "Ukrainian",
-    tr: "Turkish",
-    ar: "Arabic",
-    hi: "Hindi",
-    zh: "Chinese",
-    ja: "Japanese",
-    ko: "Korean",
-  }).map(([value, label]) => ({ value, label })),
-];
+const LANGUAGES = ["en", "de", "fr", "es", "it", "pt", "nl", "pl", "cs", "sv", "da", "fi", "ro", "hu", "el", "ru", "uk", "tr", "ar", "hi", "zh", "ja", "ko"];
+
+function languages(): SelectOption<string>[] {
+  const names = new Intl.DisplayNames(locale(), { type: "language" });
+  return [{ value: "auto", label: t("voice.language.auto") }, ...LANGUAGES.map((value) => ({ value, label: names.of(value) ?? value }))];
+}
 
 type Where = "local" | "cloud";
-const WHERE: readonly Choice<Where>[] = [
-  { value: "local", label: "On this computer" },
-  { value: "cloud", label: "Cloud" },
+const places = (): Choice<Where>[] => [
+  { value: "local", label: t("voice.model.where.here") },
+  { value: "cloud", label: t("voice.model.where.cloud") },
 ];
 
 /** Settings › Voice: talking to Kinora instead of typing. */
@@ -73,22 +45,22 @@ export function VoiceSettings({ initial }: { initial: SpeechState }) {
   return (
     <div className="flex flex-col gap-stack">
       <ErrorNote>{speech.error}</ErrorNote>
-      <SettingsCard title="Voice" description={`Say what you want ${AGENT} to do.`}>
-        <SettingsRow label="Voice input" description={`Talk to ${AGENT} instead of typing.`} action={<Switch label="Voice input" checked={voice.on} onChange={(on) => change({ on })} />} />
-        <SettingsRow label="Shortcut" description="Works while the chat's bar is on screen." action={<Keys id="talk" />} />
-        <SettingsRow label="Mode" description={MODE_HELP[voice.mode]} action={<Segmented label="Mode" size="sm" value={voice.mode} onChange={(mode) => change({ mode })} choices={MODES} />} />
+      <SettingsCard title={t("voice.talk.title")} description={t("voice.talk.about")}>
+        <SettingsRow label={t("voice.talk.on.name")} description={t("voice.talk.on.about")} action={<Switch label={t("voice.talk.on.name")} checked={voice.on} onChange={(on) => change({ on })} />} />
+        <SettingsRow label={t("voice.talk.shortcut.name")} description={t("voice.talk.shortcut.about")} action={<Keys id="talk" />} />
+        <SettingsRow label={t("voice.mode.name")} description={t(`voice.mode.about.${voice.mode}`)} action={<Segmented label={t("voice.mode.name")} size="sm" value={voice.mode} onChange={(mode) => change({ mode })} choices={modes()} />} />
       </SettingsCard>
 
       <SettingsCard
-        title="Speech model"
-        description="Writes down what you say. Models on this computer never send your voice anywhere. Each model has its own licence."
-        actions={<Segmented label="Where the model runs" size="sm" value={where} onChange={setWhere} choices={WHERE} />}
+        title={t("voice.model.title")}
+        description={t("voice.model.about")}
+        actions={<Segmented label={t("voice.model.where.name")} size="sm" value={where} onChange={setWhere} choices={places()} />}
       >
         {where === "local" ? <LocalList speech={speech} /> : <CloudList speech={speech} />}
         <SettingsRow
-          label="Language"
-          description={chosen?.englishOnly ? `${chosen.name} only understands English.` : "Auto-detect suits most speech. Pick a language if it guesses wrong."}
-          action={<SelectMenu label="Language" value={voice.language} options={LANGUAGES} onChange={(language) => change({ language })} />}
+          label={t("voice.language.name")}
+          description={chosen?.englishOnly ? t("voice.language.englishOnly", { model: chosen.name }) : t("voice.language.about")}
+          action={<SelectMenu label={t("voice.language.name")} value={voice.language} options={languages()} onChange={(language) => change({ language })} />}
         />
       </SettingsCard>
 

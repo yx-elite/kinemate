@@ -3,6 +3,7 @@
 import { Mark } from "@kinemate/design";
 import { type PlayedStep, type Playback, type Timing, timing } from "@kinemate/schema";
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState, useGlass, ViewCube } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { Bookmark, Fullscreen, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -17,6 +18,7 @@ import { useFullScreen } from "@/hooks/use-full-screen";
 import { usePhone } from "@/hooks/use-phone";
 import { useStageMarks } from "@/hooks/use-stage-marks";
 import { REPO_URL } from "@/lib/links";
+import { seconds } from "@/lib/module-facts";
 import { useShortcut } from "@/lib/shortcuts";
 import { PlaybackView } from "./playback-view";
 
@@ -62,7 +64,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
             <PlaybackView
               ref={view}
               src={src}
-              label={`${name} in 3D: drag to turn, right-drag to move, scroll or pinch to zoom`}
+              label={t("share.page.machine", { name })}
               playback={playback}
               backdrop={backdrop}
               coveredBottom={player ? (phone ? 68 : 60) : 0}
@@ -74,7 +76,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
         )}
         {!ready && (
           <p role="status" className="on-stage absolute inset-0 grid place-items-center p-gutter text-center text-[13px] text-muted-foreground">
-            {state === "failed" ? "This browser can't show 3D. Try another one." : "Opening the machine"}
+            {t(state === "failed" ? "share.page.no3d" : "share.page.opening")}
           </p>
         )}
         <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
@@ -85,9 +87,9 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
             </span>
           </h1>
           {ready && (
-            <div role="toolbar" aria-label="View" className={BAR}>
+            <div role="toolbar" aria-label={t("share.page.view")} className={BAR}>
               {views.length > 0 && <Views view={view} views={views} big={phone} onStart={goToStart} />}
-              <Tool label="Fit to screen" shortcut="fit" side="bottom" render={<IconButton big={phone} onClick={() => view.current?.fitView()} />}>
+              <Tool label={t("share.page.fit")} shortcut="fit" side="bottom" render={<IconButton big={phone} onClick={() => view.current?.fitView()} />}>
                 <Fullscreen size={16} />
               </Tool>
               <FullScreen big={phone} />
@@ -102,7 +104,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
         {watermark && (
           <a href={REPO_URL} target="_blank" rel="noreferrer" className={cn("on-stage focus-ring absolute right-4 bottom-3 flex h-9 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground", player && "max-md:bottom-17")}>
             <Mark theme={backdrop.dark ? "dark" : "light"} size={14} decorative />
-            Made with Kinemate
+            {t("share.page.madeWith")}
           </a>
         )}
         {player && (
@@ -125,12 +127,12 @@ function Views({ view, views, big, onStart }: { view: View; views: Playback["vie
   const row = cn(big && "h-9");
   return (
     <DropdownMenu>
-      <Tool label="Views" side="bottom" render={<DropdownMenuTrigger render={<IconButton big={big} />} />}>
+      <Tool label={t("share.page.views")} side="bottom" render={<DropdownMenuTrigger render={<IconButton big={big} />} />}>
         <Bookmark size={16} />
       </Tool>
-      <DropdownMenuContent align="end" sideOffset={8} aria-label="Views" className="w-48">
+      <DropdownMenuContent align="end" sideOffset={8} aria-label={t("share.page.views")} className="w-48">
         <DropdownMenuItem className={row} onClick={onStart}>
-          Start view
+          {t("share.page.startView")}
         </DropdownMenuItem>
         <DropdownMenuSeparator />
         {views.map((each) => (
@@ -149,7 +151,7 @@ function FullScreen({ big }: { big: boolean }) {
   if (!document.fullscreenEnabled) return null;
   const Icon = full ? Minimize2 : Maximize2;
   return (
-    <Tool label={full ? "Leave full screen" : "Full screen"} side="bottom" render={<IconButton big={big} onClick={toggle} />}>
+    <Tool label={t(full ? "share.page.leaveFullScreen" : "share.page.fullScreen")} side="bottom" render={<IconButton big={big} onClick={toggle} />}>
       <Icon size={16} />
     </Tool>
   );
@@ -157,7 +159,8 @@ function FullScreen({ big }: { big: boolean }) {
 
 /** Three are enough for someone who only looks. */
 const SPEEDS: Speed[] = ["0.5", "1", "2"];
-const inSeconds = (time: number) => time.toFixed(1);
+const inSeconds = (time: number) => numberText(time, 1, { minimumFractionDigits: 1 });
+const speedText = (speed: Speed) => `${numberText(Number(speed), 2)}×`;
 
 type PlayerProps = { view: View; steps: PlayedStep[]; timing: Timing; plays: boolean; phone: boolean };
 
@@ -173,8 +176,8 @@ function Player({ view, steps, timing, plays, phone }: PlayerProps) {
   useGlass(view, steps.filter(({ id }) => phase.running.has(id)).flatMap((step) => step.glass ?? []));
   useShortcut("play", toggle);
   return (
-    <div role="group" aria-label="Player" className={cn(BAR, "w-full md:w-[32rem]")}>
-      <Tool label={playing ? "Pause" : "Play"} shortcut="play" render={<IconButton big={phone} className="text-foreground" onClick={toggle} />}>
+    <div role="group" aria-label={t("share.page.player")} className={cn(BAR, "w-full md:w-[32rem]")}>
+      <Tool label={t(playing ? "share.page.pause" : "share.page.play")} shortcut="play" render={<IconButton big={phone} className="text-foreground" onClick={toggle} />}>
         {playing ? <Pause size={16} /> : <Play size={16} />}
       </Tool>
       <Time cycle={timing.cycle} onFrame={onFrame} onSeek={seek} />
@@ -193,10 +196,10 @@ function Time({ cycle, onFrame, onSeek }: { cycle: number; onSeek: (seconds: num
         {inSeconds(at)}
         <span className="text-muted-foreground">
           {" / "}
-          {inSeconds(cycle)} s
+          {seconds(cycle)}
         </span>
       </span>
-      <Slider label="Time in the cycle" value={Math.min(at, cycle)} min={0} max={cycle} step={0.01} onChange={onSeek} valueText={(time) => `${inSeconds(time)} of ${inSeconds(cycle)} seconds`} className="min-w-0 flex-1 px-1.5" />
+      <Slider label={t("share.page.time")} value={Math.min(at, cycle)} min={0} max={cycle} step={0.01} onChange={onSeek} valueText={(time) => t("share.page.timeOf", { time: inSeconds(time), cycle: inSeconds(cycle) })} className="min-w-0 flex-1 px-1.5" />
     </>
   );
 }
@@ -205,14 +208,14 @@ function Time({ cycle, onFrame, onSeek }: { cycle: number; onSeek: (seconds: num
 function SpeedMenu({ speed, onChoose, phone }: { speed: Speed; onChoose: (speed: Speed) => void; phone: boolean }) {
   return (
     <DropdownMenu>
-      <Tool label="Speed" render={<DropdownMenuTrigger render={<Button variant="quiet" size="sm" className={cn("w-11 px-0 tabular-nums", phone && "h-9")} />} />}>
-        {speed}×
+      <Tool label={t("share.page.speed")} render={<DropdownMenuTrigger render={<Button variant="quiet" size="sm" className={cn("w-11 px-0 tabular-nums", phone && "h-9")} />} />}>
+        {speedText(speed)}
       </Tool>
-      <DropdownMenuContent side="top" align="end" sideOffset={8} aria-label="Speed" className="w-28">
+      <DropdownMenuContent side="top" align="end" sideOffset={8} aria-label={t("share.page.speed")} className="w-28">
         <DropdownMenuRadioGroup value={speed} onValueChange={(next) => onChoose(next as Speed)}>
           {SPEEDS.map((each) => (
             <DropdownMenuCheckItem key={each} value={each} className={cn(phone && "h-9")}>
-              <span className="flex-1 tabular-nums">{each}×</span>
+              <span className="flex-1 tabular-nums">{speedText(each)}</span>
             </DropdownMenuCheckItem>
           ))}
         </DropdownMenuRadioGroup>

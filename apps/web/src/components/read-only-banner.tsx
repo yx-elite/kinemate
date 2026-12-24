@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Eye } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
 import { type LockStep, useBuilder } from "@/components/builder-state";
@@ -16,8 +17,8 @@ export function ReadOnlyBanner() {
         <p className="flex flex-1 items-center gap-2.5 px-2.5 py-1.5 text-[13px]">
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span>
-            <span className="font-medium">You can look, but not change.</span>{" "}
-            <span className="text-muted-foreground">{view?.reason ?? "Kinemate is checking who builds this module."}</span>
+            <span className="font-medium">{t("builder.banner.look")}</span>{" "}
+            <span className="text-muted-foreground">{view?.reason ?? t("builder.banner.checking")}</span>
           </span>
         </p>
         {view?.step && <StepButton step={view.step} />}
@@ -26,11 +27,11 @@ export function ReadOnlyBanner() {
   );
 }
 
-function StepButton({ step: { action, label, icon, wait } }: { step: LockStep }) {
+function StepButton({ step: { action, label, icon, wait, waiting } }: { step: LockStep }) {
   const { busy, act } = useBuilder();
   return (
     <ActionButton icon={icon} variant="raised" size="sm" disabled={busy || !!wait} onClick={() => act(action)}>
-      {wait ? `${label} in ${wait}` : label}
+      {waiting ?? label}
     </ActionButton>
   );
 }

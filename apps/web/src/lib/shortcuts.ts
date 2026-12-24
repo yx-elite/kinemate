@@ -1,5 +1,7 @@
+import { t } from "@kinemate/words";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
-import { AGENT } from "./agent";
+import type { ModulePage } from "@/components/app-shell/nav";
+import { modulePageOf } from "./hrefs";
 
 /** Where a shortcut works. The shortcuts panel groups by it, and lists the groups of the page you are on first. */
 export type Area = "everywhere" | "tabs" | "module" | "versions" | "view" | "parts" | "timeline" | "chat" | "tour";
@@ -10,85 +12,70 @@ export type Area = "everywhere" | "tabs" | "module" | "versions" | "view" | "par
  * side by side with a space between them, such as "left right". `windows` is only for a shortcut whose
  * keys differ there.
  */
-export type Shortcut = { label: string; keys: string; windows?: string; area: Area; desktop?: boolean };
+export type Shortcut = { keys: string; windows?: string; area: Area; desktop?: boolean };
 
 /** Every shortcut of the app, in the order the shortcuts panel lists them. A new one goes here, and shows in the panel by itself. */
 export const SHORTCUTS = {
-  shortcuts: { label: "Keyboard shortcuts", keys: "?", area: "everywhere" },
-  search: { label: "Search", keys: "mod+k", area: "everywhere" },
-  settings: { label: "Settings", keys: "mod+,", area: "everywhere" },
-  sidePanel: { label: "Show or hide the side panel", keys: "mod+\\", area: "everywhere" },
+  shortcuts: { keys: "?", area: "everywhere" },
+  search: { keys: "mod+k", area: "everywhere" },
+  settings: { keys: "mod+,", area: "everywhere" },
+  sidePanel: { keys: "mod+\\", area: "everywhere" },
 
-  newTab: { label: "New tab", keys: "mod+t", area: "tabs", desktop: true },
-  closeTab: { label: "Close tab", keys: "mod+w", area: "tabs", desktop: true },
-  reopenTab: { label: "Reopen the closed tab", keys: "mod+shift+t", area: "tabs", desktop: true },
-  reloadTab: { label: "Reload the tab", keys: "mod+r", area: "tabs", desktop: true },
-  nextTab: { label: "Next tab", keys: "ctrl+tab", area: "tabs", desktop: true },
-  previousTab: { label: "Previous tab", keys: "ctrl+shift+tab", area: "tabs", desktop: true },
-  pickTab: { label: "Pick a tab", keys: "mod+1–9", area: "tabs", desktop: true },
+  newTab: { keys: "mod+t", area: "tabs", desktop: true },
+  closeTab: { keys: "mod+w", area: "tabs", desktop: true },
+  reopenTab: { keys: "mod+shift+t", area: "tabs", desktop: true },
+  reloadTab: { keys: "mod+r", area: "tabs", desktop: true },
+  nextTab: { keys: "ctrl+tab", area: "tabs", desktop: true },
+  previousTab: { keys: "ctrl+shift+tab", area: "tabs", desktop: true },
+  pickTab: { keys: "mod+1–9", area: "tabs", desktop: true },
 
-  undo: { label: "Undo", keys: "mod+z", area: "module" },
-  redo: { label: "Redo", keys: "mod+shift+z", windows: "mod+y", area: "module" },
-  saveVersion: { label: "Save a version", keys: "mod+alt+s", area: "versions" },
+  undo: { keys: "mod+z", area: "module" },
+  redo: { keys: "mod+shift+z", windows: "mod+y", area: "module" },
+  saveVersion: { keys: "mod+alt+s", area: "versions" },
 
-  fit: { label: "Fit to screen", keys: "f", area: "view" },
-  resetView: { label: "Reset view", keys: "0", area: "view" },
-  lookFrom: { label: "Look from a side", keys: "1–6", area: "view" },
-  savedView: { label: "Go to a saved view", keys: "shift+1–9", area: "view" },
+  fit: { keys: "f", area: "view" },
+  resetView: { keys: "0", area: "view" },
+  lookFrom: { keys: "1–6", area: "view" },
+  savedView: { keys: "shift+1–9", area: "view" },
 
-  findPart: { label: "Find a part", keys: "mod+f", area: "parts" },
-  hide: { label: "Hide or show the part", keys: "h", area: "parts" },
-  showAll: { label: "Show every part", keys: "shift+h", area: "parts" },
-  showOnly: { label: "Show only the part", keys: "i", area: "parts" },
-  unselect: { label: "Clear the selection", keys: "esc", area: "parts" },
+  findPart: { keys: "mod+f", area: "parts" },
+  hide: { keys: "h", area: "parts" },
+  showAll: { keys: "shift+h", area: "parts" },
+  showOnly: { keys: "i", area: "parts" },
+  unselect: { keys: "esc", area: "parts" },
 
-  play: { label: "Play or pause", keys: "space", area: "timeline" },
-  cycleStart: { label: "Go to the start", keys: "home", area: "timeline" },
-  stepBeside: { label: "Step before or after", keys: "left right", area: "timeline" },
-  nudgeStep: { label: "Move the step or shot in time", keys: "shift+left shift+right", area: "timeline" },
-  deleteStep: { label: "Delete the step or shot", keys: "del", area: "timeline" },
-  splitShot: { label: "Split the shot at the playhead", keys: "mod+b", area: "timeline" },
+  play: { keys: "space", area: "timeline" },
+  cycleStart: { keys: "home", area: "timeline" },
+  stepBeside: { keys: "left right", area: "timeline" },
+  nudgeStep: { keys: "shift+left shift+right", area: "timeline" },
+  deleteStep: { keys: "del", area: "timeline" },
+  splitShot: { keys: "mod+b", area: "timeline" },
 
-  ask: { label: `Write to ${AGENT}`, keys: "/", area: "chat" },
-  addToChat: { label: "Add the part to the chat", keys: "a", area: "chat" },
-  talk: { label: `Talk to ${AGENT}`, keys: "mod+e", area: "chat" },
-  send: { label: "Send", keys: "enter", area: "chat" },
-  newLine: { label: "New line", keys: "shift+enter", area: "chat" },
+  ask: { keys: "/", area: "chat" },
+  addToChat: { keys: "a", area: "chat" },
+  talk: { keys: "mod+e", area: "chat" },
+  send: { keys: "enter", area: "chat" },
+  newLine: { keys: "shift+enter", area: "chat" },
 
-  tour: { label: "Start or stop the tour", keys: "s", area: "tour" },
+  tour: { keys: "s", area: "tour" },
 } as const satisfies Record<string, Shortcut>;
 
 export type ShortcutId = keyof typeof SHORTCUTS;
 
-/** The name of each group in the shortcuts panel. */
-export const AREAS: Record<Area, string> = {
-  everywhere: "Everywhere",
-  tabs: "Tabs",
-  module: "Module",
-  versions: "Versions",
-  view: "3D view",
-  parts: "Parts",
-  timeline: "Timeline",
-  chat: `Chat with ${AGENT}`,
-  tour: "Showcase tour",
-};
-
 /** The pages of a module, and the groups of shortcuts each one has, the ones you need most first. */
 const PAGES = {
-  overview: { name: "Overview", areas: ["versions"] },
-  versions: { name: "Versions", areas: ["versions"] },
-  model: { name: "Model", areas: ["view", "parts", "module", "versions", "tour"] },
-  look: { name: "Look", areas: ["view", "parts", "module", "versions", "tour"] },
-  motion: { name: "Motion", areas: ["timeline", "chat", "view", "parts", "module", "versions", "tour"] },
-} as const satisfies Record<string, { name: string; areas: Area[] }>;
+  overview: ["versions"],
+  versions: ["versions"],
+  model: ["view", "parts", "module", "versions", "tour"],
+  look: ["view", "parts", "module", "versions", "tour"],
+  motion: ["timeline", "chat", "view", "parts", "module", "versions", "tour"],
+} as const satisfies Record<ModulePage, Area[]>;
 
 /** The page of a module an address shows, with its groups of shortcuts, or null on any other page. */
-export function shortcutPage(pathname: string, search: string): { name: string; areas: readonly Area[] } | null {
-  const page = /\/modules\/[^/]+(?:\/(model|versions))?\/?$/.exec(pathname)?.[1];
-  if (page === undefined) return /\/modules\/[^/]+\/?$/.test(pathname) ? PAGES.overview : null;
-  if (page === "versions") return PAGES.versions;
-  const view = new URLSearchParams(search).get("view");
-  return PAGES[view === "look" || view === "motion" ? view : "model"];
+export function shortcutPage(pathname: string, search: string): { page: ModulePage; areas: readonly Area[] } | null {
+  if (!/\/modules\/[^/]+(\/(model|versions))?\/?$/.test(pathname)) return null;
+  const page = modulePageOf(pathname + search);
+  return { page, areas: PAGES[page] };
 }
 
 /** The shortcuts of one group, those of the desktop app's tabs only there. */
@@ -108,7 +95,9 @@ export function keysOf(id: ShortcutId, mac: boolean) {
 const HELD = ["ctrl", "alt", "shift", "mod"];
 const MAC_SIGNS: Record<string, string> = { ctrl: "⌃", alt: "⌥", shift: "⇧", mod: "⌘", enter: "↵", del: "⌫" };
 const SIGNS: Record<string, string> = { left: "←", right: "→", up: "↑", down: "↓" };
-const WORDS: Record<string, string> = { mod: "Ctrl", ctrl: "Ctrl", alt: "Alt", shift: "Shift", enter: "Enter", del: "Del", esc: "Esc", space: "Space", tab: "Tab", home: "Home", click: "Click" };
+const WORDS: Record<string, string> = { mod: "Ctrl", ctrl: "Ctrl", alt: "Alt", shift: "Shift", enter: "Enter", del: "Del", esc: "Esc", tab: "Tab", home: "Home" };
+/** The keys and the click that are a word of the reader's own language. */
+const isWord = (name: string) => name === "space" || name === "click";
 
 /** One key as it shows: a sign (drawn as an icon, named by `name`) or a word or letter. */
 export type KeyPart = { name: string; sign?: string; text: string };
@@ -123,7 +112,7 @@ export function keyParts(keys: string, mac: boolean): KeyPart[][] {
     const ordered = mac ? [...names.filter((name) => HELD.includes(name)).sort((a, b) => HELD.indexOf(a) - HELD.indexOf(b)), ...names.filter((name) => !HELD.includes(name))] : names;
     return ordered.map((name) => {
       const sign = SIGNS[name] ?? (mac ? MAC_SIGNS[name] : undefined);
-      return { name, sign, text: sign ?? WORDS[name] ?? (name.length === 1 ? name.toUpperCase() : name) };
+      return { name, sign, text: sign ?? (isWord(name) ? t(`shortcuts.keys.${name}`) : WORDS[name]) ?? (name.length === 1 ? name.toUpperCase() : name) };
     });
   });
 }

@@ -46,11 +46,11 @@ describe("shortcuts", () => {
   });
 
   it("lists a module page's own groups, and none on other pages", () => {
-    expect(shortcutPage("/workspaces/a/modules/infeed/model", "?view=motion")).toMatchObject({ name: "Motion", areas: ["timeline", "chat", "view", "parts", "module", "versions", "tour"] });
+    expect(shortcutPage("/workspaces/a/modules/infeed/model", "?view=motion")).toMatchObject({ page: "motion", areas: ["timeline", "chat", "view", "parts", "module", "versions", "tour"] });
     // Overview and Versions save a version too, and have none of the stage's keys.
-    expect(shortcutPage("/workspaces/a/modules/infeed", "")).toMatchObject({ name: "Overview", areas: ["versions"] });
-    expect(shortcutPage("/workspaces/a/modules/infeed/versions", "")).toMatchObject({ name: "Versions", areas: ["versions"] });
-    expect(shortcutPage("/workspaces/a/modules/infeed/model", "")?.name).toBe("Model");
+    expect(shortcutPage("/workspaces/a/modules/infeed", "")).toMatchObject({ page: "overview", areas: ["versions"] });
+    expect(shortcutPage("/workspaces/a/modules/infeed/versions", "")).toMatchObject({ page: "versions", areas: ["versions"] });
+    expect(shortcutPage("/workspaces/a/modules/infeed/model", "")?.page).toBe("model");
     expect(shortcutPage("/settings", "")).toBeNull();
   });
 

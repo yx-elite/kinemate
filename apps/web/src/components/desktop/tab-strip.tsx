@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchIndex } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ChevronDown, Plus } from "lucide-react";
 import { AnimatePresence, motion, Reorder } from "motion/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
@@ -226,7 +227,7 @@ export function TabStrip() {
         ref={track}
         layoutScroll
         role="tablist"
-        aria-label="Open tabs"
+        aria-label={t("tabs.row")}
         onWheel={(event) => event.currentTarget.scrollBy({ left: Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY })}
         style={{ paddingInline: PAD, maskImage: more.left || more.right ? `linear-gradient(to right, transparent, black ${more.left ? FADE : 0}px calc(100% - ${more.right ? FADE : 0}px), transparent)` : undefined }}
         className="window-hold relative isolate flex h-full min-w-0 items-center overflow-hidden"
@@ -262,14 +263,14 @@ export function TabStrip() {
         </Reorder.Group>
       </motion.div>
       <Tooltip>
-        <TooltipTrigger render={<motion.button layout="position" transition={FLUID} type="button" aria-label="New tab" onClick={() => newTab(null)} className={iconButton} />}>
+        <TooltipTrigger render={<motion.button layout="position" transition={FLUID} type="button" aria-label={t("tabs.new")} onClick={() => newTab(null)} className={iconButton} />}>
           <Plus className="size-[15px]" />
         </TooltipTrigger>
-        <TooltipContent side="bottom">New tab</TooltipContent>
+        <TooltipContent side="bottom">{t("tabs.new")}</TooltipContent>
       </Tooltip>
       {(more.left || more.right) && (
         <DropdownMenu>
-          <DropdownMenuTrigger render={<button type="button" aria-label="All tabs" className={iconButton} />}>
+          <DropdownMenuTrigger render={<button type="button" aria-label={t("tabs.all")} className={iconButton} />}>
             <ChevronDown className="size-[15px]" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto max-w-80 min-w-56">

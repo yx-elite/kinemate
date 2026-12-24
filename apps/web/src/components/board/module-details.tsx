@@ -1,6 +1,7 @@
 "use client";
 
 import { pinOf, type ModuleCard } from "@kinemate/schema";
+import { t, numberText } from "@kinemate/words";
 import { ChevronRight, Copy, Pin, X } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, useRef } from "react";
@@ -24,7 +25,7 @@ import { useDark } from "@/hooks/use-dark";
 import { usePins } from "@/hooks/use-pins";
 import { useSettled } from "@/hooks/use-settled";
 import { modelHref, moduleHref, motionHref, versionsHref } from "@/lib/hrefs";
-import { count, countOf, missingText, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
+import { missingText, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import type { BoardWorkspace } from "./board";
 
@@ -52,10 +53,10 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
           <PinButton pin={pinOf(workspace.id, module.id)} name={module.name} />
           <ModuleMenu workspace={workspace} module={module} />
           <Tooltip>
-            <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label="Hide details" onClick={onClose} />}>
+            <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label={t("workspace.details.hide")} onClick={onClose} />}>
               <X />
             </TooltipTrigger>
-            <TooltipContent>Hide details</TooltipContent>
+            <TooltipContent>{t("workspace.details.hide")}</TooltipContent>
           </Tooltip>
         </span>
       </div>
@@ -65,47 +66,47 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
           <div className={cn("grid grid-cols-2 gap-2", !bare && "mt-3.5")}>
             {ready ? (
               <ActionLink icon={BoxIcon} href={modelHref(workspace.id, module.id)}>
-                Open in 3D
+                {t("workspace.openIn3d")}
               </ActionLink>
             ) : (
               <ActionLink icon={BoxIcon} href={moduleHref(workspace.id, module.id)}>
-                Open module
+                {t("workspace.details.openModule")}
               </ActionLink>
             )}
             {module.cycle === null ? (
               // A button that can't be pressed says nothing to the pointer, so the box round it says why.
-              <span title="No motion yet" className="flex *:flex-1">
+              <span title={t("machine.noMotion")} className="flex *:flex-1">
                 <ActionButton icon={SparklesIcon} variant="raised" disabled>
-                  Motion
+                  {t("pages.motion")}
                 </ActionButton>
               </span>
             ) : (
               <ActionLink icon={SparklesIcon} variant="raised" href={motionHref(workspace.id, module.id)}>
-                Motion
+                {t("pages.motion")}
               </ActionLink>
             )}
           </div>
           <Facts module={module} machine={machine} />
           {!bare && machine?.motion && (
-            <Part title="Cycle" detail={`${seconds(module.cycle ?? 0)} · ${countOf(machine.motion.steps.length, "step")}`}>
+            <Part title={t("workspace.details.cycle")} detail={`${seconds(module.cycle ?? 0)} · ${t("counts.steps", { count: machine.motion.steps.length })}`}>
               <MiniCycle motion={machine.motion} ref={clock} />
             </Part>
           )}
-          <Part title="Location">
+          <Part title={t("workspace.details.location")}>
             <Location workspace={workspace} moduleId={module.id} />
           </Part>
           {machine && machine.versions.versions.length > 0 && (
-            <Part title="Versions" detail={<AllLink href={versionsHref(workspace.id, module.id)} all={machine.versions.versions.length} />}>
-              <ul aria-label="Newest versions">
+            <Part title={t("workspace.details.versions")} detail={<AllLink href={versionsHref(workspace.id, module.id)} all={machine.versions.versions.length} />}>
+              <ul aria-label={t("workspace.details.newestVersions")}>
                 {machine.versions.versions.slice(0, bare ? 6 : NEWEST).map(({ id, note, savedAt }) => (
-                  <Line key={id} id={id} title={note ?? "No note"} faint={!note} at={savedAt} tag={id === machine.versions.live && <CurrentTag />} />
+                  <Line key={id} id={id} title={note ?? t("versions.noNote")} faint={!note} at={savedAt} tag={id === machine.versions.live && <CurrentTag />} />
                 ))}
               </ul>
             </Part>
           )}
           {machine && machine.revisions.length > 0 && (
-            <Part title="STEP files" detail={<AllLink href={moduleHref(workspace.id, module.id)} all={machine.revisions.length} />}>
-              <ul aria-label="Newest STEP files">
+            <Part title={t("workspace.details.stepFiles")} detail={<AllLink href={moduleHref(workspace.id, module.id)} all={machine.revisions.length} />}>
+              <ul aria-label={t("workspace.details.newestStepFiles")}>
                 {machine.revisions.slice(0, NEWEST).map(({ id, fileName, importedAt }) => (
                   <Line key={id} id={id} title={fileName} at={importedAt} />
                 ))}
@@ -125,7 +126,7 @@ function Live({ workspace, module, machine, onTime }: { workspace: BoardWorkspac
   const settled = useSettled(SETTLE_MS);
   const words = !module.revision || (machine && !machine.shown) ? missingText(module.revision) : null;
   return (
-    <Link href={moduleHref(workspace.id, module.id)} aria-label={`Open ${module.name}`} data-turns="" data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
+    <Link href={moduleHref(workspace.id, module.id)} aria-label={t("workspace.details.open", { module: module.name })} data-turns="" data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
       {words && <span className="absolute inset-0 grid place-items-center text-[13px] text-muted-foreground">{words}</span>}
       {!words && shots && !(settled && machine?.shown) && <Turntable shots={shots} />}
       {settled && machine?.shown && <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shots={shots} dark={dark} onTime={onTime} className="absolute inset-0" />}
@@ -138,16 +139,16 @@ function Facts({ module, machine }: { module: ModuleCard; machine: MachineNow | 
   const parts = machine?.shown?.parts;
   const unknown = machine === undefined ? undefined : "–";
   const facts = [
-    { name: "Parts", value: module.parts === null ? "–" : count(module.parts) },
-    { name: "Size", value: parts?.size ? sizeText(parts.size) : unknown },
-    ...(module.cycle === null ? [] : [{ name: "Moving groups", value: machine?.motion ? count(moversOf(machine.motion)) : unknown }]),
+    { name: t("machine.facts.parts"), value: module.parts === null ? "–" : numberText(module.parts) },
+    { name: t("machine.facts.size"), value: parts?.size ? sizeText(parts.size) : unknown },
+    ...(module.cycle === null ? [] : [{ name: t("machine.facts.movingGroups"), value: machine?.motion ? numberText(moversOf(machine.motion)) : unknown }]),
   ];
   return (
-    <dl className="mt-4 grid grid-cols-[auto_minmax(0,1fr)] gap-x-4 gap-y-2 text-[13px]">
+    <dl className="mt-4 flex flex-col gap-2 text-[13px]">
       {facts.map(({ name, value }) => (
-        <div key={name} className="contents">
-          <dt className="text-muted-foreground">{name}</dt>
-          <dd title={value} className="truncate text-right font-medium tabular-nums">
+        <div key={name} className="flex gap-4">
+          <dt className="shrink-0 text-muted-foreground">{name}</dt>
+          <dd title={value} className="min-w-0 flex-1 truncate text-right font-medium tabular-nums">
             {value ?? <Skel at={0} className="ml-auto inline-block h-3 w-16" />}
           </dd>
         </div>
@@ -171,7 +172,7 @@ function Part({ title, detail, children }: { title: string; detail?: ReactNode; 
 function AllLink({ href, all }: { href: string; all: number }) {
   return (
     <Link href={href} className="link flex items-center gap-0.5 transition-colors hover:text-foreground">
-      All {all}
+      {t("workspace.details.all", { all })}
       <ChevronRight aria-hidden className="size-3.5" />
     </Link>
   );
@@ -200,7 +201,7 @@ function Location({ workspace, moduleId }: { workspace: BoardWorkspace; moduleId
         <span className="min-w-6 truncate text-muted-foreground">{start}</span>
         <span className="max-w-[78%] shrink-0 truncate">{end}</span>
       </code>
-      <Button variant="quiet" size="icon-sm" aria-label="Copy folder path" onClick={() => copyPath(path)}>
+      <Button variant="quiet" size="icon-sm" aria-label={t("workspace.copyPath")} onClick={() => copyPath(path)}>
         <Copy className="size-3.5" />
       </Button>
     </div>
@@ -213,10 +214,10 @@ function PinButton({ pin, name }: { pin: string; name: string }) {
   const pinned = isPinned(pin);
   return (
     <Tooltip>
-      <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label={`${pinned ? "Unpin" : "Pin"} ${name}`} onClick={() => toggle(pin)} className={cn(pinned && "text-foreground [&_svg]:fill-current")} />}>
+      <TooltipTrigger render={<Button variant="quiet" size="icon-sm" aria-label={t(pinned ? "workspace.details.unpinOne" : "workspace.details.pinOne", { module: name })} onClick={() => toggle(pin)} className={cn(pinned && "text-foreground [&_svg]:fill-current")} />}>
         <Pin />
       </TooltipTrigger>
-      <TooltipContent>{pinned ? "Unpin" : "Pin to the top"}</TooltipContent>
+      <TooltipContent>{t(pinned ? "workspace.details.unpin" : "workspace.details.pin")}</TooltipContent>
     </Tooltip>
   );
 }

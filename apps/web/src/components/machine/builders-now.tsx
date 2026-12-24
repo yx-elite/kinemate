@@ -1,6 +1,7 @@
 "use client";
 
 import { type CardBuilder, CardBuilders, shownName } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ASK_EVERY } from "@/components/builder-state";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -33,12 +34,12 @@ export function useBuildersNow(): CardBuilders | undefined {
 }
 
 /** The name of a builder: "You" for yourself. */
-export const builderName = ({ mine, person }: Pick<CardBuilder, "mine" | "person">) => (mine ? "You" : person ? shownName(person) : "Someone");
+export const builderName = ({ mine, person }: Pick<CardBuilder, "mine" | "person">) => (mine ? t("machine.builder.you") : person ? shownName(person) : t("machine.builder.unknown"));
 
 /** The face of a module's builder, with a dot: green while they build, red once their computer stopped answering. Screen readers hear who it is. */
 export function BuilderFace({ builder, size = "size-5", className }: { builder: CardBuilder; size?: string; className?: string }) {
   const stopped = builder.state === "not-responding";
-  const says = `${builderName(builder)} ${builder.mine ? "are" : "is"} building${stopped ? ", not responding" : ""}`;
+  const says = builder.mine ? t(stopped ? "machine.builder.youStopped" : "machine.builder.youBuild") : t(stopped ? "machine.builder.stopped" : "machine.builder.builds", { person: builderName(builder) });
   return (
     <span role="img" aria-label={says} title={says} className={cn("relative flex shrink-0", className)}>
       <PersonAvatar person={builder.person} className={size} />

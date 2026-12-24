@@ -1,6 +1,7 @@
 "use client";
 
 import { ModuleSummary } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { api } from "@/lib/api";
@@ -55,4 +56,4 @@ export function useNewModule() {
 }
 
 /** What the main button says while a file goes to its module, or `idle` before that. */
-export const sendingWords = (sent: number | undefined, idle: string) => (sent === undefined ? idle : sent < 1 ? `Adding the file, ${Math.floor(sent * 100)} %` : "Opening…");
+export const sendingWords = (sent: number | undefined, idle: string) => (sent === undefined ? idle : sent < 1 ? t("machine.sending", { percent: Math.floor(sent * 100) }) : t("machine.opening"));

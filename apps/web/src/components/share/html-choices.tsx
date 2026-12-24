@@ -1,4 +1,5 @@
 import type { VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { SelectMenu } from "@/components/select-menu";
@@ -18,14 +19,14 @@ export function HtmlChoices({ share, versions }: { share: Share; versions: Versi
   return (
     <>
       <VersionField share={share} versions={versions} />
-      <Field label="First view">
-        <SelectMenu size="default" wide label="First view" value={asked.opens ?? WHOLE} onChange={(view) => chooseOpens(view || null)} disabled={!views?.length} options={[{ value: WHOLE, label: "Whole machine" }, ...(views ?? []).map(({ id, name }) => ({ value: id, label: name }))]} />
+      <Field label={t("share.html.firstView.name")}>
+        <SelectMenu size="default" wide label={t("share.html.firstView.name")} value={asked.opens ?? WHOLE} onChange={(view) => chooseOpens(view || null)} disabled={!views?.length} options={[{ value: WHOLE, label: t("share.html.firstView.whole") }, ...(views ?? []).map(({ id, name }) => ({ value: id, label: name }))]} />
       </Field>
-      <Field label="Motion">
-        <Switch label="Motion" checked={choices.motion && moves} disabled={!moves} onChange={(motion) => choose({ motion })} />
+      <Field label={t("share.html.motion")}>
+        <Switch label={t("share.html.motion")} checked={choices.motion && moves} disabled={!moves} onChange={(motion) => choose({ motion })} />
       </Field>
-      <Field label="Saved views">
-        <Switch label="Saved views" checked={choices.views && viewed} disabled={!viewed} onChange={(views) => choose({ views })} />
+      <Field label={t("share.html.views")}>
+        <Switch label={t("share.html.views")} checked={choices.views && viewed} disabled={!viewed} onChange={(views) => choose({ views })} />
       </Field>
       <Extras share={share} />
     </>
@@ -39,33 +40,33 @@ export function MoreHtmlChoices({ share }: { share: Share }) {
   const played = motion && moves;
   return (
     <>
-      <Field label="Plays by itself">
-        <Switch label="Plays by itself" checked={plays && played} disabled={!played} onChange={(plays) => choose({ plays })} />
+      <Field label={t("share.html.plays")}>
+        <Switch label={t("share.html.plays")} checked={plays && played} disabled={!played} onChange={(plays) => choose({ plays })} />
       </Field>
-      <Field label="Detail">
+      <Field label={t("share.html.detail.name")}>
         <Segmented
           className={EVEN}
-          label="Detail"
+          label={t("share.html.detail.name")}
           value={detail}
           onChange={(detail) => choose({ detail })}
           choices={[
-            { value: "full", label: "Full" },
-            { value: "smaller", label: "Smaller file" },
+            { value: "full", label: t("share.html.detail.full") },
+            { value: "smaller", label: t("share.html.detail.smaller") },
           ]}
         />
       </Field>
       <BackgroundField share={share} />
-      <Field label="Colours">
+      <Field label={t("share.html.colours.name")}>
         <SelectMenu
           size="default"
           wide
-          label="Colours"
+          label={t("share.html.colours.name")}
           value={colours}
           onChange={(colours) => choose({ colours })}
           options={[
-            { value: "own", label: "The customer's own" },
-            { value: "light", label: "Always light" },
-            { value: "dark", label: "Always dark" },
+            { value: "own", label: t("share.html.colours.own") },
+            { value: "light", label: t("share.html.colours.light") },
+            { value: "dark", label: t("share.html.colours.dark") },
           ]}
         />
       </Field>

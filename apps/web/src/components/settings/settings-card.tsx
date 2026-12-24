@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import type { ReactNode } from "react";
 import { Turn } from "@/components/reveal";
 import { SectionCard } from "@/components/section-card";
@@ -85,9 +86,9 @@ export function SettingsStatus({
 export function SettingsProblem({ message }: { message: string }) {
   return (
     <div role="alert" className="card flex flex-col gap-1 p-card text-sm">
-      <p className="font-medium text-bad">Kinemate cannot read your settings file.</p>
+      <p className="font-medium text-bad">{t("settings.broken.title")}</p>
       <p className="break-words text-muted-foreground">{message}</p>
-      <p className="text-muted-foreground">Fix the file, or delete it to start again with the default settings.</p>
+      <p className="text-muted-foreground">{t("settings.broken.help")}</p>
     </div>
   );
 }

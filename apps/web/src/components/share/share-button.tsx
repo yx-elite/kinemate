@@ -1,6 +1,7 @@
 "use client";
 
 import type { VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Share2 } from "lucide-react";
 import { useCallback, useRef, useState } from "react";
@@ -26,9 +27,9 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
   };
   return (
     <>
-      <Button variant="raised" aria-label="Share" className={cn("on-stage", bare && "size-(--control) px-0")} onClick={() => show(true)}>
+      <Button variant="raised" aria-label={t("share.button")} className={cn("on-stage", bare && "size-(--control) px-0")} onClick={() => show(true)}>
         <Share2 />
-        {!bare && "Share"}
+        {!bare && t("share.button")}
       </Button>
       <Dialog
         open={open}

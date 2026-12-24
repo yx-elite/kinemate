@@ -1,4 +1,5 @@
 import { Idle } from "@kinemate/design";
+import { t } from "@kinemate/words";
 import { catchKinemateError, KinemateError, loadHome, tryLoadSettings } from "@kinemate/workspace";
 import { redirect } from "next/navigation";
 import { Frame } from "@/components/app-shell/frame";
@@ -21,14 +22,14 @@ export default async function HomePage() {
   return (
     <Frame
       panel={<HomePanel workspaces={workspaces.map(({ id, name }) => ({ id, name }))} lately={lately} />}
-      title="Home"
+      title={t("home.title")}
       current={last ? { id: last.id, name: last.name, path: last.path } : null}
     >
       {workspaces.length > 0 ? (
         <HomeBoard cards={workspaces} />
       ) : (
         <WidePage>
-          <PageHeader title="Workspaces" description="Start with your first machine." />
+          <PageHeader title={t("home.workspaces")} description={t("home.empty.about")} />
           {home instanceof KinemateError ? <SettingsProblem message={home.message} /> : <NoWorkspaces />}
         </WidePage>
       )}
@@ -44,10 +45,8 @@ function NoWorkspaces() {
         <Idle theme="dark" size={92} decorative className="hidden dark:block" />
       </div>
       <div className="flex flex-col gap-1.5">
-        <h2 className="font-heading text-lg font-semibold tracking-tight">No workspaces yet</h2>
-        <p className="max-w-[46ch] text-sm text-muted-foreground">
-          A workspace is one folder for one machine. It holds the machine&apos;s modules, their STEP files and saved versions. Make one, or open a folder a colleague shared.
-        </p>
+        <h2 className="font-heading text-lg font-semibold tracking-tight">{t("home.empty.title")}</h2>
+        <p className="max-w-[46ch] text-sm text-muted-foreground">{t("home.empty.detail")}</p>
       </div>
       <div className="flex flex-wrap justify-center gap-2">
         <HomeActions />

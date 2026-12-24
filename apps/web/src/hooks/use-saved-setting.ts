@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { useRef, useState } from "react";
 
 /** One thing a change sets: a setting, or one entry of a map setting such as the model of one AI. */
@@ -93,7 +94,7 @@ export function useSavedSetting<T extends object, Sent extends object = never>(v
         const back = edits.failed(number);
         if (back.length === 0) return;
         setValue((now) => write(now, back));
-        setError(`Not saved. ${failure.message}`);
+        setError(t("common.notSaved", { why: failure.message }));
       },
     );
   };

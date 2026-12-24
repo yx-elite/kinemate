@@ -1,3 +1,5 @@
+import { dateText, rangeText, t } from "@kinemate/words";
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -5,9 +7,9 @@ const HOUR = 60 * MINUTE;
 export function whenText(iso: string, now = Date.now()): string {
   const at = new Date(iso);
   const ago = now - at.getTime();
-  if (ago < MINUTE) return "Just now";
-  if (ago < HOUR) return `${Math.floor(ago / MINUTE)} min ago`;
-  return isDay(at, new Date(now)) ? `${Math.floor(ago / HOUR)} h ago` : dayText(iso, now);
+  if (ago < MINUTE) return t("when.justNow");
+  if (ago < HOUR) return t("when.minutesAgo", { minutes: Math.floor(ago / MINUTE) });
+  return isDay(at, new Date(now)) ? t("when.hoursAgo", { hours: Math.floor(ago / HOUR) }) : dayText(iso, now);
 }
 
 const isDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
@@ -16,24 +18,27 @@ const isDay = (a: Date, b: Date) => a.toDateString() === b.toDateString();
 function dayText(iso: string, now = Date.now()): string {
   const at = new Date(iso);
   const today = new Date(now);
-  if (isDay(at, today)) return "Today";
-  if (isDay(at, new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return "Yesterday";
-  return at.toLocaleDateString(undefined, { day: "numeric", month: "short", year: at.getFullYear() === today.getFullYear() ? undefined : "numeric" });
+  if (isDay(at, today)) return t("when.today");
+  if (isDay(at, new Date(today.getFullYear(), today.getMonth(), today.getDate() - 1))) return t("when.yesterday");
+  return dateText(at, { day: "numeric", month: "short", year: at.getFullYear() === today.getFullYear() ? undefined : "numeric" });
 }
 
+const TIME = { hour: "numeric", minute: "2-digit" } as const;
+
 /** The time of day, such as "9:45 AM", as version rows show it. */
-export const timeText = (iso: string) => new Date(iso).toLocaleTimeString(undefined, { hour: "numeric", minute: "2-digit" });
+export const timeText = (iso: string) => dateText(iso, TIME);
 
 /** From one time to another on the same day, such as "8:42 – 9:06 AM", or only the end of a stretch that began on an earlier day. */
 export const stretchText = (from: string, to: string) =>
-  dayText(from) === dayText(to) ? new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" }).formatRange(new Date(from), new Date(to)) : timeText(to);
+  dayText(from) === dayText(to) ? rangeText(from, to, TIME) : timeText(to);
 
 /** How long something took, such as "24 min", "2 h" or "1 h 5 min". */
 export function howLong(from: string, to: string): string {
   const minutes = Math.round((Date.parse(to) - Date.parse(from)) / MINUTE);
-  if (minutes < 1) return "less than a minute";
+  if (minutes < 1) return t("when.lessThanMinute");
   const [hours, rest] = [Math.floor(minutes / 60), minutes % 60];
-  return [hours > 0 && `${hours} h`, rest > 0 && `${rest} min`].filter(Boolean).join(" ");
+  if (hours === 0) return t("when.minutes", { minutes });
+  return rest === 0 ? t("when.hours", { hours }) : t("when.hoursMinutes", { hours, minutes: rest });
 }
 
 /** Things in the order given, split by the day of their time (`at`), each day named by `dayText`. */

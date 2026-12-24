@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
@@ -16,7 +17,7 @@ export function SelectMenu<V extends string>({ label, value, options, onChange, 
   const current = options.find((option) => option.value === value)?.label ?? options[0]?.label;
   return (
     <DropdownMenu>
-      <DropdownMenuTrigger render={<Button variant="raised" size={size} disabled={disabled} aria-label={`${label}: ${current}`} className={cn(wide && "w-full justify-between")} />}>
+      <DropdownMenuTrigger render={<Button variant="raised" size={size} disabled={disabled} aria-label={t("shell.chosen", { label, choice: current })} className={cn(wide && "w-full justify-between")} />}>
         <span className={cn("truncate", !wide && "max-w-48")}>{current}</span>
         <ChevronDown size={12} />
       </DropdownMenuTrigger>

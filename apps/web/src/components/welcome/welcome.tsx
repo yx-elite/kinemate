@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSettings, DISPLAY_NAME_MAX, type Profile } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowLeft } from "lucide-react";
 import { MotionConfig, motion } from "motion/react";
 import { useRouter } from "next/navigation";
@@ -15,7 +16,6 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAction } from "@/hooks/use-action";
-import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
 import { lessMotion } from "@/lib/glide";
 import { machineView, useFirstMachine } from "./first-machine";
@@ -87,7 +87,7 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
           <WelcomePicture step={step} shown={shown} slot={slot} />
           <section aria-label={view.title} className="welcome-side">
             {step !== "you" && (
-              <Button variant="quiet" size="icon-sm" aria-label="Back" className="welcome-back" disabled={view.busy} onClick={back}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("common.back")} className="welcome-back" disabled={view.busy} onClick={back}>
                 <ArrowLeft />
               </Button>
             )}
@@ -112,7 +112,7 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
 function StepBars({ step }: { step: StepName }) {
   const current = STEPS.indexOf(step);
   return (
-    <div role="img" aria-label={`Step ${current + 1} of ${STEPS.length}`} className="welcome-bars">
+    <div role="img" aria-label={t("welcome.progress", { step: current + 1, steps: STEPS.length })} className="welcome-bars">
       {STEPS.map((name, index) => (
         <span key={name} className={cn("h-1 w-6 rounded-full transition-colors duration-300", index <= current ? "bg-foreground" : "bg-foreground/15")} />
       ))}
@@ -124,7 +124,7 @@ function StepBars({ step }: { step: StepName }) {
 function useYou(draft: ProfileDraft, onDone: () => void): StepView {
   const save = useAction();
   const next = {
-    label: "Continue",
+    label: t("welcome.next"),
     disabled: save.pending,
     onClick: () =>
       save.run(async () => {
@@ -134,14 +134,14 @@ function useYou(draft: ProfileDraft, onDone: () => void): StepView {
   };
   return {
     id: "you",
-    title: "What should we call you?",
-    text: "Your team sees this name and face.",
+    title: t("welcome.you.title"),
+    text: t("welcome.you.text"),
     fields: (
       <div className="flex flex-col items-center gap-7">
         <FaceButton draft={draft} />
         <div className="w-full">
           <NameForm onEnter={next}>
-            <Input aria-label="Display name" value={draft.draft.name} onChange={(event) => draft.setDraft({ ...draft.draft, name: event.target.value })} placeholder={draft.user} maxLength={DISPLAY_NAME_MAX} autoComplete="off" spellCheck={false} className="welcome-name" />
+            <Input aria-label={t("welcome.you.name")} value={draft.draft.name} onChange={(event) => draft.setDraft({ ...draft.draft, name: event.target.value })} placeholder={draft.user} maxLength={DISPLAY_NAME_MAX} autoComplete="off" spellCheck={false} className="welcome-name" />
           </NameForm>
         </div>
       </div>
@@ -149,7 +149,7 @@ function useYou(draft: ProfileDraft, onDone: () => void): StepView {
     busy: save.pending,
     error: save.error,
     next,
-    others: <OtherWay label="Skip" disabled={save.pending} onClick={onDone} />,
+    others: <OtherWay label={t("welcome.you.skip")} disabled={save.pending} onClick={onDone} />,
   };
 }
 
@@ -160,13 +160,13 @@ function useAi(setup: ReturnType<typeof useProviderSetup>, onDone: () => void): 
   const router = useRouter();
   return {
     id: "ai",
-    title: `Which AI runs ${AGENT}?`,
-    text: "Use one you already have.",
+    title: t("welcome.ai.title"),
+    text: t("welcome.ai.text"),
     fields: <ProviderPicks setup={setup} saving={save.pending} />,
     busy: save.pending,
     error: save.error,
     next: {
-      label: "Continue",
+      label: t("welcome.next"),
       disabled: !setup.passed || save.pending,
       onClick: () =>
         save.run(async () => {
@@ -178,7 +178,7 @@ function useAi(setup: ReturnType<typeof useProviderSetup>, onDone: () => void): 
     },
     others: (
       <OtherWay
-        label="Set up later"
+        label={t("welcome.ai.later")}
         disabled={save.pending}
         onClick={() =>
           save.run(async () => {

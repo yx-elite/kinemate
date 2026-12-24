@@ -1,4 +1,5 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { catchKinemateError, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
@@ -10,8 +11,6 @@ import { ModulePanel } from "@/components/panels/module-panel";
 import type { Viewing } from "@/lib/hrefs";
 
 type Loaded = { workspace: OpenedWorkspace; module: ModuleSummary };
-
-const CANT_OPEN = "Kinemate can't open this module";
 
 /** What every module page shares: the module panel and the builder state, or a message when the module can't open. */
 export async function ModuleFrame({
@@ -34,9 +33,9 @@ export async function ModuleFrame({
   // Next.js hands a page its id still encoded, unlike a helper route: "förderband" comes as "f%C3%B6rderband".
   const moduleId = decodeURIComponent(module);
   const workspace = await catchKinemateError(openWorkspaceById(id, moduleId));
-  if (workspace instanceof KinemateError) return <Missing title={CANT_OPEN} message={workspace.message} />;
+  if (workspace instanceof KinemateError) return <Missing title={t("workspace.missing.module")} message={workspace.message} />;
   const found = workspace.modules.find((candidate) => candidate.id === moduleId);
-  if (!found) return <Missing title={CANT_OPEN} message={new ModuleNotFoundError().message} />;
+  if (!found) return <Missing title={t("workspace.missing.module")} message={new ModuleNotFoundError().message} />;
   const loaded = { workspace, module: found };
   // The STEP file the module is on is the module as it is now, whatever the address names.
   const shown = viewing?.revision === found.revision ? { version: viewing?.version } : viewing;

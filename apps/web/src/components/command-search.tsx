@@ -1,6 +1,7 @@
 "use client";
 
 import { SearchIndex, type SearchWorkspace } from "@kinemate/schema";
+import { inEnglish, type Said, say, t, told } from "@kinemate/words";
 import { Box, Layers, Search, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
@@ -11,11 +12,12 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { placeTab, type TabPlace } from "@/components/desktop/use-tabs";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
-import { countOf } from "@/lib/module-facts";
 import { shortPath } from "@/lib/short-path";
 import { showShortcuts, useShortcut } from "@/lib/shortcuts";
 
-type SearchGroup = "Workspaces" | "Modules" | "Settings";
+/** The lists, in their order. */
+const GROUPS = ["workspaces", "modules", "settings"] as const;
+type SearchGroup = (typeof GROUPS)[number];
 
 type PaletteItem = {
   id: string;
@@ -28,29 +30,19 @@ type PaletteItem = {
   keywords: string;
 };
 
-const SETTING_META: Record<string, { meta: string; keywords: string }> = {
-  ai: { meta: "Provider · account · status", keywords: "ai provider claude code api key keychain account email sign in sign out test settings" },
-  workspaces: { meta: "Default folder · recent list", keywords: "default folder recent list settings" },
-  appearance: { meta: "Theme · light or dark", keywords: "theme dark light system mode settings" },
-  about: { meta: "Version · licence · settings file", keywords: "version licence apache settings file about" },
-};
+const GROUP_ICONS = { workspaces: Box, modules: Layers, settings: Settings } as const;
 
-const GROUP_ORDER: SearchGroup[] = ["Workspaces", "Modules", "Settings"];
-
-const GROUP_ICONS = {
-  Workspaces: Box,
-  Modules: Layers,
-  Settings,
-} as const;
+/** Words that find a row: in the language of the app and in English, as many people type an English word in any language. */
+const findBy = (said: Said) => `${told(said)} ${inEnglish(said)}`;
 
 const settingItems = (): PaletteItem[] =>
   settingsSections().map(({ slug, label }) => ({
     id: `setting:${slug}`,
-    group: "Settings",
+    group: "settings",
     label,
-    meta: SETTING_META[slug]?.meta ?? "Settings",
+    meta: t(`search.settingAbout.${slug}`),
     href: `/settings/${slug}`,
-    keywords: `${label} ${SETTING_META[slug]?.keywords ?? ""}`,
+    keywords: findBy([say(`search.settingAbout.${slug}`), say(`search.settingWords.${slug}`)]),
   }));
 
 function buildItems(all: SearchWorkspace[]): PaletteItem[] {
@@ -58,22 +50,22 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
   const workspaces = all.filter((ws) => ws.problem === null);
   const workspaceItems: PaletteItem[] = workspaces.map((ws) => ({
     id: `ws:${ws.id}`,
-    group: "Workspaces",
+    group: "workspaces",
     label: ws.name,
-    meta: `${shortPath(ws.folder)} · ${countOf(ws.modules.length, "module")}`,
+    meta: `${shortPath(ws.folder)} · ${t("counts.modules", { count: ws.modules.length })}`,
     title: ws.folder,
     href: workspaceHref(ws.id),
-    keywords: `${ws.name} ${ws.folder} ${ws.network ? "network share" : "computer"} workspace`,
+    keywords: `${ws.folder} ${findBy(say(ws.network ? "search.words.sharedWorkspace" : "search.words.workspace"))}`,
   }));
 
   const moduleItems: PaletteItem[] = workspaces.flatMap((ws) =>
     ws.modules.map((mod) => ({
       id: `mod:${ws.id}:${mod.id}`,
-      group: "Modules",
+      group: "modules",
       label: mod.name,
       meta: ws.name,
       href: moduleHref(ws.id, mod.id),
-      keywords: `${mod.name} ${ws.name} module`,
+      keywords: findBy(say("search.words.module")),
     })),
   );
 
@@ -118,8 +110,8 @@ export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; n
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       <DialogContent showCloseButton={false} className="top-[14vh] bottom-auto sm:max-w-[640px]">
-        <DialogTitle className="sr-only">{newTab ? "New tab" : "Quick search"}</DialogTitle>
-        <DialogDescription className="sr-only">{newTab ? "Pick a module to open in a new tab." : "Search workspaces, modules and settings."}</DialogDescription>
+        <DialogTitle className="sr-only">{t(newTab ? "search.newTab.title" : "search.title")}</DialogTitle>
+        <DialogDescription className="sr-only">{t(newTab ? "search.newTab.about" : "search.about")}</DialogDescription>
         <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
       </DialogContent>
     </Dialog>
@@ -141,7 +133,7 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const allItems = useMemo(() => buildItems(workspaces).filter((item) => !newTab || item.group === "Modules"), [workspaces, newTab]);
+  const allItems = useMemo(() => buildItems(workspaces).filter((item) => !newTab || item.group === "modules"), [workspaces, newTab]);
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -162,7 +154,7 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
 
   const grouped = useMemo(
     () =>
-      GROUP_ORDER.map((group) => ({
+      GROUPS.map((group) => ({
         group,
         items: filtered.filter((item) => item.group === group),
       })).filter((section) => section.items.length > 0),
@@ -197,8 +189,8 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
                 selectItem(filtered[safeIndex]);
               }
             }}
-            placeholder={newTab ? "Open a module in a new tab…" : "Search workspaces, modules, settings…"}
-            aria-label={newTab ? "Search modules" : "Search workspaces, modules and settings"}
+            placeholder={t(newTab ? "search.newTab.placeholder" : "search.placeholder")}
+            aria-label={t(newTab ? "search.newTab.label" : "search.label")}
             spellCheck={false}
             autoComplete="off"
             className="h-7 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
@@ -206,17 +198,17 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
           <Keys keys="esc" />
         </div>
         <ScrollArea className="min-h-[240px] max-h-[420px]">
-          <div role="listbox" aria-label="Search results" className="p-1.5">
+          <div role="listbox" aria-label={t("search.results")} className="p-1.5">
             {grouped.length === 0 ? (
               <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-                {loading ? "Loading…" : newTab ? "No matching modules." : "No matching workspaces, modules or settings."}
+                {t(loading ? "search.loading" : newTab ? "search.newTab.noMatch" : "search.noMatch")}
               </p>
             ) : (
               grouped.map(({ group, items }) => {
                 const Icon = GROUP_ICONS[group];
                 return (
                   <div key={group} className="mb-1 last:mb-0">
-                    <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
+                    <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{t(`search.groups.${group}`)}</div>
                     {items.map((item) => {
                       const idx = indexMap.get(item.id) ?? 0;
                       const selected = idx === safeIndex;
@@ -252,16 +244,16 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
         <span className="inline-flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <Keys keys="up down" />
-            Navigate
+            {t("search.move")}
           </span>
           <span className="inline-flex items-center gap-1.5">
             <Keys keys="enter" />
-            Open
+            {t("common.open")}
           </span>
         </span>
         {/* Every shortcut is one click from Search. */}
         <button type="button" onClick={onShortcuts} className="link inline-flex items-center gap-1.5">
-          Keyboard shortcuts
+          {t("shortcuts.panel.title")}
           <Keys id="shortcuts" />
         </button>
       </div>

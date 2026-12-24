@@ -1,21 +1,23 @@
 "use client";
 
 import type { RunEnd, UsageLine } from "@kinemate/schema";
+import { t } from "@kinemate/words";
+import { cn } from "cn";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
-import { KIND_NAMES } from "@/components/provider/providers";
+import { kindName } from "@/components/provider/providers";
 import { timeText } from "@/components/settings/plan-limits";
 import { type DotState, StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { countText, END_SHORT, modelName, secondsText, usdText } from "@/lib/run-text";
+import { countText, endShort, modelName, secondsText, usdText } from "@/lib/run-text";
 
 /** The dot of each end: green when done, amber when a limit stopped it, red when it failed, none when someone stopped it. */
 const END_DOTS: Partial<Record<RunEnd, DotState>> = { done: "ok", "spending-limit": "busy", "time-limit": "busy", "plan-limit": "busy", failed: "bad" };
 
-const COLUMNS = ["When", "Where, and what you asked", "Provider and model", "In", "Out", "Cache read", "Cost", "Took", "Result"] as const;
+const COLUMNS = ["when", "where", "model", "in", "out", "cacheRead", "cost", "took", "result"] as const;
 /** Columns of numbers, which line up on the right. */
-const NUMBERS = new Set<string>(["In", "Out", "Cache read", "Cost", "Took"]);
+const NUMBERS = new Set<(typeof COLUMNS)[number]>(["in", "out", "cacheRead", "cost", "took"]);
 
 type Props = { runs: readonly UsageLine[]; count: number; page: number; pages: number; size: number; onPage: (page: number) => void };
 
@@ -33,8 +35,8 @@ export function UsageRuns({ runs, count, page, pages, size, onPage }: Props) {
           <thead>
             <tr className="border-b border-border/50 text-left text-xs text-muted-foreground">
               {COLUMNS.map((column) => (
-                <th key={column} scope="col" className={NUMBERS.has(column) ? "px-3 py-2.5 text-right font-medium whitespace-nowrap first:pl-4 last:pr-4" : "px-3 py-2.5 font-medium whitespace-nowrap first:pl-4 last:pr-4"}>
-                  {column}
+                <th key={column} scope="col" className={cn("px-3 py-2.5 align-bottom font-medium first:pl-4 last:pr-4", NUMBERS.has(column) && "text-right")}>
+                  {t(`usage.runs.columns.${column}`)}
                 </th>
               ))}
             </tr>
@@ -43,7 +45,7 @@ export function UsageRuns({ runs, count, page, pages, size, onPage }: Props) {
             {runs.length === 0 && (
               <tr>
                 <td colSpan={COLUMNS.length} className="px-4 py-8 text-center text-muted-foreground">
-                  No runs in this time.
+                  {t("usage.runs.none")}
                 </td>
               </tr>
             )}
@@ -54,15 +56,15 @@ export function UsageRuns({ runs, count, page, pages, size, onPage }: Props) {
         </table>
       </ScrollArea>
       <div className="flex items-center justify-between gap-3 border-t border-border/50 py-2 pr-2.5 pl-4 text-[13px] text-muted-foreground">
-        <span className="tabular-nums">{count === 0 ? "No runs" : `${first}–${first + runs.length - 1} of ${count}`}</span>
+        <span className="tabular-nums">{count === 0 ? t("usage.runs.noneShown") : t("usage.runs.shown", { first, last: first + runs.length - 1, all: count })}</span>
         <div className="flex items-center gap-1">
-          <Button variant="quiet" size="icon-sm" aria-label="Newer runs" disabled={page <= 1} onClick={() => onPage(page - 1)}>
+          <Button variant="quiet" size="icon-sm" aria-label={t("usage.runs.newer")} disabled={page <= 1} onClick={() => onPage(page - 1)}>
             <ChevronLeft />
           </Button>
           <span className="min-w-12 text-center tabular-nums">
             {page} / {pages}
           </span>
-          <Button variant="quiet" size="icon-sm" className="-mr-1.5" aria-label="Older runs" disabled={page >= pages} onClick={() => onPage(page + 1)}>
+          <Button variant="quiet" size="icon-sm" className="-mr-1.5" aria-label={t("usage.runs.older")} disabled={page >= pages} onClick={() => onPage(page + 1)}>
             <ChevronRight />
           </Button>
         </div>
@@ -74,7 +76,7 @@ export function UsageRuns({ runs, count, page, pages, size, onPage }: Props) {
 function Run({ line }: { line: UsageLine }) {
   const dot = END_DOTS[line.ended];
   const cell = "px-3 py-2.5 whitespace-nowrap first:pl-4 last:pr-4";
-  const number = `${cell} text-right tabular-nums`;
+  const number = cn(cell, "text-right tabular-nums");
   return (
     <tr className="border-b border-border/50 last:border-b-0">
       <td className={`${cell} text-muted-foreground`}>{timeText(line.at)}</td>
@@ -85,15 +87,15 @@ function Run({ line }: { line: UsageLine }) {
         {line.asked && <span className="block truncate text-xs text-muted-foreground">{line.asked}</span>}
       </td>
       <td className={cell}>
-        <span className="block">{KIND_NAMES[line.adapter]}</span>
-        <span className="block text-xs text-muted-foreground">{line.model ? modelName(line.model) : "Default model"}</span>
+        <span className="block">{kindName(line.adapter)}</span>
+        <span className="block text-xs text-muted-foreground">{line.model ? modelName(line.model) : t("usage.runs.defaultModel")}</span>
       </td>
       <td className={number}>{countText(line.tokens.in + line.tokens.cacheWrite)}</td>
       <td className={number}>{countText(line.tokens.out)}</td>
       <td className={`${number} text-muted-foreground`}>{countText(line.tokens.cacheRead)}</td>
-      <td className={number}>{line.unpriced ? <span className="text-muted-foreground">Unknown</span> : `${line.usdExact ? "" : "≈ "}${usdText({ usd: line.usd, usdExact: true })}`}</td>
+      <td className={number}>{line.unpriced ? <span className="text-muted-foreground">{t("usage.runs.costUnknown")}</span> : `${line.usdExact ? "" : "≈ "}${usdText({ usd: line.usd, usdExact: true })}`}</td>
       <td className={`${number} text-muted-foreground`}>{secondsText(line.seconds)}</td>
-      <td className={cell}>{dot ? <StatusDot state={dot}>{END_SHORT[line.ended]}</StatusDot> : <span className="text-muted-foreground">{END_SHORT[line.ended]}</span>}</td>
+      <td className={cell}>{dot ? <StatusDot state={dot}>{endShort(line.ended)}</StatusDot> : <span className="text-muted-foreground">{endShort(line.ended)}</span>}</td>
     </tr>
   );
 }

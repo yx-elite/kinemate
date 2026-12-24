@@ -121,7 +121,7 @@ export function MarkArt({ kind, mono = false }: { kind: ProviderKind; mono?: boo
  * muted one, whether the AI is ready or not. A `mono` mark, in the sidebar, takes the colour
  * around it, like the other icons there.
  */
-export const markColour = (mono = false) => (mono ? "fill-current" : "fill-current text-foreground");
+export const markColour = (mono = false) => cn("fill-current", !mono && "text-foreground");
 
 /**
  * An AI's mark, as small as an icon, beside its name, so screen readers skip it. It shows in the AI's

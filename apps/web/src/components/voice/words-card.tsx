@@ -1,6 +1,7 @@
 "use client";
 
 import type { VoiceChange, VoiceSettings } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Plus, X } from "lucide-react";
 import { useState } from "react";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
@@ -25,9 +26,9 @@ export function WordsCard({ voice, change }: { voice: VoiceSettings; change: (ch
   };
 
   return (
-    <SettingsCard title="Words" description="Make what you say read well in the chat.">
-      <SettingsRow label="Remove filler words" description="Leaves out um, uh and erm." action={<Switch label="Remove filler words" checked={voice.removeFillers} onChange={(removeFillers) => change({ removeFillers })} />} />
-      <SettingsRow label="Vocabulary" description="Names and words the model should know, such as part names. If it writes one wrong, add what it writes, and it is changed each time.">
+    <SettingsCard title={t("voice.words.title")} description={t("voice.words.about")}>
+      <SettingsRow label={t("voice.words.fillers.name")} description={t("voice.words.fillers.about")} action={<Switch label={t("voice.words.fillers.name")} checked={voice.removeFillers} onChange={(removeFillers) => change({ removeFillers })} />} />
+      <SettingsRow label={t("voice.words.vocabulary.name")} description={t("voice.words.vocabulary.about")}>
         <form
           className="flex flex-wrap gap-2"
           onSubmit={(event) => {
@@ -35,23 +36,23 @@ export function WordsCard({ voice, change }: { voice: VoiceSettings; change: (ch
             add();
           }}
         >
-          <Input aria-label="Word" value={word} onChange={(event) => setWord(event.target.value)} placeholder="Word" maxLength={60} className="w-44 flex-1" />
-          <Input aria-label="Heard as (optional)" value={heard} onChange={(event) => setHeard(event.target.value)} placeholder="Heard as (optional)" maxLength={60} className="w-44 flex-1" />
+          <Input aria-label={t("voice.words.vocabulary.word")} value={word} onChange={(event) => setWord(event.target.value)} placeholder={t("voice.words.vocabulary.word")} maxLength={60} className="w-44 flex-1" />
+          <Input aria-label={t("voice.words.vocabulary.heard")} value={heard} onChange={(event) => setHeard(event.target.value)} placeholder={t("voice.words.vocabulary.heard")} maxLength={60} className="w-44 flex-1" />
           <Button type="submit" variant="raised" disabled={!word.trim()}>
             <Plus />
-            Add
+            {t("voice.words.vocabulary.add")}
           </Button>
         </form>
         {voice.vocabulary.length > 0 && (
-          <ul aria-label="Your words" className="mt-3 flex flex-wrap gap-1.5">
+          <ul aria-label={t("voice.words.vocabulary.yours")} className="mt-3 flex flex-wrap gap-1.5">
             {voice.vocabulary.map((entry) => (
               <li key={entry.word} className="pane flex h-7 items-center gap-1.5 pr-0.5 pl-2.5 text-[13px]">
                 <span>{entry.word}</span>
-                {entry.heard && <span className="text-muted-foreground">heard as “{entry.heard}”</span>}
+                {entry.heard && <span className="text-muted-foreground">{t("voice.words.vocabulary.heardAs", { words: entry.heard })}</span>}
                 <Button
                   variant="quiet"
                   size="icon-sm"
-                  aria-label={`Remove ${entry.word}`}
+                  aria-label={t("voice.words.vocabulary.remove", { word: entry.word })}
                   className="size-6"
                   onClick={() => change({ vocabulary: voice.vocabulary.filter((kept) => kept !== entry) })}
                 >
@@ -62,7 +63,7 @@ export function WordsCard({ voice, change }: { voice: VoiceSettings; change: (ch
           </ul>
         )}
       </SettingsRow>
-      <SettingsRow label="Use workspace and module names as a hint" description="Helps the model spell the names of what you work on." action={<Switch label="Use workspace and module names as a hint" checked={voice.namesAsHint} onChange={(namesAsHint) => change({ namesAsHint })} />} />
+      <SettingsRow label={t("voice.words.namesHint.name")} description={t("voice.words.namesHint.about")} action={<Switch label={t("voice.words.namesHint.name")} checked={voice.namesAsHint} onChange={(namesAsHint) => change({ namesAsHint })} />} />
     </SettingsCard>
   );
 }

@@ -24,6 +24,11 @@ export function dateText(date: Date | string, options: Intl.DateTimeFormatOption
   return dates(options).format(typeof date === "string" ? new Date(date) : date);
 }
 
+/** Two times as one stretch, without saying the same thing twice, such as "8:42 – 9:06 AM". */
+export function rangeText(from: Date | string, to: Date | string, options: Intl.DateTimeFormatOptions): string {
+  return dates(options).formatRange(new Date(from), new Date(to));
+}
+
 const lists = kept((locale: string, options: Intl.ListFormatOptions) => new Intl.ListFormat(locale, options));
 
 /** Several things as one line, such as "a, b and c". */

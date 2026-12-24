@@ -1,16 +1,15 @@
 "use client";
 
 import { type Person, shownName } from "@kinemate/schema";
+import { dateText, t } from "@kinemate/words";
 import Link from "next/link";
 import { Fragment, type ReactNode, useState } from "react";
 import { cn } from "cn";
 import { Tag } from "@/components/tag";
 import { Button, buttonVariants } from "@/components/ui/button";
 
-const WHEN = new Intl.DateTimeFormat(undefined, { dateStyle: "medium", timeStyle: "short" });
-
 /** "Engineer A · 8 Dec 2026, 09:45": who made a record, and when. */
-export const madeBy = (person: Person, at: string) => `${shownName(person)} · ${WHEN.format(new Date(at))}`;
+export const madeBy = (person: Person, at: string) => `${shownName(person)} · ${dateText(at, { dateStyle: "medium", timeStyle: "short" })}`;
 
 /** The number chip that starts a row. `waiting` is the faint one of a record that doesn't exist yet. */
 function NumberChip({ id, tone }: { id: string; tone: "latest" | "older" | "waiting" }) {
@@ -39,7 +38,7 @@ export function RecordRow({ id, title, faint, detail, latest, now, action, below
         {/* The one tinted chip in the list, so the eye lands on the newest. No dot: status dots stay for status. */}
         {latest && (
           <Tag tone="soft" className="h-5 px-2 font-sans text-[11px] font-medium">
-            Latest
+            {t("workspace.records.latest")}
           </Tag>
         )}
         {now && <CurrentTag />}
@@ -53,8 +52,8 @@ export function RecordRow({ id, title, faint, detail, latest, now, action, below
 /** The tag on the version the module is just like now: the accent, because it is the current one. */
 export function CurrentTag() {
   return (
-    <span title="The module is just like this version now." className="tag-accent h-5 px-2 font-sans text-[11px] font-medium">
-      Current
+    <span title={t("versions.currentHint")} className="tag-accent h-5 px-2 font-sans text-[11px] font-medium">
+      {t("versions.current")}
     </span>
   );
 }
@@ -94,11 +93,11 @@ export function RecordList<Item extends { id: string }>({ label, items, row, emp
         <div className="border-t border-border/50 px-1.5 py-1.5">
           {page ? (
             <Link href={page.href} className={buttonVariants({ variant: "quiet", size: "sm" })}>
-              {items.length > NEWEST ? `Show all ${items.length}` : page.label}
+              {items.length > NEWEST ? t("workspace.records.all", { all: items.length }) : page.label}
             </Link>
           ) : (
             <Button variant="quiet" size="sm" aria-expanded={all} onClick={() => setAll(!all)}>
-              {all ? "Show fewer" : `Show all ${items.length}`}
+              {all ? t("workspace.records.fewer") : t("workspace.records.all", { all: items.length })}
             </Button>
           )}
         </div>

@@ -1,5 +1,8 @@
-import { expect, test } from "vitest";
-import { costNote, modelName, secondsText, tokensText, totalUsdText, usdText } from "./run-text";
+import { setLocale } from "@kinemate/words";
+import { afterEach, expect, test } from "vitest";
+import { costNote, countText, modelName, secondsText, tokensText, totalUsdText, usdText } from "./run-text";
+
+afterEach(() => setLocale("en"));
 
 test("seconds, US dollars and tokens read the way Kinemate shows them", () => {
   expect([0.42, 12.4, 102].map(secondsText)).toEqual(["0.4 s", "12 s", "1:42"]);
@@ -7,6 +10,14 @@ test("seconds, US dollars and tokens read the way Kinemate shows them", () => {
   expect(usdText({ usd: 0.004, usdExact: false })).toBe("about $0.01");
   expect(tokensText({ tokens: { in: 200, out: 500, cacheRead: 2000, cacheWrite: 0 } })).toBe("2.7k tokens");
   expect(tokensText({ tokens: { in: 12, out: 30, cacheRead: 0, cacheWrite: 0 } })).toBe("42 tokens");
+});
+
+test("counts and prices are written the way their reader does, a dollar always with its short sign", () => {
+  expect([980, 12_400, 12_000, 4_800_000].map(countText)).toEqual(["980", "12.4k", "12k", "4.8M"]);
+  setLocale("en-GB");
+  expect(usdText({ usd: 1200, usdExact: true })).toBe("$1,200.00");
+  setLocale("zh-CN");
+  expect([countText(12_400), usdText({ usd: 0.5, usdExact: true })]).toEqual(["1.2万", "$0.50"]);
 });
 
 test("a Claude model's short name", () => {

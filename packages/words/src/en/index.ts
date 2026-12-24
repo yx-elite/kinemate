@@ -1,11 +1,30 @@
 import { ai } from "./ai.ts";
+import { builder } from "./builder.ts";
+import { common } from "./common.ts";
+import { counts } from "./counts.ts";
 import { errors } from "./errors.ts";
+import { home } from "./home.ts";
 import { jobs } from "./jobs.ts";
+import { machine } from "./machine.ts";
 import { motion } from "./motion.ts";
 import { names } from "./names.ts";
+import { pages } from "./pages.ts";
 import { places } from "./places.ts";
+import { provider } from "./provider.ts";
+import { runs } from "./runs.ts";
+import { search } from "./search.ts";
 import { settings } from "./settings.ts";
+import { share } from "./share.ts";
+import { shell } from "./shell.ts";
+import { shortcuts } from "./shortcuts.ts";
 import { speech } from "./speech.ts";
+import { tabs } from "./tabs.ts";
+import { usage } from "./usage.ts";
+import { versions } from "./versions.ts";
+import { voice } from "./voice.ts";
+import { welcome } from "./welcome.ts";
+import { when } from "./when.ts";
+import { workspace } from "./workspace.ts";
 
 /**
  * Every text on screen, in simple English: the language all others are made from. A key says where a
@@ -13,4 +32,4 @@ import { speech } from "./speech.ts";
  * blank the code fills in, and `{{agent}}` is Kinora's name. A text with a count has two forms,
  * `parts_one` and `parts_other`. A comment above a text is for the translator.
  */
-export const en = { ai, errors, jobs, motion, names, places, settings, speech } as const;
+export const en = { ai, builder, common, counts, errors, home, jobs, machine, motion, names, pages, places, provider, runs, search, settings, share, shell, shortcuts, speech, tabs, usage, versions, voice, welcome, when, workspace } as const;

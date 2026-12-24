@@ -1,10 +1,12 @@
 "use client";
 
 import { SignInState } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type ReactNode, useEffect, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { Swap } from "@/components/reveal";
+import { drawn } from "@/lib/drawn";
 import { CopyCommand, Spinner } from "./check-parts";
 
 /**
@@ -59,7 +61,7 @@ function useSignIn(onSignedIn: () => void) {
 function endNote(shown: Shown): string | null {
   if (shown.state === "unreachable") return shown.message;
   if (shown.state !== "done") return null;
-  if (shown.ended === "timed-out") return "Kinemate stopped waiting after 5 minutes. Sign in again when you are ready.";
+  if (shown.ended === "timed-out") return t("provider.signIn.timedOut");
   if (shown.ended === "failed") return shown.message ?? (shown.check.ok ? null : shown.check.message);
   return null;
 }
@@ -84,12 +86,12 @@ function Waiting({ starting, cancel }: { starting: boolean; cancel: () => void }
   return (
     <>
       <p role="status" className="flex items-center gap-2 text-[13px] leading-5 text-foreground">
-        <Spinner label="Waiting" />
-        Finish signing in in your browser.
+        <Spinner label={t("provider.signIn.waiting")} />
+        {t("provider.signIn.browser")}
       </p>
       {/* Cancel waits until the helper has started the sign-in, so it always has one to stop. */}
       <Button variant="raised" size="sm" className="mt-0.5 min-w-24" disabled={starting} onClick={cancel}>
-        Cancel
+        {t("common.cancel")}
       </Button>
     </>
   );
@@ -102,14 +104,11 @@ function Idle({ note, start, command, tryAgain }: { note: string | null; start: 
       {note && <p className="text-[13px] leading-5 text-muted-foreground">{note}</p>}
       <div className="flex flex-wrap items-center gap-2 pt-0.5">
         <Button size="sm" className="min-w-24" onClick={start}>
-          Sign in
+          {t("ai.fixes.signIn")}
         </Button>
         {tryAgain}
       </div>
-      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">
-        <span>Or open a terminal and run</span>
-        <CopyCommand command={command} />
-      </div>
+      <div className="flex flex-wrap items-center gap-2 text-xs text-muted-foreground">{drawn("provider.signIn.orRun", { command: <CopyCommand command={command} /> })}</div>
     </>
   );
 }

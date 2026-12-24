@@ -4,6 +4,7 @@ import { WidePage } from "@/components/page/wide-page";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { ModuleMenu } from "@/components/workspace/module-menu";
 import { ModuleOverview } from "@/components/workspace/module-overview";
+import { t } from "@kinemate/words";
 import { readLook, readMotion } from "@kinemate/workspace";
 import { ModuleFrame } from "./module-frame";
 
@@ -14,7 +15,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
         const [look, motion] = await Promise.all([readLook(workspace.path, module.id), readMotion(workspace.path, module.id).catch(() => null)]);
         return (
           <WidePage>
-            <PageHeader title={module.name} description={`A module of ${workspace.name}. Its folder is modules/${module.id}.`} actions={
+            <PageHeader title={module.name} description={t("workspace.overview.about", { workspace: workspace.name, folder: module.id })} actions={
                 <>
                   <BuilderChip />
                   <ModuleMenu workspace={workspace} module={module} className="-mr-1.5 self-center max-sm:flex-none!" />

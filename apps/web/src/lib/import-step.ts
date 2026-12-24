@@ -6,9 +6,6 @@ import { windowId } from "./window-id";
 /** Whether a file is a STEP file by its name. The helper looks inside it too. */
 export const isStepFile = (name: string) => /\.(step|stp)$/i.test(name);
 
-/** What a file that isn't a STEP file gets as an answer. */
-export const NOT_STEP = "That isn't a STEP file. Choose a .step or .stp file.";
-
 /** The longest name taken from a file: a folder gets it too. */
 const NAME_MAX = 60;
 

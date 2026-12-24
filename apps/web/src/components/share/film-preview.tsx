@@ -4,6 +4,7 @@ import { Mark } from "@kinemate/design";
 import { uiColors } from "@kinemate/design/tokens";
 import type { DrawnBox, FilmSet, Timing, TourShot, VideoChoices } from "@kinemate/schema";
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
@@ -150,7 +151,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
 
   const film: Recorder["record"] = async (job) => {
     const [stage, box, film] = [view.current, frame.current, plan.current];
-    if (!stage || !box || !film) throw new Error("This browser can't show 3D.");
+    if (!stage || !box || !film) throw new Error(t("share.video.no3d"));
     const { recordFilm } = await import("./record-film");
     recording.current = true;
     try {
@@ -181,14 +182,14 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
       <div ref={frame} style={style} className="film-frame stage-floor relative overflow-clip [container-type:size]" onPointerDown={() => still && setFramedFor(shot)} onWheel={() => still && setFramedFor(shot)}>
         {!ready && (
           <p role="status" className="on-stage absolute inset-0 grid place-items-center text-xs text-muted-foreground">
-            {state === "failed" ? "This browser can't show 3D." : "Opening the machine"}
+            {t(state === "failed" ? "share.video.no3d" : "share.video.opening")}
           </p>
         )}
         <div className={cn("absolute inset-0 transition-opacity duration-300", !ready && "opacity-0")}>
           <PlaybackView
             ref={view}
             src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${revision}/model/model.glb`)}`}
-            label={still ? "The video: drag to turn, right-drag to move, scroll to zoom" : "The video"}
+            label={t(still ? "share.video.filmToFrame" : "share.video.film")}
             playback={playback}
             backdrop={backdrop}
             onMiddles={onMiddles}
@@ -206,7 +207,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
             className="pointer-events-none absolute right-[2.4cqmin] bottom-[2.4cqmin] flex h-[4.8cqmin] items-center gap-[0.9cqmin] px-[1.5cqmin] text-[2.4cqmin] leading-none whitespace-nowrap [&>svg]:size-[2.8cqmin]"
           >
             <Mark theme={backdrop.dark ? "dark" : "light"} size={12} decorative />
-            <span>Made with Kinemate</span>
+            <span>{t("share.video.madeWith")}</span>
           </p>
         )}
       </div>
@@ -223,10 +224,10 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
                 goToCamera();
               }}
             >
-              Reset framing
+              {t("share.video.resetFraming")}
             </Button>
           ) : (
-            "Drag to frame, scroll to zoom"
+            t("share.video.toFrame")
           )}
         </div>
       )}

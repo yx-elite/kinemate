@@ -1,12 +1,14 @@
 "use client";
 
 import { type MotionFile, type MotionStep, timing } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Pause, Play } from "lucide-react";
 import { type RefObject, useImperativeHandle, useMemo, useRef } from "react";
 import { cn } from "cn";
 import { phaseAt } from "@/components/motion/timeline/layout";
 import { shortWhy } from "@/components/motion/timeline/step-facts";
 import { Button } from "@/components/ui/button";
+import { drawn } from "@/lib/drawn";
 import { seconds as secondsText } from "@/lib/module-facts";
 import { lanePath, lanesOf } from "./lanes";
 
@@ -35,7 +37,7 @@ type Props = {
 export function BlankCycle() {
   return (
     <div className="flex flex-col gap-2">
-      <p className="flex h-7 items-center text-[13px] text-muted-foreground">No motion yet</p>
+      <p className="flex h-7 items-center text-[13px] text-muted-foreground">{t("machine.noMotion")}</p>
       <div aria-hidden className="mini-cycle">
         {[0, 1, 2, 3, 4].map((lane) => (
           <svg key={lane} />
@@ -74,12 +76,17 @@ export function MiniCycle({ motion, ref, words, short, runs = true, paused, onPa
     if (time.current.textContent !== now) time.current.textContent = now;
   }, [times, wordsOf, cycle]);
   const Icon = paused ? Play : Pause;
+  const now = (
+    <span ref={time} aria-hidden>
+      {secondsText(0)}
+    </span>
+  );
   return (
     <div className={cn("flex flex-col gap-2", className)}>
       {words && (
         <div className="flex h-7 items-center gap-1.5 text-[13px]">
           {runs && onPause && (
-            <Button variant="quiet" size="icon-sm" aria-label={paused ? "Play" : "Pause"} className="-ml-1.5" onClick={() => onPause(!paused)}>
+            <Button variant="quiet" size="icon-sm" aria-label={t(paused ? "machine.cycle.play" : "machine.cycle.pause")} className="-ml-1.5" onClick={() => onPause(!paused)}>
               <Icon className="size-3.5 fill-current" />
             </Button>
           )}
@@ -87,18 +94,15 @@ export function MiniCycle({ motion, ref, words, short, runs = true, paused, onPa
             <>
               <span ref={step} aria-hidden className="min-w-0 flex-1 truncate font-medium" />
               <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
-                <span ref={time} aria-hidden>
-                  {secondsText(0)}
-                </span>
-                {!short && ` of ${secondsText(cycle)}`}
+                {short ? now : drawn("machine.cycle.at", { now, cycle: secondsText(cycle) })}
               </span>
             </>
           ) : (
-            <span className="font-medium">Cycle, {secondsText(cycle)}</span>
+            <span className="font-medium">{t("machine.cycle.long", { cycle: secondsText(cycle) })}</span>
           )}
         </div>
       )}
-      <div role="img" aria-label={`The cycle, ${secondsText(cycle)} long`} className="mini-cycle">
+      <div role="img" aria-label={t("machine.cycle.picture", { cycle: secondsText(cycle) })} className="mini-cycle">
         {lanes.map(({ id, name, hue, path }) => (
           <svg key={id} data-hue={hue} viewBox="0 0 1000 1" preserveAspectRatio="none">
             <title>{name}</title>

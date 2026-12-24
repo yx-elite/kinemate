@@ -1,6 +1,7 @@
 "use client";
 
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
 import { PanelBody, PanelLabel, PanelLink } from "@/components/app-shell/panel";
 import { modulePageHref, type Viewing } from "@/lib/hrefs";
@@ -24,12 +25,12 @@ export function ModulePanel({ workspace, module, others, current, viewing }: Pro
   return (
     <PanelBody name="module">
       <PanelLabel>{module.name}</PanelLabel>
-      {MODULE_PAGES.map(({ page, label, icon }) => (
-        <PanelLink key={page} href={modulePageHref(page, workspace.id, module.id, viewing)} icon={icon} label={label} current={page === current} />
+      {MODULE_PAGES.map(({ page, icon }) => (
+        <PanelLink key={page} href={modulePageHref(page, workspace.id, module.id, viewing)} icon={icon} label={t(`pages.${page}`)} current={page === current} />
       ))}
       {others.length > 0 && (
         <>
-          <PanelLabel>Other modules</PanelLabel>
+          <PanelLabel>{t("shell.otherModules")}</PanelLabel>
           <ModuleRows workspace={workspace} modules={others.slice(0, OTHERS)} />
         </>
       )}

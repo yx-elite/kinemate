@@ -1,22 +1,19 @@
 "use client";
 
-import { type ProviderKind, type RunEnd, RunEnd as RunEnds, type UsageQuery, type UsageRange, UsageReport, type UsageTotal } from "@kinemate/schema";
+import { type ProviderKind, type RunEnd, RunEnd as RunEnds, type UsageQuery, UsageRange, UsageReport, type UsageTotal } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
-import { KIND_NAMES } from "@/components/provider/providers";
+import { kindName } from "@/components/provider/providers";
 import { SectionCard } from "@/components/section-card";
 import { Segmented } from "@/components/segmented";
 import { type SelectOption, SelectMenu } from "@/components/select-menu";
 import { api } from "@/lib/api";
-import { costNote, countText, END_SHORT, modelName, secondsText, totalUsdText, usdText } from "@/lib/run-text";
-import { type Metric, METRICS, UsageChart } from "./usage-chart";
+import { costNote, countText, endShort, modelName, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
+import { type Metric, metrics, UsageChart } from "./usage-chart";
 import { UsageRuns } from "./usage-runs";
 
-const RANGES = [
-  { value: "7d", label: "7 days" },
-  { value: "30d", label: "30 days" },
-  { value: "12m", label: "12 months" },
-] as const;
+const ranges = () => UsageRange.options.map((value) => ({ value, label: t(`usage.range.${value}`) }));
 
 type Keep = Pick<UsageQuery, "provider" | "workspace" | "model" | "ended">;
 
@@ -54,43 +51,43 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
     <div className="flex flex-col gap-stack">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <Segmented
-          label="Time"
+          label={t("usage.range.name")}
           value={range}
-          choices={RANGES}
+          choices={ranges()}
           onChange={(next) => {
             setRange(next);
             setPage(1);
           }}
         />
         <div className="flex flex-wrap items-center gap-2">
-          <Filter label="Provider" all="All providers" value={keep.provider} options={choices.providers.map((provider) => ({ value: provider, label: KIND_NAMES[provider] }))} onChange={(provider) => choose({ provider: provider as ProviderKind | undefined })} />
-          <Filter label="Workspace" all="All workspaces" value={keep.workspace} options={choices.workspaces.map(({ id, name }) => ({ value: id, label: name }))} onChange={(workspace) => choose({ workspace })} />
-          <Filter label="Model" all="All models" value={keep.model} options={choices.models.map((model) => ({ value: model, label: modelName(model) }))} onChange={(model) => choose({ model })} />
-          <Filter label="Result" all="Any result" value={keep.ended} options={RunEnds.options.map((end) => ({ value: end, label: END_SHORT[end] }))} onChange={(ended) => choose({ ended: ended as RunEnd | undefined })} />
+          <Filter label={t("usage.filters.provider")} all={t("usage.filters.allProviders")} value={keep.provider} options={choices.providers.map((provider) => ({ value: provider, label: kindName(provider) }))} onChange={(provider) => choose({ provider: provider as ProviderKind | undefined })} />
+          <Filter label={t("usage.filters.workspace")} all={t("usage.filters.allWorkspaces")} value={keep.workspace} options={choices.workspaces.map(({ id, name }) => ({ value: id, label: name }))} onChange={(workspace) => choose({ workspace })} />
+          <Filter label={t("usage.filters.model")} all={t("usage.filters.allModels")} value={keep.model} options={choices.models.map((model) => ({ value: model, label: modelName(model) }))} onChange={(model) => choose({ model })} />
+          <Filter label={t("usage.filters.result")} all={t("usage.filters.anyResult")} value={keep.ended} options={RunEnds.options.map((end) => ({ value: end, label: endShort(end) }))} onChange={(ended) => choose({ ended: ended as RunEnd | undefined })} />
         </div>
       </div>
 
-      <SectionCard ariaLabel="Totals">
+      <SectionCard ariaLabel={t("usage.totals.name")}>
         <dl className="grid grid-cols-2 divide-border/50 md:grid-cols-4 md:divide-x">
-          <Stat label="Cost" value={totalUsdText(report.total)} detail={costNote(report.total)} />
-          <Stat label="Runs" value={String(report.total.runs)} detail={`In ${choices.workspaces.length} ${choices.workspaces.length === 1 ? "workspace" : "workspaces"}`} />
-          <Stat label="Tokens" value={countText(tokens(report.total))} detail={`${countText(report.total.tokens.cacheRead)} read from the cache`} />
+          <Stat label={t("usage.totals.cost")} value={totalUsdText(report.total)} detail={costNote(report.total)} />
+          <Stat label={t("usage.totals.runs")} value={numberText(report.total.runs)} detail={t("usage.totals.inWorkspaces", { count: choices.workspaces.length })} />
+          <Stat label={t("usage.totals.tokens")} value={countText(tokens(report.total))} detail={t("usage.totals.fromCache", { tokens: countText(report.total.tokens.cacheRead) })} />
           <Stat
-            label="Average run"
+            label={t("usage.totals.average")}
             value={averageText(report.total)}
-            detail={report.total.runs ? `${secondsText(report.seconds / report.total.runs)} per run` : "No runs yet"}
+            detail={report.total.runs ? t("usage.totals.perRun", { time: secondsText(report.seconds / report.total.runs) }) : t("usage.totals.noRuns")}
           />
         </dl>
         {report.byProvider.length > 0 && <ByProvider rows={report.byProvider} chosen={keep.provider} />}
       </SectionCard>
 
-      <SectionCard title="Activity" description={range === "30d" ? "The last 30 days. A stronger square is a busier day." : range === "7d" ? "The last 7 days." : "The last 12 months."} actions={<Segmented label="Count" size="sm" value={metric} onChange={setMetric} choices={METRICS} />}>
+      <SectionCard title={t("usage.chart.title")} description={t(`usage.chart.about.${range}`)} actions={<Segmented label={t("usage.chart.count")} size="sm" value={metric} onChange={setMetric} choices={metrics()} />}>
         <div className="p-4">
           <UsageChart range={report.range} buckets={report.buckets} metric={metric} />
         </div>
       </SectionCard>
 
-      <SectionCard title="Runs" description="Newest first. A plan run shows its value at API prices. ≈ marks a cost estimated from the tokens.">
+      <SectionCard title={t("usage.runs.title")} description={t("usage.runs.about")}>
         <UsageRuns runs={report.runs} count={report.count} page={report.page} pages={report.pages} size={pageSize} onPage={setPage} />
       </SectionCard>
     </div>
@@ -101,7 +98,7 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
 function averageText(total: UsageTotal): string {
   const priced = total.runs - total.unpriced;
   if (total.runs === 0) return "–";
-  return priced === 0 ? "Cost unknown" : usdText({ usd: total.usd / priced, usdExact: total.estimated + total.unpriced === 0 });
+  return priced === 0 ? t("runs.cost.unknown") : usdText({ usd: total.usd / priced, usdExact: total.estimated + total.unpriced === 0 });
 }
 
 function tokens(total: UsageTotal): number {
@@ -113,7 +110,7 @@ function Stat({ label, value, detail }: { label: string; value: string; detail: 
     <div className="flex min-w-0 flex-col gap-1 px-4 py-4">
       <dt className="text-xs font-medium text-muted-foreground">{label}</dt>
       <dd className="text-[22px] leading-7 font-semibold tracking-tight tabular-nums">{value}</dd>
-      <p className="truncate text-[13px] text-muted-foreground">{detail}</p>
+      <p className="text-[13px] text-muted-foreground">{detail}</p>
     </div>
   );
 }
@@ -123,18 +120,18 @@ function ByProvider({ rows, chosen }: { rows: UsageReport["byProvider"]; chosen?
   const all = rows.reduce((sum, row) => sum + row.total.usd, 0);
   return (
     <div className="flex flex-col gap-3 border-t border-border/50 px-4 py-4">
-      <h3 className="text-xs font-medium text-muted-foreground">By provider</h3>
+      <h3 className="text-xs font-medium text-muted-foreground">{t("usage.totals.byProvider")}</h3>
       <ul className="flex flex-col gap-3">
         {rows.map(({ provider, total }) => {
           const share = all > 0 ? Math.round((total.usd / all) * 100) : 0;
           return (
             <li key={provider} className={cn("grid grid-cols-[minmax(7rem,10rem)_1fr_auto] items-center gap-4 text-sm", chosen && chosen !== provider && "text-muted-foreground")}>
-              <span className="truncate">{KIND_NAMES[provider]}</span>
-              <div role="meter" aria-label={`${KIND_NAMES[provider]}, share of the cost`} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="meter h-1.5 w-full overflow-hidden bg-muted">
+              <span className="truncate">{kindName(provider)}</span>
+              <div role="meter" aria-label={t("usage.totals.share", { provider: kindName(provider) })} aria-valuemin={0} aria-valuemax={100} aria-valuenow={share} className="meter h-1.5 w-full overflow-hidden bg-muted">
                 <div className="meter h-full bg-foreground" style={{ width: `${share}%` }} />
               </div>
               <span className="text-right tabular-nums">
-                {total.runs} {total.runs === 1 ? "run" : "runs"} · {countText(tokens(total))} tokens · {totalUsdText(total)}
+                {t("counts.runs", { count: total.runs })} · {tokensText(total)} · {totalUsdText(total)}
               </span>
             </li>
           );

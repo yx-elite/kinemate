@@ -2,6 +2,7 @@
 
 import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
@@ -20,7 +21,6 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useWindowKeys } from "@/hooks/use-window-keys";
-import { countOf } from "@/lib/run-text";
 import { without } from "@/lib/without";
 import { ShotCard } from "@/components/tour/shot-card";
 import type { CameraLine } from "@/components/tour/use-camera-line";
@@ -215,7 +215,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
   }, [pending, realTiming]);
   /** What Kinora's waiting change touches, in words, such as "1 shot". */
-  const changing = camera.waiting ? countOf(camera.waiting.length, "shot") : pending ? countOf(pending.length, "step") : null;
+  const changing = camera.waiting ? t("counts.shots", { count: camera.waiting.length }) : pending ? t("counts.steps", { count: pending.length }) : null;
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = useFilmPlayer(usePlayer(view, base, order), camera);
@@ -572,7 +572,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
         <div className="flex shrink-0 items-center gap-0.5">
           {(state.draft || changing) && (
             <Tag className="whitespace-nowrap max-md:hidden">
-              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${changing}`}
+              {AGENT}&rsquo;s {state.draft ? `draft · ${t("counts.steps", { count: saved.steps.length })}` : `change · ${changing}`}
             </Tag>
           )}
           {state.draft && canEdit && (
@@ -583,7 +583,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           )}
           {charted && (
             <>
-              <Tool label={chainOn ? `${countOf(timing.chain.length, "step")} decide the cycle time` : "Show the steps that decide the cycle time"} render={<Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} onClick={() => keepChain(chainOn ? "off" : "on")} className="text-(length:--fs-row) @max-[1120px]/bar:w-7 @max-[1120px]/bar:px-0 @max-[1120px]/bar:has-[>svg:first-child]:pl-0" />}>
+              <Tool label={chainOn ? `${t("counts.steps", { count: timing.chain.length })} decide the cycle time` : "Show the steps that decide the cycle time"} render={<Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} onClick={() => keepChain(chainOn ? "off" : "on")} className="text-(length:--fs-row) @max-[1120px]/bar:w-7 @max-[1120px]/bar:px-0 @max-[1120px]/bar:has-[>svg:first-child]:pl-0" />}>
                 <TrendingUp className="size-3.5" />
                 <span className="@max-[1120px]/bar:hidden">Critical path</span>
               </Tool>

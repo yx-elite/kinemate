@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSettings, type Profile } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { ErrorNote } from "@/components/error-note";
@@ -16,14 +17,14 @@ export function ProfileSettings({ user, profile }: { user: string; profile?: Pro
   const draft = useProfileDraft(user, profile);
   const save = useAction();
   return (
-    <SectionCard title="Name & picture" description="Teammates see them on the module you build and the files you save, from your next build.">
+    <SectionCard title={t("settings.profile.title")} description={t("settings.profile.seen")}>
       <form
         onSubmit={(event) => {
           event.preventDefault();
           save.run(async () => {
             await api.post("settings", AppSettings, { profile: draft.profile });
             return () => {
-              toast.success("Profile saved");
+              toast.success(t("settings.profile.saved"));
               router.refresh();
             };
           });
@@ -35,7 +36,7 @@ export function ProfileSettings({ user, profile }: { user: string; profile?: Pro
         <div className="flex items-center justify-end gap-3 border-t border-border/50 px-4 py-3">
           <ErrorNote>{save.error}</ErrorNote>
           <Button type="submit" disabled={!draft.changed || save.pending}>
-            Save
+            {t("common.save")}
           </Button>
         </div>
       </form>

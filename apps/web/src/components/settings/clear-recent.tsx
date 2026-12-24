@@ -1,10 +1,20 @@
+import { t } from "@kinemate/words";
 import { ClearRow } from "@/components/settings/clear-row";
 
 /** Empties the recent list. The workspace folders stay where they are. */
 export function ClearRecent({ count }: { count: number }) {
   return (
-    <ClearRow label="Recent list" description="Clearing the list never deletes a folder." action="Clear recent list" ask="Clear the recent list?" warning="Home forgets every workspace on it. The folders stay where they are, and you can open them again." route="workspaces/recent" cleared="Recent list cleared" empty={count === 0}>
-      <p>{count === 0 ? "Empty" : `${count} ${count === 1 ? "workspace" : "workspaces"}`}</p>
+    <ClearRow
+      label={t("settings.workspaces.recent.name")}
+      description={t("settings.workspaces.recent.about")}
+      action={t("settings.workspaces.recent.clear")}
+      ask={t("settings.workspaces.recent.ask")}
+      warning={t("settings.workspaces.recent.warning")}
+      route="workspaces/recent"
+      cleared={t("settings.workspaces.recent.cleared")}
+      empty={count === 0}
+    >
+      <p>{count === 0 ? t("settings.workspaces.recent.empty") : t("settings.workspaces.recent.count", { count })}</p>
     </ClearRow>
   );
 }

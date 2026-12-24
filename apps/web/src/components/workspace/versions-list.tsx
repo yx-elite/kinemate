@@ -1,6 +1,7 @@
 "use client";
 
 import { Version } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Eye, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
@@ -38,12 +39,12 @@ export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
   const versions = list?.versions;
   return (
     <>
-      <SectionCard titleId="versions-title" title="Saved versions" description="View a version, or bring it back. Restore saves your work first." actions={<SaveVersionButton onSaved={read} />}>
+      <SectionCard titleId="versions-title" title={t("versions.saved")} description={t("versions.savedAbout")} actions={<SaveVersionButton onSaved={read} />}>
         {versions &&
           (versions.length === 0 ? (
             <NoVersions canEdit={canEdit} />
           ) : (
-            <ul aria-label="Saved versions" className="divide-y divide-border/50">
+            <ul aria-label={t("versions.saved")} className="divide-y divide-border/50">
               {versions.map((version, index) => (
                 <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
               ))}
@@ -59,10 +60,8 @@ export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
 function NoVersions({ canEdit }: { canEdit: boolean }) {
   return (
     <div className="flex flex-col items-center gap-1.5 px-card py-14 text-center">
-      <h3 className="font-heading text-lg font-semibold tracking-tight">No versions yet</h3>
-      <p className="max-w-[46ch] text-sm text-pretty text-muted-foreground">
-        A version keeps the machine as it is now: its STEP file, motion and look. {canEdit ? "Save one before a big change, and you can always go back." : "Start building to save the first one."}
-      </p>
+      <h3 className="font-heading text-lg font-semibold tracking-tight">{t("versions.none.title")}</h3>
+      <p className="max-w-[46ch] text-sm text-pretty text-muted-foreground">{t(canEdit ? "versions.none.builder" : "versions.none.viewer")}</p>
     </div>
   );
 }
@@ -83,11 +82,11 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
 
   const groups: Action[][] = [
     [
-      ...(phone ? [{ label: "View", icon: Eye, href: view }] : []),
-      ...(phone && canRestore ? [{ label: "Restore…", icon: RotateCcw, onSelect: () => setAsking("restore") }] : []),
-      ...(canEdit ? [{ label: version.note ? "Edit note…" : "Add note…", icon: Pencil, onSelect: () => setAsking("note") }] : []),
+      ...(phone ? [{ label: t("versions.view"), icon: Eye, href: view }] : []),
+      ...(phone && canRestore ? [{ label: t("versions.restore.menu"), icon: RotateCcw, onSelect: () => setAsking("restore") }] : []),
+      ...(canEdit ? [{ label: t(version.note ? "versions.note.edit" : "versions.note.add"), icon: Pencil, onSelect: () => setAsking("note") }] : []),
     ],
-    canEdit ? [{ label: "Delete version…", icon: Trash2, danger: true, onSelect: () => setAsking("delete") }] : [],
+    canEdit ? [{ label: t("versions.delete.menu"), icon: Trash2, danger: true, onSelect: () => setAsking("delete") }] : [],
   ].filter((group) => group.length > 0);
 
   return (
@@ -101,16 +100,16 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
           <div className="flex items-center gap-1.5">
             {/* The same test as the menu's, so View and Restore are always in one of the two. */}
             {!phone && (
-              <Link href={view} aria-label={`View ${version.id}`} className={buttonVariants({ variant: "raised", size: "sm" })}>
-                <span>View</span>
+              <Link href={view} aria-label={t("versions.viewOne", { version: version.id })} className={buttonVariants({ variant: "raised", size: "sm" })}>
+                <span>{t("versions.view")}</span>
               </Link>
             )}
             {!phone && canRestore && (
-              <Button variant="raised" size="sm" aria-label={`Restore ${version.id}`} onClick={() => setAsking("restore")}>
-                Restore
+              <Button variant="raised" size="sm" aria-label={t("versions.restore.one", { version: version.id })} onClick={() => setAsking("restore")}>
+                {t("versions.restore.action")}
               </Button>
             )}
-            {groups.length > 0 && <ActionMenu label={`More actions for ${version.id}`} groups={groups} className="-mr-1.5" />}
+            {groups.length > 0 && <ActionMenu label={t("versions.more", { version: version.id })} groups={groups} className="-mr-1.5" />}
           </div>
         }
       />
@@ -135,7 +134,7 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
               await deleteVersion(workspaceId, moduleId, version);
               return () => {
                 close();
-                toast.success(`Deleted ${version.id}`);
+                toast.success(t("versions.delete.done", { version: version.id }));
                 onChange();
               };
             }}
@@ -161,7 +160,7 @@ function NoteForm({ path, version, close, onSaved }: { path: string; version: Ve
           await api.patch(path, Version, { window: windowId(), note: note || null });
           return () => {
             close();
-            toast.success(note ? `Saved the note of ${version.id}` : `Removed the note of ${version.id}`);
+            toast.success(t(note ? "versions.note.saved" : "versions.note.removed", { version: version.id }));
             versionsChanged();
             onSaved();
           };
@@ -169,13 +168,13 @@ function NoteForm({ path, version, close, onSaved }: { path: string; version: Ve
       }}
     >
       <DialogSheet>
-        <DialogHeading title={`Note for ${version.id}`} description="One line that says what this version is." />
+        <DialogHeading title={t("versions.note.title", { version: version.id })} description={t("versions.note.about")} />
         <DialogBody>
-          <NoteField typed={typed} onTyped={setTyped} hint={version.note ? "Leave it empty to remove the note." : "Such as what you were about to change."} />
+          <NoteField typed={typed} onTyped={setTyped} hint={t(version.note ? "versions.note.emptyRemoves" : "versions.note.suchAs")} />
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>
       </DialogSheet>
-      <FormFooter submitLabel="Save note" disabled={action.pending || !!problem || note === (version.note ?? "")} />
+      <FormFooter submitLabel={t("versions.note.save")} disabled={action.pending || !!problem || note === (version.note ?? "")} />
     </form>
   );
 }

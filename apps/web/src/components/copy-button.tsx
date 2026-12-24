@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Check, Copy } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "cn";
@@ -23,9 +24,9 @@ export function useCopy(text: string) {
  * copy fails, the words stay on screen to copy by hand. `label` names it, and with `tip` it also
  * shows as a tooltip.
  */
-export function CopyButton({ text, label = "Copy", tip = false, className }: { text: string; label?: string; tip?: boolean; className?: string }) {
+export function CopyButton({ text, label = t("common.copy"), tip = false, className }: { text: string; label?: string; tip?: boolean; className?: string }) {
   const [copied, copy] = useCopy(text);
-  const name = copied ? "Copied" : label;
+  const name = copied ? t("common.copied") : label;
   const button = <Button variant="quiet" size="icon-sm" className={cn("size-6 [&_svg]:size-3.5!", className)} {...(!tip && { "aria-label": name })} onClick={copy} />;
   const icon = copied ? <Check className="text-ok" /> : <Copy />;
   return tip ? (

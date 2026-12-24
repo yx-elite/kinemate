@@ -1,5 +1,6 @@
 "use client"
 
+import { t } from "@kinemate/words"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
 import { CircleCheckIcon, InfoIcon, TriangleAlertIcon, OctagonXIcon, Loader2Icon } from "lucide-react"
 import { useEffect, useRef } from "react"
@@ -24,6 +25,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
     <div className="contents" onBlurCapture={(event) => tabbing.current && event.stopPropagation()}>
     <Sonner
       className="toaster group"
+      containerAriaLabel={t("shell.notifications")}
       icons={{
         success: (
           <CircleCheckIcon className="size-4 text-ok" />
