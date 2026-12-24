@@ -598,7 +598,9 @@ its length all use it (`packages/schema/src/tour.ts`):
   camera time to come. It joins a long move late while a second of it is still to come (`TOUR_SEEN`).
 - A shot with no step follows the one before it at once. So does every shot of a machine with no cycle,
   and a shot whose step is gone from the cycle, also when it has a place. It is of no step from then on,
-  so your next change to the tour leaves it there.
+  so your next change to the tour leaves it there. When only a draft of Kinora's lacks the step, a change to
+  another shot keeps the step and the place in `look.json`, so the shot is back in its place if you don't take the
+  draft (`withSteps` in `lib/tour-edits.ts`).
 - Shots with no step at the start end as the camera sets off for the first step. With too little time
   before that step, the first of them gets shorter, but never under 3 s. Else they open the first loop,
   and the step's shot comes when it can.

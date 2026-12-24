@@ -1,7 +1,7 @@
 import { blocksOf, dollyOf, onLine, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { shot, timing } from "./test-shots";
-import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, snapsOf, snapTo, splitAt, splitShot } from "./tour-edits";
+import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, snapsOf, snapTo, splitAt, splitShot, withSteps } from "./tour-edits";
 
 /** The whole machine to 6 s, the lift from 7.5 to 11.5 s, the pusher from 13.5 to 17.5 s, and the end from 19 to 24 s, in the next loop. */
 const shots = onLine([shot("whole", 6), shot("lift", 4, { step: "up" }), shot("pusher", 4, { step: "push" }), shot("end", 5)], timing);
@@ -146,5 +146,26 @@ describe("a change to a shot", () => {
     const cut = changeShot(shots, "lift", { transition: "cut" }, timing);
     expect(cut).toEqual([{ ...shots[0], seconds: 7.5 }, { ...shots[1], transition: "cut" }, shots[2], shots[3]]);
     expect(changeShot(cut, "lift", { transition: "glide" }, timing)).toEqual(shots);
+  });
+});
+
+describe("a change made while a draft without the step of a shot shows", () => {
+  /** The draft has no step for the pusher, so the line leaves that out. */
+  const draft = { cycle: 20, times: new Map([["up", { start: 8, end: 9 }]]) };
+  const line = onLine(shots, draft);
+  const pusherAfter = (next: readonly TourShot[], saved = timing) => withSteps(next, shots, line, saved).find(({ id }) => id === "pusher");
+  const camera = { start: { position: [4000, 0, 0], target: [0, 0, 0] }, end: { position: [3000, 0, 0], target: [0, 0, 0] } } satisfies TourShot["camera"];
+
+  it("keeps the step and the place of a shot it doesn't move", () => {
+    expect(line[2]).toMatchObject({ id: "pusher", step: undefined });
+    expect(pusherAfter(changeShot(line, "lift", { title: "Up" }, draft))).toEqual(shots[2]);
+    expect(pusherAfter(changeShot(line, "pusher", { title: "Push" }, draft))).toEqual({ ...shots[2], title: "Push" });
+  });
+
+  it("leaves a shot as the change made it once that moves it, gives it a step or a camera, or the saved motion has no such step either", () => {
+    expect(pusherAfter(placeShot(line, "pusher", { from: 14 }, draft))).toMatchObject({ step: undefined, at: 14 });
+    expect(pusherAfter(changeShot(line, "pusher", { step: "up" }, draft))).toMatchObject({ step: "up" });
+    expect(pusherAfter(changeShot(line, "pusher", { camera }, draft))).toEqual({ ...line[2], camera });
+    expect(pusherAfter(changeShot(line, "lift", { title: "Up" }, draft), draft)).toBe(line[2]);
   });
 });

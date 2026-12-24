@@ -12,7 +12,7 @@ import type { TourAct } from "@/components/motion/kinora-act";
 import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
-import { sameShots } from "@/lib/tour-edits";
+import { sameShots, withSteps } from "@/lib/tour-edits";
 import { followOf, shotsAlong, takenAlong } from "@/lib/tour-follow";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
@@ -27,6 +27,8 @@ type Input = {
   view: RefObject<PreviewHandle | null>;
   /** The motion the page shows, or null while there is none. */
   motion: MotionFile | null;
+  /** The saved motion, when `motion` may be a draft of Kinora's. */
+  savedMotion?: MotionFile | null;
   placement: { up: Up; front: Side };
   /** The module's name, the title of the tour's first shot. */
   name: string;
@@ -62,7 +64,7 @@ function useAsked(): [boolean, () => void] {
  * The showcase tour of the Motion page: the builder's shots, or those made from the motion until
  * they change one, the look it shows in, and the player that shows it on the whole stage.
  */
-export function useShowcase({ view, motion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
+export function useShowcase({ view, motion, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
   const choice = useChoice<Tour>(lookApi, "tour", saved, canEdit, history);
   const steps = motion?.steps;
   const times = useMemo(() => timing(steps ?? []), [steps]);
@@ -110,7 +112,8 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. An `alone` change is one undo step of its own. */
   const changeShots = (next: readonly TourShot[] | null, alone = false) => {
     const { look } = choice.newest();
-    choice.change({ ...(look && { look }), ...(next && { shots: [...next] }) }, alone);
+    const shots = next && own && placed && savedMotion ? withSteps(next, own, placed, timing(savedMotion.steps)) : next;
+    choice.change({ ...(look && { look }), ...(shots && { shots: [...shots] }) }, alone);
   };
   const [asked, heard] = useAsked();
   const canPlay = on && shots.length > 0;

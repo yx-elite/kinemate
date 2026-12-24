@@ -1,4 +1,4 @@
-import { applyChanges, type DrawnBox, dollyOf, EMPTY_MOTION, filmOf, type LookFile, type MotionChange, type MotionFile, onLine, playheadAt, type ShotCamera, timing as timingOf, type TourShot } from "@kinemate/schema";
+import { applyChanges, type DrawnBox, dollyOf, EMPTY_MOTION, filmOf, type LookFile, type MotionChange, type MotionFile, onLine, playheadAt, type ProposalListed, type ShotCamera, timing as timingOf, type TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
@@ -48,14 +48,14 @@ const pose: CameraPose = { position: [0, -4, 1], target: [0, 0, 1] };
 const stage = { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, measure: () => null, setGlass: () => {}, steer: () => {} } as unknown as PreviewHandle;
 const view = { current: stage };
 
-/** The Motion page with the tour `shots`, in the window that builds. */
-async function tourPage(shots: TourShot[]) {
+/** The Motion page with the tour `shots`, in the window that builds. It shows Kinora's draft `newest`, if there is one. */
+async function tourPage(shots: TourShot[], newest?: ProposalListed) {
   const tour = { shots };
   const goesAlong: { current?: (was: MotionFile, now: MotionFile) => void } = {};
   const page = await openPage(() => {
     const history = useHistory(true);
-    const motion = useMotion("w", "m", undefined, true, history, "Ben", undefined, (was, now) => goesAlong.current?.(was, now));
-    const showcase = useShowcase({ view, motion: motion.motion, placement, name: "Cell", saved: tour, lookApi: "look", canEdit: true, history, ready: true, boxes });
+    const motion = useMotion("w", "m", newest, true, history, "Ben", undefined, (was, now) => goesAlong.current?.(was, now));
+    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tour, lookApi: "look", canEdit: true, history, ready: true, boxes });
     goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, waiting: null, leads: false });
     return { history, motion, showcase, line };
@@ -148,6 +148,19 @@ describe("a shot that follows a thing, once the motion changes", () => {
     const quicker = { ...motion.steps[3]!, time: 2 } as MotionFile["steps"][number];
     await page.does(({ motion: now }) => expect(now.change([{ change: "step", step: quicker }])).toBe(true));
     expect(page.shots()[0]).toBe(far);
+  });
+});
+
+describe("the tour while a draft of Kinora's shows that lacks the step of a shot", () => {
+  const whole: TourShot = { id: "w", title: "Cell", from: [0, -1, 0], move: "hold", seconds: 3, at: 1 };
+  const far: TourShot = { ...follows, step: "far", at: -0.5, camera: { start: beside(1), end: beside(1), follow: "gripper" } };
+  const draft = { id: "p002", proposal: { belts: [], groups: motion.groups, stations: [], cycle: motion.steps.slice(0, 3) } } as unknown as ProposalListed;
+
+  it("keeps that step and the shot's place in the file as you change another shot", async () => {
+    const page = await tourPage([whole, far], draft);
+    await page.does(({ line }) => line.change("w", { title: "The cell" }));
+    await vi.waitFor(() => expect(helper.tour?.shots?.[0]).toMatchObject({ title: "The cell" }));
+    expect(helper.tour!.shots![1]).toEqual(far);
   });
 });
 

@@ -467,7 +467,7 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
-  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
   useEffect(() => {
     tookShots.current = showcase.took;
     goesAlong.current = showcase.goAlong;
