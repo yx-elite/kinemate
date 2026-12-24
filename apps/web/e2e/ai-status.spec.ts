@@ -450,6 +450,27 @@ test("Remove key right after its test takes the ticks away, so the next step sho
   await expect(ticksPassed(page)).toHaveCount(0);
 });
 
+test("an older answer about the AI never takes the place of a newer one", { tag: ["@settings", "@home"] }, async ({ page }) => {
+  await changeSettings({ provider: { kind: "claude-code" } });
+  const answered = Promise.withResolvers<void>();
+  let asked = 0;
+  await page.route("**/api/provider", async (route) => {
+    if (route.request().method() !== "GET" || ++asked > 1) return route.fallback();
+    // The page's first question: its answer comes last, and is from before.
+    await answered.promise;
+    await route.fulfill({ json: { state: "not-chosen" } });
+  });
+  await page.goto("/settings/ai");
+  await card(page).getByRole("button", { name: "Test again" }).click();
+  const row = page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^AI:/ });
+  await expect(row).toHaveAccessibleName("AI: Claude Code 2.1.337 · ready");
+  const late = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/provider");
+  answered.resolve();
+  await (await late).finished();
+  await page.evaluate(() => new Promise((done) => setTimeout(done, 100)));
+  await expect(row).toHaveAccessibleName("AI: Claude Code 2.1.337 · ready");
+});
+
 test("Test again in API key mode uses the saved key, and never shows it", { tag: ["@settings"] }, async ({ page, baseURL }) => {
   await saveKey(baseURL!);
   const bodies: string[] = [];
