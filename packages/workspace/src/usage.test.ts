@@ -83,7 +83,7 @@ describe("usage", () => {
     expect((await usageReport({ provider: "codex" }, now)).total).toEqual((await usageSummary(now, "codex")).month);
   });
 
-  it("skips a line a crash cut short, and counts nothing before the first run", async () => {
+  it("skips only the line a crash cut short, and counts nothing before the first run", async () => {
     expect((await usageSummary()).month).toEqual({ runs: 0, usd: 0, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, estimated: 0, unpriced: 0 });
     await addUsage(run("2026-12-16T09:00", 0.3));
     await appendFile(usagePath(), '{"format":1,"at":"2026-12-16T10:');
@@ -91,6 +91,10 @@ describe("usage", () => {
     const summary = await usageSummary(new Date("2026-12-16T12:00"));
     expect(summary.today.runs).toBe(1);
     expect(summary.limits).toEqual([]);
+
+    // The next run stands on a line of its own.
+    await addUsage(run("2026-12-16T11:00", 0.2));
+    expect((await usageSummary(new Date("2026-12-16T12:00"))).recent.map(({ usd }) => usd)).toEqual([0.2, 0.3]);
   });
 
   describe("the Usage page", () => {

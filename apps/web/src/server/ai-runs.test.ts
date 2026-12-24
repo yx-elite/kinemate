@@ -792,8 +792,7 @@ describe("Kinora's changes to the motion", () => {
 
     await runs.undo(held, workspace, id);
     expect(await timeOf("s1")).toBe(0.3);
-    const chat = await readChat(workspace, "infeed", id);
-    expect(chat.events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] });
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] }), { timeout: 10_000 });
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
   });
 

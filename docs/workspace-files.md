@@ -302,7 +302,7 @@ Next to it, two more things stay on this computer only, never in a workspace:
   whether they are the program's own number or Kinemate's estimate from the price table, or
   `unpriced` when Kinemate has no price for the model, so the cost is unknown), how long, how it ended, and the plan's
   limit as the run left it, and
-  `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped.
+  `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped, and the next one starts on a line of its own.
 - `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The workspace's id is
   the one on your recent list, so a copy has its own chats. The first line
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
