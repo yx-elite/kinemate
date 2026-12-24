@@ -4,7 +4,7 @@ import { SearchIndex, type SearchWorkspace } from "@kinemate/schema";
 import { inEnglish, type Said, say, t, told } from "@kinemate/words";
 import { Box, Layers, Search, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { settingsSections } from "@/components/app-shell/nav";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
@@ -122,7 +122,10 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
-  const [activeIndex, setActiveIndex] = useState(0);
+  /** The chosen row, and whether the keyboard chose it: the list may not show that one yet. */
+  const [active, setActive] = useState({ index: 0, byKeys: false });
+  const listId = useId();
+  const rowId = (index: number) => `${listId}-${index}`;
   const onShortcuts = () => {
     onClose();
     showShortcuts(true);
@@ -144,7 +147,11 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
     });
   }, [allItems, query]);
 
-  const safeIndex = filtered.length === 0 ? 0 : Math.min(activeIndex, filtered.length - 1);
+  const safeIndex = filtered.length === 0 ? 0 : Math.min(active.index, filtered.length - 1);
+  const choose = (index: number) => setActive({ index, byKeys: true });
+  useEffect(() => {
+    if (active.byKeys) document.getElementById(`${listId}-${active.index}`)?.scrollIntoView({ block: "nearest" });
+  }, [active, listId]);
 
   const selectItem = (item: PaletteItem) => {
     onClose();
@@ -175,15 +182,15 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
             value={query}
             onChange={(event) => {
               setQuery(event.target.value);
-              setActiveIndex(0);
+              choose(0);
             }}
             onKeyDown={(event) => {
               if (event.key === "ArrowDown") {
                 event.preventDefault();
-                setActiveIndex((prev) => (filtered.length ? (prev + 1) % filtered.length : 0));
+                if (filtered.length) choose((safeIndex + 1) % filtered.length);
               } else if (event.key === "ArrowUp") {
                 event.preventDefault();
-                setActiveIndex((prev) => (filtered.length ? (prev - 1 + filtered.length) % filtered.length : 0));
+                if (filtered.length) choose((safeIndex - 1 + filtered.length) % filtered.length);
               } else if (event.key === "Enter" && filtered[safeIndex]) {
                 event.preventDefault();
                 selectItem(filtered[safeIndex]);
@@ -191,6 +198,11 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
             }}
             placeholder={t(newTab ? "search.newTab.placeholder" : "search.placeholder")}
             aria-label={t(newTab ? "search.newTab.label" : "search.label")}
+            role="combobox"
+            aria-autocomplete="list"
+            aria-expanded={filtered.length > 0}
+            aria-controls={listId}
+            aria-activedescendant={filtered.length > 0 ? rowId(safeIndex) : undefined}
             spellCheck={false}
             autoComplete="off"
             className="h-7 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
@@ -198,7 +210,7 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
           <Keys keys="esc" />
         </div>
         <ScrollArea className="min-h-[240px] max-h-[420px]">
-          <div role="listbox" aria-label={t("search.results")} className="p-1.5">
+          <div id={listId} role="listbox" aria-label={t("search.results")} className="p-1.5">
             {grouped.length === 0 ? (
               <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
                 {t(loading ? "search.loading" : newTab ? "search.newTab.noMatch" : "search.noMatch")}
@@ -215,13 +227,15 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
                       return (
                         <button
                           key={item.id}
+                          id={rowId(idx)}
                           type="button"
                           role="option"
                           aria-selected={selected}
                           data-highlighted={selected ? "" : undefined}
-                          onMouseEnter={() => setActiveIndex(idx)}
+                          // Not on enter: rows that scroll under a pointer at rest would take the choice from the keys.
+                          onPointerMove={() => !selected && setActive({ index: idx, byKeys: false })}
                           onClick={() => selectItem(item)}
-                          className="item flex h-10 w-full items-center gap-2.5 px-2.5 text-left text-[13px] text-foreground transition-colors"
+                          className="item flex h-10 w-full scroll-mt-8 scroll-mb-1.5 items-center gap-2.5 px-2.5 text-left text-[13px] text-foreground transition-colors"
                         >
                           <span className="tile">
                             <Icon aria-hidden className="size-3.5 text-muted-foreground" />
