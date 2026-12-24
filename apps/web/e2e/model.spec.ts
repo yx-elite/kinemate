@@ -56,6 +56,8 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   expect(await tree.getByRole("listitem").first().evaluate((row) => row.getAnimations().some((motion) => motion instanceof CSSAnimation))).toBe(false);
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).click();
   await expect(tree.getByRole("listitem", { name: /^Pallet \(SUB\):6/ })).toBeVisible();
+  // The rows below glide down past the new ones, and would take the click.
+  await stillBox(tree.getByRole("listitem").last());
   // A part's menu copies its part number: its name without the number of its copy.
   await page.context().grantPermissions(["clipboard-read", "clipboard-write"]);
   await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
@@ -979,6 +981,7 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
   await openModel(page);
   const tree = parts(page).getByRole("list");
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).click();
+  await stillBox(tree.getByRole("listitem").last());
   // From the part's menu, with the chat shut: the bar at the foot of the stage opens wide with the part as
   // chip 1, ready for your words, and the chat stays shut.
   await tree.getByRole("button", { name: "More for Pallet (SUB):6" }).click();
