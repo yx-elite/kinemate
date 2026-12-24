@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -471,6 +471,22 @@ describe("chats with more than one turn", () => {
     runs = helper();
     await start([{ say: "Yes." }], "sure?", { chat: id, find: false });
     expect(kinds((await follow()).slice(all.length))).toEqual(["turn", "text", "end"]);
+  });
+
+  it("shows the chat to every window that asks after a restart, also when they ask at the same moment", async () => {
+    const { id } = await firstTurn();
+    runs = helper();
+    const windows = await Promise.all([runs.news(infeed()), runs.news(infeed()), runs.news(infeed())]);
+    expect(windows.map((news) => news.run?.id)).toEqual([id, id, id]);
+  });
+
+  it("shows the chat once the workspace can be read again, such as on a network drive that was away", async () => {
+    const { id } = await firstTurn();
+    runs = helper();
+    await rename(root, `${root} away`);
+    expect((await runs.news(infeed())).run).toBeNull();
+    await rename(`${root} away`, root);
+    expect((await runs.news(infeed())).run?.id).toBe(id);
   });
 
   it("opens a past chat again as the chat here, wakes a page that waits, and the next message goes on in it", async () => {

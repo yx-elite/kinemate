@@ -192,10 +192,10 @@ type Current = {
 
 /**
  * What the helper keeps: each module's chat, by `moduleKey`, of which at most one runs at a time;
- * the modules whose chats were read back from their files already, or deleted, so they aren't read
- * again; and the pages that wait for news.
+ * each module's one read of its chat back from its file, going on or done, so a chat you deleted
+ * isn't read again; and the pages that wait for news.
  */
-type RunsKept = { chats: Map<string, Current>; readBack: Set<string>; waiting: Set<() => void> };
+type RunsKept = { chats: Map<string, Current>; reads: Map<string, Promise<void>>; waiting: Set<() => void> };
 
 export type Runs = ReturnType<typeof createRuns>;
 
@@ -213,7 +213,7 @@ export function createRuns({
   clock = Date.now,
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
   limits = { quietLimitMs: QUIET_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
-  kept = { chats: new Map(), readBack: new Set(), waiting: new Set() },
+  kept = { chats: new Map(), reads: new Map(), waiting: new Set() },
   inTurn = (_, work) => work(),
 }: {
   setup?: () => Promise<Setup>;
@@ -667,10 +667,12 @@ export function createRuns({
      */
     async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
       // After Kinemate started again, the module's newest chat shows, so a message goes on in it.
-      const key = moduleKey(module);
-      if (!ofModule(module) && !kept.readBack.has(key)) {
-        kept.readBack.add(key);
-        await readBack(module).catch(() => {});
+      if (!ofModule(module)) {
+        const key = moduleKey(module);
+        // Every page waits for the same read. One that fails, such as on a network drive that is away, is tried again at the next question.
+        const read = kept.reads.get(key) ?? readBack(module).catch(() => void kept.reads.delete(key));
+        kept.reads.set(key, read);
+        await read;
       }
       const shown = (): RunNews => {
         const current = ofModule(module);
@@ -782,7 +784,7 @@ export function createRuns({
           wake();
         }
         // Deleted, it isn't read back as the module's last chat either.
-        kept.readBack.add(key);
+        kept.reads.set(key, Promise.resolve());
         const events = await readChat(workspaceId, module.moduleId, id).then((chat) => chat.events, () => []);
         await dropChat(workspaceId, module.moduleId, id, sessionsOf(events));
       } finally {
@@ -904,7 +906,7 @@ export function helperRuns(): Runs {
   if (made) return made;
   const store = globalThis as { [KEY]?: Partial<RunsKept> };
   // What an older copy of this file kept may lack the newer lists.
-  const kept: RunsKept = { chats: new Map(), readBack: new Set(), waiting: new Set(), ...store[KEY] };
+  const kept: RunsKept = { chats: new Map(), reads: new Map(), waiting: new Set(), ...store[KEY] };
   store[KEY] = kept;
   made = createRuns({ kept, inTurn: (module, work) => helperBuilders().inTurn(module, work) });
   return made;
