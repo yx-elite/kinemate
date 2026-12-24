@@ -34,21 +34,26 @@ def line(tmp_path_factory: pytest.TempPathFactory) -> dict[str, Any]:
     code, cut_messages, pieces = cut(step, folder / "cut", MOST)
     assert code == 0, cut_messages
     assert pieces is not None
-    read = []
-    for number, piece in enumerate(pieces["pieces"]):
-        code, messages, parts = process(
-            Path(piece["step"]), folder / f"piece-{number}", parts=piece["parts"]
-        )
-        assert code == 0, messages
-        read.append(parts)
     return {
         "step": step,
         "folder": folder,
         "whole": whole,
         "pieces": pieces,
-        "read": read,
+        "read": _read_pieces(pieces, folder),
         "messages": cut_messages,
     }
+
+
+def _read_pieces(pieces: dict[str, Any], folder: Path) -> list[dict[str, Any]]:
+    """The part list of each piece, read in a job folder of its own, such as "piece-0"."""
+    read = []
+    for number, piece in enumerate(pieces["pieces"]):
+        code, messages, parts = process(
+            Path(piece["step"]), folder / f"piece-{number}", parts=piece["parts"]
+        )
+        assert code == 0 and parts is not None, messages
+        read.append(parts)
+    return read
 
 
 def test_the_cut_job_counts_its_pieces_and_writes_a_list_with_the_tree_that_fits_its_shape(
@@ -263,6 +268,38 @@ def test_a_piece_with_no_solid_part_leaves_its_parts_out_and_the_others_are_stil
     )
     assert read[1]["parts"] == []
     assert read[1]["skipped"] == whole["skipped"]
+
+
+def _two_stations_with_the_same_big_unit(folder: Path) -> Path:
+    """A machine of two stations. Each holds the same unit, too big for one piece, so the unit is
+    split into its thirds, and a piece can hold a third of each station's."""
+    quiet()
+    machine = Assembly()
+    top = machine.group("Machine")
+    unit = machine.group("Unit (SUB)")
+    for number in range(3):
+        third = machine.group(f"Third {number} (SUB)")
+        for row in range(8):
+            shape = box(0, 0, 0, 100 + row, 20, 30 + number)
+            plate = machine.part(f"Plate {number}-{row}", shape, STEEL)
+            machine.add(third, plate, placement(0, 30 * row, 100 * number))
+        machine.add(unit, third, placement())
+    for number, name in enumerate(("Station A (SUB)", "Station B (SUB)")):
+        station = machine.group(name)
+        machine.add(station, unit, placement())
+        machine.add(top, station, placement(500 * number))
+    step = folder / "stations.step"
+    machine.write_step(step)
+    return step
+
+
+def test_a_sub_assembly_used_twice_and_split_has_each_part_once(tmp_path: Path) -> None:
+    step = _two_stations_with_the_same_big_unit(tmp_path)
+    code, messages, pieces = cut(step, tmp_path / "cut", int(step.stat().st_size * 0.8))
+    assert code == 0 and pieces is not None, messages
+    assert len(pieces["pieces"]) > 1
+    read = [part["path"] for parts in _read_pieces(pieces, tmp_path) for part in parts["parts"]]
+    assert sorted(read) == sorted(n["path"] for n in scan(step) if n["kind"] == "part")
 
 
 def test_a_whole_file_with_no_solid_part_still_says_so(tmp_path: Path) -> None:
