@@ -13,6 +13,11 @@ describe("repeatedAsk", () => {
     expect(repeatedAsk(chats, [], [], NOW)).toEqual({ hint: "The stoppers rise.", times: 3 });
   });
 
+  it("tells two Hindi hints apart that differ only in their vowel signs", () => {
+    expect(repeatedAsk([chat("पानी", 0), chat("पाना", 1), chat("पानी", 2)], [], [], NOW)).toBeUndefined();
+    expect(repeatedAsk([chat("पानी", 0), chat("पानी!", 1), chat("पानी", 2)], [], [], NOW)).toEqual({ hint: "पानी", times: 3 });
+  });
+
   it("counts only this week, only chats that found what moves, and never an empty hint", () => {
     expect(repeatedAsk([chat("Belts", 0), chat("Belts", 1), chat("Belts", 9)], [], [], NOW)).toBeUndefined();
     expect(repeatedAsk([chat("Belts", 0), chat("Belts", 1), chat("Belts", 2, false)], [], [], NOW)).toBeUndefined();

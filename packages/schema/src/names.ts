@@ -29,14 +29,15 @@ export const nameEnding = (name: string, ending: string) => `${name.trim().slice
  * A module's folder name: the typed name in lower case, with a dash between words.
  * "Pick & Place" becomes "pick-place". Upper and lower case give the same folder, so "Infeed" and
  * "infeed" are the same module on every computer, even where the disk tells them apart.
+ * The marks on a letter are part of it, such as the vowel signs of Hindi.
  */
 export function moduleIdFor(typed: string): string {
   return typed
     .trim()
     .normalize("NFC")
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, "-")
-    .replace(/^-+|-+$/g, "");
+    .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|\p{Variation_Selector})+/gu, "-")
+    .replace(/^[-\p{M}]+|-+$/gu, "");
 }
 
 /** Like `nameProblem`, and also checks the folder name the module would get. */

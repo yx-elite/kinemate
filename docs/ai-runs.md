@@ -283,7 +283,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   time and a wave, with **Throw away** and **Use what I said**, which leaves your words in the box.
   See [voice.md](voice.md).
 - **Skills.** A skill is a hint you keep, to ask again. Ask the same thing three times in a week
-  (the chats on this computer, the same words whatever the case and marks) and a note slides out
+  (the chats on this computer, the same words whatever the case and punctuation) and a note slides out
   from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers

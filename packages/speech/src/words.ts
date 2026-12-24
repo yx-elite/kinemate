@@ -34,7 +34,7 @@ const escape = (text: string) => text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
 
 /** Writes each word you listed where the model wrote what it heard instead, as whole words, any case. */
 export function applyHeardAs(text: string, vocabulary: readonly VoiceWord[]): string {
-  return vocabulary.reduce((now, { word, heard }) => (heard ? now.replace(new RegExp(`(?<![\\p{L}\\p{N}])${escape(heard)}(?![\\p{L}\\p{N}])`, "giu"), () => word) : now), text);
+  return vocabulary.reduce((now, { word, heard }) => (heard ? now.replace(new RegExp(`(?<![\\p{L}\\p{M}\\p{N}])${escape(heard)}(?![\\p{L}\\p{M}\\p{N}])`, "giu"), () => word) : now), text);
 }
 
 /** The words to tell the model about: yours first, then the names, each once. */
