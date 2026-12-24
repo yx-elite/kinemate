@@ -2040,9 +2040,11 @@ async function expectFramed(page: Page, controls: Locator[]) {
   // After a resize the model is framed again on the next frame, so measure until it settles.
   await expect(async () => {
     const stage = (await preview(page).boundingBox())!;
-    const tree = (await parts(page).getByRole("list").isVisible()) ? (await parts(page).boundingBox())! : null;
+    // A panel or strip can go between the look and the measure. Then this try ends soon, and the next one measures again.
+    const boxOf = async (place: Locator) => (await place.boundingBox({ timeout: 1000 }))!;
+    const tree = (await parts(page).getByRole("list").isVisible()) ? await boxOf(parts(page)) : null;
     // The names of a folded side stand on the stage's edge and take a little room there.
-    const names = async (side: "Left" | "Right") => ((await sideOf(page, side).isVisible()) ? (await sideOf(page, side).boundingBox())! : null);
+    const names = async (side: "Left" | "Right") => ((await sideOf(page, side).isVisible()) ? await boxOf(sideOf(page, side)) : null);
     const [left, right] = [await names("Left"), await names("Right")];
     const free = { left: tree ? tree.x + tree.width : left ? left.x + left.width : stage.x, right: right ? right.x : stage.x + stage.width, top: stage.y, bottom: stage.y + stage.height };
     const drawn = (await drawnModel(page))!;
