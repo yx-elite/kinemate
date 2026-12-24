@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
@@ -205,6 +205,54 @@ describe("the shared run", () => {
       expect((await run.ended).end).toBe(end);
       expect(events.slice(-2), end).toEqual([{ type: "session", ...session }, expect.objectContaining({ type: "end", end })]);
     }
+  });
+
+  /** A run that asks how far, then does nothing. Nobody answers for `answerWithin` seconds. */
+  async function asksThenHangs(answerWithin: number, more: Partial<RunSettings> = {}) {
+    const folder = await runFolder();
+    const file = path.join(folder, "request.json");
+    const request = JSON.parse(await readFile(file, "utf8")) as { questions: string };
+    await writeFile(file, JSON.stringify({ ...request, answerWithin }));
+    const { settings, events } = settingsFor(folder, more);
+    const asks = async (): Promise<Ending> => {
+      await writeFile(path.join(request.questions, "q1.question.json"), JSON.stringify({ format: 1, question: "How far?", options: ["25 mm", "40 mm"] }));
+      return new Promise(() => {});
+    };
+    const run = await startRunWith(talkOf([() => ({ ending: asks() })]), settings);
+    const answers = () => events.filter((event) => event.type === "answer");
+    const written = async () => JSON.parse(await readFile(path.join(request.questions, "q1.answer.json"), "utf8")) as unknown;
+    return { run, events, answers, written };
+  }
+
+  it("closes a question nobody answers in time, and then still stops a run that does nothing", async () => {
+    const { run, events, answers, written } = await asksThenHangs(0.2, { quietLimitMs: 400 });
+    const end = await Promise.race([run.ended, new Promise((resolve) => setTimeout(resolve, 3000, "still running"))]);
+    run.stop();
+    expect(end).toMatchObject({ end: "time-limit" });
+    expect(events.map((event) => event.type)).toEqual(["question", "answer", "end"]);
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
+    expect(await written()).toEqual({ format: 1, answer: null });
+  });
+
+  it("says when an answer comes too late, and never shows it as given", async () => {
+    const { run, answers, written } = await asksThenHangs(0.2);
+    await vi.waitFor(() => expect(answers()).toHaveLength(1), 3000);
+    expect(await run.answer("q1", "40 mm")).toBe(false);
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
+    expect(await written()).toEqual({ format: 1, answer: null });
+    run.stop();
+    await run.ended;
+  });
+
+  it("keeps an answer that comes in time, also once the time is up", async () => {
+    const { run, events, answers, written } = await asksThenHangs(0.6);
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "question" })), 3000);
+    expect(await run.answer("q1", "40 mm")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: "40 mm" }]);
+    expect(await written()).toEqual({ format: 1, answer: "40 mm" });
+    run.stop();
+    await run.ended;
   });
 
   it("keeps the end it was given when the program stops", async () => {

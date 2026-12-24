@@ -196,9 +196,10 @@ Kinora's Claude Code runs sealed, with none of your Claude Code skills, settings
    sends `POST ai/runs/<run>/answer` with `{ id, answer }`, or `answer: null` for a skip.
 6. The helper writes `q1.answer.json`. The tool box reads it and gives Kinora your words.
 
-With no answer in 30 minutes, Kinora gets "No answer. Go with your best evidence and say how sure
-you are." While a question waits, the run's 10-minute quiet clock stands still: it only
-counts time in which Kinora itself does nothing.
+With no answer in 30 minutes, the helper closes the question, and Kinora gets "No answer. Go with
+your best evidence and say how sure you are." An answer you send after that is refused, and the page
+says so. While a question waits, the run's 10-minute quiet clock stands still: it only counts time in
+which Kinora itself does nothing.
 
 When the run ends before you answered, such as when you press **Stop**, the card says "No answer:
 the run ended first." and has no buttons any more. The same goes for a request to use a tool. Each

@@ -428,6 +428,11 @@ answers. Write the answer in one step, as `write_json` does, so the tool box nev
 file. When the engineer says to guess, or no answer comes within `answerWithin` seconds (30
 minutes), Claude gets "No answer. Go with your best evidence and say how sure you are."
 
+The helper keeps that time. When it is up, it closes the question on the page and writes the empty
+answer itself, so the clock of a quiet run runs again. The tool box waits 30 seconds longer (`GRACE`),
+so an answer the helper took in the last moment is still read. An answer that comes after the close
+is refused, and the page says it came too late.
+
 **Guided questions.** Most engineers don't know how to ask an AI for a whole cycle, so the
 instructions (`run-prompt.ts`) make Kinora lead. It asks one question at a time, each with its best
 guess as the first option, and at most about four in a turn, such as the belt's speed, how many

@@ -216,6 +216,11 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   const beat = setInterval(touch, BEAT_EVERY_MS);
   const look = setInterval(async () => {
     if (quiet() > settings.quietLimitMs) return finish("time-limit");
+    for (const [id, at] of due) {
+      if (performance.now() < at || !waiting.has(id)) continue;
+      late.add(id);
+      void passOn(id, null).catch(() => {});
+    }
     for (const file of await readdir(request.questions).catch(() => [])) {
       const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
@@ -235,12 +240,24 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     await writeFile(temp, JSON.stringify({ format: 1, answer, ...(check !== undefined && { check }) }));
     await rename(temp, file);
   };
+  /** When the time to answer each question is up. */
+  const due = new Map<string, number>();
+  /** Questions nobody answered in time. An answer that still comes must say it was too late. */
+  const late = new Set<string>();
+  /** Passes on the answer to question `id`. False when it no longer waits for one. */
+  const passOn = async (id: string, answer: string | null) => {
+    if (!answered(id)) return false;
+    emit({ type: "answer", id, answer });
+    await writeAnswer(id, answer);
+    return true;
+  };
   /** Asks the engineer a question of the tool box's. One that doesn't fit its shape gets no answer, and Kinora goes on. */
   const takeQuestion = (id: string, content: unknown) => {
     const { data: question } = ToolboxQuestion.safeParse(content);
     if (question) {
       const asked = "approved" in question ? { question: approvedQuestion(question.approved) } : { question: question.question, several: question.several, recommended: question.recommended, set: question.set };
-      return emit({ type: "question", id, options: question.options, ...asked });
+      emit({ type: "question", id, options: question.options, ...asked });
+      return void due.set(id, performance.now() + request.answerWithin * 1000);
     }
     answered(id);
     void writeAnswer(id, null).catch(() => {});
@@ -315,11 +332,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   return {
     ended: endedPromise,
     stop: (end = "stopped") => finish(end),
-    async answer(id, answer) {
-      if (!answered(id)) return;
-      emit({ type: "answer", id, answer });
-      await writeAnswer(id, answer);
-    },
+    answer: async (id, answer) => (await passOn(id, answer)) || !late.has(id),
     permit: (id, allow) => permits.get(id)?.(allow),
     pid: () => attempt?.pid(),
     models: () => Object.fromEntries(attempt?.models() ?? []),
