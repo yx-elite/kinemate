@@ -3,7 +3,9 @@ import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHistory } from "@/components/model/use-history";
+import { removal } from "@/components/motion/timeline/layout";
 import { useMotion } from "@/components/motion/use-motion";
+import { followOf } from "@/lib/tour-follow";
 import { openPage } from "@/testing/open-page";
 import { tourSet } from "./tour-set";
 import { useCameraLine } from "./use-camera-line";
@@ -49,24 +51,29 @@ const view = { current: stage };
 /** The Motion page with the tour `shots`, in the window that builds. */
 async function tourPage(shots: TourShot[]) {
   const tour = { shots };
+  const goesAlong: { current?: (was: MotionFile, now: MotionFile) => void } = {};
   const page = await openPage(() => {
     const history = useHistory(true);
-    const motion = useMotion("w", "m", undefined, true, history, "Ben");
+    const motion = useMotion("w", "m", undefined, true, history, "Ben", undefined, (was, now) => goesAlong.current?.(was, now));
     const showcase = useShowcase({ view, motion: motion.motion, placement, name: "Cell", saved: tour, lookApi: "look", canEdit: true, history, ready: true, boxes });
+    goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, waiting: null, leads: false });
     return { history, motion, showcase, line };
   });
   return {
     does: (what: (now: typeof page.now) => unknown) => page.does(() => what(page.now)),
+    history: () => page.now.history,
+    motion: () => page.now.motion.saved!,
     shots: () => page.now.showcase.own!,
-    /** Where the camera of the shot `id` looks along X, `into` seconds after the film got to it, in metres. */
-    looksAt(id: string, into = 0) {
+    /** Where the camera of the shot `id` looks along X, `into` seconds after the film got to it, in metres, or how far beside the `thing`. */
+    looksAt(id: string, into = 0, thing?: string) {
       const { motion, own } = { motion: page.now.motion.motion!, own: page.now.showcase.own! };
       const timing = timingOf(motion.steps);
       const line = onLine(own, timing);
       const shot = filmOf(line, timing).shots.find((one) => one.shot.id === id)!;
       const { framesOf } = tourSet({ view, motion, placement, timing, boxes });
-      return framesOf([shot.shot])![0]!(into / (shot.end - shot.arrive), playheadAt(shot.line + into, timing.cycle)).target[0];
+      const playhead = playheadAt(shot.line + into, timing.cycle);
+      return framesOf([shot.shot])![0]!(into / (shot.end - shot.arrive), playhead).target[0]! - (thing ? followOf(motion, boxes)(thing, playhead)![0]! : 0);
     },
   };
 }
@@ -99,6 +106,48 @@ describe("a shot that follows a thing", () => {
     await page.does(({ line }) => line.setFollow("f", "door"));
     expect(dollyOf(page.shots()[0]!)?.follow).toBe("door");
     expect(page.looksAt("f")).toBeCloseTo(1);
+  });
+});
+
+describe("a shot that follows a thing, once the motion changes", () => {
+  /** It starts with the gripper's second move, where the gripper stands at 1 m. */
+  const far: TourShot = { ...follows, step: "far", at: 9.5, camera: { start: beside(1), end: beside(1), follow: "gripper" } };
+  const without = (id: string) => removal(motion.steps, timingOf(motion.steps).times, id);
+  const nearer: MotionChange = { change: "step", step: { ...motion.steps[1]!, to: 500 } as MotionFile["steps"][number] };
+
+  it.each([
+    ["the step it starts with is deleted", without("far")],
+    ["an earlier move of the thing is deleted", without("near")],
+    ["an earlier move of the thing ends somewhere else", [nearer]],
+  ])("still looks at it after %s, and one Undo brings both back", async (_, changes) => {
+    const page = await tourPage([far]);
+    expect(page.looksAt("f", 1, "gripper")).toBeCloseTo(0);
+    await page.does(({ motion }) => expect(motion.change(changes)).toBe(true));
+    expect(page.looksAt("f", 1, "gripper")).toBeCloseTo(0);
+    await page.does(({ history }) => history.undo());
+    expect(page.motion()).toEqual(motion);
+    expect(page.shots()).toEqual([far]);
+    expect(page.history().canUndo).toBe(false);
+    await page.does(({ history }) => history.redo());
+    expect(page.looksAt("f", 1, "gripper")).toBeCloseTo(0);
+  });
+
+  it("still looks at it after Kinora deleted the step, and is as it was once you undo that in the chat", async () => {
+    const page = await tourPage([far]);
+    helper.motion = applyChanges(motion, without("far"));
+    await page.does(({ motion: now }) => now.took({ made: { steps: [{ id: "far", before: motion.steps[3]!, after: null }], groups: [] } }));
+    expect(page.motion().steps).toHaveLength(3);
+    expect(page.looksAt("f", 1, "gripper")).toBeCloseTo(0);
+    helper.motion = motion;
+    await page.does(({ motion: now }) => now.took({ after: motion }));
+    expect(page.shots()).toEqual([far]);
+  });
+
+  it("leaves the tour alone when the thing stands where it did as the shot starts", async () => {
+    const page = await tourPage([far]);
+    const quicker = { ...motion.steps[3]!, time: 2 } as MotionFile["steps"][number];
+    await page.does(({ motion: now }) => expect(now.change([{ change: "step", step: quicker }])).toBe(true));
+    expect(page.shots()[0]).toBe(far);
   });
 });
 

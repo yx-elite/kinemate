@@ -623,7 +623,9 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
   back the tour made from the motion.
 - **Undo and Undo all** work as for steps, shot by shot. One chat's changes to the motion and to the tour go
   back together, or neither does. A shot that only moved to its place again, because the cycle got shorter,
-  counts as untouched. In whatever order you undo them, the last one brings the automatic tour back.
+  counts as untouched. So does one whose camera only went along with the thing it follows as the motion
+  changed: the shot goes back, and its camera stays with the thing (`undoShots`). In whatever order you undo
+  them, the last one brings the automatic tour back.
 
 What you see while it waits is in "Kinora and the camera's row" in [motion.md](motion.md).
 

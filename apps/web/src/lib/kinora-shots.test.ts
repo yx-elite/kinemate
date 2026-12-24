@@ -113,6 +113,30 @@ describe("Undo of Kinora's changes", () => {
     expect(undoShots(again, changed.filter(({ id }) => id === "k1"), short)).toMatchObject({ clashes: [], back: [{ id: "k1", after: null }] });
   });
 
+  describe("for a shot whose camera went along with the thing it follows since, as the motion changed", () => {
+    const follows = (x: number, end = x): Partial<TourShot> => ({ camera: { start: pose(x), end: pose(end), follow: "lift" } as unknown as TourShot["camera"] });
+    const at = (x: number, more: Partial<TourShot> = {}) => shot("lift", 4, { step: "up", at: 7.5, ...follows(x), ...more });
+    const [renamed, spoken] = [{ title: "Up" }, { title: "Up", words: "Up it goes." }];
+    const pose = (x: number) => ({ position: [x, -4000, 1000], target: [x, 0, 1000] });
+
+    it("takes the change back and leaves the camera with its thing", () => {
+      expect(undoShots([at(300, renamed)], [{ id: "lift", before: at(0), after: at(0, renamed) }], timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(300, renamed), after: at(300) }] });
+      // It went along between two changes, and once more after them.
+      const made = [{ id: "lift", before: at(0), after: at(0, renamed) }, { id: "lift", before: at(300, renamed), after: at(300, spoken) }];
+      expect(undoShots([at(500, spoken)], made, timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(500, spoken), after: at(500) }] });
+    });
+
+    it("puts another camera back as it was", () => {
+      const before = shot("lift", 4, { step: "push", at: 7.5, camera });
+      expect(undoShots([at(300)], [{ id: "lift", before, after: at(0) }], timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(300), after: before }] });
+    });
+
+    it("still names it when its camera changed in any other way", () => {
+      const made = [{ id: "lift", before: at(0), after: at(0, renamed) }];
+      for (const now of [at(0, { ...renamed, ...follows(0, 300) }), at(300, { title: "Mine" }), shot("lift", 4, { step: "up", at: 7.5, ...renamed, camera })]) expect(undoShots([now], made, timing).clashes).toEqual([now.title]);
+    });
+  });
+
   it("finds the automatic tour again whatever order you undo the changes in", () => {
     const events = [first, second].map(({ changed }, at) => ({ type: "change-end", id: `c${at}`, result: "applied", shots: changed, ...(at === 0 && { made: line }) }) as const);
     const other = kinoraShots(first.shots, [{ id: "whole", shot: { seconds: 4 } }], timing);

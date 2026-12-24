@@ -243,7 +243,9 @@ export function ModelStage({
   const chat = useRef<ChatHandle>(null);
   /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
   const [newest, setNewest] = useState<ProposalListed>();
-  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id);
+  /** Takes the tour's cameras along with a change of the motion. */
+  const goesAlong = useRef<ShowcaseState["goAlong"]>(undefined);
+  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id, (was, now) => goesAlong.current?.(was, now));
   /** A move you make by hand, from a part's menu on the Motion page: never while Kinora's draft shows, which you accept first. */
   const makeMove = useMakeMove({ view, motion: motionFile.saved ?? null, change: motionFile.change, up: placement.placed.up, nameOf });
   const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
@@ -468,6 +470,7 @@ export function ModelStage({
   const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
   useEffect(() => {
     tookShots.current = showcase.took;
+    goesAlong.current = showcase.goAlong;
   });
   /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
   const touring = showcase.player.state !== null;

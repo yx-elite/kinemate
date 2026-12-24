@@ -1,6 +1,6 @@
 "use client";
 
-import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
+import { carriedThings, dollyOf, type DrawnBox, type MotionFile, moverOf, onLine, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
@@ -13,7 +13,7 @@ import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
 import { sameShots } from "@/lib/tour-edits";
-import { takenAlong } from "@/lib/tour-follow";
+import { followOf, shotsAlong, takenAlong } from "@/lib/tour-follow";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
@@ -217,6 +217,24 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
       }
       const line = kept?.some(({ at }) => at === undefined) ? onLine(kept, times) : (kept ?? wrote ?? settled());
       if (line.length > 0) changeShots(withShots(line, changed), true);
+    },
+    /**
+     * The saved motion changed from `was` to `now`: each shot whose camera follows a thing goes along to where that
+     * stands now, as part of the motion's own undo step. Also on the pages that show no motion, where Kinora may change it.
+     */
+    goAlong(was: MotionFile, now: MotionFile) {
+      const tour = choice.newest();
+      if (!canEdit || !tour.shots?.some((shot) => dollyOf(shot)?.follow !== undefined)) return;
+      const measure = (paths: readonly string[]) => view.current?.measure(paths) ?? null;
+      const [before, after] = [was, now].map((motion) => {
+        const drawn = new Map(motion.groups.flatMap(({ id, parts }) => {
+          const box = boxes?.get(id) ?? measure(parts);
+          return box ? [[id, box] as const] : [];
+        }));
+        return { times: timing(motion.steps).times, follow: followOf(motion, drawn, (path) => measure([path])) };
+      });
+      const shots = shotsAlong(tour.shots, before!, after!);
+      if (shots.some((shot, at) => shot !== tour.shots![at])) choice.change({ ...tour, shots }, false, true);
     },
     changeLook: (next: TourLook) => (canEdit ? choice.change({ ...choice.newest(), look: next }) : setOwnLook(next)),
   };

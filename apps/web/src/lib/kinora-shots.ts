@@ -1,5 +1,6 @@
-import { blocksOf, type ChangedShot, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
+import { blocksOf, type ChangedShot, dollyOf, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
 import { changeShot, placeShot, sameShots } from "./tour-edits";
+import { movedAs } from "./tour-follow";
 
 type Shots = readonly TourShot[];
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -95,6 +96,20 @@ export function withShots(line: Shots, changed: readonly ChangedShot[]): TourSho
 const untouched = (a: TourShot | null, b: TourShot | null, timing: Cycle) => sameShot(a, b) || (a !== null && b !== null && sameShots(onLine([a], timing), onLine([b], timing)));
 
 /**
+ * What a shot goes back to as a change is undone that made it `after`: how it was `before`. Its camera may have
+ * gone along with the thing it follows since (`shotsAlong`): then so does the one it gets back, when that follows
+ * the same thing from the same step. Undefined when the shot changed since in any other way, to `now`.
+ */
+function backTo({ before, after }: ChangedShot, now: TourShot | null, timing: Cycle): TourShot | null | undefined {
+  if (untouched(now, after, timing)) return before;
+  const [was, left, stands] = [before, after, now].map((shot) => (shot ? dollyOf(shot) : undefined));
+  if (!after || left?.follow === undefined || !stands) return undefined;
+  const by = stands.start.target.map((at, axis) => at - left.start.target[axis]!);
+  if (!untouched(now, { ...after, camera: movedAs(left, by) }, timing)) return undefined;
+  return before && was?.follow === left.follow && before.step === after.step ? { ...before, camera: movedAs(was, by) } : before;
+}
+
+/**
  * What takes back Kinora's changes `made`, oldest first, on the tour's shots `line` as they are kept now: each
  * shot goes back to how it was before the first of them. `clashes` are the titles of those that changed since,
  * or between two of the changes, by the engineer or anyone: those stay as they are, so no edit is lost.
@@ -104,14 +119,16 @@ export function undoShots(line: Shots, made: readonly ChangedShot[], timing: Cyc
   const whole = new Map<string, ChangedShot & { broken: boolean }>();
   for (const one of made) {
     const earlier = whole.get(one.id);
-    whole.set(one.id, { ...one, before: earlier ? earlier.before : one.before, broken: Boolean(earlier && (earlier.broken || !untouched(earlier.after, one.before, timing))) });
+    const before = earlier ? backTo(earlier, one.before, timing) : one.before;
+    whole.set(one.id, { ...one, before: before ?? null, broken: Boolean(earlier?.broken) || before === undefined });
   }
   const back: ChangedShot[] = [];
   const clashes: string[] = [];
-  for (const { id, before, after, broken } of whole.values()) {
-    const current = now.get(id) ?? null;
-    if (broken || !untouched(current, after, timing)) clashes.push((current ?? after ?? before)!.title);
-    else if (!sameShot(before, current)) back.push({ id, before: current, after: before });
+  for (const { broken, ...one } of whole.values()) {
+    const current = now.get(one.id) ?? null;
+    const was = broken ? undefined : backTo(one, current, timing);
+    if (was === undefined) clashes.push((current ?? one.after ?? one.before)!.title);
+    else if (!sameShot(was, current)) back.push({ id: one.id, before: current, after: was });
   }
   return { back, clashes };
 }

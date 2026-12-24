@@ -48,8 +48,11 @@ function withChanges(motion: MotionFile, changes: readonly MotionChange[]): Moti
  * as after another window of yours built here. The file is read again when the tab shows, when this
  * window starts or stops building, when the builder changed the module while you watch, and after a
  * save failed. With `version` it is that saved version's motion, read-only.
+ *
+ * `onChange` hears each change to the saved motion that Undo takes back, yours or Kinora's, right after `history`
+ * does, but none while a draft shows. What it changes `along` in `history` undoes together with the motion.
  */
-export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string) {
+export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string, onChange?: (was: MotionFile, now: MotionFile) => void) {
   const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
   const [accepting, setAccepting] = useState(false);
@@ -127,7 +130,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       toast.error(told(problemsOf(checked.error)));
       return false;
     }
-    if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
+    if (record) {
+      history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
+      if (!draft) onChange?.(base, checked.data);
+    }
     setSaved(checked.data);
     post(base, { changes: made }).then(
       // Once a save failed, the last save's answer shows the file: it holds every save before it.
@@ -184,7 +190,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       const now = earlier ? base : (made && shown !== undefined && withChanges(base, changesOf(base, made.steps, made.groups))) || given || (await readSaved(route));
       if (!now) return;
       const before = earlier ?? base;
-      if (shown !== undefined && changesBetween(before, now).length > 0) history.record("motion", before, now, { alone: true });
+      if (shown !== undefined && changesBetween(before, now).length > 0) {
+        history.record("motion", before, now, { alone: true });
+        if (!draft) onChange?.(before, now);
+      }
       latest.current = now;
       setSaved(now);
     });

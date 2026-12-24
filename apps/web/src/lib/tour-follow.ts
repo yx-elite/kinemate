@@ -1,4 +1,4 @@
-import { boxMiddle, carriedThings, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, type ShotCamera, STILL } from "@kinemate/schema";
+import { boxMiddle, carriedThings, dollyOf, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, type ShotCamera, STILL, type Timing, type TourShot } from "@kinemate/schema";
 
 /** What a camera follows or looks at: its middle as drawn, in mm, and the group that moves it, if one does. */
 type Anchor = { group?: string; middle: readonly [number, number, number] };
@@ -43,6 +43,13 @@ export function followOf(motion: PlayedMotion, boxes: ReadonlyMap<string, DrawnB
   };
 }
 
+/** `camera` moved by `by`, in mm, as a whole. */
+export function movedAs(camera: ShotCamera, by: readonly number[]): ShotCamera {
+  const point = ([x, y, z]: ShotCamera["start"]["target"]): ShotCamera["start"]["target"] => [x + by[0]!, y + by[1]!, z + by[2]!];
+  const pose = ({ position, target }: ShotCamera["start"]) => ({ position: point(position), target: point(target) });
+  return { ...camera, start: pose(camera.start), end: pose(camera.end) };
+}
+
 /** A moment of a cycle, which says where a thing stands then. */
 type When = { follow: Follow | undefined; seconds: number };
 
@@ -54,8 +61,21 @@ type When = { follow: Follow | undefined; seconds: number };
 export function takenAlong(camera: ShotCamera, was: When, now: When): ShotCamera {
   const [from, to] = [was, now].map(({ follow, seconds }) => (camera.follow === undefined ? null : follow?.(camera.follow, seconds)));
   const by = from && to ? to.map((at, axis) => Math.sign(at - from[axis]!) * Math.round(Math.abs(at - from[axis]!) * 1000)) : [];
-  if (!by.some(Boolean)) return camera;
-  const point = ([x, y, z]: ShotCamera["start"]["target"]): ShotCamera["start"]["target"] => [x + by[0]!, y + by[1]!, z + by[2]!];
-  const pose = ({ position, target }: ShotCamera["start"]) => ({ position: point(position), target: point(target) });
-  return { ...camera, start: pose(camera.start), end: pose(camera.end) };
+  return by.some(Boolean) ? movedAs(camera, by) : camera;
+}
+
+/** A motion as a camera that follows a thing sees it: when each step starts, and where things stand. */
+type Followed = { times: Timing["times"]; follow: Follow };
+
+/**
+ * `shots` once the motion `was` became `now`: a camera that follows a thing goes along to where that stands now
+ * as the shot's step starts, or at 0 s with none, so it still films the thing. Every other shot is the same object.
+ */
+export function shotsAlong(shots: readonly TourShot[], was: Followed, now: Followed): TourShot[] {
+  return shots.map((shot) => {
+    const camera = dollyOf(shot);
+    const [before, after] = [was, now].map(({ follow, times }): When => ({ follow, seconds: times.get(shot.step ?? "")?.start ?? 0 }));
+    const along = camera && takenAlong(camera, before!, after!);
+    return along === camera ? shot : { ...shot, camera: along };
+  });
 }
