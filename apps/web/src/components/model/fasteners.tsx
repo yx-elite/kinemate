@@ -52,8 +52,8 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
     const fresh = () => current && sent.current === answers;
     api.get(path, FastenerList.nullable()).then(
       (list) => fresh() && heard(list),
-      // Without the list nothing is hidden as a fastener, and the model still shows.
-      () => fresh() && setRead({ key, list: null }),
+      // The list there is stays. With none, nothing is hidden as a fastener, and the model still shows.
+      () => fresh() && setRead((now) => (now?.key === key ? now : { key, list: null })),
     );
     return () => {
       current = false;
