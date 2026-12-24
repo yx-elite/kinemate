@@ -1,4 +1,4 @@
-import { readdir, rename, writeFile } from "node:fs/promises";
+import { cp, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
@@ -8,6 +8,7 @@ import { LockLostError, NotDeletableError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { listModules } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
+import { openWorkspace } from "./open-workspace.ts";
 import { modulePaths } from "./paths.ts";
 import { listRecent } from "./recent.ts";
 import { loadSettings, saveSettings } from "./settings-store.ts";
@@ -55,6 +56,17 @@ describe("deleteWorkspace", () => {
     expect(await readdir(parent)).toEqual([]);
     expect(await listRecent()).toEqual([]);
     expect((await loadSettings()).pinned).toEqual([]);
+  });
+
+  it("deletes only the copy when you delete a copy, and the first one stays on the recent list", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    await cp(workspace.path, path.join(parent, "Backup.kinemate"), { recursive: true });
+    const copy = await openWorkspace(path.join(parent, "Backup.kinemate"));
+
+    await deleteWorkspace(copy.path, copy.id);
+
+    expect(await readdir(parent)).toEqual(["Line A.kinemate"]);
+    expect((await listRecent()).map(({ id }) => id)).toEqual([workspace.id]);
   });
 
   it("deletes nothing when the folder now holds another workspace", async () => {

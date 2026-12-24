@@ -1,15 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
+import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import type { UsageLine } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
-import { readChat, startChat } from "./chats.ts";
+import { readChat, readModuleChat, startChat } from "./chats.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { NoSourceRevisionError, PartListMissingError } from "./errors.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { takeLock } from "./lock/take-lock.ts";
+import { openWorkspace } from "./open-workspace.ts";
 import { localRunsFolder, modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
 import { importStep } from "./revisions.ts";
@@ -67,6 +68,24 @@ describe("runInputs", () => {
     await imported({ listed: false });
     await expect(runInputs(root, "infeed")).rejects.toBeInstanceOf(PartListMissingError);
   });
+});
+
+it("keeps the chats of a copied workspace apart from the first one's", async () => {
+  await imported();
+  const copy = `${root.slice(0, -".kinemate".length)} backup.kinemate`;
+  await cp(root, copy, { recursive: true });
+  const { id } = await openWorkspace(copy);
+  const chatOn = async (folder: string, hint: string) => {
+    const { workspace, module, revision } = await runInputs(folder, "infeed");
+    await startChat(workspace.id, module.id, randomUUID(), { format: 1, startedAt: new Date().toISOString(), workspace, module, revision, hint, find: true, adapter: "claude-code" });
+    return workspace.id;
+  };
+  // The id each page has in its address, which is how it asks for its chats.
+  expect(await chatOn(root, "on the first one")).toBe(workspace);
+  expect(await readModuleChat(copy, "infeed")).toBeUndefined();
+  expect(await chatOn(copy, "on the copy")).toBe(id);
+  expect((await readModuleChat(root, "infeed"))?.head.hint).toBe("on the first one");
+  expect((await readModuleChat(copy, "infeed"))?.head.hint).toBe("on the copy");
 });
 
 describe("run folders", () => {

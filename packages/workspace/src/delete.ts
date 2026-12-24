@@ -7,7 +7,7 @@ import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { isWorkspaceFolder, modulePaths, workspacePaths } from "./paths.ts";
-import { removeRecent } from "./recent.ts";
+import { idOnList, removeRecent } from "./recent.ts";
 import { forgetPins } from "./settings-store.ts";
 
 /**
@@ -22,12 +22,12 @@ export async function deleteModule(held: HeldLock): Promise<void> {
 
 /**
  * Deletes the workspace folder at `root`, for everyone, and takes it off the recent list and its pins off. The path
- * comes from the recent list, so it deletes only a .kinemate folder whose workspace.json still has
- * this `id`, and fails with `NotDeletableError` otherwise.
+ * comes from the recent list, so it deletes only a .kinemate folder that is still the workspace the list
+ * knows by this `id`, going by its workspace.json, and fails with `NotDeletableError` otherwise.
  */
 export async function deleteWorkspace(root: string, id: string): Promise<void> {
   const file = isWorkspaceFolder(root) ? await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined) : undefined;
-  if (file?.id !== id) throw new NotDeletableError(root);
+  if (!file || (await idOnList(root, file.id)) !== id) throw new NotDeletableError(root);
   await removeFolder(root);
   await removeRecent(id);
   await forgetPins(id);

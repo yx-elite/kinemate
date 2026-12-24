@@ -8,6 +8,7 @@ import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
 import { localChatsFolder, workspacePaths } from "./paths.ts";
+import { idOnList } from "./recent.ts";
 import { settingsFolder } from "./settings-store.ts";
 
 /** A chat's id, which names its file. */
@@ -109,8 +110,9 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
 export async function readModuleChat(root: string, moduleId: string, runId?: string): Promise<Chat | undefined> {
   const workspace = await readJson(workspacePaths(root).file, WorkspaceFile);
   if (!workspace) throw new NotAWorkspaceError(root);
-  const id = runId ?? (await listChats(workspace.id, moduleId))[0]?.id;
-  return id === undefined ? undefined : readChat(workspace.id, moduleId, id).catch(() => undefined);
+  const workspaceId = await idOnList(root, workspace.id);
+  const id = runId ?? (await listChats(workspaceId, moduleId))[0]?.id;
+  return id === undefined ? undefined : readChat(workspaceId, moduleId, id).catch(() => undefined);
 }
 
 /**

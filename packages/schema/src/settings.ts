@@ -17,8 +17,12 @@ export const Provider = z.discriminatedUnion("kind", [
 ]);
 export type Provider = z.infer<typeof Provider>;
 
-/** One workspace on the recent list. The id lets `/workspaces/[id]` find its folder. */
-export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOpenedAt: z.iso.datetime() });
+/**
+ * One workspace on the recent list. The id lets `/workspaces/[id]` find its folder. It is the one in the folder's
+ * workspace.json, but for a copy of a workspace on the list: that one has an id of its own on this computer, and
+ * `copyOf` is the one in its workspace.json.
+ */
+export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOpenedAt: z.iso.datetime(), copyOf: z.uuid().optional() });
 export type RecentWorkspace = z.infer<typeof RecentWorkspace>;
 
 /** One module you opened on this computer, and when. */

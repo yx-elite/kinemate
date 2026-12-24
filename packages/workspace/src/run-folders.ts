@@ -10,6 +10,7 @@ import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
+import { idOnList } from "./recent.ts";
 import { currentRevision } from "./revisions.ts";
 import { addUsage } from "./usage.ts";
 
@@ -47,7 +48,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
   if (!(await exists(tree)) || !(await exists(parts))) throw new PartListMissingError();
   const { up, front } = placedBy(await readPlacement(root, moduleId), guessUp(file.program));
   return {
-    workspace: { id: workspace.id, name: workspace.name },
+    workspace: { id: await idOnList(root, workspace.id), name: workspace.name },
     module: { id: moduleId, name: module.name },
     revision,
     sha256: file.sha256,
