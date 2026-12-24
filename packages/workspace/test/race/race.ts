@@ -96,13 +96,14 @@ async function takeOverStorm() {
   };
 }
 
-/** Every racer makes version folders at the same moment, as saving versions does. Each must get its own number. */
+/** Every racer moves finished versions into place at the same moment, as saving versions does. Each must get its own number. */
 async function numberFolders() {
   const moduleId = await newModule("numbering");
   const { versions } = modulePaths(base, moduleId);
   await mkdir(versions);
   const racers = await startRacers(RACERS);
-  const startAt = Date.now() + 20;
+  // Long enough for every racer to make its versions first.
+  const startAt = Date.now() + 500;
   const names = await Promise.all(racers.map((racer) => ask<string[]>(racer, { kind: "number", root: base, moduleId, count: NUMBERED_EACH, startAt })));
   stop(racers);
   return { processes: RACERS, folders_each: NUMBERED_EACH, different_numbers: new Set(names.flat()).size, on_disk: (await readdir(versions)).length };

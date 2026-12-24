@@ -311,6 +311,9 @@ same for 2 minutes counts as gone.
   building too, and any `vNNN/` folder without `version.json` from older Kinemates. A
   deleted version is different: deleting renames its `version.json` to `deleted.json` in one step,
   and the folder stays, so its number is never used again. Cleanup leaves it alone.
+- **A proposal save that crashed.** Kinora's proposal is made and moved into place the same way, in
+  `proposals/.saving-<id>/` and then `proposals/pNNN/`. The lock is checked right before the move, so
+  a builder whose computer slept through a takeover never saves over the new builder's proposal.
 - **An import while someone takes over.** The import checks the lock right before it moves its
   folder into place, like every write. It fails with `LockLostError` and saves nothing.
 

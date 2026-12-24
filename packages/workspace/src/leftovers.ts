@@ -3,12 +3,11 @@ import path from "node:path";
 import { CACHE_RECIPE } from "@kinemate/schema";
 import { foldersInCache } from "./cache.ts";
 import { readFolder } from "./fs/read-folder.ts";
-import { removeUnfinished } from "./fs/numbered-folders.ts";
 import { PUBLISHING_PREFIX } from "./fs/publish-folder.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { removeImportLeftovers } from "./revisions.ts";
-import { proposalsIn } from "./proposals.ts";
+import { removeProposalLeftovers } from "./proposals.ts";
 import { removeVersionLeftovers } from "./versions.ts";
 
 /**
@@ -18,7 +17,7 @@ import { removeVersionLeftovers } from "./versions.ts";
  */
 export async function cleanLeftovers(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  await Promise.all([removeImportLeftovers(paths), removeVersionLeftovers(paths), removeUnfinished(proposalsIn(paths)), removeCacheLeftovers(paths)]);
+  await Promise.all([removeImportLeftovers(paths), removeVersionLeftovers(paths), removeProposalLeftovers(paths), removeCacheLeftovers(paths)]);
 }
 
 /**
