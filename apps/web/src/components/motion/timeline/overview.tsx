@@ -1,6 +1,7 @@
 "use client";
 
 import type { StepTime } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type KeyboardEvent, memo, type PointerEvent, type Ref, useRef } from "react";
 import type { Section } from "./layout";
 import type { Hue } from "./rows";
@@ -68,7 +69,7 @@ export function Overview({ ref, sections, hues, times, span, width, sight, onSig
       <Marks sections={sections} hues={hues} times={times} span={span} width={width} />
       <span aria-hidden data-shade="left" className="tl-shade pointer-events-none absolute inset-y-0 right-full w-full will-change-transform" />
       <span aria-hidden data-shade="right" className="tl-shade pointer-events-none absolute inset-y-0 left-0 w-full will-change-transform" />
-      <div data-window="" role="scrollbar" aria-label="The part of the cycle in sight" aria-orientation="horizontal" aria-controls="cycle-lanes" aria-valuemin={0} aria-valuemax={Math.round(span)} aria-valuenow={0} tabIndex={0} onKeyDown={step} className="tl-window absolute inset-y-0 left-0 will-change-transform">
+      <div data-window="" role="scrollbar" aria-label={t("timeline.chart.inSight")} aria-orientation="horizontal" aria-controls="cycle-lanes" aria-valuemin={0} aria-valuemax={Math.round(span)} aria-valuenow={0} tabIndex={0} onKeyDown={step} className="tl-window absolute inset-y-0 left-0 will-change-transform">
         <span data-end="left" className="tl-end absolute inset-y-0 left-0 w-[6px]" />
         <span data-end="right" className="tl-end absolute inset-y-0 right-0 w-[6px]" />
       </div>

@@ -52,7 +52,8 @@ async def ask(
 ) -> str:
     """Asks the engineer and says what they answered, in words for Claude. With `several` they
     may tick more than one option; `recommended` are the options marked as Claude's own pick."""
-    answer = await _answer(folder, question, options, within, marks_of(several, recommended))
+    asked = {"question": question, "options": options, **marks_of(several, recommended)}
+    answer = await _answer(folder, asked, within)
     return NO_ANSWER if answer is None else f"The engineer answered: {answer}"
 
 
@@ -79,22 +80,16 @@ async def ask_set(folder: Path, questions: list[dict[str, Any]], within: float) 
     )
 
 
-async def ask_for(folder: Path, question: str, within: float) -> str | None:
-    """Asks the engineer to allow one thing. Gives ALLOW, DENY, their own words, or None for no
-    answer."""
-    return await _answer(folder, question, [ALLOW, DENY], within)
+async def ask_for(folder: Path, approved: dict[str, Any], within: float) -> str | None:
+    """Asks the engineer to allow one change to a step they approved. Gives ALLOW, DENY, their own
+    words, or None for no answer."""
+    return await _answer(folder, {"approved": approved, "options": [ALLOW, DENY]}, within)
 
 
-async def _answer(
-    folder: Path,
-    question: str,
-    options: list[str],
-    within: float,
-    marks: dict[str, Any] | None = None,
-) -> str | None:
+async def _answer(folder: Path, asked: dict[str, Any], within: float) -> str | None:
     """Writes q<N>.question.json and waits for q<N>.answer.json from the helper."""
-    asked = {"format": 1, "question": question, "options": options, **(marks or {})}
-    answer = await _hand(folder, f"q{next(_numbers)}", "question", asked, within)
+    question = {"format": 1, **asked}
+    answer = await _hand(folder, f"q{next(_numbers)}", "question", question, within)
     return None if answer is None else answer["answer"]
 
 

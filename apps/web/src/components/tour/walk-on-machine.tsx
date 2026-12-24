@@ -2,6 +2,7 @@
 
 import type { ShotWalk } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
@@ -171,8 +172,8 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
             type="button"
             data-handle
             style={{ visibility: "hidden" }}
-            aria-label={`Add a point between ${n + 1} and ${n + 2}`}
-            title="Drag to add a point"
+            aria-label={t("tour.walk.addBetween", { before: n + 1, after: n + 2 })}
+            title={t("tour.walk.dragToAdd")}
             onPointerDown={(event) => grab(event, n + 1, (walk, to) => addPoint(walk, n, to))}
             onClick={(event) => event.detail === 0 && setWalk((walk) => addPoint(walk, n, at))}
             className="group focus-ring pointer-events-auto absolute top-0 left-0 -mt-2.5 -ml-2.5 grid size-5 cursor-grab touch-none place-items-center rounded-full active:cursor-grabbing"
@@ -190,7 +191,7 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
         </span>
       ))}
       <span data-height style={{ visibility: "hidden" }} className={cn(LABEL, "absolute top-0 left-0 h-[22px]")}>
-        {(camera.eye / 1000).toFixed(2)} m
+        {t("common.metres", { value: numberText(Number((camera.eye / 1000).toFixed(2)), 2, { minimumFractionDigits: 2 }) })}
       </span>
       {places.points.map((_, n) => (
         <button
@@ -199,8 +200,8 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
           data-point
           style={{ visibility: "hidden" }}
           disabled={!canEdit}
-          aria-label={`Point ${n + 1} of the walk`}
-          title="Drag to move the point"
+          aria-label={t("tour.walk.point", { number: n + 1 })}
+          title={t("tour.walk.movePoint")}
           onPointerEnter={() => pointed.put(n)}
           onPointerLeave={() => pointed.put(null)}
           onFocus={() => pointed.put(n)}

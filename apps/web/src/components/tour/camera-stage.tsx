@@ -2,11 +2,11 @@
 
 import type { TourLook } from "@kinemate/schema";
 import { type CameraPose, filmFrame, type Frame, frameToward, type PreviewHandle, sameFrame } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
-import { AGENT } from "@/lib/agent";
 import { CameraOnMachine } from "./camera-on-machine";
 import { FilmFrame, frameStyle } from "./film-frame";
 import { tourPlaying } from "./showcase";
@@ -43,9 +43,9 @@ type Props = {
 };
 
 /** The two tours to compare while a change of Kinora's waits. */
-const VERSIONS: readonly { value: LineVersion; label: string }[] = [
-  { value: "now", label: "Now" },
-  { value: "kinora", label: `${AGENT}\u2019s` },
+const versions = (): readonly { value: LineVersion; label: string }[] => [
+  { value: "now", label: t("tour.camera.films.now") },
+  { value: "kinora", label: t("tour.camera.films.kinora") },
 ];
 
 /**
@@ -86,7 +86,7 @@ export function CameraStage({ view, camera, look, sky, area: { left, right, top,
       <AnimatePresence>
         {mode === "camera" && frame && (
           <FilmFrame ref={film} words={shot ? { id: shot.id, n: at + 1, title: shot.title, words: shot.words, look } : null} gap={gap} onAddShot={edits ? () => camera.add("hold") : undefined}>
-            {camera.waiting && <Segmented floats label="The film to look at" value={camera.version} onChange={camera.setVersion} choices={VERSIONS} />}
+            {camera.waiting && <Segmented floats label={t("tour.camera.film")} value={camera.version} onChange={camera.setVersion} choices={versions()} />}
           </FilmFrame>
         )}
       </AnimatePresence>
@@ -162,20 +162,21 @@ function MovedNote({ left, right, top, onSet, onBack }: { left: number; right: n
     <motion.div initial={away} animate={{ opacity: 1, y: 0 }} exit={away} transition={{ duration: 0.2 }} style={{ left, right, top }} className="absolute flex justify-center">
       <div role="status" className="menu on-stage pointer-events-auto flex h-9 items-center gap-1 pr-1 pl-3 text-(length:--fs-row) whitespace-nowrap">
         <span className="pr-2">
-          You moved the view.<span className="@max-[960px]/stage:hidden"> The shot is as it was.</span>
+          {t("tour.camera.moved")}
+          <span className="@max-[960px]/stage:hidden"> {t("tour.camera.movedShot")}</span>
         </span>
         {onSet && (
           <>
             <Button variant="raised" size="sm" onClick={onSet.start}>
-              Set start
+              {t("tour.camera.setStart")}
             </Button>
             <Button variant="raised" size="sm" onClick={onSet.end}>
-              Set end
+              {t("tour.camera.setEnd")}
             </Button>
           </>
         )}
         <Button size="sm" onClick={onBack}>
-          Back to camera
+          {t("tour.camera.back")}
         </Button>
       </div>
     </motion.div>

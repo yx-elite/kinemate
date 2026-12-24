@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { GripVertical } from "lucide-react";
 import type { DragControls } from "motion/react";
 import type { KeyboardEvent } from "react";
@@ -17,8 +18,8 @@ export function ReorderGrip({ name, drag, onMove }: { name: string; drag: DragCo
   return (
     <button
       type="button"
-      aria-label={`Move ${name}`}
-      title="Drag, or use the arrow keys"
+      aria-label={t("model.grip.move", { name })}
+      title={t("model.grip.how")}
       onPointerDown={(event) => drag.start(event)}
       onKeyDown={onKey}
       className="focus-ring item grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground active:cursor-grabbing"

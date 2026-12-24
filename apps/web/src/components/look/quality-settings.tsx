@@ -1,23 +1,17 @@
 "use client";
 
-import { gradedBy, type Level, type Preset, type Quality, SHADOW_DETAILS, SHARPNESSES } from "@kinemate/schema";
+import { gradedBy, type Preset, type Quality, SHADOW_DETAILS, SHARPNESSES } from "@kinemate/schema";
 import type { Drawn } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { type Choice, Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
 import { Advanced, EVEN, Group, Row, Settings, type LookState } from "./parts";
 
-const PRESETS: Choice<Preset>[] = [
-  { value: "automatic", label: "Auto" },
-  { value: "standard", label: "Standard" },
-  { value: "high", label: "High" },
-  { value: "ultra", label: "Ultra" },
-];
-
-const LEVEL_WORDS: Record<Level, string> = { standard: "Standard", high: "High", ultra: "Ultra" };
+const presets = (): Choice<Preset>[] => (["automatic", "standard", "high", "ultra"] as const).map((value) => ({ value, label: t(`look.quality.levels.${value}`) }));
 
 /** A list of numbers as choices: a segmented choice holds text. */
 const numbers = <T extends number>(values: readonly T[], text: (value: T) => string): Choice<string>[] => values.map((value) => ({ value: String(value), label: text(value) }));
-const SHARPNESS_CHOICES = numbers(SHARPNESSES, (value) => `${value}×`);
+const sharpnesses = () => numbers(SHARPNESSES, (value) => `${numberText(value, 2)}×`);
 const SHADOW_CHOICES = numbers(SHADOW_DETAILS, String);
 
 type Props = {
@@ -46,19 +40,19 @@ export function QualitySettings({ quality, onChange, drawn, state }: Props) {
   };
 
   return (
-    <Settings state={state} reset="Reset quality" chosen={quality} onReset={() => onChange({})}>
-      <Group label="Quality" info={<span role="status" aria-label="Drawn at">{drawnWords(graded.preset, drawn)}</span>}>
-        {() => <Segmented size="sm" label="Quality" value={graded.preset} onChange={choosePreset} choices={PRESETS} className={EVEN} />}
+    <Settings state={state} reset={t("look.quality.reset")} chosen={quality} onReset={() => onChange({})}>
+      <Group label={t("look.quality.title")} info={<span role="status" aria-label={t("look.quality.drawnAt")}>{drawnWords(graded.preset, drawn)}</span>}>
+        {() => <Segmented size="sm" label={t("look.quality.title")} value={graded.preset} onChange={choosePreset} choices={presets()} className={EVEN} />}
       </Group>
-      <Row label="Shadow on the floor">
-        <Switch label="Shadow on the floor" checked={graded.floorShadow} onChange={(floorShadow) => set({ floorShadow })} />
+      <Row label={t("look.quality.floorShadow")}>
+        <Switch label={t("look.quality.floorShadow")} checked={graded.floorShadow} onChange={(floorShadow) => set({ floorShadow })} />
       </Row>
       <Advanced>
-        <Group label="Sharpness">
-          {() => <Segmented size="sm" label="Sharpness" value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={SHARPNESS_CHOICES} className={EVEN} />}
+        <Group label={t("look.quality.sharpness")}>
+          {() => <Segmented size="sm" label={t("look.quality.sharpness")} value={String(graded.sharpness)} onChange={(value) => set({ sharpness: Number(value) as Quality["sharpness"] })} choices={sharpnesses()} className={EVEN} />}
         </Group>
-        <Group label="Shadow detail">
-          {() => <Segmented size="sm" label="Shadow detail" value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={EVEN} />}
+        <Group label={t("look.quality.shadowDetail")}>
+          {() => <Segmented size="sm" label={t("look.quality.shadowDetail")} value={String(graded.shadowDetail)} onChange={(value) => set({ shadowDetail: Number(value) as Quality["shadowDetail"] })} choices={SHADOW_CHOICES} className={EVEN} />}
         </Group>
       </Advanced>
     </Settings>
@@ -67,8 +61,9 @@ export function QualitySettings({ quality, onChange, drawn, state }: Props) {
 
 /** What the picture is drawn at now, in words. */
 function drawnWords(preset: Preset, drawn: Drawn | undefined) {
-  if (drawn?.plain) return "No graphics chip: no shadows or reflections.";
-  if (!drawn) return "Lowers itself when the view gets slow.";
-  if (drawn.lowered) return `Now: ${LEVEL_WORDS[drawn.level]}. Lowered because the view was slow.`;
-  return preset === "automatic" ? `Now: ${LEVEL_WORDS[drawn.level]}. Lowers itself when the view gets slow.` : `Now: ${LEVEL_WORDS[drawn.level]}.`;
+  if (drawn?.plain) return t("look.quality.noChip");
+  if (!drawn) return t("look.quality.lowers");
+  const level = t(`look.quality.levels.${drawn.level}`);
+  if (drawn.lowered) return t("look.quality.nowLowered", { level });
+  return t(preset === "automatic" ? "look.quality.nowLowers" : "look.quality.now", { level });
 }

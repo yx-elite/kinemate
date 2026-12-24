@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronLeft, Send } from "lucide-react";
 import { type FormEvent, useState, useSyncExternalStore } from "react";
@@ -7,13 +8,12 @@ import { toast } from "sonner";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { AGENT } from "@/lib/agent";
 import type { ChatItem } from "./chat-items";
 
 export type Question = Pick<Extract<ChatItem, { kind: "question" }>, "id" | "question" | "options" | "several" | "recommended" | "set">;
 
 /** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
-export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't send your answer.");
+export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : t("chat.ask.notSent"));
 
 /** What you gave to one question so far: the options you ticked, your own words, or that you skipped it. */
 type Draft = { ticked: readonly string[]; own: string; skipped?: boolean };
@@ -67,8 +67,8 @@ function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Que
   if (options.length === 0) return null;
   return (
     <>
-      {several && <p className="text-xs text-muted-foreground">Tick all that apply.</p>}
-      <ul aria-label="Answers" className="-mx-1 flex flex-col gap-0.5">
+      {several && <p className="text-xs text-muted-foreground">{t("chat.ask.several")}</p>}
+      <ul aria-label={t("chat.ask.options")} className="-mx-1 flex flex-col gap-0.5">
         {options.map((option) => {
           const on = draft.ticked.includes(option);
           return (
@@ -76,7 +76,7 @@ function Picks({ question, draft, disabled, onDraft, onPicked }: { question: Que
               <Button type="button" variant="quiet" size="sm" aria-pressed={on} disabled={disabled} className="h-auto min-h-8 w-full justify-start gap-2.5 py-1.5 text-left font-normal whitespace-normal text-foreground" onClick={() => pick(option, on)}>
                 {several ? <Tick on={on} /> : <Radio on={on} />}
                 <span className="min-w-0 flex-1">{option}</span>
-                {recommended.includes(option) && <Tag className="shrink-0">Recommended</Tag>}
+                {recommended.includes(option) && <Tag className="shrink-0">{t("chat.ask.recommended")}</Tag>}
               </Button>
             </li>
           );
@@ -106,8 +106,8 @@ function Radio({ on }: { on: boolean }) {
 
 /** The box for your own words. With several answers they add to your ticks; with one they take the place of the option. */
 function OwnWords({ question, draft, disabled, onDraft }: { question: Question; draft: Draft; disabled: boolean; onDraft: (draft: Draft) => void }) {
-  const placeholder = question.several ? "Add your own words" : question.options.length > 0 ? "Or say it in your words" : "Your answer";
-  return <Input aria-label="Your own answer" placeholder={placeholder} maxLength={2000} value={draft.own} onChange={(event) => onDraft({ own: event.target.value, ticked: question.several ? draft.ticked : [] })} disabled={disabled} className="h-7" />;
+  const placeholder = t(question.several ? "chat.ask.ownHint.add" : question.options.length > 0 ? "chat.ask.ownHint.beside" : "chat.ask.ownHint.alone");
+  return <Input aria-label={t("chat.ask.own")} placeholder={placeholder} maxLength={2000} value={draft.own} onChange={(event) => onDraft({ own: event.target.value, ticked: question.several ? draft.ticked : [] })} disabled={disabled} className="h-7" />;
 }
 
 /**
@@ -129,7 +129,7 @@ export function Answers({ question, disabled, onSend }: { question: Question; di
                 <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left leading-5 whitespace-normal" onClick={() => onSend(option)}>
                   <span>
                     {option}
-                    {pick && <span className="font-normal opacity-70"> · Recommended</span>}
+                    {pick && <span className="font-normal opacity-70"> · {t("chat.ask.recommended")}</span>}
                   </span>
                 </Button>
               );
@@ -153,7 +153,7 @@ export function Answers({ question, disabled, onSend }: { question: Question; di
       <div className="flex gap-1.5">
         <OwnWords question={question} draft={draft} disabled={disabled} onDraft={setDraft} />
         <Button type="submit" size="sm" disabled={disabled || answer === null} className="tabular-nums">
-          {count > 1 ? `Send ${count} answers` : "Send answer"}
+          {t("chat.ask.send", { count: Math.max(1, count) })}
         </Button>
       </div>
     </form>
@@ -168,8 +168,8 @@ function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: 
   };
   return (
     <form onSubmit={submit} className="flex gap-1.5">
-      <Input aria-label="Your own answer" placeholder={offered ? "Or say it in your words" : "Your answer"} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
-      <Button type="submit" size="icon-sm" aria-label="Send your answer" disabled={disabled || !own.trim()}>
+      <Input aria-label={t("chat.ask.own")} placeholder={t(offered ? "chat.ask.ownHint.beside" : "chat.ask.ownHint.alone")} maxLength={2000} value={own} onChange={(event) => setOwn(event.target.value)} disabled={disabled} className="h-7" />
+      <Button type="submit" size="icon-sm" aria-label={t("chat.ask.sendOwn")} disabled={disabled || !own.trim()}>
         <Send />
       </Button>
     </form>
@@ -230,22 +230,24 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
       <div className="flex flex-col gap-2">
         <Picks question={question} draft={draft} disabled={sending} onDraft={setDraft} onPicked={last ? undefined : () => setAt(index + 1)} />
         <OwnWords question={question} draft={draft} disabled={sending} onDraft={setDraft} />
-        {draft.skipped && <p className="text-xs text-muted-foreground">Skipped: {AGENT} uses its best guess.</p>}
+        {draft.skipped && <p className="text-xs text-muted-foreground">{t("chat.ask.skipped")}</p>}
       </div>
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-1.5">
         <Button type="button" variant="raised" size="sm" disabled={index === 0 || sending} onClick={() => setAt(index - 1)}>
           <ChevronLeft />
-          Back
+          {t("common.back")}
         </Button>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {index + 1} of {questions.length}
+          {t("chat.ask.place", { place: index + 1, all: questions.length })}
         </span>
-        <Button type="button" variant="link" size="sm" title="Skip, use your best guess" disabled={sending} className="ml-auto" onClick={skip}>
-          Skip
-        </Button>
-        <Button type="submit" size="sm" disabled={!ready || sending}>
-          {last ? "Send answers" : "Next"}
-        </Button>
+        <span className="ml-auto flex items-center">
+          <Button type="button" variant="link" size="sm" title={t("chat.ask.skipGuess")} disabled={sending} onClick={skip}>
+            {t("chat.ask.skip")}
+          </Button>
+          <Button type="submit" size="sm" disabled={!ready || sending}>
+            {t(last ? "chat.ask.sendAll" : "chat.ask.next")}
+          </Button>
+        </span>
       </div>
     </form>
   );

@@ -1,5 +1,28 @@
-/** Why a change to the motion can't be. The names in quotes are the machine's own: parts, steps and stations. A person reads these, and Kinora in English. */
+/**
+ * The motion's own words: what a step does, and why a change to the motion can't be. The names are the
+ * machine's own: parts, steps and stations. A person reads the problems, and {{agent}} in English.
+ */
 export const motion = {
+  // What a step of the cycle does, after the name of what moves, such as "Pop-up to 100 mm".
+  step: {
+    slide: "{{name}} to {{to}} mm",
+    turn: "{{name}} to {{to}}°",
+    runs: "{{name}} runs",
+    runsTo: "{{name}} runs to {{station}}",
+    // A carried thing, such as a pallet, changes hands: it leaves the machine, or something else holds it now.
+    leaves: "{{name}} leaves",
+    setDown: "{{name}} is set down",
+    setDownAt: "{{name}} is set down at {{station}}",
+    passes: "{{name}} passes to {{to}}",
+    passesAt: "{{name}} passes to {{to}} at {{station}}",
+    onto: "{{name}} goes onto {{to}}",
+    ontoAt: "{{name}} goes onto {{to}} at {{station}}",
+  },
+  // Who holds a carried thing when no belt or moving group does. "Away" is out of the machine.
+  holder: {
+    ground: "the ground",
+    away: "away",
+  },
   problems: {
     nameTwice: 'The name "{{name}}" is used twice.',
     nameKept: 'The name "{{name}}" is kept for where a carried thing can be. Pick another.',

@@ -21,7 +21,7 @@ from typing import Any
 
 from kinemate_worker.shapes import shape_problem
 
-from .proposal import AWAY, GROUND, number, timing
+from .proposal import timing
 
 ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
@@ -86,6 +86,9 @@ def _either(words: list[str]) -> str:
 SHAPE = ("axis", "origin", "travel")
 """What a slide or turn does that its approved steps count on: the way it goes, the point a turn
 turns about, and how far. `SHAPE` in packages/schema's motion.ts."""
+
+ASKED = ("to", "at", "time", "profile", *SHAPE)
+"""What a question to change an approved step can ask about, in the order it is said."""
 
 
 def _group_fields(approved: dict[str, Any] | None, other: dict[str, Any] | None) -> list[str]:
@@ -443,69 +446,38 @@ def remove_step(draft: dict[str, Any], id: str, cycle: Cycle) -> dict[str, Any]:
     return draft | {"cycle": [found for found in draft["cycle"] if found["id"] != id]}
 
 
-def change_words(step: dict[str, Any], change: dict[str, Any], groups: list[dict[str, Any]]) -> str:
-    """A change to an approved step in the engineer's words, such as "time 0.5 s → 0.3 s"."""
-    if change.get("remove"):
-        return "remove it"
-    turn = any(g["id"] == step.get("group") and g["kind"] == "turn" for g in groups)
-    unit = "" if step["do"] != "move" else "°" if turn else " mm"
-
-    def place(value: Any) -> str:
-        return "nothing" if value is None else f"{number(value)}{unit}" if unit else str(value)
-
-    said = []
-    if "to" in change:
-        verb = "move" if unit else "go"
-        said.append(f"{verb} to {place(step.get('to'))} → {place(change['to'])}")
-    if "at" in change:
-        said.append(f"show up at {place(step.get('at'))} → {place(change['at'])}")
-    if "time" in change:
-        said.append(f"time {number(step['time'])} s → {number(change['time'])} s")
-    if "profile" in change:
-        was, now = _profile_words(step.get("profile")), _profile_words(change["profile"])
-        said.append(f"profile {was} → {now}")
-    group = next((g for g in groups if g["id"] == step.get("group")), {})
-    for key in SHAPE:
-        if key in change:
-            was, now = group.get(key), change[key]
-            said.append(
-                f"its group's {key} {place(was) if key == 'travel' else _point(was)} → "
-                f"{place(now) if key == 'travel' else _point(now)}"
-            )
-    return ", ".join(said)
-
-
-def _point(value: Any) -> str:
-    """A point or a way in 3D, such as "(0, 0, 1)"."""
-    return "nothing" if value is None else f"({', '.join(number(one) for one in value)})"
-
-
-def _profile_words(profile: Any) -> str:
-    if isinstance(profile, dict):
-        return (
-            f"own ({round(profile['speedUp'] * 100)}% speeding up, "
-            f"{round(profile['slowDown'] * 100)}% slowing down)"
-        )
-    return str(profile or "smooth")
-
-
-HOLDER_WORDS = {GROUND: "the ground", AWAY: "away"}
-
-
-def step_words(step: dict[str, Any], things: list[dict[str, Any]]) -> str:
-    """A step as the timeline names it, such as "Stopper 1 to 25 mm", "Top belt runs" or
-    "Pallet 1 passes to Pop-up"."""
-    names = {thing["id"]: thing for thing in things}
+def approved_ask(
+    step: dict[str, Any], change: dict[str, Any], motion: dict[str, Any], why: str
+) -> dict[str, Any]:
+    """What a question to change an approved step asks, as the ApprovedAsk shape: the step by the
+    names on the timeline, each thing that would change, from what to what, and why. No changes
+    mean the step would go. The helper says it in the engineer's language."""
+    things = {thing["id"]: thing for thing in (*motion["belts"], *motion["groups"])}
 
     def name(id: str) -> str:
-        return names.get(id, {}).get("name", id)
+        return things.get(id, {}).get("name", id)
 
+    def named(what: str, value: Any) -> Any:
+        """What a pass goes to is a thing, so it is said by its name."""
+        return name(value) if what == "to" and step["do"] == "pass" else value
+
+    asked: dict[str, Any] = {"do": step["do"]}
+    group = things.get(step.get("group"), {})
     if step["do"] == "run":
-        return f"{name(step['belt'])} runs" + (f" to {step['to']}" if "to" in step else "")
-    if step["do"] == "pass":
-        to = HOLDER_WORDS.get(step["to"]) or name(step["to"])
-        at = f" at {step['at']}" if "at" in step else ""
-        return f"{name(step['thing'])} passes to {to}{at}"
-    group = names.get(step["group"], {})
-    unit = "°" if group.get("kind") == "turn" else " mm"
-    return f"{name(step['group'])} to {number(step['to'])}{unit}"
+        asked["name"] = name(step["belt"])
+    elif step["do"] == "pass":
+        onto = things.get(step["to"], {}).get("kind") == "carried"
+        asked |= {"name": name(step["thing"]), "onto": onto}
+    else:
+        asked |= {"name": name(step["group"]), "turns": group.get("kind") == "turn"}
+    asked |= {key: named(key, step[key]) for key in ("to", "at") if key in step}
+    changes = [
+        {
+            "what": what,
+            "from": named(what, (group if what in SHAPE else step).get(what)),
+            "to": named(what, change[what]),
+        }
+        for what in ASKED
+        if what in change
+    ]
+    return {"step": asked, "changes": changes, "why": why}

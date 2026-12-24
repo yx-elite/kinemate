@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
@@ -46,7 +47,7 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
         anchor={place === undefined ? undefined : place instanceof Element ? place : at(place)}
         align={point ? "start" : "end"}
         sideOffset={point ? 2 : 4}
-        aria-label={shown?.title ? `Menu of ${shown.title}` : "Part menu"}
+        aria-label={shown?.title ? t("model.menu.of", { part: shown.title }) : t("model.menu.name")}
         className="w-auto max-w-72 min-w-44"
       >
         {shown?.title && <p className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{shown.title}</p>}

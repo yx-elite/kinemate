@@ -1,12 +1,12 @@
 "use client";
 
 import type { Held, MotionStep, StepTime } from "@kinemate/schema";
+import { factsText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, Plus } from "lucide-react";
 import { type CSSProperties, Fragment, memo } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
-import { AGENT } from "@/lib/agent";
 import { type Row, stepsNear } from "./layout";
 import type { Hue, Round } from "./rows";
 import { textWidth } from "./text-width";
@@ -86,7 +86,7 @@ function Bar({ step, sign, start, end, said: { inside, beside, width: wide } = {
     <Fragment>
       <button
         type="button"
-        aria-label={`${words.what(step)}, ${round(end - start)} s, ${words.start(step)}${step.approved ? ", approved" : ""}${ghost ? `, as ${AGENT} would change it` : ""}`}
+        aria-label={factsText([words.what(step), t("when.seconds", { seconds: round(end - start) }), words.start(step), ...(step.approved ? [t("timeline.bar.approved")] : []), ...(ghost ? [t("timeline.bar.waiting")] : [])])}
         aria-pressed={selected === step.id}
         data-step={step.id}
         data-hue={hue}
@@ -152,6 +152,7 @@ export const Lane = memo(function Lane({ row, hue, signs, top, out, near, over, 
   const place = (seconds: number) => placeOf(seconds, perSecond);
   const busy = signs.includes("1");
   const carried = row.kind === "carried";
+  const follows = near && runs && row.follows !== undefined ? t("timeline.row.follows", { belt: words.nameOf(row.follows) }) : "";
   /** Each step near the view with what its bar says, where that ends, and where the next step on the row starts. A carried thing's row has its holders beside the bars instead. */
   const steps = (near ? nearSteps(row.steps, line) : []).map((found) => {
     const after = row.steps[found.at + 1]?.id;
@@ -171,13 +172,12 @@ export const Lane = memo(function Lane({ row, hue, signs, top, out, near, over, 
           const { start, end } = times.get(step.id)!;
           if (PAD + end * perSecond < from || PAD + start * perSecond > to) return null;
           const [left, long] = [place(start), longOf(start, end, perSecond)];
-          const said = `follows ${words.nameOf(row.follows!)}`;
-          const width = textWidth(said, sizes.letters);
+          const width = textWidth(follows, sizes.letters);
           return (
             <span key={step.id} aria-hidden data-running={runSigns?.[at] === "1" || undefined} className="bar-follows pointer-events-none absolute flex items-center justify-center overflow-hidden" style={{ left, width: long, top: 5, height: sizes.row - 10 }}>
               {width + ROUND_WORDS <= long && (
                 <span {...stays(left, long, width, "middle")} className="text-(length:--fs-note) leading-none font-medium whitespace-nowrap">
-                  {said}
+                  {follows}
                 </span>
               )}
             </span>
@@ -196,7 +196,7 @@ export const Lane = memo(function Lane({ row, hue, signs, top, out, near, over, 
       ))}
       {/* Under the bars (they sit one layer up), so a bar that meets the playhead stays the one you grab. The chart keeps it at the playhead. */}
       {near && adds && !busy && (
-        <Tool label={`Add a step for ${row.name} here`} render={<Button variant="quiet" size="icon-sm" data-add="" className={cn("absolute left-0 h-auto w-6 transition-opacity focus-visible:opacity-100", over ? "opacity-100" : "opacity-0")} style={{ top: 1, height: sizes.row - 3 }} />}>
+        <Tool label={t("timeline.row.addStep", { name: row.name })} render={<Button variant="quiet" size="icon-sm" data-add="" className={cn("absolute left-0 h-auto w-6 transition-opacity focus-visible:opacity-100", over ? "opacity-100" : "opacity-0")} style={{ top: 1, height: sizes.row - 3 }} />}>
           <Plus size={14} />
         </Tool>
       )}
@@ -236,7 +236,7 @@ export const HeadLane = memo(function HeadLane({ rows, signs, hues, folded, roun
         const long = placeOf(rounds[at + 1]?.start ?? end, perSecond) - left - 2;
         if (left + long < scale.from || left > scale.to || long < 6) return null;
         const now = at === roundNow;
-        const full = `Round ${n}${name ? ` · ${name}` : ""}`;
+        const full = `${t("timeline.row.round", { n })}${name ? ` · ${name}` : ""}`;
         const count = `${roundDone}/${steps.length}`;
         const need = (said: string) => textWidth(said, sizes.letters) + 8 + (now ? textWidth(count, sizes.letters) + 18 : 0);
         const said = [full, String(n)].find((words) => need(words) <= long);

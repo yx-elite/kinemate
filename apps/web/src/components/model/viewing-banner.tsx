@@ -1,6 +1,7 @@
 "use client";
 
 import type { Version } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -27,7 +28,7 @@ function ViewingNote({ label, lead, more, now, children }: { label: string; lead
       <div className="flex shrink-0 items-center gap-[3px]">
         {children}
         <Link href={now} className={buttonVariants({ variant: "raised", size: "sm" })}>
-          <span>Back to current</span>
+          <span>{t("model.viewing.back")}</span>
         </Link>
       </div>
     </div>
@@ -43,12 +44,12 @@ export function ViewingBanner({ version, now, same }: { version: Version; now: s
   const { canEdit } = useBuilder();
   const [restoring, setRestoring] = useState(false);
   // The version keys save the module as it is now, which isn't what the stage shows.
-  useVersionKeys(() => toast("Go back to Current to save a version.", { id: "viewing" }));
+  useVersionKeys(() => toast(t("model.viewing.backToSave"), { id: "viewing" }));
   return (
-    <ViewingNote label={`Viewing ${version.id}`} lead="Read-only" more={same ? "The module is just like this now." : "A saved version never changes."} now={now}>
+    <ViewingNote label={t("model.viewing.version", { version: version.id })} lead={t("model.viewing.readOnly")} more={t(same ? "model.viewing.versionSame" : "model.viewing.versionAbout")} now={now}>
       {canEdit && !same && (
         <Button variant="raised" size="sm" onClick={() => setRestoring(true)}>
-          Restore
+          {t("versions.restore.action")}
         </Button>
       )}
       <RestoreDialog
@@ -70,5 +71,5 @@ export function ViewingBanner({ version, now, same }: { version: Version; now: s
  * own look, placement and motion. It only plays: a change here would change the module.
  */
 export function OtherFileNote({ revision, now }: { revision: string; now: string }) {
-  return <ViewingNote label={`Viewing STEP file ${revision}`} lead="Read-only" more="Not the STEP file in use." now={now} />;
+  return <ViewingNote label={t("model.viewing.file", { revision })} lead={t("model.viewing.readOnly")} more={t("model.viewing.fileAbout")} now={now} />;
 }

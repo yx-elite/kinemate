@@ -1,6 +1,7 @@
 "use client";
 
 import { type Person, type Revision, shownName, type Version, type VersionList } from "@kinemate/schema";
+import { dateText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronDown, ChevronRight } from "lucide-react";
 import Link from "next/link";
@@ -36,12 +37,12 @@ export type SwitchProps = {
   onRead: () => void;
 };
 
-const WHEN = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const DAY = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric" });
+const DAY = { month: "short", day: "numeric" } as const;
+const WHEN = { ...DAY, hour: "numeric", minute: "2-digit" } as const;
 /** "Dec 17": all a row says of when, at its right. The rest shows when you point at the row. */
-const day = (at: string) => DAY.format(new Date(at));
+const day = (at: string) => dateText(at, DAY);
 /** "rev02 · Engineer A · 8 Dec, 09:45": what a row says when you point at it. The year is on the Versions page. */
-const byLine = (person: Person, at: string, from?: string) => [from, shownName(person), WHEN.format(new Date(at))].filter(Boolean).join(" · ");
+const byLine = (person: Person, at: string, from?: string) => [from, shownName(person), dateText(at, WHEN)].filter(Boolean).join(" · ");
 
 /** How many versions the menu lists: the newest ones. The rest are on the Versions page. */
 const NEWEST = 5;
@@ -78,33 +79,33 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
   /** What the name says after it, only when it matters: the saved version or the other STEP file on the stage. */
   const other = version?.id ?? file;
   const files = <Files revisions={revisions} on={on} shown={version ? null : revision} to={to} />;
-  const said = version ? `Viewing ${version.id}, read-only` : file ? `Viewing STEP file ${file}` : live ? `Current, same as ${live}` : all.length > 0 ? "Current, with changes no version keeps" : "Current";
+  const said = version ? t("model.switch.version", { version: version.id }) : file ? t("model.viewing.file", { revision: file }) : live ? t("model.switch.currentSameAs", { version: live }) : t(all.length > 0 ? "model.switch.currentChanged" : "model.switch.current");
 
   return (
     <DropdownMenu onOpenChange={(open) => open && onRead()}>
-      <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={`${name}. Showing: ${said}`} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
+      <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
         <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
         {now && changed && <PulseDot state="ok" />}
         {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
         <ChevronDown className="-mr-1 size-3.5! text-muted-foreground" />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="start" sideOffset={lone ? 4 : 8} aria-label="What the stage shows" className="w-76 max-w-[calc(100vw-1.5rem)]">
-        <p className={GROUP}>Versions</p>
+      <DropdownMenuContent align="start" sideOffset={lone ? 4 : 8} aria-label={t("model.switch.menu")} className="w-76 max-w-[calc(100vw-1.5rem)]">
+        <p className={GROUP}>{t("pages.versions")}</p>
         {/* The module as it is now gets a row of its own only while no version stands for it. */}
         {changed && (
-          <Choice href={to()} current={now} title="The module as it is now, with changes no version keeps yet">
+          <Choice href={to()} current={now} title={t("model.switch.currentHint")}>
             <span className={LEAD}>
               <PulseDot state="ok" />
             </span>
-            <Line title="Current" aside="Changed" />
+            <Line title={t("model.switch.current")} aside={t("model.switch.changed")} />
           </Choice>
         )}
-        {versions && all.length === 0 && <p className="px-2 pb-1.5 text-[13px] text-muted-foreground">No versions yet. Save one to go back to it later.</p>}
+        {versions && all.length === 0 && <p className="px-2 pb-1.5 text-[13px] text-muted-foreground">{t("model.switch.none")}</p>}
         {listed.map((each) => (
           // The version the module is just like now stands for the module itself: it leads there, and you can change it.
-          <Choice key={each.id} href={each.id === live ? to() : to({ version: each.id })} current={each.id === version?.id || (now && each.id === live)} title={`${each.note ?? "No note"}\n${byLine(each.savedBy, each.savedAt, each.revision)}`}>
+          <Choice key={each.id} href={each.id === live ? to() : to({ version: each.id })} current={each.id === version?.id || (now && each.id === live)} title={`${each.note ?? t("versions.noNote")}\n${byLine(each.savedBy, each.savedAt, each.revision)}`}>
             <Id>{each.id}</Id>
-            <Line title={each.note ?? "No note"} faint={!each.note} aside={day(each.savedAt)} />
+            <Line title={each.note ?? t("versions.noNote")} faint={!each.note} aside={day(each.savedAt)} />
           </Choice>
         ))}
         {/* One STEP file is nothing to choose from: every version and the module are on it. */}
@@ -112,7 +113,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
           (lone ? (
             <>
               <DropdownMenuSeparator />
-              <p className={GROUP}>STEP files</p>
+              <p className={GROUP}>{t("model.switch.files")}</p>
               {files}
             </>
           ) : (
@@ -120,13 +121,13 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
               <DropdownMenuSeparator />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  STEP files
+                  {t("model.switch.files")}
                   <span className="ml-auto min-w-0 truncate pl-6 text-xs text-muted-foreground">
                     <span className="tabular-nums">{revision}</span> {revisions.find((each) => each.id === revision)?.fileName}
                   </span>
                   <ChevronRight className="-mr-1 text-muted-foreground" />
                 </DropdownMenuSubTrigger>
-                <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} aria-label="STEP files" className="w-68">
+                <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} aria-label={t("model.switch.files")} className="w-68">
                   {files}
                 </DropdownMenuContent>
               </DropdownMenuSub>
@@ -134,12 +135,12 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
           ))}
         <DropdownMenuSeparator />
         <DropdownMenuLinkItem render={<Link href={versionsHref(workspaceId, moduleId)} />}>
-          All versions
+          {t("model.switch.all")}
           {all.length > listed.length && <span className="ml-auto pl-6 text-xs text-muted-foreground">{all.length}</span>}
         </DropdownMenuLinkItem>
         {now && canEdit && (
           <DropdownMenuItem onClick={askToSaveVersion}>
-            Save version…
+            {t("model.switch.save")}
             <Keys id="saveVersion" className="ml-auto pl-6 pointer-coarse:hidden" />
           </DropdownMenuItem>
         )}
@@ -157,7 +158,7 @@ function Files({ revisions, on, shown, to }: { revisions: StepFile[]; on: string
       <Choice key={each.id} href={each.id === on ? to() : to({ revision: each.id })} current={each.id === shown} title={`${each.fileName}\n${byLine(each.importedBy, each.importedAt)}`}>
         <Id>{each.id}</Id>
         <Line title={each.fileName} aside={inUse ? undefined : day(each.importedAt)} />
-        {inUse && <Tag className="font-sans">In use</Tag>}
+        {inUse && <Tag className="font-sans">{t("model.switch.inUse")}</Tag>}
       </Choice>
     );
   });

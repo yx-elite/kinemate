@@ -27,7 +27,7 @@ import { barWords, type Hue, plain, roundsOf, signsOf, standsNow, startsFrom } f
 import { NAMES, type RowScale, SNAP } from "./scale";
 import type { Phase, Player } from "./use-player";
 import { PAD, sharp, useWindow } from "./use-window";
-import type { wordsFor } from "./words";
+import { type wordsFor, writer } from "./words";
 
 /** The height of the ruler. */
 const RULER = 18;
@@ -154,6 +154,13 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   /** The place and scale the bars were last put at. */
   const stoodFor = useRef("");
 
+  /** Writes the time over the playhead, and where a slide and a turn stand. */
+  const [write] = useState(() => ({
+    clock: writer((seconds) => t("when.seconds", { seconds }), 2),
+    slide: writer((value) => t("common.mm", { value }), 0),
+    turn: writer((value) => t("common.degrees", { value }), 1),
+  }));
+
   /** Puts everything that scrolls sideways in its place, each time the view moves: set below, once all it needs is there. */
   const onMoved = useRef(() => {});
   const view = useWindow({ span, width, letters: sizes.letters, onMoved });
@@ -193,7 +200,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       at.head.style.transform = `translateX(${x}px)`;
     }
     if (at.clock) {
-      const text = `${now.toFixed(2)} s`;
+      const text = write.clock(now);
       if (at.clock.textContent !== text) at.clock.textContent = text;
       const wide = Math.ceil(text.length * CLOCK.letter + CLOCK.sides);
       const left = sharp(Math.max(0, Math.min(width - wide, x + 0.5 - wide / 2)));
@@ -216,7 +223,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       const row = rowById.get(id);
       const group = motion.groups.find((found) => found.id === id);
       if (!row || !group || group.kind === "carried" || (!all && !row.steps.some((step) => phase.running.has(step.id)))) continue;
-      const value = `${standsNow(row.steps, times, froms, startOfCycle(group), now).toFixed(group.kind === "turn" ? 1 : 0)}${group.kind === "turn" ? "°" : " mm"}`;
+      const value = write[group.kind](standsNow(row.steps, times, froms, startOfCycle(group), now));
       if (element.dataset.value !== value) element.dataset.value = value;
     }
   };
@@ -542,13 +549,13 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     <div ref={root} data-shown={shown || undefined} className="relative flex min-h-0 flex-1 flex-col text-(length:--fs-row)">
       <div className="grid shrink-0 border-y" style={{ ...columns, height: WHOLE + RULER + 2 }}>
         <div className="flex min-w-0 items-center gap-2 border-r pr-1.5 pl-3">
-          <SearchField label="Find a part" value={find} onChange={onFind} className="min-w-0 flex-1 [&_input]:h-6 [&_input]:pl-6.5 [&_input]:text-(length:--fs-row) [&_svg]:left-2 [&_svg]:size-3" />
+          <SearchField label={t("timeline.chart.find")} value={find} onChange={onFind} className="min-w-0 flex-1 [&_input]:h-6 [&_input]:pl-6.5 [&_input]:text-(length:--fs-row) [&_svg]:left-2 [&_svg]:size-3" />
           <span title={t("counts.movingGroups", { count })} className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
-            {find.trim() ? `${rowById.size} of ${count}` : t("counts.groups", { count })}
+            {find.trim() ? t("timeline.chart.found", { found: rowById.size, all: count }) : t("counts.groups", { count })}
           </span>
           {onApprove && (
-            <span title="Approved" className="w-[22px] shrink-0 text-center text-(length:--fs-note) text-muted-foreground">
-              OK
+            <span title={t("timeline.chart.okHint")} className="w-[22px] shrink-0 text-center text-(length:--fs-note) text-muted-foreground">
+              {t("timeline.chart.ok")}
             </span>
           )}
         </div>
@@ -567,8 +574,8 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
           <div
             ref={ruler}
             role="group"
-            aria-label="Ruler"
-            title="Click or drag to move the playhead"
+            aria-label={t("timeline.chart.ruler")}
+            title={t("timeline.chart.rulerHint")}
             className="relative cursor-ew-resize touch-none overflow-hidden select-none"
             style={{ height: RULER }}
             onPointerDown={(event) => {
@@ -590,7 +597,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       {camera?.row({ px, perSecond, wide, zoomed, names })}
       <ScrollArea viewportRef={setRowsBox} className="min-h-0 flex-1">
         <div className="relative grid min-h-full" style={{ ...columns, height: tall }}>
-          <ul aria-label="Rows" className="relative overflow-hidden border-r" onPointerOver={(event) => setOver(idFrom(event, "row"))} onPointerLeave={leave} onContextMenu={(event) => menu(event, false)}>
+          <ul aria-label={t("timeline.chart.rows")} className="relative overflow-hidden border-r" onPointerOver={(event) => setOver(idFrom(event, "row"))} onPointerLeave={leave} onContextMenu={(event) => menu(event, false)}>
             {drawnLines.map((each) =>
               each.kind === "section" ? (
                 <SectionName key={each.key} name={each.section.name} count={each.section.rows.length} folded={each.folded} top={each.top} out={each.out} sizes={sizes} on={each.section.rows.some(isOn)} onFold={onFold} />
@@ -615,7 +622,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
           <div
             id="cycle-lanes"
             role="group"
-            aria-label="Steps on the timeline"
+            aria-label={t("timeline.chart.steps")}
             data-chain-on={chainOn || undefined}
             // Clipped, not hidden: a hidden box still scrolls by itself to a bar that gets the focus, and the ruler would not.
             className="tl-lanes relative overflow-clip"
@@ -688,13 +695,13 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       {tools &&
         createPortal(
           <>
-            <Tool label="Zoom out" render={<Button variant="quiet" size="icon-sm" disabled={!zoomed} onClick={() => zoom(1 / ZOOM_STEP)} />}>
+            <Tool label={t("timeline.chart.zoomOut")} render={<Button variant="quiet" size="icon-sm" disabled={!zoomed} onClick={() => zoom(1 / ZOOM_STEP)} />}>
               <Minus />
             </Tool>
-            <Tool label="Zoom in" render={<Button variant="quiet" size="icon-sm" disabled={perSecond >= view.most} onClick={() => zoom(ZOOM_STEP)} />}>
+            <Tool label={t("timeline.chart.zoomIn")} render={<Button variant="quiet" size="icon-sm" disabled={perSecond >= view.most} onClick={() => zoom(ZOOM_STEP)} />}>
               <Plus />
             </Tool>
-            <Tool label="Fit the whole cycle" render={<Button variant="quiet" size="icon-sm" disabled={!zoomed} onClick={view.fitAll} />}>
+            <Tool label={t("timeline.chart.fit")} render={<Button variant="quiet" size="icon-sm" disabled={!zoomed} onClick={view.fitAll} />}>
               <Scan />
             </Tool>
           </>,

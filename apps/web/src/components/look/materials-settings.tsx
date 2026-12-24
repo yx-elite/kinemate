@@ -1,7 +1,8 @@
 "use client";
 
-import type { Finish, MaterialChoice, Materials } from "@kinemate/schema";
+import { Finish, type MaterialChoice, type Materials } from "@kinemate/schema";
 import { FINISHES, type FoundMaterials, type UsedMaterial } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, useEffect, useMemo, useState } from "react";
@@ -12,18 +13,6 @@ import { GLIDE } from "@/lib/glide";
 import { colourName } from "@/lib/colour-name";
 import { type PartCopies, sourceOf } from "./part-copies";
 import { ColourRow, Group, Settings, type TileChoice, Tiles, type LookState } from "./parts";
-
-const NAMES: Record<Finish, string> = {
-  aluminium: "Aluminium",
-  steel: "Steel",
-  polished: "Polished",
-  paint: "Paint",
-  plastic: "Plastic",
-  rubber: "Rubber",
-  glass: "Glass",
-  "checker-plate": "Checker plate",
-  "light-beam": "Light beam",
-};
 
 /** What a material shows as: its finish, and the colour it is drawn in. */
 type Shown = { finish: Finish; colour: string };
@@ -118,7 +107,7 @@ const SKELETON_NAMES = [128, 104, 116, 92, 136, 100];
 /** The list while the 3D view finds the materials: the shape of real rows, so nothing jumps when they come. */
 function MaterialsSkeleton() {
   return (
-    <div aria-busy aria-label="Finding the materials" className="flex flex-col">
+    <div aria-busy aria-label={t("look.materials.finding")} className="flex flex-col">
       {SKELETON_NAMES.map((length, row) => (
         <div key={length} aria-hidden className="flex h-10 items-center gap-2.5">
           <Skel at={12 + row * 12} corner="md" className="size-6" />
@@ -158,12 +147,12 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
   return (
     <Settings
       state={state}
-      reset={mine ? "Reset this part" : "Reset materials"}
+      reset={t(mine ? "look.materials.resetPart" : "look.materials.reset")}
       chosen={mine ? without(materials.byPart, (key) => !mine(key)) : materials}
       onReset={() => onChange(mine ? tidy({ ...materials, byPart: without(materials.byPart, mine) }) : {})}
     >
       {selected === null ? (
-        <Group label="Materials" info="Guessed from each colour. Click a part to change only that part and its copies.">
+        <Group label={t("look.materials.title")} info={t("look.materials.info")}>
           {(labelId) =>
             used.length === 0 ? (
               <MaterialsSkeleton />
@@ -188,17 +177,17 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
                       >
                         <span aria-hidden style={finishPicture(shown)} className="tile shrink-0 border" />
                         <span className="min-w-0 flex-1 truncate">
-                          {colourName(choice?.colour ?? entry.colour)} {NAMES[shown.finish].toLowerCase()}
+                          {t(`look.materials.named.${shown.finish}`, { colour: colourName(choice?.colour ?? entry.colour) })}
                           <span className="ml-1.5 hidden text-[11px] text-muted-foreground uppercase group-hover:inline group-focus-visible:inline tabular-nums">{entry.colour}</span>
                         </span>
                         {choice && (
-                          <span title="Changed" className="size-1.5 shrink-0 rounded-full bg-foreground">
-                            <span className="sr-only">Changed</span>
+                          <span title={t("look.materials.changed")} className="size-1.5 shrink-0 rounded-full bg-foreground">
+                            <span className="sr-only">{t("look.materials.changed")}</span>
                           </span>
                         )}
                         <Tag className="shrink-0 tabular-nums">
-                          {entry.parts.toLocaleString("en")}
-                          <span className="sr-only"> {entry.parts === 1 ? "part" : "parts"}</span>
+                          <span className="sr-only">{t("counts.parts", { count: entry.parts })}</span>
+                          <span aria-hidden>{numberText(entry.parts)}</span>
                         </Tag>
                         <ChevronRight aria-hidden className={cn("size-4 shrink-0 text-muted-foreground transition-transform", GLIDE, expanded && "rotate-90")} />
                       </button>
@@ -208,7 +197,7 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
                             shown={shown}
                             chosen={choice}
                             cad={entry.colour}
-                            guessed="Guessed from its colour"
+                            guessed={t("look.materials.guessed")}
                             onChoose={(next) => onChange(tidy({ ...materials, byColour: withChoice(materials.byColour, entry.colour, next) }))}
                           />
                         </div>
@@ -263,20 +252,20 @@ function PartMaterial({
   const cad = colours.length === 1 ? colours[0] : undefined;
   const choice = own ?? around?.choice;
   const shown: Partial<Shown> = choice ? { finish: choice.finish, colour: choice.colour ?? FINISHES[choice.finish].colour ?? cad } : cad ? colourShows(cad) : {};
-  let from = cad ? "Same as its colour" : "From its colours";
-  if (own) from = copies.length > 1 ? `Chosen for all ${copies.length.toLocaleString("en")} copies` : "Chosen for this part";
+  let from = t(cad ? "look.materials.from.colour" : "look.materials.from.colours");
+  if (own) from = copies.length > 1 ? t("look.materials.from.copies", { count: copies.length }) : t("look.materials.from.chosen");
   // A sub-assembly that holds another copy, not this one, is named, so you know where to reset it.
-  else if (around) from = path.startsWith(`${around.path}/`) ? "Same as its sub-assembly" : `Same as ${around.path.split("/").at(-1)}`;
+  else if (around) from = path.startsWith(`${around.path}/`) ? t("look.materials.from.assembly") : t("look.materials.from.named", { assembly: around.path.split("/").at(-1)! });
   return (
     <>
-      <Group label="Selected part" info="A finish here is for this part and every copy of it. Press Esc or click empty space to see all materials.">
+      <Group label={t("look.materials.selected")} info={t("look.materials.selectedInfo")}>
         {() => (
           // The track's 11 px corner is the picture's 6 px corner plus the 5 px around it. The picture is as tall as the two lines of words, 36 px, so those 5 px are the same above, below and on the left.
           <div className="track flex items-center gap-2.5 p-[5px] pr-3">
             <span aria-hidden style={{ ...(shown.finish && shown.colour ? finishPicture(shown as Shown) : { background: "var(--km-hover)" }), width: 36, height: 36 }} className="tile shrink-0 border" />
             <span className="flex min-w-0 flex-col">
               <span className="truncate text-[13px] leading-5 font-medium">{path.split("/").at(-1)}</span>
-              <span className="truncate text-xs leading-4 text-muted-foreground">{shown.finish ? `${NAMES[shown.finish]} · ${from}` : "Uses the materials of its colours"}</span>
+              <span className="truncate text-xs leading-4 text-muted-foreground">{shown.finish ? `${t(`look.materials.finishes.${shown.finish}`)} · ${from}` : t("look.materials.several")}</span>
             </span>
           </div>
         )}
@@ -306,22 +295,22 @@ function Editor({
 }) {
   /** The colour paint and plastic would take: the one shown when it is paint or plastic now, else the CAD colour. */
   const paint = (current && anyColour(current) ? now : undefined) ?? cad ?? "var(--km-stone)";
-  const finishes: TileChoice<Finish>[] = (Object.keys(NAMES) as Finish[]).map((finish) => ({
+  const finishes: TileChoice<Finish>[] = Finish.options.map((finish) => ({
     value: finish,
-    label: NAMES[finish],
+    label: t(`look.materials.finishes.${finish}`),
     picture: finishPicture({ finish, colour: FINISHES[finish].colour ?? paint }),
   }));
   const choose = (finish: Finish) => onChoose({ finish, ...(chosen?.colour && anyColour(finish) && anyColour(chosen.finish) && { colour: chosen.colour }) });
   return (
     <div className="flex flex-col gap-3">
-      <Group label="Finish">{(labelId) => <Tiles labelId={labelId} value={current ?? null} onChange={choose} choices={finishes} />}</Group>
-      {current && now && <ColourRow label="Colour" value={now} onChange={(colour) => onChoose({ finish: current, colour })} />}
+      <Group label={t("look.materials.finish")}>{(labelId) => <Tiles labelId={labelId} value={current ?? null} onChange={choose} choices={finishes} />}</Group>
+      {current && now && <ColourRow label={t("look.materials.colour")} value={now} onChange={(colour) => onChoose({ finish: current, colour })} />}
       {(chosen || guessed) && (
         <div className="flex h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
-          {chosen ? "Chosen by hand" : guessed}
+          {chosen ? t("look.materials.byHand") : guessed}
           {chosen && (
             <Button variant="quiet" size="sm" className="-mr-2.5 shrink-0" onClick={() => onChoose(null)}>
-              Clear my choice
+              {t("look.materials.clear")}
             </Button>
           )}
         </div>

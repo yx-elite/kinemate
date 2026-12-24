@@ -6,9 +6,8 @@ import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
-import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Fragment, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
-import { AGENT } from "@/lib/agent";
 import { type MenuEntry, PartMenu } from "@/components/model/part-menu";
 import { type PanelPlace, PanelProvider } from "@/components/model/panel";
 import { menuOpen, Tool, typing } from "@/components/model/stage-tools";
@@ -21,6 +20,7 @@ import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useWindowKeys } from "@/hooks/use-window-keys";
+import { drawn } from "@/lib/drawn";
 import { without } from "@/lib/without";
 import { ShotCard } from "@/components/tour/shot-card";
 import type { CameraLine } from "@/components/tour/use-camera-line";
@@ -33,7 +33,7 @@ import { CURSOR_GLIDE_S, setKinoraActing } from "./kinora-cursor";
 import { CycleTime } from "./cycle-time";
 import { approvedOf } from "./approve-check";
 import { timeWords } from "./hover-card";
-import { CARRIED, newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
+import { newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
 import { Wave } from "./names";
 import { huesOf } from "./rows";
 import { StepCard } from "./step-card";
@@ -41,7 +41,7 @@ import { StepList } from "./step-list";
 import { SpeedMenu } from "./speed-menu";
 import { speedOf, useFilmPlayer } from "./use-film-player";
 import { usePlayer } from "./use-player";
-import { round, wordsFor } from "./words";
+import { fixed, round, wordsFor } from "./words";
 
 /** How tall the open dock may be, in pixels. */
 const HEIGHT = { least: 132, start: 300, most: 600 };
@@ -113,18 +113,18 @@ const NO_ACTS: readonly KinoraAct[] = [];
  * so it is named by what the rule does: a belt's chevrons flow always, and a slide or turn shows its
  * arrow on a long move.
  */
-const ARROW_SHOWS: Record<"belt" | "move", { id: ArrowShow | "auto"; label: string }[]> = {
-  belt: [
-    { id: "auto", label: "Always" },
-    { id: "stops", label: "Stops" },
-    { id: "never", label: "Never" },
-  ],
-  move: [
-    { id: "auto", label: "Auto" },
-    { id: "always", label: "Always" },
-    { id: "never", label: "Never" },
-  ],
-};
+const arrowShows = (row: "belt" | "move"): { id: ArrowShow | "auto"; label: string }[] =>
+  row === "belt"
+    ? [
+        { id: "auto", label: t("timeline.menu.arrows.belt.always") },
+        { id: "stops", label: t("timeline.menu.arrows.belt.stops") },
+        { id: "never", label: t("timeline.menu.arrows.belt.never") },
+      ]
+    : [
+        { id: "auto", label: t("timeline.menu.arrows.move.auto") },
+        { id: "always", label: t("timeline.menu.arrows.move.always") },
+        { id: "never", label: t("timeline.menu.arrows.move.never") },
+      ];
 
 /** `arrows` with the belt or group `id` set to `show`: Auto takes its choice out. */
 function withArrow(arrows: ArrowChoices, id: string, show: ArrowShow | "auto"): ArrowChoices {
@@ -152,10 +152,11 @@ const pause = (ms: number, signal: AbortSignal) => {
 };
 
 /** What the stage shows: what the tour's camera sees at the playhead, or whatever you look at. */
-const VIEWS = [
-  { value: "camera", label: "Camera view" },
-  { value: "free", label: "Free view" },
-] as const;
+const views = () =>
+  [
+    { value: "camera", label: t("tour.cameraView") },
+    { value: "free", label: t("timeline.dock.freeView") },
+  ] as const;
 
 /** The motion with step `id` as `step`: changed, or added when it isn't there. */
 function withStep(motion: MotionFile, id: string, step: MotionStep): MotionFile {
@@ -244,7 +245,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     return all.map((section) => ({ ...section, rows: section.rows.filter((row) => fits(row.id, row.name)) })).filter((section) => section.rows.length > 0);
   }, [all, motion, find]);
   // A machine that carries many things, such as cartons, opens with their rows folded: they would bury what moves.
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(all.some((section) => section.name === CARRIED && section.rows.length > MANY_CARRIED) ? [CARRIED] : []));
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(all.flatMap((section) => (section.carried && section.rows.length > MANY_CARRIED ? [section.name] : []))));
   const fold = useCallback((name: string) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name])), []);
   const [selected, setSelected] = useState<string | null>(null);
   const [shutKept, keepShut] = useKept("km-timeline");
@@ -258,7 +259,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   /** Where the timeline puts its zoom buttons: in this bar. */
   const [tools, setTools] = useState<HTMLElement | null>(null);
   const [height, setHeight] = useKeptWidth("km-timeline-height", HEIGHT);
-  const { edge } = useResizeEdge({ label: "Resize the timeline", side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
+  const { edge } = useResizeEdge({ label: t("timeline.dock.resize"), side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
 
   /** Marks a step, its parts and its start, whoever asked for it, in place of a shot, and gives the stage back to you. */
   const show = (step: MotionStep) => {
@@ -300,26 +301,26 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   const approveRow = (row: Row) => state.approve(row.steps.map((step) => step.id), approvedOf(row.steps) !== "all");
   // A right-click on a step or a row opens its menu. Each line is something its card or row does too.
   const [menu, setMenu] = useState<{ on: { step: MotionStep } | { row: Row }; at: { x: number; y: number } } | null>(null);
-  const asking = (steps: readonly MotionStep[]) => onAsk(steps.map((step) => ({ id: step.id, words: `${words.nameOf(ownerOf(step))}: ${words.what(step)}` })));
+  const asking = (steps: readonly MotionStep[]) => onAsk(steps.map((step) => ({ id: step.id, words: t("timeline.about", { name: words.nameOf(ownerOf(step)), says: words.what(step) }) })));
   const menuOf = (on: { step: MotionStep } | { row: Row }): MenuEntry[] => {
     const approves = state.canApprove && !kinora?.ghost;
     if ("step" in on) {
       const { step } = on;
       return [
-        { label: "Open the step", icon: SquarePen, onClick: () => choose(step) },
-        ...(canEdit ? [{ label: `Chat with ${AGENT}`, icon: MessageSquare, onClick: () => asking([step]) }] : []),
-        ...(approves ? [{ label: step.approved ? "Take the approval away" : "Approve", icon: step.approved ? Undo2 : Check, onClick: () => state.approve([step.id], !step.approved) }] : []),
+        { label: t("timeline.menu.openStep"), icon: SquarePen, onClick: () => choose(step) },
+        ...(canEdit ? [{ label: t("common.chat"), icon: MessageSquare, onClick: () => asking([step]) }] : []),
+        ...(approves ? [{ label: t(step.approved ? "timeline.menu.unapprove" : "timeline.menu.approve"), icon: step.approved ? Undo2 : Check, onClick: () => state.approve([step.id], !step.approved) }] : []),
       ];
     }
     const { row } = on;
     return [
-      { label: "Show its parts", icon: Boxes, onClick: () => onMark(partsOf(row.id)) },
-      ...(canChange ? [{ label: "Add a step here", icon: Plus, onClick: () => add(row) }] : []),
-      ...(shotsChange && row.kind !== "belt" ? [{ label: "Follow in a new shot", icon: LocateFixed, onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
-      ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, icon: MessageSquare, onClick: () => asking(row.steps) }] : []),
-      ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", icon: approvedOf(row.steps) === "all" ? Undo2 : Check, onClick: () => approveRow(row) }] : []),
+      { label: t("timeline.menu.showParts"), icon: Boxes, onClick: () => onMark(partsOf(row.id)) },
+      ...(canChange ? [{ label: t("timeline.menu.addStep"), icon: Plus, onClick: () => add(row) }] : []),
+      ...(shotsChange && row.kind !== "belt" ? [{ label: t("timeline.menu.followInShot"), icon: LocateFixed, onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
+      ...(canEdit && row.steps.length > 0 ? [{ label: t("timeline.menu.chatAboutRow"), icon: MessageSquare, onClick: () => asking(row.steps) }] : []),
+      ...(approves && row.steps.length > 0 ? [{ label: t(approvedOf(row.steps) === "all" ? "timeline.menu.unapproveRow" : "timeline.menu.approveRow"), icon: approvedOf(row.steps) === "all" ? Undo2 : Check, onClick: () => approveRow(row) }] : []),
       ...(onArrows && row.kind !== "carried"
-        ? [{ label: "Arrow", icon: MoveRight, sub: ARROW_SHOWS[row.kind === "belt" ? "belt" : "move"].map(({ id, label }) => ({ id, label, on: (arrows[row.id] ?? "auto") === id })), onSub: (id: string) => onArrows(withArrow(arrows, row.id, id as ArrowShow | "auto")) }]
+        ? [{ label: t("timeline.menu.arrow"), icon: MoveRight, sub: arrowShows(row.kind === "belt" ? "belt" : "move").map(({ id, label }) => ({ id, label, on: (arrows[row.id] ?? "auto") === id })), onSub: (id: string) => onArrows(withArrow(arrows, row.id, id as ArrowShow | "auto")) }]
         : []),
     ];
   };
@@ -498,16 +499,21 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   useEffect(() => () => onHeight(0), [onHeight]);
   const clock = useRef<HTMLSpanElement>(null);
   const { onFrame } = player;
-  useEffect(() => onFrame((seconds) => clock.current && (clock.current.textContent = seconds.toFixed(2))), [onFrame]);
+  useEffect(() => onFrame((seconds) => clock.current && (clock.current.textContent = fixed(seconds, 2))), [onFrame]);
 
   const { playing, settings, change } = player;
   const chosenAt = chosen && timing.times.get(chosen.id);
+  /** What the bar says while nothing plays: the chosen step or shot in a few pieces, its name first, or else one sentence. */
+  const note =
+    chosen && chosenAt
+      ? [words.nameOf(ownerOf(chosen)), words.label(chosen, chosen.do === "move" ? moveFrom(saved, base.times, chosen.id) : undefined), timeWords(chosenAt)]
+      : (cameraRow.foot ?? (shut ? [] : [t(list ? "timeline.dock.hint" : "timeline.dock.hintZoom")]));
   /** The timeline as you see it, with its zoom, its lines and the critical path, and not the list of steps or only the bar. */
   const charted = !phone && !shut && !list;
   return (
     <section
       ref={root}
-      aria-label="Timeline"
+      aria-label={t("timeline.dock.name")}
       data-flush={flush || undefined}
       data-side={flush ? "bottom" : undefined}
       data-shut={shut || undefined}
@@ -518,76 +524,80 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
       {!phone && !shut && <div {...edge} className={cn("pull-edge focus-ring absolute z-10 h-2", flush ? "inset-x-0 -top-1 [--line:50%]" : "inset-x-3 top-0 [--line:0px]")} />}
       <div className="@container/bar flex h-10 shrink-0 items-center gap-0.5 px-1.5 text-(length:--fs-row)">
         {!phone && (
-          <Tool label="To the start" shortcut="cycleStart" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
+          <Tool label={t("timeline.dock.toStart")} shortcut="cycleStart" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
             <SkipBack />
           </Tool>
         )}
-        <Tool label={playing ? "Pause" : "Play"} shortcut="play" render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
+        <Tool label={t(playing ? "common.pause" : "common.play")} shortcut="play" render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
           {playing ? <Pause /> : <Play />}
         </Tool>
-        <Tool label="Next step" render={<Button variant="quiet" size="icon-sm" disabled={order.length === 0} onClick={player.nextStep} />}>
+        <Tool label={t("timeline.dock.nextStep")} render={<Button variant="quiet" size="icon-sm" disabled={order.length === 0} onClick={player.nextStep} />}>
           <StepForward />
         </Tool>
         {!phone && (
           <>
             <Split />
-            <Tool label="Go round again" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })} />}>
+            <Tool label={t("timeline.dock.loop")} render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })} />}>
               <Repeat />
             </Tool>
-            <Tool label="Pause after each step" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })} />}>
+            <Tool label={t("timeline.dock.pauseEach")} render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })} />}>
               <CirclePause />
             </Tool>
             <SpeedMenu speed={settings.speed} onChange={(speed) => change({ speed })} />
             <Split />
           </>
         )}
-        <span className="px-1.5 whitespace-nowrap text-muted-foreground tabular-nums" aria-label="Time in the cycle">
-          <span ref={clock} className="font-semibold text-foreground">
-            0.00
-          </span>{" "}
-          / {round(timing.cycle)} s
+        <span className="px-1.5 whitespace-nowrap text-muted-foreground tabular-nums" aria-label={t("timeline.dock.time")}>
+          {drawn("timeline.dock.clock", {
+            now: (
+              <span ref={clock} className="font-semibold text-foreground">
+                {fixed(0, 2)}
+              </span>
+            ),
+            cycle: round(timing.cycle),
+          })}
         </span>
         {!phone && <Split />}
-        {!phone && camera.shots.length > 0 && <Segmented size="sm" label="What the stage shows" value={camera.mode} onChange={camera.setMode} choices={VIEWS} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
-        <p className="min-w-0 flex-1 truncate px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
-          {phone ? null : playing ? (
-            <span data-on="" className="flex items-center gap-2 text-foreground tabular-nums">
-              <Wave />
-              {player.phase.running.size === 0 ? "Waiting" : `${player.phase.running.size} moving`}
-            </span>
-          ) : chosen && chosenAt ? (
-            <>
-              <span className="font-medium text-foreground">{words.nameOf(ownerOf(chosen))}</span>
-              {" · "}
-              {words.label(chosen, chosen.do === "move" ? moveFrom(saved, base.times, chosen.id) : undefined)}
-              {" · "}
-              <span className="tabular-nums">{timeWords(chosenAt)}</span>
-            </>
-          ) : cameraRow.foot ? (
-            cameraRow.foot
-          ) : (
-            !shut && `Click a step to open it.${list ? "" : " Pinch, or Ctrl and scroll, to zoom."}`
-          )}
-        </p>
+        {!phone && camera.shots.length > 0 && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
+        <div className="@container/note min-w-0 flex-1 px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
+          {/* Gone where only its first letters would fit. */}
+          <p className="truncate @max-[72px]/note:invisible">
+            {phone ? null : playing ? (
+              <span data-on="" className="flex items-center gap-2 text-foreground tabular-nums">
+                <Wave />
+                {player.phase.running.size === 0 ? t("timeline.dock.waiting") : t("timeline.dock.moving", { count: player.phase.running.size })}
+              </span>
+            ) : (
+              <span title={note.join(" · ")} className="tabular-nums">
+                {note.map((piece, at) => (
+                  <Fragment key={at}>
+                    {at > 0 && " · "}
+                    <span className={cn(at === 0 && note.length > 1 && "font-medium text-foreground")}>{piece}</span>
+                  </Fragment>
+                ))}
+              </span>
+            )}
+          </p>
+        </div>
         <div className="flex shrink-0 items-center gap-0.5">
           {(state.draft || changing) && (
             <Tag className="whitespace-nowrap max-md:hidden">
-              {AGENT}&rsquo;s {state.draft ? `draft · ${t("counts.steps", { count: saved.steps.length })}` : `change · ${changing}`}
+              {t(state.draft ? "timeline.dock.draft" : "timeline.dock.change")} · {state.draft ? t("counts.steps", { count: saved.steps.length }) : changing}
             </Tag>
           )}
           {state.draft && canEdit && (
             <Tooltip>
-              <TooltipTrigger render={<Button size="sm" className="mx-1" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
-              <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
+              <TooltipTrigger render={<Button size="sm" className="mx-1" disabled={state.accepting} onClick={() => void state.accept()} />}>{t("timeline.dock.acceptAll")}</TooltipTrigger>
+              <TooltipContent side="top">{t("timeline.dock.acceptAllHint")}</TooltipContent>
             </Tooltip>
           )}
           {charted && (
             <>
-              <Tool label={chainOn ? `${t("counts.steps", { count: timing.chain.length })} decide the cycle time` : "Show the steps that decide the cycle time"} render={<Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} onClick={() => keepChain(chainOn ? "off" : "on")} className="text-(length:--fs-row) @max-[1120px]/bar:w-7 @max-[1120px]/bar:px-0 @max-[1120px]/bar:has-[>svg:first-child]:pl-0" />}>
+              <Tool label={chainOn ? t("timeline.dock.decide", { count: timing.chain.length }) : t("timeline.dock.criticalPathHint")} render={<Button variant="quiet" size="sm" aria-label={t("timeline.dock.criticalPath")} aria-pressed={chainOn} onClick={() => keepChain(chainOn ? "off" : "on")} className="text-(length:--fs-row) @max-[1120px]/bar:w-7 @max-[1120px]/bar:px-0 @max-[1120px]/bar:has-[>svg:first-child]:pl-0" />}>
                 <TrendingUp className="size-3.5" />
-                <span className="@max-[1120px]/bar:hidden">Critical path</span>
+                <span className="@max-[1120px]/bar:hidden">{t("timeline.dock.criticalPath")}</span>
               </Tool>
-              <Tool label="Show every line between steps" render={<Button variant="quiet" size="icon-sm" aria-pressed={linksOn} onClick={() => keepLinks(linksOn ? "off" : "on")} className="@max-[960px]/bar:hidden" />}>
+              <Tool label={t("timeline.dock.lines")} render={<Button variant="quiet" size="icon-sm" aria-pressed={linksOn} onClick={() => keepLinks(linksOn ? "off" : "on")} className="@max-[960px]/bar:hidden" />}>
                 <Spline />
               </Tool>
               <Split />
@@ -597,20 +607,20 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           {!phone && !shut && (
             <Segmented
               size="sm"
-              label="Show the cycle as"
+              label={t("timeline.dock.showAs")}
               className="mx-1"
               value={list ? "steps" : "timeline"}
               onChange={(next) => keepList(next)}
               choices={[
-                { value: "timeline", label: "Timeline" },
-                { value: "steps", label: "Steps" },
+                { value: "timeline", label: t("timeline.dock.timeline") },
+                { value: "steps", label: t("timeline.dock.steps") },
               ]}
             />
           )}
           {/* The zoom buttons: the timeline itself knows its scale. */}
           <span ref={setTools} className="flex items-center gap-0.5 empty:hidden" />
           {!phone && <Split />}
-          <Tool label={shut ? "Unfold the timeline" : "Fold the timeline"} render={<Button variant="quiet" size="icon-sm" aria-expanded={!shut} onClick={() => keepShut(shut ? "open" : "shut")} />}>
+          <Tool label={t(shut ? "timeline.dock.unfold" : "timeline.dock.fold")} render={<Button variant="quiet" size="icon-sm" aria-expanded={!shut} onClick={() => keepShut(shut ? "open" : "shut")} />}>
             <ChevronDown className={cn("transition-transform duration-[420ms] ease-(--ease-fluid) motion-reduce:transition-none", shut && "rotate-180")} />
           </Tool>
         </div>
@@ -683,7 +693,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
                   onDelete={canChange ? () => remove(chosen) : undefined}
                   onAsk={canEdit ? onAsk : undefined}
                   onClose={close}
-                  readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
+                  readOnlyWhy={canChange ? undefined : kinora?.ghost ? t("timeline.locked.answerFirst") : state.draft ? t(canEdit ? "timeline.locked.acceptFirst" : "timeline.locked.builderAccepts") : (viewingWhy ?? t("timeline.locked.motion"))}
                 />
               )}
               {chosenShot && !phone && (
@@ -693,8 +703,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
                   showcase={showcase}
                   shot={chosenShot}
                   selected={part}
-                  readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
-                  onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: chosenShot.id, words: `Shot ${camera.chosenAt + 1}: ${chosenShot.title}` }]) : undefined}
+                  readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? t("timeline.locked.camera"))}
+                  onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: chosenShot.id, words: t("timeline.camera.shot", { n: camera.chosenAt + 1, title: chosenShot.title }) }]) : undefined}
                   onPlay={() => camera.playShot(speedOf(player.settings))}
                   onClose={() => camera.choose(null)}
                 />

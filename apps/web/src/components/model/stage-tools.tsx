@@ -2,6 +2,7 @@
 
 import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
 import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
@@ -106,20 +107,20 @@ export function StageTools({
 
   return (
     <div ref={box} style={style} className="menu flow absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
-      <div role="toolbar" aria-label="View" className="flex items-center gap-1">
+      <div role="toolbar" aria-label={t("model.bar.name")} className="flex items-center gap-1">
         {lead && (
           <>
             {lead}
             <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
           </>
         )}
-        <Tool label="Reset view" shortcut="resetView" render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
+        <Tool label={t("shortcuts.names.resetView")} shortcut="resetView" render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
           <Scan size={16} />
         </Tool>
-        <Tool label={selected === null ? "Fit to screen" : "Fit selected part"} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
+        <Tool label={t(selected === null ? "shortcuts.names.fit" : "model.bar.fitPart")} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
           <Fullscreen size={16} />
         </Tool>
-        <Tool label="Turn below the floor" render={<Button variant="quiet" size="icon-sm" aria-pressed={belowFloor} onClick={() => onBelowFloor(!belowFloor)} />}>
+        <Tool label={t("model.bar.belowFloor")} render={<Button variant="quiet" size="icon-sm" aria-pressed={belowFloor} onClick={() => onBelowFloor(!belowFloor)} />}>
           <ArrowDownFromLine size={16} />
         </Tool>
         <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
@@ -157,10 +158,10 @@ export function useUndoKeys(history: History) {
 export function UndoRedo({ history }: { history: History }) {
   return (
     <>
-      <Tool label="Undo" shortcut="undo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
+      <Tool label={t("shortcuts.names.undo")} shortcut="undo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canUndo} onClick={history.undo} />}>
         <Undo2 size={16} />
       </Tool>
-      <Tool label="Redo" shortcut="redo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
+      <Tool label={t("shortcuts.names.redo")} shortcut="redo" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!history.canRedo} onClick={history.redo} />}>
         <Redo2 size={16} />
       </Tool>
     </>

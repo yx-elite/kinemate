@@ -1,6 +1,7 @@
 "use client";
 
 import { type MoveProfile, moveSpeeds, shares, speedAt } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { animate, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type PointerEvent, useEffect, useEffectEvent, useRef, useState } from "react";
@@ -25,7 +26,7 @@ const PIECES = 16;
 const STEP = 0.05;
 const tidy = (value: number) => Number((Math.round(value / STEP) * STEP).toFixed(2));
 /** A time under the graph, to a hundredth of a second, such as "0.25". */
-const fineTime = (seconds: number) => String(Number(seconds.toFixed(2)));
+const fineTime = (seconds: number) => numberText(Number(seconds.toFixed(2)), 2, { useGrouping: false });
 /** A corner you let go of lands on a hundredth of the move. */
 const fine = (value: number) => Number(value.toFixed(2));
 /** What shows while you change a part of the graph: it lights up, and fades back after. */
@@ -40,10 +41,10 @@ const same = (one: Shape, other: Shape) => one.speedUp === other.speedUp && one.
 
 type Props = {
   profile: MoveProfile;
-  /** How long the move takes, in seconds, and how far it goes, in `unit`. */
+  /** How long the move takes, in seconds, and how far it goes, in mm, or in degrees when it `turns`. */
   time: number;
   distance: number;
-  unit: string;
+  turns: boolean;
   disabled?: boolean;
   onChange: (profile: Own) => void;
   /** When in the cycle the move starts, and who tells the time as the cycle plays: a live line then runs over the graph. */
@@ -64,7 +65,7 @@ type Props = {
  *
  * It is drawn in the panel's own pixels, so a wide panel gives a wider graph, never bigger words.
  */
-export function ProfileGraph({ profile, time, distance, unit, disabled, onChange, start = 0, onFrame }: Props) {
+export function ProfileGraph({ profile, time, distance, turns, disabled, onChange, start = 0, onFrame }: Props) {
   const frame = useRef<HTMLDivElement>(null);
   const wide = useBox(frame)?.width ?? 0;
   const target = shares(profile);
@@ -126,7 +127,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
   ] as const;
   /** The times under the graph: a corner's stays away from the ends and from the other corner's, and is always there while you hold it. */
   const marks = ramps
-    .map(({ name, x }) => ({ name, x: changing === name ? Math.min(wide - 66, Math.max(46, x)) : x, held: changing === name, words: changing === name ? `${fineTime(shown[name] * time)} s · ${Math.round(shown[name] * 100)}%` : fineTime(name === "speedUp" ? speedUp * time : (1 - slowDown) * time), fits: x >= ROOM && x <= wide - ROOM }))
+    .map(({ name, x }) => ({ name, x: changing === name ? Math.min(wide - 66, Math.max(46, x)) : x, held: changing === name, words: changing === name ? t("timeline.graph.held", { seconds: fineTime(shown[name] * time), percent: Math.round(shown[name] * 100) }) : fineTime(name === "speedUp" ? speedUp * time : (1 - slowDown) * time), fits: x >= ROOM && x <= wide - ROOM }))
     .filter(({ name, held, fits }) => held || (changing !== "speedUp" && changing !== "slowDown" && fits && (name === "speedUp" || right - left >= ROOM)));
   /** Whether a ramp lights up: the one whose corner you hold, or both while you soften them. */
   const lit = (name: Corner) => changing === name || changing === "soft";
@@ -149,11 +150,11 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
     return {
       role: "slider",
       tabIndex: disabled ? -1 : 0,
-      "aria-label": name === "speedUp" ? "Speeds up for" : "Slows down for",
+      "aria-label": t(`timeline.graph.${name}`),
       "aria-valuemin": 0,
       "aria-valuemax": 100,
       "aria-valuenow": Math.round(share * 100),
-      "aria-valuetext": `${Math.round(share * 100)}% of the move`,
+      "aria-valuetext": t("timeline.graph.ofMove", { percent: Math.round(share * 100) }),
       "aria-disabled": disabled,
       onPointerDown(event: PointerEvent<SVGGElement>) {
         if (disabled || event.button !== 0) return;
@@ -225,7 +226,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
     <>
       <div ref={frame} style={{ height: HIGH }}>
         {wide > 0 && (
-          <svg width={wide} height={HIGH} className="touch-none overflow-visible select-none" aria-label="Speed over the move" role="group">
+          <svg width={wide} height={HIGH} className="touch-none overflow-visible select-none" aria-label={t("timeline.graph.name")} role="group">
             {/* The grid: quarters of the speed, and even times. The top speed has a dashed line. */}
             <g className="stroke-muted-foreground/20" strokeWidth={1}>
               {QUARTERS.map((share) => (
@@ -258,7 +259,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
             <g className="fill-muted-foreground text-(length:--fs-note) tabular-nums">
               {/* The top speed, over the part that holds it. */}
               <text x={Math.min(wide - 44, Math.max(44, (left + right) / 2))} y={TOP - 11} textAnchor="middle" className="fill-foreground font-medium">
-                {round(top)} {unit}/s
+                {t(turns ? "timeline.graph.speedTurn" : "timeline.graph.speed", { speed: round(top) })}
               </text>
               <text x={0} y={FLOOR + 15}>
                 0
@@ -269,7 +270,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
                 </text>
               ))}
               <text x={wide} y={FLOOR + 15} textAnchor="end">
-                {fineTime(time)} s
+                {t("when.seconds", { seconds: fineTime(time) })}
               </text>
             </g>
             {dot("speedUp", left)}
@@ -277,10 +278,10 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
           </svg>
         )}
       </div>
-      <Field label="Soft corners" info="Rounds each ramp into an S-curve, so the move starts and stops gently.">
+      <Field label={t("timeline.graph.soft")} info={t("timeline.graph.softInfo")}>
         <span className="flex w-full items-center gap-2">
           <Slider
-            label="Soft corners"
+            label={t("timeline.graph.soft")}
             value={Math.round(soft * 100)}
             min={0}
             max={100}
@@ -292,7 +293,7 @@ export function ProfileGraph({ profile, time, distance, unit, disabled, onChange
             }}
             onCommit={land}
           />
-          <span className="w-8 shrink-0 text-right text-(length:--fs-note) text-muted-foreground tabular-nums">{Math.round(soft * 100)}%</span>
+          <span className="w-8 shrink-0 text-right text-(length:--fs-note) text-muted-foreground tabular-nums">{t("common.percent", { value: Math.round(soft * 100) })}</span>
         </span>
       </Field>
     </>

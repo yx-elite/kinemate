@@ -1,8 +1,8 @@
 import { execFileSync, spawnSync } from "node:child_process";
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { testMachines } from "../playwright.config";
+import { fakeClaudeScript, testMachines } from "../playwright.config";
 import { choose, openAndBuild, preview, ready } from "./helpers";
 
 // The Motion page as the browser tests see it: the chat with Kinora, the timeline and the step card.
@@ -29,6 +29,29 @@ export async function scoreProposal(folder: string, proposal: unknown, truth = c
   const scored = spawnSync("uv", ["run", "kinemate-score", path.join(folder, "proposal.json"), truth], { cwd: path.resolve("..", ".."), encoding: "utf8" });
   await writeFile(path.join(folder, "score.txt"), scored.stdout);
   return { right: scored.status === 0, words: scored.stdout };
+}
+
+/** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
+export type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true } | { together: Step[] };
+
+/** What the stand-in plays in the next run. "budget" ends it at the spending limit. */
+export const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));
+
+/** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
+export async function truthGroup(group: "stop1" | "pulleyTop" | "pulleyBottom" | "popup"): Promise<string[]> {
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
+  return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
+}
+
+/** A proposal with one belt, one moving group, one station and one step, of parts that exist. */
+export async function proposal() {
+  const [stopper, pulleys] = await Promise.all([truthGroup("stop1"), truthGroup("pulleyTop")]);
+  return {
+    belts: [{ id: "top", name: "Top belt", parts: pulleys, evidence: "Its pulleys turn.", sure: "medium", direction: [-1, 0, 0], surface: 900 }],
+    groups: [{ id: "stop1", name: "Stopper 1", parts: stopper, evidence: "A rod in a cylinder.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: 25, modelledAt: 0 }],
+    stations: [{ name: "Station 1", at: [1000, 900, 0] }],
+    cycle: [{ id: "lift", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.5, why: "It stops the pallet." }],
+  };
 }
 
 export const card = (page: Page) => page.getByRole("region", { name: "Chat", exact: true });
@@ -111,6 +134,15 @@ export async function scoreRealRun(helper: string, workspaceId: string, name: st
   const scored = await scoreProposal(folder, saved.proposal, truth);
   console.log(`${saved.run.model}: ${saved.run.seconds.toFixed(0)} s, ${saved.questions.length} questions\n${scored.words}Kept in ${folder}`);
   return { saved, folder, scored };
+}
+
+/** Stops the run of the Infeed module of `workspaceId` if it still goes on, as the page's Stop does. */
+export async function stopLeftRun(page: Page, helper: string, workspaceId: string) {
+  const runs = `${helper}/api/workspaces/${workspaceId}/modules/infeed/ai/runs`;
+  const { run } = await (await fetch(`${runs}/current`)).json();
+  if (!run || run.ended) return;
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  await fetch(`${runs}/${run.id}`, { method: "DELETE", headers: { origin: helper, "content-type": "application/json" }, body: JSON.stringify({ window }) });
 }
 
 /** Drags `bar` to the start of the cycle, by the mouse, past where it would snap to another step. */

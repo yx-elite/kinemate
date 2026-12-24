@@ -4,4 +4,4 @@ export { acceptedLocales, type Language, LANGUAGES, localeFor, SAME_AS_COMPUTER 
 export { hasLocale, locale, setLocale } from "./locale.ts";
 export { dateText, listText, numberText, rangeText } from "./numbers.ts";
 export { asIs, type Said, say } from "./say.ts";
-export { inEnglish, t, told } from "./t.ts";
+export { factsText, inEnglish, t, told } from "./t.ts";

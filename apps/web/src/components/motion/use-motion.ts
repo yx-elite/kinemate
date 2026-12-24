@@ -1,7 +1,7 @@
 "use client";
 
 import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, problemsOf, type ProposalListed } from "@kinemate/schema";
-import { told } from "@kinemate/words";
+import { t, told } from "@kinemate/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
@@ -49,7 +49,7 @@ function withChange(motion: MotionFile, made: MadeMotion): MotionFile | null {
  * window starts or stops building, when the builder changed the module while you watch, and after a
  * save failed. With `version` it is that saved version's motion, read-only.
  */
-export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = "You", version?: string) {
+export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string) {
   const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
   const [accepting, setAccepting] = useState(false);

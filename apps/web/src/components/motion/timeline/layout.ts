@@ -1,4 +1,5 @@
 import { AWAY, carriedThings, GROUND, type MotionChange, type MotionFile, type MotionStep, ownerOf, type Start, standsAt, type StepTime, waitingOn, waitsFor } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 
 /** One row of the timeline: a belt, a group that slides or turns, or a carried thing, with its steps first to last. */
 export type Row = {
@@ -11,12 +12,8 @@ export type Row = {
   /** Its name without the words every row of its section starts with, such as "J2 lower arm" under "Robot". */
   short?: string;
 };
-/** The heading over the rows of what the machine carries. */
-export const CARRIED = "Carried";
-/** The heading over the pulleys that only turn with their belt. */
-const COUPLED = "Coupled pulleys";
-/** Rows under one heading: the belts, a station, an arm, the groups near none, or what the machine carries. */
-export type Section = { name: string; rows: Row[] };
+/** Rows under one heading: the belts, a station, an arm, the groups near none, or what the machine carries (`carried`). */
+export type Section = { name: string; carried?: true; rows: Row[] };
 
 const capital = (words: string) => words.replace(/^./, (letter) => letter.toUpperCase());
 
@@ -91,10 +88,10 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
   const byStart = (rows: Row[]) => rows.sort((a, b) => firstStart(a) - firstStart(b) || a.name.localeCompare(b.name));
   const rowOf = (id: string, name: string, kind: Row["kind"]): Row => ({ id, name, kind, steps: [...(stepsOf.get(id) ?? [])].sort((a, b) => (times.get(a.id)?.start ?? 0) - (times.get(b.id)?.start ?? 0)) });
 
-  const sections: Section[] = [{ name: "Belts", rows: byStart(motion.belts.map((belt) => rowOf(belt.id, belt.name, "belt"))) }];
+  const sections: Section[] = [{ name: t("timeline.sections.belts"), rows: byStart(motion.belts.map((belt) => rowOf(belt.id, belt.name, "belt"))) }];
   const atStation = motion.stations.map((station): Section => ({ name: station.name, rows: [] }));
-  const unplaced: Section = { name: motion.stations.length ? "Not at a station" : "Moving groups", rows: [] };
-  const coupled: Section = { name: COUPLED, rows: [] };
+  const unplaced: Section = { name: t(motion.stations.length ? "timeline.sections.noStation" : "timeline.sections.movingGroups"), rows: [] };
+  const coupled: Section = { name: t("timeline.sections.pulleys"), rows: [] };
   const nearestStation = (id: string) => {
     const middle = middles?.get(id);
     return middle === undefined ? -1 : motion.stations.reduce((best, station, at) => (best < 0 || distance(middle, station.at) < distance(middle, motion.stations[best].at) ? at : best), -1);
@@ -122,7 +119,7 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
   const beltAt = new Map(motion.belts.map((belt, at) => [belt.id, at]));
   coupled.rows.sort((a, b) => (beltAt.get(a.follows!) ?? Infinity) - (beltAt.get(b.follows!) ?? Infinity) || a.name.localeCompare(b.name));
   sections.push(coupled);
-  sections.push({ name: CARRIED, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
+  sections.push({ name: t("timeline.sections.carried"), carried: true, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
   const names = new Set<string>();
   return sections.flatMap((section) => {
     if (section.rows.length === 0) return [];

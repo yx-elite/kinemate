@@ -5,12 +5,23 @@ import { Info } from "@/components/look/parts";
 /**
  * One setting of the step's or the shot's card on a line: its name, an "i" for what it does when `info` says, and
  * its control over the rest of the width, so every control starts and ends on the same lines,
- * however wide the panel is. `short` gives a short name less room.
+ * however wide the panel is. `short` gives a short name less room. With `under`, a choice whose words don't
+ * fit beside its name, as in another language, goes under it.
  */
-export function Field({ label, info, short, children }: { label: string; info?: ReactNode; short?: boolean; children: ReactNode }) {
+export function Field({ label, info, short, under, children }: { label: string; info?: ReactNode; short?: boolean; under?: boolean; children: ReactNode }) {
+  if (under) {
+    return (
+      <div className="flex min-h-8 flex-wrap items-center gap-x-2">
+        <div className="w-[6.125rem]">
+          <Name label={label} info={info} wraps />
+        </div>
+        <div className="flex min-w-min flex-1">{children}</div>
+      </div>
+    );
+  }
   return (
     <div className={cn("grid min-h-8 items-center gap-x-2", short ? "grid-cols-[3rem_minmax(0,1fr)]" : "grid-cols-[6.125rem_minmax(0,1fr)]")}>
-      <Name label={label} info={info} />
+      <Name label={label} info={info} wraps />
       {children}
     </div>
   );
@@ -39,10 +50,11 @@ export function Fact({ name, children }: { name: string; children: ReactNode }) 
   );
 }
 
-function Name({ label, info }: { label: string; info?: ReactNode }) {
+/** With `wraps`, a name too long for its place, as in another language, goes on under itself. */
+function Name({ label, info, wraps }: { label: string; info?: ReactNode; wraps?: boolean }) {
   return (
     <span className="flex min-w-0 items-center gap-0.5 text-muted-foreground">
-      <span className="truncate">{label}</span>
+      <span className={wraps ? "min-w-0 break-words" : "truncate"}>{label}</span>
       {info && <Info label={label}>{info}</Info>}
     </span>
   );

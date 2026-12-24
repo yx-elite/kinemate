@@ -1,18 +1,15 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
+import { fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreRealRun, sendButton, stepBars, steps, untilDone, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
 
 const line = { parent: "", workspace: { id: "", path: "" } };
-
-/** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
-type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true } | { together: Step[] };
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
@@ -31,40 +28,11 @@ test.beforeEach(async ({ baseURL }, testInfo) => {
 
 test.afterEach(async ({ page, browser, baseURL }) => {
   // This computer runs one run at a time, so a run a failed test left going is stopped here.
-  await stopLeftRun(page, baseURL!).catch(() => undefined);
+  await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
   await closeWindows(browser);
   await rm(line.parent, { recursive: true, force: true });
   await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined });
 });
-
-/** Stops the module's run if it still goes on, as the page's Stop does. */
-async function stopLeftRun(page: Page, baseURL: string) {
-  const runs = `${baseURL}/api/workspaces/${line.workspace.id}/modules/infeed/ai/runs`;
-  const { run } = await (await fetch(`${runs}/current`)).json();
-  if (!run || run.ended) return;
-  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
-  await fetch(`${runs}/${run.id}`, { method: "DELETE", headers: { origin: baseURL, "content-type": "application/json" }, body: JSON.stringify({ window }) });
-}
-
-/** What the stand-in plays in the next run. "budget" ends it at the spending limit. */
-const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));
-
-/** The paths of a moving group of the conveyor, from its answer key, as the parts tree names them. */
-async function truthGroup(group: "stop1" | "pulleyTop" | "pulleyBottom" | "popup"): Promise<string[]> {
-  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
-  return (truth.groups[group] as string[]).map((part) => `${truth.name}/${part}`);
-}
-
-/** A proposal with one belt, one moving group, one station and one step, of parts that exist. */
-async function proposal() {
-  const [stopper, pulleys] = await Promise.all([truthGroup("stop1"), truthGroup("pulleyTop")]);
-  return {
-    belts: [{ id: "top", name: "Top belt", parts: pulleys, evidence: "Its pulleys turn.", sure: "medium", direction: [-1, 0, 0], surface: 900 }],
-    groups: [{ id: "stop1", name: "Stopper 1", parts: stopper, evidence: "A rod in a cylinder.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: 25, modelledAt: 0 }],
-    stations: [{ name: "Station 1", at: [1000, 900, 0] }],
-    cycle: [{ id: "lift", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.5, why: "It stops the pallet." }],
-  };
-}
 
 const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;

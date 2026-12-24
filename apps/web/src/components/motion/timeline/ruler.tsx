@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { memo } from "react";
 import { placeOf, type Scale } from "./lane";
@@ -31,10 +32,9 @@ type Props = { marks: readonly Mark[]; perSecond: number };
 /** The marks and numbers of the ruler, with the cycle's end and the cycle time you aim for. Drawn again only as the scale or the cycle changes, never while it plays. */
 export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, cycle, target }: Props & { letters: number; cycle: number; target?: number }) {
   const px = (at: number) => placeOf(at, perSecond);
-  const { major } = rulerMarks(perSecond);
-  /** The cycle's end, when it ends between two numbers. */
-  const end = cycle > 0 && Math.abs(cycle / major - Math.round(cycle / major)) > 1e-6 ? cycle : undefined;
-  const crowds = (at: number) => (end !== undefined && px(end) - px(at) < ROOM.end) || (target !== undefined && at !== target && Math.abs(px(target) - px(at)) < ROOM.target);
+  const said = (at: number) => t("when.seconds", { seconds: round(at) });
+  const end = cycle > 0 ? cycle : undefined;
+  const crowds = (at: number) => (end !== undefined && at <= end && px(end) - px(at) < ROOM.end) || (target !== undefined && at !== target && Math.abs(px(target) - px(at)) < ROOM.target);
   return (
     <>
       {marks.map((mark) => (
@@ -44,8 +44,8 @@ export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, 
         (mark) =>
           mark.major &&
           !crowds(mark.at) && (
-            <span key={`label:${mark.at}`} data-label={`${px(mark.at)}|${textWidth(`${round(mark.at)} s`, letters) + LABEL_PAD + 1}`} className="absolute top-0" style={{ left: px(mark.at), paddingLeft: LABEL_PAD }}>
-              {round(mark.at)} s
+            <span key={`label:${mark.at}`} data-label={`${px(mark.at)}|${textWidth(said(mark.at), letters) + LABEL_PAD + 1}`} className="absolute top-0" style={{ left: px(mark.at), paddingLeft: LABEL_PAD }}>
+              {said(mark.at)}
             </span>
           ),
       )}
@@ -54,14 +54,14 @@ export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, 
           <span aria-hidden data-major="" className="tl-tick absolute bottom-0 h-1.5 w-px" style={{ left: px(end) }} />
           {end * perSecond > 60 && (
             <span className="absolute top-0 -translate-x-full text-foreground" style={{ left: px(end), paddingRight: LABEL_PAD }}>
-              {round(end)} s
+              {said(end)}
             </span>
           )}
         </>
       )}
       {target !== undefined && (
         <span className="absolute inset-y-0 border-l border-foreground/50 pl-1 text-foreground" style={{ left: px(target) }}>
-          Target {round(target)} s
+          {t("timeline.chart.target", { time: said(target) })}
         </span>
       )}
     </>

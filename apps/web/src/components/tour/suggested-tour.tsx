@@ -1,11 +1,11 @@
 "use client";
 
 import type { MotionFile, SentLine, SuggestedTour, TourShot } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Check, Clapperboard, Play } from "lucide-react";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
-import { AGENT } from "@/lib/agent";
 import { shotMove } from "./camera-moves";
 import { numbersOf, type ShotNames } from "./shot-words";
 
@@ -73,24 +73,24 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
     setBefore(undefined);
   };
   return (
-    <section aria-label={`Tour ${AGENT} suggests`} className="pane my-1 overflow-hidden">
+    <section aria-label={t("tour.suggested.label")} className="pane my-1 overflow-hidden">
       <p className="flex h-9 items-center gap-2 border-b px-3 text-[13px] font-medium">
         <Clapperboard size={14} className="text-muted-foreground" />
-        Suggested tour
+        {t("tour.suggested.title")}
         {keep &&
           (used ? (
             <span className="ml-auto flex items-center gap-1 text-xs font-normal text-muted-foreground">
               <Check size={13} aria-hidden />
-              In use
+              {t("tour.suggested.used")}
               {before !== undefined && (
-                <Button variant="link" size="sm" className="-mr-2.5" aria-label="Bring the tour before back" onClick={undo}>
-                  Undo
+                <Button variant="link" size="sm" className="-mr-2.5" aria-label={t("tour.suggested.undoLabel")} onClick={undo}>
+                  {t("common.undo")}
                 </Button>
               )}
             </span>
           ) : (
             <Button variant="link" size="sm" className="-mr-2.5 ml-auto" onClick={take}>
-              Use tour
+              {t("tour.suggested.use")}
             </Button>
           ))}
       </p>
@@ -100,8 +100,8 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
             <Button
               variant="quiet"
               size="sm"
-              title={shot.words ? `${shot.title}: ${shot.words}` : `Play from “${shot.title}”`}
-              aria-label={`Play from “${shot.title}”`}
+              title={shot.words ? t("tour.suggested.shot", { title: shot.title, words: shot.words }) : t("tour.suggested.playFrom", { title: shot.title })}
+              aria-label={t("tour.suggested.playFrom", { title: shot.title })}
               className="min-w-0 flex-1 justify-start gap-2 pl-1.5"
               onClick={() => here.play(shots, shot.id)}
             >

@@ -2,6 +2,7 @@
 
 import { type SavedView, type SavedViews, VIEW_KEYS, VIEW_NAME_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { Bookmark, Pencil, ScissorsLineDashed } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
 import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
@@ -43,14 +44,16 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
   const [renaming, setRenaming] = useState<string | null>(null);
   const looking = query.trim().toLowerCase();
   const shown = looking ? views.filter((saved) => saved.name.toLowerCase().includes(looking)) : views;
+  /** What a new view is called when you type no name. */
+  const newName = t("model.views.newName", { number: views.length + 1 });
   /** Moving needs the whole list in sight, and no name being typed. */
   const ordering = canEdit && !looking && renaming === null;
 
   const save = (event: FormEvent) => {
     event.preventDefault();
     const pose = view.current?.viewNow();
-    if (!pose) return void toast("The view can be saved once the model shows.");
-    onChange([...views, { id: newId(), name: name.trim() || `View ${views.length + 1}`, ...pose }]);
+    if (!pose) return void toast(t("model.views.notReady"));
+    onChange([...views, { id: newId(), name: name.trim() || newName, ...pose }]);
     setName("");
   };
   const rename = (id: string, called: string) => {
@@ -64,17 +67,17 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
   };
 
   return (
-    <BarCard label="Views" icon={<Bookmark size={16} />} className="w-80 p-0">
-      <CardTop title="Saved views" info="The builder saves them for everyone. Press Shift and a view's number to go there." />
-      {views.length === 0 && !canEdit && <p className="border-t px-3 py-2.5 text-[13px] text-muted-foreground">No saved views yet.</p>}
+    <BarCard label={t("model.views.name")} icon={<Bookmark size={16} />} className="w-80 p-0">
+      <CardTop title={t("model.views.title")} info={t("model.views.about")} />
+      {views.length === 0 && !canEdit && <p className="border-t px-3 py-2.5 text-[13px] text-muted-foreground">{t("model.views.none")}</p>}
       {views.length > SEARCH_FROM && (
         <div className="border-t px-3 py-2">
-          <Input aria-label="Find a view" placeholder="Find a view" className="h-7" value={query} onChange={(event) => setQuery(event.target.value)} />
+          <Input aria-label={t("model.views.find")} placeholder={t("model.views.find")} className="h-7" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
       )}
       {views.length > 0 && (
         <ScrollArea className="max-h-72 border-t" viewport={<motion.div layoutScroll />}>
-          <Reorder.Group axis="y" as="ul" aria-label="Saved views" values={shown} onReorder={ordering ? onChange : () => {}} className="flex flex-col px-1.5 py-1">
+          <Reorder.Group axis="y" as="ul" aria-label={t("model.views.title")} values={shown} onReorder={ordering ? onChange : () => {}} className="flex flex-col px-1.5 py-1">
             {shown.map((saved) => {
               const at = views.indexOf(saved);
               return (
@@ -94,15 +97,15 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
                 />
               );
             })}
-            {shown.length === 0 && <li className="px-2 py-2 text-[13px] text-muted-foreground">No view has that name.</li>}
+            {shown.length === 0 && <li className="px-2 py-2 text-[13px] text-muted-foreground">{t("model.views.noneFound")}</li>}
           </Reorder.Group>
         </ScrollArea>
       )}
       {canEdit && (
-        <form onSubmit={save} className={CARD_FOOT}>
-          <Input aria-label="Name of the view" placeholder={`View ${views.length + 1}`} maxLength={VIEW_NAME_MAX} value={name} onChange={(event) => setName(event.target.value)} className="h-7" />
+        <form onSubmit={save} className={cn(CARD_FOOT, "flex-nowrap")}>
+          <Input aria-label={t("model.views.nameField")} placeholder={newName} maxLength={VIEW_NAME_MAX} value={name} onChange={(event) => setName(event.target.value)} className="h-7" />
           <Button type="submit" variant="raised" size="sm">
-            Save view
+            {t("model.views.save")}
           </Button>
         </form>
       )}
@@ -167,21 +170,28 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
     <Reorder.Item value={saved} as="li" dragListener={false} dragControls={drag} drag={ordering ? "y" : false} transition={still ? { duration: 0 } : undefined} onDragStart={() => setLifted(true)} onDragEnd={() => setLifted(false)} className={cn("flex h-9 items-center gap-0.5", lifted && "bg-popover")}>
       {ordering && <ReorderGrip name={saved.name} drag={drag} onMove={onMove} />}
       {renaming ? (
-        <Input aria-label={`New name for ${saved.name}`} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="h-7" />
+        <Input aria-label={t("model.views.newNameFor", { view: saved.name })} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="h-7" />
       ) : (
         <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>
-          {saved.cut && <ScissorsLineDashed role="img" aria-label="with a section" className="shrink-0 text-muted-foreground" />}
+          {saved.cut && <ScissorsLineDashed role="img" aria-label={t("model.views.withSection")} className="shrink-0 text-muted-foreground" />}
           {keys && <Keys keys={keys} className="ml-auto" />}
         </Button>
       )}
       {canEdit && !renaming && (
         <>
-          <Button ref={renameButton} variant="quiet" size="icon-sm" aria-label={`Rename ${saved.name}`} onClick={onRename}>
+          <Button ref={renameButton} variant="quiet" size="icon-sm" aria-label={t("model.views.rename", { view: saved.name })} onClick={onRename}>
             <Pencil />
           </Button>
-          <DeleteButton label={`Delete ${saved.name}`} submitLabel="Delete view" title={`Delete ${saved.name}?`} description="A saved camera view of this module." onDelete={async () => onDelete()} done={`Deleted ${saved.name}`}>
-            It is gone for everyone who opens this module. Undo brings it back.
+          <DeleteButton
+            label={t("model.views.delete.one", { view: saved.name })}
+            submitLabel={t("model.views.delete.action")}
+            title={t("model.views.delete.title", { view: saved.name })}
+            description={t("model.views.delete.about")}
+            onDelete={async () => onDelete()}
+            done={t("model.views.delete.done", { view: saved.name })}
+          >
+            {t("model.views.delete.what")}
           </DeleteButton>
         </>
       )}

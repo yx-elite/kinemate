@@ -2,7 +2,7 @@ import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { testMachines, testWorkspaces } from "../playwright.config";
+import { testMachines, testWorkspaces, thirdPort } from "../playwright.config";
 import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/memory";
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
@@ -12,8 +12,7 @@ import { choose, closeWindows, makeLine, openAndBuild, openModelPage, preview, r
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
 // it goes piece by piece. Its memory comes from the conveyor's size, so it never needs updating.
-const port = 3120;
-const smallHelper = `http://127.0.0.1:${port}`;
+const smallHelper = `http://127.0.0.1:${thirdPort}`;
 const smallHome = path.resolve(".cache", "e2e-home-small");
 const conveyor = path.join(testMachines, "test-conveyor.step");
 const parent = path.join(testWorkspaces, "pieces");
@@ -30,7 +29,7 @@ test.beforeAll(async () => {
   await writeFile(path.join(smallHome, "settings.json"), JSON.stringify({ format: 1, provider: null, defaultFolder: null, theme: "system", recentWorkspaces: [], welcomed: true }));
   // Node runs Next.js straight, because Windows can't start `pnpm` without a shell.
   const next = path.resolve("node_modules", "next", "dist", "bin", "next");
-  smallServer = await startProgram(process.execPath, [next, "start", "-H", "127.0.0.1", "--port", String(port)], {
+  smallServer = await startProgram(process.execPath, [next, "start", "-H", "127.0.0.1", "--port", String(thirdPort)], {
     env: { ...process.env, KINEMATE_HOME: smallHome, KINEMATE_USER: "Engineer C", KINEMATE_COMPUTER: "Computer C", KINEMATE_MEMORY_GB: String(memoryGb) },
     errorLog: path.join(smallHome, "helper.log"),
   });

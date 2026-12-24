@@ -2,6 +2,7 @@
 
 import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
@@ -92,7 +93,7 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
         .sort((a, b) => times.times.get(a.id)!.start - times.times.get(b.id)!.start)
         .map((step) => {
           const { start, end } = times.times.get(step.id)!;
-          return { id: step.id, label: words?.what(step) ?? step.id, icon: motion ? KIND_ICONS[kindOfStep(motion, step)] : undefined, detail: `${round(start)} to ${round(end)} s` };
+          return { id: step.id, label: words?.what(step) ?? step.id, icon: motion ? KIND_ICONS[kindOfStep(motion, step)] : undefined, detail: t("common.times.to", { from: round(start), to: round(end) }) };
         }),
     [motion, steps, times, words],
   );

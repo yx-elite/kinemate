@@ -1,4 +1,5 @@
 import { type ChangedGroup, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RunCost, type RunEvent } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 
 type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
 
@@ -27,7 +28,7 @@ export type ChatItem =
 export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; cost?: RunCost; limit?: PlanLimit; end?: Event<"end"> };
 
 /** A change its run ended on, such as when Kinora's program stopped: it asks no more, and nothing changed. */
-const LEFT = { result: "failed", failed: "the run ended first." } as const;
+const left = () => ({ result: "failed", failed: t("chat.change.runEnded") }) as const;
 
 /**
  * Reads a chat's events, in order, into its rows. Events for a row that isn't there are left out.
@@ -89,7 +90,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         add({ kind: "proposal", key, at: event.at, proposal: event.proposal });
         break;
       case "change":
-        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, groups: event.groups ?? [], shots: event.shots ?? [], ask: event.ask, ...(state.end && LEFT) });
+        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, groups: event.groups ?? [], shots: event.shots ?? [], ask: event.ask, ...(state.end && left()) });
         break;
       case "change-end": {
         const change = byId.get(`change:${event.id}`);
@@ -120,7 +121,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         // Once a run ends, nothing in it runs any more.
         for (const item of items) {
           if (item.kind === "tool" && item.state === "running") item.state = "failed";
-          if (item.kind === "change" && item.result === undefined) Object.assign(item, LEFT);
+          if (item.kind === "change" && item.result === undefined) Object.assign(item, left());
         }
         break;
     }
@@ -132,7 +133,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
 export function askedText(message: string, find: boolean): string {
   const said = message.trim();
   if (!find) return said;
-  return said ? `Find what moves: ${said}` : "Find what moves";
+  return said ? t("chat.find.withHint", { hint: said }) : t("chat.find.name");
 }
 
 /** A question, a permission or a change: what the card above the shut chat can ask you. */

@@ -2,13 +2,13 @@
 
 import { type SavedView, type SavedViews, type SuggestedView, VIEW_KEYS, VIEWS_MAX } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { Bookmark, Check, Eye, ScissorsLineDashed } from "lucide-react";
 import { createContext, type ReactNode, type RefObject, use } from "react";
 import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import { Button } from "@/components/ui/button";
 import { Keys } from "@/components/keys";
-import { AGENT } from "@/lib/agent";
 
 /**
  * The module's saved views, for the chat: the 3D view to preview a view in, and `onChange` to save
@@ -22,8 +22,8 @@ export function ViewsProvider({ value, children }: { value: ViewsHere; children:
   return <ViewsContext value={value}>{children}</ViewsContext>;
 }
 
-/** Add and Undo share one width, so they line up down the list. */
-const SIDE_BUTTON = "w-14";
+/** Add and Undo share one width, so they line up down the list. A longer word makes its own wider. */
+const SIDE_BUTTON = "min-w-14";
 
 /** Whether the camera of `saved` looks from the side `from`, as a view framed from it does, within a tenth of a degree. */
 function looksFrom({ position, target }: SavedView, from: SuggestedView["from"]) {
@@ -60,28 +60,28 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
   const preview = (at: number) => {
     const found = suggested[at]!;
     const pose = framed(found);
-    if (!pose) return void toast(`None of the parts of “${found.name}” shows now.`);
+    if (!pose) return void toast(t("chat.views.nothingShows", { view: found.name }));
     view.current?.goTo(pose);
   };
   const add = (ats: number[]) => {
     if (!onChange) return;
     const added = ats.flatMap((at) => asSaved(suggested[at]!) ?? []);
-    if (added.length < ats.length) toast(ats.length === 1 ? "None of its parts shows now, so it can't be framed." : "Some views have no part that shows now, so they were left out.");
+    if (added.length < ats.length) toast(t(ats.length === 1 ? "chat.views.cantFrame" : "chat.views.leftOut"));
     if (added.length === 0) return;
-    if (views.length + added.length > VIEWS_MAX) return void toast(`A module keeps ${VIEWS_MAX} views at most. Delete some first.`);
+    if (views.length + added.length > VIEWS_MAX) return void toast(t("chat.views.tooMany", { most: VIEWS_MAX }));
     onChange([...views, ...added]);
   };
   const undo = (at: number) => onChange?.(views.filter((_, index) => index !== savedAs[at]));
   const left = suggested.flatMap((_, at) => (savedAs[at] === -1 ? [at] : []));
 
   return (
-    <section aria-label={`Views ${AGENT} suggests`} className="pane my-1 overflow-hidden">
+    <section aria-label={t("chat.views.name")} className="pane my-1 overflow-hidden">
       <p className="flex h-9 items-center gap-2 border-b px-3 text-(length:--fs-name) font-medium">
         <Bookmark size={14} className="text-muted-foreground" />
-        Suggested views
+        {t("chat.views.title")}
         {onChange && left.length > 1 && (
           <Button variant="link" size="sm" className="-mr-2.5 ml-auto" onClick={() => add(left)}>
-            Add all
+            {t("chat.views.addAll")}
           </Button>
         )}
       </p>
@@ -90,25 +90,25 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
           const index = savedAs[at]!;
           return (
             <li key={at} className="flex h-9 items-center gap-1">
-              <Button variant="quiet" size="sm" title={`Show “${found.name}” in 3D`} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
+              <Button variant="quiet" size="sm" title={t("chat.views.show", { view: found.name })} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
                 <Eye size={14} className="text-muted-foreground" />
                 <span className="truncate text-foreground">{found.name}</span>
-                {found.cut && <ScissorsLineDashed role="img" aria-label="with a section" className="shrink-0 text-muted-foreground" />}
+                {found.cut && <ScissorsLineDashed role="img" aria-label={t("model.views.withSection")} className="shrink-0 text-muted-foreground" />}
                 {index !== -1 && (
                   <span className="ml-auto flex shrink-0 items-center gap-1 pl-2 text-xs text-muted-foreground">
                     <Check size={13} aria-hidden />
-                    {index < VIEW_KEYS ? <Keys keys={`shift+${index + 1}`} /> : "Added"}
+                    {index < VIEW_KEYS ? <Keys keys={`shift+${index + 1}`} /> : t("chat.views.added")}
                   </span>
                 )}
               </Button>
               {onChange &&
                 (index === -1 ? (
-                  <Button variant="raised" size="sm" className={SIDE_BUTTON} aria-label={`Add “${found.name}” to the saved views`} onClick={() => add([at])}>
-                    Add
+                  <Button variant="raised" size="sm" className={SIDE_BUTTON} aria-label={t("chat.views.addOne", { view: found.name })} onClick={() => add([at])}>
+                    {t("chat.views.add")}
                   </Button>
                 ) : (
-                  <Button variant="quiet" size="sm" className={SIDE_BUTTON} aria-label={`Take “${found.name}” out of the saved views`} onClick={() => undo(at)}>
-                    Undo
+                  <Button variant="quiet" size="sm" className={SIDE_BUTTON} aria-label={t("chat.views.takeOut", { view: found.name })} onClick={() => undo(at)}>
+                    {t("common.undo")}
                   </Button>
                 ))}
             </li>

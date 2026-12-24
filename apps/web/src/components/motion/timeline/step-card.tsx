@@ -1,6 +1,7 @@
 "use client";
 
 import { AWAY, type Belt, carriedThings, type ChosenStep, GROUND, type Group, type MotionFile, type MotionStep, moveFrom, moveSpeeds, moveTime, ownerOf, type PROFILES, type Start, startOfCycle, type StepSeeThrough, type Timing, waitingOn, waitsFor } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronDown, type LucideIcon, ScanEye, Sparkles, Trash2 } from "lucide-react";
 import { type ReactNode, useId } from "react";
@@ -17,11 +18,11 @@ import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { AGENT } from "@/lib/agent";
+import { drawn } from "@/lib/drawn";
 import { GLIDE } from "@/lib/glide";
 import { without } from "@/lib/without";
 import { KIND_ICONS } from "../proposal-view";
-import { ApprovedMark } from "./approve-check";
+import { ApprovedMark, approvedText } from "./approve-check";
 import { Fact, Field, Stack } from "./field";
 import { NUDGE, waiting } from "./layout";
 import { ProfileGraph } from "./profile-graph";
@@ -30,27 +31,14 @@ import { round, type wordsFor } from "./words";
 
 type Words = ReturnType<typeof wordsFor>;
 type Profile = keyof typeof PROFILES | "own";
-const PROFILE_CHOICES = [
-  { value: "air", label: "Air" },
-  { value: "smooth", label: "Smooth" },
-  { value: "even", label: "Even" },
-  { value: "own", label: "Own" },
-] as const;
+const PROFILE_CHOICES = ["air", "smooth", "even", "own"] as const;
 
 /** What a slide or turn carries: nothing, or what it reaches, which it lifts and brings back or pushes and leaves. */
-const CARRY_CHOICES = [
-  { value: "no", label: "None" },
-  { value: "lifts", label: "Lifts" },
-  { value: "pushes", label: "Pushes" },
-] as const;
+const CARRY_CHOICES = ["no", "lifts", "pushes"] as const;
 
 /** How a step starts: first, or after or with another step. */
 type Rule = "first" | "after" | "with";
-const RULES = [
-  { value: "first", label: "First" },
-  { value: "after", label: "After" },
-  { value: "with", label: "With" },
-] as const;
+const RULES: readonly Rule[] = ["first", "after", "with"];
 const ruleOf = (start: Start): Rule => ("first" in start ? "first" : "after" in start ? "after" : "with");
 /** The start rule for `rule`, following `other` and waiting `wait` seconds. */
 function startFor(rule: Rule, other: string | undefined, wait: number): Start {
@@ -133,7 +121,8 @@ export function StepCard({
   const travel = group && group.kind !== "carried" ? group : undefined;
   /** What the step moves or runs that can be mounted on a slide or turn: its group, or its belt. */
   const mountable = travel ?? (step.do === "run" ? motion.belts.find((found) => found.id === step.belt) : undefined);
-  const unit = travel?.kind === "turn" ? "°" : "mm";
+  const turns = travel?.kind === "turn";
+  const unit = t(turns ? "common.unit.degrees" : "common.unit.mm");
   const from = moveFrom(motion, timing.times, step.id);
   const distance = step.do === "move" ? Math.abs(step.to - from) : 0;
   const profile = step.do === "move" ? step.profile : "even";
@@ -157,12 +146,12 @@ export function StepCard({
   /** A short reason stands under the name, and a long one last, with the room it needs. */
   const why = shortWhy(step);
   const started = startedBy(motion.steps, timing, step.id);
-  const help = <Info label="this step">Drag its bar to move it. Pull its right edge to set its time. Shift and the arrow keys nudge it.</Info>;
+  const help = <Info label={t("timeline.step.help")}>{t("timeline.step.helpInfo")}</Info>;
 
   return (
-    <DetailsCard aria-label={`Step: ${words.what(step)}`}>
+    <DetailsCard aria-label={t("timeline.step.name", { step: words.what(step) })}>
       {/* The name stands on the line of every panel's title, and the reason hangs under it. */}
-      <PanelHead close="Close the step" onClose={onClose} className="h-auto min-h-10 items-start py-1.5">
+      <PanelHead close={t("timeline.step.close")} onClose={onClose} className="h-auto min-h-10 items-start py-1.5">
         <Icon aria-hidden size={14} className="mt-[7px] shrink-0" />
         <div className="min-w-0 flex-1 pt-[5px]">
           <div className="flex items-center gap-0.5">
@@ -181,7 +170,7 @@ export function StepCard({
           )}
         </div>
         {onDelete && (
-          <Tool label="Delete the step" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="hover:text-bad" />}>
+          <Tool label={t("timeline.step.delete")} shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={onDelete} className="hover:text-bad" />}>
             <Trash2 className="size-3.5" />
           </Tool>
         )}
@@ -192,13 +181,11 @@ export function StepCard({
           <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
           <dl className="grid grid-cols-2 gap-x-2">
             <Fact name={fact.name}>{fact.value}</Fact>
-            <Fact name="When">
-              {round(start)} → {round(end)} s
-            </Fact>
+            <Fact name={t("timeline.fact.when")}>{t("common.times.arrow", { from: round(start), to: round(end) })}</Fact>
           </dl>
           <div className="flex flex-col gap-1.5">
-            <Field label="Starts" short>
-              <Segmented size="sm" label="Starts" value={rule} disabled={off || others.length === 0} onChange={(next) => edit({ start: startFor(next, followed ?? others[0]?.id, wait) })} className={EVEN} choices={RULES} />
+            <Field label={t("timeline.step.starts.name")} short>
+              <Segmented size="sm" label={t("timeline.step.starts.name")} value={rule} disabled={off || others.length === 0} onChange={(next) => edit({ start: startFor(next, followed ?? others[0]?.id, wait) })} className={EVEN} choices={RULES.map((value) => ({ value, label: t(`timeline.step.starts.${value}`) }))} />
             </Field>
             {followed !== undefined && (
               <div className="pl-14">
@@ -206,31 +193,31 @@ export function StepCard({
               </div>
             )}
             <div className="grid grid-cols-2 gap-x-2 gap-y-1.5">
-              <Stack label="Wait">
-                <NumberField label="Wait" value={wait} unit="s" disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} className={WHOLE} />
+              <Stack label={t("timeline.step.wait")}>
+                <NumberField label={t("timeline.step.wait")} value={wait} unit={t("common.unit.seconds")} disabled={off} onCommit={(value) => edit({ start: waiting(step.start, value) })} className={WHOLE} />
               </Stack>
-              <Stack label="Time" mark={step.guess && <Tag>guess</Tag>}>
+              <Stack label={t("timeline.step.time")} mark={step.guess && <Tag>{t("timeline.step.guess")}</Tag>}>
                 {/* Kinora's guess has its check inside the field, after the unit. */}
                 <span data-guess={(step.guess && !off) || undefined} className="relative flex">
-                  <NumberField label="Time" value={step.time} unit="s" least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} className={WHOLE} />
+                  <NumberField label={t("timeline.step.time")} value={step.time} unit={t("common.unit.seconds")} least={NUDGE} disabled={off} onCommit={(time) => edit({ time })} className={WHOLE} />
                   {step.guess && !off && (
-                    <Tool label={`Confirm ${AGENT}’s guess`} render={<Button variant="quiet" size="icon-sm" onClick={() => edit({ time: step.time })} className="absolute top-0.5 right-0.5 size-6" />}>
+                    <Tool label={t("timeline.step.confirmGuess")} render={<Button variant="quiet" size="icon-sm" onClick={() => edit({ time: step.time })} className="absolute top-0.5 right-0.5 size-6" />}>
                       <Check className="size-3.5" />
                     </Tool>
                   )}
                 </span>
               </Stack>
               {travel && step.do === "move" && (
-                <Stack label={travel.kind === "turn" ? "Angle" : "Stroke"}>
-                  <NumberField label={travel.kind === "turn" ? "Angle" : "Stroke"} value={step.to} unit={unit} most={travel.kind === "turn" && travel.spins ? undefined : travel.travel} disabled={off} onCommit={(to) => edit({ to })} className={WHOLE} />
+                <Stack label={t(turns ? "timeline.step.angle" : "timeline.step.stroke")}>
+                  <NumberField label={t(turns ? "timeline.step.angle" : "timeline.step.stroke")} value={step.to} unit={unit} most={travel.kind === "turn" && travel.spins ? undefined : travel.travel} disabled={off} onCommit={(to) => edit({ to })} className={WHOLE} />
                 </Stack>
               )}
               {step.do === "move" && (
-                <Stack label="Top speed" info="Type a speed and the time follows.">
+                <Stack label={t("timeline.step.topSpeed")} info={t("timeline.step.topSpeedInfo")}>
                   <NumberField
-                    label="Top speed"
+                    label={t("timeline.step.topSpeed")}
                     value={speeds.top}
-                    unit={`${unit}/s`}
+                    unit={t(turns ? "common.unit.turnSpeed" : "common.unit.speed")}
                     least={0.01}
                     disabled={off || distance === 0}
                     onCommit={(top) => edit({ time: Number(Math.max(NUDGE, moveTime(distance, top, profile)).toFixed(2)) })}
@@ -243,44 +230,44 @@ export function StepCard({
           {step.do === "move" && (
             <div className="flex flex-col">
               <div className="flex h-6 items-center gap-0.5 text-muted-foreground">
-                Profile
-                <Info label="Profile">How the move speeds up and slows down. Drag a corner for your own.</Info>
-                <span className="ml-auto truncate text-(length:--fs-note) tabular-nums">{speeds.speedUp ? `speeds up at ${round(speeds.speedUp)} ${unit}/s²` : "one speed"}</span>
+                {t("timeline.step.profile.name")}
+                <Info label={t("timeline.step.profile.name")}>{t("timeline.step.profile.info")}</Info>
+                <span className="ml-auto truncate text-(length:--fs-note) tabular-nums">{speeds.speedUp ? t(turns ? "timeline.step.profile.speedsUpTurn" : "timeline.step.profile.speedsUp", { speed: round(speeds.speedUp) }) : t("timeline.step.profile.oneSpeed")}</span>
               </div>
-              <Segmented size="sm" label="Profile" value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES} disabled={off} />
+              <Segmented size="sm" label={t("timeline.step.profile.name")} value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES.map((value) => ({ value, label: t(`timeline.step.profile.${value}`) }))} disabled={off} />
               <div className="pt-2.5">
-                <ProfileGraph profile={profile} time={step.time} distance={distance} unit={unit} disabled={off} start={start} onFrame={onFrame} onChange={(own) => edit({ profile: own })} />
+                <ProfileGraph profile={profile} time={step.time} distance={distance} turns={turns} disabled={off} start={start} onFrame={onFrame} onChange={(own) => edit({ profile: own })} />
               </div>
             </div>
           )}
           {step.do === "pass" && (
             <div className="flex flex-col">
-              <Field label="Passes to" info="Who holds it from the moment this step starts. It keeps its place as it changes hands. On another carried thing, such as its pallet, it goes wherever that goes. On the ground it stays where it is; away, it leaves the machine and fades out.">
+              <Field label={t("timeline.step.passesTo")} info={t("timeline.step.passesToInfo")}>
                 <PickMenu
-                  label="Passes to"
+                  label={t("timeline.step.passesTo")}
                   value={step.to}
                   disabled={off}
                   onChange={(to) => edit({ to })}
                   className={WHOLE}
-                  options={[...holders, ...otherThings, { value: GROUND, label: "The ground" }, { value: AWAY, label: "Away" }]}
+                  options={[...holders, ...otherThings, { value: GROUND, label: t("timeline.step.ground") }, { value: AWAY, label: t("timeline.step.away") }]}
                 />
               </Field>
               {step.to !== AWAY && (
-                <Field label="Shows up at" info="For a thing that comes back into the machine: the station it shows up at, fading in. Leave it where it is for a thing that only changes hands.">
+                <Field label={t("timeline.step.showsUpAt")} info={t("timeline.step.showsUpAtInfo")}>
                   <PickMenu
-                    label="Shows up at"
+                    label={t("timeline.step.showsUpAt")}
                     value={step.at ?? ""}
                     disabled={off}
                     onChange={(at) => onChange?.({ ...without(step, "at"), ...(at && { at }), by: "you" })}
                     className={WHOLE}
-                    options={[{ value: "", label: "Where it is" }, ...motion.stations.map((station) => ({ value: station.name, label: station.name }))]}
+                    options={[{ value: "", label: t("timeline.step.whereItIs") }, ...motion.stations.map((station) => ({ value: station.name, label: station.name }))]}
                   />
                 </Field>
               )}
             </div>
           )}
           {started.length > 0 && (
-            <Part title="What it starts">
+            <Part title={t("timeline.step.whatItStarts")}>
               <ul className="-mx-1.5 flex flex-col">
                 {started.map((next) => (
                   <StartedStep key={next.id} motion={motion} timing={timing} words={words} step={next} onChoose={onChoose} />
@@ -289,48 +276,38 @@ export function StepCard({
             </Part>
           )}
           {mountable && (
-            <Part title={`${travel ? "This group" : "This belt"}, in all its steps`}>
-              <Field
-                label="Mounted on"
-                info={
-                  travel
-                    ? "A group mounted on another moves with it, such as a gripper on its lift. This holds for the group, in all its steps."
-                    : "A belt mounted on a slide or turn moves with it, and so does what rides on it, such as a conveyor section on a lift. This holds for the belt, in all its steps."
-                }
-              >
+            <Part title={t(travel ? "timeline.step.allStepsGroup" : "timeline.step.allStepsBelt")}>
+              <Field label={t("timeline.step.mountedOn")} info={t(travel ? "timeline.step.mountedGroupInfo" : "timeline.step.mountedBeltInfo")}>
                 <PickMenu
-                  label="Mounted on"
+                  label={t("timeline.step.mountedOn")}
                   value={mountable.on ?? ""}
                   disabled={!onFound}
                   onChange={(on) => onFound?.({ ...without(mountable, "on"), ...(on && { on }) })}
                   className={WHOLE}
-                  options={[{ value: "", label: "Nothing" }, ...holders.filter((found) => found.value !== mountable.id && motion.groups.some((other) => other.id === found.value))]}
+                  options={[{ value: "", label: t("timeline.step.nothing") }, ...holders.filter((found) => found.value !== mountable.id && motion.groups.some((other) => other.id === found.value))]}
                 />
               </Field>
               {travel && (
                 <>
-                  <Field
-                    label="Carries"
-                    info="What it takes along, from the point where it meets it. Lifts: a lifter takes the thing up, and on its way back sets it down at that point, on what held it before. Pushes: a pusher takes the thing along, and leaves it where it pushed it the moment it goes back. This holds for the group, in all its steps."
-                  >
+                  <Field label={t("timeline.step.carries.name")} info={t("timeline.step.carries.info")} under>
                     <Segmented
                       size="sm"
-                      label="Carries what stands on it"
+                      label={t("timeline.step.carries.choice")}
                       value={travel.carries?.way ?? (travel.carries ? "lifts" : "no")}
                       disabled={!onFound}
                       onChange={(next) => onFound?.({ ...without(travel, "carries"), ...(next !== "no" && { carries: { from: travel.carries?.from ?? 0, ...(next === "pushes" && { way: next }) } }) })}
                       className={EVEN}
-                      choices={CARRY_CHOICES}
+                      choices={CARRY_CHOICES.map((value) => ({ value, label: t(`timeline.step.carries.${value}`) }))}
                     />
                   </Field>
                   {travel.carries && (
-                    <Field label="Meets it at" info="How far along its travel it is when it touches what it carries. A pop-up that rises 10 mm before it reaches the pallet meets it at 10.">
-                      <NumberField label="Meets it at" value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onFound} onCommit={(from) => onFound?.({ ...travel, carries: { ...travel.carries!, from } })} className={WHOLE} />
+                    <Field label={t("timeline.step.meetsAt")} info={t("timeline.step.meetsAtInfo")}>
+                      <NumberField label={t("timeline.step.meetsAt")} value={travel.carries.from} unit={unit} most={travel.travel} disabled={!onFound} onCommit={(from) => onFound?.({ ...travel, carries: { ...travel.carries!, from } })} className={WHOLE} />
                     </Field>
                   )}
-                  <Field label="Starts at" info="Where it stands as the cycle starts. The drawing may show it somewhere else, such as a stopper drawn down that is up when the cycle starts. This holds for the group, in all its steps.">
+                  <Field label={t("timeline.step.startsAt")} info={t("timeline.step.startsAtInfo")}>
                     <NumberField
-                      label="Starts at"
+                      label={t("timeline.step.startsAt")}
                       value={startOfCycle(travel)}
                       unit={unit}
                       most={travel.kind === "turn" && travel.spins ? undefined : travel.travel}
@@ -342,8 +319,8 @@ export function StepCard({
                 </>
               )}
               {!("kind" in mountable) && (
-                <Field label="Speed" info="How fast the belt carries. Each thing rides at this speed and waits at its station once it gets there. At 0, each thing takes the whole run to reach its station. This holds for the belt, in all its runs.">
-                  <NumberField label="Speed" value={mountable.speed ?? 0} unit="mm/s" disabled={!onFound} onCommit={(speed) => onFound?.({ ...without(mountable, "speed"), ...(speed > 0 && { speed }) })} className={WHOLE} />
+                <Field label={t("timeline.step.speed")} info={t("timeline.step.speedInfo")}>
+                  <NumberField label={t("timeline.step.speed")} value={mountable.speed ?? 0} unit={t("common.unit.speed")} disabled={!onFound} onCommit={(speed) => onFound?.({ ...without(mountable, "speed"), ...(speed > 0 && { speed }) })} className={WHOLE} />
                 </Field>
               )}
             </Part>
@@ -359,18 +336,18 @@ export function StepCard({
               variant="raised"
               size="sm"
               aria-pressed={step.approved !== undefined}
-              aria-label="Approve step"
-              title={step.approved ? `Approved by ${step.approved.by}. Click to take it back.` : "Approve this step"}
+              aria-label={t("timeline.step.approve")}
+              title={step.approved ? approvedText(step.approved.by) : t("timeline.step.approveHint")}
               className="flex-1"
               onClick={() => onApprove(!step.approved)}
             >
               <ApprovedMark state={step.approved ? "all" : "none"} />
-              {step.approved ? "Approved" : "Approve step"}
+              {t(step.approved ? "timeline.step.approved" : "timeline.step.approve")}
             </Button>
           )}
           {onAsk && (
-            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: `${name}: ${words.does(step, from)}` }])}>
-              Chat with {AGENT}
+            <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={() => onAsk([{ id: step.id, words: t("timeline.about", { name, says: words.does(step, from) }) }])}>
+              {t("common.chat")}
             </ActionButton>
           )}
         </div>
@@ -399,11 +376,11 @@ function StartedStep({ motion, timing, words, step, onChoose }: { motion: Motion
   const does = words.does(step, moveFrom(motion, timing.times, step.id));
   return (
     <li>
-      <button type="button" title={`${name}: ${does}`} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">
+      <button type="button" title={t("timeline.about", { name, says: does })} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">
         <Icon aria-hidden size={12} className="shrink-0" />
         <span className="max-w-[60%] shrink-0 truncate font-medium">{name}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{shortWhy(step) ?? does}</span>
-        <span className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">{round(timing.times.get(step.id)!.start)} s</span>
+        <span className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">{t("when.seconds", { seconds: round(timing.times.get(step.id)!.start) })}</span>
       </button>
     </li>
   );
@@ -414,9 +391,7 @@ function Reason({ children }: { children: string }) {
   return (
     <p className="flex gap-1.5 leading-4.5 text-muted-foreground">
       <Sparkles aria-hidden size={12} className="mt-[3px] shrink-0" />
-      <span>
-        <span className="font-medium text-foreground">{AGENT}:</span> {children}
-      </span>
+      <span>{drawn("timeline.step.why", { name: <span className="font-medium text-foreground">{t("timeline.step.whyName")}</span>, why: children })}</span>
     </p>
   );
 }
@@ -430,11 +405,11 @@ const partName = (path: string) => path.split("/").filter(Boolean).at(-1) ?? pat
  */
 function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (glass: StepSeeThrough | null) => void }) {
   return (
-    <section aria-label="See-through while it plays" className="flex flex-col gap-1.5">
+    <section aria-label={t("timeline.step.seeThrough.name")} className="flex flex-col gap-1.5">
       <p className="flex h-6 items-center gap-1.5 text-muted-foreground">
         <ScanEye aria-hidden size={14} className="shrink-0" />
-        See-through while it plays
-        <Tag className="ml-auto">{glass.accepted ? "accepted" : "proposed"}</Tag>
+        {t("timeline.step.seeThrough.name")}
+        <Tag className="ml-auto">{t(glass.accepted ? "timeline.step.seeThrough.accepted" : "timeline.step.seeThrough.proposed")}</Tag>
       </p>
       <ul className="pane flex flex-col px-2.5 py-1.5 leading-5">
         {glass.parts.map((path) => (
@@ -448,11 +423,11 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
         <div className="flex gap-1.5">
           {!glass.accepted && (
             <Button size="sm" className="flex-1" onClick={() => onGlass({ ...glass, accepted: true })}>
-              Accept
+              {t("timeline.step.seeThrough.accept")}
             </Button>
           )}
           <Button variant="raised" size="sm" className="flex-1" onClick={() => onGlass(null)}>
-            Remove
+            {t("timeline.step.seeThrough.remove")}
           </Button>
         </div>
       )}
@@ -470,7 +445,9 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
     <DropdownMenu>
       <DropdownMenuTrigger disabled={disabled} aria-label={label} className={cn("field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50", className)}>
         {Icon && <Icon aria-hidden size={13} className="shrink-0" />}
-        <span className="min-w-0 flex-1 truncate">{chosen?.label ?? value}</span>
+        <span title={chosen?.label ?? value} className="min-w-0 flex-1 truncate">
+          {chosen?.label ?? value}
+        </span>
         <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />
       </DropdownMenuTrigger>
       <DropdownMenuContent align="end" className={cn("max-h-72", options.some((option) => option.detail) ? "w-80" : "w-56")}>
@@ -492,9 +469,9 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
 function StepMenu({ motion, timing, words, steps, value, disabled, onChange }: { motion: MotionFile; timing: Timing; words: Words; steps: readonly MotionStep[]; value: string; disabled: boolean; onChange: (step: string) => void }) {
   const option = (step: MotionStep): Option => {
     const { start, end } = timing.times.get(step.id)!;
-    return { value: step.id, label: words.what(step), icon: KIND_ICONS[kindOf(motion, step)], detail: `${round(start)} to ${round(end)} s` };
+    return { value: step.id, label: words.what(step), icon: KIND_ICONS[kindOf(motion, step)], detail: t("common.times.to", { from: round(start), to: round(end) }) };
   };
   const chosen = motion.steps.find((step) => step.id === value);
   // The step it follows shows even when it may no longer be picked.
-  return <PickMenu label="The step it follows" className={WHOLE} value={value} disabled={disabled} onChange={onChange} options={chosen && !steps.includes(chosen) ? [option(chosen), ...steps.map(option)] : steps.map(option)} />;
+  return <PickMenu label={t("timeline.step.follows")} className={WHOLE} value={value} disabled={disabled} onChange={onChange} options={chosen && !steps.includes(chosen) ? [option(chosen), ...steps.map(option)] : steps.map(option)} />;
 }

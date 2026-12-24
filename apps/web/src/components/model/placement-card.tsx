@@ -2,6 +2,7 @@
 
 import { placedAfter, placedBy, type PlacementChange, type PlacementChoice, type Side, SIDES, type Up } from "@kinemate/schema";
 import type { FaceKind, PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { Eye, MousePointerClick, Rotate3d, RotateCcw } from "lucide-react";
 import { type ReactNode, type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -45,7 +46,7 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
     setChosen(next);
     if (!canSave) {
       setYours(true);
-      return void toast("Only you see this. The builder can save it for everyone.");
+      return void toast(t("model.placement.onlyYou"));
     }
     try {
       const sent = api.post(path, z.unknown(), { window: windowId(), placement: { ...next, format: 1 } });
@@ -63,10 +64,7 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
 /** A side as an engineer writes it, such as "−Y", with a real minus sign. */
 const sideText = (side: Side) => side.replace("-", "−").toUpperCase();
 
-const UPS = [
-  { value: "z", label: "Z points up" },
-  { value: "y", label: "Y points up" },
-] as const;
+const ups = () => (["z", "y"] as const).map((value) => ({ value, label: t(`model.placement.axes.${value}`) }));
 
 type Props = {
   chosen: PlacementChoice;
@@ -93,38 +91,38 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
   const takeView = () => {
     const front = view.current?.frontInView();
     if (front) onChange({ front });
-    else toast("Turn the camera to look at a side of the machine, not from above or below.");
+    else toast(t("model.placement.turnCamera"));
   };
   const sides = SIDES[placed.up].map((side) => ({ value: side, label: sideText(side) }));
   return (
-    <BarCard label="Placement" icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-76">
-        <Question label="Which way is up" info="The axis of the drawing that points to the sky." value={chosen.up ? undefined : "From the file"}>
-          <Segmented size="sm" label="Up axis" value={placed.up} onChange={(up) => onChange({ up })} choices={UPS} className={EVEN} />
+    <BarCard label={t("model.placement.name")} icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-fit min-w-76">
+        <Question label={t("model.placement.up")} info={t("model.placement.upAbout")} value={chosen.up ? undefined : t("model.placement.upFromFile")}>
+          <Segmented size="sm" label={t("model.placement.upAxis")} value={placed.up} onChange={(up) => onChange({ up })} choices={ups()} className={EVEN} />
         </Question>
         <Line />
-        <Question label="Which side is the front" info="The side of the machine people work at.">
-          <Segmented size="sm" label="Front side" value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={EVEN} />
+        <Question label={t("model.placement.front")} info={t("model.placement.frontAbout")}>
+          <Segmented size="sm" label={t("model.placement.frontSide")} value={placed.front} onChange={(front) => onChange({ front })} choices={sides} className={EVEN} />
           <div className={TWO}>
             <Button variant="raised" size="sm" onClick={takeView}>
               <Eye />
-              Use this view
+              {t("model.placement.useView")}
             </Button>
             <Button variant="raised" size="sm" onClick={() => pick("front")}>
               <MousePointerClick />
-              Click a face
+              {t("model.placement.clickFace")}
             </Button>
           </div>
         </Question>
         <Line />
-        <Question label="Where the floor is" info="The flat face the machine stands on, such as the bottom of its feet." value={placed.floor === undefined ? "Lowest point" : `${placed.floor.toLocaleString("en")} mm`}>
+        <Question label={t("model.placement.floor")} info={t("model.placement.floorAbout")} value={placed.floor === undefined ? t("model.placement.lowest") : t("model.placement.floorAt", { height: placed.floor })}>
           <div className={TWO}>
             <Button variant="raised" size="sm" onClick={() => pick("floor")}>
               <MousePointerClick />
-              Click a face
+              {t("model.placement.clickFace")}
             </Button>
             <Button variant="raised" size="sm" disabled={placed.floor === undefined} onClick={() => onChange({ floor: undefined })}>
               <RotateCcw />
-              Lowest point
+              {t("model.placement.lowest")}
             </Button>
           </div>
         </Question>
@@ -133,7 +131,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
 }
 
 /** Two buttons side by side, as wide as each other, filling the menu's width. */
-const TWO = "grid grid-cols-2 gap-1.5";
+const TWO = "flex flex-wrap gap-1.5 *:flex-1";
 
 /** The thin line between two questions, as between the groups of a menu. */
 const Line = () => <div aria-hidden className={separatorClass} />;

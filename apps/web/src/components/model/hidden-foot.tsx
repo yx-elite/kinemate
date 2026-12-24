@@ -1,10 +1,11 @@
 "use client";
 
-import { t } from "@kinemate/words";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { CircleHelp, Eye, EyeOff, Focus } from "lucide-react";
 import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
+import { drawn } from "@/lib/drawn";
 import { CheckList, type Fasteners } from "./fasteners";
 import { Tool } from "./stage-tools";
 import type { HiddenParts } from "./use-hidden-parts";
@@ -12,12 +13,15 @@ import type { HiddenParts } from "./use-hidden-parts";
 /** The small button at the end of a line. */
 const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coarse:h-7";
 
+/** A number of parts in the full text colour, so it stands out from the words round it. */
+const strong = (words: string) => <span className="text-foreground tabular-nums">{words}</span>;
+
 /** One line of the foot, 27 px: an icon, the words, and the button that undoes it. `sub` lines up under the line above it. */
 function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons: ReactNode }) {
   return (
     <div className={cn("flex min-h-6.75 items-center gap-2 pointer-coarse:min-h-9", sub && "pl-5")}>
       {icon}
-      <span className="min-w-0 flex-1 truncate">{children}</span>
+      <span className="min-w-0 flex-1">{children}</span>
       {buttons}
     </div>
   );
@@ -44,16 +48,19 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
         key="only"
         icon={icon(Focus)}
         buttons={
-          <Tool label="Show the rest" shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showOnly(null)} />}>
-            Show the rest
+          <Tool label={t("model.show.rest")} shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showOnly(null)} />}>
+            {t("model.show.rest")}
           </Tool>
         }
       >
         <span className="flex flex-col py-1 leading-tight">
-          Showing only
-          <span title={nameOf(hiding.only)} className="truncate font-medium text-foreground">
-            {nameOf(hiding.only)}
-          </span>
+          {drawn("model.hidden.only", {
+            part: (
+              <span title={nameOf(hiding.only)} className="truncate font-medium text-foreground">
+                {nameOf(hiding.only)}
+              </span>
+            ),
+          })}
         </span>
       </Line>,
     );
@@ -66,12 +73,12 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           key="yours"
           icon={icon(EyeOff)}
           buttons={
-            <Tool label="Show all" shortcut="showAll" render={<Button variant="raised" size="sm" className={SLIM} onClick={hiding.showAll} />}>
-              Show all
+            <Tool label={t("model.show.all")} shortcut="showAll" render={<Button variant="raised" size="sm" className={SLIM} onClick={hiding.showAll} />}>
+              {t("model.show.all")}
             </Tool>
           }
         >
-          <span className="text-foreground tabular-nums">{t("counts.parts", { count: hiding.count })}</span> hidden
+          {drawn("model.hidden.parts", { count: hiding.count, parts: strong(t("counts.parts", { count: hiding.count })) })}
         </Line>,
       );
     if (hasFasteners) {
@@ -83,17 +90,11 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           icon={yours && hidden ? undefined : icon(hidden ? EyeOff : Eye)}
           buttons={
             <Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showFasteners(hidden)}>
-              {hidden ? "Show" : "Hide"}
+              {t(hidden ? "model.show.show" : "model.show.hide")}
             </Button>
           }
         >
-          {hidden ? (
-            <>
-              <span className="text-foreground tabular-nums">{hiding.fasteners.toLocaleString("en")}</span> {yours ? (hiding.fasteners === 1 ? "is a fastener" : "are fasteners") : hiding.fasteners === 1 ? "fastener hidden" : "fasteners hidden"}
-            </>
-          ) : (
-            "Fasteners shown"
-          )}
+          {hidden ? drawn(yours ? "model.hidden.ofThem" : "model.hidden.fasteners", { count: hiding.fasteners, number: strong(numberText(hiding.fasteners)) }) : t("model.hidden.shown")}
         </Line>,
       );
     }
@@ -101,13 +102,13 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
     if (checkButton)
       lines.push(
         <Line key="check" icon={icon(CircleHelp)} buttons={checkButton}>
-          <span className="text-foreground tabular-nums">{check.length.toLocaleString("en")}</span> may be {check.length === 1 ? "a fastener" : "fasteners"}
+          {drawn("model.hidden.maybe", { count: check.length, number: strong(numberText(check.length)) })}
         </Line>,
       );
   }
   if (lines.length === 0) return null;
   return (
-    <div ref={foot} role="status" aria-label="Hidden parts" className="flex shrink-0 flex-col border-t py-1 pr-2 pl-3 text-(length:--fs-row) text-muted-foreground">
+    <div ref={foot} role="status" aria-label={t("model.hidden.name")} className="flex shrink-0 flex-col border-t py-1 pr-2 pl-3 text-(length:--fs-row) text-muted-foreground">
       {lines}
     </div>
   );

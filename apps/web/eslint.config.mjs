@@ -59,11 +59,8 @@ const textRules = [
   { selector: 'Property[kind="get"] CallExpression[callee.name="t"]', message: earlyText },
 ];
 
-// The files whose texts are not in packages/words: those that wait for their turn, and those no person reads
-// in their own language.
+// The files whose texts are not in packages/words, because no person reads them in their own language.
 const englishFiles = [
-  "src/components/{look,model,motion,tour}/**",
-  "src/lib/{colour-name,kinora-shots}.ts",
   // The words of the helper are in packages/words too, but its code is full of names, addresses and logs.
   "src/{app/api,server}/**",
   "src/*.ts",
@@ -92,11 +89,17 @@ const notText = {
       "\\w+Error",
       // The start of a secret key.
       "sk-[a-z-]*…",
-      // A list of classes, a selector and a value of a style.
-      "[a-z@\\-][^A-Z]*[a-z]-(\\d|\\[)[^]*",
+      // A list of classes, a selector, a value of a style and a piece of one.
+      "([a-z@\\-][^A-Z]*)?[a-z]-(\\d|\\[)[^]*",
       "\\[[a-z-]+(=.*)?\\]?",
-      "[^A-Za-z]*(var|round|color-mix)\\([^]*",
+      "([^A-Za-z]|px)*(var|round|color-mix|calc|min|max|url|(linear|radial)-gradient|translate[XY]?|rotate)\\([^]*",
+      "([^A-Za-z]|px)*(transform|opacity|visibility):[^]*",
+      "([^A-Za-z]|px|1fr|transparent)*",
       "[^A-Za-z]*\\d+cq[wh][^]*",
+      // A line drawn in SVG, a way along an axis, and a new line.
+      "([MLHVCSQTAZmlhvcsqtaz][\\d\\s.,-]+)+[Zz]?",
+      "[+-][xyz]",
+      "(\\\\n)+",
     ],
   },
   callees: {
@@ -107,7 +110,8 @@ const notText = {
       "[^]*\\.(startsWith|endsWith|includes|split|join|replace|replaceAll|test|match)",
     ],
   },
-  "object-properties": { exclude: "className transition ease type key id href font clipPath transform boxShadow filter background variable toast".split(" ") },
+  // `evidence` is a finding's reason in motion.json: Kinora reads it, and no screen shows it for a move made by hand.
+  "object-properties": { exclude: "evidence className transition ease type key keys id href font clipPath transform willChange borderRadius boxShadow filter background variable toast".split(" ") },
   "jsx-attributes": { exclude: "className viewportClassName style type variant size side align href rel target role id name d keys aria-live aria-describedby data-.*".split(" ") },
 };
 

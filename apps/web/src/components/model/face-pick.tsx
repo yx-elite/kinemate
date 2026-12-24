@@ -1,18 +1,11 @@
 "use client";
 
 import type { FacePicked, PickKind } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { useEffect, useEffectEvent, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { STAGE_NOTE } from "./stage-card";
 import { menuOpen } from "./stage-tools";
-
-/** What the hint at the top of the stage says while you pick a face: what to click, and what was wrong with the last click. */
-const PICK_WORDS: Record<PickKind, { label: string; ask: string; missed: string }> = {
-  floor: { label: "Floor height", ask: "Click a flat face the machine stands on.", missed: "That face isn't flat. Click one that faces up or down." },
-  front: { label: "Front", ask: "Click a face on the front of the machine.", missed: "That face lies flat. Click one on a side of the machine." },
-  cut: { label: "Section", ask: "Click a face to cut along.", missed: "Click a face on the machine." },
-  move: { label: "Way it moves", ask: "Click a face the move goes square to.", missed: "Click a face on the machine." },
-};
 
 type Picking = { kind: PickKind; missed: boolean };
 
@@ -52,14 +45,13 @@ export function useFacePick(choose: (picked: FacePicked) => void, onStop?: (kind
   return { picking, start, stop, onPick: picking ? onPick : undefined, onHover };
 }
 
-/** The hint at the top of the stage while you pick a face, with a way to stop. */
+/** The hint at the top of the stage while you pick a face: what to click, or what was wrong with the last click, and a way to stop. */
 export function PickHint({ picking: { kind, missed }, onStop }: { picking: Picking; onStop: () => void }) {
-  const words = PICK_WORDS[kind];
   return (
-    <div role="status" aria-label={words.label} className={STAGE_NOTE}>
-      {missed ? words.missed : words.ask}
+    <div role="status" aria-label={t(`model.pick.label.${kind}`)} className={STAGE_NOTE}>
+      {missed ? t(`model.pick.missed.${kind}`) : t(`model.pick.ask.${kind}`)}
       <Button variant="link" size="sm" onClick={onStop}>
-        Cancel
+        {t("common.cancel")}
       </Button>
     </div>
   );

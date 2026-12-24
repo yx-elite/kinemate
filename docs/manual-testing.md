@@ -67,6 +67,9 @@ pnpm e2e:changed
 - `pnpm e2e:changed --area chat,settings` runs the areas you name instead. Other arguments go
   to Playwright, such as `--list` to see which tests it would run. Your own `--grep-invert`
   joins the one that leaves out the `@local` tests.
+- To run the browser tests of two copies of this repository at the same time, give one of them another
+  port: `KINEMATE_E2E_PORT=3200 pnpm e2e`. It also uses the ports 10 and 20 higher, so stay 30 apart.
+  Two runs in one copy never work: they share their test files.
 - Run `git fetch origin` now and then, so `origin/main` is new. An old one makes the list of
   changed files longer than it is.
 

@@ -1,6 +1,7 @@
 "use client";
 
-import { KINORA_COMMANDS, type KinoraCommand, type LiveText, type Skill, skillCommand } from "@kinemate/schema";
+import { type KinoraCommand, kinoraCommands, type LiveText, type Skill, skillCommand } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,7 +13,7 @@ import { itemClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useVoice } from "@/components/voice/use-voice";
-import { AGENT } from "@/lib/agent";
+import { drawn } from "@/lib/drawn";
 import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { shortcutText, useMac } from "@/lib/shortcuts";
@@ -125,7 +126,8 @@ type Props = {
   busy: boolean;
   /** On the stage's dock, or at the foot of the chat card. */
   where: "dock" | "card";
-  placeholder: string;
+  /** Whether your words start a chat or go on in one, for the hint in the empty box. */
+  asks: "first" | "followUp";
   error?: string;
   onSend: () => void;
   onStop: () => Promise<unknown>;
@@ -144,10 +146,10 @@ type Props = {
   names?: readonly string[];
   /** The steps and things the message is about, as chips above your words. */
   chips?: ReactNode;
-  /** The parts and groups whose name has what you typed after an @, the likeliest first. Without it, @ lists nothing. */
-  mentions?: (typed: string) => Mention[];
+  /** The parts and groups whose name has what you typed after an @, the likeliest first. */
+  mentions: (typed: string) => Mention[];
   /** Adds the thing you picked from the @ list to the message, and says which number it has. */
-  onMention?: (thing: Thing) => number;
+  onMention: (thing: Thing) => number;
   /** The numbers the chat's things have: "@2" in your words is one of them, not the start of a name. */
   numbers?: readonly number[];
 };
@@ -172,7 +174,7 @@ type Row = { key: string; title: ReactNode; about: string; pick: () => void; /**
 
 /** The / list for what follows the /: the built-in rows that fit, then your skills, which each find what moves with their hint. */
 function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
-  return [...KINORA_COMMANDS.filter((command) => command.name.startsWith(typed.toLowerCase())), ...skillsFor(typed, skills).map(skillCommand)];
+  return [...kinoraCommands().filter((command) => command.name.startsWith(typed.toLowerCase())), ...skillsFor(typed, skills).map(skillCommand)];
 }
 
 /**
@@ -187,7 +189,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ text, onText, busy, where, placeholder, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+export function PromptBar({ text, onText, busy, where, asks, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
   const ref = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
@@ -212,7 +214,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   const recording = voice.recording !== null;
   const wide = dock && (focused || choosing || recording || voice.writing);
   // Small on the dock, the bar shows the / key that opens it. Open, it says what / does instead.
-  const hint = busy || (dock && !wide) ? placeholder : `${placeholder}, or type / for commands${mentions ? " and @ for parts" : ""}`;
+  const hint = t(busy ? "chat.box.working" : dock && !wide ? `chat.box.hint.${asks}` : `chat.box.hintOpen.${asks}`);
   useEffect(() => {
     onWide?.(wide);
     return () => onWide?.(false);
@@ -223,10 +225,10 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   // Type @ and the machine's groups and parts show, those whose name has what follows it, up to where you write.
   const [caret, setCaret] = useState(0);
   // A name may have spaces, so the words after the @ count too, for as long as some name has them. One of the chat's numbers, such as "@2", is a thing already picked.
-  const written = mentions && onMention ? /(?:^|\s)@([^@\n]{0,60})$/.exec(text.slice(0, caret))?.[1] : undefined;
+  const written = /(?:^|\s)@([^@\n]{0,60})$/.exec(text.slice(0, caret))?.[1];
   const number = written === undefined ? undefined : /^(\d{1,2})(?!\d)/.exec(written)?.[1];
   const asked = number !== undefined && numbers.includes(Number(number)) ? undefined : written;
-  const offered = asked === undefined ? [] : mentions!(asked);
+  const offered = asked === undefined ? [] : mentions(asked);
   const mention = asked !== undefined && (offered.length > 0 || !/\s/.test(asked)) ? asked : undefined;
   const [hiddenAt, setHiddenAt] = useState<string>();
   const listing = (typed !== undefined || mention !== undefined) && hiddenAt !== text && focused;
@@ -261,7 +263,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           // The number takes the place of the @ and what you typed after it.
           pick: () => {
             const start = caret - mention.length - 1;
-            const written = `@${onMention!(thing)} `;
+            const written = `@${onMention(thing)} `;
             write(text.slice(0, start) + written + text.slice(caret), start + written.length);
           },
         }))
@@ -327,7 +329,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
           onKeyDown={onKey}
           maxLength={2000}
-          aria-label={`Message ${AGENT}`}
+          aria-label={t("chat.box.message")}
           aria-autocomplete="list"
           aria-controls={listing ? listId : undefined}
           aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
@@ -342,12 +344,12 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
           </div>
         )}
         {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none text-(length:--fs-name) leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0")}>Writing down what you said…</span>}
+        {voice.writing && <span className={cn("shimmer-text pointer-events-none text-(length:--fs-name) leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0")}>{t("chat.voice.writing")}</span>}
       </div>
     </ScrollArea>
   );
   const send = (
-    <Button type="submit" size="icon-sm" aria-label={busy ? "Stop" : "Send"} title={busy ? `Stop ${AGENT}` : "Send"} disabled={busy ? stopping : empty} className="relative">
+    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty} className="relative">
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
         <ArrowUp />
       </motion.span>
@@ -358,17 +360,19 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
   );
   const mic = voice.on && (
     <>
-      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label="Speak" title={`Speak (${shortcutText("talk", mac)})`} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
+      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.speak")} title={t("chat.voice.speakKeys", { keys: shortcutText("talk", mac) })} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
         <Mic size={16} />
       </Button>
       <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>
         <PopoverContent anchor={micButton} side="top" align="end" sideOffset={8} className="w-auto px-3 py-2 text-[13px] leading-5 whitespace-nowrap">
           <p>
-            Pick a speech model in{" "}
-            <Link href="/settings/voice" className="font-medium underline underline-offset-4">
-              Settings › Voice
-            </Link>{" "}
-            first.
+            {drawn("chat.voice.pickModel", {
+              page: (
+                <Link href="/settings/voice" className="font-medium underline underline-offset-4">
+                  {t("chat.voice.page")}
+                </Link>
+              ),
+            })}
           </p>
         </PopoverContent>
       </Popover>
@@ -398,9 +402,9 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         )}
       </AnimatePresence>
       {listing && (
-        <div id={listId} role="listbox" aria-label={mention !== undefined ? "Parts and groups" : "Commands"} className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
-          {found.length === 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">{mention !== undefined ? "No part or group has that name." : "No command or skill has that name."}</p>}
-          {mention === undefined && skills.length === 0 && found.length > 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">No skills yet. When you ask {AGENT} to find what moves with the same words again and again, it offers to keep them as one.</p>}
+        <div id={listId} role="listbox" aria-label={t(mention !== undefined ? "chat.box.things.name" : "chat.commands.name")} className="menu absolute bottom-full left-0 z-20 mb-2 w-full max-w-sm p-1">
+          {found.length === 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">{t(mention !== undefined ? "chat.box.things.none" : "chat.commands.none")}</p>}
+          {mention === undefined && skills.length === 0 && found.length > 0 && <p className="px-2 py-1.5 text-xs leading-relaxed text-muted-foreground">{t("chat.commands.noSkills")}</p>}
           {found.map((row, index) => (
             <div
               key={row.key}
@@ -427,7 +431,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
       <div className="flex flex-col gap-1.5">
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={`Ask ${AGENT}`} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2 pt-2.5 pb-1.5" onClick={toBox}>
+          <form ref={ref} aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2 pt-2.5 pb-1.5" onClick={toBox}>
             <div className="flex flex-col gap-2 px-1.5">
               {chips}
               {words}
@@ -437,7 +441,8 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
                 strip("inset-0")
               ) : (
                 <>
-                  <div className="-ml-0.5 min-w-0">{choiceMenu}</div>
+                  {/* Its last button's blank end may lie over the microphone's, so the whole name of a model fits. */}
+                  <div className="-mr-3.5 -ml-0.5 min-w-0">{choiceMenu}</div>
                   <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
                     {mic}
                     {send}
@@ -458,7 +463,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
         {above}
         <motion.form
           ref={ref}
-          aria-label={`Ask ${AGENT}`}
+          aria-label={t("chat.box.ask")}
           onSubmit={submit}
           onClick={toBox}
           initial={false}
@@ -487,7 +492,7 @@ export function PromptBar({ text, onText, busy, where, placeholder, error, onSen
                 </Faded>
                 {wide && onOpen && (
                   <motion.span {...AFTER_WIDE} className="absolute inset-0">
-                    <Button type="button" variant="quiet" size="icon-sm" aria-label="Open the chat" title="Open the chat, with your past chats" onClick={onOpen}>
+                    <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.open")} title={t("chat.openWithPast")} onClick={onOpen}>
                       <MessagesSquare size={16} />
                     </Button>
                   </motion.span>
@@ -577,13 +582,13 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
   return (
     <motion.div
       role="group"
-      aria-label="Recording"
+      aria-label={t("chat.voice.recording")}
       className={cn("absolute flex items-center gap-2", className)}
       initial={{ opacity: 0, x: 8 }}
       animate={{ opacity: 1, x: 0 }}
       transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE_FLUID }}
     >
-      <Button type="button" variant="quiet" size="icon-sm" aria-label="Throw away" title="Throw away" onClick={onCancel}>
+      <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.cancel")} title={t("chat.voice.cancel")} onClick={onCancel}>
         <X size={16} />
       </Button>
       <span ref={dot} aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad transition-[scale] duration-100 ease-linear" />
@@ -595,7 +600,7 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
           <i key={at} style={{ scale: `1 ${LOWEST}` }} className="h-full max-w-[2px] min-w-0.5 flex-1 bg-foreground transition-[scale] duration-100 ease-linear" />
         ))}
       </span>
-      <Button ref={done} type="button" size="icon-sm" aria-label="Use what I said" title="Use what I said" onClick={onDone}>
+      <Button ref={done} type="button" size="icon-sm" aria-label={t("chat.voice.use")} title={t("chat.voice.use")} onClick={onDone}>
         <Check />
       </Button>
     </motion.div>

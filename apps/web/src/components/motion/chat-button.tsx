@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { ActionButton } from "@/components/action-button";
 import { SparklesIcon } from "@/components/icons/sparkles";
 
@@ -7,7 +8,7 @@ import { SparklesIcon } from "@/components/icons/sparkles";
 export function ChatButton({ open, onToggle }: { open: boolean; onToggle: () => void }) {
   return (
     <ActionButton icon={SparklesIcon} variant="raised" aria-pressed={open} onClick={onToggle}>
-      Chat
+      {t("chat.title")}
     </ActionButton>
   );
 }

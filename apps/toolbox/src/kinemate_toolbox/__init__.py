@@ -28,7 +28,7 @@ from pydantic import WithJsonSchema
 from . import cycle as cycles
 from . import proposal as proposals
 from .machine import Machine
-from .proposal import number
+from .proposal import TOO_LONG, ZERO, number, too_long
 from .run_folder import (
     ALLOW,
     CHANGE_ACCEPTED,
@@ -909,12 +909,15 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             )
         if "origin" in keys and group is not None and group["kind"] != "turn":
             raise ToolError(f'"{group["id"]}" is a slide: it has no "origin".')
-        things = [*cycle.saved["belts"], *cycle.saved["groups"]]
-        question = (
-            f'Kinora asks to change a step you approved, "{cycles.step_words(approved, things)}": '
-            f"{cycles.change_words(approved, change, cycle.saved['groups'])}. {why.strip()}"
-        )
-        answer = await ask_for(Path(request["questions"]), question, request["answerWithin"])
+        asked = cycles.approved_ask(approved, change, cycle.saved, why.strip())
+        if (problem := shape_problem("ApprovedAsk", asked)) is not None:
+            raise ToolError(f"This change can't be asked for: {problem}")
+        # The checks of the shape that JSON Schema can't write.
+        if too_long(change.get("profile")):
+            raise ToolError(f"This change can't be asked for: {TOO_LONG}.")
+        if "axis" in keys and not any(change["axis"]):
+            raise ToolError(f"This change can't be asked for: its axis {ZERO}.")
+        answer = await ask_for(Path(request["questions"]), asked, request["answerWithin"])
         if answer == ALLOW:
             allowances[step] = {"change": change, "at": approved["approved"]["at"]}
             return (

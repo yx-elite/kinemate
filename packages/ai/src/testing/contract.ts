@@ -1,7 +1,8 @@
 import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { KINORA_COMMANDS, messageOf, Proposal, type RunEvent, skillCommand } from "@kinemate/schema";
+import { kinoraCommands, messageOf, Proposal, type RunEvent, skillCommand } from "@kinemate/schema";
+import { inEnglish } from "@kinemate/words";
 import { afterAll, afterEach, describe, expect, it } from "vitest";
 import { olderThan } from "../acp/find-program.ts";
 import { programOf } from "../acp/test-helpers.ts";
@@ -262,14 +263,14 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
       else it(scenario, CASES[scenario], scenario === "shared chat" ? SHARED_CHAT_MS : CASE_MS);
     }
 
-    // Kinora's commands and your skills are messages, written once (`KINORA_COMMANDS` in
+    // Kinora's commands and your skills are messages, written once (`kinoraCommands` in
     // @kinemate/schema), and its instructions one text (`RUN_INSTRUCTIONS`): each must reach the
     // program whole, by whatever way it takes them.
     it(
       "gets every command, a skill and Kinora's instructions whole",
       async () => {
         const skill = skillCommand({ name: "belts-on-top", hint: "The belts run on top of the frame." });
-        for (const command of [...KINORA_COMMANDS, skill]) {
+        for (const command of [...kinoraCommands(inEnglish), skill]) {
           const message = turnMessage(messageOf(command.text));
           const place = await newPlace();
           const { end, folder } = await turn("one turn", place, 1, { message });

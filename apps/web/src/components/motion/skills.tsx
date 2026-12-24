@@ -2,12 +2,14 @@
 
 import { Keys } from "@/components/keys";
 import { Skill } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { BookmarkPlus, Check, LoaderCircle } from "lucide-react";
 import { useEffect, useState } from "react";
 import { z } from "zod";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { drawn } from "@/lib/drawn";
 
 const Skills = z.array(Skill);
 
@@ -36,7 +38,7 @@ export type SkillNoteState = { kind: "offer"; hint: string; times: number } | { 
  */
 export function SkillNote({ state, onYes, onNotNow }: { state: SkillNoteState; onYes: () => void; onNotNow: () => void }) {
   return (
-    <section aria-label="Skill" aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-2">
+    <section aria-label={t("chat.skill.name")} aria-live="polite" className="flex flex-wrap items-center gap-x-3 gap-y-2">
       <span aria-hidden className={cn("tile grid size-7 shrink-0 place-items-center", state.kind === "saved" && "text-ok")}>
         {state.kind === "offer" && <BookmarkPlus size={14} />}
         {state.kind === "saving" && <LoaderCircle size={14} className="motion-safe:animate-spin" />}
@@ -45,23 +47,13 @@ export function SkillNote({ state, onYes, onNotNow }: { state: SkillNoteState; o
       <div className="flex min-w-0 flex-1 basis-52 flex-col text-(length:--fs-name) leading-5">
         {state.kind === "offer" ? (
           <>
-            <span className="font-medium">Turn this into a skill?</span>
-            <span className="truncate text-xs text-muted-foreground">
-              You asked this {state.times} times this week: &ldquo;{state.hint}&rdquo;
-            </span>
+            <span className="font-medium">{t("chat.skill.offer")}</span>
+            <span className="truncate text-xs text-muted-foreground">{t("chat.skill.asked", { count: state.times, hint: state.hint })}</span>
           </>
         ) : (
           <>
             <span className="truncate font-medium">/{state.name}</span>
-            <span className="text-xs text-muted-foreground">
-              {state.kind === "saving" ? (
-                "Saving skill"
-              ) : (
-                <>
-                  Saved. Type <Keys id="ask" className="mx-0.5" /> to use it.
-                </>
-              )}
-            </span>
+            <span className="text-xs text-muted-foreground">{state.kind === "saving" ? t("chat.skill.saving") : drawn("chat.skill.saved", { key: <Keys id="ask" className="mx-0.5" /> })}</span>
           </>
         )}
       </div>
@@ -69,10 +61,10 @@ export function SkillNote({ state, onYes, onNotNow }: { state: SkillNoteState; o
         // Where the bar is narrow, the buttons go under the words, so the words keep their room.
         <div className="ml-auto flex shrink-0 items-center gap-1">
           <Button type="button" variant="quiet" size="sm" onClick={onNotNow}>
-            Not now
+            {t("chat.skill.notNow")}
           </Button>
           <Button type="button" size="sm" onClick={onYes}>
-            Yes
+            {t("chat.skill.yes")}
           </Button>
         </div>
       )}

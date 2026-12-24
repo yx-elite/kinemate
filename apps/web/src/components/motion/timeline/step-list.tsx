@@ -1,6 +1,7 @@
 "use client";
 
 import type { MotionFile, MotionStep, Timing } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check } from "lucide-react";
 import { memo, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
@@ -65,7 +66,7 @@ export function StepList({ motion, order, timing, phase, playing, words, selecte
     <ScrollArea viewportRef={setBox} className="min-h-0 flex-1 border-t">
       {/* One ear for all its buttons, so a line never draws again only because this list did. */}
       <ol
-        aria-label="Steps"
+        aria-label={t("timeline.list.name")}
         style={{ padding: ROUND }}
         onClick={(event) => {
           const id = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-step]")?.dataset.step : undefined;
@@ -101,7 +102,7 @@ const Line = memo(function Line({ at, tall, step, kind, words, time: { start, en
       <button type="button" data-step={step.id} aria-current={state === "running" || undefined} aria-pressed={chosen} className="item tl-chosen flex h-full w-full items-center gap-2 px-2 text-left text-(length:--fs-row)">
         <span className="w-7 shrink-0 text-right text-(length:--fs-note) text-muted-foreground tabular-nums">{at + 1}</span>
         <span className="flex size-3 shrink-0 items-center justify-center">
-          {state === "done" ? <Check aria-label="done" size={12} className="text-muted-foreground" /> : state === "running" && <span aria-label="running" className="size-1.5 rounded-full bg-live" />}
+          {state === "done" ? <Check aria-label={t("timeline.list.done")} size={12} className="text-muted-foreground" /> : state === "running" && <span aria-label={t("timeline.list.running")} className="size-1.5 rounded-full bg-live" />}
         </span>
         <Icon aria-hidden size={12} className="shrink-0 text-foreground" />
         <span className={cn("min-w-0 flex-1 truncate", state === "done" && "text-muted-foreground")}>
@@ -109,7 +110,7 @@ const Line = memo(function Line({ at, tall, step, kind, words, time: { start, en
           <span className="text-muted-foreground"> · {words.start(step)}</span>
         </span>
         <span className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
-          {round(start)} to {round(end)} s
+          {t("common.times.to", { from: round(start), to: round(end) })}
         </span>
       </button>
     </li>

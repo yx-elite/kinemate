@@ -1,8 +1,9 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, KINORA_COMMANDS, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
@@ -37,7 +38,6 @@ import { useDark } from "@/hooks/use-dark";
 import { barMoves } from "@/components/motion/prompt-bar";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { still } from "@/components/still-icon";
-import { AGENT } from "@/lib/agent";
 import { useKept } from "@/hooks/use-kept";
 import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
@@ -85,9 +85,8 @@ const NO_SIZES: ReadonlyMap<string, number> = new Map();
 const NO_PATHS: readonly string[] = [];
 /** No saved views: a list, so the first save keeps the shape the file has. */
 const NO_VIEWS: SavedViews = [];
-/** What the button that plays the showcase tour says, and what it asks Kinora for one with. */
-const TOUR_LABEL = "Play the tour";
-const TOUR_WORDS = KINORA_COMMANDS.find(({ name }) => name === "tour")!.text;
+/** What asks Kinora for a showcase tour. */
+const tourWords = () => kinoraCommands().find(({ name }) => name === "tour")!.text;
 /** No arrow choices: every belt and group follows the rule. */
 const NO_ARROWS: ArrowChoices = {};
 
@@ -163,7 +162,7 @@ export function ModelStage({
    * Why nothing can be changed, while the stage shows something else than the module as it is now:
    * an old version, or another STEP file. Either only plays, for the builder too.
    */
-  const viewingWhy = version ? "A saved version never changes." : otherFile ? "Go back to Current to change it." : undefined;
+  const viewingWhy = version ? t("model.viewing.versionAbout") : otherFile ? t("model.viewing.backToChange") : undefined;
   const canEdit = builder.canEdit && !viewingWhy;
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
   const [model, setModel] = useRevisionFile<ModelFile>(revision);
@@ -306,25 +305,30 @@ export function ModelStage({
     // Without a step there is no cycle yet, and no line for a shot to stand on.
     const films = page === "motion" && canEdit && shown && !viewingWhy && !phone && motionFile.motion?.steps.length ? motionFile.motion : null;
     const onPage: MenuEntry[] = [
-      ...(page === "model" ? [{ label: "Open material in Look", icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
-      ...(page === "look" ? [{ label: "Change its material", icon: Palette, onClick: () => { select(path); showDetails(); } }] : []),
-      ...(facts && page === "model" ? [{ label: facts.fastener ? "Not a fastener" : "Mark as fastener", icon: Bolt, onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
-      ...(mover ? [{ label: `Show ${mover.name}`, icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
-      ...(!mover && canMake && !makeMove.draft ? [{ label: "Make this move", icon: Move, onClick: () => startMove(path) }] : []),
-      ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: "Follow in a new shot", icon: LocateFixed, onClick: () => filmPart(path, true) }] : []),
-      ...(films && !cameraLine.waiting ? [{ label: "Show in a new shot", icon: Clapperboard, onClick: () => filmPart(path, false) }] : []),
+      ...(page === "model" ? [{ label: t("model.menu.material"), icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
+      ...(page === "look" ? [{ label: t("model.menu.changeMaterial"), icon: Palette, onClick: () => { select(path); showDetails(); } }] : []),
+      ...(facts && page === "model" ? [{ label: t(facts.fastener ? "model.menu.notFastener" : "model.menu.markFastener"), icon: Bolt, onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
+      ...(mover ? [{ label: t("model.menu.showMover", { mover: mover.name }), icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
+      ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove(path) }] : []),
+      ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: t("model.menu.followShot"), icon: LocateFixed, onClick: () => filmPart(path, true) }] : []),
+      ...(films && !cameraLine.waiting ? [{ label: t("model.menu.showShot"), icon: Clapperboard, onClick: () => filmPart(path, false) }] : []),
     ];
     return [
-      { label: "Fit to screen", icon: Fullscreen, shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
-      { label: only ? "Show the rest" : "Show only", icon: Focus, shortcut: "showOnly" as const, onClick: () => hiding.showOnly(only ? null : path) },
-      { label: hidden ? "Show" : "Hide", icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) },
+      { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
+      { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, onClick: () => hiding.showOnly(only ? null : path) },
+      { label: t(hidden ? "model.show.show" : "model.show.hide"), icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) },
       ...more,
       ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
       "line",
-      ...(chatting ? [{ label: "Add to chat", icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat(path) }] : []),
-      ...(chatting && mover ? [{ label: `Add ${mover.name} to chat`, icon: MessageSquarePlus, onClick: () => addMoverToChat(mover) }] : []),
+      ...(chatting ? [{ label: t("model.menu.addToChat"), icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat(path) }] : []),
+      ...(chatting && mover ? [{ label: t("model.menu.addMover", { mover: mover.name }), icon: MessageSquarePlus, onClick: () => addMoverToChat(mover) }] : []),
       copyNumber(nameOf(path)),
     ];
+  };
+  /** What a part's menu in 3D is about: the part, and on Motion what it moves with. */
+  const titleOf = (path: string) => {
+    const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
+    return mover ? t("model.menu.partIn", { part: nameOf(path), mover: mover.name }) : nameOf(path);
   };
   /** Opens the card that makes a move of the part at `path`, in place of the chosen step's card. */
   const startMove = (path: string) => {
@@ -432,16 +436,16 @@ export function ModelStage({
   const belowFloor = belowKept === "on";
   /** The menu of the empty stage: the camera, and the way to bring back what you hid. */
   const cameraMenu: MenuEntry[] = [
-    { label: "Fit to screen", icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
-    { label: "Reset view", icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
+    { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
+    { label: t("shortcuts.names.resetView"), icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
     ...(hiding.only !== null
-      ? [{ label: "Show the rest", icon: Eye, onClick: () => hiding.showOnly(null) }]
+      ? [{ label: t("model.show.rest"), icon: Eye, onClick: () => hiding.showOnly(null) }]
       : hiding.count > hiding.fasteners
-        ? [{ label: "Show all parts", icon: Eye, shortcut: "showAll" as const, onClick: hiding.showAll }]
+        ? [{ label: t("model.show.allParts"), icon: Eye, shortcut: "showAll" as const, onClick: hiding.showAll }]
         : []),
-    { label: "Look from", icon: Axis3d, sub: LOOK_FROM, onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
+    { label: t("model.menu.lookFrom"), icon: Axis3d, sub: lookFrom(), onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
     "line",
-    { label: "Turn below the floor", icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
+    { label: t("model.bar.belowFloor"), icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
   ];
   const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
@@ -489,7 +493,7 @@ export function ModelStage({
   /** How wide the panels at each side are now, for everything that keeps to the stage's free part. */
   const [left, right] = touring ? [0, 0] : [panels.left + panels.nav, panels.right];
   const free = (panels.box?.width ?? 1388) - left - right;
-  const names = page === "motion" && cameraLine.chosenShot ? SHOT_NAMES : PANEL_NAMES[page];
+  const names = panelNames(page === "motion" && cameraLine.chosenShot ? "shot" : page);
   const grips = usePanelGrips(panels, stageBox, names);
   /** The module's name stands on top of the parts while they are open at the left. */
   const nameDocked = panels.docks && panels.sides.left.open && !touring;
@@ -606,7 +610,7 @@ export function ModelStage({
             far={modelSrc("model-far.glb", model.madeAt)}
             triangles={model.counts.triangles}
             ref={view}
-            label={`3D preview of ${revision}: drag to turn, right-drag to move, scroll or pinch to zoom`}
+            label={t("model.preview", { revision })}
             dark={backdrop.dark}
             backdrop={backdrop.scene}
             floor={backdrop.floor}
@@ -670,7 +674,7 @@ export function ModelStage({
       </Away>
       <PartMenu
         anchor={stageMenu?.at ?? null}
-        title={stageMenu?.path ? [nameOf(stageMenu.path), page === "motion" && beltOrGroupOf(stageMenu.path)?.name].filter(Boolean).join(" · in ") : undefined}
+        title={stageMenu?.path ? titleOf(stageMenu.path) : undefined}
         entries={stageMenu ? (stageMenu.path === null ? cameraMenu : menuOf(stageMenu.path)) : []}
         onClose={() => setStageMenu(null)}
       />
@@ -692,7 +696,7 @@ export function ModelStage({
           )}
           {shown && page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
             <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
-              {`Trying a look. ${viewingWhy ?? "Only the builder can save it."}`}
+              {t("model.trying.note", { why: viewingWhy ?? t("model.trying.onlyBuilder") })}
               <Button
                 variant="raised"
                 size="sm"
@@ -700,7 +704,7 @@ export function ModelStage({
                   for (const choice of lookChoices) choice.reset();
                 }}
               >
-                Reset
+                {t("model.trying.reset")}
               </Button>
             </div>
           )}
@@ -718,7 +722,7 @@ export function ModelStage({
             belowFloor={belowFloor}
             onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
           >
-            <Tool label="Section" render={<Button variant="quiet" size="icon-sm" aria-pressed={!filming && (section.editing || section.cut !== null)} onClick={() => {
+            <Tool label={t("model.section.name")} render={<Button variant="quiet" size="icon-sm" aria-pressed={!filming && (section.editing || section.cut !== null)} onClick={() => {
               // The tour shows the machine whole, so a cut shows in Free view.
               if (!filming) return toggleSection();
               cameraLine.setMode("free");
@@ -729,12 +733,12 @@ export function ModelStage({
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
             {/* The tour plays the motion, so it plays on Motion. Shots are only made there: here the motion alone says there is a tour. */}
             {page !== "motion" && motionFile.motion && (
-              <Tool label={TOUR_LABEL} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_PLAY}`} />} />}>
+              <Tool label={t("model.bar.playTour")} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_PLAY}`} />} />}>
                 <Clapperboard size={16} />
               </Tool>
             )}
             {canTour && motionFile.motion && (
-              <Tool label={TOUR_LABEL} shortcut="tour" render={<Button variant="quiet" size="icon-sm" onClick={() => showcase.play()} />}>
+              <Tool label={t("model.bar.playTour")} shortcut="tour" render={<Button variant="quiet" size="icon-sm" onClick={() => showcase.play()} />}>
                 <Clapperboard size={16} />
               </Tool>
             )}
@@ -772,7 +776,7 @@ export function ModelStage({
             <Away away={touring}>{partsTree}</Away>
             {page === "look" && shown && (
               <Away away={touring}>
-                <StageDrawer label="Look" trigger="Look" title={<LookTitle />}>
+                <StageDrawer label={t("pages.look")} close={t("model.panels.closeLook")} trigger={t("pages.look")} title={<LookTitle />}>
                   {lookSettings(false)}
                 </StageDrawer>
               </Away>
@@ -784,7 +788,7 @@ export function ModelStage({
             </Away>
           )}
           {chatHere && (
-            <StageDrawer label="Chat" title={<h2 className={CARD_TITLE}>Chat</h2>} open={phoneChat} onOpenChange={setPhoneChat}>
+            <StageDrawer label={t("model.panels.chat")} close={t("model.panels.closeChat")} title={<h2 className={CARD_TITLE}>{t("model.panels.chat")}</h2>} open={phoneChat} onOpenChange={setPhoneChat}>
               {chatPanel(false)}
             </StageDrawer>
           )}
@@ -799,29 +803,29 @@ export function ModelStage({
           {(partsTree || readingTree || !panels.floats("parts")) && (
             <PanelFrame
               id="parts"
-              label="Parts tree"
+              label={t("model.tree.name")}
               panels={panels}
               place={grips.place("parts")}
               shown={!touring && !(filming && panels.floats("parts"))}
-              float={{ corner: { top: 60, left: EDGE }, width: look.width, range: TREE_WIDTH, onWidth: (width) => changeLook({ width }), resize: "Resize the parts tree" }}
+              float={{ corner: { top: 60, left: EDGE }, width: look.width, range: TREE_WIDTH, onWidth: (width) => changeLook({ width }), resize: t("model.panels.resizeTree") }}
             >
-              {partsTree || (readingTree ? <TreeSkeleton /> : <EmptyPanel title="No parts yet">They show once the STEP file is read.</EmptyPanel>)}
+              {partsTree || (readingTree ? <TreeSkeleton /> : <EmptyPanel title={t("model.empty.parts")}>{t("model.empty.partsDetail")}</EmptyPanel>)}
             </PanelFrame>
           )}
           <PanelFrame
             id="details"
-            label={page === "look" ? "Look" : undefined}
+            label={page === "look" ? t("pages.look") : undefined}
             panels={panels}
             place={grips.place("details")}
             shown={!touring && (page !== "look" || Boolean(shown) || !panels.floats("details"))}
-            float={page === "look" ? { corner: { top: 60, right: EDGE }, aside: chatRoom, width: lookWidth, range: LOOK_WIDTH, onWidth: setLookWidth, resize: "Resize the look settings" } : { corner: { top: 60, right: EDGE }, aside: chatRoom, bare: true }}
+            float={page === "look" ? { corner: { top: 60, right: EDGE }, aside: chatRoom, width: lookWidth, range: LOOK_WIDTH, onWidth: setLookWidth, resize: t("model.panels.resizeLook") } : { corner: { top: 60, right: EDGE }, aside: chatRoom, bare: true }}
           >
             {page === "look" && shown && lookSettings(true)}
-            {page === "model" && (selectedPart || (!panels.floats("details") && <EmptyPanel title="No part chosen">Click a part of the machine, or a row of the parts.</EmptyPanel>))}
+            {page === "model" && (selectedPart || (!panels.floats("details") && <EmptyPanel title={t("model.empty.part")}>{t("model.empty.partDetail")}</EmptyPanel>))}
             {page === "motion" && (
               <>
                 {!panels.floats("details") && !(motionFile.motion && (cameraLine.chosenShot ?? chosenStep)) && !moveCard && (
-                  <EmptyPanel title="No step chosen">{motionFile.motion ? "Click a step or a shot on the timeline to see and change it." : `Ask ${AGENT} to find what moves. Its steps show on the timeline.`}</EmptyPanel>
+                  <EmptyPanel title={t("model.empty.step")}>{t(motionFile.motion ? "model.empty.stepDetail" : "model.empty.motionDetail")}</EmptyPanel>
                 )}
                 <div ref={setCardPlace} className={cn("flex min-h-0 flex-col", panels.floats("details") ? "items-end" : "absolute inset-0")}>
                   <PanelProvider value={grips.place("details")}>
@@ -834,7 +838,7 @@ export function ModelStage({
           {chatHere && (
             <PanelFrame
               id="chat"
-              label="Chat"
+              label={t("model.panels.chat")}
               panels={panels}
               place={{
                 ...grips.place("chat"),
@@ -844,7 +848,7 @@ export function ModelStage({
                 },
               }}
               shown={!touring}
-              float={{ corner: { top: 60, right: EDGE }, width: motionWidth, range: MOTION_WIDTH, onWidth: setMotionWidth, resize: "Resize the chat", tall: true, open: chatOpen }}
+              float={{ corner: { top: 60, right: EDGE }, width: motionWidth, range: MOTION_WIDTH, onWidth: setMotionWidth, resize: t("model.panels.resizeChat"), tall: true, open: chatOpen }}
             >
               {chatPanel(true)}
             </PanelFrame>
@@ -867,7 +871,7 @@ export function ModelStage({
             middles={middles}
             boxes={boxes}
             onAsk={(about) => chat.current?.ask(about)}
-            onAskTour={() => chat.current?.write(TOUR_WORDS)}
+            onAskTour={() => chat.current?.write(tourWords())}
             showcase={showcase}
             camera={cameraLine}
             part={chosenPart}
@@ -918,17 +922,19 @@ export function ModelStage({
   );
 }
 
-/** What the panels are called on each page: the details are of a part, of the look or of a step. */
-const CHAT_NAME = { label: "Chat", icon: SparklesIcon };
-const PARTS_NAME = { label: "Parts", icon: still(ListTree) };
-const PANEL_NAMES: Record<"model" | "look" | "motion", PanelNames> = {
-  model: { parts: PARTS_NAME, details: { label: "Part", icon: still(Box) }, chat: CHAT_NAME },
-  look: { parts: PARTS_NAME, details: { label: "Look", icon: still(Palette) }, chat: CHAT_NAME },
-  motion: { parts: PARTS_NAME, details: { label: "Step", icon: still(ChartNoAxesGantt) }, chat: CHAT_NAME },
-};
-
-/** On Motion while a shot of the tour is chosen, whose settings stand in the step's place. */
-const SHOT_NAMES: PanelNames = { ...PANEL_NAMES.motion, details: { label: "Shot", icon: still(Clapperboard) } };
+/** The icons of the panels. Each is made once here: made anew, it would be another icon to React. */
+const PARTS_ICON = still(ListTree);
+const DETAILS_ICONS = { model: still(Box), look: still(Palette), motion: still(ChartNoAxesGantt), shot: still(Clapperboard) };
+const DETAILS_NAMES = { model: "model.panels.part", look: "pages.look", motion: "model.panels.step", shot: "model.panels.shot" } as const;
+/**
+ * What the panels are called on each page: the details are of a part, of the look or of a step. On Motion while a
+ * shot of the tour is chosen (`shot`), its settings stand in the step's place.
+ */
+const panelNames = (on: keyof typeof DETAILS_NAMES): PanelNames => ({
+  parts: { label: t("model.panels.parts"), icon: PARTS_ICON },
+  details: { label: t(DETAILS_NAMES[on]), icon: DETAILS_ICONS[on] },
+  chat: { label: t("model.panels.chat"), icon: SparklesIcon },
+});
 
 /** What the bar along the top of the stage takes, a note under it and the bars at its foot, with the gaps round them. */
 const [TOP_ROOM, NOTE_ROOM, FOOT_ROOM] = [60, 44, 62];
@@ -997,15 +1003,15 @@ type WaitingInput = {
 
 /** What the empty stage says, and the one thing you can do about it. */
 function waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview, ofVersion }: WaitingInput): Wait {
-  if (!revision && ofVersion) return { icon: FileBox, title: "This version's STEP file is gone", detail: "Someone deleted it from the module's folder. The version can't show or come back." };
+  if (!revision && ofVersion) return { icon: FileBox, title: t("model.waiting.versionGone"), detail: t("model.waiting.versionGoneDetail") };
   if (!revision) {
     return {
       icon: FileBox,
-      title: "No STEP file yet",
-      detail: "Import one on the Overview page. Its parts tree shows here within seconds.",
+      title: t("machine.noStepFile"),
+      detail: t("model.waiting.noFileDetail"),
       action: (
         <Link href={overview} className={buttonVariants({ variant: "raised", size: "sm" })}>
-          <span>Go to Overview</span>
+          <span>{t("model.waiting.toOverview")}</span>
         </Link>
       ),
     };
@@ -1017,35 +1023,35 @@ function waitingText({ revision, tree, model, preview, job, canEdit, busy, start
       </ActionButton>
     );
   if (job?.state === "failed") {
-    const title = job.kind === "scan" ? "Kinemate couldn't read the parts tree" : "Processing stopped";
-    return { icon: TriangleAlert, title, detail: job.error?.message ?? "", action: button("Try again", job.kind) };
+    const title = t(job.kind === "scan" ? "model.waiting.treeFailed" : "model.waiting.stopped");
+    return { icon: TriangleAlert, title, detail: job.error?.message ?? "", action: button(t("common.tryAgain"), job.kind) };
   }
   if (tree === null && !job) {
     return canEdit
-      ? { icon: ListTree, title: "3D model on its way", detail: `The parts tree of ${revision} hasn't been read yet.`, action: button("Read the parts tree", "scan") }
-      : { icon: ListTree, title: "3D model on its way", detail: `The parts tree of ${revision} shows once the builder's Kinemate has read it.` };
+      ? { icon: ListTree, title: t("model.waiting.onItsWay"), detail: t("model.waiting.treeNotRead", { revision }), action: button(t("model.waiting.readTree"), "scan") }
+      : { icon: ListTree, title: t("model.waiting.onItsWay"), detail: t("model.waiting.treeByBuilder", { revision }) };
   }
   if (model && preview === "failed") {
     return {
       icon: MonitorX,
-      title: "Kinemate couldn't open the 3D model",
-      detail: "This browser couldn't show it. Reload to try again.",
+      title: t("model.waiting.cannotOpen"),
+      detail: t("model.waiting.cannotOpenDetail"),
       action: (
         <ActionButton icon={RefreshCWIcon} variant="raised" size="sm" onClick={() => window.location.reload()}>
-          Reload
+          {t("model.waiting.reload")}
         </ActionButton>
       ),
     };
   }
-  if (model) return { icon: LoaderCircle, busy: true, title: "Opening the 3D model", detail: "" };
-  if (job?.step) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: stepText(job.step) };
-  if (job) return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: job.state === "waiting" ? "Waiting its turn" : "" };
+  if (model) return { icon: LoaderCircle, busy: true, title: t("model.waiting.opening"), detail: "" };
+  if (job?.step) return { icon: LoaderCircle, busy: true, title: t("model.waiting.onItsWay"), detail: stepText(job.step) };
+  if (job) return { icon: LoaderCircle, busy: true, title: t("model.waiting.onItsWay"), detail: job.state === "waiting" ? t("workspace.processing.waiting") : "" };
   if (tree && model === null) {
     return canEdit
-      ? { icon: Box, title: "No 3D model yet", detail: `${revision} hasn't been processed.`, action: button("Process", "process") }
-      : { icon: Box, title: "No 3D model yet", detail: `It shows once the builder's Kinemate has processed ${revision}.` };
+      ? { icon: Box, title: t("model.waiting.noModel"), detail: t("model.waiting.notProcessed", { revision }), action: button(t("workspace.status.process"), "process") }
+      : { icon: Box, title: t("model.waiting.noModel"), detail: t("model.waiting.modelByBuilder", { revision }) };
   }
-  return { icon: LoaderCircle, busy: true, title: "3D model on its way", detail: "" };
+  return { icon: LoaderCircle, busy: true, title: t("model.waiting.onItsWay"), detail: "" };
 }
 
 /** What the stage says while it has no 3D view: an icon, a title, a line or two, and maybe a button. `busy` turns the icon while work runs. */
@@ -1156,7 +1162,7 @@ function useStageKey(press: (key: string, event: KeyboardEvent) => void) {
 }
 
 /** The sides the number keys look from, as rows of the empty stage's menu. */
-const LOOK_FROM: MenuEntry[] = ["Front", "Back", "Left", "Right", "Top", "Bottom"].map((label, at) => ({ label, keys: String(at + 1), id: String(at + 1) }));
+const lookFrom = (): MenuEntry[] => (["front", "back", "left", "right", "top", "bottom"] as const).map((side, at) => ({ label: t(`model.sides.${side}`), keys: String(at + 1), id: String(at + 1) }));
 
 /** How long an empty parts search waits after the pointer leaves the card, in ms. */
 const LEAVE_MS = 400;
@@ -1203,12 +1209,12 @@ function TreePlace({
   kindOf: ReturnType<typeof moverKinds>;
 }) {
   const { side } = usePanel();
-  const parts = useMemo(() => partCount(nodes).toLocaleString(), [nodes]);
+  const parts = useMemo(() => numberText(partCount(nodes)), [nodes]);
   /** Only a floating card folds down to its title. A docked one folds with its side. */
   const shut = look.shut && side === null;
   const title = (
     <>
-      <h2 className={CARD_TITLE}>Parts</h2>
+      <h2 className={CARD_TITLE}>{t("model.panels.parts")}</h2>
       <Tag>{parts}</Tag>
     </>
   );
@@ -1222,10 +1228,10 @@ function TreePlace({
   };
   const tools = (
     <>
-      <Tool label="Collapse all" side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!state.canCollapse} onClick={state.collapse} />}>
+      <Tool label={t("model.tree.collapse")} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!state.canCollapse} onClick={state.collapse} />}>
         <ChevronsDownUp />
       </Tool>
-      <Tool label="Search parts" shortcut="findPart" side="bottom" render={<Button variant="quiet" size="icon-sm" aria-pressed={find.shown} onClick={() => openFind(!find.shown)} />}>
+      <Tool label={t("model.tree.search")} shortcut="findPart" side="bottom" render={<Button variant="quiet" size="icon-sm" aria-pressed={find.shown} onClick={() => openFind(!find.shown)} />}>
         <Search />
       </Tool>
     </>
@@ -1247,25 +1253,26 @@ function TreePlace({
   useShortcut("findPart", () => openFind(true), !away);
   const [menu, setMenu] = useState<{ row: TreeRow; at: MenuAnchor } | null>(null);
   const rowMenu = (row: TreeRow): MenuEntry[] => {
-    const openAll: MenuEntry[] = row.canOpen ? [{ label: "Open all inside", icon: ListTree, keys: "alt+click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
+    const openAll: MenuEntry[] = row.canOpen ? [{ label: t("model.tree.openInside"), icon: ListTree, keys: "alt+click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
     if (row.path !== null) return menuOf(row.path, row.kind === "assembly" ? openAll : []);
     // A row of copies, or of fasteners, stands for no one part: it only opens, and hides them all at once.
     const hidden = row.paths.every(hiding.isHidden);
-    return [{ label: row.open ? "Close" : "Open", icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", { label: `${hidden ? "Show" : "Hide"} ${row.copies.toLocaleString("en")} ${row.fasteners ? "fasteners" : "copies"}`, icon: hidden ? Eye : EyeOff, onClick: () => hiding.toggle(row.paths) }];
+    const hideAll = row.fasteners ? (hidden ? "model.tree.showFasteners" : "model.tree.hideFasteners") : hidden ? "model.tree.showCopies" : "model.tree.hideCopies";
+    return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", { label: t(hideAll, { count: row.copies }), icon: hidden ? Eye : EyeOff, onClick: () => hiding.toggle(row.paths) }];
   };
-  const tree = <PartsTree tree={state} label={`Parts of ${revision}`} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
+  const tree = <PartsTree tree={state} label={t("model.tree.of", { revision })} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
   const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
   const rowMenuShown = <PartMenu anchor={menu?.at ?? null} entries={menu ? rowMenu(menu.row) : []} onClose={() => setMenu(null)} />;
 
   if (!phone) {
     return (
       <div onPointerEnter={stay} onPointerLeave={leave} className="flex min-h-0 flex-1 flex-col">
-        <PanelHead fold="Fold the parts">
+        <PanelHead fold={t("model.tree.fold")}>
           {title}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             {tools}
             {side === null && (
-              <Button variant="quiet" size="icon-sm" aria-label={shut ? "Show the parts" : "Fold the parts"} aria-expanded={!shut} onClick={() => change({ shut: !shut })}>
+              <Button variant="quiet" size="icon-sm" aria-label={t(shut ? "model.tree.unfold" : "model.tree.fold")} aria-expanded={!shut} onClick={() => change({ shut: !shut })}>
                 <ChevronDown className={cn("transition-transform", GLIDE, shut && "-rotate-90")} />
               </Button>
             )}
@@ -1282,8 +1289,9 @@ function TreePlace({
   }
   return (
     <StageDrawer
-      label="Parts tree"
-      trigger={<><span>Parts</span><Tag>{parts}</Tag></>}
+      label={t("model.tree.name")}
+      close={t("model.panels.closeTree")}
+      trigger={<><span>{t("model.panels.parts")}</span><Tag>{parts}</Tag></>}
       title={
         <>
           {title}
@@ -1330,7 +1338,7 @@ function TreeSkeleton() {
   return (
     <div aria-busy className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <PanelHead>
-        <h2 className={CARD_TITLE}>Parts</h2>
+        <h2 className={CARD_TITLE}>{t("model.panels.parts")}</h2>
         <Skel at={72} corner="md" className="h-4 w-8" />
         <span className="flex-1" />
       </PanelHead>
@@ -1353,13 +1361,13 @@ function TreeSkeleton() {
 
 /** The menu line that copies a part's name without its copy number, which in most files is its part number. */
 const copyNumber = (name: string): MenuEntry => ({
-  label: "Copy part number",
+  label: t("model.menu.copyNumber"),
   icon: Copy,
   onClick: () => {
     const number = designName(name);
     navigator.clipboard.writeText(number).then(
-      () => toast.success(`Copied ${number}`),
-      () => toast.error("Kinemate couldn't copy the part number."),
+      () => toast.success(t("model.menu.copiedNumber", { number })),
+      () => toast.error(t("model.menu.notCopied")),
     );
   },
 });
@@ -1378,9 +1386,9 @@ function Away({ away, children }: { away: boolean; children: ReactNode }) {
 
 /**
  * A drawer over the stage on a phone, opened by a button over the tools, or by something else
- * through `open`. A dialog, so Escape closes it and focus stays inside while it is open.
+ * through `open`. `close` names the button that shuts it. A dialog, so Escape closes it and focus stays inside while it is open.
  */
-function StageDrawer({ label, trigger, title, open, onOpenChange, children }: { label: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
+function StageDrawer({ label, close, trigger, title, open, onOpenChange, children }: { label: string; close: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger render={<Button variant="raised" size="sm" />}>{trigger}</DialogTrigger>}
@@ -1392,7 +1400,7 @@ function StageDrawer({ label, trigger, title, open, onOpenChange, children }: { 
         >
           <div className="flex items-center pr-2.5">
             <div className="flex h-band min-w-0 flex-1 items-center gap-2 px-4">{title}</div>
-            <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label={`Close ${label.toLowerCase()}`} />}>
+            <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label={close} />}>
               <XIcon size={16} />
             </DialogClose>
           </div>
