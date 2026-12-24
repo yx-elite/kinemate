@@ -609,6 +609,54 @@ describe("chats with more than one turn", () => {
     expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([again.id]);
   });
 
+  it("keeps the whole chat when an edited message can't start, here and after Kinemate starts again", async () => {
+    let connect = codexWithKey;
+    const { id } = await firstTurn();
+    await start([{ say: "It lifts 25 mm." }], "how far?", { chat: id, find: false });
+    await follow();
+    await settled();
+    const whole = await readChat(workspace, "infeed", id);
+
+    // Kinemate starts again, with an AI that can't start on the model picked now.
+    runs = helper({ setup: () => connect() });
+    for (const from of [1, 0]) {
+      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("no price for the model");
+      expect(await runs.news(infeed())).toMatchObject({ run: { id, ended: true }, events: whole.events });
+      expect(await readChat(workspace, "infeed", id)).toEqual(whole);
+      // Nothing of the try stays beside it, and Claude Code still has the chat's session.
+      expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([id]);
+      expect(await readdir(chatsFolder())).toEqual([id]);
+      expect(forgotten).toEqual([]);
+    }
+
+    // You put the setting right and go on in the chat: the next start of Kinemate still has all of it.
+    connect = fakeClaude;
+    await start([{ say: "It takes 2 s." }], "how long?", { chat: id, find: false });
+    await follow();
+    await settled();
+    runs = helper();
+    const shown = await runs.news(infeed());
+    expect(shown.run?.id).toBe(id);
+    expect(shown.events.flatMap((event) => (event.type === "turn" ? [event.message] : []))).toEqual(["the rod lifts", "how far?", "how long?"]);
+  });
+
+  it("still has the whole chat when Kinemate closes while an edited message starts", async () => {
+    const { id } = await firstTurn();
+    const whole = await readChat(workspace, "infeed", id);
+    const launch = vi.fn(() => new Promise<never>(() => {}));
+    runs = helper({ launch });
+    void runs.start(held, "the rod turns", undefined, { chat: id, from: 0 });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalled(), { timeout: 10_000 });
+    // The page already shows one chat, the edited one.
+    const edited = (await runs.news(infeed())).run?.id;
+    expect(edited).not.toBe(id);
+    expect((await runs.chats(workspace, "infeed")).map((chat) => chat.id)).toEqual([edited]);
+
+    await helper().closeLeftovers();
+    expect(await readChat(workspace, "infeed", id)).toEqual(whole);
+    expect(forgotten).toEqual([]);
+  });
+
   it("deletes a chat with its Claude Code session and folder, and doesn't show it again", async () => {
     const { id } = await start([{ say: "Found a lifter." }], "the rod lifts");
     const events = await follow();

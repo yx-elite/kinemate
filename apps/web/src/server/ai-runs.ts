@@ -8,6 +8,7 @@ import {
   type ChangedShot,
   type ChangedStep,
   type Chat,
+  type ChatListed,
   type ChosenRef,
   type ChosenShot,
   type ChosenStep,
@@ -47,6 +48,7 @@ import {
   type HeldLock,
   isStillMine,
   KinemateError,
+  listChats,
   listProposals,
   loadSettings,
   LockLostError,
@@ -171,7 +173,7 @@ type Current = {
   events: RunEvent[];
   /**
    * Set for a chat you rewound: chat `id`'s file still holds the turns after the cut, and Claude
-   * Code still keeps its `sessions`, until the kept turns are written to the new file.
+   * Code still keeps its `sessions`, until the run has started.
    */
   rewound?: { id: string; sessions: string[] };
   ended: boolean;
@@ -311,14 +313,15 @@ export function createRuns({
       previous && cut !== undefined
         ? rewound(previous, cut, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined }
+          ? { ...previous, turn, ended: false, rewound: undefined, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
     wake();
     let folder: string | undefined;
+    let inputs: RunInputs | undefined;
     try {
-      const inputs = await runInputs(held.root, held.moduleId);
+      inputs = await runInputs(held.root, held.moduleId);
       current.moduleName = inputs.module.name;
       // The part list places what the machine carries, so the timeline and the check can say where each thing is.
       const parts = (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts;
@@ -335,6 +338,11 @@ export function createRuns({
       await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) });
     } catch (error) {
       if (!current.run) {
+        // The chat you rewound is still whole on the disk, so nothing of the new one stays beside it.
+        if (inputs && current.rewound) {
+          await deleteChat(inputs.workspace.id, inputs.module.id, current.id).catch(() => {});
+          await removeChatFolder(current.id).catch(() => {});
+        }
         if (previous) kept.chats.set(key, previous);
         else kept.chats.delete(key);
         wake();
@@ -374,8 +382,8 @@ export function createRuns({
 
   /**
    * The chat `previous`, rewound to before its event `cut` (see `cutOf`), going on with `turn`. It
-   * gets a new id, so a page that follows it reads it again from the start; its old file is replaced
-   * once the new one is written. Undefined when you rewound to its first message: it starts again
+   * gets a new id, so a page that follows it reads it again from the start; its old file is deleted
+   * once the run has started. Undefined when you rewound to its first message: it starts again
    * from nothing.
    */
   function rewound(previous: Current, cut: number, turn: Turn): Current | undefined {
@@ -387,7 +395,7 @@ export function createRuns({
 
   /**
    * Opens the chat file: a new one with its first line, or the current one for its next turn. A
-   * rewound chat gets the turns it kept written first, then its old file is deleted.
+   * rewound chat gets the turns it kept written first.
    */
   async function openChat(current: Current, inputs: RunInputs, how: Setup): Promise<ChatWriter> {
     if (current.events.length > 0 && current.rewound === undefined) return continueChat(inputs.workspace.id, inputs.module.id, current.id);
@@ -403,8 +411,6 @@ export function createRuns({
       ...(current.turn.choice.model && { model: current.turn.choice.model }),
     });
     for (const event of current.events) await writer.add(event);
-    if (current.rewound !== undefined) await dropChat(inputs.workspace.id, inputs.module.id, current.rewound.id, current.rewound.sessions).catch(() => {});
-    current.rewound = undefined;
     return writer;
   }
 
@@ -619,6 +625,8 @@ export function createRuns({
     } catch (error) {
       onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
       await addUsage(usage("failed"));
+      // What is still being written lands first: a start that failed deletes its files.
+      await Promise.all([chatSaved, noting]);
       throw error instanceof CantStartError ? new KinemateError("AI_CANT_START", error.said) : error;
     }
 
@@ -636,6 +644,10 @@ export function createRuns({
       await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", error));
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", error));
     });
+
+    // Only now: a start that fails, or Kinemate closing in the middle of one, must leave the chat you rewound as it was.
+    if (current.rewound) await dropChat(inputs.workspace.id, inputs.module.id, current.rewound.id, current.rewound.sessions).catch(() => {});
+    current.rewound = undefined;
   }
 
   return {
@@ -687,6 +699,15 @@ export function createRuns({
       await readBack(module, id);
       if (ofModule(module)?.id !== id) throw new ChatNotFoundError();
       wake();
+    },
+
+    /**
+     * The module's chats on this computer, newest first. A chat an edited message takes the place of is left
+     * out: its file goes once the run has started, and the page asks a moment before.
+     */
+    async chats(workspaceId: string, moduleId: string): Promise<ChatListed[]> {
+      const replaced = new Set([...kept.chats.values()].map((chat) => chat.rewound?.id));
+      return (await listChats(workspaceId, moduleId)).filter((chat) => !replaced.has(chat.id));
     },
 
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */

@@ -190,7 +190,9 @@ new chat with its own folder, so Claude Code really forgets the turns after the 
 can fork a session at one message (`forkSession` with `resumeSessionAt`), but the fork point must
 be exactly the last entry of the kept turn in Claude Code's own file, which Kinemate can't check
 without a real Claude Code; a summary of the kept turns is safe and costs one turn. The old chat's
-session and folder are deleted with its file.
+session and folder are deleted with its file, once the new run has started. When it can't start, the
+new chat's file goes instead, and the old chat shows again, whole. If Kinemate closes in between, both
+chats stay in Past chats.
 
 **What it costs.** A resumed session sends the whole chat again on every turn, also every tool
 answer, and part lists are large. Most of it is cached input, which costs about a tenth of new
@@ -239,7 +241,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
   removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
   Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
-  them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
+  them, and then deletes the old file and session (`start` with `from`, the message's turn). A proposal
   handed in after that message stays the module's newest, so Kinora still sees it.
 - **The open chat** is a panel, on the right at first (see "The panels" in [viewer.md](viewer.md#the-panels)). It shares
   its place with the details panel: a click on a step brings the step to the front, a message you send brings the chat,
