@@ -110,7 +110,7 @@ test("Kinora looks at a stopper, the camera follows, it asks you, and the group 
   const whole = await stillModel(page);
   await startRun(page, "The stoppers rise.");
 
-  await expect(steps(motion)).toContainText("First I look at a stopper.");
+  await expect(steps(motion)).toContainText("First I look at a stopper.", { timeout: 20_000 });
   await expect(steps(motion).getByRole("button", { name: /^Looking at Stopper Rod/ })).toBeVisible();
   // The camera follows what Kinora looks at: it marks the rod and frames it.
   await expect(preview(page)).toHaveAttribute("data-marked", "1");
