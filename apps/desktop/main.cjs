@@ -162,7 +162,8 @@ async function open() {
   // Without the helper no page works. When it stops by itself, now or later, Kinemate says why and quits.
   child.once("exit", (code, signal) => {
     if (stopping) return;
-    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code }));
+    // As text: a number gets commas, and Windows' long codes are looked up without them.
+    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));
   });
   // The helper stops first, so the installer finds none of the app's programs running.
   startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });

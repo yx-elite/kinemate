@@ -31,6 +31,15 @@ describe("when the helper stops by itself", () => {
     await app.quits();
     expect(app.seen.box).toMatchObject({ title: "Kinemate has to close", words: `The helper stopped (SIGKILL).\n\nWhat it said is in:\n${app.logFile}` });
   });
+
+  it("writes its exit code as Windows does, so it can be looked up", async () => {
+    const app = openApp(SILENT);
+    // Windows ends a program so when it touches memory that isn't its own. No other system has a code this long, so the test says it.
+    const code = 0xc0000005;
+    Object.assign(await app.helper(), { exitCode: code }).emit("exit", code, null);
+    await app.quits();
+    expect(app.seen.box?.words).toContain("The helper stopped (exit code 3221225477).");
+  });
 });
 
 describe("when the app stops the helper", () => {
