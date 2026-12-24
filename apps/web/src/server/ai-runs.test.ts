@@ -1108,11 +1108,17 @@ describe("Kinora's changes to the showcase tour", () => {
 });
 
 describe("AI runs and the builder lock", () => {
-  it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
+  /** You build the Infeed in a window, through the registry of locks as the app does. */
+  async function buildInAWindow() {
     const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
     await releaseLock(held);
     const window = crypto.randomUUID();
     await builders.act(infeed(), window, "take");
+    return { builders, window };
+  }
+
+  it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
+    const { builders, window } = await buildInAWindow();
     await expect(builders.asBuilder(infeed(), crypto.randomUUID(), (lock) => runs.start(lock, ""))).rejects.toBeInstanceOf(NotBuildingError);
 
     const script = path.join(scratch, "script.json");
@@ -1123,5 +1129,21 @@ describe("AI runs and the builder lock", () => {
     const events = await follow();
     expect(events.at(-1)).toMatchObject({ type: "end", end: "lock-lost" });
     await builders.releaseAll();
+  });
+
+  it("deletes your chats about a module with it, also one Kinora still works in, so a new module of its name starts with none", async () => {
+    await start([{ say: "Found a lifter." }], "the old machine");
+    await follow();
+    await settled();
+    const { builders, window } = await buildInAWindow();
+    await willPlay([{ say: "Looking" }, { hang: true }]);
+    await builders.asBuilder(infeed(), window, (lock) => runs.start(lock, "its second chat"));
+    expect(await listChats(workspace, "infeed")).toHaveLength(2);
+
+    await builders.deleteModule(infeed(), workspace);
+    expect(await listChats(workspace, "infeed")).toEqual([]);
+    expect(await readdir(chatsFolder())).toEqual([]);
+    await addModule(root, "Infeed");
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
   });
 });

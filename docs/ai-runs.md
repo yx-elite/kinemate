@@ -332,7 +332,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   another chat.
   The trash on a chat deletes it from this computer after asking, once its run has ended. At the
   foot, **New chat**, **Clear history** (every chat but one still going, after asking) and how many
-  chats and what they cost. What a chat handed in stays with the module.
+  chats and what they cost. What a chat handed in stays with the module. Deleting the module, or its
+  workspace, deletes your chats about it too.
 - **The page follows the run** with the long poll above (`use-run.ts`): its first question answers
   at once, and each one after waits for news. A reload, or another window, starts from the first
   event and shows the same chat.

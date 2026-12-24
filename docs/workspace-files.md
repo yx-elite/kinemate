@@ -165,7 +165,9 @@ or a right-click on its tile in the workspace or its row in the sidebar. It is r
 may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
 first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
 nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
-starts with a dot.
+starts with a dot. This computer then forgets the module: its pin, its place among those you opened, its
+jobs, and your chats about it. So a new module with the same name, which gets the same folder, starts with
+nothing of the old one.
 
 **Renaming a module** changes only the name in its `module.json`. Its folder keeps its id, so links
 and open windows keep working. The same lock rule applies. The screen sends the name it showed, and
@@ -176,8 +178,8 @@ renames it anyway.
 its name. It is refused while anyone else may be building one of its modules (see
 [builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
 `workspace.json` still has the id it had when you opened it, so a folder that was moved or replaced is
-never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it, deleted, and
-taken off your recent list.
+never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it and deleted. It leaves your
+recent list, and this computer forgets its modules, as above.
 
 Both delete for everyone and can't be undone. If another program holds a file open, such as on
 Windows, the hidden folder stays and the message names it, so you can delete it by hand. The module or the

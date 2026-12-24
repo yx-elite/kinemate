@@ -80,7 +80,7 @@ export function createBuilders({
   timing?: LockTiming;
   you?: Person;
   jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule" | "forgetModule">;
-  runs?: Pick<Runs, "stopModule">;
+  runs?: Pick<Runs, "stopModule" | "forgetModule">;
   entries?: Map<string, Entry>;
 } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
@@ -135,12 +135,12 @@ export function createBuilders({
   }
 
   /**
-   * Forgets what this computer keeps about deleted modules by their folders: their jobs. A new module in
-   * such a folder then starts with nothing of the old one.
+   * Forgets what this computer keeps about deleted modules of workspace `workspaceId` by their folders: their
+   * jobs, and your chats about them. A new module in such a folder then starts with nothing of the old one.
    * The modules are gone, so what can't be forgotten must not say they aren't.
    */
-  async function forgetModules(modules: ModuleRef[]): Promise<void> {
-    const forgotten = await Promise.allSettled(modules.map((module) => jobs.forgetModule(module)));
+  async function forgetModules(modules: ModuleRef[], workspaceId: string): Promise<void> {
+    const forgotten = await Promise.allSettled(modules.flatMap((module) => [jobs.forgetModule(module), runs.forgetModule(module, workspaceId)]));
     for (const each of forgotten) if (each.status === "rejected") console.error("Kinemate couldn't forget a deleted module:", each.reason);
   }
 
@@ -353,7 +353,8 @@ export function createBuilders({
       });
       // The module is gone, so a pin that stays behind must not say it isn't.
       await forgetDeleted(pinOf(workspaceId, module.moduleId)).catch(() => undefined);
-      await forgetModules([module]);
+      // Not in the module's queue: a run that ends may still wait for a turn there.
+      await forgetModules([module], workspaceId);
       if (unfinished) throw unfinished;
     },
 
@@ -399,7 +400,7 @@ export function createBuilders({
         if (error instanceof DeleteUnfinishedError) return error;
         throw error;
       });
-      await forgetModules(moduleIds.map((module) => ({ root, moduleId: module.id })));
+      await forgetModules(moduleIds.map((module) => ({ root, moduleId: module.id })), id);
       if (unfinished) throw unfinished;
     },
 

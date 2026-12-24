@@ -237,7 +237,7 @@ describe("a network drive that drops while you build", () => {
   async function buildOverDrive() {
     const drive = path.join(root, "Z");
     await symlink(root, drive, "junction");
-    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`) };
+    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
     const helper = createBuilders({ timing: FAST_BEATS, you: { user: "Ada", computer: "Computer A" }, jobs, runs });
     helpers.push(helper);
     const line = { root: drive, moduleId: "infeed" };

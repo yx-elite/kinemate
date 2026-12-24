@@ -812,6 +812,23 @@ export function createRuns({
       }
     },
 
+    /**
+     * Deletes every chat about a deleted module of workspace `workspaceId` from this computer, once its run
+     * has ended: a new module may get its folder, and must not go on in them.
+     */
+    async forgetModule(module: ModuleRef, workspaceId: string): Promise<void> {
+      const key = moduleKey(module);
+      const current = ofModule(module);
+      await current?.finished;
+      const chats = await listChats(workspaceId, module.moduleId);
+      await Promise.all(chats.map(({ id }) => this.deleteChat(module, workspaceId, id)));
+      // One that never got a file.
+      if (current && kept.chats.get(key) === current) {
+        kept.chats.delete(key);
+        wake();
+      }
+    },
+
     /** Stops the module's run, if one goes on, such as when this computer stops building it. */
     stopModule: (module: ModuleRef, end: "lock-lost" = "lock-lost") => stopCurrent(ofModule(module), end),
 
