@@ -308,7 +308,9 @@ Next to it, two more things stay on this computer only, never in a workspace:
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only
   that. Each other line is one event, added the moment it happens: each turn starts with what you
-  sent, and a `session` event names the AI program's session the next turn resumes.
+  sent, and a `session` event names the AI program's session the next turn resumes. The first line also
+  says when the module was made (`moduleMadeAt`). Delete a module, here, on another computer or by hand, and
+  make one with the same name, and the new one starts with no chat: the old chats say another time.
   Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,

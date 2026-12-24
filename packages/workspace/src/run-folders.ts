@@ -18,6 +18,8 @@ import { addUsage } from "./usage.ts";
 export type RunInputs = {
   workspace: { id: string; name: string };
   module: { id: string; name: string };
+  /** When the module was made, for the chat's first line. */
+  moduleMadeAt: string;
   revision: string;
   sha256: string;
   recipe: number;
@@ -50,6 +52,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
   return {
     workspace: { id: await idOnList(root, workspace.id), name: workspace.name },
     module: { id: moduleId, name: module.name },
+    moduleMadeAt: module.createdAt,
     revision,
     sha256: file.sha256,
     recipe: CACHE_RECIPE,

@@ -37,6 +37,7 @@ import {
   type UsageLine,
 } from "@kinemate/schema";
 import {
+  aboutModuleNow,
   addUsage,
   changeMotion,
   chatFolder,
@@ -163,6 +164,8 @@ type Current = {
   id: string;
   key: string;
   moduleName: string;
+  /** When the module it is about was made, once known (see `aboutModuleNow`). */
+  moduleMadeAt?: string;
   /** The chat's first message, and whether it asked to find what moves. */
   hint: string;
   find: boolean;
@@ -323,6 +326,7 @@ export function createRuns({
     try {
       inputs = await runInputs(held.root, held.moduleId);
       current.moduleName = inputs.module.name;
+      current.moduleMadeAt = inputs.moduleMadeAt;
       // The part list places what the machine carries, so the timeline and the check can say where each thing is.
       const parts = (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts;
       const known = await whatIsKnown(held, current, parts);
@@ -404,6 +408,7 @@ export function createRuns({
       startedAt: current.startedAt,
       workspace: inputs.workspace,
       module: inputs.module,
+      moduleMadeAt: inputs.moduleMadeAt,
       revision: inputs.revision,
       hint: current.hint,
       find: current.find,
@@ -670,9 +675,15 @@ export function createRuns({
      * and again. `run` is the run the page knows: for another one, its events come from the first.
      */
     async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
+      const key = moduleKey(module);
+      // Someone may have deleted the module and made another in its folder: then the last chat is about the old one.
+      const last = ofModule(module);
+      if (last?.ended && !(await aboutModuleNow(module.root, module.moduleId))(last) && ofModule(module) === last) {
+        kept.chats.delete(key);
+        kept.reads.delete(key);
+      }
       // After Kinemate started again, the module's newest chat shows, so a message goes on in it.
       if (!ofModule(module)) {
-        const key = moduleKey(module);
         // Every page waits for the same read. One that fails, such as on a network drive that is away, is tried again at the next question.
         const read = kept.reads.get(key) ?? readBack(module).catch(() => void kept.reads.delete(key));
         kept.reads.set(key, read);
@@ -863,6 +874,7 @@ function fromFile(key: string, { head, events }: Chat): Current {
     id: head.id,
     key,
     moduleName: head.module.name,
+    moduleMadeAt: head.moduleMadeAt,
     hint: head.hint,
     find: head.find,
     turn: { message: turn?.message ?? head.hint, find: turn?.find ?? head.find, choice: { ...DEFAULT_RUN_CHOICE, model: turn?.model ?? head.model } },

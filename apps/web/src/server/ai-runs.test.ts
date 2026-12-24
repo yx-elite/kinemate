@@ -9,6 +9,7 @@ import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai
 import type { CameraLine, RunEvent, SentLine, TourShot, UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
+  addModule,
   changeLook,
   changeMotion,
   ChatNotFoundError,
@@ -549,6 +550,26 @@ describe("chats with more than one turn", () => {
     expect((await runs.news(infeed())).run).toBeNull();
     await rename(`${root} away`, root);
     expect((await runs.news(infeed())).run?.id).toBe(id);
+  });
+
+  it("starts with no chat in a workspace made anew in the folder of one that was deleted by hand", async () => {
+    const { id } = await firstTurn();
+    expect((await runs.news(infeed())).run).toMatchObject({ id });
+    await rm(root, { recursive: true, maxRetries: 5 });
+    ({ root, workspace, held } = await makeLine(scratch));
+    expect((await runs.news(infeed())).run).toBeNull();
+  });
+
+  it("starts with no chat on a module made anew in the folder of a deleted one, now and after the helper started again", async () => {
+    const { id: old } = await firstTurn();
+    await rm(modulePaths(root, "infeed").root, { recursive: true, maxRetries: 5 });
+    await addModule(root, "Infeed");
+    expect((await runs.news(infeed())).run).toBeNull();
+    // Kinemate starts again, as on a teammate's computer, where only the files say what is what.
+    runs = helper();
+    expect((await runs.news(infeed())).run).toBeNull();
+    expect(await listChats(workspace, "infeed")).toEqual([]);
+    await expect(runs.openChat(infeed(), old)).rejects.toThrow(ChatNotFoundError);
   });
 
   it("opens a past chat again as the chat here, wakes a page that waits, and the next message goes on in it", async () => {

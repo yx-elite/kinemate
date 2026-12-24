@@ -208,7 +208,8 @@ news reads the module's newest chat back from its file (`readModuleChat`), so th
 and the next message goes on in it, resuming its session. Every window that asks meanwhile waits for
 that one read, and a read that failed is tried again at the next question. A message that names a chat the helper
 doesn't hold goes on from that chat's file too. Only **New chat** starts a new chat. A deleted chat
-is never read back.
+is never read back, nor is a chat about a module that was deleted when a new one stands in its folder
+(`aboutModuleNow`).
 
 **Deleting a chat** (`deleteChat` on the helper) deletes its file, its folder and the Claude Code
 sessions it used (`forgetSession`, the SDK's `deleteSession`).
