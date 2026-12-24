@@ -932,8 +932,8 @@ export type ChatListed = z.infer<typeof ChatListed>;
 export const Chat = z.object({ head: ChatListed, events: z.array(RunEvent) });
 export type Chat = z.infer<typeof Chat>;
 
-/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. */
-export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId });
+/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: a restore came after it, so it is no draft (see `CurrentFile`). */
+export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId, past: z.literal(true).optional() });
 export type ProposalListed = z.infer<typeof ProposalListed>;
 
 /**

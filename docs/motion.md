@@ -200,7 +200,9 @@ cycle plays (`mergeProposal`, see below) and the timeline says **Kinora's draft*
 window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
 its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
-newer proposal plays as a draft again until you accept it.
+newer proposal plays as a draft again until you accept it. Restoring a version ends the draft too: a proposal
+from before the restore never plays over the motion you brought back (see "Versions and restore" in
+[workspace-files.md](workspace-files.md#versions-and-restore)).
 
 The draft is always the saved motion with Kinora's proposal laid over it (`mergeProposal`): a step
 Kinora left as it was keeps your times, profile and approval, and an approved step it changed or

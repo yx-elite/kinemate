@@ -369,6 +369,8 @@ export function createRuns({
     const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
     const inChat = new Set(current.events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
     const [newest] = listed;
+    // After a restore, what moves is what the version was made from, not what came later.
+    const moves = listed.find((file) => !file.past || file.id === motion?.fromProposal);
     const timeline = timelineNow(motion, newest, parts);
     const ids = current.turn.steps?.map((step) => step.id) ?? [];
     const drafted = draftOf(motion, newest) ?? motion;
@@ -380,7 +382,7 @@ export function createRuns({
       ...(timeline && { timeline }),
       ...(chosen && { chosen }),
       ...(current.events.length > 0 && { earlier: chatSoFar(turnsOf(current.events, { message: current.hint, find: current.find }), proposals) }),
-      ...(newest && !inChat.has(newest.id) && { saved: savedProposal(newest.id, newest.proposal) }),
+      ...(moves && !inChat.has(moves.id) && { saved: savedProposal(moves.id, moves.proposal) }),
     };
   }
 

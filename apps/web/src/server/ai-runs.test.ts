@@ -27,7 +27,9 @@ import {
   readMotion,
   readRevision,
   releaseLock,
+  restoreVersion,
   saveSettings,
+  saveVersion,
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
@@ -831,6 +833,27 @@ describe("Kinora's changes to the motion", () => {
     expect(await timeOf("s1")).toBe(0.3);
     await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] }), { timeout: 10_000 });
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
+  });
+
+  it("changes the motion a restore brought back, and tells Kinora nothing of a proposal from after that version", async () => {
+    await savedMotion();
+    await saveVersion(held);
+    await start([{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: PROPOSAL.cycle.map((step) => ({ ...step, time: 6 })) } } }]);
+    await follow();
+    await settled();
+    await acceptProposal(held, "p002");
+    await restoreVersion(held, "v001");
+
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied" });
+    expect(await timeOf("s1")).toBe(0.2);
+    const [asked] = await prompts(record);
+    expect(asked).toContain("saved proposal p001: ");
+    expect(asked).not.toContain("p002");
   });
 
   it("asks before a change to a group too, makes it in the motion, and Undo puts the group back", async () => {

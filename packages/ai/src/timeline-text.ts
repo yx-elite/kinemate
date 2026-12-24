@@ -180,7 +180,7 @@ export function cycleText(proposal: Proposal): string {
  * carried thing through the cycle (placed by `parts`, the part list's boxes), and Kinora's newest
  * draft when it isn't the one accepted. Undefined before there is either.
  */
-export function timelineNow(motion: MotionFile | null, newest?: { id: string; proposal: Proposal }, parts?: PartBoxes): string | undefined {
+export function timelineNow(motion: MotionFile | null, newest?: { id: string; proposal: Proposal; past?: boolean }, parts?: PartBoxes): string | undefined {
   const blocks: string[] = [];
   if (motion) {
     const { lines, cycle } = stepLines(motion, namesOf(motion.belts, motion.groups), parts);
