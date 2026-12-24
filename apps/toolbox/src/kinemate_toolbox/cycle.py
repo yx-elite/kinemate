@@ -21,7 +21,7 @@ from typing import Any
 
 from kinemate_worker.shapes import shape_problem
 
-from .proposal import timing
+from .proposal import number, timing
 
 ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
@@ -329,6 +329,28 @@ def _changed_group(group: dict[str, Any] | None, change: dict[str, Any]) -> dict
     if group is None:
         return None
     return group | {key: value for key, value in change.items() if key in SHAPE}
+
+
+def never_fits(
+    step: dict[str, Any], change: dict[str, Any], group: dict[str, Any] | None
+) -> str | None:
+    """Why the approved `step`, which moves `group`, can't have `change`, whatever else Kinora
+    changes with it, or None. An Allow fixes only the step and its group's `SHAPE`. Kinora may still
+    change when steps start, which turns spin, and which stations and holders there are, so what one
+    of those can mend is no reason."""
+    changed, moved = _changed(step, change), _changed_group(group, change)
+    if changed is None:
+        return None
+    alone = {"belts": [], "groups": [moved] if moved else [], "stations": []}
+    problem = shape_problem("Proposal", alone | {"cycle": [_cycle_step(changed)]})
+    if problem is not None:
+        return problem
+    if moved and moved["kind"] == "slide" and changed["to"] > moved["travel"]:
+        to, travel = number(changed["to"]), number(moved["travel"])
+        return f'it would move "{moved["id"]}" to {to}, past its travel of {travel}.'
+    if changed["do"] == "pass" and changed["to"] == changed["thing"]:
+        return f'it would pass "{changed["thing"]}" to itself.'
+    return None
 
 
 def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -> Cycle:

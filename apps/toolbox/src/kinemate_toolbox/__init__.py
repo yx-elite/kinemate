@@ -917,6 +917,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             raise ToolError(f"This change can't be asked for: {TOO_LONG}.")
         if "axis" in keys and not any(change["axis"]):
             raise ToolError(f"This change can't be asked for: its axis {ZERO}.")
+        if (problem := cycles.never_fits(approved, change, group)) is not None:
+            raise ToolError(f"This change can't be asked for: {problem}")
         answer = await ask_for(Path(request["questions"]), asked, request["answerWithin"])
         if answer == ALLOW:
             allowances[step] = {"change": change, "at": approved["approved"]["at"]}

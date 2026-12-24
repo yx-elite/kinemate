@@ -382,6 +382,79 @@ def test_a_copy_goes_by_its_name_in_the_question_and_in_the_cycle(
     assert [row["name"] for row in rows if row["id"] == step] == [said["name"]]
 
 
+@pytest.mark.parametrize(
+    ("step", "change", "why_not"),
+    [
+        ("s2", {"to": 999}, 'move "stop1" to 999, past its travel of 25.'),
+        ("s2", {"travel": 20}, 'move "stop1" to 25, past its travel of 20.'),
+        ("s2", {"to": -5}, "less than the minimum of 0"),
+        ("s2", {"to": "Station 1"}, "is not of type 'number'"),
+        ("s4", {"travel": 0}, "less than or equal to the minimum of 0"),
+        ("s5", {"to": "pallet-2"}, 'pass "pallet-2" to itself.'),
+        ("s5", {"to": "The arm"}, "does not match"),
+    ],
+    ids=["past travel", "less travel", "below 0", "a station", "no travel", "itself", "no id"],
+)
+def test_the_engineer_is_never_asked_to_allow_a_change_that_cant_be_made(
+    conveyor: tuple[Path, dict[str, Any]],
+    tmp_path: Path,
+    step: str,
+    change: dict[str, Any],
+    why_not: str,
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step, answerWithin=0.5)
+    refused = error(server, "ask_to_change_approved", step=step, change=change, why="Better.")
+    assert "This change can't be asked for: " in refused and why_not in refused
+    assert not list((tmp_path / "questions").glob("*"))
+
+
+STATION_2 = {"name": "Station 2", "at": [0, 900, 0]}
+
+
+@pytest.mark.parametrize(
+    ("step", "change", "mend"),
+    [
+        # The arm waits for another step than the one that goes, or the stopper goes down later.
+        ("s2", {"remove": True}, lambda whole: whole["cycle"][-3].update(start={"after": "s1"})),
+        ("s2", {"time": 1}, lambda whole: whole["cycle"][2].update(start={"after": "s2"})),
+        ("s4", {"to": 180}, lambda whole: whole["groups"][1].update(spins=True)),
+        ("s2", {"to": 20, "travel": 20}, lambda whole: whole["groups"][0].update(modelledAt=20)),
+        # The draft brings the station or the gripper the change names.
+        ("s1", {"to": "Station 2"}, lambda whole: whole["stations"].append(STATION_2)),
+        ("s5", {"at": "Station 2"}, lambda whole: whole["stations"].append(STATION_2)),
+        (
+            "s5",
+            {"to": "gripper"},
+            lambda whole: whole["groups"].append(whole["groups"][0] | {"id": "gripper"}),
+        ),
+    ],
+    ids=["remove", "time", "spins", "travel", "station", "at", "holder"],
+)
+def test_the_engineer_is_asked_when_the_rest_of_the_cycle_can_change_to_fit(
+    conveyor: tuple[Path, dict[str, Any]],
+    tmp_path: Path,
+    step: str,
+    change: dict[str, Any],
+    mend: Callable[[dict[str, Any]], None],
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step)
+    _answer_later(tmp_path / "questions", "Allow")
+    said = call(server, "ask_to_change_approved", step=step, change=change, why="Better.")
+    assert _text(said).startswith("The engineer allowed it.")
+    whole = _whole_cell(conveyor[1])
+    found = next(found for found in whole["cycle"] if found["id"] == step)
+    found.update({key: value for key, value in change.items() if key in ("to", "at", "time")})
+    if "travel" in change:
+        whole["groups"][0]["travel"] = change["travel"]
+    if "remove" in change:
+        whole["cycle"].remove(found)
+    # Alone the change doesn't fit yet, and with the rest it does.
+    assert "Not handed in." in error(server, "submit_proposal", proposal=whole)
+    mend(whole)
+    _text(call(server, "submit_proposal", proposal=whole))
+    assert _handed_in(tmp_path)["allowed"] == [{"id": step, "at": APPROVED["at"]}]
+
+
 def test_while_a_draft_waits_step_edits_go_into_it(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:

@@ -653,7 +653,13 @@ question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** 
 first", with the tag "Approved step". The tool box doesn't know your language, so its question file
 holds plain facts instead of a sentence: the step, each thing that would change, and why (`approved`,
 the `ApprovedAsk` shape). It names everything as the timeline does, a copy of a carried thing too.
-The helper writes the question from them (`approvedQuestion` in `packages/ai`). Then:
+The helper writes the question from them (`approvedQuestion` in `packages/ai`).
+
+You are never asked about a change that can't be made, such as a slide past its travel or a thing
+passed to itself: the tool box refuses it at once and says why (`never_fits`). It still asks about a
+change that fits once Kinora changes something else with it. A step that waits for the one it takes
+out can wait for another, a turn can be set to spin past its travel, and a new draft can bring the
+station or the gripper it names. Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
   make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
