@@ -10,7 +10,7 @@ import { windowId } from "@/lib/window-id";
 
 /**
  * Makes a module and sends its STEP file there, in one go. A module that was made stays made (`made`), so trying again after
- * a failed upload sends the file to the same one. `sent` is how much of the file has gone, from 0 to 1. The upload stops with
+ * a failed upload sends the file to the same one. `sent` is how much of the file has gone, from 0 to 1. It stops with
  * `stop`, and when what asked for it leaves the page: then a module that was made but not opened joins the page's lists.
  */
 export function useNewModule() {
@@ -29,10 +29,14 @@ export function useNewModule() {
 
   /** Answers with the module's id, or nothing when it was stopped. */
   async function make(workspace: string, name: string, file: File | undefined): Promise<string | undefined> {
+    const cancel = (sending.current = new AbortController());
     id.current ??= (await api.post(`workspaces/${workspace}/modules`, ModuleSummary, { name, window: windowId() })).id;
+    if (cancel.signal.aborted) {
+      router.refresh();
+      return;
+    }
     opened.current = !file;
     if (!file) return id.current;
-    const cancel = (sending.current = new AbortController());
     setMade(true);
     setSent(0);
     try {

@@ -237,3 +237,20 @@ export async function stopWithoutSaving(page: Page) {
   await page.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
   await page.getByRole("dialog", { name: "Save a version before you stop?" }).getByRole("button", { name: "Don't save" }).click();
 }
+
+/**
+ * Lets the helper do what the page asks of it at `url`, but keeps its answer back until `answer` is called, as a slow
+ * shared folder does. `asked` ends once the helper has done it. Reads go through as they are.
+ */
+export async function heldAnswer(page: Page, url: string): Promise<{ asked: Promise<void>; answer: () => void }> {
+  const asked = Promise.withResolvers<void>();
+  const answered = Promise.withResolvers<void>();
+  await page.route(url, async (route) => {
+    if (route.request().method() === "GET") return route.fallback();
+    const response = await route.fetch();
+    asked.resolve();
+    await answered.promise;
+    await route.fulfill({ response });
+  });
+  return { asked: asked.promise, answer: answered.resolve };
+}

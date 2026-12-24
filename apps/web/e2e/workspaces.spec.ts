@@ -2,7 +2,7 @@ import { access, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
-import { tile } from "./helpers";
+import { heldAnswer, tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
 
@@ -304,3 +304,57 @@ test("a workspace whose folder is gone says so instead of crashing", { tag: ["@h
   await expect(main(page).getByRole("alert")).toContainText("can't open this workspace");
   await expect(main(page).getByRole("alert")).toContainText("Gone job.kinemate");
 });
+
+/** Presses Cancel once the helper has done what the dialog asked, and only then lets its answer through. */
+async function cancelBeforeAnswer(page: Page, held: Awaited<ReturnType<typeof heldAnswer>>) {
+  await held.asked;
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toBeHidden();
+  held.answer();
+}
+
+test("Cancel while a workspace is still being made or opened leaves you where you are, with it on your list", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const shared = await makeWorkspace(request, baseURL!, "Shared job");
+  await send(request, baseURL!, "DELETE", "workspaces/recent");
+  await page.goto("/");
+
+  const making = await heldAnswer(page, "**/api/workspaces");
+  await main(page).getByRole("button", { name: "New workspace" }).click();
+  await dialog(page).getByLabel("Name").fill("Slow job");
+  await dialog(page).getByRole("button", { name: "Create workspace" }).click();
+  await cancelBeforeAnswer(page, making);
+  await expect(page.getByRole("link", { name: "Open Slow job" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+
+  const opening = await heldAnswer(page, "**/api/workspaces/open");
+  await main(page).getByRole("button", { name: "Open folder…" }).click();
+  await dialog(page).getByRole("button", { name: "Shared job Workspace" }).click();
+  await dialog(page).getByRole("button", { name: "Open workspace" }).click();
+  await cancelBeforeAnswer(page, opening);
+  await expect(page.getByRole("link", { name: "Open Shared job" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+  expect(await onDisk(shared.path)).toBe(true);
+});
+
+const stepFile = (name: string) => ({ name, mimeType: "application/step", buffer: Buffer.from("ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n") });
+
+/** Adds a module from a STEP file, up to the click that makes it. */
+async function addInfeed(page: Page) {
+  await main(page).getByRole("button", { name: "Add module" }).click();
+  await dialog(page).getByLabel("STEP file").setInputFiles(stepFile("Infeed.step"));
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+}
+
+test("Cancel while a module is still being made sends no file, and leaves you where you are", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  const sent: string[] = [];
+  page.on("request", (asked) => void (asked.method() === "POST" && asked.url().includes("/revisions") && sent.push(asked.url())));
+  const making = await heldAnswer(page, "**/modules");
+  await addInfeed(page);
+  await cancelBeforeAnswer(page, making);
+  await expect(tile(page, "Infeed")).toBeVisible();
+  await expect(page).toHaveURL(`/workspaces/${workspace.id}`);
+  expect(sent).toEqual([]);
+});
+

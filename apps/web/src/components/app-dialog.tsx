@@ -2,7 +2,7 @@
 
 import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
-import { type ReactElement, type ReactNode, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -39,7 +39,17 @@ export function AppDialog({
     onOpenChange?.(next);
   };
   const close = () => handleOpenChange(false);
+  // Whether it is still open, for work that ends after you closed it.
+  const still = useRef(open);
+  useEffect(() => {
+    still.current = open;
+    return () => {
+      still.current = false;
+    };
+  }, [open]);
   const goTo: GoTo = (href) => () => {
+    // You stay where you are, and what was made joins the page's lists.
+    if (!still.current) return router.refresh();
     close();
     router.push(href);
   };
