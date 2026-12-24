@@ -508,7 +508,7 @@ test("picking a face keeps the timeline, with the tools over it and beside the c
   await expect(dock).toBeVisible();
 });
 
-test("you make a move by hand from a part's menu: click parts to add them, pick a face for its way, and it is saved as a slide that Undo takes away", { tag: ["@motion"] }, async ({ page }) => {
+test("you make a move by hand from a part's menu: click parts to add them, pick a face for its way, and it is saved as a slide that Undo takes away", { tag: ["@motion"] }, async ({ page, baseURL }) => {
   await onMotion(page);
   const tree = page.getByRole("region", { name: "Parts tree" });
   const rows = tree.getByRole("list").getByRole("listitem");
@@ -574,6 +574,14 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
 
   await page.keyboard.press("ControlOrMeta+z");
   await savedMotion((motion) => motion.groups.length === 0);
+
+  // Another window of yours builds while a new move is open: the card keeps it, and says why it can't be made.
+  await rows.filter({ hasText: "Lift Carriage" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Make this move" }).click();
+  await expect(card.getByRole("button", { name: "Make the move" })).toBeEnabled();
+  await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
+  await expect(card.getByRole("button", { name: "Make the move" })).toBeDisabled({ timeout: 10_000 });
+  await expect(card).toContainText("Only the builder can change the motion.");
 });
 
 test("Home goes to the start of the cycle, and ? lists the Motion page's shortcuts first", { tag: ["@motion"] }, async ({ page }) => {

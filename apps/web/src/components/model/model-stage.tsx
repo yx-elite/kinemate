@@ -423,6 +423,7 @@ export function ModelStage({
       onRemove={makeMove.toggle}
       onMake={makeMove.make}
       onCancel={makeMove.cancel}
+      readOnlyWhy={canEdit ? undefined : (viewingWhy ?? t("timeline.locked.motion"))}
     />
   );
   /** The Display card's switches, saved on this computer. */

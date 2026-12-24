@@ -7,7 +7,7 @@ import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Group, Info } from "@/components/look/parts";
-import { DetailsCard } from "@/components/model/details-card";
+import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
 import { PanelHead } from "@/components/model/panel";
 import { CARD_FOOT, CARD_TITLE } from "@/components/model/stage-card";
 import { Tool, useDoneKeys } from "@/components/model/stage-tools";
@@ -116,6 +116,8 @@ type Props = {
   onRemove: (path: string) => void;
   onMake: () => void;
   onCancel: () => void;
+  /** Why the move can't be made now, such as when someone else builds. The card keeps it meanwhile. */
+  readOnlyWhy?: string;
 };
 
 /**
@@ -125,7 +127,7 @@ type Props = {
  * or about the middle of the face you picked, such as the end of its pin. Enter makes it and Escape
  * cancels it, unless a menu is open or a field has the keys.
  */
-export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel }: Props) {
+export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel, readOnlyWhy }: Props) {
   const keys = useDoneKeys<HTMLElement>(onMake, onCancel);
   const named = axisName(draft.axis);
   const unit = t(draft.kind === "turn" ? "common.unit.degrees" : "common.unit.mm");
@@ -142,7 +144,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
     return t("chat.move.pivot.point", { x: x!, y: y!, z: z! });
   };
   const Icon = KIND_ICONS[draft.kind];
-  const ready = measured && draft.parts.length > 0;
+  const ready = measured && draft.parts.length > 0 && !readOnlyWhy;
   return (
     <DetailsCard {...keys} aria-label={t("chat.move.title")}>
       <PanelHead close={t("chat.move.close")} onClose={onCancel}>
@@ -154,6 +156,7 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
       </PanelHead>
       <ScrollArea fade className="min-h-0 flex-auto">
         <div className="card-fields flex flex-col gap-3.5 px-3 pt-0.5 pb-3.5">
+          <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
           <Input aria-label={t("chat.move.name")} value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full px-2" />
           <Segmented size="sm" label={t("chat.move.kind")} value={draft.kind} onChange={onKind} className="flex w-full *:flex-1 *:px-1" choices={KINDS.map((kind) => ({ ...kind, label: t(`chat.move.kinds.${kind.value}`) }))} />
           <Group label={t(turn ? "chat.move.turnsAbout.name" : "chat.move.way.name")} info={t(turn ? "chat.move.turnsAbout.about" : "chat.move.way.about")}>
