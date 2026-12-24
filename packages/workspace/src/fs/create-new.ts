@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises";
+import { mkdir, open, readFile, rm } from "node:fs/promises";
 import path from "node:path";
 import { FolderNotFoundError, type KinemateError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
@@ -20,11 +20,26 @@ export function tryCreateFolder(folder: string): Promise<boolean> {
 /**
  * Makes one file with `text`, only if nothing has its name yet. Returns false when it already exists.
  * When two people try at the same moment, exactly one gets true. Others may read the new file as
- * empty for a moment, before `text` is in it.
+ * empty for a moment, before `text` is in it. When `text` can't be written, such as on a full disk,
+ * the file goes again, so its name stays free.
  */
 export function createNewFile(file: string, text: string): Promise<boolean> {
-  // Windows answers "access denied" while an old file of the same name is still being deleted.
-  return created(file, () => retryWhileBusy(() => writeFile(file, text, { flag: "wx" })));
+  return created(file, async () => {
+    // Windows answers "access denied" while an old file of the same name is still being deleted.
+    const made = await retryWhileBusy(() => open(file, "wx"));
+    try {
+      await made.writeFile(text).finally(() => made.close());
+    } catch (error) {
+      await removeUnfilled(file, Buffer.from(text)).catch(() => undefined);
+      throw error;
+    }
+  });
+}
+
+/** Deletes `file` when it holds only a first part of `text`. With anything else in it, someone else has put theirs in its place meanwhile. */
+async function removeUnfilled(file: string, text: Buffer): Promise<void> {
+  const left = await readFile(file);
+  if (left.equals(text.subarray(0, left.length))) await rm(file);
 }
 
 async function created(target: string, make: () => Promise<unknown>): Promise<boolean> {

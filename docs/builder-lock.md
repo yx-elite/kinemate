@@ -295,7 +295,8 @@ same for 2 minutes counts as gone.
   stood still for 2 minutes and the heartbeat is quiet, the next app uses the next claim number.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
   shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
-  looks the same inside, so others tell one from the next by when the file last changed.
+  looks the same inside, so others tell one from the next by when the file last changed. An app that
+  makes `lock.json` and can't fill it, such as on a full disk, deletes it again, so the module stays free.
 - **An empty or broken heartbeat.** It counts as no heartbeat. The screen still shows who builds, and
   others may take over once it has stood still for 2 minutes. A heartbeat of a newer Kinemate is not
   broken: that builder may be at work, so nobody can take over with an older one.
