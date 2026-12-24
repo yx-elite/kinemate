@@ -60,9 +60,17 @@ export function useHistory(canEdit: boolean, held?: string) {
     });
   }
 
-  /** Tells what `name` holds when it came to that by no step, such as with another STEP file: the steps that don't fit it wait until it holds again what they left. */
+  /** Tells what `name` holds when it came to that by no step, such as after a refused save: the steps that don't fit it wait until it holds again what they left. */
   function found(name: string, value: unknown) {
-    setSteps((steps) => ({ ...steps, now: { ...steps.now, [name]: value } }));
+    setSteps((steps) => {
+      const { done, undone } = steps;
+      const now = { ...steps.now, [name]: value };
+      const [last, next] = [done.at(-1), undone.at(-1)];
+      // What was refused never happened: an undo is there to undo again, and a change or a redo to redo.
+      if (next && name in next.changes && stands(next, "after", now)) return { ...steps, now, done: [...done, next], undone: undone.slice(0, -1) };
+      if (last && name in last.changes && stands(last, "before", now)) return { ...steps, now, done: done.slice(0, -1), undone: [...undone, { ...last, at: 0 }] };
+      return { ...steps, now };
+    });
   }
 
   const back = useMemo(() => done.findLast((step) => stands(step, "after", now)), [done, now]);

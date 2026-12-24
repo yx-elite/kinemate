@@ -349,6 +349,10 @@ or from its window. **Undo** and **Redo** put the cycle back the same way, as th
 (`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
 their own, however quickly the next change follows.
 
+An undo step holds the whole motion before and after it, so it is made only while the motion is as
+the step left it. A change that was not saved is no undo step any more, and an Undo that was not
+saved can be pressed again (`found` in `use-history.ts`).
+
 ## Making a move by hand
 
 When Kinora missed something that moves, make it yourself. On the Motion page, a part's menu (a
