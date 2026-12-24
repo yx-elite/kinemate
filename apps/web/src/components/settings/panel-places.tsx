@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Check } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
 import { CORNERS_KEY, layoutChoices, layoutOf, type PanelLayout, placesFor } from "@/components/model/panels";
-import { useSavedChoices } from "@/components/saved-choices";
+import { notSaved, useSavedChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { keep } from "@/hooks/use-kept";
 
@@ -19,10 +19,10 @@ const textSizes = (): { value: TextSize; label: string }[] => [
 
 /** Chooses one of the ready-made places, and sends the floating panels back to their corners. */
 export function usePanelLayout() {
-  const { choices, choose, error } = useSavedChoices();
+  const { choices, choose, errors } = useSavedChoices();
   return {
     layout: layoutOf(choices.panels),
-    error,
+    error: notSaved(errors.panels),
     choose(layout: PanelLayout) {
       keep(CORNERS_KEY, "{}");
       choose({ panels: placesFor(layout) });
@@ -68,11 +68,11 @@ function TinyPanels({ layout }: { layout: PanelLayout }) {
 
 /** How big the words of those panels are. */
 export function TextSizeChoice() {
-  const { choices, choose, error } = useSavedChoices();
+  const { choices, choose, errors } = useSavedChoices();
   return (
     <div className="flex flex-col items-end gap-2">
       <Segmented label={t("settings.appearance.textSize.name")} value={choices.textSize} onChange={(textSize) => choose({ textSize })} choices={textSizes()} />
-      <ErrorNote>{error}</ErrorNote>
+      <ErrorNote>{notSaved(errors.textSize)}</ErrorNote>
     </div>
   );
 }

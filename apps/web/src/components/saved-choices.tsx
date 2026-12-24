@@ -1,6 +1,8 @@
 "use client";
 
 import { AppSettings, type ProviderKind, type RunModel, type SettingsChange } from "@kinemate/schema";
+import { t } from "@kinemate/words";
+import { usePathname } from "next/navigation";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
 import { useNewSaved } from "@/hooks/use-new-saved";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
@@ -11,10 +13,22 @@ import { api } from "@/lib/api";
  * card's switches for the 3D view, where its panels stand, what you last chose in the Share window, what you pinned, and the model
  * Kinora runs on with each AI.
  */
-export type Choices = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned">;
+type Kept = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned">;
+/** The same on the page, with an entry for each pin, so one that isn't saved never takes another with it. */
+export type Choices = Omit<Kept, "pinned"> & { pinned: Record<string, boolean> };
 
-/** `provider` is the AI you use now, or null before one is set up. Settings changes it, not a choice here. */
-type Saved = { choices: Choices; choose: (change: Partial<Choices>, sent?: SettingsChange) => Promise<void>; chooseModel: (kind: ProviderKind, model: RunModel) => void; error?: string; provider: ProviderKind | null };
+const choicesOf = ({ pinned, ...kept }: Kept): Choices => ({ ...kept, pinned: Object.fromEntries(pinned.map((id) => [id, true])) });
+
+type Saved = {
+  choices: Choices;
+  /** Shows a change at once and saves it. Ends once the save did, and says why when it was put back. */
+  choose: (change: Partial<Choices>, sent?: SettingsChange) => Promise<string | undefined>;
+  chooseModel: (kind: ProviderKind, model: RunModel) => void;
+  /** Why the last change of a choice was not saved, until you change it again or go to another page. */
+  errors: Partial<Record<keyof Choices, string>>;
+  /** The AI you use now, or null before one is set up. Settings changes it, not a choice here. */
+  provider: ProviderKind | null;
+};
 
 const SavedContext = createContext<Saved | null>(null);
 
@@ -29,19 +43,29 @@ function showSolid(solid: boolean) {
  * them each time it is sent again. A choice shows at once and is saved. Saves go one after another; a
  * failed one puts that choice back to the one last saved and says why.
  */
-export function SavedChoices({ saved, provider, children }: { saved: Choices; provider: ProviderKind | null; children: ReactNode }) {
-  const [choices, setChoices] = useState(saved);
-  const { change: choose, take, error } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
-  useNewSaved(saved, (before) => take(saved, before));
+export function SavedChoices({ saved, provider, children }: { saved: Kept; provider: ProviderKind | null; children: ReactNode }) {
+  const [choices, setChoices] = useState(() => choicesOf(saved));
+  const { change, take } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models", "pinned"]);
+  useNewSaved(saved, (before) => take(choicesOf(saved), choicesOf(before)));
+
+  const [errors, setErrors] = useState<Saved["errors"]>({});
+  useNewSaved(usePathname(), () => setErrors({}));
+  const choose: Saved["choose"] = async (made, sent) => {
+    const say = (why?: string) => setErrors((now) => ({ ...now, ...Object.fromEntries(Object.keys(made).map((name) => [name, why])) }));
+    say();
+    const why = await change(made, sent);
+    if (why !== undefined) say(why);
+    return why;
+  };
+
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
-
   useEffect(() => void (document.documentElement.dataset.text = choices.textSize), [choices.textSize]);
 
   // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
-  const chooseModel = (kind: ProviderKind, model: RunModel) => choose({ models: { [kind]: model } });
+  const chooseModel = (kind: ProviderKind, model: RunModel) => void choose({ models: { [kind]: model } });
 
-  return <SavedContext value={{ choices, choose, chooseModel, error, provider }}>{children}</SavedContext>;
+  return <SavedContext value={{ choices, choose, chooseModel, errors, provider }}>{children}</SavedContext>;
 }
 
 export function useSavedChoices(): Saved {
@@ -49,3 +73,6 @@ export function useSavedChoices(): Saved {
   if (!saved) throw new Error("useSavedChoices needs <SavedChoices> above it");
   return saved;
 }
+
+/** What to say under a choice that was not saved, from its entry in `errors`. */
+export const notSaved = (why: string | undefined) => why && t("common.notSaved", { why });

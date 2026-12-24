@@ -2,7 +2,7 @@ import { t } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { same } from "./use-new-saved";
 
-/** One thing a change sets: a setting, or one entry of a map setting such as the model of one AI. */
+/** One thing a change sets: a setting, or one entry of a map setting such as the model of one AI or one pin. */
 type Entry = { key: string; field: string; sub?: string; value: unknown };
 
 /**
@@ -77,8 +77,8 @@ function write<T extends object>(settings: T, entries: Entry[]): T {
  * `error`, unless a newer change of the same setting came after it: that one stays. `value` and
  * `setValue` are the settings as the page shows them. `maps` names the settings that are maps, such
  * as the model of each AI: a change to one names only the entries it changes, is saved as is, and a
- * failed one puts back only those entries. `change` ends once the save did, also when it failed. It sends `sent` in place of
- * the change where the helper takes it in other words, such as one pin instead of the whole list.
+ * failed one puts back only those entries. `change` ends once the save did, and says why when it put something back.
+ * It sends `sent` in place of the change where the helper takes it in other words, such as one pin.
  * `take` is for settings the page was sent with anew: it shows what is new since `before`, such as a pin that is gone,
  * but never puts back what has a save on its way.
  */
@@ -94,12 +94,13 @@ export function useSavedSetting<T extends object, Sent extends object = never>(v
     const saved = sending.current.then(() => save(sent ?? change));
     sending.current = saved.catch(() => undefined);
     return saved.then(
-      () => edits.saved(number),
+      () => void edits.saved(number),
       (failure: Error) => {
         const back = edits.failed(number);
         if (back.length === 0) return;
         setValue((now) => write(now, back));
         setError(t("common.notSaved", { why: failure.message }));
+        return failure.message;
       },
     );
   };

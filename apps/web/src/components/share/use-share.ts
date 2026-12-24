@@ -3,7 +3,7 @@
 import { nameEnding, nameProblem, PREVIEW_MARK, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
 import { told } from "@kinemate/words";
 import { useEffect, useState } from "react";
-import { useSavedChoices } from "@/components/saved-choices";
+import { notSaved, useSavedChoices } from "@/components/saved-choices";
 import { editsLanded } from "@/hooks/use-lands-before-version";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
@@ -111,7 +111,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     save,
     stopSaving,
     /** Why the last choice wasn't kept: it is back to what it was. */
-    notKept: saved.error,
+    notKept: notSaved(saved.errors.share ?? saved.errors.video),
     tryAgain: () => setTries(tries + 1),
   };
 }
