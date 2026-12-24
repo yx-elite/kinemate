@@ -13,7 +13,8 @@ export type Heartbeat = { stop(): Promise<void> };
  */
 export function startHeartbeat(held: HeldLock, { beatEvery }: LockTiming = LOCK_TIMING): Heartbeat {
   const file = modulePaths(held.root, held.moduleId).lockBeat(held.lock.token);
-  return beatWhileMine(held, beatEvery, (beat) => writeJsonSafely(file, HeartbeatFile, { format: 1, beat }), () => rm(file, { force: true }));
+  // lock-beats/ is there as long as the module is, so a beat never makes it: a deleted module must not come back.
+  return beatWhileMine(held, beatEvery, (beat) => writeJsonSafely(file, HeartbeatFile, { format: 1, beat }, { makeFolder: false }), () => rm(file, { force: true }));
 }
 
 /** A beat in the background. `now` beats at once instead of at the next beat. */

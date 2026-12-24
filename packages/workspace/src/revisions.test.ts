@@ -112,6 +112,15 @@ describe("importStep", () => {
     expect(await tree(source())).toEqual([]);
   });
 
+  // Windows deletes no folder with an open file in it, and the import holds one open.
+  it.skipIf(process.platform === "win32")("leaves nothing when someone deletes the module halfway through, so no broken module comes back", async () => {
+    const body = pieces(stepText("a"), 7, async (index) => {
+      if (index === 3) await rm(modulePaths(root, "infeed").root, { recursive: true });
+    });
+    await expect(importStep(held, { name: "a.stp", body })).rejects.toBeInstanceOf(LockLostError);
+    expect(await tree(path.join(root, "modules"))).toEqual([]);
+  });
+
   it("leaves nothing when cancelled halfway", async () => {
     const cancel = new AbortController();
     const body = pieces(stepText("a"), 7, async (index) => {

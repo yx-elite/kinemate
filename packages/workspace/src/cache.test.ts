@@ -4,6 +4,7 @@ import { Readable } from "node:stream";
 import { CACHE_RECIPE, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { openModelFile, publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
+import { deleteModule } from "./delete.ts";
 import { LockLostError, NewerFormatError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
@@ -84,6 +85,12 @@ describe("publishCache", () => {
     await releaseLock(held);
     await expect(publishCache(held, "rev01", "tree", treeFile(sha256))).rejects.toThrow(LockLostError);
     expect(await readCache(root, "infeed", "rev01", "tree")).toBeNull();
+  });
+
+  it("leaves nothing when the module was deleted meanwhile, so no broken module comes back", async () => {
+    await deleteModule(held);
+    await expect(publishCache(held, "rev01", "tree", treeFile(sha256))).rejects.toThrow(LockLostError);
+    expect(await tree(path.join(root, "modules"))).toEqual([]);
   });
 
   it("writes the file on one line, without spaces", async () => {

@@ -58,11 +58,13 @@ export async function removeAsBuilder(held: HeldLock, target: string): Promise<v
 }
 
 /**
- * Writes `data` over the module's file `target`, for its builder. The lock is checked once the new
+ * Writes `data` over the module's file `target`, for its builder. The lock is checked before anything
+ * is made, so a deleted module never comes back as an empty folder. It is checked again once the new
  * file is written, right before it takes the old one's place: a builder whose computer stalled past
  * a takeover finds out then, and never saves over the new builder's file. Fails with
  * `LockLostError`, and then nothing changes. Only the moment of the rename itself is left open.
  */
-export function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
-  return writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
+export async function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
+  await assertStillMine(held);
+  await writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
 }

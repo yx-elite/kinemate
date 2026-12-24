@@ -196,10 +196,11 @@ To take over, an app:
 3. Removes the old claims and the old heartbeat.
 
 The old builder's next write fails with `LockLostError`, because every write checks that
-`lock.json` still holds its token (`assertStillMine`). A file is written beside the old one first,
-and the lock is checked again right before the new one takes its place (`writeAsBuilder`), so an
-old builder whose computer stalled for minutes never saves over the new builder's file. Only the
-instant of the rename itself is left open.
+`lock.json` still holds its token (`assertStillMine`). The check comes before anything is made, so
+a module someone deleted meanwhile never comes back as an empty folder. A file is written beside the
+old one first, and the lock is checked again right before the new one takes its place
+(`writeAsBuilder`), so an old builder whose computer stalled for minutes never saves over the new
+builder's file. Only the instant of the rename itself is left open.
 
 ## Closing the app, or a crash
 
