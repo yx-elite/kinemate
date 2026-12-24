@@ -82,6 +82,9 @@ export type ShareSize = z.infer<typeof ShareSize>;
 export const SharedFile = z.object({ file: z.string().min(1), folder: z.string().min(1), bytes: z.number().int().nonnegative() });
 export type SharedFile = z.infer<typeof SharedFile>;
 
+/** Ends the address of a preview, so its page knows the Share window is around it, and not another website that shows a shared file in a frame. */
+export const PREVIEW_MARK = "#share-window-of-kinemate";
+
 /** What the page of a shared file tells the Share window that shows it as a preview: its machine shows, or can't. */
 export const PlayerSays = z.object({ kinemate: z.enum(["ready", "failed"]) });
 export type PlayerSays = z.infer<typeof PlayerSays>;

@@ -153,6 +153,10 @@ plain link: it opens only when someone clicks it.
 
 A machine's name is written as plain text, never as HTML, so a name such as `<b>` shows as it is.
 
+A website may show the file in a frame, such as a page of an intranet. The machine shows and plays there as it
+does by itself, and the file never looks at the page around it. Only the preview in the Share window does, for
+the app's language and your choices. Its address ends with `PREVIEW_MARK`, so its page knows where it is.
+
 ## Size and browsers
 
 Measured on a Mac with an Apple M4. The player is about 1.9 MB of every file.
