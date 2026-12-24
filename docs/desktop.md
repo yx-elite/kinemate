@@ -42,7 +42,10 @@ licence, what is new, and one bar.
   took is kept in `start-times.json`, so the next bar runs evenly. After 8 seconds in a step it says
   that this start takes a little longer.
 - The news comes from `whats-new.json`, with one list for each minor version, such as `"0.2"` for
-  0.2.0 and 0.2.1. Write a line as what a person can now do. It shows four and counts the rest.
+  0.2.0 and 0.2.1. It names the lines, and their words are in `packages/words/src/en/desktop.ts`, under `news`. Write a
+  line as what a person can now do, with what stands out between two stars: `**Share** a machine as one file`. It shows
+  four and counts the rest.
+- It is in the language you picked, else the computer's (`language.cjs`, see [languages.md](languages.md)).
 - The machine is a film for each theme, drawn from Kinemate's own 3D view, with its ground in it. With
   less motion asked for, only its first picture shows.
 - `pnpm --filter @kinemate/design assets` writes its colours (`theme.css`) and the logo. Never edit
@@ -103,6 +106,7 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
   as built packages, and the packages they use at the versions in `uv.lock`. VTK comes only because
   OpenCascade lists it, so it keeps only the libraries OpenCascade loads, and the ones those load:
   about a quarter of them, with none of VTK's Python code.
+- `words.cjs`: the app's own texts, for its start screen, its menu and its messages, in every language.
 - `helper.cjs`: starts the helper and makes it quit when the app is gone.
 
 The private Python sits inside the signed app, and a file written there breaks the app's seal: macOS
@@ -138,7 +142,7 @@ Electron (`icons.cjs`), and the installer builder makes every other size from th
 `check-app.mjs` runs the bundle the way the app does, so a broken one stops the build instead of
 reaching someone's computer:
 
-1. every native file loads;
+1. every native file loads, and so do the app's own texts;
 2. the helper starts as the app starts it, and the main pages and helper routes answer. It quits
    when asked, and on its own when its app is ended by force;
 3. the private Python imports every module of the worker and the tool box, cut off from the repo;

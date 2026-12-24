@@ -13,6 +13,8 @@ export type FakeApp = {
   restarts: number;
   /** What the page asked of the window, in order: "minimise", "toggleMaximise" or "close". */
   asked: string[];
+  /** Which languages the page said it shows, in order. */
+  languages: string[];
   /** Says the window was maximised, restored or went full screen. */
   tell: (state: WindowState) => void;
 };
@@ -28,7 +30,7 @@ export const inDesktopApp = (page: Page, { platform = "darwin", ready = null }: 
     ({ platform, ready }) => {
       const versions = new Set<(version: string) => void>();
       const states = new Set<(state: WindowState) => void>();
-      const app: FakeApp = { announce: (version) => versions.forEach((listener) => listener(version)), restarts: 0, asked: [], tell: (state) => states.forEach((listener) => listener(state)) };
+      const app: FakeApp = { announce: (version) => versions.forEach((listener) => listener(version)), restarts: 0, asked: [], languages: [], tell: (state) => states.forEach((listener) => listener(state)) };
       const ask = (what: string) => async () => void app.asked.push(what);
       Object.assign(window, {
         fakeApp: app,
@@ -42,6 +44,7 @@ export const inDesktopApp = (page: Page, { platform = "darwin", ready = null }: 
             app.restarts += 1;
             return new Promise(() => {});
           },
+          showsLanguage: (locale: string) => void app.languages.push(locale),
           platform,
           window: {
             state: async () => ({ maximised: false, fullScreen: false }),

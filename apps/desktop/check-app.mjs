@@ -1,6 +1,6 @@
 // Checks the desktop app's bundle the way the app runs it, so a broken one stops the build instead of
 // reaching someone's computer:
-//   1. every native file loads, with the system's own error when one doesn't;
+//   1. every native file loads, with the system's own error when one doesn't, and so do the app's own texts;
 //   2. the helper starts as the app starts it, with Electron as its Node; the main pages and helper
 //      routes answer; it quits when asked, and on its own when the app is ended by force;
 //   3. the private Python imports every module of the worker and the tool box;
@@ -11,6 +11,7 @@
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { ALONE, CONVEYOR, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
@@ -39,6 +40,14 @@ try {
   execFileSync(program, ["-e", loadAll], { env: asNode, encoding: "utf8", stdio: ["ignore", "pipe", "pipe"] });
 } catch (error) {
   problems.push(`Native files that don't load:\n${error.stderr || error.message}`);
+}
+
+// The app's own texts, which it needs before it can show anything.
+try {
+  const { inEnglish, say } = createRequire(import.meta.url)(path.join(bundle, "words.cjs"));
+  if (inEnglish(say("desktop.menu.quit")) !== "Quit Kinemate") throw new Error("They hold no text for the menu.");
+} catch (error) {
+  problems.push(`The app's own texts don't load:\n${error.message}`);
 }
 
 // 2. The helper, started the way the app starts it, answers and quits when asked.

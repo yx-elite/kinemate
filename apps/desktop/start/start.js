@@ -1,11 +1,10 @@
 // The page of the start screen. `start.cjs` puts what it shows in its address, and calls `step` and `finish`.
-const { theme, version, news, steps } = JSON.parse(new URLSearchParams(location.search).get("show"));
+const { language, theme, version, licence, news, steps, slow } = JSON.parse(new URLSearchParams(location.search).get("show"));
 const find = (id) => document.getElementById(id);
 // Past this a step gets other words. On a new computer, or after an update, a virus scanner looks at every file once.
 const SLOW = 8_000;
-// However much is new, the news keeps to these lines, and the rest is counted under them.
-const LINES = 4;
 
+document.documentElement.lang = language;
 document.documentElement.dataset.theme = theme;
 const film = find("film");
 film.poster = `film-${theme}.webp`;
@@ -13,18 +12,17 @@ film.src = `film-${theme}.webm`;
 if (!matchMedia("(prefers-reduced-motion: reduce)").matches) film.play();
 
 find("version").textContent = version;
-find("news").hidden = news.length === 0;
-/** A line of the news. Its first word, what you can do now, stands out: "Share a machine as one file". */
-function addLine(first, rest, name = "") {
+find("licence").textContent = licence;
+find("title").textContent = news.title;
+find("news").hidden = news.lines.length === 0;
+/** A line of the news. The words between ** stand out, what you can do now: "**Share** a machine as one file". */
+function addLine(line, name = "") {
   const row = Object.assign(document.createElement("li"), { className: name });
-  row.append(first && Object.assign(document.createElement("b"), { textContent: first }), ` ${rest}`);
+  row.append(...line.split("**").map((words, at) => (at % 2 ? Object.assign(document.createElement("b"), { textContent: words }) : words)));
   find("lines").append(row);
 }
-for (const line of news.slice(0, LINES)) {
-  const [first, ...rest] = line.split(" ");
-  addLine(first, rest.join(" "));
-}
-if (news.length > LINES) addLine("", `and ${news.length - LINES} more`, "more");
+for (const line of news.lines) addLine(line);
+if (news.more) addLine(news.more, "more");
 
 const sum = (some) => some.reduce((total, { takes }) => total + takes, 0);
 let late;
@@ -43,7 +41,7 @@ window.step = (name) => {
   const { words, takes } = steps[at];
   find("step").textContent = words;
   fill((sum(steps.slice(0, at)) + takes * 0.92) / sum(steps), takes);
-  late = setTimeout(() => (find("step").textContent = "This start takes a little longer"), SLOW);
+  late = setTimeout(() => (find("step").textContent = slow), SLOW);
 };
 
 window.finish = () => fill(1, 100);

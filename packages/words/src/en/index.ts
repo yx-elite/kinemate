@@ -3,6 +3,8 @@ import { builder } from "./builder.ts";
 import { chat } from "./chat.ts";
 import { common } from "./common.ts";
 import { counts } from "./counts.ts";
+import { cube } from "./cube.ts";
+import { desktop } from "./desktop.ts";
 import { errors } from "./errors.ts";
 import { home } from "./home.ts";
 import { jobs } from "./jobs.ts";
@@ -37,4 +39,4 @@ import { workspace } from "./workspace.ts";
  * blank the code fills in, and `{{agent}}` is Kinora's name. A text with a count has two forms,
  * `parts_one` and `parts_other`. A comment above a text is for the translator.
  */
-export const en = { ai, builder, chat, common, counts, errors, home, jobs, look, machine, model, motion, names, pages, places, provider, runs, search, settings, share, shell, shortcuts, speech, tabs, timeline, tour, usage, versions, voice, welcome, when, workspace } as const;
+export const en = { ai, builder, chat, common, counts, cube, desktop, errors, home, jobs, look, machine, model, motion, names, pages, places, provider, runs, search, settings, share, shell, shortcuts, speech, tabs, timeline, tour, usage, versions, voice, welcome, when, workspace } as const;

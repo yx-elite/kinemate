@@ -1,7 +1,14 @@
 import { describe, expect, it } from "vitest";
-import { acceptedLocales, LANGUAGES, localeFor, SAME_AS_COMPUTER, TEST_LANGUAGE } from "./languages.ts";
+import { acceptedLocales, LANGUAGES, localeFor, SAME_AS_COMPUTER, spokenLanguages, TEST_LANGUAGE } from "./languages.ts";
 
 const finished = LANGUAGES.filter(({ id }) => id === "en");
+
+describe("spokenLanguages", () => {
+  it("leaves the drafts to the people who make Kinemate", () => {
+    expect(spokenLanguages().some(({ draft }) => draft)).toBe(false);
+    expect(spokenLanguages(true)).toEqual(LANGUAGES);
+  });
+});
 
 describe("localeFor", () => {
   it.each([

@@ -1,6 +1,7 @@
 const { readFileSync, writeFileSync } = require("node:fs");
 const path = require("node:path");
 const { app, BrowserWindow } = require("electron");
+const { locale, t } = require("./language.cjs");
 const { ground, middleOf, theme } = require("./window.cjs");
 const whatsNew = require("./whats-new.json");
 
@@ -10,16 +11,22 @@ const WIDTHS = { least: 680, most: 960 };
 const SHAPE = 5 / 3;
 // What Kinemate does as it starts, and how many milliseconds each step takes until this computer knows better.
 const STEPS = [
-  { name: "engine", words: "Starting the engine", takes: 1200 },
-  { name: "workspaces", words: "Opening your workspaces", takes: 700 },
-  { name: "page", words: "Drawing the first page", takes: 400 },
+  { name: "engine", takes: 1200 },
+  { name: "workspaces", takes: 700 },
+  { name: "page", takes: 400 },
 ];
+// However much is new, the news keeps to these lines, and the rest is counted under them.
+const LINES = 4;
 // How long the full bar shows, and how long the start screen then takes to fade out over the app.
 const FULL_FOR = 140;
 const FADE = 200;
 
-/** The news of a version. 0.1.2 shows the news of 0.1, so a small fix needs none of its own. */
-const newsOf = (version) => whatsNew[version.split(".").slice(0, 2).join(".")] ?? [];
+/** The news of a version, and how much there is besides. 0.1.2 shows the news of 0.1, so a small fix needs none of its own. */
+function newsOf(version) {
+  const lines = whatsNew[version.split(".").slice(0, 2).join(".")] ?? [];
+  const more = lines.length - LINES;
+  return { title: t("desktop.start.news"), lines: lines.slice(0, LINES).map((line) => t(`desktop.news.${line}`)), more: more > 0 ? t("desktop.start.more", { count: more }) : null };
+}
 
 // How long each step took at the last start, so the bar runs evenly on this computer.
 const timesFile = () => path.join(app.getPath("userData"), "start-times.json");
@@ -56,7 +63,15 @@ function openStart({ display, onClosed }) {
   screen.once("ready-to-show", () => screen.show());
   const times = lastTimes();
   const version = app.getVersion();
-  const show = { theme: theme(), version, news: newsOf(version), steps: STEPS.map((step) => ({ ...step, takes: times[step.name] || step.takes })) };
+  const show = {
+    language: locale(),
+    theme: theme(),
+    version,
+    licence: t("desktop.start.licence"),
+    news: newsOf(version),
+    steps: STEPS.map(({ name, takes }) => ({ name, words: t(`desktop.start.${name}`), takes: times[name] || takes })),
+    slow: t("desktop.start.slow"),
+  };
   const drawn = screen.loadFile(path.join(__dirname, "start", "start.html"), { query: { show: JSON.stringify(show) } });
   // You may have closed it meanwhile.
   const tell = (call) => drawn.then(() => screen.webContents.executeJavaScript(call)).catch(() => {});

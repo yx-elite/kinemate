@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { type CSSProperties, type RefObject, useEffect, useRef } from "react";
 import { type CubeWidget, createCubeWidget } from "./cube-widget.ts";
 import type { PreviewHandle } from "./model-preview.tsx";
@@ -11,14 +12,7 @@ const CUBE_SIZE = 168;
 /** Hidden from sight, kept for screen readers and the keyboard. */
 const unseen: CSSProperties = { position: "absolute", width: 1, height: 1, overflow: "hidden", clip: "rect(0 0 0 0)", whiteSpace: "nowrap" };
 
-const FACE_BUTTONS = [
-  ["Front", VIEWS.front],
-  ["Back", VIEWS.back],
-  ["Left", VIEWS.left],
-  ["Right", VIEWS.right],
-  ["Top", VIEWS.top],
-  ["Bottom", VIEWS.bottom],
-] as const;
+const FACES = ["front", "back", "left", "right", "top", "bottom"] as const;
 
 /**
  * The view cube of the preview behind `view`: it turns with the camera, and a click on a face, an
@@ -52,11 +46,11 @@ export function ViewCube({ view, dark, glass = true, className }: { view: RefObj
   useEffect(() => widget.current?.setLook(dark, glass), [dark, glass]);
 
   return (
-    <div role="group" aria-label="View cube" className={className} style={{ width: CUBE_SIZE, height: CUBE_SIZE, position: "relative" }}>
+    <div role="group" aria-label={t("cube.name")} className={className} style={{ width: CUBE_SIZE, height: CUBE_SIZE, position: "relative" }}>
       <div ref={drawing} style={{ width: "100%", height: "100%" }} />
-      {FACE_BUTTONS.map(([label, side]) => (
-        <button key={label} type="button" style={unseen} onClick={() => view.current?.viewFrom(side)}>
-          {label} view
+      {FACES.map((face) => (
+        <button key={face} type="button" style={unseen} onClick={() => view.current?.viewFrom(VIEWS[face])}>
+          {t(`cube.view.${face}`)}
         </button>
       ))}
     </div>

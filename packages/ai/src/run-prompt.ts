@@ -1,3 +1,5 @@
+import { inEnglish, languageOf, locale, say, SOURCE_LANGUAGE, told } from "@kinemate/words";
+
 /**
  * Kinemate's instructions to Claude for each turn of a chat, in place of Claude Code's own: Claude
  * Code's are for writing code, and Kinora only looks at a part list through the tool box. The part
@@ -63,19 +65,35 @@ A message may come with the steps the engineer chose on the timeline. Then it is
 
 Your message may start with the timeline now: every step of the machine's cycle as it is at this moment, one line each. The engineer may have changed it by hand since your last turn, so trust it over what you remember. It ends with what holds what: who holds each carried thing through the cycle and where it ends, worked out from the steps as the 3D view plays them. A thing keeps its place when it changes hands, so plan each step from where the thing is then, never from where the drawing shows it: a pallet a lifter lowered onto its belt rides on from there with the belt's next run. A line there that starts with "Wrong" names two things the steps bring to the same place: fix it, or tell the engineer when it is theirs to decide. It may also hold the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from them. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
 
-For anything else, answer from the part list, the timeline, the saved proposal and the chat so far, and look again only when they don't settle it. Hand in a proposal only when asked to find what moves or to change one. Be brief: the engineer reads your words as you work.`;
+For anything else, answer from the part list, the timeline, the saved proposal and the chat so far, and look again only when they don't settle it. Hand in a proposal only when asked to find what moves or to change one. Be brief: the engineer reads your words as you work.
+
+Write in the engineer's language. It is the one their own message is in, also when Kinemate's screen is in another. A message with no sentence of theirs, such as a part name, a number or a pasted error, doesn't change it: go on in the language you used last, or, in a new chat, in the language of their screen, which is English unless the message starts by naming another. When they ask for a language, such as "answer in Chinese" or "用中文", keep to it for the rest of the chat, whatever language they write in next, until they ask for another. All they read is in it: your words from the first line on, your questions with their options, the summary of a proposal, and each name, title, note and reason you give to a step, group, belt, station, view or shot. Never translate a part's name, a file name, a product or @1. An id is always short English in small letters, such as lift-up, and what you search for in the part list is in the part list's language. Names that are in the motion already stay as they are, unless the engineer asks to change them.`;
+
+/** The names on the screen that Kinora sends the engineer to. */
+const ON_SCREEN = ["pages.model", "pages.look", "pages.motion", "model.placement.name", "model.views.name", "timeline.dock.name"] as const;
 
 /**
- * The first message of the run that answers one turn: the timeline as it is now, when there is one,
- * the module's newest saved proposal, when the chat doesn't hold it, the chat so far, for a turn
- * that starts a new Claude Code session, the steps the engineer chose on the timeline and the
- * things they point at, if any, then what the engineer sent. Finding what moves gets the task with
- * their words as a hint.
+ * Which language Kinemate is in on the engineer's screen, and what it calls the places Kinora knows by
+ * their English names. Nothing while it is in English, as Kinora takes it to be.
  */
-export function turnMessage({ message, find, earlier, saved, timeline, chosen }: { message: string; find: boolean; earlier?: string; saved?: string; timeline?: string; chosen?: string }): string {
+export function screenNow(): string | undefined {
+  const language = languageOf(locale());
+  if (!language || language.id === SOURCE_LANGUAGE) return undefined;
+  const names = ON_SCREEN.map((key) => say(key)).map((name) => `${inEnglish(name)} is "${told(name)}"`);
+  return `The engineer's screen is in ${language.name} (${language.id}). When you write in that language, call things as it does: ${names.join(", ")}.`;
+}
+
+/**
+ * The first message of the run that answers one turn: the language of the engineer's screen, when it
+ * isn't English, the timeline as it is now, when there is one, the module's newest saved proposal, when
+ * the chat doesn't hold it, the chat so far, for a turn that starts a new Claude Code session, the steps
+ * the engineer chose on the timeline and the things they point at, if any, then what the engineer sent.
+ * Finding what moves gets the task with their words as a hint.
+ */
+export function turnMessage({ message, find, screen, earlier, saved, timeline, chosen }: { message: string; find: boolean; screen?: string; earlier?: string; saved?: string; timeline?: string; chosen?: string }): string {
   const said = message.trim();
   const now = find ? (said ? `Find what moves in this machine. The engineer says: ${said}` : "Find what moves in this machine.") : `The engineer says: ${said}`;
-  const before = [timeline, saved, earlier && `The chat so far:\n\n${earlier}`, chosen].filter(Boolean);
+  const before = [screen, timeline, saved, earlier && `The chat so far:\n\n${earlier}`, chosen].filter(Boolean);
   return before.length > 0 ? `${before.join("\n\n")}\n\nNow: ${now}` : now;
 }
 

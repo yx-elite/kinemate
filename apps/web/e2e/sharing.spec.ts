@@ -45,9 +45,9 @@ async function giveMotion(): Promise<string> {
   return part;
 }
 
-/** Opens a saved file as a customer does: from the disk, on a computer with no internet. `trouble` gathers what must not happen. */
-async function openFile(browser: Browser, file: string): Promise<{ page: Page; trouble: string[] }> {
-  const customer = await browser.newContext({ offline: true });
+/** Opens a saved file as a customer does: from the disk, on a computer in the language `locale` with no internet. `trouble` gathers what must not happen. */
+async function openFile(browser: Browser, file: string, locale: string): Promise<{ page: Page; trouble: string[] }> {
+  const customer = await browser.newContext({ offline: true, locale });
   const page = await customer.newPage();
   const trouble: string[] = [];
   page.on("console", (message) => message.type() === "error" && trouble.push(message.text()));
@@ -95,9 +95,12 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   });
 
   const file = path.join(exportsFolder(), "Infeed.html");
+  // One 3D view at a time from here on: without a graphics chip, each open one slows down the others.
+  await page.goto("about:blank");
   await test.step("the customer opens it, and the machine plays", async () => {
-    const { page: customer, trouble } = await openFile(browser, file);
+    const { page: customer, trouble } = await openFile(browser, file, "en-GB");
     await expect(customer).toHaveTitle("Infeed");
+    await expect(customer.locator("html")).toHaveAttribute("lang", "en-GB");
     const time = customer.getByRole("slider", { name: "Time in the cycle" });
     const before = await time.inputValue();
     await expect.poll(() => time.inputValue()).not.toBe(before);
@@ -107,6 +110,15 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     await customer.getByRole("menuitem", { name: "Drive end" }).click();
     await expect(customer.getByText("Made with Kinemate")).toHaveCount(0);
     expect(trouble).toEqual([]);
+    await customer.context().close();
+  });
+
+  await test.step("a customer in a language Kinemate doesn't speak reads it in English", async () => {
+    const { page: customer, trouble } = await openFile(browser, file, "de-DE");
+    await expect(customer.locator("html")).toHaveAttribute("lang", "en");
+    await expect(customer.getByRole("button", { name: "Fit to screen" })).toBeVisible();
+    expect(trouble).toEqual([]);
+    await customer.context().close();
   });
 
   await test.step("a file from a newer Kinemate says so, and shows nothing half", async () => {

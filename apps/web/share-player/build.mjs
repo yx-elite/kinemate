@@ -6,6 +6,7 @@ import path from "node:path";
 import { compile, optimize } from "@tailwindcss/node";
 import { Scanner } from "@tailwindcss/oxide";
 import { build } from "esbuild";
+import { onlyUsedTexts } from "../../../packages/words/scripts/only-used-texts.mjs";
 
 const here = import.meta.dirname;
 const web = path.join(here, "..");
@@ -19,11 +20,14 @@ const photos = new Set();
 rmSync(dist, { recursive: true, force: true });
 mkdirSync(path.join(dist, "rooms"), { recursive: true });
 
-const { metafile } = await build({
+/** @type {import("esbuild").BuildOptions} */
+const player = {
   entryPoints: { player: path.join(here, "main.tsx") },
   outdir: dist,
   bundle: true,
   minify: true,
+  // Chinese as it is: written as codes it would take twice the room.
+  charset: "utf8",
   format: "iife",
   jsx: "automatic",
   target,
@@ -52,7 +56,10 @@ const { metafile } = await build({
       },
     },
   ],
-});
+};
+// Built once to see which texts it shows, and then with only those in it.
+const { outputFiles } = await build({ ...player, write: false });
+const { metafile } = await build({ ...player, plugins: [...player.plugins, onlyUsedTexts(outputFiles[0].text)] });
 
 for (const photo of photos) writeFileSync(path.join(dist, "rooms", photo), (await import(`@pmndrs/assets/hdri/${photo}.exr.js`)).default);
 

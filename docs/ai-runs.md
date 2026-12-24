@@ -150,6 +150,9 @@ still knows what it looked at, what the tool box answered, and why it decided wh
 
 **What each turn is told first** (`turnMessage`), before what the engineer sent:
 
+- **The language of your screen** (`screenNow`), only when it isn't English, with the names of the pages and
+  cards Kinora sends you to. Kinora answers in the language you write in, or the one you ask for. The rule is
+  the last part of its instructions. See [languages.md](languages.md).
 - **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
   changed the timeline by hand since the last turn. Every step of `motion.json`, one line each: its
   id, what moves, from where and where to (a group starts the cycle where the drawing shows it, so a

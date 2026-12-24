@@ -1,11 +1,3 @@
 {
-  "0.1": [
-    "Share a machine as one file",
-    "Record a video of the cycle",
-    "Group and pin your tabs",
-    "Place the panels your way",
-    "Save versions and go back",
-    "Speak instead of typing",
-    "Choose from five AI programs"
-  ]
+  "0.1": ["share", "video", "tabs", "panels", "versions", "voice", "programs"]
 }

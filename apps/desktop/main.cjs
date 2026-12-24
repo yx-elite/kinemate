@@ -5,13 +5,12 @@ const { once } = require("node:events");
 const { connect, createServer } = require("node:net");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
+const { bundle } = require("./app-files.cjs");
+const { t, useLanguage } = require("./language.cjs");
 const { openStart } = require("./start.cjs");
 const { startUpdates } = require("./updates.cjs");
-const { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse } = require("./window.cjs");
+const { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse, setMenu } = require("./window.cjs");
 
-// Everything the app runs, built by pnpm build:web and pnpm build:python into .cache/bundle. The
-// installed app carries the same folder in its resources.
-const bundle = app.isPackaged ? path.join(process.resourcesPath, "bundle") : path.join(__dirname, ".cache", "bundle");
 const server = path.join(bundle, "web", "apps", "web", "server.js");
 const python = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
 // The page remembers its layout per address, so the app keeps one port while it is free.
@@ -96,7 +95,7 @@ function programsUnder(pid) {
 async function waitFor(port, child) {
   const until = Date.now() + START_WITHIN;
   while (Date.now() < until) {
-    if (child.exitCode !== null) throw new Error(`The helper stopped (exit code ${child.exitCode}).`);
+    if (child.exitCode !== null) throw new Error(t("desktop.failed.stopped", { code: child.exitCode }));
     const knock = connect(port, "127.0.0.1");
     const open = await once(knock, "connect").then(
       () => true,
@@ -106,7 +105,7 @@ async function waitFor(port, child) {
     if (open) return;
     await sleep(50);
   }
-  throw new Error("The helper did not answer within 3 minutes.");
+  throw new Error(t("desktop.failed.late"));
 }
 
 // One Kinemate at a time: a second start brings the open window to the front instead.
@@ -123,6 +122,8 @@ else {
 }
 
 async function open() {
+  useLanguage(setMenu);
+  setMenu();
   // You see the start screen at once, so a slow first start never looks like nothing happened.
   const display = screenInUse();
   const start = openStart({ display, onClosed: () => app.quit() });
@@ -160,7 +161,7 @@ async function open() {
   } catch (error) {
     // You closed the start screen, or quit, while Kinemate started.
     if (quitting) return;
-    dialog.showErrorBox("Kinemate could not start", `${error.message}\n\nWhat it said is in:\n${logFile}`);
+    dialog.showErrorBox(t("desktop.failed.title"), `${error.message}\n\n${t("desktop.failed.log")}\n${logFile}`);
     app.quit();
   }
 }

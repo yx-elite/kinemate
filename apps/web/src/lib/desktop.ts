@@ -11,6 +11,8 @@ type DesktopBridge = {
   onUpdateReady(listener: (version: string) => void): () => void;
   /** Quits, installs the waiting version and opens it. */
   restartToUpdate(): Promise<void>;
+  /** Says which language the page shows, so the app's own menu is in it too. */
+  showsLanguage(locale: string): void;
   /** The system the app runs on: the page draws its top row for it. */
   platform: "darwin" | "win32";
   /** The window's buttons, for the top row the page draws: the app hides the system's title bar. */

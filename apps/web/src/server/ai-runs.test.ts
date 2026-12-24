@@ -24,6 +24,7 @@ import {
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
+import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
@@ -65,11 +66,16 @@ afterEach(async () => {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
 });
 
-/** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
-async function start(steps: Step[], hint = "", turn?: Parameters<Runs["start"]>[3]) {
+/** Makes the stand-in play `steps` from its next run on. */
+async function willPlay(steps: Step[]) {
   const script = path.join(scratch, `script-${Math.random()}.json`);
   await writeFile(script, JSON.stringify({ steps }));
   vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+}
+
+/** Starts a turn of the stand-in, which plays `steps`: a new chat that finds what moves, unless `turn` says otherwise. */
+async function start(steps: Step[], hint = "", turn?: Parameters<Runs["start"]>[3]) {
+  await willPlay(steps);
   return runs.start(held, hint, undefined, turn);
 }
 
@@ -238,6 +244,19 @@ describe("AI runs", () => {
     return (await startedWith(record)).find((arg) => arg.startsWith("--max-budget-usd="));
   }
 
+  it("tells Kinora the language of the window that asked, also when another window asks in its own meanwhile", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await willPlay([{ say: "Done" }]);
+    setLocale("en-XA");
+    const started = runs.start(held, "");
+    setLocale("en");
+    await started;
+    await follow();
+    await settled();
+    expect((await prompts(record))[0]).toMatch(/^The engineer's screen is in .+ \(en-XA\)\./);
+  });
+
   it("stops a run with an API key at the spending limit you set in Settings, unless you turned it off", async () => {
     await saveSettings({ spendingLimitUsd: 5 });
     expect(await budgetOf("api-key")).toBe("--max-budget-usd=5");
@@ -341,9 +360,7 @@ describe("chats with more than one turn", () => {
     await expect(start([{ say: "It lifts 25 mm." }], "how far does it lift?", { chat: randomUUID(), find: false })).rejects.toBeInstanceOf(AiRunNotFoundError);
 
     // Another model and effort for this turn: the session goes on with them.
-    const script = path.join(scratch, "script-next.json");
-    await writeFile(script, JSON.stringify({ steps: [{ say: "It lifts 25 mm." }] }));
-    vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
+    await willPlay([{ say: "It lifts 25 mm." }]);
     const next = await runs.start(held, "how far does it lift?", { model: "claude-sonnet-5-5", effort: "low", ask: false }, { chat: id, find: false });
     expect(next.id).toBe(id);
     const second = (await follow()).slice(first.length);

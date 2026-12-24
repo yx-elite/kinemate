@@ -8,4 +8,4 @@ export { cancelSignIn, SIGN_IN_WAIT_MS, signInState, signOut, startSignIn } from
 export { chatSoFar, savedProposal, sessionOf, type Turn, turnsOf } from "./chat-so-far.ts";
 export { checkText, chosenRefsText, chosenShotsText, chosenText, type PartBoxes, timelineNow } from "./timeline-text.ts";
 export { tourText } from "./tour-text.ts";
-export { turnMessage } from "./run-prompt.ts";
+export { screenNow, turnMessage } from "./run-prompt.ts";
