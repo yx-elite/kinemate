@@ -937,6 +937,12 @@ test("@ adds a moving group and a part to the message with numbers, pins stand o
   // A number of the chat written by hand is that thing, not the start of a name: no list.
   await hintBox(motion).pressSequentially("or @2?");
   await expect(list).toHaveCount(0);
+
+  // As a past chat, its numbers still show their things: the group's two parts.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Find what moves/ }).click();
+  await steps(motion).getByRole("button", { name: "1: Stopper 1" }).last().click();
+  await expect(preview(page)).toHaveAttribute("data-marked", "2");
 });
 
 /** The upright names of the panels that share the right side: a click brings one to the front. */

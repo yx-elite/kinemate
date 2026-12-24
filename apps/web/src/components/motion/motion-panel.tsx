@@ -490,6 +490,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           see={see}
           clears={clears}
           proposals={proposals}
+          motion={motion}
           onContinue={canEdit ? () => continueChat(page.id) : undefined}
           busy={going && current.run.id !== page.id}
           opening={opening === page.id}
@@ -866,6 +867,7 @@ function PastChat({
   see,
   clears,
   proposals,
+  motion,
   onContinue,
   busy,
   opening,
@@ -884,6 +886,8 @@ function PastChat({
   /** Counts the clicks beside the machine, which leave no row chosen. */
   clears: number;
   proposals: ProposalListed[] | undefined;
+  /** What moves on the timeline now, for the parts of a belt or a group the chat points at. */
+  motion: MotionFile | null | undefined;
   /** Goes on in this chat: it becomes the chat here. Left out for a window that doesn't build. */
   onContinue?: () => void;
   /** Whether Kinora works in another chat now, so this one can't go on yet. */
@@ -912,7 +916,7 @@ function PastChat({
   }, [replaying]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <RefsProvider value={{ refs, onGo: (ref) => "path" in ref && showParts({ key: `ref:${ref.n}`, paths: [ref.path] }) }}>
+    <RefsProvider value={{ refs, onGo: (ref) => showParts({ key: `ref:${ref.n}`, paths: [...pathsOf(ref, motion)] }) }}>
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2.5 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
