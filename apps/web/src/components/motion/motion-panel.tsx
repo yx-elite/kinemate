@@ -29,6 +29,7 @@ import { windowId } from "@/lib/window-id";
 import { moduleApi } from "@/lib/hrefs";
 import { endShort, endText, secondsText, tokensText, totalUsdText, usdText } from "@/lib/run-text";
 import Link from "next/link";
+import { sayWhyNotSent } from "./answers";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
 import { ChatSteps, ChosenChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
@@ -400,7 +401,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         setKeeping({ name, saved: false });
         saveSkill(name, ask.hint).then(
           () => setKeeping({ name, saved: true }),
-          () => setKeeping(undefined),
+          (failed: unknown) => {
+            setKeeping(undefined);
+            sayWhyNotSent(failed);
+          },
         );
       }}
     />

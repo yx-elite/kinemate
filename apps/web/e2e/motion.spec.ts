@@ -45,6 +45,8 @@ const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
 
 /** An answer of the helper's that refuses what the page asked, and says why. */
 const refused = (message: string) => ({ status: 409, json: { error: { code: "REFUSED", message } } });
+/** The short notes at the edge of the window that say what went wrong. */
+const toastOf = (page: Page) => page.locator("[data-sonner-toast]");
 
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
@@ -272,6 +274,10 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
 
     await ask("The belts run right to left.");
     for (let time = 0; time < 2; time++) await ask("The belts run right to left.");
+    // A skill that can't be saved says why, and the note asks again.
+    await page.route("**/api/skills", (route) => route.fulfill(refused("The disk is full.")), { times: 1 });
+    await note.getByRole("button", { name: "Yes" }).click();
+    await expect(toastOf(page)).toContainText("The disk is full.");
     await note.getByRole("button", { name: "Yes" }).click();
     await expect(note).toContainText("/belts-run-right");
     await expect(note).toContainText("Saved. Type / to use it.");
@@ -2037,6 +2043,11 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   const motion = card(page);
   await startRun(page, "");
   await expect(steps(motion)).toContainText("I look around.");
+  // A Stop that didn't reach Kinora says so, and you can press it again.
+  await page.route("**/ai/runs/*", (route) => (route.request().method() === "DELETE" ? route.fulfill(refused("Kinemate doesn't answer.")) : route.fallback()));
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(toastOf(page)).toContainText("Kinemate doesn't answer.");
+  await page.unroute("**/ai/runs/*");
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(footer(motion)).toContainText("You stopped it");
 
