@@ -2,6 +2,7 @@ import { createHash } from "node:crypto";
 import { promisify } from "node:util";
 import { gzip } from "node:zlib";
 import type { Playback } from "@kinemate/schema";
+import { inEveryLanguage, say } from "@kinemate/words";
 
 /** The player as `apps/web/share-player` built it: its program, its styles, and the photo of the room that lights the machine, when it has one. */
 export type Player = { script: string; style: string; room?: string };
@@ -27,10 +28,14 @@ const PIECE = 3 << 16;
 /**
  * The whole shared file, piece by piece: one HTML page that holds the player, the machine's playback
  * and its `model`, made by `modelForSharing`, and plays with no internet. The model is packed with
- * gzip, which browsers unpack themselves.
+ * gzip, which browsers unpack themselves. The page is in English until the player finds its reader's language.
  */
 export async function* writePage({ playback, model, player }: { playback: Playback; model: Uint8Array; player: Player }): AsyncGenerator<string> {
   const { script, style, room } = player;
+  // Nothing finds out the reader's language when the player doesn't run.
+  const unplayed = inEveryLanguage(say("share.page.noProgram"))
+    .map(({ language, text }) => `<p lang="${language}">${asText(text)}</p>`)
+    .join("");
   // Either would end the tag early, and the rest of the player would show as text.
   if (/<\/script|<!--/i.test(script) || /<\/style/i.test(style)) throw new Error("The player holds a closing tag, so it can't stand inside a page.");
   yield `<!doctype html>
@@ -45,7 +50,7 @@ export async function* writePage({ playback, model, player }: { playback: Playba
 </head>
 <body>
 <div id="player"></div>
-<noscript>Open this file in a browser to see the machine move.</noscript>
+<noscript>${unplayed}</noscript>
 <script type="application/json" id="playback">${asJson(playback)}</script>
 ${room === undefined ? "" : `<script type="text/plain" id="room">${asJson(room)}</script>\n`}<script type="text/plain" id="model">`;
   // The hardest packing takes three times as long, for a third of a percent less.

@@ -1,6 +1,6 @@
-const { readFileSync } = require("node:fs");
-const path = require("node:path");
 const { app, ipcMain, Menu, nativeTheme, screen } = require("electron");
+const { savedSettings } = require("./app-files.cjs");
+const { t } = require("./language.cjs");
 
 // The welcome page has a small window of its own, in the middle of the screen. The page's panel fills it (`welcome.css`).
 const SMALL = { width: 1120, height: 740 };
@@ -17,32 +17,62 @@ function chromeOptions() {
   return { frame: false };
 }
 
+const LINE = { type: "separator" };
+
 /**
  * The menu. Windows gets none: its bar would sit in the page's top row, and Kinemate needs nothing
  * in it. macOS shows its menu in the screen's top bar, where people expect it, and copy, paste and
- * quit only work through it, so a short one stays.
+ * quit only work through it, so a short one stays. Electron names every item in English, so each has
+ * a name of ours.
  */
 function setMenu() {
   if (process.platform !== "darwin") return Menu.setApplicationMenu(null);
+  const item = (role, label) => ({ role, label });
   Menu.setApplicationMenu(
     Menu.buildFromTemplate([
-      { role: "appMenu", submenu: [{ role: "about" }, { type: "separator" }, { role: "hide" }, { role: "hideOthers" }, { role: "unhide" }, { type: "separator" }, { role: "quit" }] },
-      { role: "editMenu" },
+      {
+        role: "appMenu",
+        submenu: [
+          item("about", t("desktop.menu.about")),
+          LINE,
+          item("hide", t("desktop.menu.hide")),
+          item("hideOthers", t("desktop.menu.hideOthers")),
+          item("unhide", t("desktop.menu.showAll")),
+          LINE,
+          item("quit", t("desktop.menu.quit")),
+        ],
+      },
+      {
+        role: "editMenu",
+        label: t("desktop.menu.edit"),
+        submenu: [
+          item("undo", t("desktop.menu.undo")),
+          item("redo", t("desktop.menu.redo")),
+          LINE,
+          item("cut", t("desktop.menu.cut")),
+          item("copy", t("desktop.menu.copy")),
+          item("paste", t("desktop.menu.paste")),
+          item("pasteAndMatchStyle", t("desktop.menu.pasteAsText")),
+          item("delete", t("desktop.menu.delete")),
+          item("selectAll", t("desktop.menu.selectAll")),
+          LINE,
+          {
+            label: t("desktop.menu.substitutions"),
+            submenu: [
+              item("showSubstitutions", t("desktop.menu.showSubstitutions")),
+              LINE,
+              item("toggleSmartQuotes", t("desktop.menu.smartQuotes")),
+              item("toggleSmartDashes", t("desktop.menu.smartDashes")),
+              item("toggleTextReplacement", t("desktop.menu.textReplacement")),
+            ],
+          },
+          { label: t("desktop.menu.speech"), submenu: [item("startSpeaking", t("desktop.menu.startSpeaking")), item("stopSpeaking", t("desktop.menu.stopSpeaking"))] },
+        ],
+      },
       // No Close Window: Cmd+W closes the current tab, which the page handles.
-      { label: "Window", submenu: [{ role: "minimize" }, { role: "zoom" }, { type: "separator" }, { role: "front" }] },
+      { label: t("desktop.menu.window"), submenu: [item("minimize", t("desktop.menu.minimise")), item("zoom", t("desktop.menu.zoom")), LINE, item("front", t("desktop.menu.front"))] },
     ]),
   );
-}
-
-/** The choices saved on this computer, or nothing before the first one. */
-function savedSettings() {
-  // settings.json is in the app's own folder (`settingsFolder` in @kinemate/workspace).
-  const folder = process.env.KINEMATE_HOME || app.getPath("userData");
-  try {
-    return JSON.parse(readFileSync(path.join(folder, "settings.json"), "utf8"));
-  } catch {
-    return undefined;
-  }
 }
 
 /** How big the window opens. On a new computer it is small from the start, because the welcome page comes first. */
@@ -114,6 +144,4 @@ function handleWindowButtons(windowOf) {
   ipcMain.handle("window:close", (event) => windowOf(event).close());
 }
 
-app.whenReady().then(setMenu);
-
-module.exports = { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse, theme };
+module.exports = { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse, setMenu, theme };

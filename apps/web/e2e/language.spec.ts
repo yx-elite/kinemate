@@ -3,6 +3,7 @@ import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testText } from "../../../packages/words/src/test-language";
 import { testWorkspaces } from "../playwright.config";
+import { fakeApp, inDesktopApp } from "./desktop-app";
 import { ask, choose, freshLine, openAndBuild, ready } from "./helpers";
 import { conveyor, conveyorTruth, makeConveyor, openMotion, proposal, script, type Step, stopLeftRun } from "./motion-page";
 import { changeSettings, fakeSays, freshUsage, readSettings, usageFile, usageLine } from "./provider";
@@ -88,6 +89,15 @@ test("another open window follows the new language at its next page", { tag: ["@
   await expect(html(other)).toHaveAttribute("lang", "zh-CN");
 });
 
+test("the desktop app hears which language its page shows, so its menu is in it too", { tag: ["@settings", "@desktop"] }, async ({ page }) => {
+  await inDesktopApp(page);
+  await page.goto("/settings/appearance");
+  const app = await fakeApp(page);
+  await expect.poll(() => app.evaluate(({ languages }) => languages.at(-1))).toBe("en-US");
+  await pick(page, "Language", "简体中文");
+  await expect.poll(() => app.evaluate(({ languages }) => languages.at(-1))).toBe("zh-CN");
+});
+
 test("the helper's messages come in the language of the app, and follow a new one", { tag: ["@settings"] }, async ({ page }) => {
   const refusal = async () => (await (await page.request.get("/api/workspaces/none/modules/none/revisions")).json()).error.message;
   await page.goto("/settings/appearance");
@@ -116,7 +126,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
    * What is wrong with the texts inside `box`. A text from packages/words has accents or a bracket there,
    * so a word with neither was never moved into it, unless it is the same in every language: a name, a key, a
    * unit, a date, a file or a folder. A text with no room for its end has none for a longer language.
-   * `names` are the names that stand in this box. The view cube is in English until it moves too.
+   * `names` are the names that stand in this box.
    */
   const textProblems = (box: Locator, names: string[] = []) =>
     box.evaluate((element, names) => {
@@ -127,9 +137,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         const words = names.reduce((left, name) => left.replaceAll(name, " "), text);
         return /[a-z]{2}/i.test(words.replace(/\S*(?:[\d/\\]|\.\w)\S*/g, " ").replace(same, " "));
       };
-      const CUBE = '[aria-label="View cube"]';
       for (const labelled of [element, ...element.querySelectorAll("*")]) {
-        if (labelled.closest(CUBE)) continue;
         for (const name of ["aria-label", "title", "placeholder", "alt"]) {
           const text = labelled.getAttribute(name)?.trim();
           if (text && missed(text)) missing.add(`${name}: ${text}`);
@@ -140,7 +148,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         const node = texts.currentNode;
         const parent = node.parentElement!;
         const text = node.textContent!.trim();
-        if (!text || parent.closest(`script, style, noscript, ${CUBE}`) || !parent.checkVisibility()) continue;
+        if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
         if (missed(text)) missing.add(text);
         // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
         if (!/^\[[^/\\]*\]$/.test(text) || parent.closest("[title]")?.getAttribute("title")!.includes(text)) continue;
@@ -242,6 +250,10 @@ test.describe("in the test language, no text is missed or cut off", () => {
       await expect(page.getByRole("dialog")).toBeVisible({ timeout: 2_000 });
     }).toPass();
     expect((await textProblems(page.getByRole("dialog"), names)).missing).toEqual([]);
+    // The customer's page in it is in the language of the app, too.
+    const shared = page.getByRole("dialog").frameLocator("iframe");
+    await expect(shared.getByRole("toolbar")).toBeVisible({ timeout: 30_000 });
+    expect(await textProblems(shared.locator("html"), names)).toEqual({ missing: [], cut: [] });
   });
 
   test("on the first start", { tag: ["@welcome"] }, async ({ page }) => {

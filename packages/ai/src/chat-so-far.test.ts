@@ -1,7 +1,8 @@
 import type { Proposal, RunEvent } from "@kinemate/schema";
-import { describe, expect, it } from "vitest";
+import { setLocale } from "@kinemate/words";
+import { afterEach, describe, expect, it } from "vitest";
 import { chatSoFar, savedProposal, sessionOf, turnsOf } from "./chat-so-far.ts";
-import { turnMessage } from "./run-prompt.ts";
+import { screenNow, turnMessage } from "./run-prompt.ts";
 
 const end = (over: Partial<Extract<RunEvent, { type: "end" }>> = {}): RunEvent => ({
   type: "end",
@@ -101,6 +102,21 @@ describe("turnMessage", () => {
     expect(saved).not.toContain("cycle");
     expect(turnMessage({ message: "how far does the lifter go?", find: false, saved })).toBe(`${saved}\n\nNow: The engineer says: how far does the lifter go?`);
     expect(turnMessage({ message: "and the belt?", find: false, saved, earlier: "Engineer: how far?" })).toBe(`${saved}\n\nThe chat so far:\n\nEngineer: how far?\n\nNow: The engineer says: and the belt?`);
+  });
+});
+
+describe("the language of the engineer's screen", () => {
+  afterEach(() => setLocale("en"));
+
+  it("is told only when it isn't English, with the names on the screen", () => {
+    setLocale("en-GB");
+    expect(screenNow()).toBeUndefined();
+    setLocale("en-XA");
+    expect(screenNow()).toMatch(/^The engineer's screen is in .+ \(en-XA\)\. When you write in that language, call things as it does: Model is "\[Mödél .+\]", .+\.$/);
+  });
+
+  it("comes before all else", () => {
+    expect(turnMessage({ message: "", find: true, screen: "The screen.", timeline: "The timeline now." })).toBe("The screen.\n\nThe timeline now.\n\nNow: Find what moves in this machine.");
   });
 });
 

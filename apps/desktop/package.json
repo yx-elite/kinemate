@@ -24,6 +24,8 @@
       "name": "Kinemate"
     },
     "files": [
+      "app-files.cjs",
+      "language.cjs",
       "main.cjs",
       "preload.cjs",
       "start.cjs",

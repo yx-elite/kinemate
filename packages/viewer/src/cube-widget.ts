@@ -1,4 +1,5 @@
 import { viewCube } from "@kinemate/design/tokens";
+import { locale, t } from "@kinemate/words";
 import {
   BackSide,
   CanvasTexture,
@@ -68,15 +69,17 @@ const DISTANCE = (REACH / Math.sin(((FIELD / 2) * Math.PI) / 180)) * 1.04;
 
 /** The faces, and which ways are right and up on each name, so it reads upright: from the front for the top and bottom. */
 const FACES = [
-  { label: "RIGHT", side: [1, 0, 0], right: [0, 1, 0], up: [0, 0, 1] },
-  { label: "LEFT", side: [-1, 0, 0], right: [0, -1, 0], up: [0, 0, 1] },
-  { label: "BACK", side: [0, 1, 0], right: [-1, 0, 0], up: [0, 0, 1] },
-  { label: "FRONT", side: [0, -1, 0], right: [1, 0, 0], up: [0, 0, 1] },
-  { label: "TOP", side: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0] },
-  { label: "BOTTOM", side: [0, 0, -1], right: [1, 0, 0], up: [0, -1, 0] },
-] as const satisfies { label: string; side: ViewSide; right: ViewSide; up: ViewSide }[];
+  { name: "right", side: [1, 0, 0], right: [0, 1, 0], up: [0, 0, 1] },
+  { name: "left", side: [-1, 0, 0], right: [0, -1, 0], up: [0, 0, 1] },
+  { name: "back", side: [0, 1, 0], right: [-1, 0, 0], up: [0, 0, 1] },
+  { name: "front", side: [0, -1, 0], right: [1, 0, 0], up: [0, 0, 1] },
+  { name: "top", side: [0, 0, 1], right: [1, 0, 0], up: [0, 1, 0] },
+  { name: "bottom", side: [0, 0, -1], right: [1, 0, 0], up: [0, -1, 0] },
+] as const satisfies { name: string; side: ViewSide; right: ViewSide; up: ViewSide }[];
 
 type Colours = (typeof viewCube)["light" | "dark"];
+/** How big a name on a face is, and the most of the face's width it takes: a longer one is written smaller. Both in face widths. */
+const NAME = { size: 0.2, most: 0.88 };
 /** How much of its colour a see-through face keeps, near and far. The names on it stay solid. */
 const GLASS = { light: { near: 0.5, far: 0.32 }, dark: { near: 0.52, far: 0.4 } };
 
@@ -124,10 +127,13 @@ function drawFace(context: CanvasRenderingContext2D, face: (typeof FACES)[number
   context.save();
   context.translate(size / 2, size / 2);
   context.fillStyle = colours.text;
-  context.font = `700 ${Math.round(size * 0.2)}px ${pageFont()}`;
+  const name = t(`cube.face.${face.name}`).toLocaleUpperCase(locale());
+  const font = (tall: number) => `700 ${Math.round(size * tall)}px ${pageFont()}`;
+  context.font = font(NAME.size);
+  context.font = font(NAME.size * Math.min(1, (size * NAME.most) / context.measureText(name).width));
   context.textAlign = "center";
   context.textBaseline = "middle";
-  context.fillText(face.label, 0, size * 0.01);
+  context.fillText(name, 0, size * 0.01);
   context.restore();
 }
 
@@ -164,15 +170,15 @@ function drawRing(context: CanvasRenderingContext2D, colours: Colours) {
   context.font = `600 ${Math.round(size * 0.07)}px ${pageFont()}`;
   context.textAlign = "center";
   context.textBaseline = "middle";
-  for (const [letter, angle] of [
-    ["N", 0],
-    ["E", 90],
-    ["S", 180],
-    ["W", 270],
+  for (const [point, angle] of [
+    ["north", 0],
+    ["east", 90],
+    ["south", 180],
+    ["west", 270],
   ] as const) {
     context.save();
     context.rotate((angle * Math.PI) / 180);
-    context.fillText(letter, 0, -((RING.inner + RING.outer) / 2 + 0.02) * scale);
+    context.fillText(t(`cube.compass.${point}`), 0, -((RING.inner + RING.outer) / 2 + 0.02) * scale);
     context.restore();
   }
   context.restore();

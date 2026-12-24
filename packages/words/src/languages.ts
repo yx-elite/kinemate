@@ -14,6 +14,9 @@ export const LANGUAGES: readonly Language[] = [
   { id: TEST_LANGUAGE, name: "[Tëšt låñgüågé]", draft: true },
 ];
 
+/** The languages a person can read Kinemate in. The drafts are only for the people who make it. */
+export const spokenLanguages = (drafts = false): readonly Language[] => LANGUAGES.filter(({ draft }) => drafts || !draft);
+
 /** The language and the script of a locale, such as "zh-Hans" for "zh-CN" and "zh-SG", but "zh-Hant" for "zh-TW". */
 function writing(locale: string): string | undefined {
   try {

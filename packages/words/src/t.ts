@@ -2,7 +2,7 @@ import { createInstance, type FormatterModule, type TOptions } from "i18next";
 import { AGENT } from "./agent.ts";
 import { en } from "./en/index.ts";
 import type { Key, ValuesFor } from "./keys.ts";
-import { languageOf, SOURCE_LANGUAGE, TEST_LANGUAGE } from "./languages.ts";
+import { languageOf, SOURCE_LANGUAGE, spokenLanguages, TEST_LANGUAGE } from "./languages.ts";
 import { locale } from "./locale.ts";
 import { numberText } from "./numbers.ts";
 import type { Said } from "./say.ts";
@@ -62,3 +62,6 @@ export const told = (said: Said): string => write(said, { lng: language() });
 
 /** What was said, in English, its numbers as the code has them: for Kinora, a log or a file that others read. */
 export const inEnglish = (said: Said): string => write(said, { lng: SOURCE_LANGUAGE, [PLAIN]: true });
+
+/** What was said, once in each language Kinemate speaks: for a page that can't know its reader's language. */
+export const inEveryLanguage = (said: Said): { language: string; text: string }[] => spokenLanguages().map(({ id }) => ({ language: id, text: write(said, { lng: id }) }));

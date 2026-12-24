@@ -6,6 +6,10 @@ Whoever gets the HTML file opens it in a browser: no Kinemate, no account and no
 the machine, zoom, play its cycle and pick a saved view. They can't change anything. The video is an MP4
 that plays anywhere. See "The video" below.
 
+The HTML file is in its reader's own language: the first one their browser prefers that Kinemate speaks, else
+English. The machine's name and the views' names stay as you wrote them. A video keeps the language you
+recorded it in. See [languages.md](languages.md).
+
 Anyone who can open the workspace can share, also someone who only views. It changes nothing in the
 module. The file goes into the workspace's `exports/` folder, and never over an older one: a name that
 is taken gets a number, such as "Conveyor v003 2.html".

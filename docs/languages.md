@@ -16,6 +16,20 @@ Part names, file names, Kinemate, Kinora, STEP and mm are the same in every lang
 
 A new choice shows at once, with no reload. Another open window follows when you go to its next page.
 
+**Outside the pages:**
+
+- **The desktop app** follows the same three rules for its start screen, its menu on a Mac and the box that says why
+  it could not start. Its menu changes together with the pages.
+- **A shared file** is in the language of whoever opens it, not of who made it: the first one their browser prefers
+  that Kinemate speaks, else English. The machine's name and the names of the views stay as their maker wrote
+  them. It holds the languages that are finished on the day it is made. In the Share window the preview is in the language
+  of the app.
+- **A video** keeps the language it was recorded in.
+- **Kinora** answers in the language you write in. The language of the app is only its first guess, when your message
+  has no words of its own, such as after "Find what moves". When you ask for a language, such as "answer in
+  Chinese", it keeps to that one for the rest of the chat. Names, reasons and questions come in it too. A
+  chat is never translated.
+
 Two languages that are written differently are not the same one: a computer in traditional Chinese
 doesn't get simplified Chinese. A computer in `en-GB` reads the same English as one in `en-US`, but
 its numbers and dates are written its own way.
@@ -94,7 +108,10 @@ screen shows what it gets, and never reads the words to find out what happened. 
 `code` is for, and a chat row's `tool`.
 
 **What stays English:** the names above, the words Kinemate sends to the AI, logs, and code. Kinora's
-answers are its own words, so nothing here changes them.
+answers are its own words, so nothing here changes them. Which language it writes in is the last part of
+`RUN_INSTRUCTIONS` in `packages/ai/src/run-prompt.ts`, one text for every AI. When your screen isn't in English,
+each turn also starts with its language and the names on it (`screenNow`), so Kinora sends you to the page
+you see.
 
 ## Find what was missed
 
@@ -129,5 +146,12 @@ has the same blanks. Take `draft` away once a person who speaks the language has
 - The page says its locale in `<html lang>`, and `InLanguage` (`components/in-language.tsx`) gives it to the
   window. A new locale draws the whole app again, so no old text stays. `KeepLanguage`, on every page,
   notices when another window changed the language.
+- **A bundle keeps only the texts it shows**, in every language. `packages/words/scripts/only-used-texts.mjs` reads the
+  code and leaves the others out: a shared file shows about twenty of 2,600, and all of them would be 90 KB
+  more in every file. It finds a key as the test does, so write it whole.
+- The desktop app's own files are plain `.cjs`, which TypeScript doesn't read. They ask `t` from `words.cjs`, made by
+  `apps/desktop/build.mjs`, and a test in `packages/words` checks that each key exists.
+- A page that can't know its reader's language, such as the line in a shared file for a program that runs nothing, says it
+  in every language (`inEveryLanguage`).
 - The browser tests run in English. Their helper offers the drafts too, for the tests in
   `language.spec.ts`.

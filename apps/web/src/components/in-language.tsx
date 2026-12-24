@@ -10,6 +10,7 @@ import { Fragment, type ReactNode, useEffect } from "react";
  */
 export function InLanguage({ locale, children }: { locale: string; children: ReactNode }) {
   setLocale(locale);
+  useEffect(() => window.kinemateDesktop?.showsLanguage(locale), [locale]);
   return <Fragment key={locale}>{children}</Fragment>;
 }
 

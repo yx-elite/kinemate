@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -288,6 +288,8 @@ export function createRuns({
    */
   async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine } & Pointed = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
+    // Read before anything is awaited: another window, in another language, may ask for a page meanwhile.
+    const screen = screenNow();
     const key = moduleKey(held);
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
     // Checked with no wait before the chat is taken below, so a delete that started first wins.
@@ -328,8 +330,8 @@ export function createRuns({
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
       // A rewound chat starts a new session: the old one remembers the turns after the cut.
       const session = current.rewound ? undefined : sessionOf(current.events);
-      const fresh = turnMessage({ ...turn, ...known });
-      const resumed = session && { message: turnMessage({ ...turn, saved: known.saved, timeline: known.timeline, chosen: known.chosen }), resume: session.id, before: session.total, fresh };
+      const fresh = turnMessage({ ...turn, screen, ...known });
+      const resumed = session && { message: turnMessage({ ...turn, screen, ...known, earlier: undefined }), resume: session.id, before: session.total, fresh };
       await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) });
     } catch (error) {
       if (!current.run) {

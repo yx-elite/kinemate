@@ -2,6 +2,7 @@ import "./no-eval";
 import { CSPProvider } from "@base-ui/react/csp-provider";
 import { Playback, PlayerSays } from "@kinemate/schema";
 import type { PreviewState } from "@kinemate/viewer";
+import { localeFor, SAME_AS_COMPUTER, setLocale, spokenLanguages, t } from "@kinemate/words";
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CustomerPage } from "@/components/share/customer-page";
@@ -32,6 +33,12 @@ function SharedFile({ first }: { first: Playback }) {
   return <CustomerPage playback={playback} src={src} state={state} onState={setState} />;
 }
 
+// Whoever opens the file reads it in their own language: the first one their browser prefers that Kinemate
+// speaks, else English. In the Share window it is in the language of the app around it.
+const locale = shareWindow ? shareWindow.document.documentElement.lang : localeFor(SAME_AS_COMPUTER, navigator.languages, spokenLanguages());
+setLocale(locale);
+document.documentElement.lang = locale;
+
 const playback = embeddedPlayback();
 createRoot(document.getElementById("player")!).render(
   playback ? (
@@ -40,6 +47,6 @@ createRoot(document.getElementById("player")!).render(
       <SharedFile first={playback} />
     </CSPProvider>
   ) : (
-    <p className="stage-floor fixed inset-0 grid place-items-center p-gutter text-center text-[13px] text-muted-foreground">This file was made with a newer Kinemate. Ask for it again.</p>
+    <p className="stage-floor fixed inset-0 grid place-items-center p-gutter text-center text-[13px] text-muted-foreground">{t("share.page.newer")}</p>
   ),
 );

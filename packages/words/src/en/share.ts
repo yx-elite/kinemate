@@ -107,6 +107,10 @@ export const share = {
     machine: "{{name}} in 3D: drag to turn, right-drag to move, scroll or pinch to zoom",
     opening: "Opening the machine",
     no3d: "This browser can't show 3D. Try another one.",
+    // The reader's program opened the file but doesn't run it, such as the preview of a mail program.
+    noProgram: "Open this file in a browser to see the machine move.",
+    // The file is newer than the player in it can read.
+    newer: "This file was made with a newer Kinemate. Ask for it again.",
     // The bar with the buttons that change how you see the machine.
     view: "View",
     fit: "Fit to screen",

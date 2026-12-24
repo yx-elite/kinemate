@@ -1,12 +1,13 @@
 // Builds the web side of the desktop app into .cache/bundle: the standalone helper (web) with only
 // the files it needs, plus the page files and pictures Next.js leaves out of it, the file that starts
-// it (helper.cjs), and the 3D packer as one file (pack.mjs), since the app has no repo to run its
-// TypeScript from.
+// it (helper.cjs), and the 3D packer (pack.mjs) and the app's own texts (words.cjs) as one file each, since
+// the app has no repo to run its TypeScript from.
 import { execFileSync } from "node:child_process";
-import { cpSync, rmSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { build } from "esbuild";
+import { onlyUsedTexts } from "../../packages/words/scripts/only-used-texts.mjs";
 import { flatten } from "./flatten.mjs";
 import { carryVisualCpp } from "./visual-cpp.mjs";
 
@@ -49,5 +50,17 @@ await build({
   // The packer never opens a picture. The Node build of this picture package loads sharp, a native
   // package that the one file can't carry, so the packer takes the build that loads nothing.
   alias: { "ndarray-pixels": pictures },
+  logLevel: "warning",
+});
+
+// Its own texts, those the app's files ask for. A test in packages/words checks that they all exist.
+const ours = readdirSync(import.meta.dirname).filter((file) => file.endsWith(".cjs"));
+await build({
+  entryPoints: [path.join(repo, "packages", "words", "src", "index.ts")],
+  outfile: path.join(bundle, "words.cjs"),
+  bundle: true,
+  platform: "node",
+  format: "cjs",
+  plugins: [onlyUsedTexts(ours.map((file) => readFileSync(path.join(import.meta.dirname, file), "utf8")).join("\n"))],
   logLevel: "warning",
 });

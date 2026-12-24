@@ -1,11 +1,8 @@
 import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
-import { acceptedLocales, hasLocale, type Language, LANGUAGES, localeFor, SAME_AS_COMPUTER, setLocale } from "@kinemate/words";
+import { acceptedLocales, hasLocale, type Language, localeFor, SAME_AS_COMPUTER, setLocale, spokenLanguages } from "@kinemate/words";
 
 /** The languages Settings offers. Drafts are for the people who make Kinemate: `pnpm dev`, and a helper started with KINEMATE_DRAFT_LANGUAGES=1. */
-export function offeredLanguages(): readonly Language[] {
-  const drafts = process.env.NODE_ENV === "development" || process.env.KINEMATE_DRAFT_LANGUAGES === "1";
-  return LANGUAGES.filter(({ draft }) => drafts || !draft);
-}
+export const offeredLanguages = (): readonly Language[] => spokenLanguages(process.env.NODE_ENV === "development" || process.env.KINEMATE_DRAFT_LANGUAGES === "1");
 
 /**
  * Sets the language of the page that is asked for: the one picked in Settings, else the first one the

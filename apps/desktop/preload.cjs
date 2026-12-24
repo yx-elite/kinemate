@@ -13,6 +13,8 @@ contextBridge.exposeInMainWorld("kinemateDesktop", {
   },
   // Quits, installs the waiting version and opens it.
   restartToUpdate: () => ipcRenderer.invoke("update:restart"),
+  // The page says which language it shows, such as "zh-CN", so the app's menu is in it too.
+  showsLanguage: (locale) => ipcRenderer.send("language", locale),
   // "darwin" or "win32": the page draws its top row for this system.
   platform: process.platform,
   // The window's buttons, for the top row the page draws.

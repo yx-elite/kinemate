@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
 import { type DrawnBox, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
+import { spokenLanguages } from "@kinemate/words";
 import { Document, type TypedArray, WebIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, type InstancedMesh, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
@@ -267,6 +268,13 @@ test("the page is light or dark before the player starts, so it never blinks", a
   const make = (colours: ShareChoices["colours"]) => whole(writePage({ playback: playbackOf(machine(), chosen({ colours }), rename), model: MODEL, player }));
   expect(await make("dark")).toContain('data-theme="dark"');
   expect(await make("own")).toContain('data-theme="system"');
+});
+
+test("a program that opens the page but runs nothing of it still shows what to do, in every language Kinemate speaks", async () => {
+  const page = await pageOf(machine());
+  const lines = [.../<noscript>(.*?)<\/noscript>/.exec(page)![1].matchAll(/<p lang="([^"]+)">([^<]+)<\/p>/g)];
+  expect(lines.map(([, language]) => language)).toEqual(spokenLanguages().map(({ id }) => id));
+  expect(lines[0][2]).toBe("Open this file in a browser to see the machine move.");
 });
 
 test("a name with markup in it stands as text", async () => {
