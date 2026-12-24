@@ -64,6 +64,16 @@ export function chosenAgain({ steps = [], shots = [], refs = [] }: { steps?: rea
   return [...steps, ...shots, ...refs, ...chat.filter((ref) => named.has(ref.n) && !known.has(ref.n))];
 }
 
+/**
+ * A message that couldn't be sent, together with what you wrote since: the message first, then your new words on
+ * their own line. Each thing is there once, and a new one whose number the message has too gets the next.
+ */
+export function withSince(message: { chips: readonly Chosen[]; draft: string }, since: { chips: readonly Chosen[]; draft: string }, chat: readonly ChosenRef[]): { chips: Chosen[]; draft: string } {
+  const { chips, draft } = settle(since.chips, [...chat, ...message.chips.filter(isRef)], since.draft);
+  const keys = new Set(message.chips.map(chosenKey));
+  return { chips: [...message.chips, ...chips.filter((chip) => !keys.has(chosenKey(chip)))], draft: [message.draft, draft].filter((words) => words.trim()).join("\n") };
+}
+
 /** A number written in words, such as "@2". */
 export const MENTION = /@(\d{1,2})(?!\d)/g;
 

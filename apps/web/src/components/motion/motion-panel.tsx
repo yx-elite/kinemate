@@ -40,7 +40,7 @@ import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
-import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
+import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, withSince } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -147,6 +147,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
   const [lit, setLit] = useState<number | null>(null);
   const [startError, setStartError] = useState<string>();
+  /** A message that couldn't be sent, on its way back to the box, where you may have written on since. */
+  const [refused, setRefused] = useState<{ chips: Chosen[]; draft: string }>();
+  /** The new words of a message you edited, when they couldn't be sent: its box opens again with them. */
+  const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
   const [choice, changeChoice] = useAgentChoice();
   const { skills, save: saveSkill } = useSkills();
   const [followKept, keepFollow] = useKept("km-motion-follow");
@@ -177,6 +181,12 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The things the chat on screen points at so far, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
   const chatRefs = useMemo(() => refsOf([{ refs: current && chat ? chatRefsOf(chat) : [] }, { refs: sent?.chips?.filter(isRef) }]), [current, chat, sent]);
   const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
+  if (refused) {
+    const box = withSince(refused, { chips, draft }, chatRefs);
+    setRefused(undefined);
+    setChips(box.chips);
+    setDraft(box.draft);
+  }
   /** A thing with its number: the one it has in this chat already, or the next. */
   const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
   // Once the turn you sent shows, it tells its own story.
@@ -333,6 +343,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const { chips: about, draft: message } = editing ? { chips: chosenAgain(edited, words, allRefs, chatRefsOf({ items: before(chat.items, edited.turn) })), draft: words } : settle(chips, onward ? chatRefs : [], words);
     const { steps, shots, refs } = splitChosen(about);
     setStartError(undefined);
+    setUnsentEdit(undefined);
     setSent({ message, find, id: editing ? undefined : onward, turns: editing ? edited.turn : onward ? turns : 0, cut: editing ? edited.turn : undefined, ...(about.length > 0 && { chips: about }) });
     if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
@@ -350,8 +361,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
-        if (!editing) setDraft(typed);
-        if (!editing) setChips(chips);
+        if (editing) setUnsentEdit({ chat: current.run.id, turn: edited.turn, words: message });
+        else setRefused({ chips, draft: typed });
         setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
       },
     );
@@ -507,6 +518,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 onShow={showParts}
                 waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t("chat.status.thinking") : undefined}
                 onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item) : undefined}
+                unsentEdit={unsentEdit?.chat === current.run.id ? unsentEdit : undefined}
+                onEditLeft={() => setUnsentEdit(undefined)}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}
                 onUndo={canEdit ? (change) => run.undo(change).then((after) => onAct?.({ kind: "motion", key: `undo:${Date.now()}`, after })) : undefined}

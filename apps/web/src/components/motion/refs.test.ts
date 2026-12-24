@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen } from "./refs";
+import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, withSince } from "./refs";
 
 const pallet = { path: "/line/Pallet:6", words: "Pallet:6" };
 const stopper = { mover: "stop1", words: "Stopper 1" };
@@ -38,6 +38,13 @@ describe("numbers of the things a chat points at", () => {
     // Number 1 is in an earlier message, which stays. The message with 3 and 4 goes, but "@3" must still mean its thing.
     expect(chosenAgain(edited, "Does @1 touch @2 and @3?", [one, two, three, four], [one])).toEqual([step, shot, two, three]);
     expect(chosenAgain({}, "What is this?", [one, two], [one])).toEqual([]);
+  });
+
+  it("puts a message that couldn't be sent before what you wrote since, each thing once and with its own number", () => {
+    const step = { id: "up", words: "Stopper 1: up" };
+    const message = { chips: [step, { ...pallet, n: 1 }], draft: "Is @1 heavy?" };
+    expect(withSince(message, { chips: [{ ...stopper, n: 1 }, { ...pallet, n: 2 }, step], draft: "Does @1 hold @2?" }, [])).toEqual({ chips: [step, { ...pallet, n: 1 }, { ...stopper, n: 2 }], draft: "Is @1 heavy?\nDoes @2 hold @1?" });
+    expect(withSince(message, { chips: [], draft: "" }, [])).toEqual(message);
   });
 
   it("finds the parts a numbered thing stands for", () => {

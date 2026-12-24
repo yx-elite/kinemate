@@ -43,6 +43,9 @@ const savedTour = async (): Promise<{ look?: string; shots?: { title: string; se
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
 
+/** An answer of the helper's that refuses what the page asked, and says why. */
+const refused = (message: string) => ({ status: 409, json: { error: { code: "REFUSED", message } } });
+
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
   await hintBox(place).fill(`/find ${hint}`);
@@ -2039,6 +2042,47 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   await motion.getByRole("button", { name: "Close the chat" }).click();
   await expect(hintBox(page)).toBeVisible();
   await expect(page.getByRole("button", { name: /Kinora/ })).toHaveCount(0);
+});
+
+test("a message that can't be sent comes back with what you wrote meanwhile, and an edited one stays in its box", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await script([{ say: "A short look." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const box = hintBox(motion);
+  const problem = motion.getByRole("alert");
+  await startRun(page, "Belt");
+  await expect(footer(motion)).toContainText("Done");
+
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/ai/runs", (route) => held.then(() => route.fulfill(refused("Kinora works in Outfeed."))), { times: 1 });
+  await box.pressSequentially("Is @Pallet (SUB):6");
+  await page.keyboard.press("Enter");
+  await box.pressSequentially("heavy?");
+  await sendButton(motion).click();
+  await expect(box).toHaveValue("");
+  await box.pressSequentially("Or @Pallet (SUB):5");
+  await page.keyboard.press("Enter");
+  answer();
+  await expect(problem).toContainText("Kinora works in Outfeed.");
+  await expect.soft(box).toHaveValue("Is @1 heavy?\nOr @2 ");
+  await expect.soft(bar(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["1Pallet (SUB):6", "2Pallet (SUB):5"]);
+
+  // The chat is as it was, and so are the words you gave an old message.
+  await page.route("**/ai/runs", (route) => route.fulfill(refused("Kinora works in Infeed.")), { times: 1 });
+  const yours = steps(motion).getByRole("listitem").filter({ hasText: "Find what moves: Belt" });
+  await yours.hover();
+  await yours.getByRole("button", { name: "Edit" }).click();
+  const edit = motion.getByRole("textbox", { name: "Edit your message" });
+  await edit.fill("Only the top belt");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(problem).toContainText("Kinora works in Infeed.");
+  await expect(steps(motion)).toContainText("A short look.");
+  await expect(edit).toHaveValue("Only the top belt");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(steps(motion)).toContainText("Find what moves: Only the top belt");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(edit).toHaveCount(0);
 });
 
 test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"] }, async ({ page }) => {

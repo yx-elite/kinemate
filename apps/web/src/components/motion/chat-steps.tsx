@@ -129,10 +129,15 @@ function MessageActions({ end, at, children }: { end?: boolean; at?: number; chi
 /**
  * What you sent, with Copy and Edit. Editing turns the bubble into a box with your words: Enter or
  * Send rewinds the chat to this message and sends it again, so the messages after it are gone, and
- * Kinora stops first if it still works. Escape or Cancel puts the bubble back.
+ * Kinora stops first if it still works. Escape or Cancel puts the bubble back. With `unsent`, the new
+ * words couldn't be sent: the box is open with them.
  */
-function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void }) {
-  const [editing, setEditing] = useState<string>();
+function YourMessage({ item, at, onEdit, unsent, onLeft }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; unsent?: string; onLeft?: () => void }) {
+  const [editing, setEditing] = useState(unsent);
+  const leave = () => {
+    setEditing(undefined);
+    onLeft?.();
+  };
   const shown = askedText(item.message, item.find);
   if (editing !== undefined && onEdit) {
     const send = () => {
@@ -145,7 +150,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
       if (event.key === "Escape") {
         event.preventDefault();
         event.stopPropagation();
-        setEditing(undefined);
+        leave();
       }
       if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
         event.preventDefault();
@@ -156,7 +161,8 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
       <div ref={(box) => box?.scrollIntoView({ block: "nearest" })} className="ml-auto flex w-[86%] scroll-mb-10 flex-col gap-1.5 py-1">
         <textarea
           aria-label={t("chat.yours.editName")}
-          autoFocus
+          // One that opens again by itself leaves the keys to where you type now.
+          autoFocus={unsent === undefined}
           rows={3}
           value={editing}
           onChange={(event) => setEditing(event.target.value)}
@@ -166,7 +172,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
         />
         <p className="text-xs text-muted-foreground">{t("chat.yours.editAbout")}</p>
         <div className="flex justify-end gap-1.5">
-          <Button variant="raised" size="sm" onClick={() => setEditing(undefined)}>
+          <Button variant="raised" size="sm" onClick={leave}>
             {t("common.cancel")}
           </Button>
           <Button size="sm" aria-label={t("chat.yours.sendEdited")} disabled={!editing.trim() && !item.find} onClick={send}>
@@ -254,6 +260,9 @@ type Props = {
   waiting?: string;
   /** Rewinds the chat to what you sent in a turn and sends it again, edited. Undefined while you can't: you don't build, or a message is on its way. */
   onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void;
+  /** The new words of an edited message that couldn't be sent, by its turn, and hears once you leave them. */
+  unsentEdit?: { turn: number; words: string };
+  onEditLeft?: () => void;
   /** When the chat started, in ms, so each message shows its time. */
   startedAt?: number;
   /** What moves on the timeline now, which names the steps of Kinora's changes. */
@@ -269,7 +278,7 @@ type Props = {
  * questions and requests with buttons while you can answer, and what it handed in. A tool use that
  * looks at parts or at a space is a button: it shows them in 3D.
  */
-export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, startedAt, motion, onDecide, onUndo }: Props) {
+export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, unsentEdit, onEditLeft, startedAt, motion, onDecide, onUndo }: Props) {
   const sentAt = (item: ChatItem) => (startedAt === undefined ? undefined : startedAt + (item.at ?? 0) * 1000);
   const made = changesMade(items);
   return (
@@ -279,7 +288,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "you":
             return (
               <li key={item.key}>
-                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} />
+                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} unsent={unsentEdit?.turn === item.turn ? unsentEdit.words : undefined} onLeft={onEditLeft} />
               </li>
             );
           case "text":
