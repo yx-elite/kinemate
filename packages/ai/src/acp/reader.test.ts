@@ -109,6 +109,36 @@ describe("the reader", () => {
     expect(other.ending).toEqual({ end: "failed", message: "Agent executor error: the model refused." });
   });
 
+  it("keeps a warning Kinora writes in the answer, wherever agy cuts it", () => {
+    for (const pieces of [
+      ["The lift is fine.", "\n\n⚠️ Stopper 2 has no sensor, so check it.", " The rest is right."],
+      ["The lift is fine.\n\n", "⚠", "️ Stopper 2 has no sensor, so check it. The rest is right."],
+      ["The lift is fine.\n\n⚠️ Stopper 2 has no sensor, so check it. The rest is right."],
+    ]) {
+      const reader = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+      const events = [...pieces.flatMap((piece) => reader.read(update(piece))), ...reader.finish({})];
+      expect(reader.ending).toBeUndefined();
+      expect(events.filter((event) => event.type === "text")).toEqual([{ type: "text", text: "The lift is fine.\n\n⚠️ Stopper 2 has no sensor, so check it. The rest is right." }]);
+    }
+    // The last piece of the answer may be the warning, and a tool use may come after one.
+    const last = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+    expect([...last.read(update("All done. ")), ...last.read(update("⚠️ Check stopper 2.")), ...last.flush()]).toEqual([{ type: "text", text: "All done. ⚠️ Check stopper 2." }]);
+    expect(last.ending).toBeUndefined();
+    const goesOn = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+    goesOn.read(update("⚠ Stopper 2 has no sensor."));
+    expect(goesOn.read({ sessionUpdate: "tool_call", toolCallId: "call_1", name: "mcp_kinemate_overview", status: "pending" })).toEqual([{ type: "text", text: "⚠ Stopper 2 has no sensor." }]);
+    expect(goesOn.ending).toBeUndefined();
+  });
+
+  it("keeps what Kinora said before agy's notice, and tells an earlier notice as words", () => {
+    const reader = new AcpReader(ANTIGRAVITY, "gemini-4-neon");
+    reader.read(update("Looking at the stopper."));
+    reader.read(update("\n⚠ The connection was lost."));
+    reader.read(update("\n⚠ You have exhausted your quota on this model."));
+    expect(reader.flush()).toEqual([{ type: "text", text: "Looking at the stopper.\n⚠ The connection was lost." }]);
+    expect(reader.ending).toEqual({ end: "plan-limit", message: "You have exhausted your quota on this model." });
+  });
+
   it("tells of a tool once its input is known, and that it failed", () => {
     const reader = new AcpReader(OPENCODE, "opencode/big-pickle");
     const call = { toolCallId: "call_1", name: "kinemate_list_children", title: "kinemate_list_children", kind: "other" };

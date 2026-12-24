@@ -707,7 +707,7 @@ shell, its file tools and your own MCP servers under the same settings.
 | ACP `session/update` | Run event |
 |---|---|
 | `agent_message_chunk` | Joined into one `text`, sent once something else happens or the turn ends |
-| `agent_message_chunk` starting with "⚠" (agy) | How the turn ended: `plan-limit` when its words say the quota ran out, else `failed`. "Model produced invalid output" is agy retrying, and is let pass |
+| `agent_message_chunk` starting with "⚠" (agy) | How the turn ended, when nothing comes after it: `plan-limit` when its words say the quota ran out, else `failed`. When Kinora goes on, it was part of the answer. So is the emoji "⚠️", which only Kinora writes. "Model produced invalid output" is agy retrying, and is let pass |
 | `tool_call`, `tool_call_update` | `tool` once its input is known, then `tool-end` when it is `completed` or `failed` |
 | `usage_update` with a cost in USD | The text so far, then `cost`: a cost past the spending limit ends the run |
 | `agent_thought_chunk`, `plan` | Nothing shown; the text so far is sent |
