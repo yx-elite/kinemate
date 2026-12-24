@@ -719,8 +719,8 @@ error answer is `failed` with the program's words, or `plan-limit` when it is co
 words say the quota ran out. A program that ends in the middle of the turn is `failed`, with the
 last line it wrote on its error output.
 
-**Stop.** Kinemate sends `session/cancel`, waits at most 300 ms, then ends the program and all it
-started (`stopProgram`), such as the tool box.
+**Stop.** Kinemate sends `session/cancel` and waits at most 300 ms for the turn to end: OpenCode tells
+the cost then. After that it ends the program and all it started (`stopProgram`), such as the tool box.
 
 **The next turn.** A chat's next turn goes on from the same session. Kinemate uses
 `session/resume` or `session/load`, whichever the program advertises (agy prefers resume, the

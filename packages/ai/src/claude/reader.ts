@@ -48,6 +48,8 @@ export class RunReader {
   /** Tokens by the API message they came with: Claude Code repeats a message's usage with each of its parts. */
   private usage = new Map<string, { model: string; tokens: Tokens }>();
   private exact?: { usd: number; byModel: Map<string, Tokens> };
+  /** The session and what it cost so far, once Claude Code said so with its result. */
+  counted?: { id: string; total: SessionTotal };
   limit?: PlanLimit;
   /** Set when Claude Code has said how the run ended, or that the tool box didn't start. */
   ending?: Ending;
@@ -137,8 +139,8 @@ export class RunReader {
     else if (!message.is_error) this.ending = { end: "done" };
     else if (this.limit?.status === "rejected") this.ending = { end: "plan-limit", message: said };
     else this.ending = { end: "failed", message: said || t("ai.run.stoppedWithError", { program: CLAUDE_CODE }) };
-    const session: RunEvent[] = message.session_id ? [{ type: "session", id: message.session_id, total: { usd: total.usd, models: Object.fromEntries(total.byModel) } }] : [];
-    return [{ type: "cost", ...this.cost() }, ...session];
+    if (message.session_id) this.counted = { id: message.session_id, total: { usd: total.usd, models: Object.fromEntries(total.byModel) } };
+    return [{ type: "cost", ...this.cost() }];
   }
 
   /**

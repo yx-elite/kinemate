@@ -138,7 +138,8 @@ still knows what it looked at, what the tool box answered, and why it decided wh
 
 - **The session id** is in the chat file as a `session` event: one when a run starts a new
   session (from Claude Code's `init` message), and one at the end of each run with what the session
-  cost so far. `sessionOf` in `chat-so-far.ts` reads the newest.
+  cost so far. The shared run sends that one right before `end`, however the run ends, also after Stop
+  or at a limit (`session` of the attempt). `sessionOf` in `chat-so-far.ts` reads the newest.
 - **One folder per chat.** Claude Code keeps its sessions by the folder it ran in, so every turn of
   a chat runs in the same folder, `chats/<chat id>/` in the local cache (see
   [workspace-files.md](workspace-files.md)), not in the run folder. The run folder still holds the

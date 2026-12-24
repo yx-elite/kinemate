@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
-import type { Ending, RunSettings } from "./adapter.ts";
+import type { Ending, Run, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
 import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
 
@@ -160,6 +160,25 @@ describe("the shared run", () => {
     const end = await ended;
     expect(order).toEqual(["saved", "ended"]);
     expect(end).toMatchObject({ end: "failed", message: "Kinemate couldn't end the program: Access is denied." });
+  });
+
+  it("tells what the session cost so far as the last thing before the end, however the run ends", async () => {
+    const session = { id: "a-session", total: { usd: 0.4, models: {} } };
+    const never = () => new Promise<Ending>(() => {});
+    const ways: [string, Partial<RunSettings>, () => Promise<Ending>, ((run: Run) => void)?][] = [
+      ["done", {}, () => Promise.resolve({ end: "done" })],
+      ["failed", {}, () => Promise.resolve({ end: "failed", message: "The model refused." })],
+      ["time-limit", { quietLimitMs: 1 }, never],
+      ["stopped", {}, never, (run) => run.stop()],
+      ["app-closed", {}, never, (run) => run.stop("app-closed")],
+    ];
+    for (const [end, more, ending, then] of ways) {
+      const { settings, events } = settingsFor(await runFolder(), more);
+      const run = await startRunWith(talkOf([() => ({ ending: ending(), session: () => session })]), settings);
+      then?.(run);
+      expect((await run.ended).end).toBe(end);
+      expect(events.slice(-2), end).toEqual([{ type: "session", ...session }, expect.objectContaining({ type: "end", end })]);
+    }
   });
 
   it("keeps the end it was given when the program stops", async () => {

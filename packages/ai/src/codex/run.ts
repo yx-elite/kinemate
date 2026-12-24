@@ -187,7 +187,6 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
       running = false;
       for (const event of reader.flush()) emit(event);
       emit({ type: "cost", ...reader.cost() });
-      if (SessionId.safeParse(id).success) emit({ type: "session", id, total: reader.total() });
       return reader.ending ?? { end: "failed", message: t("ai.run.noReason", { program: CODEX }) };
     } catch (error) {
       running = false;
@@ -211,6 +210,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
     },
     cost: () => reader.cost(),
     models: () => reader.byModel(),
+    session: () => (reader.thread && SessionId.safeParse(reader.thread).success ? { id: reader.thread, total: reader.total() } : undefined),
   };
 }
 

@@ -330,6 +330,17 @@ describe("a chat's Claude Code session", () => {
     expect(secondEnd.tokens).toEqual(firstEnd.tokens);
   });
 
+  it("tells what it cost so far even when that number ends the run at the spending limit, as through a gateway", async () => {
+    const work = path.join(await scratchFolder(), "chat");
+    const first = await run([{ say: "A stopper." }], { work, runsOn: "gateway.example" });
+    const { usd } = await first.run.ended;
+    const [session] = first.events.filter((event) => event.type === "session");
+    // The first turn's cost is unknown here, so what Claude Code says at the end counts both, past the limit of one and a half.
+    const second = await run([{ say: "It rises 25 mm." }], { work, runsOn: "gateway.example", resume: session?.type === "session" ? session.id : "", fresh: "The chat so far: …", spendingLimitUsd: usd * 1.5, sessions: path.join(first.folder, "sessions") });
+    expect((await second.run.ended).end).toBe("spending-limit");
+    expect(second.events).toContainEqual(expect.objectContaining({ type: "session", total: expect.objectContaining({ usd: expect.closeTo(usd * 2, 9) }) }));
+  });
+
   it("starts a new session from the chat so far when it can't resume, and nobody sees the try that failed", async () => {
     const gone = randomUUID();
     const { run: started, events, records } = await run([{ say: "From the summary." }], { resume: gone, fresh: "The chat so far: …\n\nNow: How far?", message: "How far?" });

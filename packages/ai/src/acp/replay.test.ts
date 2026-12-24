@@ -1,8 +1,10 @@
+import { readFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
+import { sessionOf } from "../chat-so-far.ts";
 import { contractTranscripts } from "../testing/contract.ts";
 import { cleanUpTurns, playTurn } from "./test-helpers.ts";
 
@@ -53,12 +55,39 @@ describe("real Antigravity 1.5.25 turns, played back", () => {
 
 // Real turns of OpenCode on a stand-in model, from the contract's recordings. Each costs $0.00084, which
 // OpenCode tells for the whole session, once, after everything it had to say.
-describe("an OpenCode turn that costs more than the spending limit", async () => {
+describe("what an OpenCode turn costs", async () => {
   const recorded = await contractTranscripts(path.join(RECORDINGS, "contract"));
 
-  it("still shows Kinora's answer", async () => {
+  it("still shows Kinora's answer when it is more than the spending limit", async () => {
     const { events, end } = await playTurn("opencode", recorded("opencode", "one turn"), { spendingLimitUsd: 0.0005 });
     expect(end.end).toBe("spending-limit");
     expect(events).toContainEqual(expect.objectContaining({ type: "text", text: "A stopper rises 25 mm." }));
+  });
+
+  it("isn't counted again in the next turn after a stop at the spending limit", async () => {
+    const first = await playTurn("opencode", recorded("opencode", "two turns"), { spendingLimitUsd: 0.0005 });
+    expect(first.end).toMatchObject({ end: "spending-limit", usd: 0.00084 });
+    // As the helper does: the next turn goes on from the session the chat holds.
+    const session = sessionOf(first.events);
+    const second = await playTurn("opencode", recorded("opencode", "two turns-2"), { resume: session?.id, before: session?.total, fresh: "The chat so far: …", spendingLimitUsd: 0.001 });
+    expect(second.end.usd).toBeCloseTo(0.00084, 9);
+    expect(second.end.end).toBe("done");
+  });
+
+  /** A recorded turn that cost nothing, as if it had cost `usd`. */
+  async function costing(scenario: string, usd: number): Promise<object[]> {
+    const [, ...lines] = (await readFile(recorded("opencode", scenario), "utf8")).trim().split("\n");
+    const free = '"cost":{"amount":0,';
+    expect(lines.filter((line) => line.includes(free))).toHaveLength(1);
+    return lines.map((line) => JSON.parse(line.replace(free, `"cost":{"amount":${usd},`)) as object);
+  }
+
+  it("is known to the next turn after you stopped it, or after it failed", async () => {
+    const stopped = await playTurn("opencode", await costing("stop", 0.25), {}, (event, run) => event.type === "text" && run.stop());
+    expect(stopped.end).toMatchObject({ end: "stopped", usd: 0.25 });
+    expect(sessionOf(stopped.events)).toMatchObject({ id: "session-1", total: { usd: 0.25 } });
+    const failed = await playTurn("opencode", await costing("failed", 0.25));
+    expect(failed.end).toMatchObject({ end: "failed", usd: 0.25 });
+    expect(sessionOf(failed.events)).toMatchObject({ id: "session-1", total: { usd: 0.25 } });
   });
 });

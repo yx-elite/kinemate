@@ -45,6 +45,12 @@ export type Attempt = {
   cost(): RunCost;
   /** The tokens so far, by model. */
   models(): Map<string, Tokens>;
+  /**
+   * The chat's session and what it cost so far, this start included, once the program said so. The run
+   * tells it last, however it ends: the next turn needs it as its `before`. Left out when the program
+   * keeps no session.
+   */
+  session?(): { id: string; total: SessionTotal } | undefined;
 };
 
 /** What an adapter brings to the shared run: what it can do, and how to start its program once. */
@@ -188,6 +194,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
         message = [end === "failed" ? message : undefined, t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean).join(" ");
         end = "failed";
       }
+      const session = attempt?.session?.();
+      if (session) settings.onEvent({ type: "session", ...session });
       const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
       const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);

@@ -124,6 +124,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     stop: () => stopProgram(claude.child()),
     cost: () => notExact(reader.cost()),
     models: () => reader.byModel(),
+    session: () => reader.counted,
   };
 }
 
