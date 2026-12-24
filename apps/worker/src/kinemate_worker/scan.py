@@ -28,7 +28,7 @@ from pathlib import Path
 from typing import Any
 
 from .messages import JobError, say, write_json
-from .tree_paths import TreePaths
+from .tree_paths import UNNAMED, TreePaths
 
 PIECE = 16 << 20
 # The longest record the scan expects. A record that doesn't parse this close to the end of a
@@ -204,7 +204,8 @@ def tree(records: Records) -> list[Node]:
     paths = TreePaths()
     nodes: list[Node] = []
     stack = [
-        (d, records.product_name(d), None, frozenset([d]), (d,)) for d in reversed(records.tops)
+        (d, records.product_name(d) or UNNAMED, None, frozenset([d]), (d,))
+        for d in reversed(records.tops)
     ]
     while stack:
         definition, name, parent, above, chain = stack.pop()

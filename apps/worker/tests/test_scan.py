@@ -199,6 +199,11 @@ def test_a_name_that_already_ends_in_a_copy_number_is_never_given_twice() -> Non
     assert [paths.path(None, name) for name in names] == ["A", "A #2", "A #3", "A #4", "A #3 #2"]
 
 
+def test_a_copy_with_no_name_keeps_the_path_that_saved_motion_names() -> None:
+    paths = TreePaths()
+    assert [paths.path("Top", "") for _ in range(2)] == ["Top/", "Top/ #2"]
+
+
 def test_a_slash_in_a_name_never_splits_its_path() -> None:
     paths = TreePaths()
     top = paths.path(None, "Top")

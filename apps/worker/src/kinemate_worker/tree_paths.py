@@ -6,6 +6,9 @@ from __future__ import annotations
 # Stands for "/" inside a name, such as "Bracket L/R", so "/" only ever splits a path into its
 # names: a division slash, which looks the same.
 SLASH_IN_NAME = "\u2215"
+# Stands for the name of a top part or assembly that has none in the file, so no path is empty. One
+# deeper down has a path without it, such as "Line/", which saved motion may name.
+UNNAMED = "Unnamed"
 
 
 class TreePaths:
@@ -22,7 +25,7 @@ class TreePaths:
 
     def path(self, parent: str | None, name: str) -> str:
         name = name.replace("/", SLASH_IN_NAME)
-        base = name if parent is None else f"{parent}/{name}"
+        base = (name or UNNAMED) if parent is None else f"{parent}/{name}"
         path, copy = base, self._next.get(base, 1)
         while path in self._seen:
             copy += 1
