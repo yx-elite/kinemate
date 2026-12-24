@@ -24,6 +24,10 @@ describe("heard as", () => {
     const vocabulary = [{ word: "Vexlo", heard: "vex low" }, { word: "pneumatic" }];
     expect(applyHeardAs("The Vex Low valve, not vex lows.", vocabulary)).toBe("The Vexlo valve, not vex lows.");
   });
+
+  it("writes your word just as you typed it, dollar signs too", () => {
+    expect(applyHeardAs("Open the cash box.", [{ word: "Box$$ $& $1", heard: "cash box" }])).toBe("Open the Box$$ $& $1.");
+  });
 });
 
 describe("hint words", () => {
