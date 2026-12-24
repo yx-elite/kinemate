@@ -1,7 +1,7 @@
 import type { VoiceWord } from "@kinemate/schema";
 
-/** Sounds people make while they think. Only these: "like" and "so" are real words too often. */
-const FILLERS = /(^|[\s,.;:!?])(?:u+m+|u+h+m*|e+r+m*|e+h+|h+m+|m+h*m+)(?=$|[\s,.;:!?])[,.]?/gi;
+/** Sounds people make while they think. Only these: "like" and "so" are real words too often. "mm" is a unit, and so are "um" and "hm" right after a number. */
+const FILLERS = /(^|[\s,.;:!?])(?:(?<!\d\s)(?:u+m+|h+m+)|u+h+m*|e+r+m*|e+h+|m+h+m+|mmm+)(?=$|[\s,.;:!?])[,.]?/gi;
 
 /**
  * Drops um, uh, erm and the like, for models that can't leave them out themselves, and tidies the

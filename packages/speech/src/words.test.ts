@@ -11,6 +11,12 @@ describe("filler words", () => {
   it("are only whole words: words that hold them stay", () => {
     expect(removeFillers("The umbrella and the hum stay.")).toBe("The umbrella and the hum stay.");
   });
+
+  it("are not units: a length keeps its mm, and its um for micrometres", () => {
+    expect(removeFillers("Move the lift 25 mm up, um, then hmm 3 mm down.")).toBe("Move the lift 25 mm up, then 3 mm down.");
+    expect(removeFillers("Is that in mm or inches?")).toBe("Is that in mm or inches?");
+    expect(removeFillers("Leave, uh, a gap of 50 um there.")).toBe("Leave, a gap of 50 um there.");
+  });
 });
 
 describe("heard as", () => {
