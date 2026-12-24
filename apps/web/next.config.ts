@@ -10,6 +10,17 @@ const nextConfig: NextConfig = {
     agentFeedback: true,
   },
   reactCompiler: true,
+  // Another website can't show the app inside its own page and catch your clicks. The Share window
+  // shows the customer's page in a frame, so the app itself may. Older browsers know only the second one.
+  headers: () => [
+    {
+      source: "/:path*",
+      headers: [
+        { key: "Content-Security-Policy", value: "frame-ancestors 'self'" },
+        { key: "X-Frame-Options", value: "SAMEORIGIN" },
+      ],
+    },
+  ],
   // They load native code and start programs, so Node loads them as they are, unbundled.
   serverExternalPackages: ["@anthropic-ai/claude-agent-sdk", "@napi-rs/keyring", "transcribe-cpp"],
   turbopack: {

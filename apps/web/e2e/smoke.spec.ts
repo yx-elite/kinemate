@@ -1,3 +1,5 @@
+import { createServer } from "node:http";
+import type { AddressInfo } from "node:net";
 import { expect, test } from "@playwright/test";
 import { inDesktopApp } from "./desktop-app";
 
@@ -36,4 +38,21 @@ test("the app answers only at its own address: pages, files and helper routes al
       expect((await request.get(path, { headers: { host } })).status(), `${path} as ${host}`).toBe(403);
     }
   }
+});
+
+// Hidden under buttons of its own, the app would take clicks as if they came from its own page.
+test("another website can't show the app inside its own page", { tag: ["@home"] }, async ({ page, baseURL }) => {
+  // To a browser, another port is another website.
+  const website = createServer((_, response) => response.writeHead(200, { "content-type": "text/html" }).end(`<iframe src="${baseURL}/settings/ai"></iframe>`));
+  await new Promise<void>((done) => website.listen(0, "127.0.0.1", done));
+  try {
+    await page.goto(`http://127.0.0.1:${(website.address() as AddressInfo).port}/`);
+    // The browser puts its own error page there.
+    await expect.poll(() => page.frames().at(-1)!.url()).toBe("chrome-error://chromewebdata/");
+  } finally {
+    website.closeAllConnections();
+    website.close();
+  }
+  // Older browsers know only this one.
+  expect((await page.request.get("/")).headers()["x-frame-options"]).toBe("SAMEORIGIN");
 });
