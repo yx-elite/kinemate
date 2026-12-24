@@ -1,4 +1,4 @@
-{"type":"system","subtype":"init","model":"claude-haiku-5-5","claude_code_version":"2.1.337","apiKeySource":"none","permissionMode":"default","tools":[],"mcp_servers":[]}
-{"type":"assistant","message":{"content":[{"type":"text","text":"ready"}]}}
-{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1796722200,"rateLimitType":"five_hour"}}
-{"type":"result","subtype":"success","is_error":false,"result":"ready","total_cost_usd":0.0001316,"duration_ms":1136,"num_turns":1}
+{"type":"system","subtype":"init","model":"claude-haiku-5-5","claude_code_version":"2.1.357","apiKeySource":"none","permissionMode":"default","tools":[],"mcp_servers":[]}
+{"type":"assistant","message":{"id":"m1","model":"claude-haiku-5-5","usage":{"input_tokens":2,"output_tokens":4,"cache_read_input_tokens":0,"cache_creation_input_tokens":683},"content":[{"type":"text","text":"ready"}]}}
+{"type":"rate_limit_event","rate_limit_info":{"status":"allowed","resetsAt":1798102800,"rateLimitType":"five_hour"}}
+{"type":"result","subtype":"success","is_error":false,"result":"ready","total_cost_usd":0.0001388,"duration_ms":942,"num_turns":1,"modelUsage":{"claude-haiku-5-5":{"inputTokens":2,"outputTokens":4,"cacheReadInputTokens":0,"cacheCreationInputTokens":683}}}

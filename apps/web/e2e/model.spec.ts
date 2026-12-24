@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, openModelPage, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
 import { readSettings } from "./provider";
 
 const line = freshLine("model");
@@ -284,18 +284,32 @@ test("the machine stands on a floor grid that says how big a square is, until yo
 /** The card the Display button opens: the floor grid, the counters and the small parts. */
 const displayCard = (page: Page) => page.getByRole("dialog", { name: "Display" });
 
+/**
+ * The mean colour of a picture of `where`, as red, green and blue, 0 to 255. With `spot` it is one
+ * pixel only: near the "top" edge, or near the left "edge", half way down.
+ */
+async function meanColour(page: Page, where: Locator, spot?: "top" | "edge"): Promise<number[]> {
+  const shot = (await where.screenshot({ animations: "disabled" })).toString("base64");
+  return page.evaluate(
+    async ([png, at]) => {
+      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+      const { width, height } = image;
+      const context = new OffscreenCanvas(width, height).getContext("2d")!;
+      context.drawImage(image, 0, 0);
+      const [x, y] = at === "edge" ? [6, Math.round(height / 2)] : at === "top" ? [Math.round(width * 0.3), 6] : [0, 0];
+      const { data } = context.getImageData(x, y, at ? 1 : width, at ? 1 : height);
+      const sums = [0, 0, 0];
+      for (let i = 0; i < data.length; i += 4) for (let c = 0; c < 3; c++) sums[c] += data[i + c];
+      return sums.map((sum) => sum / (data.length / 4));
+    },
+    [shot, spot] as const,
+  );
+}
+
 /** How bright the stage is drawn, 0 to 255: the mean of every pixel of the preview. */
 async function brightness(page: Page): Promise<number> {
-  const shot = (await preview(page).screenshot({ animations: "disabled" })).toString("base64");
-  return page.evaluate(async (png) => {
-    const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-    const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
-    context.drawImage(image, 0, 0);
-    const { data } = context.getImageData(0, 0, image.width, image.height);
-    let sum = 0;
-    for (let i = 0; i < data.length; i += 4) sum += data[i] + data[i + 1] + data[i + 2];
-    return sum / ((data.length / 4) * 3);
-  }, shot);
+  const [red, green, blue] = await meanColour(page, preview(page));
+  return (red + green + blue) / 3;
 }
 
 test("the light the builder saved shows on the machine, also after a reload, and a wrong value is refused", { tag: ["@model", "@look"] }, async ({ page, baseURL }) => {
@@ -368,9 +382,7 @@ async function changedPixel(page: Page, before: Buffer, after: Buffer) {
 test("a tree row marks its part in 3D, a click on the part finds its row, and a link opens with it selected", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   await processed(page, conveyor);
-  await page.getByRole("link", { name: "Model" }).click();
-  await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await openModelPage(page);
   const tree = parts(page).getByRole("list");
   const card = page.getByRole("region", { name: "Selected part" });
   const shot = () => preview(page).screenshot({ animations: "disabled" });
@@ -529,9 +541,7 @@ const savedQuality = async () => (await savedLook()).quality;
 
 test("the Look page keeps the model on the stage, and the builder's light and quality are saved for everyone", { tag: ["@look"] }, async ({ page }) => {
   await processed(page, conveyor);
-  await page.getByRole("link", { name: "Model" }).click();
-  await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await openModelPage(page);
   await preview(page).locator("canvas").evaluate((canvas) => (canvas.dataset.kept = "yes"));
   const before = await brightness(page);
 
@@ -635,19 +645,8 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
  * The colour of the stage where no machine is drawn, as red, green and blue: near the top edge of
  * the preview, between the cards, or at `edge`, near the left edge of a card, half way down.
  */
-async function stageColour(page: Page, edge?: Locator): Promise<number[]> {
-  const where = edge ?? preview(page);
-  const shot = (await where.screenshot({ animations: "disabled" })).toString("base64");
-  return page.evaluate(
-    async ([png, atEdge]) => {
-      const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
-      const context = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
-      context.drawImage(image, 0, 0);
-      const [x, y] = atEdge ? [6, Math.round(image.height / 2)] : [Math.round(image.width * 0.3), 6];
-      return [...context.getImageData(x, y, 1, 1).data.slice(0, 3)];
-    },
-    [shot, edge !== undefined] as const,
-  );
+function stageColour(page: Page, edge?: Locator): Promise<number[]> {
+  return meanColour(page, edge ?? preview(page), edge ? "edge" : "top");
 }
 
 /** The Look page of the conveyor, with its full model shown. Gives the background saved for everyone, and a way to pick a choice in the settings card. */
@@ -917,9 +916,13 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   page.on("requestfinished", (request) => {
     if (request.method() === "POST" && request.url().endsWith("/fasteners")) saves++;
   });
-  await answer.getByRole("radio", { name: "No" }).click();
-  await answer.getByRole("radio", { name: "Yes" }).click();
-  await expect.poll(() => saves).toBe(2);
+  const noThenYes = async () => {
+    saves = 0;
+    await answer.getByRole("radio", { name: "No" }).click();
+    await answer.getByRole("radio", { name: "Yes" }).click();
+    await expect.poll(() => saves).toBe(2);
+  };
+  await noThenYes();
   await expect(answer.getByRole("radio", { name: "Yes" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
   expect(await savedAnswers()).toBeUndefined();
@@ -928,10 +931,7 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   // first, as the file has it.
   plan.push("slow", "fail");
   rereads.push("fail");
-  saves = 0;
-  await answer.getByRole("radio", { name: "No" }).click();
-  await answer.getByRole("radio", { name: "Yes" }).click();
-  await expect.poll(() => saves).toBe(2);
+  await noThenYes();
   await expect(answer.getByRole("radio", { name: "No" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
   expect(await savedAnswers()).toBeDefined();
@@ -1193,10 +1193,7 @@ test("opening the model never holds the page still for long", { tag: ["@model"] 
   await watchLongTasks(page);
   await processed(page, conveyor);
   await longTasks(page);
-  await page.getByRole("link", { name: "Model" }).click();
-  // The Overview has a preview too, so wait for the Model page's own.
-  await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await openModelPage(page);
   const tasks = await longTasks(page);
   console.log(`Opening the model held the page ${tasks.length} times: ${tasks.join(", ")} ms.`);
   expect(Math.max(0, ...tasks)).toBeLessThan(LONGEST_FREEZE);
@@ -1319,9 +1316,7 @@ test("the parts fold to their name on the edge: a reload keeps them folded, and 
 });
 
 test("you drag a panel by its title to half of the other side, let it float, and bring it back from its menu", { tag: ["@model"] }, async ({ browser }) => {
-  const page = await onModelPage(browser);
-  const stage = (await preview(page).boundingBox())!;
-  const chat = page.getByRole("region", { name: "Chat", exact: true });
+  const { page, stage, chat } = await withPanels(browser);
   const title = () => parts(page).getByRole("heading", { name: /^Parts/ });
   /** Takes the panel by its title and lets it go at a point of the stage. */
   const drop = async (x: number, y: number) => {
@@ -1360,9 +1355,7 @@ test("you drag a panel by its title to half of the other side, let it float, and
 });
 
 test("you drag a panel by its upright name too, a slip on the name moves nothing, and a click still opens it", { tag: ["@model"] }, async ({ browser }) => {
-  const page = await onModelPage(browser);
-  const stage = (await preview(page).boundingBox())!;
-  const chat = page.getByRole("region", { name: "Chat", exact: true });
+  const { page, stage, chat } = await withPanels(browser);
   const name = () => sideOf(page, "Right").getByRole("button", { name: "Chat" });
   /** Takes the chat by its name and lets it go somewhere else. */
   const pull = async (to: (from: { x: number; y: number }) => { x: number; y: number }) => {
@@ -1405,10 +1398,7 @@ test("a camera you moved stays put when the parts fold", { tag: ["@model"] }, as
 test("scrolling zooms the model, and Reset view frames it again, also right after a drag", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const framed = await stillModel(page);
-  const stage = (await preview(page).boundingBox())!;
-  await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.4);
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => drawnWidth(page)).toBeLessThan((framed.right - framed.left) * 0.9);
+  await zoomOut(page, framed);
   // The camera still coasts when the click comes. Reset view ends that too.
   await drag(page);
   await page.getByRole("button", { name: "Reset view" }).click();
@@ -1442,10 +1432,7 @@ test("the view cube and the number keys look from each side, and Fit and Reset v
   expect(drift(await movedFrom(framed), top)).toBeLessThanOrEqual(2);
 
   // Zoomed out, Fit to screen frames the whole model again from the same side.
-  const stage = (await preview(page).boundingBox())!;
-  await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.4);
-  await page.mouse.wheel(0, 300);
-  await expect.poll(() => drawnWidth(page)).toBeLessThan((top.right - top.left) * 0.9);
+  await zoomOut(page, top);
   const zoomed = await stillModel(page);
   await page.getByRole("button", { name: "Fit to screen" }).click();
   expect(drift(await movedFrom(zoomed), top)).toBeLessThanOrEqual(2);
@@ -1804,6 +1791,13 @@ async function onModelPage(browser: Browser): Promise<Page> {
   return page;
 }
 
+/** The Model page, where its 3D view stands, and its chat. */
+async function withPanels(browser: Browser) {
+  const page = await onModelPage(browser);
+  const stage = (await preview(page).boundingBox())!;
+  return { page, stage, chat: page.getByRole("region", { name: "Chat", exact: true }) };
+}
+
 /** Goes from the Overview to the Model page, and waits for its preview and its parts card. */
 async function openModel(page: Page) {
   await page.getByRole("link", { name: "Model" }).click();
@@ -2083,6 +2077,14 @@ async function drag(page: Page) {
   // Few steps: without a graphics chip every step waits for a slow drawn frame.
   await page.mouse.move(x + 60, y + 120, { steps: 2 });
   await page.mouse.up();
+}
+
+/** Zooms out with the wheel, until the model is drawn clearly narrower than `before`. */
+async function zoomOut(page: Page, before: Drawn) {
+  const stage = (await preview(page).boundingBox())!;
+  await page.mouse.move(stage.x + stage.width * 0.6, stage.y + stage.height * 0.4);
+  await page.mouse.wheel(0, 300);
+  await expect.poll(() => drawnWidth(page)).toBeLessThan((before.right - before.left) * 0.9);
 }
 
 /** How wide the model is drawn now, in pixels, or 0 when none of it shows. */
