@@ -39,3 +39,5 @@ overrides:
   "minimatch@>=7.0.0 <11.0.8": "^11.0.10"
   # The same builder asks for plist 3, which has a known security bug (fixed in 5.0.1).
   "plist@<5.0.1": "^5.0.1"
+  # The MCP package brings in hono, which has a known security bug (fixed in 4.13.26).
+  "hono@<4.13.26": "^4.13.26"

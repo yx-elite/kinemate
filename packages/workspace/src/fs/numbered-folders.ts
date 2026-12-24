@@ -30,17 +30,22 @@ export function numbered(names: string[], { prefix }: Numbering): { name: string
     .sort((a, b) => b.number - a.number);
 }
 
+/** Tries the numbers after the biggest one in `parent`, one by one, until `take` gets that folder. Returns its name. */
+async function takeNext(parent: string, numbering: Numbering, take: (folder: string) => Promise<boolean>): Promise<string> {
+  const [last] = numbered(await readdir(parent), numbering);
+  for (let number = (last?.number ?? 0) + 1; ; number++) {
+    const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
+    if (await take(path.join(parent, name))) return name;
+  }
+}
+
 /**
  * Makes the folder after the biggest one in `parent`, such as rev03 after rev02, and returns its
  * name. Making a folder is all or nothing, so two people asking at the same moment get different
  * numbers. rev99 is followed by rev100.
  */
 export async function createNextNumberedFolder({ parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
-  const [last] = numbered(await readdir(parent), numbering);
-  for (let number = (last?.number ?? 0) + 1; ; number++) {
-    const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
-    if (await tryCreateFolder(path.join(parent, name))) return name;
-  }
+  return takeNext(parent, numbering, (folder) => tryCreateFolder(folder));
 }
 
 /**
@@ -51,11 +56,8 @@ export async function createNextNumberedFolder({ parent, ...numbering }: Numberi
  * the rename, the record is not in `parent` at all.
  */
 export async function moveToNextNumberedFolder(source: string, { parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
-  const [last] = numbered(await readdir(parent), numbering);
-  for (let number = (last?.number ?? 0) + 1; ; number++) {
-    const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
-    const target = path.join(parent, name);
-    const moved = await retryWhileBusy(() =>
+  return takeNext(parent, numbering, (target) =>
+    retryWhileBusy(() =>
       rename(source, target).then(
         () => true,
         async (error: unknown) => {
@@ -63,9 +65,8 @@ export async function moveToNextNumberedFolder(source: string, { parent, ...numb
           throw error;
         },
       ),
-    );
-    if (moved) return name;
-  }
+    ),
+  );
 }
 
 /** Every finished record, newest first. A missing `parent` counts as empty. */

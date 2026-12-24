@@ -8,7 +8,7 @@ import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/mem
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
 import { ModelFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { choose, closeWindows, makeLine, openAndBuild, preview, ready, stillModel } from "./helpers";
+import { choose, closeWindows, makeLine, openAndBuild, openModelPage, preview, ready, stillModel } from "./helpers";
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
 // it goes piece by piece. Its memory comes from the conveyor's size, so it never needs updating.
@@ -41,7 +41,7 @@ test.afterEach(({ browser }) => closeWindows(browser));
 
 test.afterAll(async () => {
   await stopProgram(smallServer?.child);
-  await rm(parent, { recursive: true, force: true });
+  await rm(parent, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Imports the test conveyor into a new workspace on `helper`, waits until it is ready and returns the revision's cache paths and its drawn box on the Model page. */
@@ -56,11 +56,8 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(ready(page)).toBeVisible();
-  await page.getByRole("link", { name: "Model" }).click();
-  // The Overview has a preview too, and it is ready already: wait for the Model page's own, with
-  // the full model on it and the parts card it is framed beside.
-  await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await openModelPage(page);
+  // The model is framed beside the parts card, so wait for that too.
   await expect(page.getByRole("region", { name: "Parts tree" }).getByRole("list")).toBeVisible();
   const drawn = await stillModel(page);
   const cache = modulePaths(workspace.path, "infeed").revisionCache("rev01");

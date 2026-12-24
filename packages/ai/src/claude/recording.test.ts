@@ -5,7 +5,7 @@ import { readTestQuestion } from "./read-errors.ts";
 import { RECORDING, RUN_RECORDING, readRecording, recorder } from "./recording.ts";
 import { TOOLBOX } from "../tools.ts";
 import { RunReader } from "./reader.ts";
-import { CLAUDE_TOOLBOX_TOOLS } from "./run.ts";
+import { CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB } from "./run.ts";
 
 describe("recorder", () => {
   it("drops ids, paths, account details, skill names and the plan's usage share, and keeps what Kinemate reads", () => {
@@ -68,15 +68,16 @@ describe("the recorded real run on the test conveyor", () => {
     expect(reader.ending).toEqual({ end: "done" });
     expect(tools.length).toBeGreaterThan(5);
     expect(tools.every((tool) => ends.has(tool.id))).toBe(true);
-    expect(tools.at(-1)?.words).toBe("Handing in what moves");
+    // It may look at its cycle once more after that.
+    expect(tools.map((tool) => tool.words)).toContain("Handing in what moves");
     expect(reader.cost()).toMatchObject({ usdExact: true });
     expect(reader.cost().tokens.out).toBeGreaterThan(0);
   });
 
-  it("shows Claude Code really started sealed: the tool box connected, and no other tools", async () => {
+  it("shows Claude Code really started sealed: the tool box connected, the web, and no other tools", async () => {
     const init = (await readRecording(RUN_RECORDING)).find((message) => message.type === "system" && message.subtype === "init");
     expect(init).toMatchObject({ mcp_servers: [{ name: TOOLBOX, status: "connected" }], apiKeySource: "none" });
-    expect((init as { tools: string[] }).tools.every((tool) => CLAUDE_TOOLBOX_TOOLS.includes(tool))).toBe(true);
+    expect((init as { tools: string[] }).tools.every((tool) => [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB].includes(tool))).toBe(true);
   });
 });
 

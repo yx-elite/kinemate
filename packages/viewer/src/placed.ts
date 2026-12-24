@@ -7,7 +7,7 @@ import type { Hides } from "./picking.ts";
 export type Placed = Piece & { toScene: Matrix4; toMesh: Matrix4; ball: Sphere };
 
 /** The search tree of a shape, built the first time it is asked for. */
-export const treeOf = (geometry: BufferGeometry) => (geometry.boundsTree ??= new MeshBVH(geometry));
+export const treeOf = (geometry: BufferGeometry) => (geometry.boundsTree ??= new MeshBVH(geometry)) as MeshBVH;
 
 /** Every piece of `model` that shows, where it stands now, but those `hides` says are hidden. The model's places must be up to date. */
 export function placedIn(model: Object3D, hides: Hides): Placed[] {

@@ -116,6 +116,14 @@ async function follow(onEvent: (event: RunEvent, id: string) => unknown = () => 
 /** Waits until the ended run has written its usage line and deleted its folder. */
 const settled = () => runs.stopAll();
 
+/** Rejects every change of the run, and returns what happened in it. */
+async function rejected(): Promise<RunEvent[]> {
+  const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
+  await settled();
+  expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+  return events;
+}
+
 /** Makes `edit` while a change's card waits, then accepts the change, which must then be refused. */
 async function refusedAfter(edit: () => Promise<unknown>): Promise<void> {
   const events = await follow(async (event, run) => {
@@ -637,9 +645,7 @@ describe("Kinora's changes to the motion", () => {
   it("leaves the motion as it was when you reject, and tells Kinora", async () => {
     await savedMotion();
     await start([faster(0.2)], "faster", { find: false });
-    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
-    await settled();
-    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+    const events = await rejected();
     expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: false });
     expect(await timeOf("s1")).toBe(0.3);
   });
@@ -760,9 +766,7 @@ describe("Kinora's changes to the showcase tour", () => {
 
   it("leaves the tour as it was when you reject", async () => {
     await start([shorter(3)], "shorter", { find: false, line });
-    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, false));
-    await settled();
-    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "rejected" });
+    await rejected();
     expect(await tour()).toBeUndefined();
   });
 

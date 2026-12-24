@@ -17,6 +17,14 @@ beforeEach(async () => {
 
 const light = { scene: "warehouse" } as const;
 
+/** Takes the lock, saves the light and checks that it was kept. Returns the lock. */
+async function lightKept() {
+  const held = await takeLock(root, "infeed");
+  await changeLook(held, (look) => ({ ...look, light }));
+  expect(await readLook(root, "infeed")).toEqual({ format: 1, light });
+  return held;
+}
+
 /** A lock on the module that was let go, and that someone else then took. */
 async function takenOver() {
   const held = await takeLock(root, "infeed");
@@ -28,9 +36,7 @@ async function takenOver() {
 describe("look.json", () => {
   it("reads as nothing chosen until the builder changes it, and then keeps the change", async () => {
     expect(await readLook(root, "infeed")).toEqual({ format: 1 });
-    const held = await takeLock(root, "infeed");
-    await changeLook(held, (look) => ({ ...look, light }));
-    expect(await readLook(root, "infeed")).toEqual({ format: 1, light });
+    await lightKept();
   });
 
   it("writes nothing once someone took over", async () => {
@@ -58,9 +64,7 @@ describe("placement.json", () => {
     const paths = modulePaths(root, "infeed");
     await writeJsonSafely(paths.look, OldLookFile, { format: 1, up: "y" });
     expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y" });
-    const held = await takeLock(root, "infeed");
-    await changeLook(held, (look) => ({ ...look, light }));
-    expect(await readLook(root, "infeed")).toEqual({ format: 1, light });
+    const held = await lightKept();
     expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y" });
     // A later save wins.
     await savePlacement(held, { format: 1, up: "z" });

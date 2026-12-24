@@ -73,10 +73,15 @@ export function pick(model: Object3D, parts: PartIndex, raycaster: Raycaster, hi
 const place = new Matrix4();
 const turn = new Matrix3();
 
-/** The normal of the face `hit` met, in the scene, of length 1, facing the ray that met it. */
-function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
+/** Puts in `place` where the shape `hit` met stands in the scene: its own copy, when it is drawn many times. */
+function placeOf(hit: Intersection) {
   place.copy(hit.object.matrixWorld);
   if (hit.object instanceof InstancedMesh && hit.instanceId !== undefined) place.multiply(hit.object.getMatrixAt(hit.instanceId, new Matrix4()));
+}
+
+/** The normal of the face `hit` met, in the scene, of length 1, facing the ray that met it. */
+function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
+  placeOf(hit);
   // Through the normal matrix: a squeezed mesh, such as a compressed one, turns a normal another way than a point.
   const normal = hit.face!.normal.clone().applyMatrix3(turn.getNormalMatrix(place)).normalize();
   // A face seen from behind, such as one drawn the wrong way round, still faces the one who clicked it.
@@ -107,8 +112,7 @@ const FLAT = 1e-4;
  * a disc, so its middle is on the pin's axis. The point met itself, when the shape has no triangles.
  */
 export function flatMiddle(hit: Intersection<Mesh>, normal: Vector3): Vector3 {
-  place.copy(hit.object.matrixWorld);
-  if (hit.object instanceof InstancedMesh && hit.instanceId !== undefined) place.multiply(hit.object.getMatrixAt(hit.instanceId, new Matrix4()));
+  placeOf(hit);
   const position = hit.object.geometry.getAttribute("position");
   const index = hit.object.geometry.getIndex();
   const count = index ? index.count : position.count;

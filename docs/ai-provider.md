@@ -279,7 +279,7 @@ text is ever read as a command.
 ### The sealed test question
 
 The question is: "Reply with the single word: ready." The Agent SDK (pinned to exactly
-`0.3.337`) starts Claude Code with these flags:
+`0.3.353`) starts Claude Code with these flags:
 
 ```
 claude --output-format stream-json --verbose --input-format stream-json

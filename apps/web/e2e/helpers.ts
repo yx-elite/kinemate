@@ -113,6 +113,13 @@ export const reportGraphics = (page: Page, renderer: string) =>
 /** The 3D preview on the Model page. */
 export const preview = (page: Page) => page.getByRole("img", { name: /^3D preview of/ });
 
+/** Goes to the Model page and waits for the full model on it. The Overview has a preview too, so it waits for the page first. */
+export async function openModelPage(page: Page) {
+  await page.getByRole("link", { name: "Model" }).click();
+  await page.waitForURL(/\/model$/);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+}
+
 /**
  * The box around what the preview draws, in pixels of the page: the pixels that change when its
  * canvas is hidden. The cards floating on the stage and the sidebar lying over it are hidden
