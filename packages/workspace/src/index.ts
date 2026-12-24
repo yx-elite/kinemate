@@ -6,6 +6,7 @@ export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
 export * from "./errors.ts";
 export { readJson } from "./fs/read-json.ts";
+export { removeScratch } from "./fs/remove-scratch.ts";
 export { writeJsonSafely } from "./fs/write-json-safely.ts";
 export { defaultFolder, listFolders } from "./list-folders.ts";
 export { clearLocalCopies, type LocalCopies, localCopies } from "./local-copies.ts";

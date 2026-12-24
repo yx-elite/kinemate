@@ -2,11 +2,11 @@ import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promis
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { existsSync } from "node:fs";
+import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { isFile } from "@kinemate/programs";
 import { type HeldLock, importStep, LockLostError, localPaths, modulePaths, readCache, readRevision, releaseLock, StepChangedError, takeLock } from "@kinemate/workspace";
 import { planProcessing } from "./memory.ts";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
 import { runRevisionJob } from "./revision-job.ts";
 
 let root: string;
@@ -105,6 +105,32 @@ test("process saves the part list and the packed 3D files, and leaves no job fol
   expect(Object.keys(model?.seconds ?? {})).toEqual(expect.arrayContaining(["read", "model", "far"]));
   expect(await leftInCache()).toEqual(["model", "parts.json"]);
   expect((await readdir(modulePaths(root, "infeed").revisionCache("rev01").modelFolder)).sort()).toEqual(["model-far.glb", "model.glb", "model.json"]);
+});
+
+test("a saved model is done, also when the job's folders can't be deleted", async () => {
+  const log = vi.spyOn(console, "error").mockImplementation(() => {});
+  const stuck: string[] = [];
+  const job = runRevisionJob(held, "rev01", "process", {
+    onMessage: (message) => {
+      if (message.type !== "step" || message.step !== "far") return;
+      // A folder that can't be changed stands for a file that a virus scanner has open on Windows.
+      for (const jobs of [modulePaths(root, "infeed").revisionCache("rev01").folder, path.join(root, "home", "cache", "jobs")]) {
+        const folder = path.join(jobs, readdirSync(jobs).find((name) => /^\.?job-/.test(name))!, "open");
+        mkdirSync(folder);
+        writeFileSync(path.join(folder, "file"), "");
+        chmodSync(folder, 0o500);
+        stuck.push(folder);
+      }
+    },
+  });
+  try {
+    await expect(job).resolves.toMatchObject({ state: "done" });
+    expect(await readCache(root, "infeed", "rev01", "model")).not.toBeNull();
+    expect(stuck).toHaveLength(2);
+  } finally {
+    for (const folder of stuck.filter(existsSync)) chmodSync(folder, 0o700);
+    log.mockRestore();
+  }
 });
 
 test("model.json names whoever processed the file as the lock names them, with the name and face they chose", async () => {
