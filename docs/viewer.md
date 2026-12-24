@@ -777,10 +777,10 @@ side that already faces the workspace's front.
 ### Floor
 
 The floor, the machine's shadow, the grid, the studio floor and the factory all stand at the
-machine's lowest point. A bolt or a wall plug that sticks out below the feet then lifts the whole
-machine. **Click a face** under "Where the floor is" fixes that: click the flat face the machine
-stands on, such as the bottom of a foot, and the floor moves to its height. The bottom view (key 6)
-shows the feet from below.
+machine's lowest point, as it was drawn: the cycle never moves the floor. A bolt or a wall plug that
+sticks out below the feet then lifts the whole machine. **Click a face** under "Where the floor is"
+fixes that: click the flat face the machine stands on, such as the bottom of a foot, and the floor
+moves to its height. The bottom view (key 6) shows the feet from below.
 
 - The face must be flat: it faces straight up or down, within 5 degrees. A click on any other face
   says so, and you can click again.

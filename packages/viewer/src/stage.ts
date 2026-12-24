@@ -46,7 +46,7 @@ import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
 import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
-import { boxOf, createMoving, middleOfBox, placeOnce } from "./moving.ts";
+import { boxOf, createMoving, middleOfBox, type Moving, placeOnce } from "./moving.ts";
 import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
@@ -171,8 +171,9 @@ type Shown = Pick<Hiding, "hides" | "placeOf">;
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
  * model far closer than one box around it all, which leaves its corners empty on a long machine
  * seen at an angle. Only the parts that show, unless `all`: a hidden part counts where it stands.
+ * With `drawnAt`, each part counts where it was drawn, wherever the cycle has it now.
  */
-function partCorners(object: Object3D, hiding: Shown, all = false): Vector3[] {
+function partCorners(object: Object3D, hiding: Shown, all = false, drawnAt?: Moving["drawnAt"]): Vector3[] {
   object.updateWorldMatrix(true, true);
   const pieces: Piece[] = [];
   object.traverse((mesh) => {
@@ -180,17 +181,20 @@ function partCorners(object: Object3D, hiding: Shown, all = false): Vector3[] {
     if (!(mesh instanceof InstancedMesh)) pieces.push({ mesh });
     else for (let copy = 0; copy < mesh.count; copy++) pieces.push({ mesh, copy });
   });
-  return pieceCorners(all ? pieces : pieces.filter((piece) => !hiding.hides(piece)), hiding);
+  return pieceCorners(all ? pieces : pieces.filter((piece) => !hiding.hides(piece)), hiding, drawnAt);
 }
 
-/** The corners of each piece's own box in the scene, a hidden copy's where it stands. Its model's places must be up to date. */
-function pieceCorners(pieces: Piece[], hiding: Shown): Vector3[] {
+/** The corners of each piece's own box in the scene, a hidden copy's where it stands, or where `drawnAt` says it was drawn. Its model's places must be up to date. */
+function pieceCorners(pieces: Piece[], hiding: Shown, drawnAt?: Moving["drawnAt"]): Vector3[] {
   const corners: Vector3[] = [];
   const place = new Matrix4();
-  for (const { mesh, copy } of pieces) {
+  for (const piece of pieces) {
+    const { mesh, copy } = piece;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox!;
-    if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
+    const drawn = drawnAt?.(piece);
+    if (drawn) place.multiplyMatrices(copy === undefined ? mesh.parent!.matrixWorld : mesh.matrixWorld, drawn);
+    else if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
     else place.copy(mesh.matrixWorld);
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
   }
@@ -1993,13 +1997,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   }
 
   /**
-   * Measures the model as it stands now: after its upright turn and its turn to the front, which
-   * the box must see. The box holds the hidden parts too, so the floor never moves when a part hides.
+   * Measures the model as it was drawn, wherever the cycle has its parts now, after its upright turn and
+   * its turn to the front, which the box must see. The box holds the hidden parts too, so the floor never
+   * moves when a part hides.
    */
   function measure() {
     if (!model) return;
     facingSeen = undefined;
-    const box = new Box3().setFromPoints(partCorners(model, hiding, true));
+    const box = new Box3().setFromPoints(partCorners(model, hiding, true, moving.drawnAt));
     shape = { box, centre: box.getCenter(new Vector3()), radius: box.getSize(new Vector3()).length() / 2 || 1 };
     placeCut();
   }

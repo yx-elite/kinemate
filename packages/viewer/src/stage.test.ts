@@ -1314,6 +1314,26 @@ describe("playing a cycle", () => {
     expect(heard).toHaveBeenLastCalledWith(1, false, 1, 0);
   });
 
+  it.each([
+    { what: "the full model comes", again: (stage: Stage) => stage.load("machine.glb", true) },
+    { what: "its front changes", again: (stage: Stage) => stage.setPlacement("z", "+y") },
+  ])("lays the floor for the machine as drawn, wherever the cycle has it as $what", async ({ again }) => {
+    lifted();
+    const stage = newStage();
+    const footprint = vi.fn();
+    stage.watchFootprint(footprint);
+    await stage.load("machine.glb");
+    const asDrawn = footprint.mock.lastCall![0];
+    // The lift slides 5 m out to the side.
+    stage.setMotion(lift(5000, [1, 0, 0]));
+    stage.setPlayhead(1);
+    play(1);
+    await again(stage);
+    stage.resetView();
+    play(60);
+    expect(footprint.mock.lastCall![0]).toEqual(asDrawn.map((side: number) => expect.closeTo(side)));
+  });
+
   it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {
     lifted();
     const stage = await staged();
