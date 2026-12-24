@@ -1038,8 +1038,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         }),
       );
       hideAll();
-      // What is marked of the things that fade now hides: the mark leaves those.
-      if (marks.shown) mark();
+      // The mark leaves what is marked of the things that fade now, and comes back on those that don't any more.
+      remark();
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
     shades.place(poses);
@@ -1091,6 +1091,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         faded = fadedPaths = [];
         fading.show(model, []);
         hideAll();
+        remark();
       }
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
@@ -1143,8 +1144,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const fadeToSeeing = () => {
     if (!model || !parts) return;
     model.updateWorldMatrix(true, true);
+    const before = glass.held();
     glass.set(new Map(seeing.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
     applyHidden();
+    // With no fade between, a part is solid at once.
+    const held = new Set(glass.held());
+    if (before.some((path) => !held.has(path))) remark();
   };
   /** Whether every shape of the model has its search tree, or they are being built. */
   let trees = { built: false, building: false };
@@ -1205,6 +1210,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     marksMove = undefined;
     placePins();
     dirty = true;
+  };
+  /** Marks what is marked again, if anything: other parts show now. */
+  const remark = () => {
+    if (markedPaths().length > 0) mark();
   };
   let tellPick: ((path: string | null) => void) | undefined;
   let tellMenu: ((path: string | null, at: { x: number; y: number }) => void) | undefined;
@@ -1526,7 +1535,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const fade = (now: number) => {
     const { fading, solid } = glass.step(now);
     if (fading) dirty = true;
-    if (solid) applyHidden();
+    if (!solid) return;
+    applyHidden();
+    remark();
   };
   /** Stands what goes with the machine or the camera where it belongs now. */
   const placeAround = () => {

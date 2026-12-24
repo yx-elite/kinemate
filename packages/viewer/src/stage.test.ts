@@ -182,6 +182,11 @@ function shown(is: (mesh: Mesh) => boolean): Mesh[] {
   });
   return found;
 }
+/** The marks, or the glass, the last picture shows on the part at `path`. */
+const overlaid = (path: string) => {
+  const { geometry } = drawn((mesh) => mesh.userData.part === path);
+  return shown((mesh) => mesh.material instanceof MeshMatcapMaterial && mesh.geometry === geometry);
+};
 
 /** Presses and lets go of a mouse button in the middle of the 3D view: the main one, or the right one for 2. */
 function click(button = 0) {
@@ -977,6 +982,26 @@ describe("a carried thing that leaves the machine", () => {
     play(1);
     expect(cuts()).toEqual(whole);
   });
+
+  it("is marked again once it is back, when it is the selected part", async () => {
+    const stage = await withPallet();
+    stage.setSelected("Machine/Pallet");
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+    stage.setPlayhead(0.5);
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(0);
+    stage.setPlayhead(0);
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+
+    // The same when it is back because it leaves no more.
+    stage.setPlayhead(0.5);
+    play(1);
+    stage.setMotion({ ...leaving, groups: [], steps: [] });
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+  });
 });
 
 describe("playing a cycle", () => {
@@ -1211,6 +1236,22 @@ describe("playing a cycle", () => {
     stage.setGlass(null);
     play(30);
     expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
+  });
+
+  it.each([{ motion: "ease", fades: true }, { motion: "less motion", fades: false }])("marks the selected part once a step's glass is solid again, with $motion", async ({ fades }) => {
+    lifted();
+    vi.stubGlobal("matchMedia", () => ({ matches: !fades }));
+    const stage = await staged();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    stage.setGlass(["Machine/Lift"]);
+    play(40);
+    // Picked in the parts list while the step sees through it.
+    stage.setSelected("Machine/Lift");
+    play(2);
+    stage.setGlass(null);
+    play(40);
+    expect(shown((mesh) => mesh.userData.part === "Machine/Lift")).toHaveLength(1);
+    expect(overlaid("Machine/Lift")).toHaveLength(1);
   });
 
   it("cuts a part on its way to see-through where the machine is cut", async () => {

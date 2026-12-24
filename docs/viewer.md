@@ -847,7 +847,8 @@ playing if it played. Anything else starts again at 0, stopped: another proposal
 or revision, also when neither file came from a proposal.
 
 The selected and marked parts keep their mark while they move. The mark is drawn once and then only
-moved, and only while a marked part belongs to a group or belt of the cycle.
+moved, and only while a marked part belongs to a group or belt of the cycle. A part has no mark while it
+fades, and gets it back once it is solid again.
 
 ### Motion arrows and labels
 
