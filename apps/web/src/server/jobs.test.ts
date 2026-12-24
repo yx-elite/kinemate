@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { estimateStep, type JobEnd } from "@kinemate/geometry";
-import { CACHE_RECIPE, type Person, type Step } from "@kinemate/schema";
+import { CACHE_RECIPE, type ModelFile, type Person, type Step } from "@kinemate/schema";
 import { importStep, modulePaths, publishCache, takeLock } from "@kinemate/workspace";
 import { asIs, say } from "@kinemate/words";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
@@ -263,6 +263,33 @@ describe("the job queue", () => {
     const jobs = createJobs();
     await jobs.start(held, revision.id, "scan");
     expect((await jobs.list(held)).map((job) => job.kind)).toEqual(["scan"]);
+    await jobs.stopAll();
+  });
+
+  it.each(["parts", "model"] as const)("processes a revision again when its saved %s file can't be read, and not when both files are fine", async (damaged) => {
+    const { held, revision } = await oneImport();
+    vi.stubEnv("KINEMATE_WORKER", path.join(held.root, "no-worker"));
+    const madeFrom = { format: 1 as const, sha256: revision.sha256, recipe: CACHE_RECIPE };
+    const model: ModelFile = {
+      ...madeFrom,
+      madeAt: new Date().toISOString(),
+      madeBy: held.lock.builder,
+      mode: "whole",
+      files: { model: 1, far: 1 },
+      counts: { parts: 0, shapes: 0, triangles: 0, farTriangles: 0 },
+      seconds: {},
+      peakMemory: 0,
+      warnings: [],
+    };
+    await publishCache(held, revision.id, "parts", { ...madeFrom, units: "mm", shapes: {}, parts: [], skipped: [] });
+    await publishCache(held, revision.id, "model", model);
+    const jobs = createJobs();
+    await jobs.start(held, revision.id, "process");
+    expect(await jobs.list(held)).toEqual([]);
+
+    await writeFile(modulePaths(held.root, "infeed").revisionCache(revision.id)[damaged], '{"format":1,"sha256":"00');
+    await jobs.start(held, revision.id, "process");
+    expect((await jobs.list(held)).map((job) => job.kind)).toEqual(["process"]);
     await jobs.stopAll();
   });
 });

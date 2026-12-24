@@ -336,8 +336,9 @@ the first picture. People never use those, so the speed is checked with the Mac'
 
 **It fixes itself.** When you start building a module, Kinemate looks at the revision it is on, the
 newest unless a restore chose another. If
-its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
-deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
+its parts tree, its part list or its 3D model is missing or can't be read, it processes it again,
+without a click. So a crash, a deleted `cache/` folder, a shared folder that copied only half or a
+newer recipe all end the same way. Older revisions wait until you
 press **Process** on their row. A failure that would only come back, because the file isn't STEP,
 OpenCascade can't read it or finds no solid in it, it needs more memory than this computer has, or
 the workspace's copy changed, stays on the row instead. It runs again only when you press **Try

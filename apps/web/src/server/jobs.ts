@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
-import { currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
+import { type CacheKind, currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
 import { type Said, say, told } from "@kinemate/words";
 import { type ModuleRef, moduleKey } from "./module-ref";
 
@@ -12,14 +12,14 @@ import { type ModuleRef, moduleKey } from "./module-ref";
 const LANES = { quick: Infinity, heavy: 1 };
 type Lane = keyof typeof LANES;
 /**
- * The lane of each job, the cache file that shows it is done, and the job of the same revision it
+ * The lane of each job, the cache files that show it is done, and the job of the same revision it
  * waits for. Processing waits for the scan, so the parts tree shows first, and the two never read
  * one STEP file at the same time.
  */
 const KINDS = {
-  scan: { lane: "quick", cache: "tree", after: null },
-  process: { lane: "heavy", cache: "model", after: "scan" },
-} as const satisfies Record<JobKind, { lane: Lane; cache: string; after: JobKind | null }>;
+  scan: { lane: "quick", caches: ["tree"], after: null },
+  process: { lane: "heavy", caches: ["parts", "model"], after: "scan" },
+} as const satisfies Record<JobKind, { lane: Lane; caches: readonly CacheKind[]; after: JobKind | null }>;
 /** How often the helper looks for other computers' jobs on the disk, in ms. */
 const LOOK_ELSEWHERE_EVERY = 1_000;
 
@@ -165,7 +165,8 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
      */
     async start(held: HeldLock, revisionId: string, kind: JobKind, { byItself = false } = {}): Promise<void> {
       const failed = sameJob(held, kind, revisionId);
-      if (await readCache(held.root, held.moduleId, revisionId, KINDS[kind].cache)) {
+      const saved = await Promise.all(KINDS[kind].caches.map((cache) => readCache(held.root, held.moduleId, revisionId, cache)));
+      if (saved.every(Boolean)) {
         if (failed?.state === "failed") remove(failed);
         return;
       }
