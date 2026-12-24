@@ -388,8 +388,9 @@ Meanwhile the stage shows the new move as it would be: its parts in lime and the
 travel, as a chosen step's. A belt's arrow runs the length of its parts. **Make move** (or Enter)
 adds it to the motion as one change (`adding` in `make-move.ts`), so **Undo** takes it away. It is
 made by hand, sure, with no steps yet: its row on the timeline is where you add them. Its id comes
-from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it.
-When someone else starts to build, the card keeps the move and says why **Make move** is off.
+from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it, and
+so does going to another page. When someone else starts to build, the card keeps the move and says
+why **Make move** is off.
 
 ## Kinora's changes
 

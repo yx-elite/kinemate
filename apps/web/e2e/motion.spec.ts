@@ -582,6 +582,14 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
   await expect(card.getByRole("button", { name: "Make the move" })).toBeDisabled({ timeout: 10_000 });
   await expect(card).toContainText("Only the builder can change the motion.");
+  // A face you were to pick for it is not asked for on another page.
+  await card.getByRole("button", { name: "Pick face" }).click();
+  const hint = page.getByRole("status", { name: "Way it moves" });
+  await expect(hint).toBeVisible();
+  const pages = page.getByRole("navigation", { name: "Module pages" });
+  await pages.getByRole("link", { name: "Model", exact: true }).click();
+  await expect(pages.getByRole("link", { name: "Model", exact: true })).toHaveAttribute("aria-current", "page");
+  await expect(hint).toBeHidden();
 });
 
 test("Home goes to the start of the cycle, and ? lists the Motion page's shortcuts first", { tag: ["@motion"] }, async ({ page }) => {
