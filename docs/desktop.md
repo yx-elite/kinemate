@@ -166,9 +166,10 @@ that fails for a new user.
 
 macOS opens an app from the internet only when it is signed with a Developer ID certificate and
 notarized: Apple checks it for harm and stamps it. Updates on macOS also need a signed app. The app
-runs with the hardened runtime, which notarizing needs, and `entitlements.mac.plist` lists the three
+runs with the hardened runtime, which notarizing needs, and `entitlements.mac.plist` lists the four
 things it may still do: build code while it runs (Electron's JavaScript engine), write code into
-memory (some Python packages, such as cffi), and load libraries signed by others (Python packages).
+memory (some Python packages, such as cffi), load libraries signed by others (Python packages), and
+use the microphone (voice). macOS still asks you before Kinemate hears anything.
 
 `.github/workflows/desktop.yml` signs and notarizes on pushes to `main`, version tags and runs by hand,
 once these repository secrets are set. Pull requests stay unsigned, so they stay quick.
