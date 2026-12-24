@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
 import { readSettings } from "./provider";
 
 const line = freshLine("model");
@@ -1633,9 +1633,9 @@ async function middleBesideParts(page: Page): Promise<[number, number]> {
 
 test("parts dragged wide leave the model framed beside them, a double-click sets them back, and the floating card stays on the stage when the side panel opens", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
-  /** Pulls an edge 400 px to the right. */
+  /** Pulls an edge 400 px to the right, once its panel stands still: a panel glides to its new place as the window changes size. */
   const pull = async (edge: Locator) => {
-    const at = (await edge.boundingBox())!;
+    const at = await stillBox(edge);
     await page.mouse.move(at.x + at.width / 2, at.y + at.height / 2);
     await page.mouse.down();
     await page.mouse.move(at.x + 400, at.y + at.height / 2, { steps: 2 });

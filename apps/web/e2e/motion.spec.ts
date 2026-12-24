@@ -1997,8 +1997,8 @@ test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  // The line under the chat says it in short; the note above the bar says it in full.
-  await expect(footer(motion)).toContainText("Stopped · Spending limit");
+  // The line under the chat says it in short; the note above the bar says it in full. The run first starts two programs, which takes a busy computer a while.
+  await expect(footer(motion)).toContainText("Stopped · Spending limit", { timeout: 20_000 });
   await expect(motion.getByRole("region", { name: "Why it stopped" })).toContainText("Stopped at the spending limit");
 });
 
