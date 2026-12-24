@@ -20,6 +20,8 @@ const START_WITHIN = 3 * 60 * 1000;
 // The helper frees its locks within 3 s of being asked to quit. Past this it is ended by force,
 // with every program it started.
 const QUIT_WITHIN = 8_000;
+// How long the box about a helper that stopped waits for the end of its log.
+const LOGGED_WITHIN = 1_000;
 let helper;
 // The app itself stops the helper, to quit or for an update.
 let stopping = false;
@@ -60,9 +62,11 @@ function startHelper(port) {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
     windowsHide: true,
   });
-  child.stdout.pipe(log);
-  child.stderr.pipe(log);
-  return { child, logFile };
+  // The file ends with the helper: the first output to end would shut it for the other one too.
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  child.once("close", () => log.end());
+  return { child, logFile, logged: new Promise((resolve) => log.once("finish", resolve)) };
 }
 
 // A program ended by a signal has no exit code.
@@ -152,7 +156,7 @@ async function open() {
     if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
-  const { child, logFile } = startHelper(port);
+  const { child, logFile, logged } = startHelper(port);
   helper = child;
   const giveUp = (title, why) => {
     dialog.showErrorBox(title, `${why}\n\n${t("desktop.failed.log")}\n${logFile}`);
@@ -160,7 +164,10 @@ async function open() {
   };
   let opened = false;
   // Without the helper no page works. When it stops by itself, now or later, Kinemate says why and quits.
-  child.once("exit", (code, signal) => {
+  child.once("exit", async (code, signal) => {
+    // Its last words may still be on their way to the log, and nothing moves while the box shows. Not
+    // for long: a program it left behind can hold its outputs open.
+    await Promise.race([logged, sleep(LOGGED_WITHIN)]);
     if (stopping) return;
     // As text: a number gets commas, and Windows' long codes are looked up without them.
     giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));

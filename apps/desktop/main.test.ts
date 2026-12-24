@@ -1,3 +1,4 @@
+import { readFileSync } from "node:fs";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { openApp } from "./test/stand-in-electron.ts";
 
@@ -39,6 +40,37 @@ describe("when the helper stops by itself", () => {
     Object.assign(await app.helper(), { exitCode: code }).emit("exit", code, null);
     await app.quits();
     expect(app.seen.box?.words).toContain("The helper stopped (exit code 3221225477).");
+  });
+
+  it("keeps in the log what it says after its other output has ended", async () => {
+    const app = openApp(`
+      const { closeSync, writeSync } = require("node:fs");
+      closeSync(1);
+      setTimeout(() => {
+        writeSync(2, "the end");
+        process.exit(1);
+      }, 200);
+    `);
+    await app.quits();
+    expect(app.seen.box?.words).toContain("The helper stopped (exit code 1).");
+    expect(app.seen.box?.log).toBe("the end");
+  });
+
+  it("shows the message once its last words are in the log", async () => {
+    const app = openApp(`
+      console.log("ready");
+      process.on("message", () => {
+        console.error("the end");
+        process.exit(1);
+      });
+    `);
+    const helper = await app.helper();
+    await vi.waitFor(() => expect(readFileSync(app.logFile, "utf8")).toBe("ready\n"), { timeout: 10_000 });
+    // The app can hear that a program ended before it has read all of its words.
+    helper.emit("exit", 1, null);
+    helper.send("now");
+    await app.quits();
+    expect(app.seen.box?.log).toBe("ready\nthe end\n");
   });
 });
 
