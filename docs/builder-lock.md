@@ -106,6 +106,8 @@ other computer's clock never counts.
 | The builder opens the app again after a crash | "you, checking" for 20 s, then **Resume building** | The countdown goes away once they resume |
 | The builder resumes as someone else takes over | Exactly one of them builds. The other is told who. | "Building: *winner*" |
 | The builder's network drive is slow, and one beat is late | "Building: you" | Still "Building: *name*". One late beat is not a stop. |
+| The builder's network drive drops, and comes back before 2 minutes | "Building: you". A change made meanwhile is not saved, and says so. | At most a countdown, which goes away when the heartbeat moves |
+| The builder's network drive stays away past 2 minutes, and someone took over | "Building: *new builder*" once the drive is back. Nothing was saved meanwhile. | "Building: *new builder*" |
 | A crash leaves `lock.json` empty | (app gone) | "Building: unknown", then **Take over** at 2 min |
 | A crash leaves a claim behind, halfway through a takeover | (app gone) | A countdown again, and **Take over** 2 min after the claim stopped changing |
 
@@ -146,7 +148,8 @@ The builder's app:
    two people can never both start.
 2. Every 10 seconds, checks that `lock.json` still holds its own token, then rewrites its
    heartbeat with the next number. It writes a temporary file and swaps it in, so nobody reads a
-   half-written file.
+   half-written file. While its network drive is away it skips the beat (see
+   [When the network drive drops](#when-the-network-drive-drops)).
 3. On **Stop building**, removes `lock.json` and its heartbeat.
 4. If `lock.json` holds another token, someone took over. The app stops beating and removes its
    old heartbeat file.
@@ -201,6 +204,29 @@ a module someone deleted meanwhile never comes back as an empty folder. A file i
 old one first, and the lock is checked again right before the new one takes its place
 (`writeAsBuilder`), so an old builder whose computer stalled for minutes never saves over the new
 builder's file. Only the instant of the rename itself is left open.
+
+## When the network drive drops
+
+While the builder's drive is away, their app can't find `lock.json`. That doesn't mean someone took
+over. So an app that holds a lock asks one function how it stands, `lockStanding` in `lock.ts`. Every
+save, the heartbeat, the page's read of the lock and the check during an AI run all use it:
+
+| What the app finds | What it means | What the app does |
+|---|---|---|
+| `lock.json` with its own token | **Mine** | Goes on. |
+| `lock.json` with another token, or one that can't be read | **Lost**: someone took over. | Stops building, with its jobs and Kinora's run, and saves nothing. |
+| No `lock.json`, but the workspace's `modules/` folder is there | **Lost**: the lock ended, or someone deleted the module. | The same |
+| No `lock.json` and no `modules/` folder | **Away**: nobody can tell who builds. | Skips this beat or check, and asks again. A save fails and says that the folder can't be reached. |
+
+Away is never the end of a turn, however long it lasts, and never a reason to save. Once the drive is
+back, `lock.json` tells whether someone took over meanwhile. If nobody did, the builder goes on with
+the same lock.
+
+**Stop building** needs the drive too, to free the lock, so it fails the same way. Stopping a job or
+Kinora's run, and answering Kinora, write nothing into the module, so they still work.
+
+A workspace that someone moved, renamed or deleted looks the same as one that is away. Kinemate saves
+nothing there, and keeps asking until you close it.
 
 ## Closing the app, or a crash
 

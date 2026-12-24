@@ -96,7 +96,7 @@ export function createBuilders({
     return result;
   }
 
-  /** Reads the lock. A lock this helper lost to a takeover is forgotten here. */
+  /** Reads the lock. A lock this helper lost to a takeover is forgotten here. While the workspace is away it fails, and this helper goes on building. */
   async function check(entry: Entry): Promise<LockState> {
     const state = await entry.watch.check(entry.building?.held);
     if (entry.building && state.kind !== "mine") await forget(entry);
@@ -168,6 +168,11 @@ export function createBuilders({
   /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
   async function buildingIn(entry: Entry, window: string): Promise<Building> {
     await check(entry);
+    return lastKnownIn(entry, window);
+  }
+
+  /** As `buildingIn`, without a look at the disk: only for what writes nothing into the module. */
+  function lastKnownIn(entry: Entry, window: string): Building {
     if (entry.building?.window !== window) throw new NotBuildingError();
     return entry.building;
   }
@@ -197,7 +202,11 @@ export function createBuilders({
   const ACTIONS: Record<LockAction, (entry: Entry, module: ModuleRef, window: string) => Promise<void>> = {
     take: (entry, module, window) => become(entry, module, window, false),
     "take-over": (entry, module, window) => become(entry, module, window, true),
-    stop: (entry, _, window) => stop(entry, window),
+    stop: async (entry, _, window) => {
+      // While the workspace is away its lock can't be freed, so you go on building instead of leaving a lock nobody holds.
+      await check(entry);
+      await stop(entry, window);
+    },
   };
 
   return {
@@ -239,16 +248,26 @@ export function createBuilders({
     /** Stops job `id` of the module, for the window that builds, and waits until its worker has ended. */
     cancelJob: (module: ModuleRef, window: string, id: string) =>
       inOrder(module, async (entry) => {
-        await buildingIn(entry, window);
+        lastKnownIn(entry, window);
         await jobs.cancel(module, id);
       }),
 
     /**
-     * Does `work` with the module's lock, for the window that builds, such as starting or stopping
-     * an AI run. It waits its turn in the module's queue, so building can't end halfway through.
+     * Does `work` with the module's lock, for the window that builds, such as starting an AI run. It
+     * waits its turn in the module's queue, so building can't end halfway through.
      */
     asBuilder: <T>(module: ModuleRef, window: string, work: (held: HeldLock) => Promise<T> | T) =>
       inOrder(module, async (entry) => work((await buildingIn(entry, window)).held)),
+
+    /**
+     * Does `work` for the window that builds, also while the workspace is away, such as stopping an AI
+     * run or answering it. Only for what writes nothing into the module.
+     */
+    asBuilderEvenAway: <T>(module: ModuleRef, window: string, work: () => Promise<T> | T) =>
+      inOrder(module, async (entry) => {
+        lastKnownIn(entry, window);
+        return work();
+      }),
 
     /**
      * Does `work` in the module's queue, so it never runs at the same time as the engineer's own

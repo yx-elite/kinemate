@@ -89,7 +89,8 @@ default or the model Gemini CLI on Auto answered with.
 2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
    happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
    rewrites `note.json` in the run folder: the usage line so far, and which chat is the run's.
-   Every 5 seconds it checks that this computer still builds the module.
+   Every 5 seconds it checks that this computer still builds the module. While the workspace's
+   network drive is away, the run goes on and the next check asks again.
 3. **The proposal.** The moment the tool box takes a proposal, the helper saves it into the module
    as `proposals/pNNN/proposal.json`, with the part list it came from, who ran it, the hint, the
    cost so far and every question with its answer. It checks the lock right before it writes. Each

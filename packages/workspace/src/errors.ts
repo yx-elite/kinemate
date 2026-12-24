@@ -155,6 +155,13 @@ export class LockLostError extends KinemateError {
   }
 }
 
+/** Nothing of the workspace can be found right now, such as while its network drive drops, so nobody can tell who builds. Nothing was written. */
+export class WorkspaceAwayError extends KinemateError {
+  constructor() {
+    super("WORKSPACE_AWAY", say("errors.workspaceAway"));
+  }
+}
+
 /** The file doesn't start the way every STEP file does. Nothing was saved. */
 export class NotAStepFileError extends KinemateError {
   constructor(fileName: string) {

@@ -16,7 +16,7 @@ export { listModules, moduleChangedAt } from "./list-modules.ts";
 export { makeLocalJobFolder, removeLocalJobFolders, removeUnfinishedSaves } from "./local-jobs.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
-export { assertStillMine, type HeldLock, isStillMine, type LockTiming } from "./lock/lock.ts";
+export { assertStillMine, type HeldLock, lockStanding, type LockTiming } from "./lock/lock.ts";
 export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";

@@ -1,13 +1,14 @@
 import { stat } from "node:fs/promises";
 import { type BrokenLock, HeartbeatFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
+import { WorkspaceAwayError } from "../errors.ts";
 import { readJson } from "../fs/read-json.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
 import { currentPerson, isSamePerson } from "../person.ts";
-import { claimsOn, type HeldLock, LOCK_TIMING, type LockTiming, readLock } from "./lock.ts";
+import { claimsOn, type HeldLock, LOCK_TIMING, lockStanding, type LockTiming, readLock } from "./lock.ts";
 
 export type LockWatch = {
-  /** Reads the lock and says what state it is in for you. `mine` is the lock you hold, if any. */
+  /** Reads the lock and says what state it is in for you. `mine` is the lock you hold, if any: then it fails with `WorkspaceAwayError` while the workspace can't be found. */
   check(mine?: HeldLock): Promise<LockState>;
 };
 
@@ -32,10 +33,18 @@ export function watchLock(
   let seen: Seen | undefined;
   return {
     async check(mine) {
+      if (mine) {
+        const standing = await lockStanding(mine);
+        if (standing === "away") throw new WorkspaceAwayError();
+        if (standing === "mine") {
+          seen = undefined;
+          return { kind: "mine", lock: mine.lock };
+        }
+      }
       const lock = await readLock(paths.lock);
-      if (!lock || (mine && lock.token === mine.lock.token)) {
+      if (!lock) {
         seen = undefined;
-        return mine && lock ? { kind: "mine", lock: mine.lock } : { kind: "free" };
+        return { kind: "free" };
       }
       const [beat, claims, id] = await Promise.all([
         retryWhileBusy(() => readJson(paths.lockBeat(lock.token), HeartbeatFile)),

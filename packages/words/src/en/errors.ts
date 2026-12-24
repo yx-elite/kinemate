@@ -22,6 +22,7 @@ export const errors = {
   workspaceInUse: "{{who}} is building {{module}}. Ask them to stop building, then delete the workspace. Nothing was deleted.",
   builder: { known: "{{person}} on {{computer}}", unknown: "Someone" },
   lockLost: "Someone took over this module, so your change was not saved.",
+  workspaceAway: "Kinemate can't reach this workspace's folder right now, so nothing was changed. Try again once its drive is back.",
   notBuilding: "Start building this module in this window to change it.",
   notDeletable: "Kinemate deletes only the workspace folder it knows, and {{folder}} isn't it any more. Nothing was deleted.",
   deleteUnfinished: "Some files couldn't be deleted. Close any program that uses them, then delete {{folder}} by hand.",
