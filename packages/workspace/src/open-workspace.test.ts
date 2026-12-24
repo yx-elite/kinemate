@@ -6,7 +6,7 @@ import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { NotAWorkspaceError, WorkspaceNotFoundError } from "./errors.ts";
 import { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
-import { findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
+import { findWorkspacePath, idOnList, listRecent, removeRecent } from "./recent.ts";
 import { updateSettings } from "./settings-store.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 
@@ -100,6 +100,17 @@ describe("a workspace in more than one folder", () => {
     await copyOf(line.path, "Backup");
     const next = await openWorkspace(backup);
     expect(await places()).toEqual({ [line.id]: line.path, [id]: moved, [next.id]: backup });
+  });
+
+  it("still knows a copy after an older Kinemate saved a setting, which leaves out what it is a copy of", async () => {
+    const line = await createWorkspace(parent, "Line A");
+    const backup = await copyOf(line.path, "Backup");
+    const { id } = await openWorkspace(backup);
+    await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.map(({ copyOf: _, ...entry }) => entry) }));
+
+    expect(await idOnList(backup, line.id)).toBe(id);
+    expect((await openWorkspaceById(id)).id).toBe(id);
+    expect(await places()).toEqual({ [line.id]: line.path, [id]: backup });
   });
 
   it("keeps a copy apart while the first one's workspace.json is damaged", async () => {

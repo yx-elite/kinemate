@@ -22,12 +22,12 @@ const MAX_RECENT_MODULES = 300;
  */
 export async function addRecent(fileId: string, root: string, moduleId?: string): Promise<RecentWorkspace> {
   const lastOpenedAt = new Date().toISOString();
-  const known = (await loadSettings()).recentWorkspaces.filter((entry) => fileIdOf(entry) === fileId);
+  const known = (await loadSettings()).recentWorkspaces.filter((entry) => holds(entry, fileId));
   // Looked at before the settings change, so a slow drive never holds up another setting. A folder opened by its path on the list needs no look.
   const found = new Map(known.some((entry) => entry.path === root) ? [] : await Promise.all(known.map(async (entry) => [entry.path, await compare(entry, root)] as const)));
 
   const { recentWorkspaces } = await updateSettings((settings) => {
-    const listed = settings.recentWorkspaces.filter((entry) => fileIdOf(entry) === fileId);
+    const listed = settings.recentWorkspaces.filter((entry) => holds(entry, fileId));
     const own = listed.find((entry) => entry.path === root) ?? listed.find((entry) => found.get(entry.path) === "same") ?? listed.find((entry) => found.get(entry.path) === "gone");
     const free = (id: string) => settings.recentWorkspaces.every((entry) => entry.id !== id);
     const id = own?.id ?? [fileId, copyId(fileId, root)].find(free) ?? randomUUID();
@@ -47,8 +47,8 @@ export async function addRecent(fileId: string, root: string, moduleId?: string)
   return recentWorkspaces[0];
 }
 
-/** The id in the workspace.json of a workspace on the recent list. */
-const fileIdOf = ({ id, copyOf }: RecentWorkspace) => copyOf ?? id;
+/** True when `fileId` is the id in the workspace.json of `entry`. An older Kinemate leaves `copyOf` out, but a copy's own id still tells. */
+const holds = ({ id, copyOf, path }: RecentWorkspace, fileId: string) => (copyOf ?? id) === fileId || id === copyId(fileId, path);
 
 /** How the folder of an entry on the list stands to one that is opened: the same folder by another path, another one, or gone from its place. */
 type Found = "same" | "other" | "gone";
@@ -56,7 +56,7 @@ type Found = "same" | "other" | "gone";
 async function compare(entry: RecentWorkspace, root: string): Promise<Found> {
   const read = await catchKinemateError(readJson(workspacePaths(entry.path).file, WorkspaceFile)).catch(() => "no answer" as const);
   // One whose workspace.json is damaged is still there.
-  const there = read instanceof KinemateError || (typeof read === "object" && read.id === fileIdOf(entry));
+  const there = read instanceof KinemateError || (typeof read === "object" && holds(entry, read.id));
   if (there) return (await sameFolder(entry.path, root)) ? "same" : "other";
   // Moved, renamed or deleted, or its drive is away. While it is away, a folder on your own disk is a copy: the
   // windows of the first one wait for the drive. One on another drive is the same, by a new letter or name.
@@ -80,7 +80,7 @@ function copyId(fileId: string, root: string): string {
 /** The id this computer knows the workspace at `root` by, whose workspace.json has the id `fileId`. */
 export async function idOnList(root: string, fileId: string): Promise<string> {
   const { recentWorkspaces } = await loadSettings();
-  return recentWorkspaces.find((entry) => entry.path === root && fileIdOf(entry) === fileId)?.id ?? fileId;
+  return recentWorkspaces.find((entry) => entry.path === root && holds(entry, fileId))?.id ?? fileId;
 }
 
 /**
