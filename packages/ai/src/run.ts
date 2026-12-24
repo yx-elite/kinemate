@@ -225,8 +225,14 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
-      // One that can't be read still gets its answer, so Kinora never waits for nothing.
-      const content: unknown = await readFile(path.join(request.questions, file), "utf8").then(JSON.parse).catch(() => undefined);
+      const text = await readFile(path.join(request.questions, file), "utf8").catch(() => undefined);
+      if (text === undefined) {
+        // Another program may hold the file for a moment, such as a virus scanner on Windows: the next look reads it.
+        asked.delete(id);
+        continue;
+      }
+      // A damaged one still gets its answer, so Kinora never waits for nothing.
+      const content: unknown = await Promise.resolve(text).then(JSON.parse).catch(() => undefined);
       wait(id);
       if (kind === "change") void takeChange(id, content);
       else takeQuestion(id, content);

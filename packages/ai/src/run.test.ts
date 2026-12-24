@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
@@ -251,6 +251,24 @@ describe("the shared run", () => {
     await new Promise((resolve) => setTimeout(resolve, 800));
     expect(answers()).toEqual([{ type: "answer", id: "q1", answer: "40 mm" }]);
     expect(await written()).toEqual({ format: 1, answer: "40 mm" });
+    run.stop();
+    await run.ended;
+  });
+
+  it("still asks a question whose file can't be read at first", async () => {
+    const folder = await runFolder();
+    const { questions } = JSON.parse(await readFile(path.join(folder, "request.json"), "utf8")) as { questions: string };
+    const { settings, events } = settingsFor(folder);
+    const run = await startRunWith(talkOf([() => ({ ending: new Promise<Ending>(() => {}) })]), settings);
+    // A folder can't be read as a file, as one that a virus scanner holds open on Windows.
+    const file = path.join(questions, "q1.question.json");
+    await mkdir(file);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await rm(file, { recursive: true });
+    await writeFile(file, JSON.stringify({ format: 1, question: "How far?", options: [] }));
+
+    await vi.waitFor(() => expect(events).toEqual([{ type: "question", id: "q1", question: "How far?", options: [] }]), 3000);
+    expect(await readdir(questions)).toEqual(["q1.question.json"]);
     run.stop();
     await run.ended;
   });
