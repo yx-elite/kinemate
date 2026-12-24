@@ -60,6 +60,8 @@ export const firstHelperEnv = {
   FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
   KINEMATE_KEYCHAIN_SERVICE: testKeychain,
   KINEMATE_SPEECH_FAKE: fakeHeard,
+  // Offers the languages that aren't finished too, for language.spec.ts. Pages stay in English: the test browser asks for it.
+  KINEMATE_DRAFT_LANGUAGES: "1",
 };
 
 // CI and `pnpm e2e:slow` build the app themselves, before the tests start.

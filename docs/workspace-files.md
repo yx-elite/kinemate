@@ -241,6 +241,8 @@ Your settings live in one file on your own computer:
 It holds:
 
 - `theme`: light, dark or the same as your computer.
+- `language`: the language of the app, such as `zh-CN`, or `auto` for the one your computer prefers. See
+  [languages.md](languages.md).
 - `provider`: the way to the AI you picked, such as your own Claude Code, an API key or Codex. See
   [ai-provider.md](ai-provider.md).
 - `defaultFolder`: where new workspaces go.

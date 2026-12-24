@@ -44,6 +44,9 @@ libraries that apps import.
   folder, downloads, writing down what you said with the model on this computer
   (`transcribe-cpp`) or a cloud service, and the speech stand-in for tests
   (`KINEMATE_SPEECH_FAKE`). See `docs/voice.md`
+- `packages/words/`: every text on screen (`@kinemate/words`), in each language Kinemate speaks: `t()` shows a
+  text by its key, and `numberText` and `dateText` write numbers and dates the reader's way. See
+  `docs/languages.md`
 - `private/`: local-only notes and test files. Gitignored. Never commit it, and never
   copy its contents into tracked files.
 
@@ -190,6 +193,12 @@ truth files say what moves and where each pin is; the score can't score them yet
   Gemini CLI or OpenCode), so never write an engine's name out either: take it from `ENGINES` in the
   same file, and a program's name and words from `PROVIDERS` in
   `apps/web/src/components/provider/providers.ts`.
+- A text on screen goes in `packages/words/src/en/`, never straight into a screen: `t("settings.title")`. Its key
+  says where it stands, not what it says. One whole sentence each, with blanks (`{{why}}`) for what changes and
+  two forms for a count (`parts_one`, `parts_other`). Call `t()` inside a component or a function; a list with
+  texts is a function too (`const themes = () => [...]`). The screens move there one by one: a file whose texts
+  have moved is in `translated` in `apps/web/eslint.config.mjs`, and lint then fails on a text written into it.
+  See `docs/languages.md`.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
   helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
   native code.

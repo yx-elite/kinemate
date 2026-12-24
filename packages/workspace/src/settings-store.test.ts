@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdtemp, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUAL_SHARE } from "@kinemate/schema";
+import { type AppSettings, DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUAL_SHARE } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
@@ -28,10 +28,15 @@ describe("settings store", () => {
     expect(await tryLoadSettings()).toBeInstanceOf(InvalidFileError);
   });
 
-  it("reads a file saved before Kinemate had a welcome page", async () => {
-    const { welcomed: _, ...older } = { ...DEFAULT_SETTINGS, theme: "dark" as const };
+  it.each([
+    ["welcomed", false],
+    ["skills", []],
+    ["language", "auto"],
+  ] as const)("reads a file saved before Kinemate kept `%s`", async (field, usual) => {
+    const older: Partial<AppSettings> = { ...DEFAULT_SETTINGS, theme: "dark" };
+    delete older[field];
     await writeFile(settingsPath(), JSON.stringify(older));
-    expect(await loadSettings()).toEqual({ ...older, welcomed: false });
+    expect(await loadSettings()).toEqual({ ...older, [field]: usual });
   });
 
   it("keeps skills by name: a second save with one name replaces it, and a delete twice is fine", async () => {
@@ -46,12 +51,6 @@ describe("settings store", () => {
     await deleteSkill("stoppers");
     await deleteSkill("stoppers");
     expect((await loadSettings()).skills.map((skill) => skill.name)).toEqual(["belts-on-top"]);
-  });
-
-  it("reads a file saved before Kinemate kept skills", async () => {
-    const { skills: _, ...older } = DEFAULT_SETTINGS;
-    await writeFile(settingsPath(), JSON.stringify(older));
-    expect((await loadSettings()).skills).toEqual([]);
   });
 
   it("marks the welcome page done when a provider is chosen or set up later", async () => {

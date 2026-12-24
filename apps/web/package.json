@@ -25,6 +25,7 @@
     "@kinemate/share": "workspace:*",
     "@kinemate/speech": "workspace:*",
     "@kinemate/viewer": "workspace:*",
+    "@kinemate/words": "workspace:*",
     "@kinemate/workspace": "workspace:*",
     "class-variance-authority": "^0.7.1",
     "cn": "^0.5.2",
@@ -61,6 +62,7 @@
     "esbuild": "^0.28.2",
     "eslint": "^10",
     "eslint-config-next": "16.5.0",
+    "eslint-plugin-i18next": "^6.1.5",
     "tailwindcss": "4.3.5",
     "typescript": "^5"
   }

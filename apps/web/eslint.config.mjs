@@ -1,6 +1,7 @@
 import { defineConfig, globalIgnores } from "eslint/config";
 import nextVitals from "eslint-config-next/core-web-vitals";
 import nextTs from "eslint-config-next/typescript";
+import i18next from "eslint-plugin-i18next";
 
 const hexColour = "/#([0-9a-fA-F]{3,4}|[0-9a-fA-F]{6}|[0-9a-fA-F]{8})\\b/";
 const hexMessage = "Use a design token (such as bg-lime or var(--km-carbon)), not a hex colour.";
@@ -50,6 +51,39 @@ const stageRules = [
   { selector: 'CallExpression[callee.name="buttonVariants"]:not(:has(Property[key.name="size"]))', message: stageMessage },
 ];
 
+// A text read while its file loads would stay in the language of that moment, and so would one a getter
+// gives once it is copied out. A function gives it anew each time a screen is drawn.
+const earlyText = "Read a text with t() when the screen is drawn: put it in a component or a function, such as `const themes = () => [...]`.";
+const textRules = [
+  { selector: 'CallExpression[callee.name="t"]:not(:function *)', message: earlyText },
+  { selector: 'Property[kind="get"] CallExpression[callee.name="t"]', message: earlyText },
+];
+
+// The screens whose texts are all in packages/words. A text written straight into one of them fails.
+// Add a file once its texts have moved.
+const translated = [
+  "src/components/in-language.tsx",
+  "src/components/panels/settings-panel.tsx",
+  "src/components/settings/language-choice.tsx",
+  "src/components/settings/panel-places.tsx",
+  "src/components/settings/see-through.tsx",
+  "src/components/settings/theme-picker.tsx",
+];
+// What looks like a text but is code: names, addresses, sizes, and what these calls and props take.
+const notText = {
+  words: { exclude: ["[^A-Za-z]*", "[a-z][\\w./:#@-]*", "[A-Z0-9_-]+", "/.*", "use client", "-?\\d+(\\.\\d+)?(px|rem|em|%|ms|s|deg)"] },
+  callees: {
+    exclude: [
+      ..."t cn cva clsx useShortcut useKept animate dynamic redirect Error RegExp Symbol matchMedia".split(" "),
+      "[^]*(console|api|router|Intl)\\.\\w+",
+      "[^]*\\.(querySelector|querySelectorAll|closest|matches|addEventListener|removeEventListener|setAttribute|getAttribute|setProperty)(<.*>)?",
+      "[^]*\\.(startsWith|endsWith|includes|split|join|replace|replaceAll|test|match)",
+    ],
+  },
+  "object-properties": { exclude: "className transition ease type key id href font clipPath transform boxShadow filter background".split(" ") },
+  "jsx-attributes": { exclude: "className style type variant size side align href rel target role id name aria-live data-.*".split(" ") },
+};
+
 const diskImports = ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((name) => ({
   name,
   message: "Screen code never touches the disk. Use packages/workspace.",
@@ -74,13 +108,18 @@ const eslintConfig = defineConfig([
           paths: [...diskImports, ...helperImports],
         },
       ],
-      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules],
+      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules],
     },
   },
   {
     files: ["src/components/model/**/*.tsx", "src/components/look/**/*.tsx"],
     ignores: ["src/**/*.test.tsx"],
-    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...stageRules] },
+    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules, ...stageRules] },
+  },
+  {
+    files: translated,
+    plugins: { i18next },
+    rules: { "i18next/no-literal-string": ["error", { framework: "react", mode: "all", message: "Put this text in packages/words and show it with t().", ...notText }] },
   },
   {
     // Only the helper, its routes and src/server, starts programs and reads the keychain.

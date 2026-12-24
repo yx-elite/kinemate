@@ -1,4 +1,5 @@
 import { PANEL_LAYOUTS, type PanelId, type PanelPlaces } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 
 export type Side = "left" | "right";
 /** One of the ready-made places in Settings. */
@@ -86,10 +87,10 @@ export function frontOf(stack: readonly PanelId[], recent: readonly PanelId[], h
 }
 
 /** The names of the ready-made places, in the order Settings and the Display card list them. */
-export const LAYOUT_CHOICES: { value: PanelLayout; label: string }[] = [
-  { value: "sides", label: "Both sides" },
-  { value: "float", label: "Floating" },
-  { value: "right", label: "All right" },
+export const layoutChoices = (): { value: PanelLayout; label: string }[] => [
+  { value: "sides", label: t("settings.appearance.panels.sides") },
+  { value: "float", label: t("settings.appearance.panels.float") },
+  { value: "right", label: t("settings.appearance.panels.right") },
 ];
 
 /** The ready-made places as places of their own, to save. */

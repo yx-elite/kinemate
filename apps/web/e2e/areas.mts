@@ -10,7 +10,7 @@
 export const AREAS = {
   "@home": "Home, workspaces and their modules, the side panel, the profile menu",
   "@welcome": "The first start: your name, the AI and your first machine",
-  "@settings": "Every Settings page: theme, AI, usage, voice, workspaces, local copies",
+  "@settings": "Every Settings page: theme, language, AI, usage, voice, workspaces, local copies",
   "@model": "Import, processing and the Model page: the 3D view, parts, views, placement",
   "@look": "The Look page: light, background, materials, quality",
   "@motion": "The Motion page: the timeline, the cycle, moves and the tour",
