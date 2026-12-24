@@ -51,7 +51,6 @@ export const errors = {
   wrongAddress: "Kinemate answers only at its own address.",
   otherWebsite: "Only Kinemate itself can make changes.",
   stopped: "Stopped.",
-  unexpected: "Something went wrong in Kinemate. Check the terminal for details.",
   crashed: "Kinemate hit a problem it didn't expect. Try again, or restart Kinemate.",
   noAnswer: "Kinemate didn't answer.",
   uploadCut: "Kinemate stopped answering during the upload.",

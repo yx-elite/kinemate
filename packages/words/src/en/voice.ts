@@ -103,7 +103,8 @@ export const voice = {
     silence: { name: "Stop after silence", about: "A recording ends by itself after this much quiet.", off: "Off" },
     // "Settings › Voice" is the page of that name in this app.
     nothingHeard: "Nothing was heard. Check your microphone in Settings › Voice.",
-    blocked: "The browser blocks the microphone. Allow it for this page: click the icon left of the address, turn the microphone on, then try again.",
+    // Shown in a browser and in the desktop app, which has no address.
+    blocked: "The microphone is blocked. Turn it on in your computer's privacy settings, or in a browser with the icon left of the address, then try again.",
     notFound: "No microphone was found. Plug one in, or pick another in Settings › Voice.",
     busy: "Another app is using the microphone. Close it, then try again.",
     cannotStart: "Kinemate couldn't start the microphone. Try again.",
