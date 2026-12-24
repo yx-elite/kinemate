@@ -12,6 +12,7 @@ import {
   KinemateError,
   currentRevision,
   LockHeldError,
+  loadSettings,
   type LockTiming,
   type LockWatch,
   currentPersonWithProfile,
@@ -100,6 +101,13 @@ export function createBuilders({
   async function check(entry: Entry): Promise<LockState> {
     const state = await entry.watch.check(entry.building?.held);
     if (entry.building && state.kind !== "mine") await forget(entry);
+    if (state.kind === "theirs-alive") {
+      // It is this helper's own, by a path the workspace had before, such as a drive letter that was away for a while. No
+      // window asks by that path any more, so its beat ends, and yours can go on. A copy's lock has the same token, but no beat.
+      const before = [...entries.values()].find((each) => each !== entry && each.building?.held.lock.token === state.lock.token);
+      // While the path still is on the list, a window may well build by it: a network drive that gives folders no number has one folder there twice.
+      if (before && !(await loadSettings()).recentWorkspaces.some((recent) => recent.path === before.building?.held.root)) await forget(before);
+    }
     return state;
   }
 
