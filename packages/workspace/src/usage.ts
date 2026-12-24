@@ -87,6 +87,7 @@ export async function usageReport(query: UsageQuery = {}, now = new Date()): Pro
     buckets: starts.map((start, index) => bucket(start, lines.filter((line) => new Date(line.at) >= start && (index + 1 === starts.length || new Date(line.at) < starts[index + 1])))),
     runs: newestFirst.slice((shown - 1) * USAGE_PAGE, shown * USAGE_PAGE),
     count: lines.length,
+    workspaces: unique(lines.map((line) => line.workspace.id)).length,
     page: shown,
     pages,
     choices: {

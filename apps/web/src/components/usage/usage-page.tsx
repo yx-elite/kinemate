@@ -81,7 +81,7 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
       <SectionCard ariaLabel={t("usage.totals.name")}>
         <dl className="grid grid-cols-2 divide-border/50 md:grid-cols-4 md:divide-x">
           <Stat label={t("usage.totals.cost")} value={totalUsdText(report.total)} detail={costNote(report.total)} />
-          <Stat label={t("usage.totals.runs")} value={numberText(report.total.runs)} detail={t("usage.totals.inWorkspaces", { count: choices.workspaces.length })} />
+          <Stat label={t("usage.totals.runs")} value={numberText(report.total.runs)} detail={t("usage.totals.inWorkspaces", { count: report.workspaces })} />
           <Stat label={t("usage.totals.tokens")} value={countText(tokens(report.total))} detail={t("usage.totals.fromCache", { tokens: countText(report.total.tokens.cacheRead) })} />
           <Stat
             label={t("usage.totals.average")}
