@@ -1,6 +1,7 @@
 "use client";
 
 import { SpeechState, type SpeechModelState } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 import { Check, Download, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { DeleteButton } from "@/components/delete-button";
@@ -15,22 +16,22 @@ const COLUMNS = "grid grid-cols-[minmax(0,1fr)_auto] items-center gap-x-4 px-4 s
 /** Quality and size, which a phone leaves out. */
 const WIDE_ONLY = "max-sm:hidden";
 
-const megabytes = (bytes: number) => `${Math.round(bytes / 1e6)} MB`;
+const megabytes = (bytes: number) => numberText(bytes / 1e6, 0, { style: "unit", unit: "megabyte" });
 
 /** A table of models: the name and what it is good at, its quality, its size, and what you can do with it. */
 function ModelTable({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div role="table" aria-label={label} className="divide-y divide-border/50 border-b border-border/50">
       <div role="row" className={`${COLUMNS} py-2 text-xs font-medium text-muted-foreground`}>
-        <span role="columnheader">Model</span>
+        <span role="columnheader">{t("voice.model.columns.model")}</span>
         <span role="columnheader" className={WIDE_ONLY}>
-          Quality
+          {t("voice.model.columns.quality")}
         </span>
         <span role="columnheader" className={WIDE_ONLY}>
-          Size
+          {t("voice.model.columns.size")}
         </span>
         <span role="columnheader" className="sr-only">
-          Action
+          {t("voice.model.columns.action")}
         </span>
       </div>
       {children}
@@ -65,13 +66,13 @@ function UseButton({ name, inUse, onUse }: { name: string; inUse: boolean; onUse
     return (
       <span className="flex h-7 items-center gap-1.5 px-2.5 text-[13px] font-medium text-foreground">
         <Check size={14} aria-hidden />
-        In use
+        {t("voice.model.inUse")}
       </span>
     );
   }
   return (
-    <Button variant="raised" size="sm" aria-label={`Use ${name}`} onClick={onUse}>
-      Use
+    <Button variant="raised" size="sm" aria-label={t("voice.model.useNamed", { model: name })} onClick={onUse}>
+      {t("voice.model.use")}
     </Button>
   );
 }
@@ -85,10 +86,10 @@ function LocalAction({ model, speech }: { model: SpeechModelState; speech: Speec
     return (
       <>
         <div className="flex w-24 flex-col gap-1.5">
-          <span className="text-xs text-muted-foreground tabular-nums">{Math.floor(part * 100)}%</span>
-          <ProgressBar label={`Downloading ${model.name}`} value={part} />
+          <span className="text-xs text-muted-foreground tabular-nums">{numberText(Math.floor(part * 100) / 100, 0, { style: "percent" })}</span>
+          <ProgressBar label={t("voice.model.downloading", { model: model.name })} value={part} />
         </div>
-        <Button variant="quiet" size="icon-sm" aria-label={`Cancel the download of ${model.name}`} title="Cancel the download" className="-mr-1.5" onClick={() => act(() => api.delete(path))}>
+        <Button variant="quiet" size="icon-sm" aria-label={t("voice.model.cancelNamed", { model: model.name })} title={t("voice.model.cancel")} className="-mr-1.5" onClick={() => act(() => api.delete(path))}>
           <X />
         </Button>
       </>
@@ -96,17 +97,17 @@ function LocalAction({ model, speech }: { model: SpeechModelState; speech: Speec
   }
   if (!model.installed) {
     return (
-      <Button variant="raised" size="sm" aria-label={`Download ${model.name}`} onClick={() => act(() => api.post(path, SpeechState, {}))}>
+      <Button variant="raised" size="sm" aria-label={t("voice.model.downloadNamed", { model: model.name })} onClick={() => act(() => api.post(path, SpeechState, {}))}>
         <Download />
-        Download
+        {t("voice.model.download")}
       </Button>
     );
   }
   return (
     <>
       <UseButton name={model.name} inUse={speech.state.voice.model === model.id} onUse={() => change({ model: model.id })} />
-      <DeleteButton className="-mr-1.5" label={`Delete ${model.name}`} title={`Delete ${model.name}?`} description={`It frees ${megabytes(model.size)} on this computer.`} onDelete={() => api.delete(path)} done="Model deleted" onDone={speech.reload}>
-        You can download it again at any time.
+      <DeleteButton className="-mr-1.5" label={t("voice.model.delete.name", { model: model.name })} title={t("voice.model.delete.title", { model: model.name })} description={t("voice.model.delete.about", { size: megabytes(model.size) })} onDelete={() => api.delete(path)} done={t("voice.model.delete.done")} onDone={speech.reload}>
+        {t("voice.model.delete.again")}
       </DeleteButton>
     </>
   );
@@ -115,7 +116,7 @@ function LocalAction({ model, speech }: { model: SpeechModelState; speech: Speec
 /** The models you can download and run on this computer. */
 export function LocalList({ speech }: { speech: Speech }) {
   return (
-    <ModelTable label="Speech models on this computer">
+    <ModelTable label={t("voice.tables.here")}>
       {speech.state.models.map((model) => (
         <ModelRow
           key={model.id}
@@ -125,7 +126,7 @@ export function LocalList({ speech }: { speech: Speech }) {
           size={megabytes(model.size)}
           more={
             <>
-              <span className="text-xs text-muted-foreground">Licence: {model.licence}</span>
+              <span className="text-xs text-muted-foreground">{t("voice.model.licence", { licence: model.licence })}</span>
               {model.problem && (
                 <span role="alert" className="text-[13px] text-bad">
                   {model.problem}
@@ -146,13 +147,13 @@ export function CloudList({ speech }: { speech: Speech }) {
   const { state, change } = speech;
   const service = state.voice.service;
   return (
-    <ModelTable label="Speech services in the cloud">
-      <ModelRow name="GPT Transcribe" note="Sends your audio to OpenAI." quality="Not measured" size="None">
+    <ModelTable label={t("voice.tables.cloud")}>
+      <ModelRow name="GPT Transcribe" note={t("voice.cloud.openAi.about")} quality={t("voice.cloud.notMeasured")} size={t("voice.cloud.noSize")}>
         {state.keys.openai ? (
           <>
             <UseButton name="GPT Transcribe" inUse={state.voice.model === "openai"} onUse={() => change({ model: "openai" })} />
-            <DeleteButton className="-mr-1.5" label="Remove the OpenAI key" title="Remove the OpenAI key?" description="It leaves this computer's keychain." onDelete={() => api.delete("speech/cloud/openai")} done="Key removed" onDone={speech.reload}>
-              Voice then needs another speech model.
+            <DeleteButton className="-mr-1.5" label={t("voice.cloud.openAi.remove.name")} title={t("voice.cloud.openAi.remove.title")} description={t("voice.cloud.openAi.remove.about")} onDelete={() => api.delete("speech/cloud/openai")} done={t("voice.cloud.openAi.remove.done")} onDone={speech.reload}>
+              {t("voice.cloud.openAi.remove.after")}
             </DeleteButton>
           </>
         ) : (
@@ -160,23 +161,23 @@ export function CloudList({ speech }: { speech: Speech }) {
         )}
       </ModelRow>
       <ModelRow
-        name="OpenAI-compatible"
-        note="Sends your audio to the service you set up."
-        quality="Not measured"
-        size="None"
+        name={t("voice.cloud.service.name")}
+        note={t("voice.cloud.service.about")}
+        quality={t("voice.cloud.notMeasured")}
+        size={t("voice.cloud.noSize")}
         more={
           service && (
             <span className="text-xs break-all text-muted-foreground">
-              {service.model} at {service.baseUrl}
+              {t("voice.cloud.service.at", { model: service.model, address: service.baseUrl })}
             </span>
           )
         }
       >
-        {service && <UseButton name="OpenAI-compatible" inUse={state.voice.model === "compatible"} onUse={() => change({ model: "compatible" })} />}
+        {service && <UseButton name={t("voice.cloud.service.name")} inUse={state.voice.model === "compatible"} onUse={() => change({ model: "compatible" })} />}
         <ServiceDialog service={service} onSaved={speech.setState} />
         {service && (
-          <DeleteButton className="-mr-1.5" label="Remove the service" title="Remove the speech service?" description="Its address, model and key leave this computer." onDelete={() => api.delete("speech/cloud/compatible")} done="Service removed" onDone={speech.reload}>
-            You can set it up again at any time.
+          <DeleteButton className="-mr-1.5" label={t("voice.cloud.service.remove.name")} title={t("voice.cloud.service.remove.title")} description={t("voice.cloud.service.remove.about")} onDelete={() => api.delete("speech/cloud/compatible")} done={t("voice.cloud.service.remove.done")} onDone={speech.reload}>
+            {t("voice.cloud.service.remove.after")}
           </DeleteButton>
         )}
       </ModelRow>

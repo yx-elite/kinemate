@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import Link from "next/link";
 import { Frame } from "@/components/app-shell/frame";
 import { Button } from "@/components/ui/button";
@@ -5,7 +6,7 @@ import { Button } from "@/components/ui/button";
 /** The whole page shown when there is nothing to open, such as a module that is gone: one card in the middle, with the reason and the way back. */
 export function Missing({ title, message }: { title: string; message: string }) {
   return (
-    <Frame panel={null} title="Can't open">
+    <Frame panel={null} title={t("workspace.missing.title")}>
       {/* The middle of what a phone's top bar leaves free. In a window too short for the card it starts under the bar, and the page scrolls. */}
       <div className="page-body absolute inset-x-0 top-band bottom-0 flex px-gutter md:top-0">
         <section role="alert" className="card m-auto flex w-full max-w-110 flex-col items-center gap-5 px-card py-8 text-center">
@@ -14,7 +15,7 @@ export function Missing({ title, message }: { title: string; message: string }) 
             <p className="text-sm break-words text-muted-foreground">{message}</p>
           </div>
           <Button variant="raised" render={<Link href="/" />} nativeButton={false}>
-            Back to all workspaces
+            {t("workspace.missing.back")}
           </Button>
         </section>
       </div>
@@ -23,4 +24,4 @@ export function Missing({ title, message }: { title: string; message: string }) 
 }
 
 /** An address with no page, such as one with a typo. */
-export const NoPage = () => <Missing title="There is no page here" message="The address may have a typo, or be from another version of Kinemate." />;
+export const NoPage = () => <Missing title={t("workspace.missing.noPage")} message={t("workspace.missing.noPageAbout")} />;

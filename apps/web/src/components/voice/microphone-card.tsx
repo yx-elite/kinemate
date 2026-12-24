@@ -1,6 +1,7 @@
 "use client";
 
 import type { VoiceChange, VoiceSettings } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useEffect, useRef, useState } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { ProgressBar } from "@/components/progress-bar";
@@ -14,13 +15,10 @@ const TEST_MS = 5_000;
 /** The "system default" choice: the browser has no id for it, so it is saved as null. */
 const SYSTEM = "system";
 
-const SILENCE: readonly SelectOption<string>[] = [
-  { value: "off", label: "Off" },
-  { value: "5", label: "5 s" },
-  { value: "10", label: "10 s" },
-  { value: "30", label: "30 s" },
-  { value: "60", label: "1 min" },
-  { value: "120", label: "2 min" },
+const silences = (): SelectOption<string>[] => [
+  { value: "off", label: t("voice.microphone.silence.off") },
+  ...[5, 10, 30].map((seconds) => ({ value: String(seconds), label: t("when.seconds", { seconds }) })),
+  ...[1, 2].map((minutes) => ({ value: String(minutes * 60), label: t("when.minutes", { minutes }) })),
 ];
 
 /** Settings › Voice › Microphone: which microphone records, a test of it, and when a quiet recording stops. */
@@ -66,36 +64,36 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
     }
   };
 
-  const options = [{ value: SYSTEM, label: "System default" }, ...microphones];
+  const options = [{ value: SYSTEM, label: t("voice.microphone.input.system") }, ...microphones];
   const chosen = voice.microphone && microphones.some((microphone) => microphone.value === voice.microphone) ? voice.microphone : SYSTEM;
   return (
-    <SettingsCard title="Microphone" description="What records your voice. Echo and background noise are taken out.">
+    <SettingsCard title={t("voice.microphone.title")} description={t("voice.microphone.about")}>
       <SettingsRow
-        label="Input"
-        description={microphones.length ? undefined : "Press Test to let Kinemate see your microphones."}
-        action={<SelectMenu label="Microphone" value={chosen} options={options} onChange={(value) => change({ microphone: value === SYSTEM ? null : value })} />}
+        label={t("voice.microphone.input.name")}
+        description={microphones.length ? undefined : t("voice.microphone.input.unknown")}
+        action={<SelectMenu label={t("voice.microphone.input.choice")} value={chosen} options={options} onChange={(value) => change({ microphone: value === SYSTEM ? null : value })} />}
       />
       <SettingsRow
-        label="Test"
-        description={level === null ? "Speak for a few seconds and watch the bar move." : "Listening… say something."}
+        label={t("voice.microphone.test.name")}
+        description={t(level === null ? "voice.microphone.test.about" : "voice.microphone.test.listening")}
         action={
           <Button variant="raised" size="sm" disabled={level !== null || opening} onClick={() => void test()}>
-            Test
+            {t("voice.microphone.test.button")}
           </Button>
         }
       >
         {level !== null ? (
           <div className="pt-1">
-            <ProgressBar label="Microphone level" value={level} />
+            <ProgressBar label={t("voice.microphone.test.level")} value={level} />
           </div>
         ) : (
           problem && <ErrorNote>{problem}</ErrorNote>
         )}
       </SettingsRow>
       <SettingsRow
-        label="Stop after silence"
-        description="A recording ends by itself after this much quiet."
-        action={<SelectMenu label="Stop after silence" value={voice.stopAfterSilence === null ? "off" : String(voice.stopAfterSilence)} options={SILENCE} onChange={(value) => change({ stopAfterSilence: value === "off" ? null : Number(value) })} />}
+        label={t("voice.microphone.silence.name")}
+        description={t("voice.microphone.silence.about")}
+        action={<SelectMenu label={t("voice.microphone.silence.name")} value={voice.stopAfterSilence === null ? "off" : String(voice.stopAfterSilence)} options={silences()} onChange={(value) => change({ stopAfterSilence: value === "off" ? null : Number(value) })} />}
       />
     </SettingsCard>
   );

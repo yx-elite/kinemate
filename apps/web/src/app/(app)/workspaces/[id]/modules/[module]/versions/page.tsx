@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { BuilderChip } from "@/components/builder-chip";
 import { PageHeader } from "@/components/page/page-header";
 import { WidePage } from "@/components/page/wide-page";
@@ -11,10 +12,10 @@ import { ModuleFrame } from "../module-frame";
  */
 export default function VersionsPage({ params }: PageProps<"/workspaces/[id]/modules/[module]/versions">) {
   return (
-    <ModuleFrame params={params} current="versions" title={({ module }) => `${module.name} · Versions`}>
+    <ModuleFrame params={params} current="versions" title={({ module }) => `${module.name} · ${t("pages.versions")}`}>
       {({ workspace, module }) => (
         <WidePage>
-          <PageHeader title="Versions" description={`Fixed points of ${module.name} you can go back to.`} actions={<BuilderChip />} />
+          <PageHeader title={t("pages.versions")} description={t("versions.about", { module: module.name })} actions={<BuilderChip />} />
           <ReadOnlyBanner />
           <div className="flex flex-col gap-stack">
             <VersionsAndHistory workspaceId={workspace.id} moduleId={module.id} />

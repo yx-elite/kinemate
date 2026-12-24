@@ -1,5 +1,6 @@
 import { palette } from "@kinemate/design/tokens";
 import type { Film, PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { canEncodeVideo, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, type StreamTargetChunk } from "mediabunny";
 import { codecOf, type FilmFormat } from "./film-format";
 import { createGlazier, type FilmPlan } from "./film-plan";
@@ -138,7 +139,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
     // A 4K picture drawn twice as big would take a gigabyte on the graphics chip.
     const drawn = fine && Math.min(width, height) < 2160 ? 2 : 1;
     film = stage.film(width * drawn, height * drawn);
-    if (!film || !still) throw new Error("The machine can't be shown.");
+    if (!film || !still) throw new Error(t("share.video.cannotShow"));
     onMade(0, count, 0);
     const drawing = film.canvas.getContext("webgl2");
     let began = performance.now();
@@ -183,7 +184,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
   } catch (error) {
     await output.cancel().catch(() => undefined);
     // A browser says it in words of its own, such as "Encoding task did not complete".
-    throw signal.aborted || !film ? error : new Error("The recording broke off. Try again", { cause: error });
+    throw signal.aborted || !film ? error : new Error(t("share.video.brokeOff"), { cause: error });
   } finally {
     glaze({ glass: { step: null, tour: null } });
     film?.end();

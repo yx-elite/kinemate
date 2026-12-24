@@ -1,6 +1,7 @@
 "use client";
 
 import type { BrokenModule } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ChevronLeft, ChevronRight } from "lucide-react";
 import Link from "next/link";
 import { type ReactNode, type RefObject, useEffect, useRef, useState } from "react";
@@ -23,7 +24,7 @@ import { useThumb } from "@/hooks/use-thumb";
 import { useWindowKeys } from "@/hooks/use-window-keys";
 import { lessMotion } from "@/lib/glide";
 import { moduleHref } from "@/lib/hrefs";
-import { countOf, factsLine, missingText } from "@/lib/module-facts";
+import { factsLine, missingText } from "@/lib/module-facts";
 import { AddModuleButton } from "./workspace-actions";
 
 /** How long a module stays chosen before its machine is drawn live, so holding an arrow key starts none of them. */
@@ -65,8 +66,8 @@ export function Showroom({ workspace, modules, broken, views }: { workspace: Boa
         <div className="flex h-(--control) min-w-0 items-center gap-3">
           <h1 className="truncate font-heading text-base font-semibold tracking-tight">{workspace.name}</h1>
           {broken.length > 0 && (
-            <span title={broken.map(({ folder, problem }) => `${folder}: ${problem}`).join("\n")} className="flex shrink-0 text-xs text-bad">
-              <StatusDot state="bad">Can&apos;t read {countOf(broken.length, "module")}</StatusDot>
+            <span title={broken.map((module) => t("workspace.broken.why", module)).join("\n")} className="flex shrink-0 text-xs text-bad">
+              <StatusDot state="bad">{t("workspace.broken.modules", { count: broken.length })}</StatusDot>
             </span>
           )}
         </div>
@@ -100,7 +101,7 @@ function Machine({ thing: { workspace, module }, foot, covered }: { thing: Board
   return (
     <>
       {foot.current && settled && machine?.shown ? (
-        <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shots={shots} dark={dark} paused={paused} onLive={setRuns} covered={{ bottom }} onTime={(seconds) => clock.current?.(seconds)} label={`${module.name}, running`} className="absolute inset-0 [&>.turntable]:top-14" />
+        <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shots={shots} dark={dark} paused={paused} onLive={setRuns} covered={{ bottom }} onTime={(seconds) => clock.current?.(seconds)} label={t("machine.running", { module: module.name })} className="absolute inset-0 [&>.turntable]:top-14" />
       ) : (
         shots && <Turntable shots={shots} turns={false} style={{ top: 56, bottom }} />
       )}
@@ -132,11 +133,11 @@ function Strip({ modules, at, onChoose, go }: { modules: BoardModule[]; at: numb
   }, [at, track]);
   return (
     <div className="live-note pointer-events-auto flex items-center gap-0.5 p-1.5">
-      <Button variant="quiet" size="icon-sm" aria-label="Module before" disabled={at <= 0} onClick={() => go(-1)} className="shrink-0">
+      <Button variant="quiet" size="icon-sm" aria-label={t("workspace.moduleBefore")} disabled={at <= 0} onClick={() => go(-1)} className="shrink-0">
         <ChevronLeft />
       </Button>
       <ScrollArea className="min-w-0 flex-1" viewport={<div data-strip="" />} viewportClassName="strip-fade">
-        <div ref={track} role="group" aria-label="Modules" className="relative isolate mx-auto flex w-max gap-1 px-4">
+        <div ref={track} role="group" aria-label={t("workspace.modules")} className="relative isolate mx-auto flex w-max gap-1 px-4">
           {thumb}
           {modules.map((thing, index) => (
             <button
@@ -158,7 +159,7 @@ function Strip({ modules, at, onChoose, go }: { modules: BoardModule[]; at: numb
           ))}
         </div>
       </ScrollArea>
-      <Button variant="quiet" size="icon-sm" aria-label="Module after" disabled={at >= modules.length - 1} onClick={() => go(1)} className="shrink-0">
+      <Button variant="quiet" size="icon-sm" aria-label={t("workspace.moduleAfter")} disabled={at >= modules.length - 1} onClick={() => go(1)} className="shrink-0">
         <ChevronRight />
       </Button>
     </div>

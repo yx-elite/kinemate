@@ -1,4 +1,5 @@
 import type { VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { RectangleHorizontal, RectangleVertical, Square } from "lucide-react";
 import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
@@ -19,10 +20,10 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
   return (
     <>
       <VersionField share={share} versions={versions} />
-      <Field label="Shape">
+      <Field label={t("share.video.shape")}>
         <Segmented
           className={`${EVEN} *:gap-1.5 tabular-nums`}
-          label="Shape"
+          label={t("share.video.shape")}
           value={choices.shape}
           onChange={(shape) => choose({ shape })}
           choices={[
@@ -32,47 +33,47 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
           ]}
         />
       </Field>
-      <Field label="Camera">
+      <Field label={t("share.video.camera.name")}>
         <SelectMenu
           size="default"
           wide
-          label="Camera"
+          label={t("share.video.camera.name")}
           value={camera}
           onChange={chooseCamera}
-          options={[{ value: TOUR, label: "Showcase tour" }, ...(share.moves ? [{ value: START, label: "Start view" }, ...views.map(({ id, name }) => ({ value: id, label: name }))] : [])]}
+          options={[{ value: TOUR, label: t("share.video.camera.tour") }, ...(share.moves ? [{ value: START, label: t("share.video.camera.start") }, ...views.map(({ id, name }) => ({ value: id, label: name }))] : [])]}
         />
       </Field>
       {camera === TOUR ? (
         <>
-          <Field label="Tour speed">
+          <Field label={t("share.video.speed.name")}>
             <Segmented
               className={EVEN}
-              label="Tour speed"
+              label={t("share.video.speed.name")}
               value={choices.speed}
               onChange={(speed) => choose({ speed })}
               choices={[
-                { value: "slow", label: "Slow" },
-                { value: "normal", label: "Normal" },
-                { value: "fast", label: "Fast" },
+                { value: "slow", label: t("share.video.speed.slow") },
+                { value: "normal", label: t("share.video.speed.normal") },
+                { value: "fast", label: t("share.video.speed.fast") },
               ]}
             />
           </Field>
-          <Field label="Skip gaps">
-            <Switch label="Skip parts with no shot" checked={choices.skips} onChange={(skips) => choose({ skips })} />
-            <span className="ml-3 truncate text-xs text-muted-foreground">Leaves out parts with no shot</span>
+          <Field label={t("share.video.skips.name")}>
+            <Switch label={t("share.video.skips.whole")} checked={choices.skips} onChange={(skips) => choose({ skips })} />
+            <span className="ml-3 text-xs leading-tight text-muted-foreground">{t("share.video.skips.about")}</span>
           </Field>
         </>
       ) : (
-        <Field label="Length">
+        <Field label={t("share.video.length.name")}>
           <Segmented
             className={EVEN}
-            label="Length"
+            label={t("share.video.length.name")}
             value={choices.cycles}
             onChange={(cycles) => choose({ cycles })}
             choices={[
-              { value: "1", label: "1 cycle" },
-              { value: "2", label: "2 cycles" },
-              { value: "3", label: "3 cycles" },
+              { value: "1", label: t("share.video.length.cycles", { count: 1 }) },
+              { value: "2", label: t("share.video.length.cycles", { count: 2 }) },
+              { value: "3", label: t("share.video.length.cycles", { count: 3 }) },
             ]}
           />
         </Field>
@@ -87,10 +88,10 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
   const own = useDark() ? "dark" : "light";
   return (
     <>
-      <Field label="Quality">
+      <Field label={t("share.video.quality")}>
         <Segmented
           className={EVEN}
-          label="Quality"
+          label={t("share.video.quality")}
           value={choices.quality}
           onChange={(quality) => choose({ quality })}
           choices={[
@@ -99,10 +100,10 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
           ]}
         />
       </Field>
-      <Field label="Frame rate">
+      <Field label={t("share.video.frameRate")}>
         <Segmented
           className={`${EVEN} tabular-nums`}
-          label="Frame rate"
+          label={t("share.video.frameRate")}
           value={choices.frames}
           onChange={(frames) => choose({ frames })}
           choices={[
@@ -114,15 +115,15 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
         />
       </Field>
       <BackgroundField share={share} />
-      <Field label="Colours">
+      <Field label={t("share.video.colours.name")}>
         <Segmented
           className={EVEN}
-          label="Colours"
+          label={t("share.video.colours.name")}
           value={choices.colours === "own" ? own : choices.colours}
           onChange={(colours) => choose({ colours: colours === own ? "own" : colours })}
           choices={[
-            { value: "light", label: "Light" },
-            { value: "dark", label: "Dark" },
+            { value: "light", label: t("share.video.colours.light") },
+            { value: "dark", label: t("share.video.colours.dark") },
           ]}
         />
       </Field>

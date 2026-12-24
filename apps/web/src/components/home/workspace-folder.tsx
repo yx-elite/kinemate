@@ -1,6 +1,7 @@
 "use client";
 
 import { type CardBuilder, type ModuleCard, pinOf, type WorkspaceCard } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Pin } from "lucide-react";
 import Link from "next/link";
 import type { CSSProperties } from "react";
@@ -12,7 +13,6 @@ import { StatusDot } from "@/components/status-dot";
 import { WorkspaceMenu } from "@/components/workspace-menu";
 import { usePins } from "@/hooks/use-pins";
 import { workspaceHref } from "@/lib/hrefs";
-import { countOf } from "@/lib/module-facts";
 
 /** Where a paper floats over the open folder, in shares of its own size, how far it leans there and how small it gets. */
 type Place = { x: number; y: number; turn: number; size: number };
@@ -58,7 +58,7 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
     <WorkspaceMenu workspace={card} withOpen className="pointer-events-auto -mr-1 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 data-open:opacity-100 pointer-coarse:opacity-100">
       {(dots, open) => (
         <article aria-label={card.name} data-open={open ? "" : undefined} className="folder group/folder">
-          <Link href={workspaceHref(card.id)} aria-label={`Open ${card.name}`} title={card.problem ?? card.name} className="absolute inset-0 outline-none" />
+          <Link href={workspaceHref(card.id)} aria-label={t("home.folder.open", { name: card.name })} title={card.problem ?? card.name} className="absolute inset-0 outline-none" />
           <FolderBack />
           {machines.map((module, i) => <Paper key={module.id} workspaceId={card.id} module={module} i={i} place={FLOATS[machines.length - 1][i]} />).reverse()}
           <div className="folder-front">
@@ -66,15 +66,15 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
               <h2 className="truncate text-sm leading-5 font-semibold tracking-tight">{card.name}</h2>
               {card.problem ? (
                 <StatusDot state="bad" className="max-w-full text-xs text-bad">
-                  Can&apos;t read workspace.json
+                  {t("home.folder.cantRead")}
                 </StatusDot>
               ) : (
-                <p className="text-xs text-muted-foreground tabular-nums">{card.count === 0 ? "Empty" : countOf(card.count, "module")}</p>
+                <p className="text-xs text-muted-foreground tabular-nums">{card.count === 0 ? t("home.folder.empty") : t("counts.modules", { count: card.count })}</p>
               )}
             </div>
             <span className="flex h-7 shrink-0 items-center gap-1 text-muted-foreground">
               {dots}
-              {isPinned(pinOf(card.id)) && <Pin role="img" aria-label="Pinned" className={cn("size-3 fill-current", !builder && "mr-1")} />}
+              {isPinned(pinOf(card.id)) && <Pin role="img" aria-label={t("home.folder.pinned")} className={cn("size-3 fill-current", !builder && "mr-1")} />}
               {builder && <BuilderFace builder={builder} className="pointer-events-auto mr-1" />}
             </span>
           </div>

@@ -1,9 +1,12 @@
-import { describe, expect, it } from "vitest";
+import { setLocale } from "@kinemate/words";
+import { afterEach, describe, expect, it } from "vitest";
 import { howLong, stretchText, timeText, whenText } from "./when";
 
 // Noon, so "a few hours ago" is still today on this computer's clock.
 const now = new Date(2026, 11, 16, 12, 0).getTime();
 const at = (...parts: [number, number, number, number?, number?]) => new Date(...parts).toISOString();
+
+afterEach(() => setLocale("en"));
 
 describe("whenText", () => {
   it.each([
@@ -16,8 +19,10 @@ describe("whenText", () => {
   });
 
   it("names the day, and the year only when it is not this one", () => {
-    expect(whenText(at(2026, 11, 2), now)).toBe(new Date(2026, 11, 2).toLocaleDateString(undefined, { month: "short", day: "numeric" }));
-    expect(whenText(at(2025, 11, 2), now)).toContain("2025");
+    expect(whenText(at(2026, 11, 2), now)).toBe("Dec 2");
+    expect(whenText(at(2025, 11, 2), now)).toBe("Dec 2, 2025");
+    setLocale("en-GB");
+    expect(whenText(at(2026, 11, 2), now)).toBe("2 Dec");
   });
 });
 

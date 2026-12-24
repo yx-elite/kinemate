@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Pin, X } from "lucide-react";
 import { Reorder, useIsPresent } from "motion/react";
 import { type FocusEvent, type HTMLAttributes, type MouseEvent, type ReactNode, type Ref, useRef } from "react";
@@ -106,7 +107,7 @@ export function TabItem({ tab, on, flat, twin, tip, onClose, ...item }: Movable 
         <button
           type="button"
           tabIndex={-1}
-          aria-label={`Close ${tab.name}`}
+          aria-label={t("tabs.close", { name: tab.name })}
           onClick={(event) => {
             event.stopPropagation();
             onClose();
@@ -130,12 +131,12 @@ export function GroupItem({ group, count, naming, onNamed, ...item }: Movable & 
     onNamed(name?.trim() || undefined);
   };
   return (
-    <Item {...item} still={naming} role="button" aria-expanded={!group.folded} aria-label={`Group ${group.name}, ${count} ${count === 1 ? "tab" : "tabs"}`} className="tab-group window-hold">
+    <Item {...item} still={naming} role="button" aria-expanded={!group.folded} aria-label={t("tabs.group.label", { name: group.name, count })} className="tab-group window-hold">
       <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: `var(--km-row-${group.hue})` }} />
       {naming ? (
         <input
           autoFocus
-          aria-label="Name of the group"
+          aria-label={t("tabs.group.name")}
           defaultValue={group.name}
           maxLength={40}
           onFocus={(event) => {

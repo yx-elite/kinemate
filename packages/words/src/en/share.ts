@@ -1,0 +1,129 @@
+/** The Share window: a machine as one file or as a video. */
+export const share = {
+  // On the button that opens the window: to give this machine to someone.
+  button: "Share",
+  window: {
+    title: "Share",
+    // The title once the file is there.
+    fileSaved: "File saved",
+    videoSaved: "Video saved",
+    saveFile: "Save file",
+    saveVideo: "Save video",
+    // On the main button while it works.
+    saving: "Saving…",
+    recording: "Recording…",
+    // Where the picture stands, for a machine that can't be shared now. Why stands under it.
+    noPicture: "No picture yet",
+  },
+  // What the machine goes out as.
+  format: {
+    name: "Share as",
+    html: "HTML file",
+    video: "Video",
+    // Planned. A bucket is a place for files on the internet, such as Amazon's S3 or Cloudflare's R2.
+    bucket: "Your bucket",
+    bucketAbout: "A link from your own S3 or R2 storage",
+  },
+  // The settings most people never change, folded away. The count is how many of them you changed.
+  advanced: { name: "Advanced", changed_one: "{{count}} changed", changed_other: "{{count}} changed", reset: "Reset" },
+  // What never leaves this computer. "Chat" is what you and Kinora said to each other.
+  private: {
+    html: "STEP file, chat and part names stay with you",
+    video: "STEP file, 3D shapes and part names stay with you",
+    // Names the button that shows one of the two notes under it, after the word "About".
+    info: "what is in the file",
+    htmlInfo: "People who get the file can take out the 3D shapes.",
+    videoInfo: "A video holds pictures only.",
+  },
+  file: {
+    name: "File name",
+    // Beside the file's size.
+    tooBig: "too big for most email",
+    writing: "Writing the file",
+    // Beside the file's size: it is saved now.
+    saved: "Saved",
+  },
+  // `version` is a saved version of the machine, such as "v002".
+  version: { name: "Version", current: "Current", currentSameAs: "Current, same as {{version}}" },
+  // Bolts, nuts and washers.
+  fasteners: "Fasteners",
+  watermark: "Watermark",
+  // What stands behind the machine. "Look" is the page of that name.
+  background: { name: "Background", look: "As in Look", plain: "Plain" },
+  // The choices for an HTML file.
+  html: {
+    // The view the file opens on.
+    firstView: { name: "First view", whole: "Whole machine" },
+    motion: "Motion",
+    views: "Saved views",
+    // The motion starts when the file opens.
+    plays: "Plays by itself",
+    // How fine the 3D model is.
+    detail: { name: "Detail", full: "Full", smaller: "Smaller file" },
+    // The page's light or dark colours. "The customer's own" follows the computer of who opens it.
+    colours: { name: "Colours", own: "The customer's own", light: "Always light", dark: "Always dark" },
+    preview: "What your customer sees",
+  },
+  // The choices for a video, and the film in the window.
+  video: {
+    // How wide it is for how high.
+    shape: "Shape",
+    // What the camera does: it goes through the tour, or stands still at a view.
+    camera: { name: "Camera", tour: "Showcase tour", start: "Start view" },
+    speed: { name: "Tour speed", slow: "Slow", normal: "Normal", fast: "Fast" },
+    // Parts of the time, not of the machine: those the tour's camera has no shot of.
+    skips: { name: "Skip gaps", whole: "Skip parts with no shot", about: "Leaves out parts with no shot" },
+    // How long the video is. A cycle is all the machine does once, from start to end.
+    length: { name: "Length", cycles_one: "{{count}} cycle", cycles_other: "{{count}} cycles" },
+    quality: "Quality",
+    // How many pictures a second.
+    frameRate: "Frame rate",
+    colours: { name: "Colours", light: "Light", dark: "Dark" },
+    // The most the file will be, such as "up to 60 MB".
+    upTo: "up to {{size}}",
+    film: "The video",
+    filmToFrame: "The video: drag to turn, right-drag to move, scroll to zoom",
+    // To choose what the camera shows. Not the frames, or pictures, of the video.
+    toFrame: "Drag to frame, scroll to zoom",
+    resetFraming: "Reset framing",
+    // Written into the video, in a corner.
+    madeWith: "Made with Kinemate",
+    opening: "Opening the machine",
+    no3d: "This browser can't show 3D.",
+    cannotShow: "The machine can't be shown.",
+    brokeOff: "The recording broke off. Try again",
+    // `quality` is "4K" or "1080p", and `frames` is how many pictures a second.
+    tooMuch: "This computer can't make {{quality}} at {{frames}}",
+    noVideo: "This browser can't make videos. Try Chrome or Edge",
+    // While the video is made, picture by picture.
+    recording: "Recording the video",
+    gettingReady: "Getting ready",
+    frame: "Frame {{made}} of {{all}}",
+    safari: "Safari records only while this page is in sight.",
+  },
+  // The page in a shared file, which your customer opens. It only shows the machine.
+  page: {
+    // `name` is the machine's.
+    machine: "{{name}} in 3D: drag to turn, right-drag to move, scroll or pinch to zoom",
+    opening: "Opening the machine",
+    no3d: "This browser can't show 3D. Try another one.",
+    // The bar with the buttons that change how you see the machine.
+    view: "View",
+    fit: "Fit to screen",
+    fullScreen: "Full screen",
+    leaveFullScreen: "Leave full screen",
+    // The views saved for this machine, and the one the file opened on.
+    views: "Views",
+    startView: "Start view",
+    madeWith: "Made with Kinemate",
+    // The bar that plays the machine's motion.
+    player: "Player",
+    play: "Play",
+    pause: "Pause",
+    time: "Time in the cycle",
+    // Both are numbers of seconds, such as "3.5 of 12.0 seconds".
+    timeOf: "{{time}} of {{cycle}} seconds",
+    // How fast the motion plays.
+    speed: "Speed",
+  },
+} as const;

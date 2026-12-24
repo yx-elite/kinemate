@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { type ReactNode, useState } from "react";
 import { DialogHeading, FormFooter } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
@@ -36,7 +37,7 @@ export function DeleteForm({ title, description, children, submitLabel, typeToCo
         <DialogBody>
           <p className="text-sm">{children}</p>
           {typeToConfirm !== undefined && (
-            <NameField label={`Type ${typeToConfirm} to confirm`} value={typed} onChange={setTyped} placeholder={typeToConfirm} />
+            <NameField label={t("shell.typeToConfirm", { name: typeToConfirm })} value={typed} onChange={setTyped} placeholder={typeToConfirm} />
           )}
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>

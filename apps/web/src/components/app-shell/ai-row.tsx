@@ -1,6 +1,7 @@
 "use client";
 
 import type { SeenLimit, UsageTotal } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type PointerEvent, type ReactNode, useEffect, useRef, useState } from "react";
@@ -8,7 +9,7 @@ import { useIconHover } from "@/components/animated-icon";
 import { ProviderIcon } from "@/components/icons/provider";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { AiStatusMenu, chosenKind, statusDot, statusLine, useProviderStatus } from "@/components/provider/ai-status";
-import { KIND_NAMES } from "@/components/provider/providers";
+import { kindName } from "@/components/provider/providers";
 import { FLUID } from "@/components/reveal";
 import { PopoverTrigger } from "@/components/ui/popover";
 import { PlanLimits, shownName, usedNow } from "@/components/settings/plan-limits";
@@ -35,21 +36,21 @@ export function AiRow() {
   const { open, opens } = useOpensOnHover();
   const chosen = chosenKind(status);
   const dot = statusDot(status);
-  const label = `AI: ${statusLine(status)}`;
-  const known = summary && provider ? { summary, program: KIND_NAMES[provider] } : null;
+  const label = t("shell.ai.label", { status: statusLine(status) });
+  const known = summary && provider ? { summary, program: kindName(provider) } : null;
   const limits = plan?.limits.length ? plan.limits : (summary?.limits ?? []);
   const near = known && onPlan ? nearest(limits) : undefined;
   return (
-    <section aria-label={known ? "AI usage" : undefined} className="relative" {...opens}>
+    <section aria-label={known ? t("shell.ai.usage") : undefined} className="relative" {...opens}>
       {known && (
         <Sheet shown={open && !folded && !phone && (!onPlan || limits.length > 0)}>
-          <p className="mb-3 truncate text-xs text-muted-foreground">{onPlan ? (plan?.email ?? known.program) : "Pay as you go"}</p>
+          <p className="mb-3 truncate text-xs text-muted-foreground">{onPlan ? (plan?.email ?? known.program) : t("shell.ai.payAsYouGo")}</p>
           {onPlan ? (
             <PlanLimits limits={limits} small grow />
           ) : (
             <dl className="flex flex-col gap-1.5 text-xs">
-              <Spent label="Today" total={known.summary.today} />
-              <Spent label="This month" total={known.summary.month} />
+              <Spent label={t("shell.ai.today")} total={known.summary.today} />
+              <Spent label={t("shell.ai.month")} total={known.summary.month} />
             </dl>
           )}
         </Sheet>
@@ -65,8 +66,8 @@ export function AiRow() {
                 {(dot === "ok" || dot === "bad") && <span aria-hidden className={cn("absolute top-[7px] right-[7px] box-content size-[7px] rounded-full border-2 border-app", DOTS[dot])} />}
               </span>
               <span className="side-words">
-                <span className="min-w-0 flex-1 truncate">{!known ? (chosen ? KIND_NAMES[chosen] : "Set up AI") : onPlan ? (plan?.plan ?? `${known.program} plan`) : withKey ? "API key" : known.program}</span>
-                {known && <span className={cn("shrink-0 text-xs text-muted-foreground tabular-nums", near && near.used >= 80 && "text-bad")}>{near ? `${near.name} ${near.used}%` : onPlan ? "" : `Today ${totalUsdText(known.summary.today)}`}</span>}
+                <span className="min-w-0 flex-1 truncate">{!known ? (chosen ? kindName(chosen) : t("provider.line.setUp")) : onPlan ? (plan?.plan ?? t("shell.ai.plan", { program: known.program })) : withKey ? t("provider.apiKey") : known.program}</span>
+                {known && <span className={cn("shrink-0 text-xs text-muted-foreground tabular-nums", near && near.used >= 80 && "text-bad")}>{near ? t("shell.ai.used", { limit: near.name, used: near.used }) : onPlan ? "" : t("shell.ai.spentToday", { usd: totalUsdText(known.summary.today) })}</span>}
               </span>
             </PopoverTrigger>
           </SideTip>

@@ -4,6 +4,7 @@ import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import { avatarPastels } from "@kinemate/design";
 import { DISPLAY_NAME_MAX, type Picture, type Profile } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Shuffle } from "lucide-react";
 import { useId, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -13,7 +14,8 @@ import { Swap } from "@/components/reveal";
 import { still } from "@/components/still-icon";
 
 const ShuffleIcon = still(Shuffle);
-const COLOUR_NAMES = ["Rose", "Peach", "Lemon", "Mint", "Aqua", "Sky", "Lilac", "Pink"];
+/** The names of `avatarPastels`, in their order. */
+const COLOURS = ["rose", "peach", "lemon", "mint", "aqua", "sky", "lilac", "pink"] as const;
 
 /** What the fields hold while you choose: the name box as typed, and the face. */
 type Draft = { name: string; picture: Picture };
@@ -50,9 +52,9 @@ const newSeed = () => crypto.randomUUID().slice(0, 8);
 export function FaceButton({ draft: { user, draft, setDraft } }: { draft: ProfileDraft }) {
   const { seed, colour } = draft.picture;
   return (
-    <button type="button" aria-label="Another picture" onClick={() => setDraft({ ...draft, picture: { seed: newSeed(), colour: (colour + 1) % avatarPastels.length } })} className="focus-ring relative block cursor-pointer rounded-full outline-offset-4">
+    <button type="button" aria-label={t("shell.face.another")} onClick={() => setDraft({ ...draft, picture: { seed: newSeed(), colour: (colour + 1) % avatarPastels.length } })} className="focus-ring relative block cursor-pointer rounded-full outline-offset-4">
       <Swap id={`${colour}:${seed}`} scale={0.92}>
-        <PersonAvatar person={{ user, picture: draft.picture }} alt="Your picture" className="size-28" />
+        <PersonAvatar person={{ user, picture: draft.picture }} alt={t("shell.face.yours")} className="size-28" />
       </Swap>
       <span aria-hidden className="knob absolute right-0 bottom-0 grid size-8 place-items-center rounded-full text-(--km-carbon)">
         <Shuffle size={14} />
@@ -71,24 +73,24 @@ export function ProfileFields({ draft: { user, draft, setDraft } }: { draft: Pro
     <div className="flex flex-col items-center gap-6 sm:flex-row sm:gap-8">
       <div className="flex shrink-0 flex-col items-center gap-3 sm:px-2">
         <Swap id={`${picture.colour}:${picture.seed}`} scale={0.92}>
-          <PersonAvatar person={{ user, picture }} alt="Your picture" className="size-26" />
+          <PersonAvatar person={{ user, picture }} alt={t("shell.face.yours")} className="size-26" />
         </Swap>
         <ActionButton type="button" icon={ShuffleIcon} variant="raised" size="sm" onClick={() => setPicture({ seed: newSeed() })}>
-          Shuffle
+          {t("shell.face.shuffle")}
         </ActionButton>
       </div>
       <div className="flex w-full min-w-0 flex-col gap-4">
         <NameField
-          label="Display name"
+          label={t("shell.face.name")}
           value={draft.name}
           onChange={(name) => setDraft({ ...draft, name })}
           placeholder={user}
           maxLength={DISPLAY_NAME_MAX}
-          hint="Saved in the shared workspace files, so teammates see your name and picture."
+          hint={t("shell.face.nameHint")}
         />
         <div className="grid gap-1.5">
           <span id={colourLabel} className="text-[13px] font-medium">
-            Background
+            {t("shell.face.background")}
           </span>
           <RadioGroup
             aria-labelledby={colourLabel}
@@ -100,7 +102,7 @@ export function ProfileFields({ draft: { user, draft, setDraft } }: { draft: Pro
               <Radio.Root
                 key={pastel}
                 value={colour}
-                aria-label={COLOUR_NAMES[colour]}
+                aria-label={t(`shell.face.colours.${COLOURS[colour]}`)}
                 style={{ background: `linear-gradient(135deg, ${pastel}, ${avatarPastels[(colour + 1) % avatarPastels.length]})` }}
                 className="focus-ring size-7 cursor-pointer rounded-full border border-foreground/10 outline-offset-2 transition-[outline-color] data-checked:outline-2 data-checked:outline-foreground"
               />

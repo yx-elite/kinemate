@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { type KeyboardEvent, type PointerEvent, useEffect, useRef, useState } from "react";
 
 /** A little longer than `flow` takes, so its glide is never cut short. */
@@ -56,7 +57,7 @@ export function useResizeEdge({ label, width, least, most, onWidth, onReset, sid
       "aria-valuemax": most,
       "aria-valuenow": width,
       "data-active": dragging || undefined,
-      title: "Drag to resize · Double-click to reset",
+      title: t("common.resizeEdge"),
       onPointerDown(event: PointerEvent<HTMLElement>) {
         // No text gets selected while the edge moves.
         event.preventDefault();

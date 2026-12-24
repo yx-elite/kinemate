@@ -2,6 +2,7 @@
 
 import { backedBy, type MotionFile, type RevisionRow, timing } from "@kinemate/schema";
 import { backdropOf, type PreviewState } from "@kinemate/viewer";
+import { t, numberText } from "@kinemate/words";
 import Link from "next/link";
 import { type RefObject, useRef, useState } from "react";
 import { cn } from "cn";
@@ -18,7 +19,7 @@ import { Tag } from "@/components/tag";
 import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
 import { modelHref, motionHref } from "@/lib/hrefs";
-import { count, countOf, moversOf, seconds, sizeText } from "@/lib/module-facts";
+import { moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
 
@@ -54,15 +55,17 @@ export function ModulePreview({
     if (revisions && !newest) return <ImportSlot importer={importer} />;
     return (
       <div role="status" className={cn(FRAME, "slot grid place-items-center p-card text-center text-sm text-muted-foreground")}>
-        {newest && `The 3D preview shows here once ${newest.id} is processed.`}
+        {newest && t("workspace.overview.notReady", { revision: newest.id })}
       </div>
     );
   }
   return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} look={look} motion={motion} shots={shots} />;
 }
 
-/** The stage's height, shared with the empty place so the page doesn't jump when the model arrives. */
-const FRAME = "h-80 w-full @3xl:h-[clamp(500px,54vh,600px)]";
+/** The stage's height, shared with the empty place so the page doesn't jump when the model arrives. It grows with the card on it, in a language with longer words. */
+const FRAME = "h-80 w-full @3xl:h-auto @3xl:min-h-[clamp(500px,54vh,600px)]";
+/** The machine and its card, in one place from this width on. */
+const TOGETHER = "@3xl:[grid-area:1/1]";
 
 /**
  * The empty place of a module with no STEP file. The builder drops a file on it, or clicks it to
@@ -70,11 +73,13 @@ const FRAME = "h-80 w-full @3xl:h-[clamp(500px,54vh,600px)]";
  */
 function ImportSlot({ importer }: { importer: RefObject<StepImporter | null> }) {
   const { canEdit } = useBuilder();
-  const words = canEdit ? { title: "Drop a STEP file here", detail: "or click to choose one. The machine shows here once it is processed." } : { title: "No machine yet", detail: "It shows here once a STEP file is imported and processed." };
+  const words = canEdit
+    ? { title: t("workspace.overview.dropTitle"), detail: t("workspace.overview.dropDetail") }
+    : { title: t("workspace.overview.noMachine"), detail: t("workspace.overview.noMachineDetail") };
   return (
     <StepSlot
       {...words}
-      label={canEdit ? "Import a STEP file" : undefined}
+      label={canEdit ? t("workspace.overview.dropLabel") : undefined}
       disabled={!canEdit}
       onFile={(file) => importer.current?.importFile(file)}
       onPick={() => importer.current?.pick()}
@@ -103,10 +108,10 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
   const clock = useRef<ClockHandle>(null);
   const cycle = motion && motion.steps.length > 0 ? motion : null;
   return (
-    <article ref={stage} data-turns="" className="studio [--studio-corner:var(--radius-xl)]">
+    <article ref={stage} data-turns="" className="studio [--studio-corner:var(--radius-xl)] @3xl:grid @3xl:grid-cols-[minmax(0,1fr)]">
       {!plain && <div aria-hidden style={backdrop.style} className="stage absolute inset-0" />}
-      <Link href={modelHref(workspaceId, moduleId, revision.id)} aria-label={`Open ${revision.id} in 3D`} className="covers" />
-      <div className={cn(FRAME, "relative")}>
+      <Link href={modelHref(workspaceId, moduleId, revision.id)} aria-label={t("workspace.overview.openOne", { revision: revision.id })} className="covers" />
+      <div className={cn(FRAME, TOGETHER, "relative")}>
         {stageBox && (
           <LiveMachine
             workspaceId={workspaceId}
@@ -119,7 +124,7 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
             covered={covered}
             paused={paused}
             onLive={setRuns}
-            label={`3D preview of ${revision.id}`}
+            label={t("workspace.overview.preview", { revision: revision.id })}
             onState={setState}
             onTime={(at) => clock.current?.(at)}
             className="absolute inset-0"
@@ -127,7 +132,7 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
         )}
         {state !== "ready" && (
           <p role="status" className="absolute inset-0 grid place-items-center p-card text-center text-sm text-muted-foreground">
-            {state === "failed" && "This browser couldn't show the 3D preview."}
+            {state === "failed" && t("workspace.overview.previewFailed")}
           </p>
         )}
       </div>
@@ -135,23 +140,24 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
       <div
         ref={card}
         className={cn(
-          "live-note relative z-[2] flex flex-col gap-4 p-4 [--note-corner:0px] @3xl:absolute @3xl:inset-y-0 @3xl:right-0 @3xl:m-3 @3xl:w-[308px] @3xl:[--note-corner:var(--radius-xl)]",
+          "live-note relative z-[2] flex flex-col gap-4 p-4 [--note-corner:0px] @3xl:m-3 @3xl:w-[308px] @3xl:justify-self-end @3xl:[--note-corner:var(--radius-xl)]",
+          TOGETHER,
           !plain && !dark && backdrop.dark && "dark-island",
           !plain && dark && !backdrop.dark && "[--note:88%]",
         )}
       >
         <FileLine revision={revision} />
-        <Facts label="Model facts" facts={machineFacts(revision)} />
+        <Facts label={t("workspace.overview.modelFacts")} facts={machineFacts(revision)} />
         <div className="mt-auto flex flex-col gap-3">
-          <Facts label="Motion facts" facts={motionFacts(cycle, shots)} />
+          <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots)} />
           {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle />}
-          <div className="mt-1 flex gap-2 *:flex-1">
+          <div className="mt-1 flex flex-wrap gap-2 *:flex-1">
             <ActionLink icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
-              Open in 3D
+              {t("workspace.openIn3d")}
             </ActionLink>
             {/* This page is where a module gets its motion too, so the way there is always open. */}
             <ActionLink icon={SparklesIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
-              {cycle ? "Motion" : "Add motion"}
+              {t(cycle ? "pages.motion" : "workspace.overview.addMotion")}
             </ActionLink>
           </div>
         </div>
@@ -183,9 +189,9 @@ type Fact = { name: string; value: string; /** Quieter words after the value. */
 /** What the machine is: its parts, its size and the program that drew it. */
 function machineFacts({ parts, model, program }: Processed): Fact[] {
   return [
-    { name: "Parts", value: count(parts.placed), also: `${count(model.shapes)} different`, hint: parts.skipped > 0 ? `${count(parts.skipped)} left out` : "Copies of a part count once as different" },
-    { name: "Size", value: parts.size ? sizeText(parts.size) : NONE, hint: "Long × wide × high" },
-    { name: "Drawn in", value: program ?? NONE, hint: "The design program its STEP file names" },
+    { name: t("machine.facts.parts"), value: numberText(parts.placed), also: t("machine.facts.different", { count: model.shapes }), hint: parts.skipped > 0 ? t("machine.facts.leftOut", { count: parts.skipped }) : t("machine.facts.differentHint") },
+    { name: t("machine.facts.size"), value: parts.size ? sizeText(parts.size) : NONE, hint: t("machine.facts.sizeHint") },
+    { name: t("machine.facts.drawnIn"), value: program ?? NONE, hint: t("machine.facts.drawnInHint") },
   ];
 }
 
@@ -193,10 +199,10 @@ function machineFacts({ parts, model, program }: Processed): Fact[] {
 function motionFacts(motion: MotionFile | null, shots: number): Fact[] {
   const cycle = motion && timing(motion.steps).cycle;
   return [
-    { name: "Cycle", value: cycle ? seconds(cycle) : NONE, also: cycle ? `${count(3600 / cycle)} an hour` : undefined, hint: "How often it runs in an hour without a stop" },
-    { name: "Moving groups", value: motion ? count(moversOf(motion)) : NONE, hint: "Belts, slides and turns" },
-    { name: "Steps", value: motion ? count(motion.steps.length) : NONE },
-    { name: "Tour", value: shots > 0 ? countOf(shots, "shot") : NONE, hint: "The showcase tour you made" },
+    { name: t("machine.facts.cycle"), value: cycle ? seconds(cycle) : NONE, also: cycle ? t("machine.facts.anHour", { times: numberText(3600 / cycle) }) : undefined, hint: t("machine.facts.anHourHint") },
+    { name: t("machine.facts.movingGroups"), value: motion ? numberText(moversOf(motion)) : NONE, hint: t("machine.facts.movingGroupsHint") },
+    { name: t("machine.facts.steps"), value: motion ? numberText(motion.steps.length) : NONE },
+    { name: t("machine.facts.tour"), value: shots > 0 ? t("counts.shots", { count: shots }) : NONE, hint: t("machine.facts.tourHint") },
   ];
 }
 const NONE = "–";

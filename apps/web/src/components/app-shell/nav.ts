@@ -25,13 +25,13 @@ export const settingsSections = () =>
 
 export type SettingsSlug = ReturnType<typeof settingsSections>[number]["slug"];
 
-/** The module pages you can open, in panel order. */
+/** The module pages you can open, in panel order. Each is named by its text, `pages.<page>`. */
 export const MODULE_PAGES = [
-  { page: "overview", label: "Overview", icon: LayoutGridIcon },
-  { page: "model", label: "Model", icon: BoxIcon },
-  { page: "look", label: "Look", icon: PaletteIcon },
-  { page: "motion", label: "Motion", icon: SparklesIcon },
-  { page: "versions", label: "Versions", icon: HistoryIcon },
+  { page: "overview", icon: LayoutGridIcon },
+  { page: "model", icon: BoxIcon },
+  { page: "look", icon: PaletteIcon },
+  { page: "motion", icon: SparklesIcon },
+  { page: "versions", icon: HistoryIcon },
 ] as const;
 
 export type ModulePage = (typeof MODULE_PAGES)[number]["page"];

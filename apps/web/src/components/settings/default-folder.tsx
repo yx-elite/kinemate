@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSettings } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { toast } from "sonner";
 import { AppDialog } from "@/components/app-dialog";
@@ -14,30 +15,30 @@ export function DefaultFolder({ folder, chosen }: { folder: string; chosen: bool
   const router = useRouter();
   return (
     <SettingsRow
-      label="Default folder"
-      description="Where new workspaces start."
+      label={t("settings.workspaces.folder.name")}
+      description={t("settings.workspaces.folder.about")}
       action={
         <AppDialog
           wide
           trigger={
             <Button variant="quiet" size="sm" className="-my-1 -mr-2.5">
-              Change…
+              {t("settings.workspaces.folder.change")}
             </Button>
           }
         >
           {(close) => (
             <FolderBrowser
-              title="Default folder"
-              description="New workspaces start in this folder. You can still pick another folder for each one."
+              title={t("settings.workspaces.folder.name")}
+              description={t("settings.workspaces.folder.pickAbout")}
               mode="choose"
               start={folder}
-              confirmLabel="Use this folder"
+              confirmLabel={t("settings.workspaces.folder.use")}
               onCancel={close}
               onConfirm={async (picked) => {
                 await api.post("settings", AppSettings, { defaultFolder: picked });
                 return () => {
                   close();
-                  toast.success("Default folder saved");
+                  toast.success(t("settings.workspaces.folder.saved"));
                   router.refresh();
                 };
               }}
@@ -48,7 +49,7 @@ export function DefaultFolder({ folder, chosen }: { folder: string; chosen: bool
     >
       <div className="flex flex-col items-start gap-1.5">
         <code className="pane max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{folder}</code>
-        {!chosen && <span className="text-xs text-muted-foreground">Kinemate picked this one. Choose your own any time.</span>}
+        {!chosen && <span className="text-xs text-muted-foreground">{t("settings.workspaces.folder.picked")}</span>}
       </div>
     </SettingsRow>
   );

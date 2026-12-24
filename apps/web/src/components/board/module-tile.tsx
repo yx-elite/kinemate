@@ -1,6 +1,7 @@
 "use client";
 
 import { pinOf } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Pin } from "lucide-react";
 import Link from "next/link";
 import { cn } from "cn";
@@ -18,7 +19,7 @@ export function ModuleMarks({ thing: { workspace, module }, size }: { thing: Boa
   const builder = useBuildersNow()?.[workspace.id]?.find(({ moduleId }) => moduleId === module.id);
   return (
     <span className="relative z-[2] flex shrink-0 items-center gap-1.5 empty:hidden">
-      {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label="Pinned" className="size-3 shrink-0 fill-current text-muted-foreground" />}
+      {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label={t("workspace.pinned")} className="size-3 shrink-0 fill-current text-muted-foreground" />}
       {builder && <BuilderFace builder={builder} size={size} />}
     </span>
   );

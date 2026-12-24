@@ -1,6 +1,7 @@
 "use client";
 
 import { shownName, type Version, VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Save } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -47,8 +48,8 @@ export function SaveVersionButton({ onSaved }: { onSaved: () => void }) {
   useVersionKeys(() => setAsking(true));
   return (
     <Popover open={asking} onOpenChange={setAsking}>
-      <PopoverTrigger render={<ActionButton icon={SaveIcon} variant="raised" size="sm" disabled={note.saving || !canEdit} />}>Save version</PopoverTrigger>
-      <PopoverContent aria-label="Save version" align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-1.5rem)] p-3">
+      <PopoverTrigger render={<ActionButton icon={SaveIcon} variant="raised" size="sm" disabled={note.saving || !canEdit} />}>{t("versions.save.action")}</PopoverTrigger>
+      <PopoverContent aria-label={t("versions.save.action")} align="end" sideOffset={8} collisionPadding={12} className="w-80 max-w-[calc(100vw-1.5rem)] p-3">
         <VersionNoteForm note={note} />
       </PopoverContent>
     </Popover>
@@ -62,15 +63,15 @@ export function SaveVersionButton({ onSaved }: { onSaved: () => void }) {
  */
 export function VersionRow({ version, latest, now, full, action }: { version: Version; latest: boolean; now?: boolean; full?: boolean; action?: ReactNode }) {
   const saved = madeBy(version.savedBy, version.savedAt);
-  return <RecordRow id={version.id} title={version.note ?? "No note"} faint={!version.note} detail={full ? `${saved} · Made from ${version.revision}` : saved} latest={latest} now={now} action={action} />;
+  return <RecordRow id={version.id} title={version.note ?? t("versions.noNote")} faint={!version.note} detail={full ? `${saved} · ${t("versions.madeFrom", { revision: version.revision })}` : saved} latest={latest} now={now} action={action} />;
 }
 
 /** What the dialog that asks before deleting a version says. */
 export const deleteVersionWords = (version: Version) => ({
-  title: `Delete ${version.id}?`,
-  description: `Made from ${version.revision}, saved by ${shownName(version.savedBy)}.`,
-  submitLabel: "Delete version",
-  children: "It is gone for everyone who opens this workspace, and its number is never used again.",
+  title: t("versions.delete.title", { version: version.id }),
+  description: t("versions.delete.about", { revision: version.revision, person: shownName(version.savedBy) }),
+  submitLabel: t("versions.delete.action"),
+  children: t("versions.delete.what"),
 });
 
 /** Deletes a version, for the dialog that asked first. */
@@ -85,17 +86,17 @@ export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; 
   const [list, read] = useVersions(workspaceId, moduleId);
   const versions = list?.versions;
   return (
-    <SectionCard titleId="versions-title" title="Versions" description="Each version is a fixed point you can go back to." actions={<SaveVersionButton onSaved={read} />}>
+    <SectionCard titleId="versions-title" title={t("versions.card.title")} description={t("versions.card.about")} actions={<SaveVersionButton onSaved={read} />}>
       <RecordList
-        label="Saved versions"
+        label={t("versions.saved")}
         items={versions}
-        empty={{ id: "v001", title: "No saved versions yet", detail: "Your first save becomes v001." }}
-        page={{ href: versionsHref(workspaceId, moduleId), label: "View or restore" }}
+        empty={{ id: "v001", title: t("versions.card.none"), detail: t("versions.card.first", { version: "v001" }) }}
+        page={{ href: versionsHref(workspaceId, moduleId), label: t("versions.card.more") }}
         row={(version, latest) => (
           <VersionRow
             version={version}
             latest={latest}
-            action={<DeleteButton label={`Delete ${version.id}`} className="-mr-1.5" {...deleteVersionWords(version)} onDelete={() => deleteVersion(workspaceId, moduleId, version)} done={`Deleted ${version.id}`} onDone={read} />}
+            action={<DeleteButton label={t("versions.delete.one", { version: version.id })} className="-mr-1.5" {...deleteVersionWords(version)} onDelete={() => deleteVersion(workspaceId, moduleId, version)} done={t("versions.delete.done", { version: version.id })} onDone={read} />}
           />
         )}
       />

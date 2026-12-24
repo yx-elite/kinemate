@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { countOf, factsLine, moduleFolder } from "./module-facts";
+import { factsLine, moduleFolder } from "./module-facts";
 
 describe("factsLine", () => {
   it("says what a machine is, and what is missing", () => {
@@ -8,10 +8,6 @@ describe("factsLine", () => {
     expect(factsLine({ revision: "rev02", parts: null, cycle: 3 })).toBe("rev02 isn't processed yet");
     expect(factsLine({ revision: null, parts: null, cycle: null })).toBe("No STEP file yet");
   });
-});
-
-it("counts one and many", () => {
-  expect([countOf(1, "module"), countOf(0, "module"), countOf(1200, "module")]).toEqual(["1 module", "0 modules", "1,200 modules"]);
 });
 
 it("writes a module's folder the way its workspace's path is, with a short way to show it", () => {

@@ -1,4 +1,5 @@
 import type { SharedFile } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { File } from "lucide-react";
 import type { ReactNode } from "react";
@@ -14,7 +15,7 @@ const MAIL_LIMIT = 18_000_000;
 
 /** How big the file gets, and whether that is too big to send. */
 export const FileSize = ({ bytes, measuring }: { bytes: number; measuring: boolean }) => (
-  <span className={cn("transition-opacity", measuring && "opacity-50")}>{bytes > MAIL_LIMIT ? <StatusDot state="busy">{fileSize(bytes)} · too big for most email</StatusDot> : fileSize(bytes)}</span>
+  <span className={cn("transition-opacity", measuring && "opacity-50")}>{bytes > MAIL_LIMIT ? <StatusDot state="busy">{fileSize(bytes)} · {t("share.file.tooBig")}</StatusDot> : fileSize(bytes)}</span>
 );
 
 /** The file's name, which you can change, with its ending. Beside it `about` says what file it gets, or what is `wrong`. */
@@ -22,7 +23,7 @@ export function FileName({ name, ending, onName, about, wrong }: { name: string;
   return (
     <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
       <div className="field flex h-8 w-full shrink-0 items-center has-[input:focus-visible]:[box-shadow:var(--shadow-field-focus)] sm:w-64">
-        <input aria-label="File name" value={name} onChange={(event) => onName(event.target.value)} autoComplete="off" spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent pr-1 pl-3 text-base outline-none md:text-[13px]" />
+        <input aria-label={t("share.file.name")} value={name} onChange={(event) => onName(event.target.value)} autoComplete="off" spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent pr-1 pl-3 text-base outline-none md:text-[13px]" />
         <span aria-hidden className="flex h-full shrink-0 items-center border-l px-2.5 text-[13px] text-muted-foreground">
           {ending}
         </span>
@@ -39,7 +40,7 @@ export const FileSaving = ({ name }: { name: string }) => (
   <div role="status" className="flex h-8 items-center gap-3 text-[13px]">
     <span className="max-w-64 truncate font-medium">{name}</span>
     <span className="meter min-w-0 flex-1 overflow-hidden">
-      <ProgressBar label="Writing the file" />
+      <ProgressBar label={t("share.file.writing")} />
     </span>
   </div>
 );
@@ -48,13 +49,13 @@ export const FileSaving = ({ name }: { name: string }) => (
 export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
   <div>
     <div className="flex h-8 items-center gap-3 text-[13px] tabular-nums">
-      <span className="shrink-0 font-medium">{all ? `Frame ${made.toLocaleString("en")} of ${all.toLocaleString("en")}` : "Getting ready"}</span>
+      <span className="shrink-0 font-medium">{all ? t("share.video.frame", { made, all }) : t("share.video.gettingReady")}</span>
       <span className="meter min-w-0 flex-1 overflow-hidden">
-        <ProgressBar label="Recording the video" value={all && made / all} />
+        <ProgressBar label={t("share.video.recording")} value={all && made / all} />
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">{left}</span>
     </div>
-    {isSafari() && <p className="text-xs text-muted-foreground">Safari records only while this page is in sight.</p>}
+    {isSafari() && <p className="text-xs text-muted-foreground">{t("share.video.safari")}</p>}
   </div>
 );
 
@@ -72,7 +73,7 @@ export const FileSaved = ({ file: { file, folder, bytes } }: { file: SharedFile 
       {endOf(folder)}
     </code>
     <StatusDot state="ok" className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">
-      Saved · {fileSize(bytes)}
+      {t("share.file.saved")} · {fileSize(bytes)}
     </StatusDot>
   </div>
 );

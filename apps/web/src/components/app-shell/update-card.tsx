@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { ArrowDownToLine } from "lucide-react";
 import { useEffect, useState } from "react";
 import { cn } from "cn";
@@ -28,18 +29,18 @@ function Card({ version, arrived, restarting }: { version: string; arrived: bool
   }, []);
   return (
     <section
-      aria-label="Update ready"
+      aria-label={t("shell.update.title")}
       className={cn("panel-card mb-2 flex shrink-0 items-center gap-2 p-2.5", rises && cn("transition-[translate,opacity] starting:translate-y-2 starting:opacity-0", GLIDE))}
     >
       <span className="tile-lg">
         <ArrowDownToLine aria-hidden size={18} />
       </span>
       <div className="flex min-w-0 flex-1 flex-col justify-center leading-[18px]">
-        <span className="truncate text-[13px] font-medium">Update ready</span>
+        <span className="truncate text-[13px] font-medium">{t("shell.update.title")}</span>
         <span className="truncate text-xs text-muted-foreground">Kinemate {version}</span>
       </div>
       <Button variant="raised" size="sm" disabled={restarting} onClick={() => void restartToUpdate()}>
-        Restart
+        {t("shell.update.restart")}
       </Button>
     </section>
   );

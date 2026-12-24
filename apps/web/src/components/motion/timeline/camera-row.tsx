@@ -1,6 +1,7 @@
 "use client";
 
 import type { ChangedShot, TourLook, TourShot, TourTransition } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Blend, ChevronRight, ChevronsRight, Clapperboard, Copy, Ellipsis, FastForward, Glasses, type LucideIcon, MessageCircle, Play, Plus, Repeat, RotateCcw, Scissors, Spline, SquareSplitHorizontal, Trash2, Type } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useState } from "react";
@@ -25,7 +26,6 @@ import { useDrag } from "@/hooks/use-drag";
 import { useKept } from "@/hooks/use-kept";
 import { useLongPress } from "@/hooks/use-long-press";
 import { AGENT } from "@/lib/agent";
-import { countOf } from "@/lib/run-text";
 import { laneOf, roomFor, type ShotBar, type WayIn } from "./camera-layout";
 import { SIZES, stays } from "./lane";
 import { NUDGE } from "./layout";
@@ -295,7 +295,7 @@ function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, ad
           {/* Named and counted as the headings of the rows under it. */}
           <span className="shrink-0 text-(length:--fs-note) font-semibold">Camera</span>
           {cycles === 1 && (
-            <span title={showcase.made ? "Kinemate made these shots" : countOf(camera.shots.length, "shot")} className="ml-1.5 truncate text-(length:--fs-note) text-muted-foreground tabular-nums">
+            <span title={showcase.made ? "Kinemate made these shots" : t("counts.shots", { count: camera.shots.length })} className="ml-1.5 truncate text-(length:--fs-note) text-muted-foreground tabular-nums">
               {showcase.made ? "Automatic" : camera.shots.length}
             </span>
           )}

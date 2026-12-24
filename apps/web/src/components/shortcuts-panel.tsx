@@ -1,12 +1,13 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { cn } from "cn";
 import { DialogHeading } from "@/components/app-dialog";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
 import { useDesktop } from "@/lib/desktop";
-import { type Area, AREAS, SHORTCUTS, shortcutPage, shortcutsOf, showShortcuts, useShortcut, useShortcutsOpen } from "@/lib/shortcuts";
+import { type Area, shortcutPage, shortcutsOf, showShortcuts, useShortcut, useShortcutsOpen } from "@/lib/shortcuts";
 
 /** The groups of the page you are on stand first, then those that work on every page. */
 function groupsOf(page: { areas: readonly Area[] } | null, desktop: boolean) {
@@ -45,17 +46,17 @@ export function ShortcutsPanel() {
     <Dialog open={open} onOpenChange={showShortcuts}>
       <DialogContent ref={popup} initialFocus={popup} className={columns.length > 1 ? "sm:max-w-[720px]" : "sm:max-w-[400px]"}>
         <DialogSheet>
-          <DialogHeading title="Keyboard shortcuts" description={page ? `For the ${page.name} page, and for every page.` : "These work on every page."} />
+          <DialogHeading title={t("shortcuts.panel.title")} description={page ? t("shortcuts.panel.thisPage", { page: t(`pages.${page.page}`) }) : t("shortcuts.panel.everyPage")} />
           <DialogBody className={cn("gap-x-8 gap-y-0 pt-2", columns.length > 1 && "sm:grid-cols-2")}>
             {columns.map((column, at) => (
               <div key={at} className="grid content-start gap-2">
                 {column.map(({ area, ids }) => (
-                  <section key={area} aria-label={AREAS[area]}>
-                    <h3 className="flex h-7 items-center text-xs font-medium text-muted-foreground">{AREAS[area]}</h3>
+                  <section key={area} aria-label={t(`shortcuts.areas.${area}`)}>
+                    <h3 className="flex h-7 items-center text-xs font-medium text-muted-foreground">{t(`shortcuts.areas.${area}`)}</h3>
                     <dl>
                       {ids.map((id) => (
                         <div key={id} className="flex h-8 items-center justify-between gap-4 text-[13px]">
-                          <dt className="truncate">{SHORTCUTS[id].label}</dt>
+                          <dt className="truncate">{t(`shortcuts.names.${id}`)}</dt>
                           <dd>
                             <Keys id={id} />
                           </dd>

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { usePathname } from "next/navigation";
@@ -68,7 +69,7 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
   const [drawerPage, setDrawerPage] = useState<string | null>(null);
   const drawerOpen = drawerPage === pathname;
 
-  const { dragging, edge } = useResizeEdge({ label: "Resize side panel", width, least: PANEL_MIN, most: PANEL_MAX, onWidth: setWidth, onReset: resetWidth });
+  const { dragging, edge } = useResizeEdge({ label: t("shell.sidePanel.resize"), width, least: PANEL_MIN, most: PANEL_MAX, onWidth: setWidth, onReset: resetWidth });
 
   const [frameScope, animateFrame] = useAnimate<HTMLDivElement>();
   const reduceMotion = useReducedMotion();
@@ -128,9 +129,9 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
         <AnimatePresence>
           {drawerOpen && (
             <motion.div className="fixed inset-0 z-30 desktop:top-(--desktop-row) md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <button type="button" aria-label="Close panel" className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
+              <button type="button" aria-label={t("shell.sidePanel.close")} className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
               <motion.aside
-                aria-label="Side panel"
+                aria-label={t("shell.sidePanel.name")}
                 initial={{ x: -PANEL_DEFAULT - 16 }}
                 animate={{ x: 0 }}
                 exit={{ x: -PANEL_DEFAULT - 16 }}

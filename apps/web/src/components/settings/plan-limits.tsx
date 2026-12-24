@@ -1,37 +1,38 @@
 import type { SeenLimit } from "@kinemate/schema";
+import { dateText, numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { motion, useReducedMotion } from "motion/react";
 import { FLUID } from "@/components/reveal";
 
 /** The plan limits Claude Code names, in plain words. A limit of one model only is `seven_day:<model>`. */
-const WINDOWS: Record<string, string> = {
-  five_hour: "5-hour",
-  seven_day: "Weekly",
-  seven_day_opus: "Weekly Opus",
-  seven_day_sonnet: "Weekly Sonnet",
+const WINDOWS: Record<string, () => string> = {
+  five_hour: () => t("settings.ai.planLimits.fiveHour"),
+  seven_day: () => t("settings.ai.planLimits.weekly"),
+  seven_day_opus: () => t("settings.ai.planLimits.weeklyOfShort", { model: "Opus" }),
+  seven_day_sonnet: () => t("settings.ai.planLimits.weeklyOfShort", { model: "Sonnet" }),
 };
 
 /** A limit's name: "Weekly, Fable" for one model, and "Weekly, all models" beside one. In the side panel, shorter. */
 function limitName(window: string, { small = false, scoped = false } = {}): string {
   const model = /^seven_day:(.+)$/.exec(window)?.[1];
-  if (model) return small ? `Weekly ${model}` : `Weekly, ${model}`;
-  if (window === "seven_day" && scoped && !small) return "Weekly, all models";
-  const name = WINDOWS[window] ?? window.replaceAll("_", " ");
+  if (model) return t(small ? "settings.ai.planLimits.weeklyOfShort" : "settings.ai.planLimits.weeklyOf", { model });
+  if (window === "seven_day" && scoped && !small) return t("settings.ai.planLimits.weeklyAll");
+  const name = WINDOWS[window]?.() ?? window.replaceAll("_", " ");
   return name.charAt(0).toUpperCase() + name.slice(1);
 }
 
 /** A name the program gave, shorter for the side panel: "Gemini Models · Weekly" becomes "Gemini · Weekly". */
 const shortName = (name: string) => name.replace(/ models(?= · )/i, "");
 
-const TIME = new Intl.DateTimeFormat(undefined, { hour: "numeric", minute: "2-digit" });
-const DAY_AND_TIME = new Intl.DateTimeFormat(undefined, { month: "short", day: "numeric", hour: "numeric", minute: "2-digit" });
-const WEEKDAY_AND_TIME = new Intl.DateTimeFormat(undefined, { weekday: "short", hour: "numeric", minute: "2-digit" });
+const TIME = { hour: "numeric", minute: "2-digit" } as const;
+const DAY_AND_TIME = { month: "short", day: "numeric", ...TIME } as const;
+const WEEKDAY_AND_TIME = { weekday: "short", ...TIME } as const;
 const WEEK_MS = 7 * 24 * 60 * 60_000;
 
 /** A time as Kinemate shows it: the time alone today, with the day on another day. */
 export function timeText(at: string | Date, now = new Date()): string {
   const time = new Date(at);
-  return (time.toDateString() === now.toDateString() ? TIME : DAY_AND_TIME).format(time);
+  return dateText(time, time.toDateString() === now.toDateString() ? TIME : DAY_AND_TIME);
 }
 
 /** How much of a limit is used, in whole percent. One that reset since Kinemate saw it shows 0, as nothing used it since. */
@@ -46,9 +47,9 @@ export const shownName = ({ name, window }: SeenLimit): string => (name ? shortN
 /** When a limit resets: the time today, else the weekday and time within a week. */
 function resetText(at: string, now: Date): string {
   const time = new Date(at);
-  if (time.toDateString() === now.toDateString()) return TIME.format(time);
-  if (time.getTime() - now.getTime() < WEEK_MS) return WEEKDAY_AND_TIME.format(time);
-  return DAY_AND_TIME.format(time);
+  if (time.toDateString() === now.toDateString()) return dateText(time, TIME);
+  if (time.getTime() - now.getTime() < WEEK_MS) return dateText(time, WEEKDAY_AND_TIME);
+  return dateText(time, DAY_AND_TIME);
 }
 
 /** A limit's fill by how much is left: green while under half is used, yellow from half, red from 80%. */
@@ -58,7 +59,7 @@ function fillOf(used: number): string {
 }
 
 /** The part of a full-width bar that shows `used` percent. */
-const cut = (used: number) => `inset(0 ${100 - used}% 0 0 round 9999px)`;
+const cut = (used: number) => ({ clipPath: `inset(0 ${100 - used}% 0 0 round 9999px)` });
 
 /**
  * Each window of your plan's limit: its name, as the program gives it or from its window, when it resets, how much is used and a thin bar
@@ -70,7 +71,7 @@ export function PlanLimits({ limits, now = new Date(), small = false, grow = fal
   const reduce = useReducedMotion();
   const scoped = limits.some((limit) => limit.window.startsWith("seven_day:"));
   return (
-    <ul aria-label="Plan limits" className={cn("flex flex-col", small ? "gap-2.5" : "gap-3.5")}>
+    <ul aria-label={t("settings.ai.planLimits.name")} className={cn("flex flex-col", small ? "gap-2.5" : "gap-3.5")}>
       {limits.map((limit) => {
         const used = usedNow(limit, now);
         const name = small ? shownName(limit) : (limit.name ?? limitName(limit.window, { scoped }));
@@ -81,19 +82,19 @@ export function PlanLimits({ limits, now = new Date(), small = false, grow = fal
                 {name}
                 {limit.resetsAt && !isReset(limit.resetsAt, now) && (
                   <span className="text-muted-foreground">
-                    {small ? " · " : " · resets "}
-                    {resetText(limit.resetsAt, now)}
+                    {" · "}
+                    {small ? resetText(limit.resetsAt, now) : t("settings.ai.planLimits.resets", { time: resetText(limit.resetsAt, now) })}
                   </span>
                 )}
               </span>
-              <span className="shrink-0 tabular-nums">{used}%</span>
+              <span className="shrink-0 tabular-nums">{numberText(used / 100, 0, { style: "percent" })}</span>
             </div>
             <div role="meter" aria-label={name} aria-valuemin={0} aria-valuemax={100} aria-valuenow={used} className={cn("meter w-full overflow-hidden bg-muted", small ? "h-1" : "h-1.5")}>
               {/* Cut, not sized, so the bar moves on the graphics chip and keeps its round end. */}
               <motion.div
                 className={cn("meter h-full", fillOf(used))}
-                initial={grow && !reduce ? { clipPath: cut(0) } : false}
-                animate={{ clipPath: cut(used) }}
+                initial={grow && !reduce ? cut(0) : false}
+                animate={cut(used)}
                 transition={reduce ? { duration: 0 } : { ...FLUID, duration: 0.45 }}
               />
             </div>

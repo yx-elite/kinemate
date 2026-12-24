@@ -1,6 +1,7 @@
 "use client";
 
 import { type BrokenModule, type ModuleCard, pinOf, usualOrder } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { GalleryHorizontalEnd, List } from "lucide-react";
 import { motion } from "motion/react";
 import { useState } from "react";
@@ -19,10 +20,12 @@ import type { ModuleView } from "./module-views";
 import { Showroom } from "./showroom";
 import { AddModuleButton } from "./workspace-actions";
 
-const VIEWS: Choice<ModuleView>[] = [
-  { value: "grid", label: "Grid", icon: LayoutGridIcon },
-  { value: "showroom", label: "Showroom", icon: still(GalleryHorizontalEnd) },
-  { value: "list", label: "List", icon: still(List) },
+const ShowroomIcon = still(GalleryHorizontalEnd);
+const ListIcon = still(List);
+const viewChoices = (): Choice<ModuleView>[] => [
+  { value: "grid", label: t("workspace.views.grid"), icon: LayoutGridIcon },
+  { value: "showroom", label: t("workspace.views.showroom"), icon: ShowroomIcon },
+  { value: "list", label: t("workspace.views.list"), icon: ListIcon },
 ];
 
 /**
@@ -39,10 +42,10 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
   const things = modules.toSorted((a, b) => usualOrder(placed(a), placed(b))).map((module) => ({ workspace, module }));
   const views = (
     <Segmented
-      label="Show modules as"
+      label={t("workspace.views.label")}
       icons
       value={view}
-      choices={VIEWS}
+      choices={viewChoices()}
       onChange={(next) => {
         setView(next);
         remember("modules", next);
@@ -67,7 +70,7 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
           </>
         }
       >
-        <section key={view} aria-label="Modules" className="arrive pt-2">
+        <section key={view} aria-label={t("workspace.modules")} className="arrive pt-2">
           {view === "grid" ? <Tiles things={things} broken={broken} /> : <ModuleTable things={things} broken={broken} />}
         </section>
       </Shelf>
@@ -104,8 +107,8 @@ export function NoModules({ workspaceId }: { workspaceId: string }) {
   return (
     <section className="slot flex flex-col items-center gap-4 px-card py-14 text-center">
       <div className="flex flex-col gap-1.5">
-        <h2 className="font-heading text-lg font-semibold tracking-tight">No modules yet</h2>
-        <p className="max-w-[46ch] text-sm text-muted-foreground">A module is one section of the machine, such as Infeed or Gripper. Add one, then import its STEP file on its page.</p>
+        <h2 className="font-heading text-lg font-semibold tracking-tight">{t("workspace.empty.title")}</h2>
+        <p className="max-w-[46ch] text-sm text-muted-foreground">{t("workspace.empty.detail")}</p>
       </div>
       <AddModuleButton workspaceId={workspaceId} />
     </section>

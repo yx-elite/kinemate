@@ -59,29 +59,56 @@ const textRules = [
   { selector: 'Property[kind="get"] CallExpression[callee.name="t"]', message: earlyText },
 ];
 
-// The screens whose texts are all in packages/words. A text written straight into one of them fails.
-// Add a file once its texts have moved.
-const translated = [
-  "src/components/in-language.tsx",
-  "src/components/panels/settings-panel.tsx",
-  "src/components/settings/language-choice.tsx",
-  "src/components/settings/panel-places.tsx",
-  "src/components/settings/see-through.tsx",
-  "src/components/settings/theme-picker.tsx",
+// The files whose texts are not in packages/words: those that wait for their turn, and those no person reads
+// in their own language.
+const englishFiles = [
+  "src/components/{look,model,motion,tour}/**",
+  "src/lib/{colour-name,kinora-shots}.ts",
+  // The words of the helper are in packages/words too, but its code is full of names, addresses and logs.
+  "src/{app/api,server}/**",
+  "src/*.ts",
+  // The page of the brand itself, and a bug report, which the Kinemate team reads.
+  "src/app/brand/**",
+  "src/lib/links.ts",
+  // Drawings, with no words in them.
+  "src/components/icons/**",
+  "src/**/*.test.{ts,tsx}",
 ];
 // What looks like a text but is code: names, addresses, sizes, and what these calls and props take.
 const notText = {
-  words: { exclude: ["[^A-Za-z]*", "[a-z][\\w./:#@-]*", "[A-Z0-9_-]+", "/.*", "use client", "-?\\d+(\\.\\d+)?(px|rem|em|%|ms|s|deg)"] },
+  words: {
+    exclude: [
+      ..."[^A-Za-z]*,[a-z][\\w./:#@-]*,[A-Z0-9_-]+,-?\\d+(\\.\\d+)?(px|rem|em|%|ms|s|deg|p)".split(","),
+      // Our own name is the same in every language.
+      "\\s*Kinemate\\s*",
+      "use client",
+      // Addresses, and what stands after one.
+      "/.*",
+      "data:.*",
+      "[?&]?\\w+=",
+      "; path=[^]*",
+      // Markup, and the name of a kind of error.
+      "[^]*(=\"|\"/?>)[^]*",
+      "\\w+Error",
+      // The start of a secret key.
+      "sk-[a-z-]*…",
+      // A list of classes, a selector and a value of a style.
+      "[a-z@\\-][^A-Z]*[a-z]-(\\d|\\[)[^]*",
+      "\\[[a-z-]+(=.*)?\\]?",
+      "[^A-Za-z]*(var|round|color-mix)\\([^]*",
+      "[^A-Za-z]*\\d+cq[wh][^]*",
+    ],
+  },
   callees: {
     exclude: [
-      ..."t cn cva clsx useShortcut useKept animate dynamic redirect Error RegExp Symbol matchMedia".split(" "),
+      ..."t cn cva clsx useShortcut useKept useThumb useMedia animate dynamic redirect Error DOMException RegExp Symbol matchMedia".split(" "),
       "[^]*(console|api|router|Intl)\\.\\w+",
-      "[^]*\\.(querySelector|querySelectorAll|closest|matches|addEventListener|removeEventListener|setAttribute|getAttribute|setProperty)(<.*>)?",
+      "[^]*\\.(querySelector|querySelectorAll|closest|matches|addEventListener|removeEventListener|setAttribute|getAttribute|setProperty|getPropertyValue|getContext|getModifierState)(<.*>)?",
       "[^]*\\.(startsWith|endsWith|includes|split|join|replace|replaceAll|test|match)",
     ],
   },
-  "object-properties": { exclude: "className transition ease type key id href font clipPath transform boxShadow filter background".split(" ") },
-  "jsx-attributes": { exclude: "className style type variant size side align href rel target role id name aria-live data-.*".split(" ") },
+  "object-properties": { exclude: "className transition ease type key id href font clipPath transform boxShadow filter background variable toast".split(" ") },
+  "jsx-attributes": { exclude: "className viewportClassName style type variant size side align href rel target role id name d keys aria-live aria-describedby data-.*".split(" ") },
 };
 
 const diskImports = ["fs", "node:fs", "fs/promises", "node:fs/promises"].map((name) => ({
@@ -117,7 +144,8 @@ const eslintConfig = defineConfig([
     rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules, ...stageRules] },
   },
   {
-    files: translated,
+    files: ["src/**/*.{ts,tsx}"],
+    ignores: englishFiles,
     plugins: { i18next },
     rules: { "i18next/no-literal-string": ["error", { framework: "react", mode: "all", "should-validate-template": true, message: "Put this text in packages/words and show it with t().", ...notText }] },
   },

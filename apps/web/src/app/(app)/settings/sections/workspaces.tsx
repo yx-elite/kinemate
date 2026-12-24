@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { defaultFolder, KinemateError, localCopies, tryLoadSettings } from "@kinemate/workspace";
 import { ClearRecent } from "@/components/settings/clear-recent";
 import { DefaultFolder } from "@/components/settings/default-folder";
@@ -11,11 +12,11 @@ export async function WorkspacesSection() {
   const [folder, copies] = await Promise.all([defaultFolder(), localCopies()]);
   return (
     <div className="flex flex-col gap-stack">
-      <SettingsCard title="Folders & recent" description="Where new workspaces start and how Kinemate remembers them.">
+      <SettingsCard title={t("settings.workspaces.folders.title")} description={t("settings.workspaces.folders.about")}>
         <DefaultFolder folder={folder} chosen={settings.defaultFolder === folder} />
         <ClearRecent count={settings.recentWorkspaces.length} />
       </SettingsCard>
-      <SettingsCard title="This computer" description="Files only this computer uses. Teammates never see them.">
+      <SettingsCard title={t("settings.workspaces.computer.title")} description={t("settings.workspaces.computer.about")}>
         <LocalCopiesRow copies={copies} />
       </SettingsCard>
     </div>

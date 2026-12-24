@@ -2,6 +2,7 @@
 
 import { CODE_FONT } from "@/components/code-field";
 import type { ProviderEntry, ProviderKind } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type ComponentProps, useState, type Ref } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { ProviderMark } from "@/components/provider-mark";
@@ -44,7 +45,7 @@ export function firstReady(entries: Entries): ProviderId | null | undefined {
  */
 export function ProviderTabs({ value, onChange, disabled }: { value: ProviderId | null; onChange: (id: ProviderId) => void; disabled?: boolean }) {
   const choices = PROVIDERS.map(({ id, name }) => ({ value: id, label: name, icon: TAB_ICONS[id] }));
-  return <Segmented label="AI provider" value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} narrow disabled={disabled} />;
+  return <Segmented label={t("provider.name")} value={value ?? ("" as ProviderId)} onChange={onChange} choices={choices} narrow disabled={disabled} />;
 }
 
 type KeyFieldProps = {
@@ -78,15 +79,15 @@ export function ApiKeyField({ keyOf, value, onChange, onSubmit, error, busy, inp
           type="password"
           autoComplete="off"
           spellCheck={false}
-          placeholder={keyOf.starts ? `${keyOf.starts}…` : `Paste your ${keyOf.name}`}
+          placeholder={keyOf.starts ? `${keyOf.starts}…` : t("provider.key.paste", { service: keyOf.service })}
           value={value}
           onChange={(event) => onChange(event.target.value)}
-          aria-label="Your API key"
+          aria-label={t("provider.key.field")}
           aria-invalid={error ? true : undefined}
           className={CODE_FONT}
         />
         <Button type="submit" variant="raised" disabled={busy || !value.trim()}>
-          Check key
+          {t("provider.key.check")}
         </Button>
       </div>
       <ErrorNote>{error}</ErrorNote>

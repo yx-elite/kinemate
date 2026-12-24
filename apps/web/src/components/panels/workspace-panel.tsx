@@ -1,6 +1,7 @@
 "use client";
 
 import { type ModuleSummary, type OpenedWorkspace, pinOf } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Box, Pin, Plus } from "lucide-react";
 import { AddModuleDialog } from "@/components/add-module-dialog";
 import { PanelLabel, PanelLink, PanelSplit } from "@/components/app-shell/panel";
@@ -27,14 +28,14 @@ export function WorkspacePanel({ workspace, modules }: { workspace: Workspace; m
             <AddModuleDialog
               workspaceId={workspace.id}
               trigger={
-                <Button variant="quiet" size="icon-sm" aria-label="Add module" className="mr-1">
+                <Button variant="quiet" size="icon-sm" aria-label={t("shell.addModuleButton")} className="mr-1">
                   <Plus />
                 </Button>
               }
             />
           }
         >
-          Modules
+          {t("shell.modules")}
         </PanelLabel>
       }
     >
@@ -62,7 +63,7 @@ export function ModuleRows({ workspace, modules }: { workspace: Workspace; modul
             action={dots}
             end={
               <>
-                {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label="Pinned" className="size-3 fill-current text-muted-foreground" />}
+                {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label={t("shell.pinned")} className="size-3 fill-current text-muted-foreground" />}
                 {builder && <BuilderFace builder={builder} className="[--face-edge:var(--km-bg)]" />}
               </>
             }

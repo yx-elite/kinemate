@@ -1,6 +1,7 @@
 "use client";
 
 import { type ModuleJob, RevisionRow } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -13,7 +14,7 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { fileSize } from "@/lib/file-size";
-import { importStep, isStepFile, NOT_STEP } from "@/lib/import-step";
+import { importStep, isStepFile } from "@/lib/import-step";
 import { onVersionsChanged } from "@/lib/module-signals";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
@@ -72,7 +73,7 @@ export function SourceFiles({
   async function importFile(file: File) {
     if (importing) return;
     if (!isStepFile(file.name)) {
-      toast.error(NOT_STEP);
+      toast.error(t("machine.notStep"));
       return;
     }
     const cancel = new AbortController();
@@ -80,14 +81,14 @@ export function SourceFiles({
     try {
       const onProgress = (sent: number) => setImporting((current) => current && { ...current, sent });
       const result = await importStep(workspaceId, moduleId, file, { onProgress, signal: cancel.signal });
-      if (result.kind === "same") toast(`Same file as ${result.revision.id}. Nothing new was saved.`);
-      else toast.success(`Imported as ${result.revision.id}`);
+      if (result.kind === "same") toast(t("workspace.files.same", { revision: result.revision.id }));
+      else toast.success(t("workspace.files.imported", { revision: result.revision.id }));
       // The import queued the scan and the processing, so show them at once.
       void read();
       void readJobs();
     } catch (failure) {
-      if (cancel.signal.aborted) toast("Import cancelled. Nothing was saved.");
-      else toast.error(failure instanceof ApiError ? failure.message : "Kinemate couldn't import the file.");
+      if (cancel.signal.aborted) toast(t("workspace.files.cancelled"));
+      else toast.error(failure instanceof ApiError ? failure.message : t("workspace.files.failed"));
     } finally {
       setImporting(undefined);
     }
@@ -98,8 +99,8 @@ export function SourceFiles({
   return (
     <SectionCard
       titleId="source-files-title"
-      title="Source files"
-      description="Each STEP file you import is kept as a revision."
+      title={t("workspace.files.title")}
+      description={t("workspace.files.about")}
       actions={
         <>
           <input
@@ -114,7 +115,7 @@ export function SourceFiles({
             }}
           />
           <ActionButton icon={UploadIcon} variant="raised" size="sm" disabled={importing !== undefined} onClick={() => picker.current?.click()}>
-            Import STEP
+            {t("workspace.files.import")}
           </ActionButton>
         </>
       }
@@ -123,9 +124,9 @@ export function SourceFiles({
       {running && <ProcessingCard job={running} canCancel={canEdit} busy={busy} onCancel={() => cancel(running.id)} className="border-b border-border/50" />}
       {!(importing && revisions?.length === 0) && (
         <RecordList
-          label="Revisions"
+          label={t("workspace.files.list")}
           items={revisions}
-          empty={{ id: "rev01", title: "No STEP file yet", detail: "Your first import becomes rev01." }}
+          empty={{ id: "rev01", title: t("machine.noStepFile"), detail: t("workspace.files.first", { revision: "rev01" }) }}
           row={(revision, latest) => (
             <RecordRow
               id={revision.id}
@@ -148,13 +149,13 @@ function ImportProgress({ importing: { name, sent, cancel } }: { importing: Impo
       <div className="flex items-center justify-between gap-4">
         <span className="flex min-w-0 flex-col">
           <span className="truncate text-sm font-medium">{name}</span>
-          <span className="text-xs text-muted-foreground tabular-nums">{sent < 1 ? `Uploading, ${percent} %` : "Saving…"}</span>
+          <span className="text-xs text-muted-foreground tabular-nums">{sent < 1 ? t("workspace.files.uploading", { percent }) : t("workspace.files.saving")}</span>
         </span>
         <ActionButton icon={XIcon} variant="quiet" size="sm" className="-mr-2.5" onClick={() => cancel.abort()} disabled={sent >= 1}>
-          Cancel
+          {t("common.cancel")}
         </ActionButton>
       </div>
-      <ProgressBar label={`Importing ${name}`} value={sent} />
+      <ProgressBar label={t("workspace.files.importing", { file: name })} value={sent} />
     </div>
   );
 }

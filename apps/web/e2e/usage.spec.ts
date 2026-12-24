@@ -1,52 +1,23 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
-import path from "node:path";
-import type { UsageLine } from "@kinemate/schema";
+import { writeFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
-import { testHome } from "../playwright.config";
-import { changeSettings, readSettings } from "./provider";
+import { changeSettings, freshUsage, readSettings, usageFile, usageLine } from "./provider";
 
 // Settings › AI, Settings › Usage and the AI row at the foot of the sidebar, from a usage file the test writes and the
-// stand-in Claude Code, which reads as a Claude Max plan. The file the other tests' runs wrote is put back after.
-const usageFile = path.join(testHome, "usage.jsonl");
-let before: string | undefined;
+// stand-in Claude Code, which reads as a Claude Max plan.
+freshUsage();
 
-test.beforeEach(async () => {
-  before = await readFile(usageFile, "utf8").catch(() => undefined);
-  await changeSettings({ provider: { kind: "claude-code" } });
-});
+test.beforeEach(() => changeSettings({ provider: { kind: "claude-code" } }));
 
-test.afterEach(async () => {
-  if (before === undefined) await rm(usageFile, { force: true });
-  else await writeFile(usageFile, before);
-  await changeSettings({ provider: null, spendingLimitUsd: 2, spendingLimitOn: true });
-});
+test.afterEach(() => changeSettings({ provider: null, spendingLimitUsd: 2, spendingLimitOn: true }));
 
 const minutesAgo = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
-
-function line(at: string, usd: number, extra: Partial<UsageLine> = {}): UsageLine {
-  return {
-    format: 1,
-    at,
-    workspace: { id: "w1", name: "Line A" },
-    module: { id: "infeed", name: "Infeed" },
-    adapter: "claude-code",
-    model: "claude-opus-5-5",
-    tokens: { in: 1000, out: 2000, cacheRead: 7000, cacheWrite: 800 },
-    usd,
-    usdExact: false,
-    models: {},
-    seconds: 62,
-    ended: "done",
-    ...extra,
-  };
-}
 
 /** Two runs today, one on the plan and one with a key that failed, one 40 days ago, and a line a crash cut short. */
 async function writeRuns() {
   const lines = [
-    JSON.stringify(line(minutesAgo(40 * 24 * 60), 9)),
-    JSON.stringify(line(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true, model: "claude-sonnet-5-5", ended: "failed", module: { id: "outfeed", name: "Outfeed" } })),
-    JSON.stringify(line(minutesAgo(1), 0.31, { asked: "Make the belt run forward" })),
+    JSON.stringify(usageLine(minutesAgo(40 * 24 * 60), 9)),
+    JSON.stringify(usageLine(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true, model: "claude-sonnet-5-5", ended: "failed", module: { id: "outfeed", name: "Outfeed" } })),
+    JSON.stringify(usageLine(minutesAgo(1), 0.31, { asked: "Make the belt run forward" })),
     '{"format":1,"at":"2026-',
   ];
   await writeFile(usageFile, `${lines.join("\n")}\n`);
@@ -155,8 +126,8 @@ test("Settings › Usage shows a cost Kinemate estimated as estimated, and one i
   await writeFile(
     usageFile,
     [
-      line(minutesAgo(3), 0.12, { adapter: "codex", model: "gpt-6.2-sol", tokens, models: { "gpt-6.2-sol": tokens } }),
-      line(minutesAgo(2), 0, { adapter: "opencode", model: "my-provider/my-model", tokens, models: { "my-provider/my-model": tokens }, unpriced: true }),
+      usageLine(minutesAgo(3), 0.12, { adapter: "codex", model: "gpt-6.2-sol", tokens, models: { "gpt-6.2-sol": tokens } }),
+      usageLine(minutesAgo(2), 0, { adapter: "opencode", model: "my-provider/my-model", tokens, models: { "my-provider/my-model": tokens }, unpriced: true }),
     ]
       .map((run) => JSON.stringify(run))
       .join("\n") + "\n",
@@ -209,7 +180,7 @@ test("the foot of the sidebar shows your plan and its nearest limit, and every l
 
 test("with an API key the foot of the sidebar shows what today and this month cost, and before the AI is set up it offers to", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "api-key" } });
-  await writeFile(usageFile, `${JSON.stringify(line(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true }))}\n`);
+  await writeFile(usageFile, `${JSON.stringify(usageLine(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true }))}\n`);
   await page.goto("/settings/appearance");
   await expect(tracker(page)).toHaveText("API keyToday $0.50");
   await tracker(page).hover();

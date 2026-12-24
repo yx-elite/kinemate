@@ -1,6 +1,7 @@
 "use client";
 
 import { SharedFile, timing, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
 import { api } from "@/lib/api";
@@ -59,7 +60,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
       live = false;
     };
   }, [on, format]);
-  const cannot = able?.format !== format || able.can ? undefined : able.any ? `This computer can't make ${quality === "2160" ? "4K" : "1080p"} at ${frames}` : "This browser can't make videos. Try Chrome or Edge";
+  const cannot = able?.format !== format || able.can ? undefined : able.any ? t("share.video.tooMuch", { quality: quality === "2160" ? "4K" : "1080p", frames }) : t("share.video.noVideo");
 
   const { saving, save, stopSaving } = useSaveFile(JSON.stringify([share.asked, share.fileName, kept, camera]), async (signal) => {
     setMade({ made: 0, all: 0 });

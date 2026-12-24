@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { ChevronDown, Eye, Save } from "lucide-react";
 import { cn } from "cn";
 import { useRef, useState } from "react";
@@ -54,7 +55,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
   if (!view) {
     return (
       <Button variant="raised" size={size} disabled>
-        <StatusDot state="empty">Checking who builds…</StatusDot>
+        <StatusDot state="empty">{t("builder.checking")}</StatusDot>
       </Button>
     );
   }
@@ -67,7 +68,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
       </ActionButton>
     );
   }
-  const viewing = kind.startsWith("theirs");
+  const viewing = kind.startsWith("theirs") ? t("builder.viewing", { who: title }) : undefined;
   const StepIcon = step?.icon;
   const canSave = saveVersion && canEdit;
   const stop = () => {
@@ -85,11 +86,11 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
     >
       <PopoverTrigger
         render={
-          <Button ref={chip} variant="raised" size={size} className="min-w-0 shrink max-md:max-w-33" aria-label={[viewing ? `Viewing · ${title}` : view.chip, step?.wait].filter(Boolean).join(" ")}>
+          <Button ref={chip} variant="raised" size={size} className="min-w-0 shrink max-md:max-w-33" aria-label={[viewing ?? view.chip, step?.wait].filter(Boolean).join(" ")}>
             {viewing ? (
               <>
                 <Eye aria-hidden />
-                <span>Viewing · {title}</span>
+                <span>{viewing}</span>
               </>
             ) : (
               <StatusDot state={dot}>{view.chip}</StatusDot>
@@ -100,8 +101,8 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
         }
       />
       {canSave && noting ? (
-        <PopoverContent align="end" aria-label="Save version" className="flex w-72 flex-col gap-3 p-3">
-          <p className="text-[13px] font-semibold">Save version</p>
+        <PopoverContent align="end" aria-label={t("builder.saveVersion.title")} className="flex w-72 flex-col gap-3 p-3">
+          <p className="text-[13px] font-semibold">{t("builder.saveVersion.title")}</p>
           <VersionNoteForm note={note} />
         </PopoverContent>
       ) : (
@@ -116,7 +117,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
               <div className="flex flex-col px-1 pb-1">
                 <button type="button" className={cn(itemClass, "w-full text-left")} disabled={note.saving} onClick={() => setNoting(true)}>
                   <Save />
-                  Save version…
+                  {t("builder.saveVersion.row")}
                   <Keys id="saveVersion" className="ml-auto pl-4 pointer-coarse:hidden" />
                 </button>
                 <button type="button" className={cn(itemClass, "w-full text-left")} disabled={busy} onClick={stop}>

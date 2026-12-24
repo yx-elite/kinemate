@@ -1,19 +1,19 @@
 "use client";
 
 import type { Skill } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { DeleteButton } from "@/components/delete-button";
 import { SettingsCard, SettingsRow } from "@/components/settings/settings-card";
-import { AGENT } from "@/lib/agent";
 import { api } from "@/lib/api";
 
 /** Settings › AI: the hints you kept as skills, each with a way to delete it. */
 export function SkillsCard({ skills }: { skills: readonly Skill[] }) {
   const router = useRouter();
   return (
-    <SettingsCard title="Skills" description={`Hints you kept to ask ${AGENT} again. Type / in the chat to use one.`}>
+    <SettingsCard title={t("settings.ai.skills.title")} description={t("settings.ai.skills.about")}>
       {skills.length === 0 && (
-        <SettingsRow label="No skills yet" description={`When you ask ${AGENT} the same thing three times in a week, it offers to keep it as a skill.`} />
+        <SettingsRow label={t("settings.ai.skills.none")} description={t("settings.ai.skills.noneAbout")} />
       )}
       {skills.map((skill) => (
         <SettingsRow
@@ -21,12 +21,12 @@ export function SkillsCard({ skills }: { skills: readonly Skill[] }) {
           label={`/${skill.name}`}
           action={
             <DeleteButton
-              label={`Delete /${skill.name}`}
+              label={t("settings.ai.skills.delete", { skill: skill.name })}
               className="-my-1 -mr-1.5"
-              title={`Delete /${skill.name}?`}
-              description="It leaves the / list. Your chats stay as they are."
+              title={t("settings.ai.skills.ask", { skill: skill.name })}
+              description={t("settings.ai.skills.deleteAbout")}
               onDelete={() => api.delete("skills", { name: skill.name })}
-              done="Skill deleted"
+              done={t("settings.ai.skills.deleted")}
               onDone={router.refresh}
             >
               {skill.hint}

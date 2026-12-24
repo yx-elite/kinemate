@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSettings } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 import { useState } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { Segmented } from "@/components/segmented";
@@ -10,6 +11,8 @@ import { api } from "@/lib/api";
 
 /** The limits to choose from, in US dollars. A limit set another way shows among them. */
 const LIMITS = [1, 2, 5, 10];
+/** Whole dollars without cents, such as "$5". */
+const DOLLARS = { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 0 } as const;
 
 type Limit = { spendingLimitUsd: number; spendingLimitOn: boolean };
 
@@ -29,17 +32,17 @@ export function useSpendingLimit(saved: Limit) {
  * `useSpendingLimit`. On a plan both stay greyed: the plan has its own limits.
  */
 export function SpendingLimit({ state: { limit, error, save }, onPlan }: { state: ReturnType<typeof useSpendingLimit>; onPlan: boolean }) {
-  const choices = [...new Set([...LIMITS, limit.spendingLimitUsd])].sort((a, b) => a - b).map((usd) => ({ value: String(usd), label: `$${usd}` }));
+  const choices = [...new Set([...LIMITS, limit.spendingLimitUsd])].sort((a, b) => a - b).map((usd) => ({ value: String(usd), label: numberText(usd, 2, DOLLARS) }));
   const on = limit.spendingLimitOn && !onPlan;
 
   return (
     <div className="flex flex-col items-start gap-2">
       <div className="flex w-full flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-2.5 text-sm">
-          <Switch label="Stop a run at a spending limit" checked={on} disabled={onPlan} onChange={(spendingLimitOn) => save({ spendingLimitOn })} />
-          <span className={onPlan ? "text-muted-foreground" : undefined}>{onPlan ? "Off on a plan" : on ? "Stop a run at" : "No limit"}</span>
+          <Switch label={t("settings.ai.spendingLimit.switch")} checked={on} disabled={onPlan} onChange={(spendingLimitOn) => save({ spendingLimitOn })} />
+          <span className={onPlan ? "text-muted-foreground" : undefined}>{t(onPlan ? "settings.ai.spendingLimit.offOnPlan" : on ? "settings.ai.spendingLimit.stopAt" : "settings.ai.spendingLimit.none")}</span>
         </div>
-        <Segmented label="Spending limit" value={String(limit.spendingLimitUsd)} disabled={!on} onChange={(value) => save({ spendingLimitUsd: Number(value) })} choices={choices} />
+        <Segmented label={t("settings.ai.spendingLimit.amount")} value={String(limit.spendingLimitUsd)} disabled={!on} onChange={(value) => save({ spendingLimitUsd: Number(value) })} choices={choices} />
       </div>
       <ErrorNote>{error}</ErrorNote>
     </div>

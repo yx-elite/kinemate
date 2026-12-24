@@ -1,6 +1,7 @@
 "use client";
 
 import { pinOf, type WorkspaceCard } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowUpRight, Copy, FolderOpen, Pin, PinOff, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
@@ -41,25 +42,25 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
   async function remove() {
     try {
       await api.delete(`workspaces/recent/${workspace.id}`);
-      toast.success(`${workspace.name} is off your list. Its folder is still there.`);
+      toast.success(t("shell.workspaceMenu.removed", { name: workspace.name }));
       leave();
     } catch (failure) {
       toast.error((failure as Error).message);
     }
   }
 
-  const open: Action[] = withOpen ? [{ label: "Open", icon: ArrowUpRight, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
+  const open: Action[] = withOpen ? [{ label: t("common.open"), icon: ArrowUpRight, onSelect: () => router.push(workspaceHref(workspace.id)) }] : [];
   return (
     <>
       <RowMenu
-        label={`More actions for ${workspace.name}`}
+        label={t("shell.workspaceMenu.label", { name: workspace.name })}
         className={className}
         groups={[
-          [...open, { label: "Add module…", icon: Plus, onSelect: () => setAdding(true) }, pin],
-          [showAction(`workspaces/${workspace.id}/show`), { label: "Copy path", icon: Copy, onSelect: () => copyPath(workspace.path) }],
+          [...open, { label: t("shell.workspaceMenu.addModule"), icon: Plus, onSelect: () => setAdding(true) }, pin],
+          [showAction(`workspaces/${workspace.id}/show`), { label: t("shell.workspaceMenu.copyPath"), icon: Copy, onSelect: () => copyPath(workspace.path) }],
           [
-            { label: "Remove from list", icon: X, onSelect: remove },
-            { label: "Delete workspace", icon: Trash2, danger: true, onSelect: () => setDeleting(true) },
+            { label: t("shell.workspaceMenu.remove"), icon: X, onSelect: remove },
+            { label: t("shell.workspaceMenu.delete"), icon: Trash2, danger: true, onSelect: () => setDeleting(true) },
           ],
         ]}
       >
@@ -71,20 +72,20 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
           <DeleteForm
-            title={`Delete ${workspace.name}?`}
+            title={t("shell.deleteWorkspace.title", { name: workspace.name })}
             description={workspace.path}
-            submitLabel="Delete workspace"
+            submitLabel={t("shell.deleteWorkspace.submit")}
             typeToConfirm={workspace.name}
             onDelete={async () => {
               await api.delete(`workspaces/${workspace.id}`);
               return () => {
-                toast.success(`Deleted ${workspace.name}`);
+                toast.success(t("shell.deleteWorkspace.done", { name: workspace.name }));
                 close();
                 leave();
               };
             }}
           >
-            This deletes the workspace folder with every module, STEP file and version in it, for everyone who uses it. It can&apos;t be undone.
+            {t("shell.deleteWorkspace.about")}
           </DeleteForm>
         )}
       </AppDialog>
@@ -96,16 +97,16 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
 export function usePinAction(pin: string): Action {
   const { isPinned, toggle } = usePins();
   const pinned = isPinned(pin);
-  return { label: pinned ? "Unpin" : "Pin to the top", icon: pinned ? PinOff : Pin, onSelect: () => toggle(pin) };
+  return { label: t(pinned ? "shell.workspaceMenu.unpin" : "shell.workspaceMenu.pin"), icon: pinned ? PinOff : Pin, onSelect: () => toggle(pin) };
 }
 
 /** Copies a folder's path, and says whether that worked. */
 export async function copyPath(path: string) {
   try {
     await navigator.clipboard.writeText(path);
-    toast.success("Path copied");
+    toast.success(t("shell.workspaceMenu.pathCopied"));
   } catch {
-    toast.error("Kinemate couldn't copy the path.");
+    toast.error(t("shell.workspaceMenu.pathNotCopied"));
   }
 }
 
@@ -118,5 +119,5 @@ export const showAction = (path: string): Action => ({
 
 // The items only show in the browser, after a click, so the server's guess is never seen.
 export function revealLabel(): string {
-  return typeof navigator !== "undefined" && navigator.userAgent.includes("Windows") ? "Show in Explorer" : "Show in Finder";
+  return t(typeof navigator !== "undefined" && navigator.userAgent.includes("Windows") ? "shell.workspaceMenu.showInExplorer" : "shell.workspaceMenu.showInFinder");
 }

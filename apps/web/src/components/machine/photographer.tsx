@@ -2,6 +2,7 @@
 
 import type { LookFile } from "@kinemate/schema";
 import { ModelPreview, type PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { useEffect, useRef } from "react";
 import { around } from "./orbit";
 import type { Processed } from "./processed";
@@ -67,7 +68,7 @@ export function Photographer({ job: { src, revision, look, turns }, onShots }: {
       <ModelPreview
         ref={view}
         src={src}
-        label="Taking pictures of the machine"
+        label={t("machine.takingPictures")}
         dark={false}
         placement={revision.placement}
         light={look.light}

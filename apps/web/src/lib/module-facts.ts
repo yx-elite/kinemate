@@ -1,26 +1,20 @@
 import type { ModuleCard, MotionFile } from "@kinemate/schema";
-
-const NUMBER = new Intl.NumberFormat("en-US");
-/** A count with its thousands apart, such as "9,292". The same in the helper's first HTML and in the browser. */
-export const count = (value: number) => NUMBER.format(Math.round(value));
-
-/** "1 module", "20 modules". */
-export const countOf = (value: number, one: string) => `${count(value)} ${one}${value === 1 ? "" : "s"}`;
+import { numberText, t } from "@kinemate/words";
 
 /** A cycle time, such as "70.7 s". */
-export const seconds = (value: number) => `${value.toFixed(1)} s`;
+export const seconds = (value: number) => t("when.seconds", { seconds: numberText(value, 1, { minimumFractionDigits: 1 }) });
 
 /** Why a module has no machine to show: it has no STEP file, or its newest one, `revision`, isn't processed. */
-export const missingText = (revision: string | null) => (revision ? `${revision} isn't processed yet` : "No STEP file yet");
+export const missingText = (revision: string | null) => (revision ? t("machine.notProcessed", { revision }) : t("machine.noStepFile"));
 
 /** What a machine is, in one short line, such as "748 parts · 70.7 s". */
 export function factsLine({ revision, parts, cycle }: Pick<ModuleCard, "revision" | "parts" | "cycle">): string {
   if (!revision || parts === null) return missingText(revision);
-  return `${countOf(parts, "part")} · ${cycle === null ? "No motion yet" : seconds(cycle)}`;
+  return `${t("counts.parts", { count: parts })} · ${cycle === null ? t("machine.noMotion") : seconds(cycle)}`;
 }
 
 /** The size of a machine along X, Y and Z, such as "1,740 × 1,750 × 2,171 mm". */
-export const sizeText = (size: readonly number[]) => `${size.map(count).join(" × ")} mm`;
+export const sizeText = (size: readonly number[]) => `${size.map((side) => numberText(side)).join(" × ")} mm`;
 
 /** How many things of a machine move by themselves. What it carries only rides along. */
 export const moversOf = ({ belts, groups }: Pick<MotionFile, "belts" | "groups">) => belts.length + groups.filter((group) => group.kind !== "carried").length;

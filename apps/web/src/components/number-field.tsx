@@ -1,5 +1,6 @@
 "use client";
 
+import { numberText } from "@kinemate/words";
 import { cn } from "cn";
 import { useState } from "react";
 import { Input } from "@/components/ui/input";
@@ -10,7 +11,7 @@ import { Input } from "@/components/ui/input";
  * number outside `least` and `most` is brought inside.
  */
 export function NumberField({ label, value, unit, least = 0, most = Infinity, disabled, onCommit, className }: { label: string; value: number; unit: string; least?: number; most?: number; disabled?: boolean; onCommit: (value: number) => void; className?: string }) {
-  const shown = String(Number(value.toFixed(2)));
+  const shown = numberText(Number(value.toFixed(2)), 2, { useGrouping: false });
   const [text, setText] = useState<string>();
   const commit = () => {
     if (text === undefined) return;

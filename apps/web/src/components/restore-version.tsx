@@ -1,6 +1,7 @@
 "use client";
 
 import { RestoreResult, shownName, type Version } from "@kinemate/schema";
+import { dateText, t } from "@kinemate/words";
 import { toast } from "sonner";
 import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
 import { useBuilder } from "@/components/builder-state";
@@ -13,13 +14,11 @@ import { moduleApi } from "@/lib/hrefs";
 import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
-const DAY = new Intl.DateTimeFormat(undefined, { dateStyle: "medium" });
-
 /** "saved by Engineer A, 12 Dec 2026": who saved a version and on which day, inside a sentence. */
-export const savedBy = (version: Version) => `saved by ${shownName(version.savedBy)}, ${DAY.format(new Date(version.savedAt))}`;
+export const savedBy = (version: Version) => t("versions.savedBy", { person: shownName(version.savedBy), date: dateText(version.savedAt, { dateStyle: "medium" }) });
 
 /** What a restore did, for its toast: both versions by name, the one brought back and the one that keeps the work from before. */
-const restoredWords = ({ before, restored }: RestoreResult) => `Restored ${restored.id}. Your work from before is ${before.kind === "saved" ? `saved as ${before.version.id}` : `in ${before.version.id}`}.`;
+const restoredWords = ({ before, restored }: RestoreResult) => t(before.kind === "saved" ? "versions.restore.doneSaved" : "versions.restore.doneKept", { version: restored.id, before: before.version.id });
 
 /**
  * The dialog that asks before a version is brought back, opened by `open`. It says what happens in
@@ -55,19 +54,17 @@ function RestoreForm({ version, close, onRestored }: { version: Version; close: 
       }}
     >
       <DialogSheet>
-        <DialogHeading title={`Restore ${version.id}?`} description={[version.note, savedBy(version)].filter(Boolean).join(" · ")} />
+        <DialogHeading title={t("versions.restore.title", { version: version.id })} description={[version.note, savedBy(version)].filter(Boolean).join(" · ")} />
         <DialogBody>
           {/* True either way: the helper saves nothing when the newest version already holds the work, and only it knows the next number. */}
           <div className="grid gap-2 text-sm text-pretty">
-            <p>Your work is saved as a new version first. If nothing changed since the last version, that one already keeps it.</p>
-            <p>
-              Then {version.id} is brought back, with its STEP file {version.revision}. You can go back any time.
-            </p>
+            <p>{t("versions.restore.savesFirst")}</p>
+            <p>{t("versions.restore.then", { version: version.id, revision: version.revision })}</p>
           </div>
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>
       </DialogSheet>
-      <FormFooter submitLabel={`Restore ${version.id}`} disabled={action.pending} />
+      <FormFooter submitLabel={t("versions.restore.one", { version: version.id })} disabled={action.pending} />
     </form>
   );
 }

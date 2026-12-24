@@ -1,6 +1,7 @@
 "use client";
 
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import Link from "next/link";
 import { type FocusEvent, type MouseEvent, type ReactNode, type RefObject, useLayoutEffect, useRef } from "react";
@@ -146,9 +147,9 @@ function PageLinks({ workspaceId, moduleId, current, viewing, bare }: { workspac
   return (
     <nav ref={track} aria-label="Module pages" className="menu relative isolate flex items-center gap-0.5 p-1">
       {thumb}
-      {BAR_PAGES.map(({ page, label, icon }) => (
+      {BAR_PAGES.map(({ page, icon }) => (
         <PageLink key={page} href={modulePageHref(page, workspaceId, moduleId, viewing)} current={page === current} icon={icon} flat={placed} bare={bare}>
-          {label}
+          {t(`pages.${page}`)}
         </PageLink>
       ))}
     </nav>

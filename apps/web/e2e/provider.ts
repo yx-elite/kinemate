@@ -1,6 +1,7 @@
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { deleteApiKey, readApiKey } from "@kinemate/ai";
+import type { UsageLine } from "@kinemate/schema";
 import { type Page, test } from "@playwright/test";
 import { fakeBrowserRecord, fakeClaudeCase, fakeSignedIn, testHome, testKeychain } from "../playwright.config";
 import { ask } from "./helpers";
@@ -9,6 +10,8 @@ import { ask } from "./helpers";
 process.env.KINEMATE_KEYCHAIN_SERVICE = testKeychain;
 
 export const settingsFile = path.join(testHome, "settings.json");
+/** What every run used, one line each. */
+export const usageFile = path.join(testHome, "usage.jsonl");
 
 /** The one line the ticks fold into once every one has passed, in Settings. A click opens them again. */
 export const ticksPassed = (page: Page) => page.getByRole("button", { name: /^3 checks passed/ });
@@ -55,5 +58,35 @@ export function freshAi({ firstStart = false } = {}) {
     await fakeSays("ok");
     await forgetTestKey();
     await changeSettings({ provider: null, welcomed: true, models: undefined });
+  });
+}
+
+/** One line of the usage file: a run of Claude Code on "Line A", ended at `at`. */
+export const usageLine = (at: string, usd: number, extra: Partial<UsageLine> = {}): UsageLine => ({
+  format: 1,
+  at,
+  workspace: { id: "w1", name: "Line A" },
+  module: { id: "infeed", name: "Infeed" },
+  adapter: "claude-code",
+  model: "claude-opus-5-5",
+  tokens: { in: 1000, out: 2000, cacheRead: 7000, cacheWrite: 800 },
+  usd,
+  usdExact: false,
+  models: {},
+  seconds: 62,
+  ended: "done",
+  ...extra,
+});
+
+/** Each test starts with no usage file. The one that the runs of other tests wrote is put back after. */
+export function freshUsage() {
+  let before: string | undefined;
+  test.beforeEach(async () => {
+    before = await readFile(usageFile, "utf8").catch(() => undefined);
+    await rm(usageFile, { force: true });
+  });
+  test.afterEach(async () => {
+    if (before === undefined) await rm(usageFile, { force: true });
+    else await writeFile(usageFile, before);
   });
 }

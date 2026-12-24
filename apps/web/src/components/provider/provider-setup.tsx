@@ -1,6 +1,7 @@
 "use client";
 
 import type { CheckProblem } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { Check } from "lucide-react";
@@ -85,7 +86,7 @@ export function ProviderPicks({ setup: { id, info, status, entries, checks, choo
   const typing = !!id && keyFor === id;
   return (
     <fieldset disabled={saving} className="flex min-w-0 flex-col items-center">
-      <RadioGroup aria-label="AI provider" value={id ?? ""} onValueChange={(next) => choose(next as ProviderId)} disabled={saving} className="flex gap-2">
+      <RadioGroup aria-label={t("provider.name")} value={id ?? ""} onValueChange={(next) => choose(next as ProviderId)} disabled={saving} className="flex gap-2">
         {PROVIDERS.map(({ id: each, name }) => (
           <Tooltip key={each}>
             <TooltipTrigger render={<Radio.Root value={each} aria-label={name} className="item relative grid size-14 cursor-pointer place-items-center" />}>
@@ -103,17 +104,17 @@ export function ProviderPicks({ setup: { id, info, status, entries, checks, choo
             {checks.passed ? (
               <>
                 <Check aria-hidden className="size-4 text-ok" strokeWidth={2.5} />
-                Ready
+                {t("provider.state.ready")}
               </>
             ) : (
               <>
-                <Spinner label="Running" />
-                Checking…
+                <Spinner label={t("provider.checks.state.running")} />
+                {t("provider.state.checking")}
               </>
             )}
           </p>
         </Reveal>
-        <Reveal show={!!info && !!problem && !typing}>{info && problem && <NextStep key={info.id} info={info} problem={problem} again={stopped ? "Try again" : "Check again"} onCheck={stopped ? () => void checks.retry(stopped.step) : checkAgain} />}</Reveal>
+        <Reveal show={!!info && !!problem && !typing}>{info && problem && <NextStep key={info.id} info={info} problem={problem} again={t(stopped ? "common.tryAgain" : "provider.checkAgain")} onCheck={stopped ? () => void checks.retry(stopped.step) : checkAgain} />}</Reveal>
         {info?.key && <KeyWay key={info.id} keyOf={info.key} checks={checks} offer={!!problem} open={typing} onOpen={() => openKey(info.id)} problem={typing ? stopped : undefined} />}
       </div>
     </fieldset>
@@ -126,11 +127,11 @@ function NextStep({ info, problem, again, onCheck }: { info: ProviderInfo; probl
   const [open, setOpen] = useState(false);
   const folded = problem.problem === "missing" && !open;
   return (
-    <div role="group" aria-label="Next step" className="flex flex-col items-center gap-3 pb-1 [&>div]:justify-center">
+    <div role="group" aria-label={t("provider.nextStep")} className="flex flex-col items-center gap-3 pb-1 [&>div]:justify-center">
       <p className="text-[13px] leading-6 text-balance text-muted-foreground">{problem.message}</p>
       {folded ? (
         <Button variant="raised" size="sm" onClick={() => setOpen(true)}>
-          How to install
+          {t("provider.howToInstall")}
         </Button>
       ) : (
         <FixActions fix={fixOf(problem, info, windows)} onTryAgain={onCheck} again={again} />
@@ -156,13 +157,13 @@ function KeyWay({ keyOf, checks, offer, open, onOpen, problem }: { keyOf: NonNul
             requestAnimationFrame(() => input.current?.focus());
           }}
         >
-          Use an API key instead
+          {t("provider.key.useInstead")}
         </Button>
       </Reveal>
       <Reveal show={open} className="welcome-room">
         <div className="flex flex-col gap-2 pt-2">
           <ApiKeyField {...field} error={field.error ?? problem?.message} inputRef={input} />
-          {!field.error && !problem && <p className="text-xs text-muted-foreground">Kept in this computer&apos;s keychain, never in a file.</p>}
+          {!field.error && !problem && <p className="text-xs text-muted-foreground">{t("provider.key.kept")}</p>}
           {problem?.fix && "href" in problem.fix && (
             <a href={problem.fix.href} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "link", size: "sm" }), "self-center")}>
               {problem.fix.label}

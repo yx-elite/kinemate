@@ -1,6 +1,7 @@
 "use client";
 
 import { RevisionRow, VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type ReactNode, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -86,8 +87,8 @@ function StopForm({ close, stillAsked }: { close: () => void; stillAsked: () => 
         action.run(async () => {
           const result = await saveVersion(module, note);
           // The builder's chip says when the stop is done; a stop that fails says so there.
-          if (result.kind === "same") toast(`This is saved already, as ${result.version.id}. Nothing new was saved.`);
-          else toast.success(`Saved as ${result.version.id}`);
+          if (result.kind === "same") toast(t("versions.save.same", { version: result.version.id }));
+          else toast.success(t("versions.save.saved", { version: result.version.id }));
           if (!stillAsked()) return;
           return () => {
             close();
@@ -97,15 +98,15 @@ function StopForm({ close, stillAsked }: { close: () => void; stillAsked: () => 
       }}
     >
       <DialogSheet>
-        <DialogHeading title="Save a version before you stop?" description="You made changes that no version keeps yet." />
+        <DialogHeading title={t("builder.stop.title")} description={t("builder.stop.about")} />
         <DialogBody>
-          <NoteField typed={typed} onTyped={setTyped} hint="A version is a point you can go back to." />
+          <NoteField typed={typed} onTyped={setTyped} hint={t("builder.stop.hint")} />
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>
       </DialogSheet>
       {/* Cancel stands apart on the left: the two on the right both stop building. */}
       <DialogFooter>
-        <DialogClose render={<Button type="button" variant="raised" className="sm:mr-auto" />}>Cancel</DialogClose>
+        <DialogClose render={<Button type="button" variant="raised" className="sm:mr-auto" />}>{t("common.cancel")}</DialogClose>
         <Button
           type="button"
           variant="raised"
@@ -115,10 +116,10 @@ function StopForm({ close, stillAsked }: { close: () => void; stillAsked: () => 
             act("stop");
           }}
         >
-          Don&apos;t save
+          {t("builder.stop.dontSave")}
         </Button>
         <Button type="submit" disabled={action.pending || !!problem}>
-          Save
+          {t("common.save")}
         </Button>
       </DialogFooter>
     </form>

@@ -1,22 +1,15 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { motion, useReducedMotion } from "motion/react";
 import { type RefObject, useState } from "react";
 import { cn } from "cn";
 import { BrandMark, BrandName } from "@/components/brand-name";
 import { FLUID, Turn } from "@/components/reveal";
 import { useDark } from "@/hooks/use-dark";
-import { AGENT } from "@/lib/agent";
 import type { StepName } from "./welcome";
 
-/** What the picture says beside each step: one line, and no more. */
-const WORDS: Record<StepName, string> = {
-  you: "Your STEP file, in motion.",
-  ai: `${AGENT} finds what moves.`,
-  machine: "Your file stays on this computer.",
-};
-
-/** The left half of the welcome page: a real machine that runs, filmed in Kinemate. `slot` is where the mark of the opening lands. */
+/** The left half of the welcome page: a real machine that runs, filmed in Kinemate, with one line for each step, and no more. `slot` is where the mark of the opening lands. */
 export function WelcomePicture({ step, shown, slot }: { step: StepName; shown: boolean; slot: RefObject<HTMLSpanElement | null> }) {
   return (
     <aside aria-label="Kinemate" className="welcome-picture">
@@ -32,7 +25,7 @@ export function WelcomePicture({ step, shown, slot }: { step: StepName; shown: b
       </div>
       <motion.div initial={{ opacity: 0, y: 12 }} animate={shown ? { opacity: 1, y: 0 } : undefined} transition={{ ...FLUID, duration: 0.6, delay: 0.25 }} className="welcome-words">
         <Turn id={step}>
-          <p className="font-heading text-[22px] leading-[1.2] font-semibold tracking-tight">{WORDS[step]}</p>
+          <p className="font-heading text-[22px] leading-[1.2] font-semibold tracking-tight">{t(`welcome.picture.${step}`)}</p>
         </Turn>
       </motion.div>
     </aside>

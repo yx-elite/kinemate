@@ -1,6 +1,7 @@
 "use client";
 
 import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
@@ -74,7 +75,7 @@ const row =
  * Kinemate's own folder browser. A web page can't see real folder paths, so the helper lists the
  * folders. You can also paste a path, such as \\server\projects.
  */
-export function FolderBrowser({ title, description, mode, start, cancelLabel = "Cancel", confirmLabel, onCancel, onConfirm }: Props) {
+export function FolderBrowser({ title, description, mode, start, cancelLabel = t("common.cancel"), confirmLabel, onCancel, onConfirm }: Props) {
   const [{ listing, typed, selected, error: browseError }, dispatch] = useReducer(reduce, { typed: start ?? "", edited: false });
   const latest = useRef(0);
   const action = useAction();
@@ -108,9 +109,9 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
         description={description}
         side={
           <ScrollArea className="dialog-side">
-            <nav aria-label="Places" className="flex flex-col gap-0.5 p-2 max-sm:flex-row">
-              <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
-              <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
+            <nav aria-label={t("shell.folders.places")} className="flex flex-col gap-0.5 p-2 max-sm:flex-row">
+              <PlaceGroup label={t("shell.folders.computer")} places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
+              <PlaceGroup label={t("shell.folders.drives")} places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
             </nav>
           </ScrollArea>
         }
@@ -122,28 +123,28 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
             void go(typed);
           }}
         >
-          <Button type="button" variant="raised" size="icon-sm" disabled={!listing?.parent} onClick={() => go(listing?.parent ?? undefined)} aria-label="Up one folder" title="Up one folder">
+          <Button type="button" variant="raised" size="icon-sm" disabled={!listing?.parent} onClick={() => go(listing?.parent ?? undefined)} aria-label={t("shell.folders.up")} title={t("shell.folders.up")}>
             <ArrowUp />
           </Button>
           <Input
             ref={pathBox}
             onBlur={() => requestAnimationFrame(showPathEnd)}
-            aria-label="Folder path"
+            aria-label={t("shell.folders.path")}
             value={typed}
             onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
             spellCheck={false}
             className={cn("h-7", CODE_FIELD)}
           />
           <Button type="submit" variant="raised" size="sm">
-            Go
+            {t("shell.folders.go")}
           </Button>
         </form>
         <ScrollArea fade className="h-[min(312px,100dvh-15rem)]">
-          <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 p-2">
+          <div role="group" aria-label={t("shell.folders.list")} className="flex flex-col gap-0.5 p-2">
             {listing?.folders.map((entry) => (
               <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
             ))}
-            {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
+            {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">{t("shell.folders.empty")}</p>}
           </div>
         </ScrollArea>
         <ErrorNote className="border-t px-4 py-2.5 break-words">{error}</ErrorNote>
@@ -216,7 +217,7 @@ function EntryRow({ entry, mode, selected, go, select, confirm }: {
     >
       <BrandMark size={16} />
       <span className="truncate">{entry.name.replace(/\.kinemate$/i, "")}</span>
-      <Tag className="ml-auto">Workspace</Tag>
+      <Tag className="ml-auto">{t("shell.folders.workspace")}</Tag>
     </button>
   );
 }

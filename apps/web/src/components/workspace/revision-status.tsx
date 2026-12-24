@@ -1,11 +1,12 @@
 "use client";
 
 import type { JobKind, ModuleJob, RevisionRow } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Button } from "@/components/ui/button";
 import { ErrorDetails } from "@/components/error-details";
 import { StatusDot } from "@/components/status-dot";
 import { isLive } from "./use-module-jobs";
-import { jobTitle, piecesLine, STEP_WORDS, stepDetail } from "./processing-card";
+import { jobTitle, piecesLine, stepDetail, stepText } from "./processing-card";
 
 /**
  * One line under a revision that isn't ready: how far processing is, or why it stopped. A
@@ -36,11 +37,11 @@ export function RevisionStatus({
     );
 
   if (job && isLive(job)) {
-    const step = job.step ? STEP_WORDS[job.step] : job.state === "waiting" ? "Waiting its turn" : "Starting";
+    const step = job.step ? stepText(job.step) : t(job.state === "waiting" ? "workspace.processing.waiting" : "workspace.status.starting");
     const detail = stepDetail(job);
-    const text = job.elsewhere ? `${jobTitle(job)} · ${step}` : [piecesLine(job) ?? "Processing", step, detail].filter(Boolean).join(" · ");
+    const text = job.elsewhere ? `${jobTitle(job)} · ${step}` : [piecesLine(job) ?? t("workspace.status.processing"), step, detail].filter(Boolean).join(" · ");
     return (
-      <Line dot={<StatusDot state="busy">{text}</StatusDot>}>{!job.elsewhere && button("Cancel", () => onCancel(job.id))}</Line>
+      <Line dot={<StatusDot state="busy">{text}</StatusDot>}>{!job.elsewhere && button(t("common.cancel"), () => onCancel(job.id))}</Line>
     );
   }
   if (revision.parts && revision.model) {
@@ -51,12 +52,12 @@ export function RevisionStatus({
     const { message, log } = job.error;
     return (
       <Line dot={<StatusDot state="bad">{message}</StatusDot>}>
-        {log.length > 0 && <ErrorDetails title={`Details for ${revision.id}`} message={message} lines={log} />}
-        {button("Try again", () => onStart(job.kind))}
+        {log.length > 0 && <ErrorDetails title={t("workspace.status.details", { revision: revision.id })} message={message} lines={log} />}
+        {button(t("common.tryAgain"), () => onStart(job.kind))}
       </Line>
     );
   }
-  return <Line dot={<StatusDot state="empty">Not processed</StatusDot>}>{button("Process", () => onStart("process"))}</Line>;
+  return <Line dot={<StatusDot state="empty">{t("workspace.status.notProcessed")}</StatusDot>}>{button(t("workspace.status.process"), () => onStart("process"))}</Line>;
 }
 
 function Line({ dot, children }: { dot: React.ReactNode; children?: React.ReactNode }) {

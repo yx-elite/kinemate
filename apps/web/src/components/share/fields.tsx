@@ -1,4 +1,5 @@
 import type { VersionList } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { ReactNode } from "react";
 import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
@@ -10,7 +11,7 @@ import type { Share } from "./use-share";
 export function Field({ label, children }: { label: string; children: ReactNode }) {
   return (
     <div className="grid h-10 grid-cols-[6.5rem_minmax(0,1fr)] items-center text-[13px]">
-      <span className="font-medium whitespace-nowrap">{label}</span>
+      <span className="pr-2 leading-tight font-medium">{label}</span>
       <div className="flex min-w-0 items-center justify-end">{children}</div>
     </div>
   );
@@ -22,10 +23,10 @@ const CURRENT = "current";
 /** Which version of the machine goes out. */
 export function VersionField({ share: { asked, chooseVersion }, versions }: { share: Share; versions: VersionList | undefined }) {
   const live = versions?.live;
-  const listed = [{ value: CURRENT, label: live ? `Current, same as ${live}` : "Current" }, ...(versions?.versions ?? []).map(({ id, note }) => ({ value: id, label: note ? `${id} · ${note}` : id }))];
+  const listed = [{ value: CURRENT, label: live ? t("share.version.currentSameAs", { version: live }) : t("share.version.current") }, ...(versions?.versions ?? []).map(({ id, note }) => ({ value: id, label: note ? `${id} · ${note}` : id }))];
   return (
-    <Field label="Version">
-      <SelectMenu size="default" wide label="Version" value={asked.version ?? CURRENT} onChange={(version) => chooseVersion(version === CURRENT ? null : version)} options={listed} />
+    <Field label={t("share.version.name")}>
+      <SelectMenu size="default" wide label={t("share.version.name")} value={asked.version ?? CURRENT} onChange={(version) => chooseVersion(version === CURRENT ? null : version)} options={listed} />
     </Field>
   );
 }
@@ -35,11 +36,11 @@ export function Extras({ share: { asked, choose } }: { share: Share }) {
   const { fasteners, watermark } = asked.choices;
   return (
     <>
-      <Field label="Fasteners">
-        <Switch label="Fasteners" checked={fasteners} onChange={(fasteners) => choose({ fasteners })} />
+      <Field label={t("share.fasteners")}>
+        <Switch label={t("share.fasteners")} checked={fasteners} onChange={(fasteners) => choose({ fasteners })} />
       </Field>
-      <Field label="Watermark">
-        <Switch label="Watermark" checked={watermark} onChange={(watermark) => choose({ watermark })} />
+      <Field label={t("share.watermark")}>
+        <Switch label={t("share.watermark")} checked={watermark} onChange={(watermark) => choose({ watermark })} />
       </Field>
     </>
   );
@@ -47,15 +48,15 @@ export function Extras({ share: { asked, choose } }: { share: Share }) {
 
 /** What stands behind the machine, also one choice for every format. */
 export const BackgroundField = ({ share: { asked, choose } }: { share: Share }) => (
-  <Field label="Background">
+  <Field label={t("share.background.name")}>
     <Segmented
       className={EVEN}
-      label="Background"
+      label={t("share.background.name")}
       value={asked.choices.background}
       onChange={(background) => choose({ background })}
       choices={[
-        { value: "look", label: "As in Look" },
-        { value: "plain", label: "Plain" },
+        { value: "look", label: t("share.background.look") },
+        { value: "plain", label: t("share.background.plain") },
       ]}
     />
   </Field>

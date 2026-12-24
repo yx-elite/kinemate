@@ -1,6 +1,7 @@
 "use client";
 
 import { type Held, type MotionFile, type MotionStep, ownerOf, startOfCycle, type Timing, waitsFor } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Minus, Plus, Scan } from "lucide-react";
 import { AnimatePresence } from "motion/react";
 import { type MouseEvent as ReactMouseEvent, type PointerEvent, type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
@@ -12,7 +13,6 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useBox } from "@/hooks/use-box";
 import { lessMotion } from "@/lib/glide";
-import { countOf } from "@/lib/run-text";
 import { approvedOf } from "./approve-check";
 import { HoverCard } from "./hover-card";
 import { KinoraCursor } from "./kinora-cursor";
@@ -543,8 +543,8 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       <div className="grid shrink-0 border-y" style={{ ...columns, height: WHOLE + RULER + 2 }}>
         <div className="flex min-w-0 items-center gap-2 border-r pr-1.5 pl-3">
           <SearchField label="Find a part" value={find} onChange={onFind} className="min-w-0 flex-1 [&_input]:h-6 [&_input]:pl-6.5 [&_input]:text-(length:--fs-row) [&_svg]:left-2 [&_svg]:size-3" />
-          <span title={countOf(count, "moving group")} className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
-            {find.trim() ? `${rowById.size} of ${count}` : countOf(count, "group")}
+          <span title={t("counts.movingGroups", { count })} className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
+            {find.trim() ? `${rowById.size} of ${count}` : t("counts.groups", { count })}
           </span>
           {onApprove && (
             <span title="Approved" className="w-[22px] shrink-0 text-center text-(length:--fs-note) text-muted-foreground">

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Folder } from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
@@ -72,7 +73,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
   const { folded, toggle, width, openSearch } = useFold();
   const pathname = usePathname();
   useShortcut("sidePanel", toggle);
-  const foldLabel = folded ? "Show side panel" : "Hide side panel";
+  const foldLabel = t(folded ? "shell.sidePanel.show" : "shell.sidePanel.hide");
   const FoldIcon = folded ? PanelLeftOpenIcon : PanelLeftCloseIcon;
   const { ref: foldRef, hover: foldHover } = useIconHover();
   const { ref: searchRef, hover: searchHover } = useIconHover();
@@ -81,7 +82,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
   return (
     <nav
       ref={ref}
-      aria-label="Main"
+      aria-label={t("shell.main")}
       data-open={folded ? undefined : ""}
       data-over={over ? "" : undefined}
       data-within={within ? "" : undefined}
@@ -93,7 +94,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
       <div className="side-column pb-0.5 max-md:h-12">
         {/* The logo stands in the same 56 px band as a page's top bar. */}
         <div className="relative flex h-band shrink-0 items-center max-md:mr-2 max-md:h-auto max-md:w-auto">
-          <Link href="/" aria-label="Kinemate home" className="side-logo focus-ring grid size-9 shrink-0 place-items-center">
+          <Link href="/" aria-label={t("shell.logo")} className="side-logo focus-ring grid size-9 shrink-0 place-items-center">
             <BrandMark size={26} />
           </Link>
           <span aria-hidden className="side-words pl-1 text-[15px]">
@@ -105,25 +106,25 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
             </button>
           </SideTip>
         </div>
-        <SideTip label="Search" shortcut="search">
-          <button type="button" aria-label="Search" onClick={() => openSearch()} className="side-search" {...searchHover}>
+        <SideTip label={t("shell.search")} shortcut="search">
+          <button type="button" aria-label={t("shell.search")} onClick={() => openSearch()} className="side-search" {...searchHover}>
             <SearchIcon ref={searchRef} size={17} />
             <span className="side-words text-muted-foreground!">
-              <span className="flex-1">Search…</span>
+              <span className="flex-1">{t("shell.searchBox")}</span>
               <Keys id="search" className="pointer-coarse:hidden" />
             </span>
           </button>
         </SideTip>
         <div ref={track} data-slides={placed ? "" : undefined} className="side-links">
           {thumb}
-          <SideLink href="/" name="Home" icon={HomeIcon} current={pathname === "/"} />
+          <SideLink href="/" name={t("shell.home")} icon={HomeIcon} current={pathname === "/"} />
           {current && here && (
             <WorkspaceMenu workspace={current} leaveOnRemove className={dotsOnHover}>
-              {(dots) => <SideLink href={here} name={current.name} label={`Current workspace: ${current.name}`} icon={WorkspaceIcon} current={pathname.startsWith(here)} action={dots} />}
+              {(dots) => <SideLink href={here} name={current.name} label={t("shell.currentWorkspace", { name: current.name })} icon={WorkspaceIcon} current={pathname.startsWith(here)} action={dots} />}
             </WorkspaceMenu>
           )}
         </div>
-        <aside aria-label="Side panel" inert={folded} aria-hidden={folded} className="side-shows min-h-0 w-[calc(100%+16px)]! flex-1 shrink! self-start -mx-2 max-md:hidden">
+        <aside aria-label={t("shell.sidePanel.name")} inert={folded} aria-hidden={folded} className="side-shows min-h-0 w-[calc(100%+16px)]! flex-1 shrink! self-start -mx-2 max-md:hidden">
           {panel}
         </aside>
         <div className="side-foot flex flex-col gap-0.5 max-md:w-auto max-md:flex-row">

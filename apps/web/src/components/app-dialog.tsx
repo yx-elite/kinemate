@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useState } from "react";
 import { cn } from "cn";
@@ -83,7 +84,7 @@ export function FormFooter({ submitLabel, disabled, destructive, note }: { submi
   return (
     <DialogFooter>
       {note && <FootNote>{note}</FootNote>}
-      <DialogClose render={<Button type="button" variant="raised" />}>Cancel</DialogClose>
+      <DialogClose render={<Button type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
       <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
         {submitLabel}
       </Button>

@@ -1,6 +1,7 @@
 "use client";
 
 import type { BrokenModule } from "@kinemate/schema";
+import { t, numberText } from "@kinemate/words";
 import { motion } from "motion/react";
 import Link from "next/link";
 import { cn } from "cn";
@@ -11,7 +12,7 @@ import { MachinePicture } from "@/components/machine/machine-picture";
 import { FLUID } from "@/components/reveal";
 import { StatusDot } from "@/components/status-dot";
 import { moduleHref } from "@/lib/hrefs";
-import { count, seconds } from "@/lib/module-facts";
+import { seconds } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import { ModuleMenu } from "./module-menu";
 
@@ -26,12 +27,12 @@ export function ModuleTable({ things, broken }: { things: BoardModule[]; broken:
   return (
     <div className="tray @container">
       <div aria-hidden className={cn(COLUMNS, "h-9 text-xs text-muted-foreground")}>
-        <span className="pl-1">Module</span>
-        <span className={cn(FROM.md, "text-right")}>Parts</span>
-        <span className={FROM.md}>Cycle</span>
-        <span className={FROM["2xl"]}>Version</span>
+        <span className="pl-1">{t("workspace.columns.module")}</span>
+        <span className={cn(FROM.md, "text-right")}>{t("workspace.columns.parts")}</span>
+        <span className={FROM.md}>{t("workspace.columns.cycle")}</span>
+        <span className={FROM["2xl"]}>{t("workspace.columns.version")}</span>
         <span className={FROM["2xl"]}>STEP</span>
-        <span className={cn(FROM["3xl"], "text-right")}>Changed</span>
+        <span className={cn(FROM["3xl"], "text-right")}>{t("workspace.columns.changed")}</span>
         <span />
       </div>
       <ul className="sheet divide-y divide-border/50 overflow-hidden">
@@ -68,10 +69,10 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
             <span className="min-w-0 truncate font-medium">{module.name}</span>
             <ModuleMarks thing={thing} />
           </span>
-          <span className={cn(FROM.md, "text-right")}>{module.parts === null ? "–" : count(module.parts)}</span>
+          <span className={cn(FROM.md, "text-right")}>{module.parts === null ? "–" : numberText(module.parts)}</span>
           <span className={cn("hidden items-center gap-2.5 @md:flex", module.cycle === null && "text-muted-foreground")}>
             {module.cycle === null ? (
-              "No motion yet"
+              t("machine.noMotion")
             ) : (
               <>
                 <span aria-hidden className="cycle-bar flex-1">
@@ -83,7 +84,7 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
           </span>
           <span className={cn(FROM["2xl"], !module.version && "text-muted-foreground")}>{module.version ?? "–"}</span>
           <span className={cn(FROM["2xl"], !module.revision && "text-muted-foreground")}>{module.revision ?? "–"}</span>
-          <span suppressHydrationWarning className={cn(FROM["3xl"], "truncate text-right text-muted-foreground")}>
+          <span suppressHydrationWarning className={cn(FROM["3xl"], "text-right text-balance text-muted-foreground")}>
             {whenText(module.updatedAt)}
           </span>
           <span className="relative z-[2] flex">
@@ -100,7 +101,7 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
 export function BrokenNote() {
   return (
     <StatusDot state="bad" className="text-bad">
-      Can&apos;t read module.json
+      {t("workspace.broken.file")}
     </StatusDot>
   );
 }

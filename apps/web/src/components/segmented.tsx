@@ -2,6 +2,7 @@
 
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
@@ -73,7 +74,7 @@ function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow, 
     >
       {Icon && <Icon ref={ref} size={15} />}
       <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only", icons && "sr-only")}>{label}</span>
-      {soon && <Tag>Soon</Tag>}
+      {soon && <Tag>{t("shell.soon")}</Tag>}
       {count !== undefined && <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>}
     </Radio.Root>
   );

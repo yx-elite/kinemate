@@ -1,6 +1,7 @@
 "use client";
 
 import { type LockAction, ModuleChanged, shownName, WindowLockState } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { AppWindow } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
@@ -14,6 +15,7 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { moduleChanged } from "@/lib/module-signals";
+import { timeText } from "@/lib/when";
 import { windowId } from "@/lib/window-id";
 
 /** How often a screen asks for the lock, so changes made elsewhere show within a few seconds. */
@@ -164,8 +166,8 @@ function useSecondsUntil(until: number | undefined): number | undefined {
   return until === undefined ? undefined : Math.max(0, Math.ceil((until - now) / 1000));
 }
 
-/** The next thing this window can do about the lock. `wait`, such as a countdown, greys it out until it ends. */
-export type LockStep = { action: LockAction; label: string; icon: AnimatedIcon; wait?: string };
+/** The next thing this window can do about the lock. `wait`, such as a countdown, greys it out until it ends, and `waiting` is its label with the countdown in it. */
+export type LockStep = { action: LockAction; label: string; icon: AnimatedIcon; wait?: string; waiting?: string };
 
 /** How the screen shows one lock state: the chip, its menu and the read-only banner all read this. */
 type LockView = {
@@ -182,93 +184,103 @@ type LockView = {
 const AppWindowIcon = still(AppWindow);
 
 function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "kind"> {
+  const time = countdown(secondsLeft);
+  const takeOver: LockStep = { action: "take-over", label: t("builder.steps.takeOver"), icon: HandGrabIcon };
+  const takeOverSoon: LockStep = { ...takeOver, wait: time, waiting: t("builder.steps.takeOverIn", { time }) };
   switch (state.kind) {
     case "free":
       return {
         dot: "empty",
-        chip: "Nobody is building",
-        title: "Nobody is building",
-        detail: "Start building to make changes. Others can still look.",
-        reason: "Nobody is building this module.",
-        step: { action: "take", label: "Start building", icon: HammerIcon },
+        chip: t("builder.free.chip"),
+        title: t("builder.free.title"),
+        detail: t("builder.free.detail"),
+        reason: t("builder.free.reason"),
+        step: { action: "take", label: t("builder.steps.start"), icon: HammerIcon },
       };
     case "unknown-checking":
       return {
         dot: "busy",
-        chip: "Building: unknown",
-        title: "Someone is building",
-        detail: "Kinemate can't read who, because the lock file is damaged. If it stays like this, you can take over when the timer ends.",
-        reason: "Someone is building this module.",
-        step: { action: "take-over", label: "Take over", icon: HandGrabIcon, wait: countdown(secondsLeft) },
+        chip: t("builder.unknown.chip"),
+        title: t("builder.unknown.title"),
+        detail: t("builder.unknown.detail"),
+        reason: t("builder.unknown.reason"),
+        step: takeOverSoon,
       };
     case "unknown-stale":
       return {
         dot: "bad",
-        chip: "Building: unknown",
-        title: "Nobody can tell who is building",
-        detail: "The lock file stayed damaged, so you can take over.",
-        reason: "Nobody can tell who is building. You can take over.",
-        step: { action: "take-over", label: "Take over", icon: HandGrabIcon },
+        chip: t("builder.unknown.chip"),
+        title: t("builder.unknownStopped.title"),
+        detail: t("builder.unknownStopped.detail"),
+        reason: t("builder.unknownStopped.reason"),
+        step: takeOver,
       };
   }
-  const since = new Date(state.lock.since).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+  const since = timeText(state.lock.since);
   const { computer } = state.lock.builder;
-  const user = shownName(state.lock.builder);
+  const person = shownName(state.lock.builder);
+  const resume: LockStep = { action: "take", label: t("builder.steps.resume"), icon: HammerIcon };
   switch (state.kind) {
     case "mine":
       return {
         dot: "ok",
-        chip: "Building: you",
-        title: "You are building",
-        detail: `Since ${since}. Others can look, but not change.`,
-        step: { action: "stop", label: "Stop building", icon: LockOpenIcon },
+        chip: t("builder.you.chip"),
+        title: t("builder.you.title"),
+        detail: t("builder.you.detail", { time: since }),
+        step: { action: "stop", label: t("builder.steps.stop"), icon: LockOpenIcon },
       };
     case "mine-other-window":
       return {
         dot: "ok",
-        chip: "Building: you, in another window",
-        title: "You are building in another window",
-        detail: "Only one window can make changes. Move building here to make them in this window.",
-        reason: "You are building in another window.",
-        step: { action: "take", label: "Build in this window", icon: AppWindowIcon },
+        chip: t("builder.otherWindow.chip"),
+        title: t("builder.otherWindow.title"),
+        detail: t("builder.otherWindow.detail"),
+        reason: t("builder.otherWindow.reason"),
+        step: { action: "take", label: t("builder.steps.here"), icon: AppWindowIcon },
       };
     case "mine-checking":
       return {
         dot: "busy",
-        chip: "Building: you, checking",
-        title: "Checking your last session",
-        detail: `Your name is on this lock, on ${computer}, but this Kinemate doesn't hold it. Kinemate is making sure no other Kinemate of yours still builds.`,
-        reason: "Kinemate is checking your last session.",
-        step: { action: "take", label: "Resume building", icon: HammerIcon, wait: countdown(secondsLeft) },
+        chip: t("builder.yourLast.chip"),
+        title: t("builder.yourLast.title"),
+        detail: t("builder.yourLast.detail", { computer }),
+        reason: t("builder.yourLast.reason"),
+        step: { ...resume, wait: time, waiting: t("builder.steps.resumeIn", { time }) },
       };
     case "mine-stopped":
       return {
         dot: "bad",
-        chip: "Building: you, stopped",
-        title: "Your last session stopped",
-        detail: `Kinemate on ${computer} closed before you stopped building. Resume to carry on. Otherwise others can take over about 2 minutes after it closed.`,
-        reason: "Your last session stopped while you were building.",
-        step: { action: "take", label: "Resume building", icon: HammerIcon },
+        chip: t("builder.yourLastStopped.chip"),
+        title: t("builder.yourLastStopped.title"),
+        detail: t("builder.yourLastStopped.detail", { computer }),
+        reason: t("builder.yourLastStopped.reason"),
+        step: resume,
       };
     case "theirs-alive":
-      return { dot: "busy", chip: `Building: ${user}`, title: `${user} is building`, detail: `On ${computer}, since ${since}.`, reason: `${user} is building this module.` };
+      return {
+        dot: "busy",
+        chip: t("builder.other.chip", { person }),
+        title: t("builder.other.title", { person }),
+        detail: t("builder.other.detail", { computer, time: since }),
+        reason: t("builder.other.reason", { person }),
+      };
     case "theirs-checking":
       return {
         dot: "busy",
-        chip: `Building: ${user}`,
-        title: `${user} is building`,
-        detail: `On ${computer}. Kinemate is checking that their Kinemate still runs. If it stays quiet, you can take over when the timer ends.`,
-        reason: `${user} is building this module.`,
-        step: { action: "take-over", label: "Take over", icon: HandGrabIcon, wait: countdown(secondsLeft) },
+        chip: t("builder.other.chip", { person }),
+        title: t("builder.other.title", { person }),
+        detail: t("builder.other.detailQuiet", { computer }),
+        reason: t("builder.other.reason", { person }),
+        step: takeOverSoon,
       };
     case "theirs-stale":
       return {
         dot: "bad",
-        chip: `Building: ${user}`,
-        title: `${user} stopped answering`,
-        detail: `On ${computer}. Their Kinemate stopped answering, so you can take over.`,
-        reason: `${user} stopped answering. You can take over.`,
-        step: { action: "take-over", label: "Take over", icon: HandGrabIcon },
+        chip: t("builder.other.chip", { person }),
+        title: t("builder.otherStopped.title", { person }),
+        detail: t("builder.otherStopped.detail", { computer }),
+        reason: t("builder.otherStopped.reason", { person }),
+        step: takeOver,
       };
   }
 }

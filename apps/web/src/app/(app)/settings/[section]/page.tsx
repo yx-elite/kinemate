@@ -13,7 +13,6 @@ import { SeeThroughSwitch } from "@/components/settings/see-through";
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { ArrowUpRight } from "lucide-react";
 import { GithubMark } from "@/components/icons/github-mark";
-import { AGENT } from "@/lib/agent";
 import { REPO_URL } from "@/lib/links";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { offeredLanguages } from "@/server/language";
@@ -27,23 +26,23 @@ type Section = { about: () => string; content: () => Promise<ReactNode> };
 
 const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   profile: {
-    about: () => "How teammates see you in the workspaces you share.",
+    about: () => t("settings.profile.about"),
     content: ProfileSection,
   },
   ai: {
-    about: () => `Which AI runs ${AGENT}, whether it works, and what it costs.`,
+    about: () => t("settings.ai.about"),
     content: AiProviderSection,
   },
   voice: {
-    about: () => `Talk to ${AGENT} instead of typing: the speech model, the microphone and your words.`,
+    about: () => t("settings.voice.about"),
     content: VoiceSection,
   },
   usage: {
-    about: () => "Every AI run on this computer, by day and by provider, with what each cost. Teammates never see them.",
+    about: () => t("settings.usage.about"),
     content: UsageSection,
   },
   workspaces: {
-    about: () => "Where new workspaces go, the workspaces you opened, and the copies on this computer.",
+    about: () => t("settings.workspaces.about"),
     content: WorkspacesSection,
   },
   appearance: {
@@ -68,21 +67,21 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     },
   },
   about: {
-    about: () => "This copy of Kinemate.",
+    about: () => t("settings.about.about"),
     content: async () => (
-      <SettingsCard title="Application" description="Version, licence, and where settings are stored.">
-        <SettingsRow label="Version">{VERSION}</SettingsRow>
-        <SettingsRow label="Licence">Apache 2.0</SettingsRow>
-        <SettingsRow label="Source code">
+      <SettingsCard title={t("settings.about.app.title")} description={t("settings.about.app.about")}>
+        <SettingsRow label={t("settings.about.version")}>{VERSION}</SettingsRow>
+        <SettingsRow label={t("settings.about.licence")}>Apache 2.0</SettingsRow>
+        <SettingsRow label={t("settings.about.source")}>
           <ExternalLink href={REPO_URL}>
             <GithubMark />
             yx-elite/kinemate
           </ExternalLink>
         </SettingsRow>
-        <SettingsRow label="Report a problem">
-          <ExternalLink href={REPORT_PROBLEM_URL}>Open an issue on GitHub</ExternalLink>
+        <SettingsRow label={t("settings.about.report")}>
+          <ExternalLink href={REPORT_PROBLEM_URL}>{t("settings.about.openIssue")}</ExternalLink>
         </SettingsRow>
-        <SettingsRow label="Settings file">
+        <SettingsRow label={t("settings.about.file")}>
           <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{settingsPath()}</code>
         </SettingsRow>
       </SettingsCard>

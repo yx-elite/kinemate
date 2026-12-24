@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { Search, X } from "lucide-react";
 import type { KeyboardEvent, ReactNode, Ref } from "react";
 import { cn } from "cn";
@@ -48,7 +49,7 @@ export function SearchField({
               <Button
                 variant="quiet"
                 size="icon-sm"
-                aria-label="Clear the search"
+                aria-label={t("shell.clearSearch")}
                 onClick={(event) => {
                   onChange("");
                   event.currentTarget.closest("[data-search]")?.querySelector("input")?.focus();

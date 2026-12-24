@@ -1,5 +1,7 @@
 import type { VideoChoices } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { fileSize } from "@/lib/file-size";
+import { seconds as secondsText } from "@/lib/module-facts";
 
 /** What a video is made as: how big each picture is, how many a second, and how many bits a second they may take. */
 export type FilmFormat = { width: number; height: number; fps: number; bitrate: number };
@@ -42,5 +44,5 @@ export function filmAbout({ width, height, bitrate }: FilmFormat, seconds: numbe
   const bytes = ((bitrate * seconds) / 8) * ROOM;
   // Two digits that count: it is a guess.
   const step = 10 ** Math.max(0, Math.floor(Math.log10(bytes)) - 1);
-  return `${seconds.toFixed(1)} s · ${width} × ${height} · up to ${fileSize(Math.ceil(bytes / step) * step)}`;
+  return `${secondsText(seconds)} · ${width} × ${height} · ${t("share.video.upTo", { size: fileSize(Math.ceil(bytes / step) * step) })}`;
 }

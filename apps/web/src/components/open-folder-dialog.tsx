@@ -1,6 +1,7 @@
 "use client";
 
 import { OpenedWorkspace } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { ReactElement } from "react";
 import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
@@ -13,10 +14,10 @@ export function OpenFolderDialog({ trigger }: { trigger: ReactElement }) {
     <AppDialog trigger={trigger} wide>
       {(close, goTo) => (
         <FolderBrowser
-          title="Open a workspace"
-          description="Pick a folder that ends in .kinemate, or paste its path, such as a folder on a network share."
+          title={t("shell.openWorkspace.title")}
+          description={t("shell.openWorkspace.about")}
           mode="open"
-          confirmLabel="Open workspace"
+          confirmLabel={t("shell.openWorkspace.submit")}
           onCancel={close}
           onConfirm={async (folder) => {
             const workspace = await api.post("workspaces/open", OpenedWorkspace, { path: folder });

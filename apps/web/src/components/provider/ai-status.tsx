@@ -1,6 +1,7 @@
 "use client";
 
 import { type ProviderKind, ProviderStatus } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { RefreshCw, Settings } from "lucide-react";
 import Link from "next/link";
 import { createContext, type ReactElement, type ReactNode, use, useState } from "react";
@@ -15,7 +16,7 @@ import { Reveal, Swap } from "@/components/reveal";
 import { cn } from "cn";
 import { Spinner } from "./check-parts";
 import { CheckList, FixActions, useProviderChecks } from "./provider-checks";
-import { KIND_NAMES } from "./providers";
+import { kindName } from "./providers";
 
 type StatusState = { status: ProviderStatus | null; refresh: () => Promise<void> };
 
@@ -52,10 +53,11 @@ export const chosenKind = (status: ProviderStatus | null): ProviderKind | null =
 
 /** The full line, such as "Claude Code 2.1.337 · ready". */
 export function statusLine(status: ProviderStatus | null): string {
-  if (!status) return "Checking the AI…";
-  if (status.state === "not-chosen") return "Set up AI";
-  if (status.state === "ready" && status.kind !== "api-key" && status.version) return `${KIND_NAMES[status.kind]} ${status.version} · ready`;
-  return `${KIND_NAMES[status.kind]} · ${status.state === "ready" ? "ready" : "needs a fix"}`;
+  if (!status) return t("provider.line.checking");
+  if (status.state === "not-chosen") return t("provider.line.setUp");
+  const name = kindName(status.kind);
+  if (status.state !== "ready") return t("provider.line.problem", { program: name });
+  return t("provider.line.ready", { program: status.kind !== "api-key" && status.version ? `${name} ${status.version}` : name });
 }
 
 /** The AI menu: who the AI is, its status, the fix when there is a problem, and a few actions. Opened from `trigger`, a `PopoverTrigger`. */
@@ -76,10 +78,10 @@ const DIVIDER = <div className={separatorClass} />;
 
 /** The header's two lines: who the AI is, and its status. */
 function identity(status: ProviderStatus | null): { title: string; detail: string } {
-  if (!status) return { title: "AI", detail: "Checking the AI…" };
-  if (status.state === "not-chosen") return { title: "AI not set up", detail: "Choose how Kinemate talks to the AI." };
-  if (status.state === "problem") return { title: KIND_NAMES[status.kind], detail: "Needs a fix" };
-  return { title: status.account ?? KIND_NAMES[status.kind], detail: status.runsOn ?? statusLine(status) };
+  if (!status) return { title: t("provider.menu.title"), detail: t("provider.line.checking") };
+  if (status.state === "not-chosen") return { title: t("provider.menu.notSetUp"), detail: t("provider.menu.choose") };
+  if (status.state === "problem") return { title: kindName(status.kind), detail: t("provider.state.problem") };
+  return { title: status.account ?? kindName(status.kind), detail: status.runsOn ?? statusLine(status) };
 }
 
 function MenuBody({ status, close }: { status: ProviderStatus | null; close: () => void }) {
@@ -136,7 +138,7 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
       <Reveal show={status?.state === "ready"}>
         <TestAgainRow running={checks.running} onClick={() => void testAgain()} />
       </Reveal>
-      <SettingsLink label={chosen ? "AI settings" : "Set up AI"} close={close} />
+      <SettingsLink label={t(chosen ? "settings.ai.name" : "provider.line.setUp")} close={close} />
     </>
   );
 }
@@ -146,8 +148,8 @@ const ROW = "item flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]"
 function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => void }) {
   return (
     <button type="button" className={ROW} disabled={running} onClick={onClick}>
-      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={14} />}</Swap>
-      {running ? "Testing…" : "Test again"}
+      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label={t("provider.testingRing")} /> : <RefreshCw size={14} />}</Swap>
+      {t(running ? "provider.testing" : "provider.testAgain")}
     </button>
   );
 }
