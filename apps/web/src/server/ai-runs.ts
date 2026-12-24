@@ -337,6 +337,7 @@ export function createRuns({
       if (!current.run) {
         if (previous) kept.chats.set(key, previous);
         else kept.chats.delete(key);
+        wake();
         if (folder) await removeRunFolder(folder);
       }
       throw error;

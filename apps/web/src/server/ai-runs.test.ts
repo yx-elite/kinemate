@@ -347,6 +347,23 @@ describe("AI runs", () => {
     logged.mockRestore();
   });
 
+  it("tells a page that waits at once when a start failed", async () => {
+    let fail = () => {};
+    const setup = vi.fn(() => new Promise<never>((_, reject) => (fail = () => reject(new Error("Sign in first.")))));
+    runs = helper({ setup });
+    const starting = expect(runs.start(held, "the rod lifts")).rejects.toThrow("Sign in first.");
+    const begun = await runs.news(infeed());
+    expect(begun.run).toMatchObject({ hint: "the rod lifts", ended: false });
+
+    const waiting = runs.news(infeed(), { run: begun.run!.id, after: begun.next, waitMs: 5_000 });
+    await vi.waitFor(() => expect(setup).toHaveBeenCalled(), { timeout: 10_000 });
+    const failedAt = Date.now();
+    fail();
+    await starting;
+    expect(await waiting).toEqual({ run: null, events: [], next: 0 });
+    expect(Date.now() - failedAt).toBeLessThan(2_000);
+  });
+
   it("answers a page that waits as soon as there is news, and a reload from event 0", async () => {
     const waiting = runs.news(infeed(), { waitMs: 5_000 });
     const { id } = await start([{ say: "Looking" }, { hang: true }]);
