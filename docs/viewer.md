@@ -507,6 +507,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 - One undo step is everything saved together: a slider you drag, or a reset that changes several
   choices at once. Turning the camera is never a step, as in a CAD program. The steps last while
   the page is open.
+- A part you hid comes back with Undo only on the STEP file you hid it on.
 - The keys work anywhere on the page except while you type in a text field, which keeps its own
   undo. While a menu or dialog is open, the number keys and F are its own.
 - The cube is cut into tiles like a keycap (`cube-shape.ts`): 6 faces with their corners cut off,

@@ -61,6 +61,13 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     history.record("hiding", now, after, { personal: true, alone: !drag });
     put(after);
   };
+  // Another STEP file came on the stage: the steps of the one before wait until it is back.
+  const [stood, setStood] = useState(key);
+  if (stood !== key) {
+    setStood(key);
+    // Show only as it was left, also while the tree isn't read yet.
+    history.found("hiding", { ...now, isolated: isolated?.key === key ? isolated : null } satisfies Shown);
+  }
   // Undo and redo put it back the same way, without counting as a change.
   useEffect(() => history.follow("hiding", (value) => put(value as Shown)));
   return {

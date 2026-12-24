@@ -431,6 +431,9 @@ function withFields<T extends Group | Belt>(found: T, hold: GroupHold): T {
 /** JSON with every object's keys in order, so two steps compare the same however they were built or read. */
 const stable = (value: unknown): string => JSON.stringify(value, (_, inner: unknown) => (inner && typeof inner === "object" && !Array.isArray(inner) ? Object.fromEntries(Object.entries(inner).sort(([a], [b]) => a.localeCompare(b))) : inner));
 
+/** True when two saved values hold the same, whatever the order of their keys. */
+export const sameContents = (a: unknown, b: unknown) => stable(a) === stable(b);
+
 /**
  * A short fingerprint of a motion, the same for the same motion whatever the order of its keys. A
  * window's save names the motion it was made on with it, so a save made on an old copy is refused
