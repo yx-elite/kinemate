@@ -38,8 +38,9 @@ export async function startProgram(
     });
     await Promise.race([once(child, "spawn"), once(child, "error").then(([error]) => Promise.reject(error))]);
   } finally {
-    // The program has its own copy of the file now.
-    await log.close();
+    // The program has its own copy of the file now. Nothing waits for this: a slow disk could close it only after a quick
+    // program has ended, and its lines and its end would come before anyone listens.
+    void log.close().catch(() => {});
   }
   const ended = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.once("close", (code, signal) => resolve({ code, signal })));
   // crlfDelay: a Windows line ending "\r\n" ends one line, never two.

@@ -1,3 +1,4 @@
+import { pbkdf2 } from "node:crypto";
 import { mkdtemp, readFile, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -46,6 +47,26 @@ test("keeps standard error in the log file", async () => {
   expect((await program.ended).code).toBe(3);
   expect(await readFile(path.join(folder, "errors.log"), "utf8")).toBe("broken\n");
 });
+
+/** Keeps Node's four disk threads busy for a moment, as slow files on a network drive do. */
+const busyDisk = () => {
+  for (let task = 0; task < 8; task++) pbkdf2("a", "b", 1_000_000, 64, "sha512", () => {});
+};
+
+test("a program that ends while the disk is busy still gives its lines, its errors and its end", async () => {
+  const errorLog = path.join(folder, "errors.log");
+  const program = await startProgram(process.execPath, ["-e", `console.log("done"); console.error("broken")`], {
+    // Read as the program starts: its log is open by then, and not closed yet.
+    get env() {
+      busyDisk();
+      return process.env;
+    },
+    errorLog,
+  });
+  const end = Promise.all([collect(program.lines), program.ended]);
+  expect(await Promise.race([end, sleep(10_000, "never ended")])).toEqual([["done"], { code: 0, signal: null }]);
+  expect(await readFile(errorLog, "utf8")).toBe("broken\n");
+}, 30_000);
 
 test("fails to start a program that doesn't exist", async () => {
   await expect(startProgram(path.join(folder, "missing"), [], { env: process.env, errorLog: path.join(folder, "errors.log") })).rejects.toThrow();
