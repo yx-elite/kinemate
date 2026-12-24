@@ -1,14 +1,23 @@
-import { mkdir, open, readFile, rm } from "node:fs/promises";
+import { mkdir, open, readFile, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
-import { FolderNotFoundError, type KinemateError } from "../errors.ts";
+import { FolderNotFoundError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 /**
- * Makes one folder, only if nothing has its name yet. Making a folder is all or nothing, so when two
- * people try at the same moment, exactly one wins and the other gets `exists()`.
+ * Makes one folder, only if nothing has its name yet, and writes its first file with `fill`. Returns false when it
+ * already exists. Making a folder is all or nothing, so when two people try at the same moment, exactly one gets true.
+ * When `fill` fails, such as on a full disk, the folder goes again, so its name stays free.
  */
-export async function createNewFolder(folder: string, exists: () => KinemateError): Promise<void> {
-  if (!(await tryCreateFolder(folder))) throw exists();
+export async function createNewFolder(folder: string, fill: () => Promise<void>): Promise<boolean> {
+  if (!(await tryCreateFolder(folder))) return false;
+  try {
+    await fill();
+  } catch (error) {
+    // Only while it is empty: anything in it by now is someone else's.
+    await retryWhileBusy(() => rmdir(folder)).catch(() => undefined);
+    throw error;
+  }
+  return true;
 }
 
 /** Makes one folder, only if nothing has its name yet. Returns false when it already exists. */

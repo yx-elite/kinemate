@@ -17,7 +17,6 @@ import { workspaceFolder, workspacePaths } from "./paths.ts";
 export async function createWorkspace(parent: string, name: string): Promise<OpenedWorkspace> {
   const cleanName = checkName(name, nameProblem);
   const paths = workspacePaths(workspaceFolder(resolveTypedPath(parent), cleanName));
-  await createNewFolder(paths.root, () => new WorkspaceExistsError(paths.root));
 
   // workspace.json comes first: from then on the folder opens as a workspace, even if Kinemate
   // stops before the folders below are made. Adding a module makes `modules/` when it's missing.
@@ -29,7 +28,7 @@ export async function createWorkspace(parent: string, name: string): Promise<Ope
     createdAt: new Date().toISOString(),
     createdBy: await currentPersonWithProfile(),
   };
-  await writeJsonSafely(paths.file, WorkspaceFile, file);
+  if (!(await createNewFolder(paths.root, () => writeJsonSafely(paths.file, WorkspaceFile, file)))) throw new WorkspaceExistsError(paths.root);
   await Promise.all([mkdir(paths.modules), mkdir(paths.exports)]);
   await addRecent(file.id, paths.root);
   return { id: file.id, name: file.name, path: paths.root, modules: [], broken: [] };

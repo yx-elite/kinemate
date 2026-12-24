@@ -1,12 +1,15 @@
 import { readdir, readFile, rm } from "node:fs/promises";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { InvalidNameError, ModuleExistsError, NotAWorkspaceError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
+import * as writes from "./fs/write-json-safely.ts";
 import { tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
+// The real thing, but a test can make one write fail.
+vi.mock("./fs/write-json-safely.ts", { spy: true });
 useTempHome();
 let root: string;
 beforeEach(async () => {
@@ -46,6 +49,13 @@ describe("addModule", () => {
     await addModule(root, "Infeed");
     await expect(addModule(root, "infeed")).rejects.toBeInstanceOf(ModuleExistsError);
     await expect(addModule(root, " INFEED ")).rejects.toBeInstanceOf(ModuleExistsError);
+  });
+
+  it("leaves nothing behind when module.json can't be written, so the same name works on the next try", async () => {
+    vi.mocked(writes.writeJsonSafely).mockRejectedValueOnce(Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }));
+    await expect(addModule(root, "Gripper")).rejects.toThrow("ENOSPC");
+    expect(await modulesIn(root)).toEqual([]);
+    expect(await addModule(root, "Gripper")).toMatchObject({ id: "gripper", name: "Gripper" });
   });
 
   it.each(["In<feed", "In>feed", "In:feed", 'In"feed', "In/feed", "In\\feed", "In|feed", "In?feed", "In*feed", "Infeed.", "NUL", "con-", "+++"])(

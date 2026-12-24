@@ -24,10 +24,9 @@ export async function addModule(root: string, name: string): Promise<ModuleSumma
   const id = moduleIdFor(cleanName);
   const paths = modulePaths(root, id);
   await mkdir(workspace.modules, { recursive: true });
-  await createNewFolder(paths.root, () => new ModuleExistsError(cleanName));
 
   const file: ModuleFile = { format: 1, id, name: cleanName, kind: "module", createdAt: new Date().toISOString(), createdBy: await currentPersonWithProfile() };
-  await writeJsonSafely(paths.file, ModuleFile, file);
+  if (!(await createNewFolder(paths.root, () => writeJsonSafely(paths.file, ModuleFile, file)))) throw new ModuleExistsError(cleanName);
   await Promise.all([mkdir(paths.source), mkdir(paths.cache), mkdir(paths.versions)]);
   return { id, name: cleanName, revision: null, updatedAt: new Date().toISOString() };
 }

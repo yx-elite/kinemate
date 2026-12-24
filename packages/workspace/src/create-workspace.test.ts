@@ -1,12 +1,15 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { createWorkspace } from "./create-workspace.ts";
 import { FolderNotFoundError, InvalidNameError, WorkspaceExistsError } from "./errors.ts";
+import * as writes from "./fs/write-json-safely.ts";
 import { listRecent } from "./recent.ts";
 import { tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
+// The real thing, but a test can make one write fail.
+vi.mock("./fs/write-json-safely.ts", { spy: true });
 useTempHome();
 let parent: string;
 beforeEach(async () => {
@@ -37,6 +40,13 @@ describe("createWorkspace", () => {
     await expect(createWorkspace(parent, "Test Line")).rejects.toBeInstanceOf(WorkspaceExistsError);
     expect(await tree(old)).toEqual(["notes.txt"]);
     expect(await readFile(path.join(old, "notes.txt"), "utf8")).toBe("keep me");
+  });
+
+  it("leaves nothing behind when workspace.json can't be written, so the same name works on the next try", async () => {
+    vi.mocked(writes.writeJsonSafely).mockRejectedValueOnce(Object.assign(new Error("ENOSPC: no space left on device"), { code: "ENOSPC" }));
+    await expect(createWorkspace(parent, "Line B")).rejects.toThrow("ENOSPC");
+    expect(await readdir(parent)).toEqual([]);
+    expect(await createWorkspace(parent, "Line B")).toMatchObject({ name: "Line B" });
   });
 
   it.each(["Line<1", "Line>1", "A:B", 'Say "hi"', "a/b", "a\\b", "a|b", "Why?", "Star*", "../escape", "Line.", "CON", "", "   "])(
