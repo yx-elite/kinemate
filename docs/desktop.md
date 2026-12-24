@@ -19,7 +19,8 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    the app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
 3. When the helper answers, the app's window draws the first page out of sight, and then takes over
    from the start screen. When it stops or takes more than 3 minutes,
-   a box says why and where the log is.
+   a box says why and where the log is, and Kinemate quits. The same box comes when the helper stops
+   by itself later, while the app is open: no page works without it.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
 5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser.
@@ -138,6 +139,9 @@ The icons come from the design package (`app-icon-mac.svg` and `app-icon-windows
 Electron (`icons.cjs`), and the installer builder makes every other size from those.
 
 ## Checks
+
+`main.test.ts` runs the app's own files in `pnpm test`, in plain Node with a stand-in
+for Electron (`test/stand-in-electron.ts`): no window opens, and a small program plays the helper.
 
 `check-app.mjs` runs the bundle the way the app does, so a broken one stops the build instead of
 reaching someone's computer:

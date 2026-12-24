@@ -64,7 +64,7 @@ Run commands from the repo root:
   into one function instead.
 - `pnpm build`: build every package
 - `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
-  inside a `src/` folder.
+  inside a `src/` folder, and in `apps/desktop`, which has none.
 - `pnpm test:changed`: only the unit tests your changes reach, against `origin/main`
   (Vitest follows the imports). Changes you have not committed count too.
 - `pnpm test:race`: the lock stress test. Separate programs race for one module's lock on a

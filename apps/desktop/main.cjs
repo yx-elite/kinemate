@@ -21,6 +21,8 @@ const START_WITHIN = 3 * 60 * 1000;
 // with every program it started.
 const QUIT_WITHIN = 8_000;
 let helper;
+// The app itself stops the helper, to quit or for an update.
+let stopping = false;
 let quitting = false;
 
 // The first free port from PORTS, else any free one.
@@ -63,9 +65,13 @@ function startHelper(port) {
   return { child, logFile };
 }
 
+// A program ended by a signal has no exit code.
+const hasEnded = (child) => child.exitCode !== null || child.signalCode !== null;
+
 // Asks the helper to quit, and ends it with everything it started when it doesn't in time.
 async function stopHelper(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  stopping = true;
+  if (!child || hasEnded(child)) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   if (child.connected) child.send("quit");
   const late = new Promise((resolve) => setTimeout(() => resolve("late"), QUIT_WITHIN));
@@ -91,11 +97,11 @@ function programsUnder(pid) {
   return children.flatMap((child) => [child, ...programsUnder(child)]);
 }
 
-// Knocks at the helper's port until it opens. Fails when the helper stops or takes too long.
+// Knocks at the helper's port until it opens, or until the helper has ended. Fails when it takes too long.
 async function waitFor(port, child) {
   const until = Date.now() + START_WITHIN;
   while (Date.now() < until) {
-    if (child.exitCode !== null) throw new Error(t("desktop.failed.stopped", { code: child.exitCode }));
+    if (hasEnded(child)) return;
     const knock = connect(port, "127.0.0.1");
     const open = await once(knock, "connect").then(
       () => true,
@@ -148,21 +154,32 @@ async function open() {
   });
   const { child, logFile } = startHelper(port);
   helper = child;
+  const giveUp = (title, why) => {
+    dialog.showErrorBox(title, `${why}\n\n${t("desktop.failed.log")}\n${logFile}`);
+    app.quit();
+  };
+  let opened = false;
+  // Without the helper no page works. When it stops by itself, now or later, Kinemate says why and quits.
+  child.once("exit", (code, signal) => {
+    if (stopping) return;
+    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code }));
+  });
   // The helper stops first, so the installer finds none of the app's programs running.
   startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   try {
     await waitFor(port, child);
+    if (hasEnded(child)) return;
     start.step("workspaces");
     window.webContents.once("did-navigate", () => start.step("page"));
     const drawn = once(window, "ready-to-show");
     // A page that loaded shows, even when the system never says it was drawn.
     await Promise.race([drawn, window.loadURL(url).then(() => sleep(1000))]);
     start.handOver(window);
+    opened = true;
   } catch (error) {
     // You closed the start screen, or quit, while Kinemate started.
-    if (quitting) return;
-    dialog.showErrorBox(t("desktop.failed.title"), `${error.message}\n\n${t("desktop.failed.log")}\n${logFile}`);
-    app.quit();
+    if (quitting || hasEnded(child)) return;
+    giveUp(t("desktop.failed.title"), error.message);
   }
 }
 
