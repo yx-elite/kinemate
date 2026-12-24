@@ -36,6 +36,18 @@ describe("the tour made from the motion", () => {
     expect(new Set(ids).size).toBe(ids.length);
   });
 
+  it("names every shot apart for two movers with long names that start alike, and leaves the others their ids", () => {
+    const [lift, pusher, arm] = motion.groups as [MotionFile["groups"][number], MotionFile["groups"][number], MotionFile["groups"][number]];
+    const [left, right] = ["outfeed-lift-clamp-cylinder-rod-left-1", "outfeed-lift-clamp-cylinder-rod-left-2"];
+    const long: MotionFile = { ...motion, groups: [{ ...lift, id: left }, { ...pusher, id: right }, arm], steps: motion.steps.map((step) => (step.do === "move" ? { ...step, group: { lift: left, pusher: right }[step.group] ?? step.group } : step)) };
+    const shots = autoTour(long, { up: "z", front: "-y" }, timing(motion.steps), "Infeed");
+    const ids = shots.map(({ id }) => id);
+    expect(new Set(ids).size).toBe(ids.length);
+    for (const shot of shots) expect(TourShot.safeParse(shot).success).toBe(true);
+    // As a tour saved before calls them.
+    expect(ids).toEqual(["whole", made[1]!.id, "shot-outfeed-lift-clamp-cylinder-rod-le…", "shot-outfeed-lift-clamp-cylinder-ro…-3", made[4]!.id, "cycle"]);
+  });
+
   it("films each kind of move its own way: a belt followed, a lift craned, a slide pushed in on, a turn circled", () => {
     expect(made.map((shot) => shot.move)).toEqual(["orbit", "slide", "crane", "push", "orbit", "pull"]);
   });

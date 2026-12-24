@@ -161,14 +161,18 @@ export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side },
   const plan = LONGEST_SHOTS.flatMap((longest) => WAITS.map((soon) => planOf(subjects, 6 * pace, { cycle, pace, within, longest, soon }))).reduce((best, next) =>
     (next.shots.length - best.shots.length || next.longest - best.longest || best.cycles - next.cycles || best.film - next.film) > 0 ? next : best,
   );
+  const idOf = (owner: string) => fit(`shot-${owner}`, 40);
   const shots = plan.shots.map(({ owner, shown, seconds }, at): TourShot => {
+    const named = idOf(owner);
+    // Two long names that start alike are cut to the same id: the second one gets its place in the tour too.
+    const taken = plan.shots.slice(0, at).some((earlier) => idOf(earlier.owner) === named);
     const corner = at % 2 === 0 ? frontRight : frontLeft;
     const mover = (shown.step.do === "move" ? motion.groups : motion.belts).find(({ id }) => id === owner)!;
     const kind = shown.step.do === "run" ? "belt" : "kind" in mover && mover.kind === "turn" ? "turn" : "slide";
     // A slide along the machine's up lifts: the camera cranes up with it.
     const lifts = kind === "slide" && "axis" in mover && Math.abs(mover.axis[sky]!) > Math.max(Math.abs(mover.axis[(sky + 1) % 3]!), Math.abs(mover.axis[(sky + 2) % 3]!));
     return {
-      id: fit(`shot-${owner}`, 40),
+      id: taken ? `${fit(named, 36)}-${at + 1}` : named,
       title: fit(mover.name, TOUR_TITLE_MAX),
       words: fit(words.does(shown.step, shown.from), TOUR_WORDS_MAX),
       from: kind === "belt" && "direction" in mover ? squareTo(mover.direction, [corners[7]!, corners[3]!, corners[5]!], sky) : corner,
