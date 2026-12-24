@@ -1051,7 +1051,7 @@ test("Show only leaves out the rest of the machine, keeps what you hid, and the 
   await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
 });
 
-test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", { tag: ["@model"] }, async ({ page }) => {
+test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", { tag: ["@model"] }, async ({ page, baseURL }) => {
   await processed(page, conveyor);
   // Views jump instead of gliding, so each picture is taken where the camera ends.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1109,6 +1109,15 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(names).toEqual(["From above", "Right end"]);
+
+  // Another window of yours builds while a name is typed here: the field goes, and the name stays as it is saved.
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Rename Right end" }).click();
+  await views.getByLabel("New name for Right end").fill("Mine");
+  await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
+  await expect(views.getByLabel("Name of the view")).toBeHidden({ timeout: 10_000 });
+  await expect(views.getByLabel("New name for Right end")).toBeHidden();
+  await expect(views.getByRole("listitem")).toContainText(["From above", "Right end"]);
 });
 
 test("a view that says its parts frames them afresh from its own side", { tag: ["@model"] }, async ({ page }) => {

@@ -42,6 +42,8 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
   const [name, setName] = useState("");
   const [query, setQuery] = useState("");
   const [renaming, setRenaming] = useState<string | null>(null);
+  // Building went to someone else: the name you were typing is not saved, so its field goes.
+  if (renaming !== null && !canEdit) setRenaming(null);
   const looking = query.trim().toLowerCase();
   const shown = looking ? views.filter((saved) => saved.name.toLowerCase().includes(looking)) : views;
   /** What a new view is called when you type no name. */
