@@ -723,6 +723,9 @@ test("a window that builds again reads the motion another window changed meanwhi
   await target.fill("2");
   await target.press("Enter");
   await savedMotion((motion) => motion.target === 2 && motion.steps[1].time === 1);
+  // It stands at the ruler's end, and its words are whole there.
+  const [words, ruler] = await Promise.all([page.getByText("Target 2 s", { exact: true }), page.getByRole("group", { name: "Ruler", exact: true })].map(async (each) => (await each.boundingBox())!));
+  expect(words.x + words.width).toBeLessThanOrEqual(ruler.x + ruler.width);
 });
 
 test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, browser }) => {
