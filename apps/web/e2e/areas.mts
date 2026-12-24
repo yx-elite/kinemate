@@ -67,6 +67,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${web}share-player/`]: ["@sharing"],
 
   // Pages.
+  [`${app}not-found.tsx`]: ["@home"],
   [`${app}(app)/page.tsx`]: ["@home"],
   [`${app}(app)/settings/`]: ["@settings"],
   [`${app}(app)/workspaces/[id]/page.tsx`]: ["@home"],

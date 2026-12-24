@@ -1,8 +1,22 @@
 import { expect, test } from "@playwright/test";
+import { inDesktopApp } from "./desktop-app";
 
 test("home page opens", { tag: ["@home"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveTitle("Kinemate");
+});
+
+test("an address with no page says so inside the app, with the way back, and leaves room for the desktop app's row", { tag: ["@home", "@settings", "@desktop"] }, async ({ page }) => {
+  await inDesktopApp(page);
+  for (const address of ["/nothing/here", "/settings/nothing"]) {
+    // The page comes whole from the server: drawn in the browser, <html> would lose what the first script says on it.
+    expect(await (await page.goto(address))!.text(), address).toContain("There is no page here</h2>");
+    await expect(page.getByRole("heading", { name: "There is no page here" })).toBeVisible();
+    await expect(page.locator("html")).toHaveAttribute("data-desktop", "darwin");
+    await page.getByRole("button", { name: "Back to all workspaces" }).click();
+    await expect(page).toHaveURL("/");
+  }
+  expect((await page.request.get("/nothing/here")).status()).toBe(404);
 });
 
 // A web page can point its own name at 127.0.0.1 (DNS rebinding). Its requests reach this app, but
