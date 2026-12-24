@@ -10,7 +10,7 @@ import { onModuleChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { without } from "@/lib/without";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
-import type { PendingChange } from "./kinora-act";
+import type { MadeMotion } from "./kinora-act";
 
 const Saved = MotionFile.nullable();
 
@@ -21,7 +21,7 @@ const SAVE_FAILED = "motion-save-failed";
 const readSaved = (route: string) => api.get(route, Saved).catch(() => undefined);
 
 /** `motion` with one change of Kinora's made, or null when it doesn't fit, so the file is read instead. */
-function withChange(motion: MotionFile, made: PendingChange): MotionFile | null {
+function withChange(motion: MotionFile, made: MadeMotion): MotionFile | null {
   try {
     const checked = MotionFile.safeParse(applyChanges(motion, changesOf(motion, made.steps, made.groups)));
     return checked.success ? checked.data : null;
@@ -162,7 +162,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
    * helper gave it; without either the file is read. Your own saves on their way land first, so the
    * file read holds them; `after`, made before they landed, may not, so then it is read again too.
    */
-  const took = ({ after, made }: { after?: MotionFile; made?: PendingChange }) => {
+  const took = ({ after, made }: { after?: MotionFile; made?: MadeMotion }) => {
     const given = unsent.current === 0 ? after : undefined;
     const next = taking.current.then(async () => {
       await sending.current;

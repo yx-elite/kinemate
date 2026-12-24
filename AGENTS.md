@@ -470,7 +470,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       row on the timeline, 44 px high and 32 px folded. A line, a dark block or a bare seam is how the film goes from
       one shot to the next, thin dashes a part no shot shows, a dashed shape the shot you are about to add, a dark foot
       under the words on a picture, a line from the chosen shot to its step, and a small button on a seam. `shot-picture`
-      is the hairline beside a shot's picture, and `pane-cut` the small live picture of what the camera sees.
+      is the hairline beside a shot's picture, `pane-cut` the small live picture of what the camera sees, and `shot-ghost`
+      the light wash over a shot Kinora wants to change, with its number, while the change waits.
     - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and in the Shot panel: a
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
     - `tile`: the small square behind an icon of a list, such as in Search.
@@ -510,7 +511,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   - Control heights: a solid button, a field and a `<Segmented>` choice share one height, `--control`:
     30 px plus a 1 px ring, and 36 px in a window under 1024 px wide, for a finger. Small ones are 28 px
     (`size="sm"` and `size="icon-sm"`). A quiet button is 32 px. `size="lg"`, 36 px, is for a page with
-    one thing to do, such as the welcome page.
+    one thing to do, such as the welcome page. A choice that floats on the 3D stage by itself, such as
+    "Now / Kinora's" on the film, is `<Segmented floats>`: a frosted `menu` bar of 36 px.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice

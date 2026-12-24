@@ -1,16 +1,17 @@
 "use client";
 
-import { blocksOf, carriedThings, dollyOf, filmOf, moverOf, ownerOf, playheadAt, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
+import { blocksOf, carriedThings, type ChangedShot, dollyOf, filmOf, loopOf, moverOf, onLine, ownerOf, playheadAt, SAME_PLACE, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle, type WalkWay } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import { cyclesOf } from "@/components/motion/timeline/camera-layout";
+import { withShots } from "@/lib/kinora-shots";
+import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "@/lib/tour-edits";
 import { useStored, valueStore } from "@/lib/value-store";
 import { type CameraMove, moveOf } from "./camera-moves";
 import { whenQuiet } from "./quiet";
-import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "./tour-edits";
 import { glassAt, inMm, type Moment, momentOf, oneView, type ShotFrame, shotViews, wayOf } from "./tour-path";
 import { type FilmSpeed, useFilmClock } from "./use-film-clock";
 import { type PictureEnd, useShotPictures } from "./use-shot-pictures";
@@ -20,15 +21,17 @@ import { type Bump, firstWalk, splitWalk, type Spot, spotsOf } from "./walk-edit
 /** What the stage shows: what the tour's camera sees at the playhead, or whatever you look at. */
 export type CameraMode = "camera" | "free";
 
+/** Which tour the line holds while a change of Kinora's waits: the one as it is now, or the one as Kinora would make it. */
+export type LineVersion = "now" | "kinora";
+
 /** How wide a shot's picture is, in pixels. */
 const PICTURE_WIDTH = 160;
 /** How many places along its way the chosen shot's path is drawn through. */
 const PLACES = 24;
+type Shots = readonly TourShot[];
 const NO_PARTS: readonly string[] = [];
 /** A part's name without the number of its copy, as a film and a warning say it: "Fence Door:1" is "Fence Door". */
 const plain = (name: string) => name.replace(/:\d+$/, "");
-
-type Shots = readonly TourShot[];
 
 /** The shot at the playhead, by its id, and whether no shot shows there: the film skips that part. */
 type Seen = { id: string | null; gap: boolean };
@@ -54,6 +57,10 @@ type Input = {
   look: string;
   /** A part's name, by its path. */
   nameOf: (path: string) => string;
+  /** What a change of Kinora's that waits for an answer does to the shots, or null while none waits. */
+  waiting: readonly ChangedShot[] | null;
+  /** Whether such a change opens by itself on the stage: in the window that answers it. */
+  leads: boolean;
 };
 
 /** The chosen shot's walk: its camera, the way that goes on the floor, and where it goes through things that the shot doesn't look through. */
@@ -61,24 +68,41 @@ export type ChosenWalk = { camera: ShotWalk; way: WalkWay; spots: readonly Spot[
 
 /** What a shot's framing hangs on, and nothing of when it plays. */
 const framingOf = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify({ parts, step, from, move, camera });
+/** Whether a change of a shot has its camera walk another way than before. */
+const walksAnew = ({ before, after }: ChangedShot) => {
+  const now = after && walkOf(after);
+  return Boolean(now) && JSON.stringify(now) !== JSON.stringify(before && walkOf(before));
+};
 
 /**
  * The tour as a line of the timeline: the shots with their places, the one you chose, which loop of the tour
  * shows, and Camera view, in which the stage shows what the tour's camera sees at the playhead and Play
  * plays the film. Every change goes through `showcase.changeShots`, so Undo takes it back.
+ *
+ * While a change of Kinora's waits for an answer, the line holds the tour as that would make it, to look at
+ * and play. Camera view can go back to the tour as it is now, to compare the two.
  */
-export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf }: Input) {
+export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf, waiting, leads }: Input) {
   const { timing, framesOf, glassOf, walkIn, walksInto, motion, hurry } = showcase;
   const still = useReducedMotion() ?? false;
   /** The shots as you drag one, before they are kept. A change from elsewhere ends the drag. */
   const [trying, setTrying] = useState<{ shots: Shots; of: Shots } | null>(null);
   const dragging = trying?.of === showcase.shots;
-  const shots = dragging ? trying.shots : showcase.shots;
+  // It opens in Free view, and leaving the page leaves Camera view.
+  const [asked, setMode] = useState<CameraMode>("free");
+  const mode = on ? asked : "free";
+  /** The tour as the change that waits would make it. */
+  const offered = useMemo(() => waiting && timing.cycle > 0 ? onLine(withShots(showcase.shots, waiting), timing) : null, [waiting, showcase.shots, timing]);
+  /** The change you went back from in Camera view, to see the tour as it is now. Free view has no way to say so, and shows Kinora's. */
+  const [putAside, setPutAside] = useState<Input["waiting"]>(null);
+  const version: LineVersion = offered && !(putAside === waiting && mode === "camera") ? "kinora" : "now";
+  // What you drag as the change comes in goes on to where you let go of it.
+  const shots = dragging ? trying.shots : version === "kinora" ? offered! : showcase.shots;
+  /** The shots Kinora changes, by id, while the line shows them so. */
+  const ghosts = useMemo(() => (version === "kinora" && waiting ? new Set(waiting.flatMap(({ id, after }) => (after ? [id] : []))) : null), [version, waiting]);
   const film = useMemo(() => filmOf(shots, timing), [shots, timing]);
   const clock = useFilmClock(view, film, timing);
 
-  // It opens in Free view, and leaving the page leaves Camera view.
-  const [asked, setMode] = useState<CameraMode>("free");
   const [chosenId, choose] = useState<string | null>(null);
   const [wasOn, setWasOn] = useState(on);
   if (wasOn !== on) {
@@ -94,7 +118,6 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     choose(null);
     setMoved(false);
   }
-  const mode = on ? asked : "free";
   // A tour made from the motion is looked along first, before you see much of it.
   useEffect(() => hurry(mode === "camera"), [mode, hurry]);
   /** Goes to one of the two views, as you ask for it. */
@@ -108,7 +131,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   // The pictures are drawn again once the machine looks different.
   const [dressed, setDressed] = useState({ look, framesOf, version: 0 });
   if (dressed.framesOf !== framesOf || dressed.look !== look) setDressed({ look, framesOf, version: dressed.version + 1 });
-  const { version } = dressed;
+  const { version: dress } = dressed;
 
   const chosenAt = shots.findIndex(({ id }) => id === chosenId);
   const chosenShot = chosenAt >= 0 ? shots[chosenAt]! : null;
@@ -116,9 +139,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const framing = chosenShot && framingOf(chosenShot);
 
   /** Each shot's frame, as the 3D view frames it for the film's picture, and what it looks through: found once, when it first shows, and again once the machine looks different, such as with parts hidden. */
-  const known = useRef({ version, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>(), last: new Map<string, readonly string[] | null>() });
+  const known = useRef({ dress, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>(), last: new Map<string, readonly string[] | null>() });
   const memory = () => {
-    if (known.current.version !== version) known.current = { version, frames: new Map(), glass: new Map(), last: new Map() };
+    if (known.current.dress !== dress) known.current = { dress, frames: new Map(), glass: new Map(), last: new Map() };
     return known.current;
   };
   const frameOf = (shot: TourShot): ShotFrame | null => {
@@ -190,7 +213,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const { onFrame, tell } = clock;
   useEffect(() => onFrame(follow), [onFrame]);
   // A change of the shots, of the mode or of the machine shows at once, and so does the end of the tour on the whole stage.
-  useEffect(() => tell(), [tell, film, version, mode, away, glassy]);
+  useEffect(() => tell(), [tell, film, dress, mode, away, glassy]);
   const unglaze = useEffectEvent(() => {
     // The tour on the whole stage has the glass by now.
     if (away) glazed.current = null;
@@ -205,9 +228,14 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     if (away || !on) stopFilm();
   }, [away, on]);
 
-  /** Keeps `next` as the tour's shots. One that changes nothing leaves a tour made from the motion as it is. */
+  /**
+   * Keeps `next` as the tour's shots. One that changes nothing leaves a tour made from the motion as it is.
+   * While a change of Kinora's waits only a drag that was under way goes in, as you let go: anything else, such
+   * as a title you were typing, would change the shots under Kinora's change.
+   */
   const keep = (next: Shots) => {
     setTrying(null);
+    if (waiting && !dragging) return;
     const was = showcase.settled();
     if (!sameShots(next, was)) showcase.changeShots(next, piecesIn(next) !== piecesIn(was));
   };
@@ -347,7 +375,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   /** What the chosen shot's walk goes through, found once nothing moves on the page. Until then, what it went through before. */
   const [met, setMet] = useState<{ id: string; bumps: readonly Bump[] } | null>(null);
   /** What that hangs on, or null with nothing to find: with Auto the shot looks through all of it. */
-  const meetsKey = on && !away && showcase.ready && chosenWalk && chosenIn && chosenShot?.seeThrough !== "auto" ? `${version}|${chosenShot?.id}|${wayKey(chosenIn)}` : null;
+  const meetsKey = on && !away && showcase.ready && chosenWalk && chosenIn && chosenShot?.seeThrough !== "auto" ? `${dress}|${chosenShot?.id}|${wayKey(chosenIn)}` : null;
   const lookForBumps = useEffectEvent(() => {
     const at = film.shots.findIndex((one) => one === chosenIn);
     const frame = chosenShot && frameOf(chosenShot);
@@ -384,9 +412,61 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     const [shown, block] = [film.shots.find((one) => one.shot === shot), blockOf(shot.id)];
     const from = shown?.line ?? block?.from ?? 0;
     const to = shown ? shown.line + shown.end - shown.arrive : (block?.to ?? from);
-    const cycle = Math.max(1, Math.floor((from + 1e-6) / (timing.cycle || 1)) + 1);
+    const cycle = loopOf(from, timing.cycle || 1) + 1;
     const zero = (cycle - 1) * timing.cycle;
     return { cycle, from: from - zero, to: to - zero, covered: block?.covered ?? false };
+  };
+
+  /** Chooses a shot: the playhead goes to its start, and the stage to what its camera sees. */
+  const open = (id: string) => {
+    const block = blockOf(id);
+    choose(id);
+    if (block) clock.seek(Math.max(0, block.from));
+    show("camera");
+  };
+  /**
+   * Shows a change of Kinora's as it starts to wait: its shot in Camera view, or a new way to walk on the
+   * machine. Of several shots the row shows the first, and the stage stays as it is, unless the film has it.
+   */
+  const openWaiting = useEffectEvent((changed: readonly ChangedShot[]) => {
+    const first = changed.find(({ after }) => after);
+    if (!first) {
+      // One that goes: the film shows what comes in its place.
+      const gone = blocksOf(showcase.shots, timing).find(({ shot }) => shot.id === changed[0]?.id);
+      choose(null);
+      if (gone) clock.seek(Math.max(0, gone.from));
+      show("camera");
+    } else if (changed.length === 1 || mode === "camera") {
+      open(first.id);
+      if (changed.length === 1 && walksAnew(first)) showWalk(first.id);
+    } else {
+      const loops = changed.flatMap(({ after }) => (after ? [spanOf(after).cycle] : []));
+      if (!loops.includes(clock.cycle)) clock.pickCycle(loops[0]!);
+    }
+  });
+  /** The change that opened by itself: each does so once, not again after the tour played on the whole stage. */
+  const opened = useRef<Input["waiting"]>(null);
+  useEffect(() => {
+    if (!waiting || !leads || !on || away || opened.current === waiting) return;
+    const frame = requestAnimationFrame(() => {
+      opened.current = waiting;
+      openWaiting(waiting);
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [waiting, leads, on, away]);
+  /** Shows the other version of the line in Camera view. The playhead stays as far into the chosen shot as it was, wherever that stands there, and goes to one that only the other version has. */
+  const setVersion = (next: LineVersion) => {
+    if (!offered) return;
+    setPutAside(next === "now" ? waiting : null);
+    const here = chosenId ? blockOf(chosenId) : undefined;
+    const there = blocksOf(next === "kinora" ? offered : showcase.shots, timing).find(({ shot }) => shot.id === chosenId);
+    if (!there) return;
+    const at = clock.line();
+    const into = here ? at - here.from : 0;
+    if (here && (into < 0 || at > here.to)) return;
+    // Just before its end at the latest: there the next shot, or a gap, shows already.
+    const to = there.from + Math.min(into, there.to - there.from - SAME_PLACE);
+    if (Math.abs(to - at) > SAME_PLACE) clock.seek(Math.max(0, to));
   };
 
   return {
@@ -410,13 +490,14 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     chosenShot,
     chosenAt,
     choose,
-    /** Chooses a shot: the playhead goes to its start, and the stage to what its camera sees. */
-    open(id: string) {
-      const block = blockOf(id);
-      choose(id);
-      if (block) clock.seek(Math.max(0, block.from));
-      show("camera");
-    },
+    open,
+    /** Kinora's change that waits: until it is answered, nothing else changes the shots. */
+    waiting: offered && waiting,
+    version,
+    setVersion,
+    ghosts,
+    /** Whether the stage shows a new way to walk of Kinora's that waits. */
+    newWalk: mode === "free" && (waiting?.some((one) => one.id === chosenId && walksAnew(one)) ?? false),
     /** Plays the chosen shot alone, in Camera view. */
     playShot(speed: FilmSpeed) {
       const at = film.shots.findIndex(({ shot }) => shot === chosenShot);
@@ -526,7 +607,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     pictureKey(shot: TourShot, end: PictureEnd, framed = shot): string | null {
       const { cycle, from, to } = spanOf(shot);
       const at = (cycle - 1) * timing.cycle + (end === "start" ? from : to);
-      return on && !away && showcase.ready ? [version, end, framingOf(framed), JSON.stringify(framed.seeThrough ?? null), at.toFixed(1)].join("|") : null;
+      return on && !away && showcase.ready ? [dress, end, framingOf(framed), JSON.stringify(framed.seeThrough ?? null), at.toFixed(1)].join("|") : null;
     },
     /** Draws that picture, as the shot's camera starts or ends. */
     drawPicture(shot: TourShot, end: PictureEnd, framed = shot): string | undefined {

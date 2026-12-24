@@ -11,6 +11,6 @@ export const POST = builderChangeRoute({}, async (module, window, _, { version }
   try {
     return await helperBuilders().restoreVersion(module, window, version);
   } finally {
-    await helperRuns().motionChanged(module);
+    await helperRuns().workChanged(module);
   }
 });

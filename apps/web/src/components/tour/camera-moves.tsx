@@ -81,7 +81,7 @@ export function MoveGrid({ value, onPick }: { value: MoveKind | null; onPick: (m
             type="button"
             aria-pressed={value === move}
             onClick={() => onPick(move)}
-            className={cn("item flex h-12 min-w-0 flex-col items-center justify-center gap-1 text-[11px] leading-none font-medium text-muted-foreground hover:text-foreground aria-pressed:text-foreground", placed && "segment-flat")}
+            className={cn("item flex h-12 min-w-0 flex-col items-center justify-center gap-1 text-[11px] leading-none font-medium text-muted-foreground hover:text-foreground disabled:pointer-events-none disabled:opacity-50 aria-pressed:text-foreground", placed && "segment-flat")}
           >
             <Icon size={18} strokeWidth={1.75} />
             {label}

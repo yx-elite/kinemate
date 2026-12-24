@@ -71,7 +71,7 @@ export type RunSettings = {
    * run is told to end, before its end event: from then on the change must not be made. Without it,
    * every change is refused.
    */
-  onChange?: (id: string, change: ToolboxChange, ended: AbortSignal) => Promise<string | null | { answer: string; check: string }>;
+  onChange?: (id: string, change: ToolboxChange, ended: AbortSignal) => Promise<string | null | { answer: string; check?: string }>;
 };
 
 export type EndEvent = Extract<RunEvent, { type: "end" }>;

@@ -1,6 +1,6 @@
 "use client";
 
-import type { TourLook, TourShot, TourTransition } from "@kinemate/schema";
+import type { ChangedShot, TourLook, TourShot, TourTransition } from "@kinemate/schema";
 import { cn } from "cn";
 import { Blend, ChevronRight, ChevronsRight, Clapperboard, Copy, Ellipsis, FastForward, Glasses, type LucideIcon, MessageCircle, Play, Plus, Repeat, RotateCcw, Scissors, Spline, SquareSplitHorizontal, Trash2, Type } from "lucide-react";
 import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useState } from "react";
@@ -14,7 +14,7 @@ import { type CameraMove, MoveGrid, moveOf, MOVES, WAYS_IN, wayInOf } from "@/co
 import { seeThroughOf } from "@/components/tour/shot-card";
 import { usePicture } from "@/components/tour/shot-picture";
 import { TOUR_LOOKS } from "@/components/tour/showcase";
-import { snapsOf, snapTo } from "@/components/tour/tour-edits";
+import { snapsOf, snapTo } from "@/lib/tour-edits";
 import { type CameraLine, useSeen } from "@/components/tour/use-camera-line";
 import type { Showcase } from "@/components/tour/use-showcase";
 import { Button } from "@/components/ui/button";
@@ -40,6 +40,8 @@ const FOLDED = 32;
 const PICTURE = 64;
 /** The room between two shots, so two that follow each other read as one film with a seam. */
 const SEAM = 2;
+/** How wide a shot of Kinora's that waits is, at least, to show its move beside its number, in pixels. */
+const GHOST_ICON = 36;
 /** How many loops of the tour show side by side to pick one of. */
 const MOST_CYCLES = 3;
 
@@ -85,6 +87,13 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
   const [foldKept, keepFold] = useKept("km-camera-row");
   const { timing } = showcase;
   const { chosenShot } = camera;
+  /** Whether you change the shots now: a change of Kinora's that waits is answered first. */
+  const edits = canEdit && !camera.waiting;
+  // What asks for an edit goes as the change comes in, and doesn't come back after it.
+  if (!edits && (adding || asking)) {
+    setAdding(null);
+    setAsking(false);
+  }
   const chosen = chosenShot && camera.spanOf(chosenShot);
 
   const add = () => {
@@ -113,7 +122,7 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
         onPlay();
       },
     };
-    if (!canEdit) return [play];
+    if (!edits) return [play];
     return [
       play,
       { label: "Split at the playhead", icon: SquareSplitHorizontal, shortcut: "splitShot", disabled: !splits, onClick: camera.split },
@@ -129,15 +138,15 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
     { label: "Play tour", icon: FastForward, shortcut: "tour", onClick: () => showcase.play() },
     "line",
     { label: "Words", icon: Type, detail: TOUR_LOOKS.find(({ value }) => value === showcase.look)?.label, sub: TOUR_LOOKS.map(({ value, label }) => ({ id: value, label, on: value === showcase.look })), onSub: (look) => showcase.changeLook(look as TourLook) },
-    { label: "Add a cycle", icon: Repeat, onClick: camera.addCycle },
+    { label: "Add a cycle", icon: Repeat, disabled: !edits, onClick: camera.addCycle },
     ...(onAsk ? [{ label: `Ask ${AGENT} for a tour`, icon: MessageCircle, onClick: onAsk }] : []),
-    ...(showcase.made ? [] : (["line", { label: "Make it again from the motion", icon: RotateCcw, onClick: () => setAsking(true) }] as const)),
+    ...(showcase.made ? [] : (["line", { label: "Make it again from the motion", icon: RotateCcw, disabled: !edits, onClick: () => setAsking(true) }] as const)),
   ];
   const about = menu && menu.of !== "row" ? shotOf(menu.id) : undefined;
   const span = about && camera.spanOf(about);
 
   const row = (scale: RowScale) => (
-    <CameraRow scale={scale} camera={camera} showcase={showcase} canEdit={canEdit} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu}>
+    <CameraRow scale={scale} camera={camera} showcase={showcase} canEdit={canEdit} edits={edits} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu}>
       <Popover open={adding !== null} onOpenChange={(open) => !open && setAdding(null)}>
         <PopoverContent anchor={() => document.querySelector("[data-new-shot]")} side="top" sideOffset={16} collisionPadding={12} aria-label="New shot" className="w-76">
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground tabular-nums">New shot from this view, at {adding?.from.toFixed(1)} s</p>
@@ -201,7 +210,7 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
       </span>
     </>
   ) : showcase.made && camera.shots.length > 0 ? (
-    `Kinemate made these shots from the motion.${canEdit ? " Change one and they are yours." : ""}`
+    `Kinemate made these shots from the motion.${edits ? " Change one and they are yours." : ""}`
   ) : undefined;
   return { row, foot, tie: chosenShot?.step && chosen && chosen.cycle === camera.cycle && !chosen.covered ? { from: chosen.from, step: chosenShot.step } : null, add };
 }
@@ -210,7 +219,9 @@ type RowProps = {
   scale: RowScale;
   camera: CameraLine;
   showcase: Showcase;
+  /** Whether this window builds, and whether you change the shots in it now. */
   canEdit: boolean;
+  edits: boolean;
   folded: boolean;
   onFold: (shut: boolean) => void;
   adding: Adding | null;
@@ -224,12 +235,14 @@ type RowProps = {
 /** A shot you hold: where it stood on the line, which end you pull, and where it is now, with what is kept once you let go. */
 type Held = { id: string; from: number; to: number; edge: "start" | "end" | null; perSecond: number; last?: { from: number; to?: number } };
 
-function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, onAdd, onOpen, menu, onMenu, children }: RowProps) {
+function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, adding, onAdd, onOpen, menu, onMenu, children }: RowProps) {
   const { px, perSecond, wide, zoomed, names } = scale;
   const { timing } = showcase;
   const { cycle, cycles } = camera;
   const zero = (cycle - 1) * timing.cycle;
   const lane = laneOf(camera.shots, timing, cycle);
+  /** Where the shots Kinora takes away, moves, or makes longer or shorter stand now. */
+  const before = camera.ghosts && camera.waiting ? movedBars(laneOf(showcase.shots, timing, cycle).bars, lane.bars, camera.waiting) : [];
   /** Where the shot you drag stood, as a dashed outline. */
   const [was, setWas] = useState<{ from: number; to: number } | null>(null);
 
@@ -269,7 +282,7 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
   const tall = folded ? FOLDED : TALL;
   /** A way in has a button where the gap has the room, or on a cut's seam once the shots beside it are wide. Else it is in the shot's menu and its panel. */
   const roomy = ({ way, from, to }: WayIn) => (way === "cut" ? perSecond > 24 : px(to) - px(from) > 26);
-  const chips = zoomed && canEdit && !folded ? lane.ways.filter(roomy).filter(({ from, to }, at, all) => at === 0 || px((from + to) / 2) - px((all[at - 1]!.from + all[at - 1]!.to) / 2) > 26) : [];
+  const chips = zoomed && edits && !folded ? lane.ways.filter(roomy).filter(({ from, to }, at, all) => at === 0 || px((from + to) / 2) - px((all[at - 1]!.from + all[at - 1]!.to) / 2) > 26) : [];
   return (
     <div className="grid shrink-0 border-b" style={{ gridTemplateColumns: `${names}px 1fr`, height: tall + 1 }}>
       <div className={cn("flex min-w-0 items-center gap-1 border-r pl-3", canEdit && !folded ? "pr-1" : "pr-1.5")}>
@@ -306,7 +319,7 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
             <Button variant="quiet" size="icon-sm" aria-label="Camera menu" aria-haspopup="menu" aria-expanded={menu?.of === "row"} onClick={(event) => onMenu({ of: "row", at: event.currentTarget })}>
               <Ellipsis />
             </Button>
-            <Tool label="Add a shot here" render={<Button variant="quiet" size="icon-sm" aria-haspopup="dialog" aria-expanded={adding !== null} onClick={onAdd} />}>
+            <Tool label="Add a shot here" render={<Button variant="quiet" size="icon-sm" disabled={!edits} aria-haspopup="dialog" aria-expanded={adding !== null} onClick={onAdd} />}>
               <Plus />
             </Tool>
           </span>
@@ -322,7 +335,7 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
           style={{ width: wide }}
           // A double click on the row's empty space goes there and adds a shot.
           onDoubleClick={(event) => {
-            if (!canEdit || !(event.target instanceof HTMLElement) || event.target.closest("button")) return;
+            if (!edits || !(event.target instanceof HTMLElement) || event.target.closest("button")) return;
             camera.clock.seek(zero + Math.min(timing.cycle - 0.01, Math.max(0, (event.clientX - event.currentTarget.getBoundingClientRect().left - PAD) / (perSecond || 1))));
             onAdd();
           }}
@@ -332,7 +345,9 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
               {px(to) - px(from) > 28 && <ChevronsRight aria-hidden size={14} />}
             </span>
           ))}
-          {was && <span aria-hidden className="bar-was pointer-events-none absolute inset-y-1" style={{ left: px(was.from), width: Math.max(4, px(was.to) - px(was.from)) }} />}
+          {[...(was ? [was] : []), ...before].map(({ from, to }) => (
+            <span key={`was:${from}`} aria-hidden className="bar-was pointer-events-none absolute inset-y-1" style={{ left: px(from), width: Math.max(4, px(to) - px(from)) }} />
+          ))}
           {lane.ways.map((way) => (
             <Way key={`way:${way.id}`} way={way} px={px} />
           ))}
@@ -344,7 +359,8 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
               width={Math.max(4, px(bar.to) - px(bar.from) - (bar.ends && bar.to < timing.cycle ? SEAM : 0))}
               folded={folded}
               camera={camera}
-              canEdit={canEdit}
+              canEdit={edits}
+              ghost={camera.ghosts?.has(bar.shot.id) ?? false}
               onOpen={() => onOpen(bar.shot.id)}
               onMenu={(at) => onMenu({ of: "shot", id: bar.shot.id, at, splits: camera.splits() === bar.shot.id })}
               onGrab={(event, edge) => {
@@ -378,6 +394,10 @@ function CameraRow({ scale, camera, showcase, canEdit, folded, onFold, adding, o
   );
 }
 
+/** The bars of shots a change of Kinora's touches that stand elsewhere, or not at all, once it is made. */
+const movedBars = (now: readonly ShotBar[], then: readonly ShotBar[], changed: readonly ChangedShot[]) =>
+  now.filter(({ shot, from, to }) => changed.some(({ id }) => id === shot.id) && !then.some((bar) => bar.shot.id === shot.id && Math.abs(bar.from - from) + Math.abs(bar.to - to) < 0.05));
+
 /** Where a shot you let go of is kept: on what it snapped to, or else on a round time. */
 function kept({ last, edge }: Held, { starts, ends }: { starts: readonly number[]; ends: readonly number[] }): { from: number; to?: number } {
   const { from, to } = last!;
@@ -400,13 +420,15 @@ type BlockProps = {
   folded: boolean;
   camera: CameraLine;
   canEdit: boolean;
+  /** Whether the shot is one of a change of Kinora's that waits, as it would be. */
+  ghost: boolean;
   onOpen: () => void;
   onMenu: (at: { x: number; y: number }) => void;
   onGrab: (event: PointerEvent<HTMLElement>, edge: "start" | "end" | null) => void;
 };
 
-/** One shot on the row: its picture, its move, and as much of its words as fits. */
-function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, width, folded, camera, canEdit, onOpen, onMenu, onGrab }: BlockProps) {
+/** One shot on the row: its picture, its move, and as much of its words as fits. One of Kinora's that waits is washed light, with its number. */
+function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, width, folded, camera, canEdit, ghost, onOpen, onMenu, onGrab }: BlockProps) {
   const long = useLongPress(onMenu);
   const { touching, ...touch } = long;
   const { label, Icon } = MOVES[moveOf(shot)];
@@ -415,10 +437,12 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
   const beside = room === "words";
   /** Folded, a shot is one line: its move, and its name where there is room for it. */
   const named = folded && !covered && width >= 64;
+  /** One of Kinora's that waits says its number too, as its change does. */
+  const name = ghost ? `${n} \u00b7 ${shot.title}` : shot.title;
   // What stays in sight is moved outside React, so what fills its bar instead is a new element (`key`), with no move left on it.
   const { letters } = SIZES.small;
-  const [wide, slim] = [Math.min(width, PICTURE + 16 + textWidth(shot.title, letters)), Math.min(width, 36 + textWidth(shot.title, letters))];
-  const said = `Shot ${n}: ${shot.title}, ${label}, ${from.toFixed(1)} to ${to.toFixed(1)} s${covered ? ", covered by a later shot" : ""}`;
+  const [wide, slim] = [Math.min(width, PICTURE + 16 + textWidth(name, letters)), Math.min(width, 36 + textWidth(name, letters))];
+  const said = `Shot ${n}: ${shot.title}, ${label}, ${from.toFixed(1)} to ${to.toFixed(1)} s${covered ? ", covered by a later shot" : ""}${ghost ? `, ${AGENT}\u2019s change` : ""}`;
   return (
     <button
       type="button"
@@ -426,6 +450,7 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
       title={said}
       aria-pressed={camera.chosenShot === shot}
       data-running={running || undefined}
+      data-ghost={ghost || undefined}
       onClick={onOpen}
       onContextMenu={(event: MouseEvent) => {
         event.preventDefault();
@@ -441,6 +466,16 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
       className={cn("bar absolute overflow-hidden text-left", covered ? "z-[2] h-2 opacity-60" : "z-[1]", covered ? "bottom-1" : "inset-y-1", canEdit && "cursor-grab touch-none active:cursor-grabbing")}
     >
       {!covered && !folded && <Picture key={beside ? "stays" : "still"} camera={camera} shot={shot} stays={beside ? stays(left, width, PICTURE, "start") : undefined} className={cn("left-0", beside ? "shot-picture" : "right-0")} style={beside ? { width: PICTURE } : undefined} />}
+      {ghost && !covered && !folded && (
+        <span className="shot-ghost absolute inset-0 flex items-end justify-center gap-1 pb-1 text-(length:--fs-note) leading-none font-semibold tabular-nums">
+          {!beside && (
+            <>
+              {width >= GHOST_ICON && <Icon size={12} strokeWidth={2.25} className="shrink-0" />}
+              {n}
+            </>
+          )}
+        </span>
+      )}
       {folded && !covered && width >= 16 && (
         <span key={named ? "stays" : "still"} {...(named && stays(left, width, 28, "start"))} className={cn("absolute inset-y-0 left-0 flex items-center justify-center", named ? "w-7" : "w-full")}>
           <Icon size={12} className="shrink-0" />
@@ -448,19 +483,19 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
       )}
       {named && (
         <span {...stays(left, width, slim, "start")} className="absolute inset-y-0 left-7 flex w-max items-center text-(length:--fs-note) font-medium" style={{ maxWidth: width - 36 }}>
-          <span className="truncate">{shot.title}</span>
+          <span className="truncate">{name}</span>
         </span>
       )}
       {beside && (
         <span {...stays(left, width, wide, "start")} className="absolute inset-y-0 flex w-max flex-col justify-center" style={{ left: PICTURE + 8, maxWidth: width - PICTURE - 16 }}>
-          <span className="truncate leading-4 font-medium text-foreground">{shot.title}</span>
+          <span className="truncate leading-4 font-medium text-foreground">{name}</span>
           <span className="flex items-center gap-1 text-(length:--fs-note) leading-[14px] text-muted-foreground">
             <Icon size={12} className="shrink-0" />
             <span className="truncate">{label}</span>
           </span>
         </span>
       )}
-      {room === "icon" && (
+      {!ghost && room === "icon" && (
         <span className="shot-shade absolute inset-0 flex items-end pb-1 pl-1.5 text-paper peer-data-loading:bg-none peer-data-loading:text-muted-foreground">
           <Icon size={12} strokeWidth={2.4} className="shrink-0" />
         </span>

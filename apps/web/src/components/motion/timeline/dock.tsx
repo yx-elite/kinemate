@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
@@ -74,8 +74,8 @@ type Props = {
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
   /** Each group's box as drawn, in mm, once the 3D view knows: it places what the machine carries, so its rows show who holds it. */
   boxes?: ReadonlyMap<string, DrawnBox>;
-  /** Opens the chat with Kinora about these steps, as chips above its box. */
-  onAsk: (steps: ChosenStep[]) => void;
+  /** Opens the chat with Kinora about these steps or shots, as chips above its box. */
+  onAsk: (about: (ChosenStep | ChosenShot)[]) => void;
   /** Asks Kinora for a showcase tour: its words go in the chat's box, for you to change and send. */
   onAskTour: () => void;
   /** The showcase tour, and its line on the timeline: the camera's row, and what the stage shows of it. */
@@ -214,6 +214,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     });
     return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
   }, [pending, realTiming]);
+  /** What Kinora's waiting change touches, in words, such as "1 shot". */
+  const changing = camera.waiting ? countOf(camera.waiting.length, "shot") : pending ? countOf(pending.length, "step") : null;
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = useFilmPlayer(usePlayer(view, base, order), camera);
@@ -341,10 +343,10 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     setShotWas(chosenShotId);
     if (chosenShotId) setSelected(null);
   }
-  /** A shot you choose, or a new one, takes the details panel, as a step does. */
+  /** A shot you choose, or a new one, takes the details panel, as a step does. One that a change of Kinora's opens by itself leaves the panels as they are: you may be in the chat, which can stand in the same place. */
   const shotOpened = useEffectEvent(() => {
     onMark([]);
-    onOpenCard?.();
+    if (!camera.waiting) onOpenCard?.();
   });
   useEffect(() => {
     if (chosenShotId) shotOpened();
@@ -463,8 +465,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
 
   /** While the tour plays on the whole stage, the keys are the tour's. */
   const touring = showcase.player.state !== null;
-  /** Whether you change the tour's shots here: without a step there is no cycle to film. */
-  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0;
+  /** Whether you change the tour's shots here: without a step there is no cycle to film, and a change of Kinora's that waits is answered first. */
+  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0 && !camera.waiting;
   useShortcut("splitShot", camera.split, shotsChange);
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
@@ -568,9 +570,9 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           )}
         </p>
         <div className="flex shrink-0 items-center gap-0.5">
-          {(state.draft || pending) && (
+          {(state.draft || changing) && (
             <Tag className="whitespace-nowrap max-md:hidden">
-              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${countOf(pending!.length, "step")}`}
+              {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${changing}`}
             </Tag>
           )}
           {state.draft && canEdit && (
@@ -692,6 +694,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
                   shot={chosenShot}
                   selected={part}
                   readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
+                  onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: chosenShot.id, words: `Shot ${camera.chosenAt + 1}: ${chosenShot.title}` }]) : undefined}
                   onPlay={() => camera.playShot(speedOf(player.settings))}
                   onClose={() => camera.choose(null)}
                 />

@@ -325,6 +325,10 @@
       --bar-ground: color-mix(in srgb, var(--hue) 18%, var(--tl-lane));
     }
   }
+  /* A shot of the camera's row as Kinora's change would make it, while its card waits for Accept. */
+  &[data-ghost] {
+    --bar-edge: inset 0 0 0 1.5px var(--km-live);
+  }
   &[aria-pressed="true"] {
     --bar-ground: color-mix(in srgb, var(--hue) var(--tl-chosen), var(--tl-lane));
     --bar-edge: inset 0 0 0 1.5px var(--km-live);
@@ -650,6 +654,12 @@
 /* The dark at the foot of a shot's picture, so its words and icon read on any machine. */
 @utility shot-shade {
   background-image: linear-gradient(to top, color-mix(in srgb, var(--km-carbon) 78%, transparent), transparent 70%);
+}
+/* Over the picture of a shot as Kinora's change would make it: a light wash, lighter at its foot, so its number reads on any machine. */
+@utility shot-ghost {
+  color: var(--km-ink);
+  background-color: color-mix(in srgb, var(--km-surface) 38%, transparent);
+  background-image: linear-gradient(to top, color-mix(in srgb, var(--km-surface) 90%, transparent) 30%, transparent 60%);
 }
 /* Where a new shot goes, with the view it starts from in it, and the sign that stands at its start. */
 @utility shot-new {

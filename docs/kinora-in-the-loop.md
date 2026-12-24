@@ -46,10 +46,10 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | **Runner** | `packages/ai/src/run.ts` (`startRunWith`, shared) and `packages/ai/src/claude/run.ts` (the Claude adapter), inside the helper | The adapter starts Claude Code through the Agent SDK and reads its messages as events; the shared part watches the run folder every 250 ms and writes the heartbeat every second |
 | **Claude Code** | your own install, found by `packages/ai` | The agent. It runs sealed: none of your settings, hooks, skills or other MCP servers, no shell and no file editing. Only the tool box and two web tools |
 | **Claude model** | Anthropic, over HTTPS | Thinks. Claude Code talks to it with your login or your API key |
-| **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its nineteen tools read the part list and the cycle, ask you, hand in proposals, change steps, suggest views, and plan and suggest a tour |
-| **Run folder** | `runs/run-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
+| **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its twenty-three tools read the part list, the cycle and the camera's shots, ask you, hand in proposals, change steps and shots, suggest views, and plan and suggest a tour |
+| **Run folder** | `runs/run-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt`, `camera.json` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
 | **Part list** | `tree.json` and `parts.json` in the cache | What the tool box answers from |
-| **Module** | the workspace, shared | `motion.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
+| **Module** | the workspace, shared | `motion.json`, the tour in `look.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
 | **Chat file** | `chats/<workspace>/<module>/<id>.jsonl` on this computer | Every event of every turn, one line each, written the moment it happens |
 
 Three rules hold the loop together:
@@ -145,6 +145,8 @@ also cut the machine, to show what a guard hides: its preview shows the cut, and
 `/tour` is the same: Kinora reads `tour_guide`, how to film any machine and where each product
 stands as each step starts, then answers with `suggest_tour`, and its card in the chat plays the tour
 from any shot. **Use tour** puts its shots on the timeline in place of yours, and Undo brings yours back.
+To change the tour you have, use plain words, such as "make shot 6 closer" or "walk in from the front": Kinora
+reads the camera's shots, changes only the ones it needs, and each change waits on a change card.
 Picking a command only writes its words into the box, so you can add to them or change them before
 you send.
 
@@ -315,7 +317,7 @@ each change out; a click or Escape skips it.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/kinora-life.dark.svg">
-  <img src="diagrams/kinora-life.light.svg" alt="The life of a run: starting, then working, which may wait on you while the clock stands still; it ends when Claude is done, it is stopped, the lock is lost, or a limit or a failure ends it; ending closes the tools and ends Claude Code, then the run is saved and its folder deleted; if the app closes, the tool box ends Claude Code once the beat is more than 5 seconds old, and the next start cleans up">
+  <img src="diagrams/kinora-life.light.svg" alt="The life of a run: starting, then working, which may wait on you while the clock stands still; it ends when Claude is done, it is stopped, the lock is lost, or a limit or a failure ends it; ending closes the tools and ends Claude Code, then the run is saved and its folder deleted; if the app closes, the tool box ends Claude Code after 30 seconds with no new beat, and the next start cleans up">
 </picture>
 
 | End | When |
@@ -335,8 +337,8 @@ saved and the chat's last line to be written, adds a line to `usage.jsonl` and d
 folder.
 
 **If the app dies.** Claude Code would keep running and spending. So the helper writes Claude
-Code's process number into `beat` every second, and the tool box watches it: once it is more than
-5 seconds old, the tool box ends Claude Code, then itself. When Kinemate starts again, it writes
+Code's process number into `beat` every second, and the tool box watches it: after 30 seconds with
+no new one, or once the file is gone, the tool box ends Claude Code, then itself. When Kinemate starts again, it writes
 the usage line of the run that was left and deletes its folder. The chat goes on: its next turn
 resumes the same Claude Code session.
 

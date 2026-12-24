@@ -1,0 +1,83 @@
+import { isDeepStrictEqual } from "node:util";
+import { allowedIn, type ChangedGroup, type ChangedShot, type ChangedStep, kinoraChange, type MotionFile, sameKinoraChange, type SentLine, toMs, type ToolboxChange, type TourShot } from "@kinemate/schema";
+import { changeMotion, type HeldLock, listProposals, MotionChangeError, readMotion } from "@kinemate/workspace";
+import { type ShotEdits } from "@/lib/kinora-shots";
+import { editTour, lineOf, saveShots, type TourNow } from "./tour-line";
+
+/** What a change of Kinora's does, on its card and in the chat: steps and groups of the motion, or shots of the tour. */
+type Changed = { steps: ChangedStep[]; groups?: ChangedGroup[]; shots?: ChangedShot[] };
+
+/** A change Kinora hands in, worked out on its file as it is now. */
+export type KinoraChange = {
+  shown: Changed;
+  /** Set when it would change nothing: what Kinora is told. */
+  nothing?: string;
+  /** Whether it waits for the engineer's Accept, with Ask before on. */
+  asks: boolean;
+  /**
+   * Writes it into its file as that is then, and gives what went in. Refused when it would differ from what
+   * its card showed: something it touches changed since, such as by an edit sent just before, which it would
+   * put back.
+   */
+  write: () => Promise<Changed & { made?: TourShot[] }>;
+};
+
+/**
+ * The saved motion Kinora's change goes into. Refused, in words Kinora can act on, while its draft
+ * waits for the engineer: then the step tools change the draft, as the tool box knows too.
+ */
+async function motionOf(held: HeldLock): Promise<MotionFile> {
+  const [motion, [newest]] = await Promise.all([readMotion(held.root, held.moduleId), listProposals(held.root, held.moduleId)]);
+  if (!motion) throw new Error("There is no saved motion yet. Hand in a proposal first.");
+  if (newest && newest.id !== motion.fromProposal) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
+  return motion;
+}
+
+/**
+ * A change to steps or groups. Steps the engineer allowed in this run don't ask again, and parts to turn
+ * see-through are only a proposal on the step's card, so they go in at once. A change to a group always asks.
+ */
+export async function motionChange(held: HeldLock, change: ToolboxChange): Promise<KinoraChange> {
+  const shown = kinoraChange(await motionOf(held), change);
+  const { steps, groups } = shown;
+  const allowed = allowedIn(change.allowed, steps.flatMap((step) => (step.before ? [step.before] : [])));
+  const withGroups = groups.length > 0 && { groups };
+  return {
+    shown: { steps, ...withGroups },
+    ...(steps.length === 0 && groups.length === 0 && { nothing: "Nothing changed: the steps are like that already." }),
+    asks: !change.seeThrough && (groups.length > 0 || !steps.every((step) => allowed.has(step.id))),
+    async write() {
+      const made = kinoraChange(await motionOf(held), change);
+      if (!sameKinoraChange(made, shown)) throw new MotionChangeError("A step or group this change touches changed while it waited. Read the cycle again, then hand in the change again.");
+      const saved = await changeMotion(held, made.changes);
+      // As saved, so Undo compares with what the file really holds.
+      return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), ...withGroups };
+    },
+  };
+}
+
+/**
+ * A change to shots of the showcase tour, which `tour` reads as it is then, and the page `sent` with your
+ * message. The first one writes a tour made from the motion down whole, as an edit by hand does.
+ */
+export async function tourChange(held: HeldLock, edits: ShotEdits, tour: () => Promise<TourNow | undefined>, sent: SentLine | undefined): Promise<KinoraChange> {
+  const was = await tour();
+  const { shots: next, changed } = editTour(was, edits);
+  const [before, after] = [was!, { ...was!, shots: next }].map((line) => new Map(lineOf(line, sent).shots.map((shot) => [shot.id, shot])));
+  const shots = changed.map((shot): ChangedShot => {
+    const [had, has] = [before!.get(shot.id), after!.get(shot.id)];
+    return { ...shot, ...(had?.shown && { stood: had.shown }), lasts: { ...(had && { before: toMs(had.ends - had.starts) }), ...(has && { after: toMs(has.ends - has.starts) }) } };
+  });
+  return {
+    shown: { steps: [], shots },
+    ...(changed.length === 0 && { nothing: "Nothing changed: the shots are like that already." }),
+    asks: true,
+    async write() {
+      const now = await tour();
+      const { shots: next, changed: again } = editTour(now, edits);
+      if (!isDeepStrictEqual(again, changed)) throw new MotionChangeError("A shot this change touches changed while it waited. Read the camera line again, then hand in the change again.");
+      await saveShots(held, next);
+      return { steps: [], shots, ...(now!.made && { made: now!.shots }) };
+    },
+  };
+}

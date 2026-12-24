@@ -3,7 +3,9 @@
 import { dollyOf, SHOT_SECONDS, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { cn } from "cn";
 import { Box, ChevronDown, Clapperboard, Minus, Play, Plus, RotateCcw, Trash2 } from "lucide-react";
-import { type ChangeEvent, type KeyboardEvent, useEffect, useRef, useState } from "react";
+import { type ChangeEvent, type KeyboardEvent, type ReactNode, useEffect, useRef, useState } from "react";
+import { ActionButton } from "@/components/action-button";
+import { SparklesIcon } from "@/components/icons/sparkles";
 import { EVEN } from "@/components/look/parts";
 import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
 import { PanelHead } from "@/components/model/panel";
@@ -16,6 +18,7 @@ import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { AGENT } from "@/lib/agent";
 import { GLIDE } from "@/lib/glide";
 import type { From } from "./auto-tour";
 import { MoveGrid, moveOf, MOVES, WAYS_IN } from "./camera-moves";
@@ -67,6 +70,8 @@ type Props = {
   selected: { path: string; name: string } | null;
   /** Why the shot can't be changed here. Undefined in the window that builds. */
   readOnlyWhy?: string;
+  /** Opens the chat with Kinora about the shot. Undefined where nobody can ask. */
+  onAsk?: () => void;
   onPlay: () => void;
   onClose: () => void;
 };
@@ -76,12 +81,14 @@ type Props = {
  * tour and in the cycle, what its camera does, and its first and last pictures, each with **Set**, which
  * takes the view now, or for a walk its points and how high it is carried. Then the step it starts with and
  * how the film goes into it, which a walk has under More. The rest is folded there too: its words, the side it looks from, how long it lasts, what it looks through, and the way back to
- * Kinemate's own framing. In a window that doesn't build it only shows the shot and plays it.
+ * Kinemate's own framing. In a window that doesn't build it only shows the shot and plays it. While a change
+ * of Kinora's waits, the fields stay in their places and can't be changed.
  */
-export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay, onClose }: Props) {
+export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk, onPlay, onClose }: Props) {
   const off = readOnlyWhy !== undefined;
+  /** Whether a change of Kinora's waits. */
+  const waits = camera.waiting !== null;
   const change = (next: Partial<TourShot>) => camera.change(shot.id, next);
-  const title = useTyped(shot.title, (text) => text && change({ title: text }));
   const bar = camera.spanOf(shot);
   const move = moveOf(shot);
   const { walk } = camera;
@@ -97,10 +104,10 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
         {off ? (
           <h2 className="min-w-0 flex-1 truncate text-(length:--fs-name) font-semibold">{shot.title}</h2>
         ) : (
-          <input aria-label="Title of the shot" {...title} maxLength={TOUR_TITLE_MAX} spellCheck={false} className="item -ml-1.5 h-7 min-w-0 flex-1 cursor-text truncate bg-transparent px-1.5 text-(length:--fs-name) font-semibold focus:cursor-auto" />
+          <TitleField key={shot.id} title={shot.title} readOnly={waits} onChange={(title) => change({ title })} />
         )}
         {!off && camera.shots.length > 1 && (
-          <Tool label="Delete the shot" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" onClick={() => camera.remove(shot.id)} className="hover:text-bad" />}>
+          <Tool label="Delete the shot" shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" disabled={waits} onClick={() => camera.remove(shot.id)} className="hover:text-bad" />}>
             <Trash2 className="size-3.5" />
           </Tool>
         )}
@@ -108,7 +115,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
       {/* A new shot starts with fresh fields: what you were typing belonged to the shot before. */}
       <ScrollArea key={shot.id} fade className="min-h-0 flex-auto" viewportClassName="card-fresh">
         <div className="card-fields flex flex-col gap-3 px-3 pt-1 pb-3.5">
-          <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
+          <ReadOnlyWhy>{readOnlyWhy ?? (waits ? `Accept or reject ${AGENT}\u2019s change first.` : undefined)}</ReadOnlyWhy>
           <dl className="grid grid-cols-2 gap-x-2">
             <Fact name="Shot">
               {camera.chosenAt + 1} of {camera.shots.length}
@@ -116,47 +123,57 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
             </Fact>
             <Fact name="When">{bar.covered ? "Covered by the next shot" : `${round(bar.from)} \u2192 ${round(bar.to)} s`}</Fact>
           </dl>
-          {off ? (
-            <p className="flex items-center gap-2 font-medium">
-              <Icon size={14} className="shrink-0" />
-              {follows === undefined ? label : `Follows ${choices.find(({ value }) => value === follows)?.label ?? "a part"}`}
-            </p>
-          ) : (
-            <MoveGrid value={move === "way" ? null : move} onPick={(next) => camera.setMove(shot.id, next)} />
-          )}
-          {!off && follows !== undefined && (
-            <Field label="Follows">
-              <PickMenu label="What the camera follows" value={follows} options={choices} disabled={false} onChange={(next) => change({ camera: { ...own!, follow: next } })} className="w-full" />
-            </Field>
-          )}
-          {walk && !off && <WalkFields camera={camera} walk={walk} showcase={showcase} selected={selected} />}
-          {!walk && (
-            <div className="grid grid-cols-2 gap-3">
-              {(["start", "end"] as const).map((end) => (
-                <div key={end} className="flex min-w-0 flex-col gap-0.5">
-                  <CardPicture camera={camera} shot={shot} end={end} />
-                  <span className="flex h-6 items-center justify-between text-muted-foreground">
-                    {end === "start" ? "Start" : "End"}
-                    {!off && (
-                      <Tool label={`Set the ${end} to the view now`} render={<Button variant="link" size="sm" className="h-6 px-0 text-(length:--fs-row) text-foreground/80 hover:text-foreground" onClick={end === "start" ? camera.setStart : camera.setEnd} />}>
-                        Set
-                      </Tool>
-                    )}
-                  </span>
-                </div>
-              ))}
-            </div>
-          )}
+          <Fields locked={waits} className="gap-3">
+            {off ? (
+              <p className="flex items-center gap-2 font-medium">
+                <Icon size={14} className="shrink-0" />
+                {follows === undefined ? label : `Follows ${choices.find(({ value }) => value === follows)?.label ?? "a part"}`}
+              </p>
+            ) : (
+              <MoveGrid value={move === "way" ? null : move} onPick={(next) => camera.setMove(shot.id, next)} />
+            )}
+            {!off && follows !== undefined && (
+              <Field label="Follows">
+                <PickMenu label="What the camera follows" value={follows} options={choices} disabled={false} onChange={(next) => change({ camera: { ...own!, follow: next } })} className="w-full" />
+              </Field>
+            )}
+            {walk && !off && <WalkFields camera={camera} walk={walk} showcase={showcase} selected={selected} />}
+            {!walk && (
+              <div className="grid grid-cols-2 gap-3">
+                {(["start", "end"] as const).map((end) => (
+                  <div key={end} className="flex min-w-0 flex-col gap-0.5">
+                    <CardPicture camera={camera} shot={shot} end={end} />
+                    <span className="flex h-6 items-center justify-between text-muted-foreground">
+                      {end === "start" ? "Start" : "End"}
+                      {!off && !waits && (
+                        <Tool label={`Set the ${end} to the view now`} render={<Button variant="link" size="sm" className="h-6 px-0 text-(length:--fs-row) text-foreground/80 hover:text-foreground" onClick={end === "start" ? camera.setStart : camera.setEnd} />}>
+                          Set
+                        </Tool>
+                      )}
+                    </span>
+                  </div>
+                ))}
+              </div>
+            )}
+          </Fields>
           {!off && (
             <div className="flex flex-col">
-              {!walk && <StartFields showcase={showcase} shot={shot} onChange={change} />}
+              {!walk && (
+                <Fields locked={waits}>
+                  <StartFields locked={waits} showcase={showcase} shot={shot} onChange={change} />
+                </Fields>
+              )}
               <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="focus-ring flex h-8 items-center gap-1 font-medium">
                 More
                 <ChevronDown aria-hidden size={14} className={cn("text-muted-foreground transition-transform", GLIDE, more && "rotate-180")} />
                 {!more && <span className="ml-auto font-normal text-muted-foreground">{walk ? "Starts, way in, words" : "Words, length, see through"}</span>}
               </button>
-              {more && walk && <StartFields showcase={showcase} shot={shot} onChange={change} />}
-              {more && <MoreFields camera={camera} showcase={showcase} shot={shot} selected={selected} onChange={change} />}
+              {more && (
+                <Fields locked={waits}>
+                  {walk && <StartFields locked={waits} showcase={showcase} shot={shot} onChange={change} />}
+                  <MoreFields locked={waits} camera={camera} showcase={showcase} shot={shot} selected={selected} onChange={change} />
+                </Fields>
+              )}
             </div>
           )}
         </div>
@@ -166,8 +183,28 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onPlay
           <Play />
           Play shot
         </Button>
+        {onAsk && (
+          <ActionButton icon={SparklesIcon} variant="raised" size="sm" className="flex-1" onClick={onAsk}>
+            Chat with {AGENT}
+          </ActionButton>
+        )}
       </div>
     </DetailsCard>
+  );
+}
+
+/** The shot's title, which you type over. What you type is this shot's, also when another one is chosen meanwhile. */
+function TitleField({ title, readOnly, onChange }: { title: string; readOnly: boolean; onChange: (title: string) => void }) {
+  const typed = useTyped(title, (text) => text && onChange(text));
+  return <input aria-label="Title of the shot" readOnly={readOnly} {...typed} maxLength={TOUR_TITLE_MAX} spellCheck={false} className="item -ml-1.5 h-7 min-w-0 flex-1 cursor-text truncate bg-transparent px-1.5 text-(length:--fs-name) font-semibold focus:cursor-auto" />;
+}
+
+/** Fields of the card under each other, all greyed at once while they are `locked`. A `<Segmented>` in them takes `locked` itself: its parts are no form buttons, so a locked fieldset doesn't stop them. */
+function Fields({ locked, className, children }: { locked: boolean; className?: string; children: ReactNode }) {
+  return (
+    <fieldset disabled={locked} className={cn("flex min-w-0 flex-col", className)}>
+      {children}
+    </fieldset>
   );
 }
 
@@ -176,10 +213,10 @@ function CardPicture({ camera, shot, end }: Pick<Props, "camera" | "shot"> & { e
   return <Still picture={usePicture(camera, shot, end, true)} className="aspect-video w-full" />;
 }
 
-type FieldsProps = Pick<Props, "camera" | "showcase" | "shot" | "selected"> & { onChange: (next: Partial<TourShot>) => void };
+type FieldsProps = Pick<Props, "camera" | "showcase" | "shot" | "selected"> & { locked: boolean; onChange: (next: Partial<TourShot>) => void };
 
 /** What the shot starts with, and how the film goes into it. */
-function StartFields({ showcase, shot, onChange }: Pick<FieldsProps, "showcase" | "shot" | "onChange">) {
+function StartFields({ locked, showcase, shot, onChange }: Pick<FieldsProps, "locked" | "showcase" | "shot" | "onChange">) {
   return (
     <>
       <Field label="Starts with">
@@ -193,14 +230,14 @@ function StartFields({ showcase, shot, onChange }: Pick<FieldsProps, "showcase" 
         />
       </Field>
       <Field label="Way in">
-        <Segmented size="sm" label="How the film goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => onChange({ transition })} choices={WAYS_IN} className={EVEN} />
+        <Segmented size="sm" disabled={locked} label="How the film goes into the shot" value={shot.transition ?? "glide"} onChange={(transition) => onChange({ transition })} choices={WAYS_IN} className={EVEN} />
       </Field>
     </>
   );
 }
 
 /** What a shot rarely needs: its words, the side it looks from while Kinemate frames it, its length, and what it looks through. */
-function MoreFields({ camera, showcase, shot, selected, onChange }: FieldsProps) {
+function MoreFields({ locked, camera, showcase, shot, selected, onChange }: FieldsProps) {
   const box = useRef<HTMLDivElement>(null);
   // They open under the card's fold: bring them in sight.
   useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
@@ -214,7 +251,7 @@ function MoreFields({ camera, showcase, shot, selected, onChange }: FieldsProps)
       <Field label="Length">
         <NumberField label="Length" value={Math.round((to - from) * 100) / 100} unit="s" least={SHOT_SECONDS.least} most={SHOT_SECONDS.most} onCommit={(seconds) => camera.put(shot.id, cycle, from, seconds)} className="w-full" />
       </Field>
-      <SeeThroughField shot={shot} selected={selected} onChange={onChange} />
+      <SeeThroughField locked={locked} shot={shot} selected={selected} onChange={onChange} />
       {camera.walk ? null : shot.camera ? (
         <Field label="View">
           <Button variant="raised" size="sm" onClick={() => onChange({ camera: undefined })}>
@@ -258,14 +295,14 @@ export function seeThroughOf(shot: TourShot, selected: Props["selected"]) {
 }
 
 /** What the shot draws see-through while it shows. While some parts are chosen, the one selected on the stage can join them. */
-function SeeThroughField({ shot, selected, onChange }: Pick<FieldsProps, "shot" | "selected" | "onChange">) {
+function SeeThroughField({ locked, shot, selected, onChange }: Pick<FieldsProps, "locked" | "shot" | "selected" | "onChange">) {
   const { chosen, value, choices, pick } = seeThroughOf(shot, selected);
   // A list holds as many parts as a view frames, at most.
   const joins = chosen && chosen.length < VIEW_PARTS_MAX && selected && !chosen.includes(selected.path) ? selected : null;
   return (
     <Field label="See through" info="Auto turns what stands in the way see-through.">
       <span className="flex min-w-0 items-center gap-1">
-        <Segmented size="sm" label="What the shot draws see-through" value={value} onChange={(next) => onChange(pick(next))} choices={choices} className={EVEN} />
+        <Segmented size="sm" disabled={locked} label="What the shot draws see-through" value={value} onChange={(next) => onChange(pick(next))} choices={choices} className={EVEN} />
         {joins && (
           <Tool label={`Add ${joins.name}`} render={<Button variant="quiet" size="icon-sm" onClick={() => onChange({ seeThrough: [...chosen!, joins.path] })} />}>
             <Plus />

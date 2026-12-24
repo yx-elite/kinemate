@@ -22,6 +22,8 @@ type Props<V extends string> = {
   size?: "default" | "sm";
   /** Fills the width it is given, each part as wide as its words and a share of the room left. */
   wide?: boolean;
+  /** Floats on the 3D stage by itself, in a frosted bar as the stage's pages stand in: 36 px, with parts of 28 px and every word in the full text colour. */
+  floats?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
   narrow?: boolean;
   /** Every part shows only its icon, with its name for when you point at it. */
@@ -44,13 +46,13 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, narrow, icons }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, floats, narrow, icons }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn("choices relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
+        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
       ))}
     </RadioGroup>
   );

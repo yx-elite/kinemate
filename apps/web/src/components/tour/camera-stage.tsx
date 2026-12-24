@@ -4,11 +4,13 @@ import type { TourLook } from "@kinemate/schema";
 import { type CameraPose, filmFrame, type Frame, frameToward, type PreviewHandle, sameFrame } from "@kinemate/viewer";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
+import { AGENT } from "@/lib/agent";
 import { CameraOnMachine } from "./camera-on-machine";
 import { FilmFrame, frameStyle } from "./film-frame";
 import { tourPlaying } from "./showcase";
-import { type CameraLine, useSeen } from "./use-camera-line";
+import { type CameraLine, type LineVersion, useSeen } from "./use-camera-line";
 import { WalkOnMachine } from "./walk-on-machine";
 
 /** Where the tour's camera stands at the playhead, and how dark its picture is there, from 0 to 1, in a fade. */
@@ -32,9 +34,19 @@ type Props = {
   /** How many pixels of each side of the stage lie under panels, cards and bars. */
   area: { left: number; right: number; top: number; bottom: number };
   canEdit: boolean;
+  /** How tall Kinora's card with its change stands over the foot of the stage, in pixels: 0 while none does. */
+  asks: number;
+  /** Whether you write to Kinora in the bar at the foot of the stage, which is wide then. */
+  writing: boolean;
   /** How far down the small picture in Free view stands, and how wide it is. None while null. */
   picture: { top: number; width: number } | null;
 };
+
+/** The two tours to compare while a change of Kinora's waits. */
+const VERSIONS: readonly { value: LineVersion; label: string }[] = [
+  { value: "now", label: "Now" },
+  { value: "kinora", label: `${AGENT}\u2019s` },
+];
 
 /**
  * The tour's camera on the 3D stage. In Camera view the largest film picture that fits between the cards
@@ -42,12 +54,13 @@ type Props = {
  * chosen shot's camera is drawn on the machine, with the way of one that walks on the floor, and a small picture shows what the tour's camera sees. With no
  * shot chosen the machine is all there is.
  * When you move the view by hand in Camera view, it goes on from there in Free view, and a note offers to
- * set the shot to it or to go back.
+ * set the shot to it or to go back. While a change of Kinora's waits, the film shows it, and a choice at its
+ * top goes back to the tour as it is now.
  *
  * Put it right over the 3D view, under the cards, and take it away while the tour plays. It draws in step
  * with the 3D view and never renders React per frame.
  */
-export function CameraStage({ view, camera, look, sky, area: { left, right, top, bottom }, canEdit, picture }: Props) {
+export function CameraStage({ view, camera, look, sky, area: { left, right, top, bottom }, canEdit, asks, writing, picture }: Props) {
   const { mode, now, chosen, walk, moved, shots } = camera;
   const box = useRef<HTMLDivElement>(null);
   const film = useRef<HTMLDivElement>(null);
@@ -57,15 +70,29 @@ export function CameraStage({ view, camera, look, sky, area: { left, right, top,
   const gap = useSeen(camera, (seen) => seen.gap);
   const showing = useSeen(camera, (seen) => seen.id);
   const at = shots.findIndex(({ id }) => id === showing);
-  const shot = gap ? undefined : shots[at];
+  // Kinora's card or bar would stand over half of the film's words.
+  const shot = gap || asks > 0 || writing ? undefined : shots[at];
   const onBack = () => camera.setMode("camera");
+  const edits = canEdit && !camera.waiting;
+  // A new walk of Kinora's shows whole again as a panel or card beside it comes or goes, such as the chat.
+  const { newWalk, unseen, chosenShot } = camera;
+  const showAgain = useEffectEvent(() => {
+    if (chosenShot && newWalk) unseen.put(chosenShot.id);
+  });
+  useEffect(() => showAgain(), [left, right, asks]);
 
   return (
     <div ref={box} className="pointer-events-none absolute inset-0 overflow-clip">
-      <AnimatePresence>{mode === "camera" && frame && <FilmFrame ref={film} words={shot ? { id: shot.id, n: at + 1, title: shot.title, words: shot.words, look } : null} gap={gap} onAddShot={canEdit ? () => camera.add("hold") : undefined} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && walk && <WalkOnMachine key="walk" view={view} line={camera} walk={walk} sky={sky} beside={{ left, right, top, bottom }} canEdit={canEdit} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} way={chosen?.path} shot={camera.chosenShot?.id} fit={moved ? undefined : (poses) => view.current?.fitCameras(poses, { left, right, top: top + CAMERA_ROOM, bottom }) ?? false} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picture={picture && { ...picture, top: picture.top + (moved ? NOTE_ROOM : 0) }} onBack={onBack} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && moved && <MovedNote left={left} right={right} top={top} onSet={canEdit && chosen && !walk ? { start: camera.setStart, end: camera.setEnd } : undefined} onBack={onBack} />}</AnimatePresence>
+      <AnimatePresence>
+        {mode === "camera" && frame && (
+          <FilmFrame ref={film} words={shot ? { id: shot.id, n: at + 1, title: shot.title, words: shot.words, look } : null} gap={gap} onAddShot={edits ? () => camera.add("hold") : undefined}>
+            {camera.waiting && <Segmented floats label="The film to look at" value={camera.version} onChange={camera.setVersion} choices={VERSIONS} />}
+          </FilmFrame>
+        )}
+      </AnimatePresence>
+      <AnimatePresence>{mode === "free" && walk && <WalkOnMachine key="walk" view={view} line={camera} walk={walk} sky={sky} beside={{ left, right, top, bottom: bottom + asks }} canEdit={edits} />}</AnimatePresence>
+      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} way={chosen?.path} shot={camera.chosenShot?.id} fit={moved ? undefined : (poses) => view.current?.fitCameras(poses, { left, right, top: top + CAMERA_ROOM, bottom: bottom + asks }) ?? false} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picture={picture && { ...picture, top: picture.top + (moved ? NOTE_ROOM : 0) }} onBack={onBack} />}</AnimatePresence>
+      <AnimatePresence>{mode === "free" && moved && <MovedNote left={left} right={right} top={top} onSet={edits && chosen && !walk ? { start: camera.setStart, end: camera.setEnd } : undefined} onBack={onBack} />}</AnimatePresence>
     </div>
   );
 }

@@ -8,6 +8,8 @@ import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { AGENT } from "@/lib/agent";
+import { useShotNames } from "@/components/tour/suggested-tour";
+import { askText, changesWhat } from "./change-words";
 import type { Asked } from "./chat-items";
 import { Answers, type Question, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { AllowOrDeny, ChangeAsk, Ticking, WorkingMark } from "./chat-steps";
@@ -39,7 +41,7 @@ type Props = {
  * other cards on the stage, so you can answer
  * without opening the chat. A question shows its options and a box for your own words, with
  * **Skip, use your best guess**; a request to use a tool shows **Allow** and **Deny**; a change to the
- * motion shows what it changes and why, with **Accept** and **Reject**. More than one
+ * motion or the tour shows what it changes and why, with **Accept** and **Reject**. More than one
  * waits as a stack: the oldest in front, up to two more peeking out behind it, and "1 of 3" in its
  * corner. Answer one and the next comes forward. **Open the chat** opens the whole chat.
  */
@@ -96,6 +98,7 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
 /** The card in front: who asks and what kind, the words, the answers, and Skip at its foot. Open the chat is the icon at its top right. */
 function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onDecide, onOpen }: { item: Asked; together: readonly Question[]; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
   const [sending, setSending] = useState(false);
+  const names = useShotNames(motion);
   // An answered card still slides away for a moment: nothing in it can be read out or clicked then.
   const present = useIsPresent();
   const send = (answering: Promise<unknown>) => {
@@ -111,7 +114,7 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
   const set = together.length > 0;
   const tag = item.kind === "change" ? "Change" : set ? "Questions" : question ? "Question" : allows ? "Approved step" : "Tool request";
   return (
-    <section aria-label={item.kind === "change" ? `${AGENT} asks to change the motion` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
+    <section aria-label={item.kind === "change" ? `${AGENT} asks to change ${changesWhat(item)}` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{AGENT} asks</span>
@@ -127,7 +130,7 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
       </div>
       {!set && (
         <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
-          {item.kind === "question" ? item.question : item.kind === "change" ? `${AGENT} wants to change the motion` : `${AGENT} asks first: ${item.words}`}
+          {item.kind === "question" ? item.question : item.kind === "change" ? askText(item, names).headline : `${AGENT} asks first: ${item.words}`}
         </p>
       )}
       {set ? (

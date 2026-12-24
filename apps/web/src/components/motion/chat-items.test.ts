@@ -125,3 +125,27 @@ test("a change of Kinora's waits for you while it asks, takes the steps as they 
   expect(changesMade(undone.items)).toEqual([]);
   expect(undone.items[1]).toMatchObject({ undone: true });
 });
+
+test("a change that its run ended on asks no more, also one that comes after the end, and one that still went in says so", () => {
+  const change = (id: string): RunEvent => ({ type: "change", id, why: "Closer.", steps: [], shots: [], ask: true });
+  const end: RunEvent = { type: "end", end: "failed", message: "Stopped.", seconds: 9, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+  const left = [{ type: "turn", message: "closer", find: false } as RunEvent, change("1.c1"), end, change("1.c2")];
+  const over = { result: "failed", failed: "the run ended first." };
+  expect(chatOf(left).items.slice(1)).toMatchObject([over, over]);
+  // The next turn's own change waits again.
+  const next = chatOf([...left, { type: "turn", message: "again", find: false } as RunEvent, change("2.c1")]);
+  expect(changeWaiting(next)).toMatchObject({ id: "2.c1" });
+  expect(next.items.at(-1)).not.toHaveProperty("result");
+  const late = chatOf([...left, { type: "change-end", id: "1.c1", result: "applied" }]);
+  expect(changesMade(late.items)).toMatchObject([{ id: "1.c1" }]);
+});
+
+test("keeps the shots a message is about, and those a change of Kinora's touched", () => {
+  const shot = { id: "lift", title: "Lift", from: [1, 0, 0] as [1, 0, 0], move: "hold" as const, seconds: 5 };
+  const chat = chatOf([
+    { type: "turn", message: "shorter", find: false, model: "m", shots: [{ shot: "lift", words: "Shot 2: Lift" }] },
+    { type: "change", id: "1.c1", why: "Shorter.", steps: [], shots: [{ id: "lift", before: shot, after: { ...shot, seconds: 3 } }], ask: true },
+  ]);
+  expect(chat.items[0]).toMatchObject({ kind: "you", shots: [{ shot: "lift" }] });
+  expect(changeWaiting(chat)).toMatchObject({ id: "1.c1", steps: [], shots: [{ id: "lift", after: { seconds: 3 } }] });
+});
