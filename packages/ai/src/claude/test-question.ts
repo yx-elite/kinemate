@@ -2,7 +2,8 @@ import { mkdtemp, rm } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
-import type { ClaudeKind } from "./kind.ts";
+import { t } from "@kinemate/words";
+import { CLAUDE_CODE, type ClaudeKind } from "./kind.ts";
 import { claudeProcess } from "./process.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { errorText } from "../problems.ts";
@@ -89,7 +90,7 @@ export async function askTestQuestion(
 ): Promise<TestOutcome & { seconds: number }> {
   const conversation = await holdTestConversation(program, mode, apiKey, timeLimitMs);
   if (conversation.timedOut) {
-    const message = `Claude Code didn't answer within ${Math.round(timeLimitMs / 1000)} seconds.`;
+    const message = t("ai.problems.noAnswerWithin", { program: CLAUDE_CODE, seconds: Math.round(timeLimitMs / 1000) });
     return { ok: false, problem: "failed", message, seconds: conversation.seconds };
   }
   return { ...readTestQuestion(conversation.messages, mode, conversation.stderr), seconds: conversation.seconds };

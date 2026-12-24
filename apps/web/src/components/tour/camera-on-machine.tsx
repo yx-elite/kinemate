@@ -3,7 +3,7 @@
 import type { DrawnCamera, PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { Maximize2, Video } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
@@ -102,12 +102,15 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
     setSide(under(open.left) > under(open.right - picture.width) ? "right" : "left");
   });
   const hasPicture = picture !== null;
+  /** False while it fades out, back to Camera view: the tour's camera holds the view then, so it must not move it any more. */
+  const present = useIsPresent();
   useEffect(() => {
+    if (!present) return;
     let wait = setTimeout(() => {
       wait = setTimeout(() => pickSide(), showCameras() ? 900 : 0);
     }, 400);
     return () => clearTimeout(wait);
-  }, [shot, hasPicture]);
+  }, [shot, hasPicture, present]);
 
   return (
     <motion.div {...FADES} className="absolute inset-0">

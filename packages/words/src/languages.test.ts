@@ -43,6 +43,8 @@ describe("acceptedLocales", () => {
     ["en-GB,en;q=0.9", ["en-GB", "en"]],
     ["de;q=0.8, zh-CN , en;q=0.9", ["zh-CN", "en", "de"]],
     ["en, de;q=0, *;q=0.5", ["en"]],
+    ["zh-CN ; q=0.7,en ;q=0.8", ["en", "zh-CN"]],
+    ["zh-CN;Q=0,en;q=0.8", ["en"]],
     ["not a locale, en", ["en"]],
     ["*", []],
     ["", []],

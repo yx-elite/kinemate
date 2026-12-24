@@ -42,7 +42,7 @@ def _read(step: Path) -> TDocStd_Document:
         # estimate starts again at the speed of reading it.
         return read_step(step, lambda name: say({"type": "step", "step": name}))
     except ValueError as error:
-        raise JobError("READ_FAILED", "OpenCascade couldn't read this STEP file.") from error
+        raise JobError("READ_FAILED") from error
 
 
 def process_job(request: dict[str, Any]) -> None:
@@ -66,7 +66,7 @@ def process_job(request: dict[str, Any]) -> None:
     # A piece may hold no solid part, such as a sub-assembly of surfaces. Only the helper, which
     # joins the pieces, knows whether the whole file has none.
     if not parts["parts"] and not piece:
-        raise JobError("NO_SOLIDS", "This STEP file has no solid parts Kinemate can show.")
+        raise JobError("NO_SOLIDS")
     made_from = {"sha256": request["sha256"], "recipe": request["recipe"]}
     write_json(out / "parts.json", {"format": 1, **made_from, **parts})
     if not parts["parts"]:

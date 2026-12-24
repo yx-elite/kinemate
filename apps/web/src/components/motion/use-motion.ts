@@ -1,6 +1,7 @@
 "use client";
 
-import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, type ProposalListed } from "@kinemate/schema";
+import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, problemsOf, type ProposalListed } from "@kinemate/schema";
+import { told } from "@kinemate/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import type { History } from "@/components/model/use-history";
@@ -117,7 +118,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       return false;
     }
     if (!checked.success) {
-      toast.error(checked.error.issues.map((issue) => issue.message).join(" "));
+      toast.error(told(problemsOf(checked.error)));
       return false;
     }
     if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });

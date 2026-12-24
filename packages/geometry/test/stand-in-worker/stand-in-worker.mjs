@@ -113,7 +113,7 @@ switch (chosen) {
     process.exit(3);
     break;
   case "error":
-    say({ type: "error", code: "READ_FAILED", message: "The stand-in can't read this file." });
+    say({ type: "error", code: "READ_FAILED" });
     process.exit(1);
     break;
   case "broken":

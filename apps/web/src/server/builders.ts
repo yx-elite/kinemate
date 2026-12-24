@@ -30,6 +30,7 @@ import {
   watchLock,
   WorkspaceInUseError,
 } from "@kinemate/workspace";
+import { say } from "@kinemate/words";
 import { helperRuns, type Runs } from "./ai-runs";
 import { helperJobs, type Jobs } from "./jobs";
 import { type ModuleRef, moduleKey } from "@/server/module-ref";
@@ -43,7 +44,7 @@ type Building = { held: HeldLock; heartbeat: Heartbeat; window: string; imports:
 /** Only the window that builds a module can change it. Nothing was written. */
 export class NotBuildingError extends KinemateError {
   constructor() {
-    super("NOT_BUILDING", "Start building this module in this window to change it.");
+    super("NOT_BUILDING", say("errors.notBuilding"));
   }
 }
 

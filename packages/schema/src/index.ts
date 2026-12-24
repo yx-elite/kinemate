@@ -15,6 +15,7 @@ export * from "./playback.ts";
 export * from "./provider.ts";
 export * from "./revision.ts";
 export * from "./settings.ts";
+export { problemsOf } from "./said.ts";
 export * from "./share.ts";
 export * from "./speech.ts";
 export * from "./tour.ts";

@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
+import { asIs } from "@kinemate/words";
 import { describe, expect, it } from "vitest";
 import type { SpeechModel } from "./catalog.ts";
 import { deleteModelFiles, downloadModel, installedModels, modelPath, speechModelsFolder } from "./files.ts";
@@ -12,13 +13,13 @@ const FILE = Buffer.from("a tiny pretend speech model ".repeat(2000));
 const tiny = (change: Partial<SpeechModel> = {}): SpeechModel => ({
   id: "tiny",
   name: "Tiny",
-  note: "",
+  note: asIs("Test."),
   repo: "people/tiny-gguf",
   revision: "abc123",
   file: "tiny.gguf",
   size: FILE.length,
   sha256: createHash("sha256").update(FILE).digest("hex"),
-  quality: "Fair",
+  quality: "fair",
   licence: "MIT",
   englishOnly: false,
   ...change,

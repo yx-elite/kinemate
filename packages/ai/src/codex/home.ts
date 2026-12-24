@@ -2,12 +2,16 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
+import { t } from "@kinemate/words";
 import { parse, stringify, type TomlTable } from "smol-toml";
 import { isObject } from "../program-lines.ts";
 
 // Codex runs with a folder of its own for every chat (CODEX_HOME), never with yours. Your MCP
 // servers, AGENTS.md, skills, hooks and plugins stay out of Kinora's runs. Only your sign-in and the
 // model provider you chose in your own Codex settings come along. See "Codex" in docs/ai-provider.md.
+
+/** Its name in every message. */
+export const CODEX = "Codex";
 
 /** The name of the chat's own Codex folder, inside the folder the chat's runs work in. */
 export const HOME_FOLDER = "codex-home";
@@ -80,7 +84,7 @@ export function ownProvider(choice: YourChoice): OwnProvider | undefined {
 }
 
 /** The words that say where Codex runs when it runs on a provider of your own. */
-export const runsOnWords = (provider: OwnProvider) => `Runs on ${provider.host} (from your Codex settings)`;
+export const runsOnWords = (provider: OwnProvider) => t("ai.runsOn", { host: provider.host, program: CODEX });
 
 /** The settings file of a run's own Codex folder: `SEALED`, and your provider and model when you chose them. */
 export function privateConfig(choice: YourChoice): string {

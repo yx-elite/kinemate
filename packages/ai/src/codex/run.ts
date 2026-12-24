@@ -2,6 +2,7 @@ import { readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
 import { type ProviderVia, SessionId, type ToolboxRequest } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type Capabilities, type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { isObject, stderrLine } from "../program-lines.ts";
@@ -9,7 +10,7 @@ import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { type Tool, TOOLBOX } from "../tools.ts";
 import { CodexError, type CodexPeer, type Direction, initialize, openCodex } from "./connection.ts";
-import { HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type OwnProvider, type PreparedHome, prepareHome } from "./home.ts";
+import { CODEX, HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type OwnProvider, type PreparedHome, prepareHome } from "./home.ts";
 import { CodexReader, mcpTool } from "./reader.ts";
 
 /**
@@ -134,7 +135,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
   const failure = (error: unknown): Ending => {
     if (error instanceof CodexError) return { end: "failed", message: error.message };
     const said = stderrLine(peer?.stderr() ?? "") || errorText(error);
-    return { end: "failed", message: `Codex ended in the middle of the turn: ${said}` };
+    return { end: "failed", message: t("ai.run.endedEarly", { program: CODEX, why: said }) };
   };
 
   const ending = (async (): Promise<Ending> => {
@@ -153,7 +154,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
           frame: connection.onFrame,
         },
       );
-      const ended = peer.exited.then(() => Promise.reject(new Error(stderrLine(peer?.stderr() ?? "") || "Codex ended.")));
+      const ended = peer.exited.then(() => Promise.reject(new Error(stderrLine(peer?.stderr() ?? "") || t("ai.problems.ended", { program: CODEX }))));
       ended.catch(() => {});
       await initialize(peer);
       const thread = {
@@ -169,7 +170,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
         ? await peer.request<{ thread?: { id?: string }; model?: string }>("thread/resume", { threadId: resume, excludeTurns: true, ...thread })
         : await peer.request<{ thread?: { id?: string }; model?: string }>("thread/start", { ...thread, developerInstructions: RUN_INSTRUCTIONS });
       const id = opened?.thread?.id;
-      if (!id) throw new Error("Codex opened no thread.");
+      if (!id) throw new Error(t("ai.run.noThread", { program: CODEX }));
       reader.thread = id;
       if (opened.model) reader.model = opened.model;
       if (!resume && SessionId.safeParse(id).success) emit({ type: "session", id });
@@ -187,7 +188,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
       for (const event of reader.flush()) emit(event);
       emit({ type: "cost", ...reader.cost() });
       if (SessionId.safeParse(id).success) emit({ type: "session", id, total: reader.total() });
-      return reader.ending ?? { end: "failed", message: "Codex ended the turn without saying how." };
+      return reader.ending ?? { end: "failed", message: t("ai.run.noReason", { program: CODEX }) };
     } catch (error) {
       running = false;
       for (const event of reader.flush()) emit(event);

@@ -1,3 +1,4 @@
+import { type Said, say } from "@kinemate/words";
 import type { PlayedGroup } from "./playback.ts";
 import { cross, dot, jointMove, minus, movedPoint, type Point, STILL, after, unit } from "./moves.ts";
 
@@ -47,33 +48,33 @@ function upTo(chain: readonly string[], other: readonly string[]): string[] {
 const quoted = (ids: readonly string[]) => ids.map((id) => `"${id}"`).join(", ");
 
 /**
- * Every pin of the slides and turns `movers` and what is wrong with it, in plain words for Kinora.
+ * Every pin of the slides and turns `movers` and what is wrong with it.
  * `moved` names the groups that have steps. Groups mounted in a loop must be refused before this.
  */
-export function pinLoops(movers: ReadonlyMap<string, Mover>, moved: ReadonlySet<string>): { loops: PinLoop[]; problems: string[] } {
+export function pinLoops(movers: ReadonlyMap<string, Mover>, moved: ReadonlySet<string>): { loops: PinLoop[]; problems: Said[] } {
   const loops: PinLoop[] = [];
-  const problems: string[] = [];
+  const problems: Said[] = [];
   for (const group of movers.values()) {
     if (!group.pinnedTo) continue;
     const { group: to, at } = group.pinnedTo;
     if (to === group.id) {
-      problems.push(`"${group.id}" is pinned to itself.`);
+      problems.push(say("motion.problems.pinnedToItself", { group: group.id }));
       continue;
     }
     if (!movers.has(to)) {
-      problems.push(`"${group.id}" is pinned to "${to}", which is no slide or turn.`);
+      problems.push(say("motion.problems.pinnedToNothing", { group: group.id, to }));
       continue;
     }
     const [one, other] = [chainOf(movers, group.id), chainOf(movers, to)];
     const sides: [string[], string[]] = [upTo(one, other), upTo(other, one)];
     const joints = [...sides[0], ...sides[1]];
     if (joints.length !== 3) {
-      problems.push(`"${group.id}" is pinned to "${to}" through ${joints.length} slides and turns (${quoted(joints)}). A pin joins a loop of three, such as a cylinder's rod, its body and the lever it pushes.`);
+      problems.push(say("motion.problems.pinNeedsThree", { group: group.id, to, joints: joints.length, names: quoted(joints) }));
       continue;
     }
     const turn = joints.map((id) => movers.get(id)!).find((joint) => joint.kind === "turn");
     if (!turn) {
-      problems.push(`The loop pinned at "${group.id}" has no turn. It needs one, such as a lever.`);
+      problems.push(say("motion.problems.pinNeedsTurn", { group: group.id }));
       continue;
     }
     const normal = unit(turn.axis);
@@ -83,7 +84,7 @@ export function pinLoops(movers: ReadonlyMap<string, Mover>, moved: ReadonlySet<
       return joint.kind === "turn" ? Math.hypot(...cross(axis, normal)) <= SAME_WAY : Math.abs(dot(axis, normal)) <= SAME_WAY;
     });
     if (!flat) {
-      problems.push(`The loop pinned at "${group.id}" doesn't move in one plane: its turns need one axis, and its slides must move across it.`);
+      problems.push(say("motion.problems.pinNotFlat", { group: group.id }));
       continue;
     }
     const drivers = joints.filter((id) => {
@@ -91,14 +92,14 @@ export function pinLoops(movers: ReadonlyMap<string, Mover>, moved: ReadonlySet<
       return moved.has(id) || joint.startsAt !== undefined || (joint.kind === "turn" && joint.drivenBy !== undefined);
     });
     if (drivers.length > 1) {
-      problems.push(`In the loop pinned at "${group.id}", only one group may have steps or a start of its own, but ${quoted(drivers)} do. The pin moves the others.`);
+      problems.push(say("motion.problems.pinTwoDrivers", { group: group.id, names: quoted(drivers) }));
       continue;
     }
     loops.push({ pin: group.id, at, sides, driver: drivers[0], followers: joints.filter((id) => id !== drivers[0]), normal });
   }
   const seen = new Set<string>();
   for (const id of loops.flatMap((loop) => [...loop.sides[0], ...loop.sides[1]])) {
-    if (seen.has(id)) problems.push(`"${id}" is in two pinned loops. A slide or turn can be in one only.`);
+    if (seen.has(id)) problems.push(say("motion.problems.pinTwoLoops", { group: id }));
     seen.add(id);
   }
   return { loops: problems.length > 0 ? [] : loops, problems };

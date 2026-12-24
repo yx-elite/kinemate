@@ -1,5 +1,6 @@
 import type { LiveText } from "@kinemate/schema";
 import type { TranscribeModel } from "transcribe-cpp";
+import { say } from "@kinemate/words";
 import type { SpeechModel } from "./catalog.ts";
 import { type EngineOptions, loadModel, loadVad, onEngine, optionsFor, transcribeLocal } from "./engine.ts";
 import { SpeechError } from "./errors.ts";
@@ -212,7 +213,7 @@ export async function startLive(hearing: Hearing): Promise<Live> {
     const engine = await loadModel(model);
     return engine.capabilities.supportsStreaming ? streamed(model, engine, options, hearing) : null;
   }).catch((error: unknown) => {
-    throw error instanceof SpeechError ? error : new SpeechError(`${model.name} couldn't start listening. Try again.`, { cause: error });
+    throw error instanceof SpeechError ? error : new SpeechError(say("speech.errors.cannotStart", { model: model.name }), { cause: error });
   });
   if (live) return live;
   const vad = await loadVad();

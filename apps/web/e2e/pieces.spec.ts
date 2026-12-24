@@ -41,7 +41,7 @@ test.afterEach(({ browser }) => closeWindows(browser));
 
 test.afterAll(async () => {
   await stopProgram(smallServer?.child);
-  await rm(parent, { recursive: true, force: true });
+  await rm(parent, { recursive: true, force: true, maxRetries: 5 });
 });
 
 /** Imports the test conveyor into a new workspace on `helper`, waits until it is ready and returns the revision's cache paths and its drawn box on the Model page. */

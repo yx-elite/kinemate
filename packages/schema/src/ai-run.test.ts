@@ -1,4 +1,5 @@
 import { readFileSync } from "node:fs";
+import { inEnglish } from "@kinemate/words";
 import { describe, expect, it } from "vitest";
 import { ChatHead, Proposal, proposalProblems, RunEvent, RunModel, ToolboxRequest, UsageLine } from "./ai-run.ts";
 
@@ -32,7 +33,7 @@ describe("Proposal", () => {
       const proposal = structuredClone(shared.proposal);
       const at = set.slice(0, -1).reduce((inside: Record<string | number, unknown>, key: string | number) => inside[key] as Record<string | number, unknown>, proposal);
       at[set.at(-1)] = to;
-      expect(proposalProblems(proposal)).toEqual(problems);
+      expect(proposalProblems(proposal).map(inEnglish)).toEqual(problems);
     }
   });
 
@@ -60,7 +61,7 @@ describe("RunEvent", () => {
     const cost = { tokens: { in: 20, out: 6313, cacheRead: 120172, cacheWrite: 22668 }, usd: 0.33, usdExact: true };
     for (const event of [
       { type: "text", text: "Looking at the stoppers" },
-      { type: "tool", id: "t1", words: "Looking inside Stopper Unit", paths: ["Conveyor/Stopper Unit (SUB):1"], box: [[0, 0, 0], [10, 10, 10]] },
+      { type: "tool", id: "t1", tool: "list_children", words: "Looking inside Stopper Unit", paths: ["Conveyor/Stopper Unit (SUB):1"], box: [[0, 0, 0], [10, 10, 10]] },
       { type: "tool-end", id: "t1", failed: false },
       { type: "question", id: "q1", question: "100 or 90 mm?", options: ["100 mm", "90 mm"] },
       { type: "answer", id: "q1", answer: null },

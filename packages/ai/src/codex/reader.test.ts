@@ -31,11 +31,11 @@ describe("reading Codex", () => {
   it("tells the tool box's tools by their own names, and other servers' as other tools", () => {
     const reader = reading();
     const call = { type: "mcpToolCall", id: "exec-1", server: "kinemate", tool: "overview", arguments: {}, status: "inProgress" };
-    expect(reader.read("item/started", on({ item: call }))).toEqual([{ type: "tool", id: "exec-1", words: "Looking at the whole machine", paths: [] }]);
+    expect(reader.read("item/started", on({ item: call }))).toEqual([{ type: "tool", id: "exec-1", tool: "overview", words: "Looking at the whole machine", paths: [] }]);
     expect(reader.openCall({ name: "overview", kind: "toolbox" })).toBe("exec-1");
     expect(reader.read("item/completed", on({ item: { ...call, status: "completed" } }))).toEqual([{ type: "tool-end", id: "exec-1", failed: false }]);
     const other = { type: "mcpToolCall", id: "exec-2", server: "files", tool: "read", arguments: {}, status: "inProgress" };
-    expect(reader.read("item/started", on({ item: other }))).toEqual([{ type: "tool", id: "exec-2", words: "Using files.read", paths: [] }]);
+    expect(reader.read("item/started", on({ item: other }))).toEqual([{ type: "tool", id: "exec-2", tool: "files.read", words: "Using files.read", paths: [] }]);
     expect(reader.read("item/completed", on({ item: { ...other, status: "failed", error: { message: "user cancelled MCP tool call" } } }))).toEqual([{ type: "tool-end", id: "exec-2", failed: true, why: "user cancelled MCP tool call" }]);
   });
 
@@ -44,7 +44,7 @@ describe("reading Codex", () => {
     expect(reader.read("item/started", on({ item: { type: "webSearch", id: "ws_1", query: "", action: null } }))).toEqual([]);
     const done = { type: "webSearch", id: "ws_1", query: "SMC CDQ2B32-25 stroke", action: { type: "search", query: "SMC CDQ2B32-25 stroke" } };
     expect(reader.read("item/completed", on({ item: done }))).toEqual([
-      { type: "tool", id: "ws_1", words: "Searching the web for SMC CDQ2B32-25 stroke", paths: [] },
+      { type: "tool", id: "ws_1", tool: "web_search", words: "Searching the web for SMC CDQ2B32-25 stroke", paths: [] },
       { type: "tool-end", id: "ws_1", failed: false },
     ]);
   });

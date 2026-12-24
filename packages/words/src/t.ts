@@ -1,11 +1,16 @@
 import { createInstance, type FormatterModule, type TOptions } from "i18next";
+import { AGENT } from "./agent.ts";
 import { en } from "./en/index.ts";
 import type { Key, ValuesFor } from "./keys.ts";
 import { languageOf, SOURCE_LANGUAGE, TEST_LANGUAGE } from "./languages.ts";
 import { locale } from "./locale.ts";
 import { numberText } from "./numbers.ts";
+import type { Said } from "./say.ts";
 import { testTexts } from "./test-language.ts";
 import zhCN from "./zh-CN.json" with { type: "json" };
+
+/** Set for a text that no person reads in their own way: its numbers stay as the code has them. */
+const PLAIN = "plainNumbers";
 
 /** Writes the numbers in a text the way its reader does, a count too. */
 const blanks: FormatterModule = {
@@ -13,7 +18,7 @@ const blanks: FormatterModule = {
   init() {},
   add() {},
   addCached() {},
-  format: (value: unknown) => (typeof value === "number" ? numberText(value, 3) : String(value)),
+  format: (value: unknown, _format, _language, options) => (typeof value === "number" && !options?.[PLAIN] ? numberText(value, 3) : String(value)),
 };
 
 const i18n = createInstance();
@@ -23,8 +28,15 @@ void i18n.use(blanks).init({
   fallbackLng: SOURCE_LANGUAGE,
   resources: { [SOURCE_LANGUAGE]: { translation: en }, "zh-CN": { translation: zhCN } },
   // React makes every text safe itself.
-  interpolation: { escapeValue: false, alwaysFormat: true },
+  interpolation: { escapeValue: false, alwaysFormat: true, defaultVariables: { agent: AGENT } },
 });
+
+/** The app's language now, with its texts ready. */
+function language(): string {
+  const id = languageOf(locale())?.id ?? SOURCE_LANGUAGE;
+  if (id === TEST_LANGUAGE && !i18n.hasResourceBundle(TEST_LANGUAGE, "translation")) i18n.addResourceBundle(TEST_LANGUAGE, "translation", testTexts(en));
+  return id;
+}
 
 /**
  * The text of a key, in the language of the app: `t("settings.title")`, or `t("parts.found", { count: 3 })`.
@@ -32,7 +44,18 @@ void i18n.use(blanks).init({
  * the language the app started in.
  */
 export function t<K extends Key>(key: K, ...[values]: ValuesFor<K>): string {
-  const language = languageOf(locale())?.id ?? SOURCE_LANGUAGE;
-  if (language === TEST_LANGUAGE && !i18n.hasResourceBundle(TEST_LANGUAGE, "translation")) i18n.addResourceBundle(TEST_LANGUAGE, "translation", testTexts(en));
-  return i18n.t(key as string, { ...values, lng: language } as TOptions);
+  return i18n.t(key as string, { ...values, lng: language() } as TOptions);
 }
+
+function write(said: Said, options: { lng: string; [PLAIN]?: true }): string {
+  if (said instanceof Array) return said.map((one) => write(one, options)).join(" ");
+  if ("asIs" in said) return said.asIs;
+  const values = Object.entries(said.values ?? {}).map(([blank, value]) => [blank, typeof value === "object" ? write(value, options) : value]);
+  return i18n.t(said.key as string, { ...Object.fromEntries(values), ...options } as TOptions);
+}
+
+/** What was said, in the language of the app: for the person. */
+export const told = (said: Said): string => write(said, { lng: language() });
+
+/** What was said, in English, its numbers as the code has them: for Kinora, a log or a file that others read. */
+export const inEnglish = (said: Said): string => write(said, { lng: SOURCE_LANGUAGE, [PLAIN]: true });

@@ -1,3 +1,4 @@
+import { say } from "@kinemate/words";
 import { describe, expect, it } from "vitest";
 import { serviceUrlProblem, transcribeCloud } from "./cloud.ts";
 import { localServer } from "./test-helpers.ts";
@@ -32,8 +33,8 @@ describe("a cloud speech service", () => {
 
   it("takes only a plain http or https address", () => {
     expect(serviceUrlProblem("https://api.groq.com/openai/v1")).toBeUndefined();
-    expect(serviceUrlProblem("api.groq.com")).toMatch(/whole address/);
-    expect(serviceUrlProblem("ftp://example.com")).toMatch(/https:\/\/ or http:\/\//);
-    expect(serviceUrlProblem("https://me:secret@example.com/v1")).toMatch(/name and password/);
+    expect(serviceUrlProblem("api.groq.com")).toEqual(say("speech.errors.wholeAddress"));
+    expect(serviceUrlProblem("ftp://example.com")).toEqual(say("speech.errors.addressStart"));
+    expect(serviceUrlProblem("https://me:secret@example.com/v1")).toEqual(say("speech.errors.addressHoldsKey"));
   });
 });

@@ -1,5 +1,8 @@
+import { problemsOf } from "@kinemate/schema";
+import { t, told } from "@kinemate/words";
 import { KinemateError } from "@kinemate/workspace";
 import { z } from "zod";
+import { firstLanguage } from "./language";
 import { toThisApp } from "./this-app";
 
 export type ApiErrorBody = { error: { code: string; message: string } };
@@ -21,10 +24,11 @@ type Route<I, P> = {
 export function defineRoute<I = undefined, P = object>({ input, fileBody = false, handler }: Route<I, P>) {
   return async (request: Request, context: { params: Promise<P> }): Promise<Response> => {
     try {
-      if (!toThisApp(request)) return fail(403, "FORBIDDEN", "Kinemate answers only at its own address.");
+      if (!toThisApp(request)) return fail(403, "FORBIDDEN", t("errors.wrongAddress"));
       if (request.method !== "GET" && !sameOrigin(request)) {
-        return fail(403, "FORBIDDEN", "Only Kinemate itself can make changes.");
+        return fail(403, "FORBIDDEN", t("errors.otherWebsite"));
       }
+      await firstLanguage(request);
       let data = undefined as I;
       if (input) {
         const raw =
@@ -33,8 +37,8 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
             : await request.json().catch(() => undefined);
         const parsed = input.safeParse(raw);
         if (!parsed.success) {
-          const issue = parsed.error.issues[0];
-          return fail(400, "BAD_REQUEST", `${issue.path.join(".") || "body"}: ${issue.message}`);
+          const [problem] = problemsOf(parsed.error);
+          return fail(400, "BAD_REQUEST", `${parsed.error.issues[0].path.join(".") || "body"}: ${told(problem)}`);
         }
         data = parsed.data;
       }
@@ -43,9 +47,9 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
     } catch (error) {
       if (error instanceof KinemateError) return fail(409, error.code, error.message);
       // The page went on without the answer, such as after another choice: nobody reads this, and nothing broke.
-      if (request.signal.aborted) return fail(499, "STOPPED", "Stopped.");
+      if (request.signal.aborted) return fail(499, "STOPPED", t("errors.stopped"));
       console.error(error);
-      return fail(500, "INTERNAL", "Something went wrong in Kinemate. Check the terminal for details.");
+      return fail(500, "INTERNAL", t("errors.unexpected"));
     }
   };
 }

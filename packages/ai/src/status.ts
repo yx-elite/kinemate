@@ -1,4 +1,5 @@
 import type { Provider, ProviderEntry, ProviderKind, ProviderStatus } from "@kinemate/schema";
+import { locale } from "@kinemate/words";
 import { KeychainError, readSecret } from "./keychain.ts";
 import { problem } from "./problems.ts";
 import { adapterFor } from "./registry.ts";
@@ -6,8 +7,8 @@ import { adapterFor } from "./registry.ts";
 type KnownStatus = Exclude<ProviderStatus, { state: "not-chosen" }>;
 
 const REMEMBER_MS = 60_000;
-/** The last answer of each way to the AI. Settings shows them all, so each is remembered by itself. */
-const remembered = new Map<ProviderKind, { at: number; status: Promise<KnownStatus> }>();
+/** The last answer of each way to the AI, and the locale its words are in. Settings shows them all, so each is remembered by itself. */
+const remembered = new Map<ProviderKind, { at: number; locale: string; status: Promise<KnownStatus> }>();
 
 /** Called after every tick, so the next quiet status shows what the tick found. */
 export function forgetQuietStatus(): void {
@@ -30,14 +31,14 @@ function keychainProblem(kind: ProviderKind): KnownStatus {
 
 function statusOf(kind: ProviderKind): Promise<KnownStatus> {
   const kept = remembered.get(kind);
-  if (kept && Date.now() - kept.at < REMEMBER_MS) return kept.status;
+  if (kept && kept.locale === locale() && Date.now() - kept.at < REMEMBER_MS) return kept.status;
   const adapter = adapterFor(kind);
   // A keychain that can't be read is the problem, never "no key saved", which would quietly use the program's own sign-in.
   const status = adapter.status().catch((error: unknown): KnownStatus => {
     if (error instanceof KeychainError) return keychainProblem(kind);
     throw error;
   });
-  remembered.set(kind, { at: Date.now(), status });
+  remembered.set(kind, { at: Date.now(), locale: locale(), status });
   // Asked again next time: only an answer is worth remembering.
   status.catch(() => remembered.get(kind)?.status === status && remembered.delete(kind));
   return status;

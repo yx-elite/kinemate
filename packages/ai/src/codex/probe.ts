@@ -3,10 +3,11 @@ import os from "node:os";
 import path from "node:path";
 import { stopProgram } from "@kinemate/programs";
 import { type AiModel, AiModels, RunEffort, RunModel, type Tokens } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ProbeTimeout } from "../acp/probe.ts";
 import { isObject, stderrLine } from "../program-lines.ts";
 import { type CodexPeer, initialize, openCodex } from "./connection.ts";
-import { keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
+import { CODEX, keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { codexPlan } from "./plan-usage.ts";
 import { failedEnding, tokensOf } from "./reader.ts";
 import { answerCodex, type CodexAccount, codexEnvironment } from "./run.ts";
@@ -38,7 +39,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
   let peer: CodexPeer | undefined;
   let prepared: PreparedHome | undefined;
   let timer: NodeJS.Timeout | undefined;
-  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout("Codex", Math.round(timeoutMs / 1000))), timeoutMs)));
+  const timeout = new Promise<never>((_, reject) => (timer = setTimeout(() => reject(new ProbeTimeout(CODEX, Math.round(timeoutMs / 1000))), timeoutMs)));
   let listen: (method: string, params: Record<string, unknown>) => void = () => {};
   let closed = false;
   try {
@@ -47,7 +48,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
       if (closed) {
         // Too late: the time ran out and the folder was deleted. Never start Codex, and take your sign-in away again.
         await rm(folder, { recursive: true, force: true });
-        throw new ProbeTimeout("Codex", Math.round(timeoutMs / 1000));
+        throw new ProbeTimeout(CODEX, Math.round(timeoutMs / 1000));
       }
       prepared = home;
       peer = openCodex(program, { cwd: folder, env: codexEnvironment(prepared) }, {
@@ -76,7 +77,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
         });
         await live.request("turn/start", { threadId: thread.thread.id, input: [{ type: "text", text, text_elements: [] }], effort: "low" });
         // A Codex that ends mid-turn never says the turn ended: say why it ended instead of waiting out the time.
-        const ended = live.exited.then(() => Promise.reject(new Error(stderrLine(live.stderr()) || "Codex ended.")));
+        const ended = live.exited.then(() => Promise.reject(new Error(stderrLine(live.stderr()) || t("ai.problems.ended", { program: CODEX }))));
         await Promise.race([done, ended]);
         return { said, ...(failed && { failed }), ...(thread.model && { model: thread.model }), ...(tokens && { tokens }) };
       };

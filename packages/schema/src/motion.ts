@@ -1,5 +1,7 @@
+import type { Said } from "@kinemate/words";
 import { z } from "zod";
 import { type Allowance, type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type StepTime, type ToolboxChange, waitsFor } from "./ai-run.ts";
+import { addProblem } from "./said.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
 // steps on a timeline. The timeline, the player, the cycle time and Kinora all read this one file.
@@ -33,12 +35,12 @@ export const MotionFile = z
     target: Seconds.optional(),
   })
   .superRefine((motion, context) => {
-    for (const message of motionProblems(motion)) context.addIssue({ code: "custom", message });
+    for (const said of motionProblems(motion)) addProblem(context, said);
   });
 export type MotionFile = z.infer<typeof MotionFile>;
 
 /** What doesn't fit together in a motion file: the proposal's checks. */
-export const motionProblems = (motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): string[] => proposalProblems({ belts: motion.belts, groups: motion.groups, stations: motion.stations, cycle: motion.steps });
+export const motionProblems = (motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">): Said[] => proposalProblems({ belts: motion.belts, groups: motion.groups, stations: motion.stations, cycle: motion.steps });
 
 /**
  * One edit to a motion file, yours or Kinora's: a step put in place of the step with the same id, a

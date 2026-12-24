@@ -3,6 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { InitializeResponse, NewSessionResponse, PromptResponse } from "@agentclientprotocol/sdk/unstable";
 import { runProgram, stopProgram } from "@kinemate/programs";
+import { t } from "@kinemate/words";
 import { type AcpPeer, initializeParams, isObject, openAcp } from "./connection.ts";
 import type { AcpProgram } from "./programs.ts";
 import { acpEnvironment } from "./run.ts";
@@ -24,7 +25,7 @@ export type Probe = {
 /** The probe ran out of time: the program didn't answer. */
 export class ProbeTimeout extends Error {
   constructor(name: string, seconds: number) {
-    super(`${name} didn't answer within ${seconds} s.`);
+    super(t("ai.problems.noAnswerWithin", { program: name, seconds }));
     this.name = "ProbeTimeout";
   }
 }
@@ -32,7 +33,7 @@ export class ProbeTimeout extends Error {
 /** No one is signed in: the program printed its sign-in address instead of answering. */
 export class ProbeSignedOut extends Error {
   constructor(spec: AcpProgram) {
-    super(`${spec.name} is installed, but you are not signed in.`);
+    super(t("ai.problems.signedOut", { program: spec.name }));
     this.name = "ProbeSignedOut";
   }
 }

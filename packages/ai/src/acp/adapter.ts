@@ -1,4 +1,5 @@
 import { CHECK_STEPS } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type Adapter, withKey } from "../adapter.ts";
 import { typedOrSaved } from "../key-check.ts";
 import { acpCheck, acpModels, tooOld } from "./checks.ts";
@@ -35,7 +36,7 @@ export function acpAdapter(kind: AcpKind): Adapter<AcpConnection> {
     async connect() {
       // An older version may offer its own tools that the lockdown of this one takes away.
       const found = await acpProgramVersion(spec);
-      if (!found) return { missing: `Kinemate can't find ${spec.name} on this computer. Install it, then try again.` };
+      if (!found) return { missing: t("ai.run.installFirst", { program: spec.name }) };
       const old = tooOld(spec, found.version);
       if (old) return { missing: old };
       const { program } = found;

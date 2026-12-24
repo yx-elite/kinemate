@@ -1,6 +1,7 @@
 import { isDeepStrictEqual } from "node:util";
 import { allowedIn, type ChangedGroup, type ChangedShot, type ChangedStep, kinoraChange, type MotionFile, sameKinoraChange, type SentLine, toMs, type ToolboxChange, type TourShot } from "@kinemate/schema";
 import { changeMotion, type HeldLock, listProposals, MotionChangeError, readMotion } from "@kinemate/workspace";
+import { asIs } from "@kinemate/words";
 import { type ShotEdits } from "@/lib/kinora-shots";
 import { editTour, lineOf, saveShots, type TourNow } from "./tour-line";
 
@@ -48,7 +49,7 @@ export async function motionChange(held: HeldLock, change: ToolboxChange): Promi
     asks: !change.seeThrough && (groups.length > 0 || !steps.every((step) => allowed.has(step.id))),
     async write() {
       const made = kinoraChange(await motionOf(held), change);
-      if (!sameKinoraChange(made, shown)) throw new MotionChangeError("A step or group this change touches changed while it waited. Read the cycle again, then hand in the change again.");
+      if (!sameKinoraChange(made, shown)) throw new MotionChangeError(asIs("A step or group this change touches changed while it waited. Read the cycle again, then hand in the change again."));
       const saved = await changeMotion(held, made.changes);
       // As saved, so Undo compares with what the file really holds.
       return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), ...withGroups };
@@ -75,7 +76,7 @@ export async function tourChange(held: HeldLock, edits: ShotEdits, tour: () => P
     async write() {
       const now = await tour();
       const { shots: next, changed: again } = editTour(now, edits);
-      if (!isDeepStrictEqual(again, changed)) throw new MotionChangeError("A shot this change touches changed while it waited. Read the camera line again, then hand in the change again.");
+      if (!isDeepStrictEqual(again, changed)) throw new MotionChangeError(asIs("A shot this change touches changed while it waited. Read the camera line again, then hand in the change again."));
       await saveShots(held, next);
       return { steps: [], shots, ...(now!.made && { made: now!.shots }) };
     },

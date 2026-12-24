@@ -43,19 +43,47 @@ import { t } from "@kinemate/words";
   `t("…parts", { count })`. A language with other forms, such as Polish, adds its own.
 - **A comment above a text is for the translator.** Write one when a word can mean two things.
   "Appearance" is how the app looks, and "Look" is how the machine looks.
-- **Write the whole key** in the code, never one put together from pieces. A test looks for each key to
-  find texts no screen shows.
+- **Write the whole key** in the code. Only the last piece may come from a value that TypeScript knows, such
+  as `` t(`speech.quality.${quality}`) ``. A test looks for each key to find texts nobody reads.
 - **Call `t` when the screen is drawn**, inside a component or a function. At the top of a file it runs
   once and keeps the language of that moment. So a list with texts is a function:
   `const themes = () => [{ value: "light", label: t("…light") }]`. Lint fails on the others.
 
 Numbers and dates come from the same package: `numberText(1234.5, 1)` is "1,234.5" in English and
 "1.234,5" in German. `dateText(savedAt, { day: "numeric", month: "short" })` does the same for a date. A
-number in a blank is written this way by itself.
+number in a blank is written this way by itself. `listText(names)` is "Lift, Gripper and Belt".
+
+`{{agent}}` is a blank that fills itself with Kinora's name.
 
 Not every screen has moved yet. A file that has is in the `translated` list in
 `apps/web/eslint.config.mjs`, and lint then fails on a text written straight into it. Add the file to
 that list once its texts have moved.
+
+### A message with two readers
+
+Some sentences are read by a person and by Kinora, or by a person and a log: an error, or why a change was
+refused. The person reads them in their language, and the other one in English. So the code keeps the text
+and its values, not a finished sentence:
+
+```ts
+import { inEnglish, say, told } from "@kinemate/words";
+
+const problem = say("errors.moduleExists", { name });
+told(problem); // in the language of the app
+inEnglish(problem); // in English, its numbers as the code has them
+
+throw new KinemateError("MODULE_EXISTS", problem); // .message is told, .english is for Kinora and the logs
+```
+
+- `say` writes nothing yet, so it may stand at the top of a file.
+- A blank can hold another `say`, and a list of them is said one after the other.
+- `asIs(words)` holds words from outside Kinemate, such as what another program answered.
+- A check of a shape (Zod) that a person can fail uses `addProblem` or `refusing` from `packages/schema`, and
+  `problemsOf` reads it back.
+
+The helper writes the sentence, not the window: it works for one person, so it knows the language. A
+screen shows what it gets, and never reads the words to find out what happened. That is what an error's
+`code` is for, and a chat row's `tool`.
 
 **What stays English:** the names above, the words Kinemate sends to the AI, logs, and code. Kinora's
 answers are its own words, so nothing here changes them.
@@ -87,7 +115,8 @@ has the same blanks. Take `draft` away once a person who speaks the language has
   in a page the helper draws, and in the helper itself. It asks `locale()` each time it is called.
 - The helper works for one person, so it holds one locale for all it does. The proxy
   (`apps/web/src/proxy.ts`) sets it before each page, with `setLanguageOf` in
-  `apps/web/src/server/language.ts`.
+  `apps/web/src/server/language.ts`. When the helper started again under an open window, that window's first
+  question sets it (`firstLanguage`).
 - The page says its locale in `<html lang>`, and `InLanguage` (`components/in-language.tsx`) gives it to the
   window. A new locale draws the whole app again, so no old text stays. `KeepLanguage`, on every page,
   notices when another window changed the language.
