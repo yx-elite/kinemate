@@ -101,3 +101,36 @@ describe("a shot that follows a thing", () => {
     expect(page.looksAt("f")).toBeCloseTo(1);
   });
 });
+
+describe("a shot split at the playhead", () => {
+  /** A camera that goes from 0 to 4 m along X in 4 s. */
+  const way: TourShot = { id: "w", title: "Way", from: [0, -1, 0], move: "push", seconds: 4, at: 0, camera: { start: beside(0), end: beside(4) } };
+  /** Where the camera looks as the first half ends and as the second starts. */
+  async function seam(shot: TourShot) {
+    const page = await tourPage([shot]);
+    expect(page.looksAt("w", 2)).toBeCloseTo(2);
+    await page.does(({ line }) => {
+      line.clock.seek(2);
+      line.split();
+    });
+    const [first, second] = page.shots();
+    expect(page.shots()).toHaveLength(2);
+    return { ends: [page.looksAt(first!.id, 2), page.looksAt(second!.id)], cameras: [first, second].map((half) => dollyOf(half!)) };
+  }
+
+  it.each(["push", "hold"] as const)("goes on in the second half from where the first one ends, for a camera with a start and an end whose move was %s", async (move) => {
+    // **Hold** in a new shot, then **Set** under its last picture from another view, leaves the move as it is.
+    expect((await seam({ ...way, move })).ends).toEqual([expect.closeTo(2), expect.closeTo(2)]);
+  });
+
+  it("does so for a camera that follows a thing on its way too, and both halves follow it", async () => {
+    const { ends, cameras } = await seam({ ...way, camera: { ...dollyOf(way)!, follow: "gripper" } });
+    expect(ends).toEqual([expect.closeTo(2), expect.closeTo(2)]);
+    expect(cameras.map((camera) => camera?.follow)).toEqual(["gripper", "gripper"]);
+  });
+
+  it("leaves a camera that stands still as it is in both halves", async () => {
+    const { cameras } = await seam({ ...way, camera: { start: beside(2), end: beside(2), follow: "gripper" } });
+    expect(cameras).toEqual([{ start: beside(2), end: beside(2), follow: "gripper" }, { start: beside(2), end: beside(2), follow: "gripper" }]);
+  });
+});
