@@ -178,6 +178,16 @@ def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
     return kept | {key: step[key] for key in ("belt", "thing", "to", "at") if key in step}
 
 
+def _things(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every belt and group of a motion or a draft, and every copy of a carried thing, by id. A copy
+    with no name of its own is named after its thing, as `carriedThings` in packages/schema does."""
+    things = {thing["id"]: thing for thing in (*found["belts"], *found["groups"])}
+    for group in found["groups"]:
+        for n, one in enumerate(group.get("copies", []), start=1):
+            things[one["id"]] = {"kind": "carried", "name": f"{group['name']} (copy {n})"} | one
+    return things
+
+
 @dataclass
 class Cycle:
     """The cycle as the engineer sees it now: the saved motion, if any, and the draft to edit."""
@@ -246,8 +256,7 @@ class Cycle:
         """What the cycle tool tells Kinora."""
         if self.draft is None:
             return {"cycle": "None yet. Find what moves and hand in a proposal first.", "steps": []}
-        things = [*self.draft["belts"], *self.draft["groups"]]
-        names = {thing["id"]: thing["name"] for thing in things}
+        names = {id: thing["name"] for id, thing in _things(self.draft).items()}
         times = timing(self.draft["cycle"])
         saved = {found["id"]: found for found in (self.saved["steps"] if self.saved else [])}
         steps = []
@@ -454,7 +463,7 @@ def approved_ask(
     """What a question to change an approved step asks, as the ApprovedAsk shape: the step by the
     names on the timeline, each thing that would change, from what to what, and why. No changes
     mean the step would go. The helper says it in the engineer's language."""
-    things = {thing["id"]: thing for thing in (*motion["belts"], *motion["groups"])}
+    things = _things(motion)
 
     def name(id: str) -> str:
         return things.get(id, {}).get("name", id)

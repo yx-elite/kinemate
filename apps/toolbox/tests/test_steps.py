@@ -316,6 +316,72 @@ def test_a_group_stays_while_another_approved_step_moves_it(
     _text(call(server, "submit_proposal", proposal=whole))
 
 
+def _whole_cell(truth: dict[str, Any]) -> dict[str, Any]:
+    """The first stopper's proposal, with a turning arm, a pallet that has two copies and a carton,
+    and steps that move and pass them."""
+    whole = _proposal(truth)
+    [belt], [stopper] = whole["belts"], whole["groups"]
+    sure = {"evidence": "Seen", "sure": "high", "parts": belt["parts"]}
+    copies = [
+        {"id": "pallet-2", "name": "Second pallet", "at": "Station 1"},
+        {"id": "pallet-3", "at": "Station 1"},
+    ]
+    whole["groups"] = [
+        stopper | {"modelledAt": stopper["travel"]},
+        {"id": "arm", "name": "Arm", "kind": "turn", "axis": [0, 1, 0], "origin": [0, 0, 0]}
+        | {"travel": 90, "modelledAt": 0}
+        | sure,
+        {"id": "pallet", "name": "Pallet", "kind": "carried", "on": "top", "copies": copies} | sure,
+        {"id": "carton", "name": "Carton", "kind": "carried"} | sure,
+    ]
+    whole["cycle"] += [
+        {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s1", "wait": 0.5}}
+        | {"time": 0.3, "why": "Lets the pallet go."},
+        {"id": "s4", "do": "move", "group": "arm", "to": 90, "start": {"after": "s2"}}
+        | {"time": 1, "why": "Swings out."},
+        {"id": "s5", "do": "pass", "thing": "pallet-2", "to": "away", "start": {"after": "s4"}}
+        | {"time": 1, "why": "Leaves."},
+        {"id": "s6", "do": "pass", "thing": "carton", "to": "pallet-3", "start": {"after": "s4"}}
+        | {"time": 1, "why": "Is set on its pallet."},
+    ]
+    return whole
+
+
+def _cell_server(
+    conveyor: tuple[Path, dict[str, Any]], folder: Path, approved: str, **changes: Any
+) -> Any:
+    """A run on the cell of `_whole_cell`, saved, with only the step `approved` approved."""
+    server = _server(conveyor, folder, **changes)
+    motion = _motion(_whole_cell(conveyor[1]))
+    for step in motion["steps"]:
+        step.pop("approved", None)
+        if step["id"] == approved:
+            step["approved"] = APPROVED
+    assert shape_problem("MotionFile", motion) is None
+    write_json(folder / "motion.json", motion)
+    return server
+
+
+@pytest.mark.parametrize(
+    ("step", "said"),
+    [
+        ("s5", {"do": "pass", "name": "Second pallet", "to": "away", "onto": False}),
+        # A copy with no name of its own is called after its pallet, as on the timeline.
+        ("s6", {"do": "pass", "name": "Carton", "to": "Pallet (copy 2)", "onto": True}),
+    ],
+)
+def test_a_copy_goes_by_its_name_in_the_question_and_in_the_cycle(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, step: str, said: dict[str, Any]
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step)
+    asked = _answer_later(tmp_path / "questions", "Deny")
+    call(server, "ask_to_change_approved", step=step, change={"time": 2}, why="Slower.")
+    question = json.loads(asked[0].read_text(encoding="utf-8"))
+    assert question["approved"]["step"] == said
+    rows = call(server, "cycle").structured_content["steps"]
+    assert [row["name"] for row in rows if row["id"] == step] == [said["name"]]
+
+
 def test_while_a_draft_waits_step_edits_go_into_it(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:

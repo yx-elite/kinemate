@@ -652,8 +652,8 @@ question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** 
 `packages/schema`), so the chat and the dock show it as an Allow / Deny card, under "Kinora asks
 first", with the tag "Approved step". The tool box doesn't know your language, so its question file
 holds plain facts instead of a sentence: the step, each thing that would change, and why (`approved`,
-the `ApprovedAsk` shape). The helper writes the question from them (`approvedQuestion` in
-`packages/ai`). Then:
+the `ApprovedAsk` shape). It names everything as the timeline does, a copy of a carried thing too.
+The helper writes the question from them (`approvedQuestion` in `packages/ai`). Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
   make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
