@@ -15,7 +15,8 @@ import { Sha256 } from "./revision.ts";
  * 3: each shape says whether it is a fastener.
  * 4: a name written with old raw letters (CP1252) gets the same path in the scan and the full
  * read, so a part in a big file read piece by piece is no longer lost.
- * 5: a top part or assembly with no name is called "Unnamed", so its path is never empty.
+ * 5: a top part or assembly with no name is called "Unnamed", so its path is never empty,
+ * and a ball screw, a lead screw or a screw conveyor is no fastener.
  */
 export const CACHE_RECIPE = 5;
 
