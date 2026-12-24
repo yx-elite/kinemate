@@ -1292,6 +1292,28 @@ describe("playing a cycle", () => {
     expect(glass).toEqual([[1, 0]]);
   });
 
+  it("stays where you put the playhead while it plays one step, and plays on to the step's end from before it", async () => {
+    lifted();
+    const stage = await staged();
+    const heard = vi.fn();
+    stage.watchPlayhead(heard);
+    stage.setMotion(slower);
+    stage.play(1, true, 1);
+    play(10);
+    stage.setPlayhead(1.5);
+    play(10);
+    expect(heard).toHaveBeenLastCalledWith(1.5, false, 1, 0);
+
+    stage.setPlayhead(0);
+    stage.play(1, true, 1);
+    play(10);
+    stage.setPlayhead(0.5);
+    play(10);
+    expect(heard.mock.lastCall!.slice(0, 2)).toEqual([expect.closeTo(0.5 + 10 / 60), true]);
+    play(60);
+    expect(heard).toHaveBeenLastCalledWith(1, false, 1, 0);
+  });
+
   it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {
     lifted();
     const stage = await staged();

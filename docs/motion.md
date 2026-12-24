@@ -267,7 +267,8 @@ view cube, the tools bar and the chat's bar move up out of its way.
   before it, and then a small light runs along it. No glow.
 - **Rounds:** when a section does the same over and over, such as a robot that places one carton after another,
   its heading names each round and counts its steps: "Round 3 · L1 P3 7/19". They are read from Kinora's reasons.
-- **The ruler:** click or drag along it to move the playhead. The time stands over the playhead in a small chip.
+- **The ruler:** click or drag along it to move the playhead. Past the end of the step that **Next step** plays, it
+  stops there. The time stands over the playhead in a small chip.
   It has a number at each longer mark, a mark where the cycle ends, and a faint dotted line down the rows.
 - **The strip over the ruler** is the whole cycle, small, with a window round the part in sight. Drag the
   window to go elsewhere, or its ends to zoom, or press beside it to jump there (`timeline/overview.tsx`).

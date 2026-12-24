@@ -650,7 +650,7 @@ export type Stage = {
    * another one starts from the beginning, stopped.
    */
   setMotion(motion: ShownMotion | null, of?: string): void;
-  /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
+  /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played, unless that is at or past where `play` was to stop. */
   setPlayhead(seconds: number): void;
   /**
    * Plays the cycle from the playhead, `speed` times as fast as real time. At the end it starts
@@ -2899,6 +2899,8 @@ async function show(src: string, sameMachine: boolean) {
     },
     setPlayhead(seconds) {
       const next = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
+      // Put past where it would stop, it stops there: it never goes back.
+      if (playing?.until !== undefined && next >= playing.until) playing = null;
       // A tour that waits asks for the same moment each frame: the machine stands there already.
       if (next !== playhead) {
         playhead = next;

@@ -830,16 +830,17 @@ click beside the machine does nothing.
 
 ## Playing motion
 
-`<ModelPreview motion={file}>` plays a `MotionFile` (see `docs/motion.md`). Without one, every
-part stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop, until?)`
-(which stops at `until`, such as the end of a step), `pause()` and `watchPlayhead(listener)`, which
-hears the time, whether it plays, how many groups have left their drawn place, and how many things
-fade. The clock runs in the stage's draw loop. `onMiddles` hears the middle and the box of each group
-as drawn, in mm: the middles put each group under its nearest station on the timeline, and the boxes
-place what the machine carries. It hears them again only when the model or the parts of the groups
-and belts change, not on each edit of the steps. The preview box carries `data-moved` while any group is out of
-its drawn place, for tests. A carried thing on its way out of the machine, or back in, fades where it
-stands, at full size: `data-fading` counts the things drawn part see-through.
+`<ModelPreview motion={file}>` plays a `MotionFile` (see `docs/motion.md`). Without one, every part
+stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop, until?)` (which
+stops at `until`, such as the end of a step, or at once when you put the playhead at or past it),
+`pause()` and `watchPlayhead(listener)`, which hears the time, whether it plays, how many groups have
+left their drawn place, and how many things fade. The clock runs in the stage's draw loop. `onMiddles`
+hears the middle and the box of each group as drawn, in mm: the middles put each group under its
+nearest station on the timeline, and the boxes place what the machine carries. It hears them again
+only when the model or the parts of the groups and belts change, not on each edit of the steps. The
+preview box carries `data-moved` while any group is out of its drawn place, for tests. A carried thing
+on its way out of the machine, or back in, fades where it stands, at full size: `data-fading` counts
+the things drawn part see-through.
 
 `motionOf` names whose cycle it is: the Motion page gives the module and its revision. A new file of
 the same one and the same proposal, such as an edit, keeps the playhead where it was, and keeps
