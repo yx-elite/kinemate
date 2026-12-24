@@ -21,7 +21,9 @@ test("Settings › Voice lists the speech models, shows the cloud services, and 
 
   await page.getByRole("radio", { name: "Cloud" }).click();
   const cloud = page.getByRole("table", { name: "Speech services in the cloud" });
-  await expect(cloud.getByRole("row", { name: /GPT Transcribe/ })).toContainText("Sends your audio to OpenAI.");
+  await expect(cloud.getByRole("row", { name: /GPT Transcribe/ })).toContainText("Sends your audio to OpenAI, with your words and names as a hint.");
+  await expect(cloud.getByRole("row", { name: /OpenAI-compatible/ })).toContainText("Sends your audio to the service you set up, with your words and names as a hint.");
+  await expect(page.getByText("Helps the model spell them. A cloud service gets them too.")).toBeVisible();
   await expect(cloud.getByRole("button", { name: "Add API key" })).toBeVisible();
   await expect(cloud.getByRole("button", { name: "Set up" })).toBeVisible();
 

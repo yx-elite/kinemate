@@ -125,14 +125,16 @@ An older one makes the model fail to load; the bar then says to install the newe
   with `https://` or `http://`, and must not hold a name and password. When you change the address to
   another server, the saved key is removed, so it never goes there. The dialog says so.
 
-Each recording goes to the service as a 16-bit WAV file, with the language if you picked one and
-your words as a hint. Keys never leave the helper and are never written to the log.
+Each recording goes to the service as a 16-bit WAV file, with the language if you picked one. As a
+hint it also gets your **Vocabulary**, and the names of the workspace and module you are in while
+**Use workspace and module names as a hint** is on. A key goes only to its own service, and is never
+written to the log.
 
 ## Privacy
 
 A model on this computer never sends your voice anywhere: the recording goes from the browser to
 the helper on this computer, and is gone once written down. Nothing is saved. Only the cloud
-choices send audio, and the Voice page says so on each of them.
+choices send your audio, words and names, and the Voice page says so on each of them.
 
 ## Words
 

@@ -48,7 +48,8 @@ export const voice = {
   },
   // The names of the two tables of models.
   tables: { here: "Speech models on this computer", cloud: "Speech services in the cloud" },
-  // A speech service on the internet, used instead of a model on this computer.
+  // A speech service on the internet, used instead of a model on this computer. It also gets your
+  // words from the list "Vocabulary", and the names of the workspace and the module you are in.
   cloud: {
     // In the column Quality.
     notMeasured: "Not measured",
@@ -56,22 +57,22 @@ export const voice = {
     noSize: "None",
     keyKept: "Kept in this computer's keychain, never in a file.",
     openAi: {
-      about: "Sends your audio to OpenAI.",
+      about: "Sends your audio to OpenAI, with your words and names as a hint.",
       add: "Add API key",
       title: "OpenAI API key",
-      cost: "GPT Transcribe sends each recording to OpenAI, which writes it down. OpenAI charges your account for it.",
+      cost: "GPT Transcribe sends each recording to OpenAI, with your words and names as a hint. OpenAI charges your account for it.",
       key: "API key",
       remove: { name: "Remove the OpenAI key", title: "Remove the OpenAI key?", about: "It leaves this computer's keychain.", after: "Voice then needs another speech model.", done: "Key removed" },
     },
     // Any service that works the way OpenAI's does, such as one a company runs itself.
     service: {
       name: "OpenAI-compatible",
-      about: "Sends your audio to the service you set up.",
+      about: "Sends your audio to the service you set up, with your words and names as a hint.",
       // Which model is used at which web address.
       at: "{{model}} at {{address}}",
       setUp: "Set up",
       title: "OpenAI-compatible service",
-      titleAbout: "Any speech service that answers like OpenAI's. Each recording is sent to it.",
+      titleAbout: "Any speech service that answers like OpenAI's. Each recording is sent to it, with your words and names as a hint.",
       address: "Address",
       addressAbout: "Kinemate adds /audio/transcriptions to it.",
       model: "Model",
@@ -125,6 +126,6 @@ export const voice = {
       heardAs: "heard as “{{words}}”",
       remove: "Remove {{word}}",
     },
-    namesHint: { name: "Use workspace and module names as a hint", about: "Helps the model spell the names of what you work on." },
+    namesHint: { name: "Use workspace and module names as a hint", about: "Helps the model spell them. A cloud service gets them too." },
   },
 } as const;
