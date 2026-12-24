@@ -139,14 +139,15 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   useEffect(() => history.follow("motion", (value) => saved !== undefined && change(changesBetween(saved ?? EMPTY_MOTION, value as MotionFile), false)));
 
   /**
-   * Approves the steps `ids`, or takes their approval away. A step of the draft that isn't saved as
-   * it shows is taken into motion.json first, approved.
+   * Approves the steps `ids`, or takes their approval away. A step that is approved already keeps who
+   * approved it, and when. A step of the draft that isn't saved as it shows is taken into motion.json
+   * first, approved.
    */
   const approve = (ids: readonly string[], on: boolean): boolean => {
     if (saved === undefined) return false;
     const base = saved ?? EMPTY_MOTION;
     const marked = (step: MotionStep): MotionStep => {
-      if (!ids.includes(step.id)) return step;
+      if (!ids.includes(step.id) || (on && step.approved)) return step;
       return on ? { ...step, approved: { by: you, at: new Date().toISOString() } } : without(step, "approved");
     };
     const next = on && draft ? acceptSteps(saved, draft, ids, { by: you, at: new Date().toISOString() }) : { ...base, steps: base.steps.map(marked) };

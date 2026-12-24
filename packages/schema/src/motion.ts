@@ -281,10 +281,10 @@ const unapproved = ({ approved: _, ...rest }: MotionStep) => JSON.stringify(rest
 
 /**
  * Takes the steps `ids` of Kinora's `draft` into the saved motion, approved by `approval` when it
- * is given: accepting step by step, where Accept all takes everything. A step comes with the steps
- * it waits for, unapproved. What moves comes from the draft, with what the saved steps still need.
- * Once every step of the draft is taken and none is left that the draft drops, the motion is the
- * draft's and no draft shows any more.
+ * is given: accepting step by step, where Accept all takes everything. A step that is approved
+ * already keeps its approval. A step comes with the steps it waits for, unapproved. What moves comes
+ * from the draft, with what the saved steps still need. Once every step of the draft is taken and none
+ * is left that the draft drops, the motion is the draft's and no draft shows any more.
  */
 export function acceptSteps(saved: MotionFile | null, draft: MotionFile, ids: readonly string[], approval?: Approval): MotionFile {
   const base = saved ?? EMPTY_MOTION;
@@ -296,7 +296,7 @@ export function acceptSteps(saved: MotionFile | null, draft: MotionFile, ids: re
     const before = inDraft.get(id) && waitsFor(inDraft.get(id)!.start);
     if (before !== undefined && !has.has(before) && inDraft.has(before)) needed.add(before);
   }
-  const taken = new Map(draft.steps.filter((found) => needed.has(found.id)).map((found) => [found.id, approval && ids.includes(found.id) ? { ...found, approved: approval } : found]));
+  const taken = new Map(draft.steps.filter((found) => needed.has(found.id)).map((found) => [found.id, approval && ids.includes(found.id) && !found.approved ? { ...found, approved: approval } : found]));
   const steps = [...base.steps.map((found) => taken.get(found.id) ?? found), ...[...taken.values()].filter((found) => !has.has(found.id))];
   const next: MotionFile = {
     ...base,

@@ -213,7 +213,8 @@ approved, with the steps it waits for (unapproved), so it never waits for a step
 You approve the cycle step by step, so Kinora can't change what you checked.
 
 - **The row's check**, at the right end of each row on the timeline, approves every step of the row,
-  or takes them back once all are approved. A row with only some approved shows a dash.
+  or takes them back once all are approved. A row with only some approved shows a dash. A step that
+  is approved already keeps who approved it, and when.
 - **Approve step**, at the foot of the step card, approves one step.
 - The check draws itself in white on a dark dot in about 300 ms (none when the computer asks for
   less motion). An approved bar carries a small quiet check.
