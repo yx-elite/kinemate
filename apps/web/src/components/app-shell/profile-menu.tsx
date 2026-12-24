@@ -1,6 +1,6 @@
 "use client";
 
-import { DEFAULT_SETTINGS, type Person, shownName, Theme } from "@kinemate/schema";
+import { type Person, shownName, type Theme } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { BookOpen, Bug, ChevronsUpDown, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
@@ -91,16 +91,16 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
 
 const THEMES: Theme[] = ["light", "dark", "system"];
 
-/** The theme, right in the menu. The menu opens fresh each time, so it starts from the page's own theme. */
+/** The theme, right in the menu. */
 function ThemeRow() {
-  const { theme, choose, error } = useThemeChoice(Theme.catch(DEFAULT_SETTINGS.theme).parse(document.documentElement.dataset.theme));
+  const { theme, choose, error } = useThemeChoice();
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [theme]);
   return (
     <>
       <div className="flex h-8 items-center gap-2 px-2 text-[13px] whitespace-nowrap">
         <Sun size={14} className="shrink-0" />
         {t("shell.profile.theme")}
-        <DropdownMenuRadioGroup ref={track} aria-label={t("shell.profile.theme")} value={theme} onValueChange={(next) => void choose(next as Theme)} className="choices relative isolate ml-auto flex gap-0.5">
+        <DropdownMenuRadioGroup ref={track} aria-label={t("shell.profile.theme")} value={theme} onValueChange={(next) => choose(next as Theme)} className="choices relative isolate ml-auto flex gap-0.5">
           {thumb}
           {THEMES.map((value) => (
             <DropdownMenuRadioItem key={value} value={value} className={cn(segment, SEGMENT_SM, "px-2 text-xs", placed && "segment-flat")}>

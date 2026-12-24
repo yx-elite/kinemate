@@ -1,30 +1,24 @@
 "use client";
 
-import { AppSettings } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
-import { useState } from "react";
 import { ErrorNote } from "@/components/error-note";
+import { type Choices, notSaved, useSentChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { Switch } from "@/components/ui/switch";
-import { useSavedSetting } from "@/hooks/use-saved-setting";
-import { api } from "@/lib/api";
 
 /** The limits to choose from, in US dollars. A limit set another way shows among them. */
 const LIMITS = [1, 2, 5, 10];
 /** Whole dollars without cents, such as "$5". */
 const DOLLARS = { style: "currency", currency: "USD", currencyDisplay: "narrowSymbol", minimumFractionDigits: 0 } as const;
 
-type Limit = { spendingLimitUsd: number; spendingLimitOn: boolean };
-
 /**
  * The spending limit as the page shows it, and `save`, which saves a change at once; a failed save puts
  * back the limit last saved, unless a newer change came after it. Kept by the card, above the rows that
  * turn with the AI you use, so a switch never draws the limit again from what the page was sent with.
  */
-export function useSpendingLimit(saved: Limit) {
-  const [limit, setLimit] = useState(saved);
-  const { change: save, error } = useSavedSetting(limit, setLimit, (change) => api.post("settings", AppSettings, change));
-  return { limit, error, save };
+export function useSpendingLimit(saved: Pick<Choices, "spendingLimitUsd" | "spendingLimitOn">) {
+  const { choices: limit, choose: save, errors } = useSentChoices(saved);
+  return { limit, error: notSaved(errors.spendingLimitUsd ?? errors.spendingLimitOn), save };
 }
 
 /**

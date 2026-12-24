@@ -7,6 +7,7 @@ import { connection } from "next/server";
 import { FreshOnBack } from "@/components/fresh-on-back";
 import { InLanguage } from "@/components/in-language";
 import { SavedChoices } from "@/components/saved-choices";
+import { ShownTheme } from "@/components/settings/theme-picker";
 import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
 
@@ -39,7 +40,7 @@ async function savedLook() {
 const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, provider } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, provider } = await savedLook();
   return (
     <html
       lang={locale()}
@@ -55,7 +56,10 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <WindowEdge />
         <FreshOnBack />
         <InLanguage locale={locale()}>
-          <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned }} provider={provider?.kind ?? null}>{children}</SavedChoices>
+          <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn }} provider={provider?.kind ?? null}>
+            <ShownTheme />
+            {children}
+          </SavedChoices>
         </InLanguage>
       </body>
     </html>

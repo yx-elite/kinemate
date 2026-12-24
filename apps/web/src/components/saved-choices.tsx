@@ -3,17 +3,21 @@
 import { AppSettings, type ProviderKind, type RunModel, type SettingsChange } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { usePathname } from "next/navigation";
-import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { createContext, type ReactNode, useContext, useEffect, useEffectEvent, useState } from "react";
 import { useNewSaved } from "@/hooks/use-new-saved";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
 /**
- * What you chose that more than one page shows, saved in settings.json on this computer: the Display
- * card's switches for the 3D view, where its panels stand, what you last chose in the Share window, what you pinned, and the model
- * Kinora runs on with each AI.
+ * What you chose that more than one page shows, or that must be right when you come back to its page, saved in
+ * settings.json on this computer: the theme, the Display card's switches for the 3D view, where its panels stand,
+ * what you last chose in the Share window, what you pinned, the model Kinora runs on with each AI, whether it asks
+ * before it changes the motion, and where a run stops.
  */
-type Kept = Pick<AppSettings, "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned">;
+type Kept = Pick<
+  AppSettings,
+  "theme" | "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned" | "askBeforeChange" | "spendingLimitUsd" | "spendingLimitOn"
+>;
 /** The same on the page, with an entry for each pin, so one that isn't saved never takes another with it. */
 export type Choices = Omit<Kept, "pinned"> & { pinned: Record<string, boolean> };
 
@@ -24,6 +28,8 @@ type Saved = {
   /** Shows a change at once and saves it. Ends once the save did, and says why when it was put back. */
   choose: (change: Partial<Choices>, sent?: SettingsChange) => Promise<string | undefined>;
   chooseModel: (kind: ProviderKind, model: RunModel) => void;
+  /** Takes what a page was just sent with, but never over a save on its way. */
+  take: (sent: Partial<Choices>) => void;
   /** Why the last change of a choice was not saved, until you change it again or go to another page. */
   errors: Partial<Record<keyof Choices, string>>;
   /** The AI you use now, or null before one is set up. Settings changes it, not a choice here. */
@@ -65,12 +71,27 @@ export function SavedChoices({ saved, provider, children }: { saved: Kept; provi
   // Only the one AI's model is sent: the helper keeps the others as saved, also those another window changed.
   const chooseModel = (kind: ProviderKind, model: RunModel) => void choose({ models: { [kind]: model } });
 
-  return <SavedContext value={{ choices, choose, chooseModel, errors, provider }}>{children}</SavedContext>;
+  // A page is sent with some of the choices only, and says nothing of the others: those stay.
+  const takeSome: Saved["take"] = (sent) => take(sent, Object.fromEntries(Object.entries(choices).filter(([name]) => name in sent)));
+
+  return <SavedContext value={{ choices, choose, chooseModel, take: takeSome, errors, provider }}>{children}</SavedContext>;
 }
 
 export function useSavedChoices(): Saved {
   const saved = useContext(SavedContext);
   if (!saved) throw new Error("useSavedChoices needs <SavedChoices> above it");
+  return saved;
+}
+
+/**
+ * `useSavedChoices` for a page that was itself sent with some of the choices (`sent`): they are newer than what this
+ * window holds when you changed them in another one.
+ */
+export function useSentChoices(sent: Partial<Choices>): Saved {
+  const saved = useSavedChoices();
+  const take = useEffectEvent(() => saved.take(sent));
+  const key = JSON.stringify(sent);
+  useEffect(() => take(), [key]);
   return saved;
 }
 
