@@ -1,4 +1,5 @@
 import { arriveFor, onLine, ownerOf, type PlayedMotion, type PlayedStep, SIDES, type Side, startOfCycle, type StepTime, type Timing, TOUR_GLIDE, TOUR_SECONDS, TOUR_SHOTS_MAX, TOUR_TITLE_MAX, TOUR_WORDS_MAX, type TourMove, type TourShot, type Up } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { round, wordsFor } from "../motion/timeline/words";
 
 /** A direction in the drawing's axes, each part -1, 0 or 1, as a shot looks from it. */
@@ -176,7 +177,7 @@ export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side },
       seconds,
     };
   });
-  const opening: TourShot = { id: "whole", title: fit(name, TOUR_TITLE_MAX), words: shots.length ? `${movers.size} ${movers.size === 1 ? "thing moves" : "things move"} in one cycle of ${round(cycle)} s.` : "The whole machine.", from: frontLeft, move: "orbit", seconds: plan.first, at: 0 };
-  const closing: TourShot = { id: "cycle", title: "One full cycle", words: `It all comes round again every ${round(cycle)} s.`, from: whole, move: "pull", seconds: seconds(Math.min(cycle, 10)) * pace };
+  const opening: TourShot = { id: "whole", title: fit(name, TOUR_TITLE_MAX), words: fit(shots.length ? t("tour.made.moves", { count: movers.size, cycle: round(cycle) }) : t("tour.made.still"), TOUR_WORDS_MAX), from: frontLeft, move: "orbit", seconds: plan.first, at: 0 };
+  const closing: TourShot = { id: "cycle", title: fit(t("tour.made.cycle"), TOUR_TITLE_MAX), words: fit(t("tour.made.cycleWords", { cycle: round(cycle) }), TOUR_WORDS_MAX), from: whole, move: "pull", seconds: seconds(Math.min(cycle, 10)) * pace };
   return onLine([opening, ...shots, ...(shots.length ? [closing] : [])], timing);
 }

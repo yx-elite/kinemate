@@ -1,6 +1,7 @@
 "use client";
 
 import type { PanelId } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { AppWindow, PanelLeft, PanelRight, Rows2, SquareStack } from "lucide-react";
 import { type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactNode, type RefObject, useEffect, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
@@ -155,7 +156,7 @@ function placesOf(id: PanelId, panels: Panels, names: PanelNames): MenuEntry[] {
   const side = sideOf(places, id);
   const to = (next: Side): MenuEntry => {
     const others = places[next].flat().filter((other) => other !== id);
-    return { label: next === "left" ? "Left side" : "Right side", icon: next === "left" ? PanelLeft : PanelRight, on: side === next, onClick: () => side !== next && land(id, others[0] ? { to: next, join: others[0] } : { to: next, at: "all" }, { x: EDGE, y: 60 }) };
+    return { label: t(`model.panels.${next}`), icon: next === "left" ? PanelLeft : PanelRight, on: side === next, onClick: () => side !== next && land(id, others[0] ? { to: next, join: others[0] } : { to: next, at: "all" }, { x: EDGE, y: 60 }) };
   };
   const mates = side ? places[side].flat().filter((other) => other !== id) : [];
   const own = side ? places[side].find((stack) => stack.includes(id))! : [];
@@ -163,13 +164,13 @@ function placesOf(id: PanelId, panels: Panels, names: PanelNames): MenuEntry[] {
   return [
     to("left"),
     to("right"),
-    { label: "Floating", icon: AppWindow, on: side === null, onClick: () => side && land(id, { to: "float" }, { x: Math.max(EDGE, panels.left + EDGE), y: 60 }) },
+    { label: t("model.panels.floating"), icon: AppWindow, on: side === null, onClick: () => side && land(id, { to: "float" }, { x: Math.max(EDGE, panels.left + EDGE), y: 60 }) },
     ...(side && mates.length > 0
       ? [
           "line" as const,
           shared
-            ? { label: "Split the side in half", icon: Rows2, onClick: () => land(id, { to: side, at: "below" }, { x: 0, y: 0 }) }
-            : { label: `Share a place with ${names[mates[0]].label}`, icon: SquareStack, onClick: () => land(id, { to: side, join: mates[0] }, { x: 0, y: 0 }) },
+            ? { label: t("model.panels.split"), icon: Rows2, onClick: () => land(id, { to: side, at: "below" }, { x: 0, y: 0 }) }
+            : { label: t("model.panels.share", { panel: names[mates[0]].label }), icon: SquareStack, onClick: () => land(id, { to: side, join: mates[0] }, { x: 0, y: 0 }) },
         ]
       : []),
   ];
@@ -208,7 +209,7 @@ function DragCard({ name: { label, icon: Icon } }: { name: PanelName }) {
   );
 }
 
-const wordsOf = (drop: Drop, names: PanelNames) => (drop.to === "float" || drop.to === "stay" ? "" : "join" in drop ? `Beside ${names[drop.join].label}, as a tab` : drop.at === "above" ? "Top half" : drop.at === "below" ? "Bottom half" : drop.to === "left" ? "Left side" : "Right side");
+const wordsOf = (drop: Drop, names: PanelNames) => (drop.to === "float" || drop.to === "stay" ? "" : "join" in drop ? t("model.panels.beside", { panel: names[drop.join].label }) : drop.at === "above" ? t("model.panels.topHalf") : drop.at === "below" ? t("model.panels.bottomHalf") : t(`model.panels.${drop.to}`));
 
 /** An element glides from where it last stood to where it stands now each time `key` changes, on the graphics chip alone. */
 function useGlideOver(ref: RefObject<HTMLElement | null>, key: string) {
@@ -264,7 +265,7 @@ export function PanelFrame({
   const moved = panels.at[id];
   const edge = moved || float.corner.left !== undefined ? "right" : "left";
   const { dragging, edge: resize } = useResizeEdge({
-    label: float.resize ?? "Resize the panel",
+    label: float.resize ?? t("model.panels.resize"),
     side: edge,
     width: float.width ?? 0,
     least: float.range?.least ?? 0,
@@ -337,14 +338,14 @@ export function PanelSide({ side, panels, names, grips, here, shown }: { side: S
   const { stacks, used, open, width, strip, beside } = panels.sides[side];
   const range = SIDE_WIDTH[side];
   const bottom = panels.dock;
-  const { edge } = useResizeEdge({ label: `Resize the ${side} side`, side: side === "left" ? "right" : "left", width, least: range.least, most: range.most, onWidth: (next) => panels.setWidth(side, next), onReset: () => panels.setWidth(side, range.start) });
+  const { edge } = useResizeEdge({ label: t(side === "left" ? "model.panels.resizeLeft" : "model.panels.resizeRight"), side: side === "left" ? "right" : "left", width, least: range.least, most: range.most, onWidth: (next) => panels.setWidth(side, next), onReset: () => panels.setWidth(side, range.start) });
   if (!used) return null;
   return (
     <>
       <div style={{ [side]: beside, bottom, width, transform: slid(open && shown, side, width + beside, panels.nav) }} data-side={side} className={cn("panel-ground on-stage flow absolute top-0", !(open && shown) && "invisible")} />
       {open && shown && <div {...edge} style={{ [side]: beside + width - 4, bottom, transform: slid(true, side, 0, panels.nav) }} className={cn("pull-edge on-stage flow focus-ring absolute top-0 z-20 w-2", side === "right" && "[--line:50%]")} />}
       {stacks.length > 1 && open && shown && <SplitEdge side={side} panels={panels} beside={beside} />}
-      <nav aria-label={`${side === "left" ? "Left" : "Right"} panels`} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, STRIP, panels.nav), [side]: 0, bottom, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 flex w-8 flex-col", !strip && "invisible")}>
+      <nav aria-label={t(side === "left" ? "model.panels.leftNames" : "model.panels.rightNames")} data-side={side} inert={!strip || !shown} data-under-name={side === "left" && open ? "" : undefined} style={{ transform: slid(strip > 0 && shown, side, STRIP, panels.nav), [side]: 0, bottom, "--name-room": `${NAME_ROOM}px` } as CSSProperties} className={cn("panel-ground on-stage flow absolute top-0 flex w-8 flex-col", !strip && "invisible")}>
         {stacks.map((stack, at) => (
           <StripGroup key={stack.join()} under={at === 0 && side === "left" && open} grow={stacks.length > 1 && open ? (at === 0 ? panels.split[side] : 1 - panels.split[side]) : undefined}>
             {({ flat }) =>
@@ -379,7 +380,7 @@ function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, 
       type="button"
       aria-pressed={on}
       disabled={disabled}
-      title={on ? `Fold ${label}` : `Open ${label}`}
+      title={t(on ? "model.panels.fold" : "model.panels.open", { panel: label })}
       onClick={onClick}
       className={cn("item relative flex w-6.5 touch-none flex-col items-center gap-1.5 py-2 text-(length:--fs-row) font-medium transition-[background-color,box-shadow,opacity] select-none disabled:opacity-40", flat && "segment-flat", lifted && "opacity-35")}
       {...grip}
@@ -395,7 +396,7 @@ function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, 
 function SplitEdge({ side, panels, beside }: { side: Side; panels: Panels; beside: number }) {
   const high = panels.ground()?.height ?? 600;
   const now = Math.round(high * panels.split[side]);
-  const { edge } = useResizeEdge({ label: "Resize the halves", side: "top", width: high - now, least: Math.round(high * 0.25), most: Math.round(high * 0.75), onWidth: (below) => panels.setSplit(side, 1 - below / high), onReset: () => panels.setSplit(side, 0.5) });
+  const { edge } = useResizeEdge({ label: t("model.panels.resizeHalves"), side: "top", width: high - now, least: Math.round(high * 0.25), most: Math.round(high * 0.75), onWidth: (below) => panels.setSplit(side, 1 - below / high), onReset: () => panels.setSplit(side, 0.5) });
   return <div {...edge} style={{ [side]: beside, width: panels.sides[side].width, top: `calc((100% - ${panels.dock}px) * ${panels.split[side]} - 4px)`, transform: slid(true, side, 0, panels.nav) }} className="panel-split pull-edge on-stage flow focus-ring absolute z-20 h-2" />;
 }
 

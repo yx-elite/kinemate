@@ -1,6 +1,7 @@
 "use client";
 
 import type { DrawnCamera, PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Maximize2, Video } from "lucide-react";
 import { motion, useIsPresent } from "motion/react";
@@ -12,12 +13,8 @@ import { BADGE, LABEL_HEIGHT, type LabelSide, labelSpots } from "./label-spots";
 import { FADES, LABEL, lineThrough, put, type ScreenPoint, written } from "./on-machine";
 
 /** The cameras drawn on the machine, the least important first: the one drawn last lies on top. */
-const CAMERAS = [
-  { id: "start", label: "Start" },
-  { id: "end", label: "End" },
-  { id: "now", label: "Camera now" },
-] as const;
-type CameraId = (typeof CAMERAS)[number]["id"];
+const CAMERAS = ["start", "end", "now"] as const;
+type CameraId = (typeof CAMERAS)[number];
 
 /** Two cameras closer than this on screen, in pixels, are drawn as one: the more important. */
 const TOO_CLOSE = 44;
@@ -65,7 +62,7 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
     }
     const spots = labelSpots([...shown].map(([id, camera]) => ({ at: camera.at, looks: middleX(camera.corners) < camera.at.x ? "left" : "right", width: labels.current[id]?.offsetWidth ?? 0, was: sides.current[id] })), open);
     const ids = [...shown.keys()];
-    for (const { id } of CAMERAS) {
+    for (const id of CAMERAS) {
       const [group, label, camera, spot] = [root.querySelector(`[data-camera="${id}"]`), labels.current[id], shown.get(id), spots[ids.indexOf(id)]];
       if (!group || !label) continue;
       put(group, "opacity", String(camera?.clear ?? 0));
@@ -120,7 +117,7 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
         <path data-aim className="stroke-carbon" strokeWidth={1.25} strokeDasharray="2 5" />
         <path data-way className="stroke-paper/85" strokeWidth={5.5} />
         <path data-way className="stroke-carbon" strokeWidth={2.5} />
-        {CAMERAS.map(({ id }) => (
+        {CAMERAS.map((id) => (
           <g key={id} data-camera={id} opacity={0}>
             <path data-rays className="stroke-paper/85" strokeWidth={4.25} />
             <path data-rays className="stroke-carbon" strokeWidth={1.25} />
@@ -133,7 +130,7 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
           </g>
         ))}
       </svg>
-      {CAMERAS.map(({ id, label }) => (
+      {CAMERAS.map((id) => (
         <span
           key={id}
           ref={(element) => {
@@ -143,7 +140,7 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
           className="absolute top-0 left-0 flex"
         >
           <span style={{ height: LABEL_HEIGHT }} className={LABEL}>
-            {label}
+            {id === "now" ? t("tour.camera.now") : t(`tour.ends.${id}`)}
           </span>
         </span>
       ))}
@@ -160,16 +157,16 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
 function SmallPicture({ ref, dim, gap, onBack }: { ref: RefObject<HTMLCanvasElement | null>; dim: RefObject<HTMLDivElement | null>; gap: boolean; onBack: () => void }) {
   return (
     <motion.div {...FADES} className="menu on-stage pointer-events-auto flex w-full flex-col p-1">
-      <button type="button" aria-label="Look through the camera" onClick={onBack} className="focus-ring pane-cut relative block aspect-video w-full">
+      <button type="button" aria-label={t("tour.camera.lookThrough")} onClick={onBack} className="focus-ring pane-cut relative block aspect-video w-full">
         <canvas ref={ref} className="stage-floor size-full" />
         <div ref={dim} aria-hidden style={{ opacity: 0 }} className="absolute inset-0 bg-carbon" />
-        <span className={cn("absolute inset-0 grid place-items-center bg-carbon/75 text-xs font-medium text-paper transition-opacity duration-200", !gap && "opacity-0")}>No shot here</span>
+        <span className={cn("absolute inset-0 grid place-items-center bg-carbon/75 text-xs font-medium text-paper transition-opacity duration-200", !gap && "opacity-0")}>{t("tour.noShot")}</span>
       </button>
       <div className="flex h-8 items-center gap-2 pt-1 pl-1.5 text-(length:--fs-row) font-medium">
         <Video size={14} />
-        Camera
+        {t("tour.camera.title")}
         <span className="ml-auto">
-          <Tool label="Camera view" render={<Button variant="quiet" size="icon-sm" onClick={onBack} />}>
+          <Tool label={t("tour.cameraView")} render={<Button variant="quiet" size="icon-sm" onClick={onBack} />}>
             <Maximize2 size={14} />
           </Tool>
         </span>

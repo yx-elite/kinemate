@@ -47,6 +47,9 @@ export function t<K extends Key>(key: K, ...[values]: ValuesFor<K>): string {
   return i18n.t(key as string, { ...values, lng: language() } as TOptions);
 }
 
+/** Short facts in one line, such as "closer, cuts in". For names in a sentence, "a, b and c", take `listText`. */
+export const factsText = (facts: Iterable<string>): string => [...facts].join(t("common.comma"));
+
 function write(said: Said, options: { lng: string; [PLAIN]?: true }): string {
   if (said instanceof Array) return said.map((one) => write(one, options)).join(" ");
   if ("asIs" in said) return said.asIs;

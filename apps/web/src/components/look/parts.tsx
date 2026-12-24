@@ -1,5 +1,6 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronDown, Info as InfoIcon } from "lucide-react";
 import { createContext, type CSSProperties, type ReactNode, use, useId, useState } from "react";
@@ -12,17 +13,17 @@ import { GLIDE } from "@/lib/glide";
 
 /**
  * A segmented choice in the panel, such as the panel's tabs: it fills the panel's width, and all its
- * parts are as wide, each word in the middle of its own.
+ * parts are as wide, each word in the middle of its own. Only a word that needs more room, as in another language, gets it.
  */
-export const EVEN = "flex w-full *:flex-1 *:px-1";
-/** A few even choices at the right of a `Row`, all one width, so their edges line up down the panel. */
-export const ROW_CHOICES = "flex w-40 shrink-0 *:flex-1 *:px-1";
+export const EVEN = "flex w-full *:min-w-min *:flex-1 *:px-1";
+/** A few even choices at the right of a `Row`, all one width, so their edges line up down the panel. Only words that need more room get it. */
+export const ROW_CHOICES = "flex min-w-40 shrink-0 *:min-w-min *:flex-1 *:px-1";
 
 /** An "i" beside a setting's name: what the setting does, shown only when asked for. */
 export function Info({ label, children }: { label: string; children: ReactNode }) {
   return (
     <Popover>
-      <PopoverTrigger aria-label={`About ${label}`} className="focus-ring item grid size-5 place-items-center text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
+      <PopoverTrigger aria-label={t("look.about", { setting: label })} className="focus-ring item grid size-5 place-items-center text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
         <InfoIcon aria-hidden className="size-3.5" />
       </PopoverTrigger>
       <PopoverContent side="bottom" align="start" className="w-64 px-3 py-2.5 text-xs text-muted-foreground">
@@ -126,7 +127,7 @@ export function Advanced({ children }: { children: ReactNode }) {
       {/* Shut, the row sits right on the foot's line, with the same room above and below its word. */}
       <div className={cn("-mx-3 border-t", !open && "-mb-3")}>
         <button type="button" aria-expanded={open} onClick={() => setOpen(!open)} className="focus-ring flex h-9 w-full items-center justify-between px-3 text-[13px] font-medium text-muted-foreground hover:text-foreground aria-expanded:text-foreground">
-          Advanced
+          {t("look.advanced")}
           <ChevronDown className={cn("size-4 transition-transform", GLIDE, !open && "-rotate-90")} />
         </button>
       </div>
@@ -139,11 +140,10 @@ export function Advanced({ children }: { children: ReactNode }) {
 export type LookState = "saved" | "saving" | "trying";
 
 /**
- * Why a look you try isn't saved, for the foot of every tab. The panel sets it once: while the stage
- * shows an old version or another STEP file, the reason is that, not who builds.
+ * Why a look you try isn't saved, for the foot of every tab: only the builder can save, when it is undefined. The
+ * panel sets it once: while the stage shows an old version or another STEP file, the reason is that, not who builds.
  */
-export const ONLY_BUILDER = "Only the builder can save";
-export const TryingWhy = createContext(ONLY_BUILDER);
+export const TryingWhy = createContext<string | undefined>(undefined);
 
 /**
  * Whether the look is saved, in the foot. Saved is the quiet, usual state: a grey check, no colour.
@@ -151,9 +151,9 @@ export const TryingWhy = createContext(ONLY_BUILDER);
  */
 function SaveState({ state }: { state: LookState }) {
   const why = use(TryingWhy);
-  const words = state === "saved" ? "Saved" : state === "saving" ? "Saving…" : why;
+  const words = state === "saved" ? t("look.saved") : state === "saving" ? t("look.saving") : (why ?? t("look.onlyBuilder"));
   return (
-    <span role="status" aria-label="Look" className="flex min-w-0 items-center gap-1.5">
+    <span role="status" aria-label={t("pages.look")} className="flex min-w-0 items-center gap-1.5">
       <span aria-hidden className="grid size-3 shrink-0 place-items-center">
         {state === "saved" ? <Check className="size-3" strokeWidth={2.5} /> : <span className={cn("size-2 rounded-full", DOTS[state === "saving" ? "busy" : "empty"])} />}
       </span>

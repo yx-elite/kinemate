@@ -1,10 +1,22 @@
 import { AWAY, carriedThings, GROUND, ownerOf, type PlayedBelt, type PlayedGroup, type Start } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 
 /** A step as the words need it: a draft's step and a motion file's step alike. */
 type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: number } | { do: "run"; belt: string; to?: string } | { do: "pass"; thing: string; to: string; at?: string });
 
 /** A number with at most one decimal, such as "0.5" or "1,200". */
-export const round = (value: number) => (Math.round(value * 10) / 10).toLocaleString("en");
+export const round = (value: number) => numberText(Math.round(value * 10) / 10, 1);
+
+/** A number with all its `decimals`, such as "3.0", for one that changes in its place. */
+export const fixed = (value: number, decimals: number) => numberText(Number(value.toFixed(decimals)), decimals, { minimumFractionDigits: decimals, useGrouping: false });
+
+/** Stands for the number while the text round it is read. No text holds it. */
+const MARK = "\u0000";
+/** Writes a text with a `fixed` number in it many times a second, such as at the playhead: the text is read once, and then only its number is new. */
+export function writer(text: (number: string) => string, decimals: number): (value: number) => string {
+  const [before, after] = text(MARK).split(MARK);
+  return (value) => `${before}${fixed(value, decimals)}${after}`;
+}
 
 /** What the steps' words need: every belt and group by its id. */
 export function wordsFor(found: { belts: readonly PlayedBelt[]; groups: readonly PlayedGroup[] }, steps: readonly Said[]) {
@@ -14,59 +26,63 @@ export function wordsFor(found: { belts: readonly PlayedBelt[]; groups: readonly
   const byId = new Map(steps.map((step) => [step.id, step]));
   const nameOf = (id: string) => things.get(id)?.name ?? copies.get(id) ?? id;
   /** A holder of a carried thing by name: a belt or a group, the ground, or away. */
-  const holderOf = (id: string) => (id === GROUND ? "the ground" : id === AWAY ? "away" : nameOf(id));
+  const holderOf = (id: string) => (id === GROUND ? t("motion.holder.ground") : id === AWAY ? t("motion.holder.away") : nameOf(id));
   const kindOf = (id: string) => {
     const thing = things.get(id);
     return thing && "kind" in thing ? thing.kind : copies.has(id) ? "carried" : undefined;
   };
-  /** How a thing changes hands, after its name: it goes onto another carried thing, such as its pallet, or passes to a belt, slide or turn. */
-  const passTo = (to: string) => (kindOf(to) === "carried" ? `goes onto ${nameOf(to)}` : `passes to ${nameOf(to)}`);
-  /** A pass in words: who takes the thing, or that it leaves, comes in or is set down. */
-  const pass = (step: Extract<Said, { do: "pass" }>) => {
-    const thing = nameOf(step.thing);
-    if (step.to === AWAY) return `${thing} leaves`;
-    return `${thing} ${step.to === GROUND ? "is set down" : passTo(step.to)}${step.at ? ` at ${step.at}` : ""}`;
-  };
-  /** The unit a group moves in: mm for a slide, ° for a turn. */
-  const unitOf = (id: string) => (kindOf(id) === "turn" ? "°" : " mm");
+  /** How a thing changes hands: it is set down, goes onto another carried thing, such as its pallet, or passes to a belt, slide or turn. */
+  const passes = (to: string) => (to === GROUND ? "setDown" : kindOf(to) === "carried" ? "onto" : "passes");
+  /** Whether a group turns, so its numbers are degrees and not mm. */
+  const turns = (id: string) => kindOf(id) === "turn";
   return {
     /** What a step does, such as "Pop-up to 100 mm" or "Top belt runs to Lift". */
-    what: (step: Said) => (step.do === "move" ? `${nameOf(step.group)} to ${round(step.to)}${unitOf(step.group)}` : step.do === "pass" ? pass(step) : `${nameOf(step.belt)} runs${step.to ? ` to ${step.to}` : ""}`),
+    what: (step: Said) => {
+      const name = nameOf(ownerOf(step));
+      if (step.do === "move") return t(turns(step.group) ? "motion.step.turn" : "motion.step.slide", { name, to: round(step.to) });
+      if (step.do === "run") return step.to ? t("motion.step.runsTo", { name, station: step.to }) : t("motion.step.runs", { name });
+      if (step.to === AWAY) return t("motion.step.leaves", { name });
+      const to = nameOf(step.to);
+      return step.at ? t(`motion.step.${passes(step.to)}At`, { name, to, station: step.at }) : t(`motion.step.${passes(step.to)}`, { name, to });
+    },
     /**
      * A step's own short label on its bar: where it goes, or that it runs. A slide shows which way
      * from where it stood (`from`): ↑ out, ↓ back, such as "↑25".
      */
     label: (step: Said, from?: number) => {
-      if (step.do === "run") return step.to ? `to ${step.to}` : "runs";
-      if (step.do === "pass") return step.to === AWAY ? "leaves" : `→ ${holderOf(step.to)}`;
-      if (kindOf(step.group) === "turn") return `${round(step.to)}°`;
+      if (step.do === "run") return step.to ? t("timeline.label.runsTo", { station: step.to }) : t("timeline.label.runs");
+      if (step.do === "pass") return step.to === AWAY ? t("timeline.label.leaves") : `→ ${holderOf(step.to)}`;
+      const value = round(step.to);
+      if (turns(step.group)) return t("common.degrees", { value });
       const way = from === undefined || from === step.to ? "" : step.to > from ? "↑" : "↓";
-      return way ? `${way}${round(step.to)}` : `${round(step.to)} mm`;
+      return way ? `${way}${value}` : t("common.mm", { value });
     },
     /**
      * What a step does and which way, from where its group stood before it (`from`): "Extends 0 →
      * 25 mm", "Retracts 25 → 0 mm", "Turns 0° → 90°", "Runs forward to Station 1" or "Passes to
-     * Pop-up".
+     * Pop-up". On its own card the thing is the title, so the words start with what happens to it.
      */
     does: (step: Said, from: number) => {
+      if (step.do === "run") return step.to ? t("timeline.does.runsTo", { station: step.to }) : t("timeline.does.runs");
       if (step.do === "pass") {
-        // On its own card the thing is the title, so the words start with what happens to it.
-        if (step.to === AWAY) return "Leaves the machine";
-        const to = passTo(step.to);
-        return `${step.to === GROUND ? "Is set down" : `${to[0].toUpperCase()}${to.slice(1)}`}${step.at ? ` at ${step.at}` : ""}`;
+        if (step.to === AWAY) return t("timeline.does.leaves");
+        const to = nameOf(step.to);
+        return step.at ? t(`timeline.does.${passes(step.to)}At`, { to, station: step.at }) : t(`timeline.does.${passes(step.to)}`, { to });
       }
-      if (step.do === "run") return `Runs forward${step.to ? ` to ${step.to}` : ""}`;
-      if (kindOf(step.group) === "turn") return `Turns ${round(from)}° → ${round(step.to)}°`;
-      if (step.to === from) return `Stays at ${round(step.to)} mm`;
-      return `${step.to > from ? "Extends" : "Retracts"} ${round(from)} → ${round(step.to)} mm`;
+      const way = { from: round(from), to: round(step.to) };
+      if (turns(step.group)) return t("timeline.does.turns", way);
+      if (step.to === from) return t("timeline.does.staysAt", { at: way.to });
+      return t(step.to > from ? "timeline.does.extends" : "timeline.does.retracts", way);
     },
     /** When a step starts, such as "first", "after Pop-up, wait 0.5 s" or "with Top belt". */
     start: (step: Said) => {
       const { start } = step;
-      if ("first" in start) return `first${start.wait ? `, wait ${round(start.wait)}\u00a0s` : ""}`;
-      const other = byId.get("after" in start ? start.after : start.with);
-      const name = other ? nameOf(ownerOf(other)) : "after" in start ? start.after : start.with;
-      return `${"after" in start ? "after" : "with"} ${name}${start.wait ? `, wait ${round(start.wait)}\u00a0s` : ""}`;
+      const seconds = start.wait ? round(start.wait) : undefined;
+      if ("first" in start) return seconds === undefined ? t("timeline.start.first") : t("timeline.start.firstWait", { seconds });
+      const [rule, id] = "after" in start ? (["after", start.after] as const) : (["with", start.with] as const);
+      const other = byId.get(id);
+      const name = other ? nameOf(ownerOf(other)) : id;
+      return seconds === undefined ? t(`timeline.start.${rule}`, { name }) : t(`timeline.start.${rule}Wait`, { name, seconds });
     },
     nameOf,
     holderOf,

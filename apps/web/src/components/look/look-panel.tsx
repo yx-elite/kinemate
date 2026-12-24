@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import Link from "next/link";
 import { useEffect, useMemo, useState } from "react";
@@ -11,7 +12,7 @@ import { buttonVariants } from "@/components/ui/button";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { MachineColours } from "./colour-picker";
 import { MaterialsSettings } from "./materials-settings";
-import { EVEN, type LookState, ONLY_BUILDER, TryingWhy } from "./parts";
+import { EVEN, type LookState, TryingWhy } from "./parts";
 import { QualitySettings } from "./quality-settings";
 import { SceneSettings } from "./scene-settings";
 
@@ -25,10 +26,10 @@ export type { LookState } from "./parts";
 
 type Tab = "scene" | "materials" | "quality";
 
-const TABS: Choice<Tab>[] = [
-  { value: "scene", label: "Scene" },
-  { value: "materials", label: "Materials" },
-  { value: "quality", label: "Quality" },
+const tabs = (): Choice<Tab>[] => [
+  { value: "scene", label: t("look.scene.title") },
+  { value: "materials", label: t("look.materials.title") },
+  { value: "quality", label: t("look.quality.title") },
 ];
 
 type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" | "onFactoryOpen"> &
@@ -52,7 +53,7 @@ type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" |
 
 /** The panel's title. Whether what you see is saved shows in each tab's foot. */
 export function LookTitle() {
-  return <h2 className={cn(CARD_TITLE, "mr-auto")}>Look</h2>;
+  return <h2 className={cn(CARD_TITLE, "mr-auto")}>{t("pages.look")}</h2>;
 }
 
 /**
@@ -87,7 +88,7 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
           <PanelHead>
             <LookTitle />
             {side === null && closeHref && (
-              <Link href={closeHref} aria-label="Close the look settings" className={buttonVariants({ variant: "quiet", size: "icon-sm" })}>
+              <Link href={closeHref} aria-label={t("look.close")} className={buttonVariants({ variant: "quiet", size: "icon-sm" })}>
                 <XIcon size={16} />
               </Link>
             )}
@@ -95,10 +96,10 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
         )}
         {/* The tabs fill the panel's width, each as wide as the others. */}
         <div className="shrink-0 px-3 pt-1 pb-2">
-          <Segmented size="sm" label="Settings" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
+          <Segmented size="sm" label={t("look.tabs")} value={tab} onChange={setTab} choices={tabs()} className={EVEN} />
         </div>
         {/* The foot of every tab says why a look you try isn't saved. */}
-        <TryingWhy value={viewingWhy ?? ONLY_BUILDER}>
+        <TryingWhy value={viewingWhy}>
           {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} state={state} />}
           {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} onPoint={onPointMaterial} state={state} />}
           {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} state={state} />}

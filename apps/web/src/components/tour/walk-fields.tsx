@@ -1,6 +1,7 @@
 "use client";
 
 import { EYE_HEIGHT } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ArrowUp, Box, Plus, TriangleAlert, X } from "lucide-react";
 import { dotsOnHover } from "@/components/action-menu";
 import { Tool } from "@/components/model/stage-tools";
@@ -23,12 +24,12 @@ export function WalkFields({ camera: line, walk: { camera, way, spots }, showcas
   const things = showcase.lookChoices(points.flatMap(({ looks }) => looks ?? []), selected).map((choice) => ({ ...choice, icon: Box }));
   return (
     <div className="flex flex-col">
-      <Field label="Points">
+      <Field label={t("tour.walk.points")}>
         <span className="flex items-center justify-between text-muted-foreground">
-          Looks at
+          {t("tour.walk.looksAt")}
           {canAddPoint(camera) && (
             <Tool
-              label="Add a point"
+              label={t("tour.walk.add")}
               render={
                 <Button
                   variant="quiet"
@@ -50,16 +51,16 @@ export function WalkFields({ camera: line, walk: { camera, way, spots }, showcas
         <div key={n} className="contents">
           <div className="group grid h-8 grid-cols-[6.125rem_minmax(0,1fr)] items-center gap-x-2" onPointerEnter={() => pointed.put(n)} onPointerLeave={() => pointed.put(null)}>
             <span className="flex items-center gap-1">
-              <button type="button" aria-label={`Show point ${n + 1} on the machine`} onClick={line.showWalk} className="point-mark focus-ring">
+              <button type="button" aria-label={t("tour.walk.show", { number: n + 1 })} onClick={line.showWalk} className="point-mark focus-ring">
                 {n + 1}
               </button>
               {canRemovePoint(camera) && (
-                <Button variant="quiet" size="icon-sm" aria-label={`Remove point ${n + 1}`} onClick={() => setWalk((walk) => removePoint(walk, n))} className={dotsOnHover}>
+                <Button variant="quiet" size="icon-sm" aria-label={t("tour.walk.remove", { number: n + 1 })} onClick={() => setWalk((walk) => removePoint(walk, n))} className={dotsOnHover}>
                   <X />
                 </Button>
               )}
             </span>
-            <PickMenu label={`What the camera looks at from point ${n + 1}`} value={looks ?? ""} options={[{ value: "", label: "Straight ahead", icon: ArrowUp }, ...things]} disabled={false} onChange={(next) => setWalk((walk) => turnPoint(walk, n, next || undefined))} className="w-full" />
+            <PickMenu label={t("tour.walk.looksAtLabel", { number: n + 1 })} value={looks ?? ""} options={[{ value: "", label: t("tour.walk.ahead"), icon: ArrowUp }, ...things]} disabled={false} onChange={(next) => setWalk((walk) => turnPoint(walk, n, next || undefined))} className="w-full" />
           </div>
           {spots
             .filter(({ share }) => share >= way.shares[n]! && share < (way.shares[n + 1] ?? 0))
@@ -72,14 +73,14 @@ export function WalkFields({ camera: line, walk: { camera, way, spots }, showcas
                   {line.spotWords(spot)}
                 </span>
                 <Button variant="link" size="sm" className="px-0 text-(length:--fs-row)" onClick={() => line.lookThrough(spot.paths)}>
-                  See through
+                  {t("tour.walk.seeThrough")}
                 </Button>
               </div>
             ))}
         </div>
       ))}
-      <Field label="Eye height">
-        <NumberField label="Eye height" value={eye / 1000} unit="m" least={EYE_HEIGHT.least / 1000} most={EYE_HEIGHT.most / 1000} onCommit={(metres) => setWalk((walk) => ({ ...walk, eye: Math.round(metres * 1000) }))} className="w-full" />
+      <Field label={t("tour.walk.eyeHeight")}>
+        <NumberField label={t("tour.walk.eyeHeight")} value={eye / 1000} unit={t("common.unit.metres")} least={EYE_HEIGHT.least / 1000} most={EYE_HEIGHT.most / 1000} onCommit={(metres) => setWalk((walk) => ({ ...walk, eye: Math.round(metres * 1000) }))} className="w-full" />
       </Field>
     </div>
   );

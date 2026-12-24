@@ -1,4 +1,5 @@
 import type { Zone } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { ReactNode } from "react";
 
 /** Lines in the text colour, and shapes filled with a faint wash of it, so a picture reads in both themes. */
@@ -46,7 +47,7 @@ export function MachinePicture({ className }: { className?: string }) {
         <path d="M208 160v24M214 160v24M220 160v24" fill="none" strokeWidth="1.5" />
       </g>
       <text x="174" y="111" textAnchor="middle" fontSize="18" fontWeight="600" letterSpacing="0.36" className="fill-foreground font-sans">
-        MACHINE
+        {t("look.factory.machine")}
       </text>
     </svg>
   );

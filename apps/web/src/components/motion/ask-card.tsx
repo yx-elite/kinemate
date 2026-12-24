@@ -1,18 +1,18 @@
 "use client";
 
 import { allowOrDeny, type MotionFile } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { AnimatePresence, motion, useIsPresent, useReducedMotion } from "motion/react";
 import { cn } from "cn";
 import { MessagesSquare } from "lucide-react";
 import { useState } from "react";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
-import { AGENT } from "@/lib/agent";
 import { useShotNames } from "@/components/tour/suggested-tour";
-import { askText, changesWhat } from "./change-words";
+import { asksText, askText } from "./change-words";
 import type { Asked } from "./chat-items";
 import { Answers, type Question, QuestionSet, sayWhyNotSent, setOf } from "./answers";
-import { AllowOrDeny, ChangeAsk, Ticking, WorkingMark } from "./chat-steps";
+import { ALLOW, AllowOrDeny, ChangeAsk, DENY, Ticking, WorkingMark } from "./chat-steps";
 import { CORNER_WIDE, OPEN } from "./prompt-bar";
 
 /** How many cards show behind the front one, however many wait. */
@@ -87,7 +87,7 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
             style={{ borderRadius: CORNER }}
             className="menu relative origin-top"
           >
-            <AskCard item={front} together={front.kind === "question" ? setOf(front, waiting) : []} place={cards.length > 1 ? `1 of ${cards.length}` : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
+            <AskCard item={front} together={front.kind === "question" ? setOf(front, waiting) : []} place={cards.length > 1 ? t("chat.ask.place", { place: 1, all: cards.length }) : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
           </motion.div>
         </AnimatePresence>
       </div>
@@ -112,25 +112,25 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
   const allows = item.kind === "question" && allowOrDeny(item.options);
   const question = item.kind === "question" && !allows;
   const set = together.length > 0;
-  const tag = item.kind === "change" ? "Change" : set ? "Questions" : question ? "Question" : allows ? "Approved step" : "Tool request";
+  const tag = item.kind === "change" ? "change" : set ? "questions" : question ? "question" : allows ? "approvedStep" : "toolRequest";
   return (
-    <section aria-label={item.kind === "change" ? `${AGENT} asks to change ${changesWhat(item)}` : `${AGENT} needs your answer`} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
+    <section aria-label={item.kind === "change" ? asksText(item) : t("chat.ask.needsAnswer")} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
       <div className="flex h-7 items-center gap-2 text-muted-foreground">
         <WorkingMark />
-        <span>{AGENT} asks</span>
-        <Tag>{tag}</Tag>
+        <span>{t("chat.ask.asks")}</span>
+        <Tag>{t(`chat.ask.kinds.${tag}`)}</Tag>
         <span className="ml-auto flex items-center gap-2 text-xs tabular-nums">
           {place && <span>{place}</span>}
           {place && since !== undefined && <span aria-hidden>·</span>}
           {since !== undefined && <Ticking from={since} />}
-          <Button variant="quiet" size="icon-sm" aria-label="Open the chat" title="Open the chat" className="-mr-1.5" onClick={onOpen}>
+          <Button variant="quiet" size="icon-sm" aria-label={t("chat.open")} title={t("chat.open")} className="-mr-1.5" onClick={onOpen}>
             <MessagesSquare size={16} />
           </Button>
         </span>
       </div>
       {!set && (
         <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
-          {item.kind === "question" ? item.question : item.kind === "change" ? askText(item, names).headline : `${AGENT} asks first: ${item.words}`}
+          {item.kind === "question" ? item.question : item.kind === "change" ? askText(item, names).headline : t("chat.ask.asksFirstWhat", { what: item.words })}
         </p>
       )}
       {set ? (
@@ -146,12 +146,12 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
           <Answers question={item} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
         </div>
       ) : (
-        <AllowOrDeny className="mb-3" disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? "Allow" : "Deny") : onPermit(item.id, allow))} />
+        <AllowOrDeny className="mb-3" disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? ALLOW : DENY) : onPermit(item.id, allow))} />
       )}
       {question && !set && (
         <div className="flex h-10 items-center border-t">
           <Button variant="link" size="sm" disabled={sending} className="-ml-2.5" onClick={() => send(onAnswer(item.id, null))}>
-            Skip, use your best guess
+            {t("chat.ask.skipGuess")}
           </Button>
         </div>
       )}

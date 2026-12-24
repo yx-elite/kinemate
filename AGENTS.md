@@ -197,7 +197,7 @@ truth files say what moves and where each pin is; the score can't score them yet
   says where it stands, not what it says. One whole sentence each, with blanks (`{{why}}`) for what changes and
   two forms for a count (`parts_one`, `parts_other`). Call `t()` inside a component or a function; a list with
   texts is a function too (`const themes = () => [...]`). Lint fails on a text written into a
-  screen, but for the files that still wait in `englishFiles` in `apps/web/eslint.config.mjs`: never add one there.
+  screen. `englishFiles` in `apps/web/eslint.config.mjs` is for words no person reads: never add a screen there.
   An error, or any sentence Kinora or a log reads too, is `say("errors.moduleExists", { name })`: `told` writes it in
   the person's language and `inEnglish` for the other. See `docs/languages.md`.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the

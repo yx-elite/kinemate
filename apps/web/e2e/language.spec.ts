@@ -1,9 +1,11 @@
-import { writeFile } from "node:fs/promises";
+import { readFile, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testText } from "../../../packages/words/src/test-language";
+import { testWorkspaces } from "../playwright.config";
 import { ask, choose, freshLine, openAndBuild, ready } from "./helpers";
-import { conveyor, makeConveyor } from "./motion-page";
-import { changeSettings, freshUsage, readSettings, usageFile, usageLine } from "./provider";
+import { conveyor, conveyorTruth, makeConveyor, openMotion, proposal, script, type Step, stopLeftRun } from "./motion-page";
+import { changeSettings, fakeSays, freshUsage, readSettings, usageFile, usageLine } from "./provider";
 
 // The helper of the tests offers the languages that aren't finished too (`firstHelperEnv`).
 const TEST_LANGUAGE = "[Tëšt låñgüågé]";
@@ -96,6 +98,8 @@ test("the helper's messages come in the language of the app, and follow a new on
 });
 
 test.describe("in the test language, no text is missed or cut off", () => {
+  // A folder for each test: the helper knows a module's chats by its folder.
+  test.beforeEach(({}, testInfo) => void (line.parent = path.join(testWorkspaces, `language-${testInfo.testId.slice(-8)}`)));
   const line = freshLine("language");
   freshUsage();
   test.beforeEach(async () => {
@@ -104,26 +108,28 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await changeSettings({ language: "en-XA", recentWorkspaces: recentWorkspaces.filter(({ id }: { id: string }) => id === line.workspace.id), recentModules: [], pinned: [] });
   });
 
-  /** An English text as it shows in the test language. Its blanks are filled in already. */
-  const inTest = (english: string) => testText(english);
+  /** An English text as it shows in the test language. Of its blanks it may have only `{{agent}}`. */
+  const inTest = (english: string) => testText(english).replaceAll("{{agent}}", "Kinora");
   const button = (place: Page | Locator, english: string) => place.getByRole("button", { name: inTest(english), exact: true });
 
   /**
    * What is wrong with the texts inside `box`. A text from packages/words has accents or a bracket there,
    * so a word with neither was never moved into it, unless it is the same in every language: a name, a key, a
    * unit, a date, a file or a folder. A text with no room for its end has none for a longer language.
-   * `names` are the names that stand in this box.
+   * `names` are the names that stand in this box. The view cube is in English until it moves too.
    */
   const textProblems = (box: Locator, names: string[] = []) =>
     box.evaluate((element, names) => {
       const [missing, cut] = [new Set<string>(), new Set<string>()];
-      const same = /\b(?:Kinemate|STEP|Ctrl|Esc|Enter|[kM]B|mm|[AP]M|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g;
+      const same = /\b(?:Kinemate|Kinora|STEP|Ctrl|Alt|Shift|Esc|Enter|[kM]B|mm|[AP]M|Mon|Tue|Wed|Thu|Fri|Sat|Sun|Jan|Feb|Mar|Apr|May|Jun|Jul|Aug|Sep|Oct|Nov|Dec)\b/g;
       const missed = (text: string) => {
         if (/[^\p{ASCII}·×…–—‘’“”⌘⌃⌥⇧]|[[\]]/u.test(text)) return false;
         const words = names.reduce((left, name) => left.replaceAll(name, " "), text);
         return /[a-z]{2}/i.test(words.replace(/\S*(?:[\d/\\]|\.\w)\S*/g, " ").replace(same, " "));
       };
+      const CUBE = '[aria-label="View cube"]';
       for (const labelled of [element, ...element.querySelectorAll("*")]) {
+        if (labelled.closest(CUBE)) continue;
         for (const name of ["aria-label", "title", "placeholder", "alt"]) {
           const text = labelled.getAttribute(name)?.trim();
           if (text && missed(text)) missing.add(`${name}: ${text}`);
@@ -134,10 +140,10 @@ test.describe("in the test language, no text is missed or cut off", () => {
         const node = texts.currentNode;
         const parent = node.parentElement!;
         const text = node.textContent!.trim();
-        if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
+        if (!text || parent.closest(`script, style, noscript, ${CUBE}`) || !parent.checkVisibility()) continue;
         if (missed(text)) missing.add(text);
-        // A name, a folder or a date may be cut off: its whole text shows when you point at it.
-        if (!/^\[[^/\\]*\]$/.test(text)) continue;
+        // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
+        if (!/^\[[^/\\]*\]$/.test(text) || parent.closest("[title]")?.getAttribute("title")!.includes(text)) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         const { right } = range.getBoundingClientRect();
@@ -150,13 +156,14 @@ test.describe("in the test language, no text is missed or cut off", () => {
       }
       return { missing: [...missing], cut: [...cut] };
     }, names);
+  const eachPlace = expect.configure({ soft: true, timeout: 2_000 });
   /** Checks all that shows, or only `box`, and says where a problem is. */
   const check = async (page: Page, where: string, names?: string[], box = page.locator("body")) => {
     await expect(html(page)).toHaveAttribute("lang", "en-XA");
-    // What a page asks the helper for after it loads has its texts too.
-    await page.waitForLoadState("networkidle");
-    // All places are looked at, also after one with a problem.
-    expect.soft(await textProblems(box, names), where).toEqual({ missing: [], cut: [] });
+    // What a page asks the helper for after it loads has its texts too. A page with a 3D view never stops asking.
+    if ((await page.locator("html[data-stage]").count()) === 0) await page.waitForLoadState("networkidle");
+    // All places are looked at, also after one with a problem. What still opens or glides has a moment to get its room.
+    await eachPlace.poll(() => textProblems(box, names), where).toEqual({ missing: [], cut: [] });
   };
   /** Opens a dialog or a menu with `open`, checks it, and closes it again. */
   const checkOpened = async (page: Page, where: string, role: "dialog" | "menu", open: () => Promise<void>, names?: string[]) => {
@@ -195,15 +202,18 @@ test.describe("in the test language, no text is missed or cut off", () => {
     }
   });
 
-  test("on the pages of a workspace and a module, and in the Share window", { tag: ["@home", "@model", "@versions", "@sharing"] }, async ({ page, baseURL }) => {
-    // The real worker processes the conveyor first.
+  /** A module with the test conveyor in it, processed by the real worker. In English: the tests' own steps find the buttons by their English names. */
+  async function importConveyor(page: Page, helper: string) {
     test.setTimeout(120_000);
     makeConveyor();
-    // The tests' own steps find the buttons by their English names.
-    await ask(baseURL!, "settings", { language: "en" });
+    await ask(helper, "settings", { language: "en" });
     await openAndBuild(page, line.workspace.id);
     await choose(page, conveyor);
     await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  }
+
+  test("on the pages of a workspace and a module, and in the Share window", { tag: ["@home", "@model", "@versions", "@sharing"] }, async ({ page, baseURL }) => {
+    await importConveyor(page, baseURL!);
     await page.getByRole("region", { name: "Versions" }).getByRole("button", { name: "Save version" }).click();
     await page.keyboard.press("Enter");
     await expect(page.getByText("Saved as v001")).toBeVisible();
@@ -224,8 +234,8 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await expect(page.getByText("v001").first()).toBeVisible();
     await check(page, "Versions", names);
 
-    // The page under the Share window has not moved yet, so only the window counts. Its three kinds of file stand
-    // side by side in a narrow place: they fit in Chinese, but not in words 40% longer than English.
+    // The three kinds of file in the Share window stand side by side in a narrow place: they fit in Chinese, but not
+    // in words 40% longer than English. So there a text may be cut off, but not missed.
     await page.goto(`${infeed}/model`);
     await expect(async () => {
       await button(page, "Share").click({ timeout: 5_000 });
@@ -247,5 +257,196 @@ test.describe("in the test language, no text is missed or cut off", () => {
     } finally {
       await changeSettings({ welcomed: true });
     }
+  });
+
+  /** What the test conveyor's parts are called. */
+  const PARTS = ["Test Conveyor", "Frame (SUB)", "Belt Module (SUB)", "Stopper Unit (SUB)", "Pop-up Unit (SUB)", "Proximity Sensor", "Pallet (SUB)", "Cable Tray", "Connector Block; 44-pin", "Side Rail", "Leg", "Levelling Foot", "Pulley Shaft", "Infeed"];
+  const radio = (place: Page | Locator, english: string) => place.getByRole("radio", { name: inTest(english), exact: true });
+  /** The 3D view, which has no name in English here. */
+  const view = (page: Page) => page.locator('[role="img"][data-state="ready"]').first();
+
+  test("on the Model and Look pages, and in what opens on them", { tag: ["@model", "@look"] }, async ({ page, baseURL }) => {
+    await importConveyor(page, baseURL!);
+    await ask(baseURL!, "settings", { language: "en-XA" });
+
+    const names = [...SIDEBAR, ...PARTS];
+    const model = `/workspaces/${line.workspace.id}/modules/infeed/model`;
+    await page.goto(model);
+    await expect(view(page)).toBeVisible();
+    await check(page, "Model", names);
+    const tree = page.getByRole("region", { name: inTest("Parts tree"), exact: true });
+    const row = tree.getByRole("listitem").nth(2);
+    await row.getByRole("button").first().click();
+    await check(page, "Model, with a part chosen", names);
+    await checkOpened(page, "A part's menu", "menu", () => row.click({ button: "right" }), names);
+    await button(tree, "Search parts").click();
+    await check(page, "Model, with the parts' search", names);
+    for (const card of ["Display", "Views", "Placement"]) await checkOpened(page, `The card ${card}`, "dialog", () => button(page, card).click(), names);
+    await button(page, "Section").click();
+    await check(page, "Model, while you pick a face to cut along", names);
+
+    await page.goto(`${model}?view=look`);
+    await expect(view(page)).toBeVisible();
+    for (const tab of ["Scene", "Materials", "Quality"]) {
+      await radio(page, tab).click();
+      await check(page, `Look › ${tab}`, names);
+    }
+    await button(page, "Advanced").click();
+    await check(page, "Look › Quality, with its advanced settings", names);
+    await radio(page, "Scene").click();
+    await radio(page, "Factory").click();
+    await button(page, "Factory settings").click();
+    await check(page, "Look › Factory settings", names);
+  });
+
+  /** What the names on the Motion page are here, and what Kinora says in English. */
+  const MOVES = ["Top belt", "Stopper 1", "Pop-up", "Pallet 1", "Station 3", "Way out", "It sets the pallet down", "The pallet goes on", "It stops the pallet", "The pallet leaves", "Its pulleys turn", "A rod in a cylinder", "It lifts the pallet", "It rides the belt", "Claude Max", "Opus"];
+
+  /** A motion with one of each: a belt, a stopper, a pop-up that lifts, a pallet that is carried, and a step for each of them. */
+  async function wholeMotion() {
+    const [found, truth] = await Promise.all([proposal(), readFile(conveyorTruth, "utf8").then((text) => JSON.parse(text))]);
+    const inMachine = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
+    const lift = truth.motions.find((motion: { group: string }) => motion.group === "popup");
+    const pallet = truth.groups.pallet.filter((part: string) => part.startsWith(`${truth.pallets[0].path}/`));
+    return {
+      ...found,
+      groups: [
+        ...found.groups,
+        { id: "popup", name: "Pop-up", parts: inMachine(truth.groups.popup), evidence: "It lifts the pallet.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: lift.stroke, modelledAt: lift.modelledAt, carries: { from: lift.freeTravel } },
+        { id: "pallet-1", name: "Pallet 1", parts: inMachine(pallet), evidence: "It rides the belt.", sure: "low", kind: "carried", on: "top" },
+      ],
+      stations: [{ name: "Station 3", at: [0, 900, 0] }, { name: "Way out", at: [-1200, 900, 0] }],
+      cycle: [
+        { id: "lower", do: "move", group: "popup", to: 0, start: { first: true }, time: 6, why: "It sets the pallet down." },
+        { id: "run", do: "run", belt: "top", to: "Way out", start: { after: "lower" }, time: 10, why: "The pallet goes on." },
+        { id: "stop", do: "move", group: "stop1", to: 25, start: { with: "run", wait: 0.5 }, time: 4, why: "It stops the pallet." },
+        { id: "gone", do: "pass", thing: "pallet-1", to: "away", start: { after: "run" }, time: 1, why: "The pallet leaves." },
+      ],
+    };
+  }
+
+  test.afterEach(async ({ page, baseURL }) => {
+    // This computer runs one run at a time, so one that a failed test left going is stopped here.
+    await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
+    await changeSettings({ provider: null, askBeforeChange: undefined });
+  });
+
+  const dockOf = (page: Page) => page.getByRole("region", { name: inTest("Timeline"), exact: true });
+  const chatOf = (page: Page) => page.getByRole("region", { name: inTest("Chat"), exact: true });
+  /** Opens the Motion page in the test language, with a stand-in Kinora that plays `steps` in its next run. */
+  async function motionPage(page: Page, helper: string, steps: Step[]) {
+    makeConveyor();
+    await fakeSays("ok");
+    await changeSettings({ provider: { kind: "claude-code" }, language: "en", askBeforeChange: true });
+    await script(steps);
+    await openMotion(page, line.workspace.id);
+    test.setTimeout(180_000);
+    await ask(helper, "settings", { language: "en-XA" });
+    // The timeline's bar is full at 1280 px in English already.
+    await page.setViewportSize({ width: 1600, height: 900 });
+    await page.reload();
+    await expect(view(page)).toBeVisible();
+  }
+  /** Sends `words` to Kinora from the bar that shows. */
+  async function send(page: Page, words: string) {
+    await page.getByRole("textbox", { name: inTest("Message {{agent}}") }).fill(words);
+    await button(page, "Send").click();
+  }
+
+  test("on the Motion page, with its timeline, its cards and the tour", { tag: ["@motion"] }, async ({ page, baseURL }) => {
+    await motionPage(page, baseURL!, [{ call: "submit_proposal", args: { proposal: await wholeMotion() } }]);
+    const names = [...SIDEBAR, ...PARTS, ...MOVES];
+    await check(page, "Motion, before anything moves", names);
+    await send(page, "/find");
+    const dock = dockOf(page);
+    await expect(button(dock, "Accept all")).toBeVisible({ timeout: 30_000 });
+    await check(page, "Motion, with a draft", names);
+    await button(dock, "Accept all").click();
+    await expect(button(dock, "Accept all")).toBeHidden();
+
+    const bars = dock.getByRole("group", { name: inTest("Steps on the timeline") }).locator(".bar");
+    for (let at = 0; at < 4; at++) {
+      await bars.nth(at).click();
+      await check(page, `Motion, with step ${at + 1} open`, names);
+    }
+    await checkOpened(page, "A step's menu", "menu", () => bars.first().click({ button: "right" }), names);
+    await checkOpened(page, "A row's menu", "menu", () => dock.getByRole("list", { name: inTest("Rows") }).getByText("Stopper 1").click({ button: "right" }), names);
+    await page.getByRole("region", { name: inTest("Parts tree"), exact: true }).getByText("Cable Tray").click({ button: "right" });
+    await check(page, "A part's menu on Motion", names, page.getByRole("menu"));
+    await page.getByRole("menuitem", { name: inTest("Make this move") }).click();
+    await check(page, "Motion, while you make a move", names);
+    await button(page, "Cancel").last().click();
+    await checkOpened(page, "The cycle's target", "dialog", () => dock.getByRole("button", { name: inTest("Cycle time") }).click(), names);
+    await checkOpened(page, "The camera's menu", "menu", () => dock.getByRole("button", { name: /^\[Çåmérå/ }).last().click(), names);
+    await radio(dock, "Steps").click();
+    await check(page, "Motion, as a list of steps", names);
+    await radio(dock, "Timeline").click();
+
+    await dock.getByRole("group", { name: inTest("Shots on the timeline") }).getByRole("button").nth(1).click();
+    await check(page, "Motion, with a shot open", names);
+    await page.getByRole("button", { name: inTest("More") }).click();
+    await check(page, "Motion, with all of a shot's settings", names);
+    await radio(dock, "Camera view").click();
+    await check(page, "Motion, in the camera's view", names);
+    await button(page, "Walk").click();
+    await check(page, "Motion, with a shot that walks", names);
+    await checkOpened(page, "A new shot", "dialog", () => button(dock, "Add a shot here").click(), names);
+    await page.keyboard.press("s");
+    await check(page, "The tour as it plays", names);
+    await page.keyboard.press("Escape");
+  });
+
+  test("in the chat with Kinora", { tag: ["@chat"] }, async ({ page, baseURL }) => {
+    const QUESTIONS = ["How fast do the belts run?", "Which stations stop a pallet?", "Bash", "First the stopper.", "Station"];
+    await motionPage(page, baseURL!, [
+      { say: "First the stopper." },
+      { permission: "Bash" },
+      { call: "ask_engineer", args: { question: "How fast do the belts run?", options: ["200 mm/s", "100 mm/s"], recommended: ["200 mm/s"], more: [{ question: "Which stations stop a pallet?", options: ["Station 1", "Station 2"], several: true }] } },
+      { call: "submit_proposal", args: { proposal: await wholeMotion() } },
+    ]);
+    const names = [...SIDEBAR, ...PARTS, ...MOVES, ...QUESTIONS];
+    const box = page.getByRole("textbox", { name: inTest("Message {{agent}}") });
+    for (const typed of ["/", "@"]) {
+      await box.fill(typed);
+      await check(page, `The list after ${typed}`, names);
+    }
+    await box.fill("");
+    await button(page, "Open the chat").first().click();
+    const chat = chatOf(page);
+    await check(page, "The chat, before the first message", names);
+    await button(chat, "Find what moves").click();
+    await expect(button(chat, "Allow")).toBeVisible({ timeout: 30_000 });
+    await check(page, "The chat, while Kinora asks to use a tool", names);
+    await button(chat, "Allow").click();
+    await chat.getByRole("button", { name: "200 mm/s" }).click();
+    await check(page, "The chat, with a set of questions", names);
+    await button(chat, "Skip").click();
+    await button(chat, "Send answers").click();
+    await expect(button(dockOf(page), "Accept all")).toBeVisible({ timeout: 30_000 });
+    await check(page, "The chat, once Kinora is done", names);
+    await button(dockOf(page), "Accept all").click();
+
+    // An approved step is asked about first, then its change waits for you.
+    await dockOf(page).getByRole("checkbox", { name: /Stopper 1/ }).click();
+    const faster = { step: "stop", time: 2, why: "The pallet is light." };
+    await script([
+      { call: "ask_to_change_approved", args: { step: "stop", change: { time: 2 }, why: "The pallet is light." } },
+      { call: "change_steps", args: { changes: [{ ...faster, step: "lower" }] } },
+    ]);
+    await send(page, "Make it faster.");
+    // What Claude Code itself says of its models.
+    const MODELS = ["Fable", "Sonnet", "Haiku", "For complex work and everyday tasks", "For your toughest challenges", "Most efficient for simpler tasks", "Fastest for quick answers"];
+    const said = [...names, "Make it faster", "The pallet is light", "the pallet is light"];
+    await expect(button(chat, "Allow")).toBeVisible({ timeout: 30_000 });
+    await check(page, "The chat, while Kinora asks about an approved step", said);
+    await button(chat, "Deny").click();
+    await expect(button(chat, "Accept")).toBeVisible({ timeout: 30_000 });
+    await check(page, "The chat, while a change waits", said);
+    await button(chat, "Accept").click();
+    await checkOpened(page, "The model's menu", "dialog", () => chat.getByRole("button", { name: /Opus/ }).click(), [...said, ...MODELS]);
+    await checkOpened(page, "The menu of the tool use", "menu", () => chat.getByRole("button", { name: /Tööl üšé/ }).click(), said);
+    await button(chat, "Past chats").click();
+    await check(page, "The past chats", said);
+    await checkOpened(page, "Clear history", "dialog", () => button(chat, "Clear history").click(), said);
   });
 });

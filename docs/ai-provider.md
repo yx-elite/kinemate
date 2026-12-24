@@ -568,7 +568,7 @@ stand-in Claude Code, which speaks Claude Code 2.1.337's messages. Record one ag
 `--scenario "shared chat"` on the recorders below.
 
 **Commands, skills and instructions.** Kinora's commands (`/find`, `/real`, `/check`, `/fill`,
-`/views` and `/tour`) and your skills are written once, in `KINORA_COMMANDS` and `skillCommand` in
+`/views` and `/tour`) and your skills are written once, in `kinoraCommands` and `skillCommand` in
 `@kinemate/schema`, and reach every AI the same way: as the turn's message (`turnMessage`). None is
 turned into a program's own skill or command format, so none can drift. Kinora's instructions are
 one text, `RUN_INSTRUCTIONS`, which each adapter only delivers: Claude Code's system prompt, Codex's

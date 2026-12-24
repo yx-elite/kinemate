@@ -1,9 +1,12 @@
 import path from "node:path";
 import { defineConfig, devices } from "@playwright/test";
 
-export const firstPort = 3100;
+/** Another port lets two copies of the repository run their browser tests at the same time. */
+export const firstPort = Number(process.env.KINEMATE_E2E_PORT ?? 3100);
 const port = firstPort;
-const secondPort = 3110;
+const secondPort = port + 10;
+/** For a third helper that a test starts itself (pieces.spec.ts). */
+export const thirdPort = port + 20;
 // Settings for test runs live here, never in your real settings folder.
 export const testHome = path.resolve(".cache", "e2e-home");
 // A second helper with its own settings and its own person acts as another computer.

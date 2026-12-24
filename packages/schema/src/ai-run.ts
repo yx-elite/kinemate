@@ -736,8 +736,47 @@ export const ALLOW_OR_DENY = ["Allow", "Deny"] as const;
 /** True for a question whose answers are exactly Allow and Deny. */
 export const allowOrDeny = (options: readonly string[]) => options.length === 2 && options[0] === ALLOW_OR_DENY[0] && options[1] === ALLOW_OR_DENY[1];
 
-/** <id>.question.json: a question the tool box asks the engineer. With `several` they may tick more than one option; `recommended` are the options Kinora would pick. */
-export const ToolboxQuestion = z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()), several: z.boolean().optional(), recommended: z.array(z.string()).optional(), set: QuestionSet.optional() });
+/** What one thing of an approved step is now, and what it would become. Null for a thing it doesn't have yet. */
+const change = <What extends string, Value extends z.ZodType>(what: What, value: Value) => z.object({ what: z.literal(what), from: value.nullable(), to: value });
+
+/**
+ * What Kinora asks when it wants to change a step the engineer approved: the step by the names on the
+ * timeline, each thing that would change, or none to take the step away, and why, in Kinora's words.
+ * The tool box writes it as plain facts, because it doesn't know the engineer's language. The helper
+ * writes the question from it.
+ */
+export const ApprovedAsk = z.object({
+  step: z.discriminatedUnion("do", [
+    /** `turns` for a turn, whose `to` is in degrees. A slide's is in mm. */
+    z.object({ do: z.literal("move"), name: z.string(), turns: z.boolean(), to: z.number() }),
+    z.object({ do: z.literal("run"), name: z.string(), to: z.string().optional() }),
+    /** `onto` when `to` is another carried thing, such as the pallet of a carton. */
+    z.object({ do: z.literal("pass"), name: z.string(), to: z.string(), onto: z.boolean(), at: z.string().optional() }),
+  ]),
+  changes: z.array(
+    z.discriminatedUnion("what", [
+      change("to", z.union([z.number(), z.string().min(1)])),
+      change("at", z.string().min(1)),
+      change("time", Seconds),
+      change("profile", MoveProfile),
+      change("axis", Direction),
+      change("origin", Vector),
+      change("travel", z.number()),
+    ]),
+  ),
+  why: z.string(),
+});
+export type ApprovedAsk = z.infer<typeof ApprovedAsk>;
+
+/**
+ * <id>.question.json: a question the tool box asks the engineer, in Kinora's own words, or one to change
+ * an approved step (`approved`), which the helper puts into words. With `several` they may tick more than
+ * one option; `recommended` are the options Kinora would pick.
+ */
+export const ToolboxQuestion = z.union([
+  z.object({ format: z.literal(1), question: z.string().min(1), options: z.array(z.string()), several: z.boolean().optional(), recommended: z.array(z.string()).optional(), set: QuestionSet.optional() }),
+  z.object({ format: z.literal(1), approved: ApprovedAsk, options: z.array(z.string()) }),
+]);
 export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
 
 /**

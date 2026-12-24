@@ -2,6 +2,7 @@
 
 import { blocksOf, carriedThings, type ChangedShot, dollyOf, filmOf, loopOf, moverOf, onLine, ownerOf, playheadAt, SAME_PLACE, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle, type WalkWay } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -321,8 +322,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const askRoom = (): Stretch | null => {
     const stretch = room();
     if (stretch) return stretch;
-    if (shots.length < SHOTS_MAX) toast("No room for a shot here", { description: "Move the playhead away from the next shot." });
-    else toast("The tour is full", { description: `It holds ${SHOTS_MAX} shots at most. Delete one first.` });
+    if (shots.length < SHOTS_MAX) toast(t("tour.noRoom.title"), { description: t("tour.noRoom.about") });
+    else toast(t("tour.full.title"), { description: t("tour.full.about", { count: SHOTS_MAX }) });
     return null;
   };
   /** A shot of `title` that you are about to add in the room `stretch`. */
@@ -337,7 +338,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   };
   const add = (move: CameraMove): boolean => {
     const stretch = room();
-    const shot = stretch && newShot(selected?.name ?? "New shot", stretch);
+    const shot = stretch && newShot(selected?.name ?? t("tour.newShot"), stretch);
     const fields = shot && movedBy(shot, move, true);
     if (!stretch || !fields) return false;
     insert({ ...shot, ...fields }, stretch);
@@ -512,7 +513,10 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     /** Shows the chosen shot's walk on the machine, in Free view. */
     showWalk: () => chosenShot && showWalk(chosenShot.id),
     /** What a walk goes through at `spot`, in words. */
-    spotWords: ({ paths: [first, ...more] }: Spot) => `Goes through ${plain(nameOf(first!))}${more.length > 0 ? ` and ${more.length} more` : ""}`,
+    spotWords({ paths: [first, ...more] }: Spot): string {
+      const thing = plain(nameOf(first!));
+      return more.length > 0 ? t("tour.walk.goesThroughMore", { thing, count: more.length }) : t("tour.walk.goesThrough", { thing });
+    },
     /** Changes the walk of the chosen shot, from how it is kept: shown while you drag, and kept once `done`. */
     setWalk(change: (walk: ShotWalk) => ShotWalk, done = true) {
       const shots = showcase.settled();

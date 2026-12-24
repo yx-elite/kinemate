@@ -1,9 +1,11 @@
 "use client";
 
 import type { StepTime } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { createPortal } from "react-dom";
 import { type PointedStore, usePointed } from "./pointed";
 import type { Hue } from "./rows";
+import { fixed } from "./words";
 
 /** How wide the card gets at most, and how far it stands from its bar and from the window's edge, in pixels. */
 const WIDE = 320;
@@ -40,5 +42,5 @@ export function HoverCard({ store, wordsOf }: { store: PointedStore; wordsOf: (s
 }
 
 /** From when to when a step is, and how long, such as "89.20 s → 89.70 s (0.50 s)". */
-export const timeWords = ({ start, end }: StepTime) => `${start.toFixed(2)} s \u2192 ${end.toFixed(2)} s (${(end - start).toFixed(2)} s)`;
+export const timeWords = ({ start, end }: StepTime) => t("common.times.exact", { from: fixed(start, 2), to: fixed(end, 2), long: fixed(end - start, 2) });
 

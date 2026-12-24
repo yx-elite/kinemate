@@ -1,8 +1,9 @@
 "use client";
 
 import { tourPlaying } from "@/components/tour/showcase";
-import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, sumPrices } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { dateText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -38,7 +39,7 @@ import { useAgentChoice } from "./agent-choice";
 import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
-import { changesWhat } from "./change-words";
+import { asksText } from "./change-words";
 import { type Asked, type Chosen, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
@@ -46,7 +47,7 @@ import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
 import { useProviderStatus } from "@/components/provider/ai-status";
-import { AGENT, ENGINES } from "@/lib/agent";
+import { ENGINES } from "@/lib/agent";
 import { EASE_FLUID } from "@/lib/glide";
 
 /** The chat card on a desk: how wide it may be. */
@@ -354,7 +355,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         setPutAside(aside);
         if (!editing) setDraft(typed);
         if (!editing) setChips(chips);
-        setStartError(failed instanceof Error ? failed.message : `Kinemate couldn't start ${AGENT}.`);
+        setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
       },
     );
   };
@@ -402,10 +403,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const has = (name: string) => name.toLowerCase().includes(asked);
     const first = <Named extends { name: string }>(named: readonly Named[]) => [...named.filter((one) => one.name.toLowerCase().startsWith(asked)), ...named.filter((one) => has(one.name) && !one.name.toLowerCase().startsWith(asked))];
     const movers: Mention[] = [
-      ...first(motion?.groups ?? []).map((group) => ({ thing: { mover: group.id, words: group.name }, kind: "Moving group" })),
-      ...first(motion?.belts ?? []).map((belt) => ({ thing: { mover: belt.id, words: belt.name }, kind: "Belt" })),
+      ...first(motion?.groups ?? []).map((group) => ({ thing: { mover: group.id, words: group.name }, kind: t("chat.box.things.movingGroup") })),
+      ...first(motion?.belts ?? []).map((belt) => ({ thing: { mover: belt.id, words: belt.name }, kind: t("chat.box.things.belt") })),
     ];
-    const parts: Mention[] = first(listed ?? []).map((part) => ({ thing: { path: part.path, words: part.name }, kind: part.kind === "part" ? "Part" : "Sub-assembly" }));
+    const parts: Mention[] = first(listed ?? []).map((part) => ({ thing: { path: part.path, words: part.name }, kind: t(`chat.box.things.${part.kind}`) }));
     return [...movers, ...parts].slice(0, MOST_MENTIONS).map((found) => ({ ...found, n: allRefs.find((ref) => thingKey(ref) === thingKey(found.thing))?.n }));
   };
   const bar = (where: "card" | "dock") => (
@@ -414,7 +415,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onText={setDraft}
       busy={going}
       where={where}
-      placeholder={going ? `${AGENT} is working…` : current && ended ? "Ask a follow-up" : `Ask ${AGENT} about this machine`}
+      asks={current && ended ? "followUp" : "first"}
       error={startError}
       onSend={() => send(messageOf(draft))}
       onStop={run.stop}
@@ -446,21 +447,21 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     <RefsProvider value={refsShown}>
     <div className="flex min-h-0 flex-auto flex-col">
       {titled && (
-        <PanelHead fold="Close the chat" close="Close the chat" onClose={closeChat}>
-          <h2 className={CARD_TITLE}>Chat</h2>
+        <PanelHead fold={t("chat.close")} close={t("chat.close")} onClose={closeChat}>
+          <h2 className={CARD_TITLE}>{t("chat.title")}</h2>
           {(going || sent) && <WorkingMark />}
           <div className="ml-auto flex items-center gap-1.5">
-            <Button variant="quiet" size="icon-sm" aria-label={`Follow what ${AGENT} looks at`} title={`Follow what ${AGENT} looks at`} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
+            <Button variant="quiet" size="icon-sm" aria-label={t("chat.follow")} title={t("chat.follow")} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
               <Crosshair size={16} />
             </Button>
-            <Button variant="quiet" size="icon-sm" aria-label="See through what's in the way" title="See through what's in the way" aria-pressed={see} onClick={() => keepSee(see ? "off" : "on")}>
+            <Button variant="quiet" size="icon-sm" aria-label={t("chat.seeThrough")} title={t("chat.seeThrough")} aria-pressed={see} onClick={() => keepSee(see ? "off" : "on")}>
               <ScanEye size={16} />
             </Button>
-            <Button variant="quiet" size="icon-sm" aria-label="Past chats" title="Past chats on this computer" aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
+            <Button variant="quiet" size="icon-sm" aria-label={t("chat.past.title")} title={t("chat.past.here")} aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
               <History size={16} />
             </Button>
             {canEdit && current && ended && (
-              <Button variant="quiet" size="icon-sm" aria-label="New chat" title="New chat" onClick={newChat}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("chat.new")} title={t("chat.new")} onClick={newChat}>
                 <SquarePen size={16} />
               </Button>
             )}
@@ -494,7 +495,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       {page.kind === "now" && (
         <>
           <ChatScroll stick>
-            {followed === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Reading…</p>}
+            {followed === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">{t("chat.reading")}</p>}
             {current && chat && (
               <ChatSteps
                 items={sent?.cut === undefined ? chat.items : before(chat.items, sent.cut)}
@@ -507,7 +508,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? "Thinking" : undefined}
+                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t("chat.status.thinking") : undefined}
                 onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}
@@ -519,7 +520,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 <div className="flex py-1">
                   <YouSaid message={sent.message} find={sent.find} chips={sent.chips} />
                 </div>
-                <Thinking words={`Starting ${AGENT}`} />
+                <Thinking words={t("chat.status.starting")} />
               </>
             )}
             {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draft.trim(), find: true })} /> : <OnlyBuilder />)}
@@ -541,20 +542,20 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       return (
         <div className="flex w-full flex-col items-center gap-2">
           <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? `${AGENT} asks to change ${changesWhat(pending)}` : waiting.length > 0 ? `${AGENT} needs your answer` : `${AGENT} is working`} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }
     if (fresh && chat?.end) {
       const bad = chat.end.end !== "done";
       const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
-      const words = bad ? endText(chat.end.end) : handedInNow ? `${AGENT} found what moves` : `${AGENT} is done`;
+      const words = bad ? endText(chat.end.end) : t(handedInNow ? "chat.news.foundMoves" : "chat.news.done");
       return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
     if (canEdit) return bar("dock");
-    if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={`See what ${AGENT} found`} onOpen={openChat} />;
+    if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
     // Only the builder asks, but the way into the chat always stands there.
-    return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={`Chat with ${AGENT}`} onOpen={openChat} />;
+    return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("common.chat")} onOpen={openChat} />;
   }
 }
 
@@ -590,7 +591,7 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
             transition={still ? { duration: 0 } : { duration: 0.2, ease: EASE_FLUID }}
             className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2"
           >
-            <Button variant="raised" size="icon-sm" aria-label="Scroll to the newest" title="Scroll to the newest" onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
+            <Button variant="raised" size="icon-sm" aria-label={t("chat.toNewest")} title={t("chat.toNewest")} onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
               <ArrowDown />
             </Button>
           </motion.div>
@@ -603,20 +604,18 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
 const isRunning = (item: ChatItem | undefined) => item?.kind === "tool" && item.state === "running";
 
 function OnlyBuilder() {
-  return <p className="px-1.5 py-1.5 text-(length:--fs-name) leading-relaxed text-muted-foreground">Only the builder can chat with {AGENT}. You see what it found.</p>;
+  return <p className="px-1.5 py-1.5 text-(length:--fs-name) leading-relaxed text-muted-foreground">{t("chat.start.onlyBuilder")}</p>;
 }
 
 /** What the card says before a chat starts: what Kinora does, a way to start finding what moves, and what it runs on. */
 function Welcome({ onFind }: { onFind: () => void }) {
   return (
-    <section aria-label={`Meet ${AGENT}`} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
-      <h3 className="font-heading text-[15px] font-medium tracking-tight">What moves on this machine?</h3>
-      <p className="text-(length:--fs-name) leading-relaxed text-muted-foreground">
-        {AGENT} looks through the parts for belts, slides and turns, and where pallets stop. It asks you when it isn&apos;t sure, and the camera follows what it looks at. Ask it about the machine, too.
-      </p>
-      <div className="flex items-center gap-3 pt-1.5">
-        <Button size="sm" onClick={onFind} title="What you wrote below goes with it, as a hint">
-          Find what moves
+    <section aria-label={t("chat.start.name")} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
+      <h3 className="font-heading text-[15px] font-medium tracking-tight">{t("chat.start.title")}</h3>
+      <p className="text-(length:--fs-name) leading-relaxed text-muted-foreground">{t("chat.start.about")}</p>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5">
+        <Button size="sm" onClick={onFind} title={t("chat.start.hint")}>
+          {t("chat.find.name")}
         </Button>
         <RunsOn />
       </div>
@@ -628,16 +627,16 @@ function Welcome({ onFind }: { onFind: () => void }) {
 function RunsOn() {
   const { status } = useProviderStatus();
   if (!status || status.state === "not-chosen") return null;
-  return <p className="min-w-0 truncate text-xs text-muted-foreground">{(status.state === "ready" && status.runsOn) || `Runs on ${ENGINES[status.kind]}`}</p>;
+  return <p className="min-w-0 truncate text-xs text-muted-foreground">{(status.state === "ready" && status.runsOn) || t("chat.start.runsOn", { engine: ENGINES[status.kind] })}</p>;
 }
 
 /** The newest proposal, read-only, before a chat starts. */
 function Newest({ proposal, shown, onShow }: { proposal: ProposalListed | undefined; shown: string | null; onShow: (show: Shown) => void }) {
   if (!proposal) return null;
   return (
-    <section aria-label="Newest proposal" className="-mx-2 -mb-2">
+    <section aria-label={t("chat.found.newest")} className="-mx-2 -mb-2">
       <p className="px-3 pt-1 pb-1 text-xs text-muted-foreground">
-        Found {dateText(proposal.madeAt)} by {proposal.madeBy.name} · {usdText(proposal.run)}
+        {t("chat.found.by", { when: dayAndTime(proposal.madeAt), person: shownName(proposal.madeBy) })} · {usdText(proposal.run)}
       </p>
       <ProposalView proposal={proposal} shown={shown} onShow={onShow} />
     </section>
@@ -654,21 +653,21 @@ function EndNote({ chat }: { chat: ChatState }) {
   const plan = end.end === "plan-limit";
   return (
     <div className="shrink-0 px-2 pb-2">
-      <section aria-label="Why it stopped" className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-(length:--fs-name)">
+      <section aria-label={t("chat.ended.name")} className="pane-inset flex flex-col gap-1 px-3.5 py-3 text-(length:--fs-name)">
         <p className="flex items-center gap-2 font-semibold leading-snug">
           <CircleAlert aria-hidden size={14} className="shrink-0 text-bad" />
           {endText(end.end)}
         </p>
         <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-          {end.message ?? `${AGENT} stopped here. What it found is kept.`}
-          {plan && limit?.resetsAt && ` You can go on at ${timeText(limit.resetsAt)}.`}
+          {end.message ?? t("chat.ended.kept")}
+          {plan && limit?.resetsAt && ` ${t("chat.ended.goOn", { time: timeText(limit.resetsAt) })}`}
         </p>
         {plan && (
           <div className="mt-1.5 flex items-center gap-2">
             <Button variant="raised" size="sm" render={<Link href="/settings/usage" />} nativeButton={false}>
-              Open Usage
+              {t("chat.ended.openUsage")}
             </Button>
-            {limit && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{Math.round(Math.min(1, limit.used) * 100)}% used</span>}
+            {limit && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{t("chat.ended.used", { percent: Math.round(Math.min(1, limit.used) * 100) })}</span>}
           </div>
         )}
       </section>
@@ -685,24 +684,23 @@ function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean
   const spent = cost && `${usdText(cost)} · ${tokensText(cost)}`;
   const bad = end !== undefined && end.end !== "done";
   return (
-    <div role="status" className="flex min-h-9 shrink-0 items-center gap-2 px-3.5 py-1.5 text-xs text-muted-foreground tabular-nums">
-      <RunMark state={going ? "going" : bad ? "bad" : "done"} />
-      <div className="min-w-0 flex-1">
+    <div role="status" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 px-3.5 py-1.5 text-xs text-muted-foreground tabular-nums">
+      <div className="flex min-w-0 flex-auto items-center gap-2">
+        <RunMark state={going ? "going" : bad ? "bad" : "done"} />
         {going && (
           <p className="truncate">
-            Working · <Ticking from={startedAt} />
+            {t("chat.status.working")} · <Ticking from={startedAt} />
           </p>
         )}
         {end && (
-          <>
-            <p className={cn("truncate", bad ? "text-bad" : "text-foreground")}>
-              {bad && end.end !== "stopped" ? `Stopped · ${endShort(end.end)}` : endText(end.end)} · {secondsText(end.seconds)}
-            </p>
-            {end.message && !bad && <p>{end.message}</p>}
-          </>
+          <p className={cn("truncate", bad ? "text-bad" : "text-foreground")}>
+            {bad && end.end !== "stopped" ? `${t("chat.status.stopped")} · ${endShort(end.end)}` : endText(end.end)} · {secondsText(end.seconds)}
+          </p>
         )}
       </div>
-      {spent && <span className="shrink-0 truncate">{spent}</span>}
+      {/* On a line of its own where both don't fit on one. */}
+      {spent && <span className="ml-auto">{spent}</span>}
+      {end?.message && !bad && <p className="basis-full pl-5.5">{end.message}</p>}
     </div>
   );
 }
@@ -755,19 +753,20 @@ function PastChats({
       <div className="flex h-11 shrink-0 items-center gap-1 pr-3 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
-          Chat
+          {t("chat.title")}
         </Button>
         <h3 className="text-(length:--fs-name) font-medium">
-          History{chats && <span className="font-normal text-muted-foreground"> · {all.length}</span>}
+          {t("chat.past.history")}
+          {chats && <span className="font-normal text-muted-foreground"> · {all.length}</span>}
         </h3>
       </div>
       {all.length > 0 && (
-        <SearchField label="Search chats" value={query} onChange={setQuery} className="shrink-0 px-2.5 pb-2.5" />
+        <SearchField label={t("chat.past.search")} value={query} onChange={setQuery} className="shrink-0 px-2.5 pb-2.5" />
       )}
       <ScrollArea className="min-h-0 flex-auto border-t" fade>
-        {chats?.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">No chats on this computer yet.</p>}
-        {words && found.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">No chat asked &ldquo;{query.trim()}&rdquo;.</p>}
-        <section aria-label="Past chats">
+        {chats?.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">{t("chat.past.none")}</p>}
+        {words && found.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">{t("chat.past.noMatch", { words: query.trim() })}</p>}
+        <section aria-label={t("chat.past.title")}>
         {days.map(({ day, items: those }) => (
           <div key={day} className="pt-1.5 pb-1">
             <div className="flex h-7 items-center justify-between px-3 text-xs text-muted-foreground">
@@ -802,27 +801,27 @@ function PastChats({
           {onNew && (
             <Button className="w-full" onClick={onNew}>
               <SquarePen />
-              New chat
+              {t("chat.new")}
             </Button>
           )}
           {all.length > 0 && (
             <div className="flex h-9 items-center">
               <DeleteButton
-                label="Clear history"
+                label={t("chat.past.clear.name")}
                 words
-                submitLabel="Delete chats"
+                submitLabel={t("chat.past.clear.submit")}
                 disabled={clearable.length === 0}
                 className="-ml-2"
-                title="Clear the history?"
-                description={`${clearable.length} ${clearable.length === 1 ? "chat" : "chats"} on this computer`}
+                title={t("chat.past.clear.title")}
+                description={t("chat.past.clear.count", { count: clearable.length })}
                 onDelete={() => Promise.all(clearable.map((chat) => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${chat.id}`))))}
-                done="History cleared"
+                done={t("chat.past.clear.done")}
                 onDone={onDeleted}
               >
-                Kinemate deletes every chat about this module from this computer, with every step {AGENT} took{going ? ", except the one still working" : ""}. What it handed in stays with the module, for everyone.
+                {t(going ? "chat.past.clear.aboutWorking" : "chat.past.clear.about")}
               </DeleteButton>
               <span className="ml-auto pr-0.5 text-xs text-muted-foreground tabular-nums">
-                {all.length} {all.length === 1 ? "chat" : "chats"} · {totalUsdText(costOfChats(all))}
+                {t("chat.past.count", { count: all.length })} · {totalUsdText(costOfChats(all))}
               </span>
             </div>
           )}
@@ -834,8 +833,8 @@ function PastChats({
 
 /** How a past chat ended, as a small dot and a word: done, working still, or stopped. */
 function ChatDot({ chat, going }: { chat: ChatListed; going: boolean }) {
-  if (going) return <StatusDot state="busy">Working</StatusDot>;
-  if (!chat.ended) return <StatusDot state="empty">Didn&apos;t end</StatusDot>;
+  if (going) return <StatusDot state="busy">{t("chat.status.working")}</StatusDot>;
+  if (!chat.ended) return <StatusDot state="empty">{t("chat.past.didntEnd")}</StatusDot>;
   return <StatusDot state={chat.ended.end === "done" ? "ok" : chat.ended.end === "stopped" ? "empty" : "bad"}>{endText(chat.ended.end)}</StatusDot>;
 }
 
@@ -907,28 +906,28 @@ function PastChat({
       <div className="flex h-11 shrink-0 items-center gap-2 pr-2.5 pl-1.5">
         <Button variant="link" size="sm" className="px-1.5" onClick={onBack}>
           <ChevronLeft size={14} />
-          Past chats
+          {t("chat.past.title")}
         </Button>
         {looks.length > 0 && (
           <Button variant="raised" size="sm" className="ml-auto" onClick={() => setReplaying(replaying === null ? 0 : null)}>
             {replaying === null ? <Play /> : <Square />}
-            {replaying === null ? "Replay" : "Stop"}
+            {t(replaying === null ? "chat.past.replay" : "chat.past.stopReplay")}
           </Button>
         )}
         {found && onContinue && (
-          <Button size="sm" className={cn(looks.length === 0 && "ml-auto")} disabled={busy || opening} title={busy ? `${AGENT} is working in another chat` : "Go on in this chat"} onClick={onContinue}>
-            Continue
+          <Button size="sm" className={cn(looks.length === 0 && "ml-auto")} disabled={busy || opening} title={t(busy ? "chat.past.busyElsewhere" : "chat.past.continueAbout")} onClick={onContinue}>
+            {t("chat.past.continue")}
           </Button>
         )}
         {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && !onContinue && "ml-auto")} onDeleted={onDeleted} />}
       </div>
       <ChatScroll>
-        {found === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Reading…</p>}
-        {found === null && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">Kinemate couldn&apos;t read this chat.</p>}
+        {found === undefined && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">{t("chat.reading")}</p>}
+        {found === null && <p className="px-1.5 py-1.5 text-(length:--fs-name) text-muted-foreground">{t("chat.past.cantRead")}</p>}
         {found && chat && (
           <>
             <p className="px-1.5 pt-1 text-xs text-muted-foreground">
-              {dateText(found.head.startedAt)}
+              {dayAndTime(found.head.startedAt)}
             </p>
             <ChatSteps
               items={chat.items}
@@ -959,17 +958,17 @@ function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDelete
   const title = askedText(chat.hint, chat.find);
   return (
     <DeleteButton
-      label={`Delete chat: ${title}`}
-      submitLabel="Delete chat"
+      label={t("chat.past.delete.name", { chat: title })}
+      submitLabel={t("chat.past.delete.submit")}
       disabled={disabled}
       className={className}
-      title="Delete this chat?"
-      description={`${dateText(chat.startedAt)} · ${title}`}
+      title={t("chat.past.delete.title")}
+      description={`${dayAndTime(chat.startedAt)} · ${title}`}
       onDelete={() => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${chat.id}`))}
-      done="Chat deleted"
+      done={t("chat.past.delete.done")}
       onDone={onDeleted}
     >
-      Kinemate deletes &ldquo;{title}&rdquo; from this computer, with every step {AGENT} took. What it handed in stays with the module, for everyone.
+      {t("chat.past.delete.about", { chat: title })}
     </DeleteButton>
   );
 }
@@ -1015,8 +1014,10 @@ function spentOn(events: readonly RunEvent[]) {
   return { seconds: ends.reduce((sum, end) => sum + end.seconds, 0), ...sumPrices(ends) };
 }
 
-/** A date and time as this computer writes them, such as "12 Dec, 14:05". */
-const dateText = (iso: string) => new Date(iso).toLocaleString(undefined, { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+const DAY_AND_TIME = { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" } as const;
+
+/** A date and time as its reader writes them, such as "12 Dec, 14:05". */
+const dayAndTime = (iso: string) => dateText(iso, DAY_AND_TIME);
 
 /** The chat's rows before what you sent in turn `turn`: what a chat rewound to that turn keeps. */
 function before(items: ChatItem[], turn: number): ChatItem[] {

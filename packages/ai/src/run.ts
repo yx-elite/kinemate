@@ -4,6 +4,7 @@ import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
+import { approvedQuestion } from "./approved-ask.ts";
 import { priceOf } from "./prices.ts";
 import { errorInEnglish, errorText } from "./problems.ts";
 import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
@@ -207,7 +208,10 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   /** Asks the engineer a question of the tool box's. One that doesn't fit its shape gets no answer, and Kinora goes on. */
   const takeQuestion = (id: string, content: unknown) => {
     const { data: question } = ToolboxQuestion.safeParse(content);
-    if (question) return emit({ type: "question", id, question: question.question, options: question.options, several: question.several, recommended: question.recommended, set: question.set });
+    if (question) {
+      const asked = "approved" in question ? { question: approvedQuestion(question.approved) } : { question: question.question, several: question.several, recommended: question.recommended, set: question.set };
+      return emit({ type: "question", id, options: question.options, ...asked });
+    }
     answered(id);
     void writeAnswer(id, null).catch(() => {});
   };

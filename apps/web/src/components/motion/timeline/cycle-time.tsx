@@ -1,11 +1,13 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { ChevronDown } from "lucide-react";
 import { Row } from "@/components/look/parts";
 import { CardTop } from "@/components/model/bar-card";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { NumberField } from "@/components/number-field";
+import { drawn } from "@/lib/drawn";
 import { round } from "./words";
 
 /**
@@ -15,39 +17,40 @@ import { round } from "./words";
 export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?: number; onTarget?: (target: number | null) => void }) {
   const over = target === undefined ? 0 : cycle - target;
   const off = Math.abs(over) >= 0.05;
+  const seconds = round(Math.abs(over));
   const words = (
     <>
-      Cycle <span className="font-medium text-foreground tabular-nums">{round(cycle)} s</span>
-      {target !== undefined && off && <span className={over > 0 ? "text-bad" : "text-muted-foreground"}>{`${round(Math.abs(over))} s ${over > 0 ? "over" : "under"} target`}</span>}
+      {drawn("timeline.cycle.now", { time: <span className="font-medium text-foreground tabular-nums">{t("when.seconds", { seconds: round(cycle) })}</span> })}
+      {target !== undefined && off && <span className={over > 0 ? "text-bad" : "text-muted-foreground"}>{t(over > 0 ? "timeline.cycle.overTarget" : "timeline.cycle.underTarget", { seconds })}</span>}
     </>
   );
   if (!onTarget) {
     return (
-      <span className="flex items-center gap-1.5 px-2 text-(length:--fs-row) whitespace-nowrap text-muted-foreground" aria-label="Cycle time">
+      <span className="flex items-center gap-1.5 px-2 text-(length:--fs-row) whitespace-nowrap text-muted-foreground" aria-label={t("timeline.cycle.name")}>
         {words}
       </span>
     );
   }
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label="Cycle time" className="group gap-1.5 px-2 text-(length:--fs-row) font-normal" />}>
+      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label={t("timeline.cycle.name")} className="group gap-1.5 px-2 text-(length:--fs-row) font-normal" />}>
         {words}
         <ChevronDown aria-hidden className="size-3 transition-transform duration-200 group-aria-expanded:rotate-180" />
       </PopoverTrigger>
-      <PopoverContent aria-label="Target cycle time" side="top" align="end" sideOffset={12} className="w-60 gap-0 p-0 text-(length:--fs-name)">
-        <CardTop title="Target cycle time" info="The cycle time you aim for. The timeline marks it." />
+      <PopoverContent aria-label={t("timeline.cycle.targetTitle")} side="top" align="end" sideOffset={12} className="w-60 gap-0 p-0 text-(length:--fs-name)">
+        <CardTop title={t("timeline.cycle.targetTitle")} info={t("timeline.cycle.targetInfo")} />
         <div className="flex flex-col px-3 pb-2">
-          <Row label="Target">
+          <Row label={t("timeline.cycle.target")}>
             <span className="flex w-28 shrink-0">
-              <NumberField label="Target" value={target ?? Number(cycle.toFixed(1))} unit="s" least={0.1} onCommit={onTarget} />
+              <NumberField label={t("timeline.cycle.target")} value={target ?? Number(cycle.toFixed(1))} unit={t("common.unit.seconds")} least={0.1} onCommit={onTarget} />
             </span>
           </Row>
           <div className="flex h-9 items-center justify-between gap-2">
             <span role="status" className={over > 0 && off ? "text-xs text-bad" : "text-xs text-muted-foreground"}>
-              {target === undefined ? "No target yet" : off ? `${round(Math.abs(over))} s ${over > 0 ? "over" : "under"}` : "On target"}
+              {target === undefined ? t("timeline.cycle.noTarget") : off ? t(over > 0 ? "timeline.cycle.over" : "timeline.cycle.under", { seconds }) : t("timeline.cycle.onTarget")}
             </span>
             <Button variant="raised" size="sm" disabled={target === undefined} onClick={() => onTarget(null)}>
-              Clear
+              {t("timeline.cycle.clear")}
             </Button>
           </div>
         </div>

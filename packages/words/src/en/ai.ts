@@ -156,6 +156,28 @@ export const ai = {
     readingPage: "Reading a web page",
     using: "Using {{tool}}",
   },
+  // What {{agent}} asks before it changes a step you approved. `from` is what it is now, and `to` what it would be.
+  approved: {
+    // `step` is what the step does, such as "Pop-up to 100 mm", and `change` one or more of the lines below. `why` is {{agent}}'s own words.
+    question: '{{agent}} asks to change a step you approved, "{{step}}": {{change}}. {{why}}',
+    remove: "remove it",
+    move: "move to {{from}} → {{to}}",
+    run: "go to {{from}} → {{to}}",
+    // Who holds a carried thing, such as a pallet: a belt, a moving group or the ground.
+    pass: "who holds it {{from}} → {{to}}",
+    at: "show up at {{from}} → {{to}}",
+    time: "time {{from}} s → {{to}} s",
+    profile: "profile {{from}} → {{to}}",
+    axis: "its group's axis {{from}} → {{to}}",
+    origin: "its group's origin {{from}} → {{to}}",
+    travel: "its group's travel {{from}} → {{to}}",
+    // Stands for something the step doesn't have yet.
+    nothing: "nothing",
+    // A point or a way in 3D.
+    point: "({{x}}, {{y}}, {{z}})",
+    // How a move speeds up and slows down, as the person drew it.
+    ownProfile: "own ({{up}}% speeding up, {{down}}% slowing down)",
+  },
   // What changes of a belt or a moving group. `id` is its name, or the word `it`.
   group: {
     it: "it",

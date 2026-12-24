@@ -1,6 +1,7 @@
 "use client";
 
 import type { MotionStep } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Check } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { Button } from "@/components/ui/button";
@@ -45,12 +46,15 @@ export function ApprovedMark({ state }: { state: Approved }) {
   );
 }
 
+/** What a click on an approval does, and who gave it when that is known. */
+export const approvedText = (by?: string) => (by ? t("timeline.approvedBy", { name: by }) : t("timeline.approved"));
+
 /**
  * The check at the right end of a timeline row: approves every step of the row,
  * or takes the approval away again, without asking. A checkbox that is "mixed" while only some are approved.
  */
 export function ApproveButton({ name, state, by, onToggle }: { name: string; state: Approved; by?: string; onToggle: () => void }) {
-  const tip = state === "all" ? `Approved${by ? ` by ${by}` : ""}. Click to take it back.` : state === "some" ? "Some steps approved. Click to approve all." : "Approve every step of this row";
+  const tip = state === "all" ? approvedText(by) : t(state === "some" ? "timeline.row.someApproved" : "timeline.row.approveAll");
   return (
     <Tooltip>
       <TooltipTrigger
@@ -60,7 +64,7 @@ export function ApproveButton({ name, state, by, onToggle }: { name: string; sta
             size="icon-sm"
             role="checkbox"
             aria-checked={state === "all" ? true : state === "some" ? "mixed" : false}
-            aria-label={`Approve ${name}`}
+            aria-label={t("timeline.row.approve", { name })}
             className="group/approve size-[22px] shrink-0"
             onClick={(event) => {
               // A click on the row's check never chooses a step.

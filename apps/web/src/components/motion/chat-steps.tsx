@@ -1,6 +1,7 @@
 "use client";
 
-import { allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
+import { ALLOW_OR_DENY, allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Box, Check, Clapperboard, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
@@ -10,9 +11,10 @@ import { CopyButton } from "@/components/copy-button";
 import { Tool as Tip } from "@/components/model/stage-tools";
 import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
+import { drawn } from "@/lib/drawn";
 import { secondsText } from "@/lib/run-text";
 import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
-import { askText, changesWhat, linesOf, whyText } from "./change-words";
+import { asksText, askText, linesOf, whyText } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
@@ -20,14 +22,16 @@ import { type Chosen, chosenKey, isRef, isShot } from "./refs";
 import { RichText } from "./rich-text";
 import { SuggestedViewsCard } from "./suggested-views";
 import { SuggestedTourCard, useShotNames } from "@/components/tour/suggested-tour";
-import { AGENT } from "@/lib/agent";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
+
+/** The two answers to a question that asks to allow one thing, as the tool box reads them. The buttons say them in your language. */
+export const [ALLOW, DENY] = ALLOW_OR_DENY;
 
 /** Kinora works: a small grid in the live colour, its cells lighting up in a wave. */
 export function WorkingMark({ className }: { className?: string }) {
   return (
-    <span role="img" aria-label="Working" className={cn("inline-grid shrink-0 grid-cols-3 gap-[1.5px]", className)}>
+    <span role="img" aria-label={t("chat.status.working")} className={cn("inline-grid shrink-0 grid-cols-3 gap-[1.5px]", className)}>
       {Array.from({ length: 9 }, (_, cell) => (
         <i key={cell} className="size-[3px] bg-live opacity-[0.18] motion-safe:animate-cell" style={{ animationDelay: `${((cell % 3) + Math.floor(cell / 3)) * 120}ms` }} />
       ))}
@@ -84,7 +88,7 @@ export function YouSaid({ message, find, chips }: { message: string; find: boole
  */
 export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: readonly Chosen[]; onRemove?: (key: string) => void; /** Inside your message's bubble, whose fill is a chip's own: there a chip is raised a little, so it still reads as a chip. */ inBubble?: boolean; className?: string }) {
   return (
-    <ul aria-label="Chosen for the message" className={cn("flex max-w-full min-w-0 flex-wrap gap-1", className)}>
+    <ul aria-label={t("chat.box.chosen.name")} className={cn("flex max-w-full min-w-0 flex-wrap gap-1", className)}>
       {chips.map((chip) => {
         const key = chosenKey(chip);
         const Icon = !isRef(chip) && isShot(chip) ? Clapperboard : SlidersHorizontal;
@@ -93,7 +97,7 @@ export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: r
             {isRef(chip) ? <RefBadge n={chip.n} className="-ml-0.5" /> : <Icon aria-hidden size={12} className="shrink-0 text-muted-foreground" />}
             <span className="truncate">{chip.words}</span>
             {onRemove ? (
-              <Button variant="quiet" size="icon-sm" aria-label={`Take off ${chip.words}`} className="size-5 shrink-0 [&_svg]:size-3!" onClick={() => onRemove(key)}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("chat.box.chosen.remove", { thing: chip.words })} className="size-5 shrink-0 [&_svg]:size-3!" onClick={() => onRemove(key)}>
                 <X />
               </Button>
             ) : (
@@ -151,7 +155,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
     return (
       <div ref={(box) => box?.scrollIntoView({ block: "nearest" })} className="ml-auto flex w-[86%] scroll-mb-10 flex-col gap-1.5 py-1">
         <textarea
-          aria-label="Edit your message"
+          aria-label={t("chat.yours.editName")}
           autoFocus
           rows={3}
           value={editing}
@@ -160,13 +164,13 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
           onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           className="field min-h-16 resize-none px-2.5 py-1.5 text-(length:--fs-name) leading-snug"
         />
-        <p className="text-xs text-muted-foreground">{AGENT} answers again from here. Later messages are removed.</p>
+        <p className="text-xs text-muted-foreground">{t("chat.yours.editAbout")}</p>
         <div className="flex justify-end gap-1.5">
           <Button variant="raised" size="sm" onClick={() => setEditing(undefined)}>
-            Cancel
+            {t("common.cancel")}
           </Button>
-          <Button size="sm" aria-label="Send the edited message" disabled={!editing.trim() && !item.find} onClick={send}>
-            Send
+          <Button size="sm" aria-label={t("chat.yours.sendEdited")} disabled={!editing.trim() && !item.find} onClick={send}>
+            {t("chat.box.send")}
           </Button>
         </div>
       </div>
@@ -177,7 +181,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
       <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.shots ?? []), ...(item.refs ?? [])]} />
       <MessageActions end at={at}>
         {onEdit && (
-          <Tip label="Edit" render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
+          <Tip label={t("chat.yours.edit")} render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
             <Pencil />
           </Tip>
         )}
@@ -269,7 +273,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
   const sentAt = (item: ChatItem) => (startedAt === undefined ? undefined : startedAt + (item.at ?? 0) * 1000);
   const made = changesMade(items);
   return (
-    <ol aria-label={`What ${AGENT} did`} className="flex flex-col gap-0.5">
+    <ol aria-label={t("chat.rows")} className="flex flex-col gap-0.5">
       {items.map((item) => {
         switch (item.kind) {
           case "you":
@@ -295,7 +299,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
             if (together.length > 0 && item.answer === undefined)
               return together[0].id !== item.id ? null : (
                 <li key={item.key} className="py-1">
-                  <section aria-label={`${AGENT} asks`} className="pane-inset p-3 text-(length:--fs-name)">
+                  <section aria-label={t("chat.ask.asks")} className="pane-inset p-3 text-(length:--fs-name)">
                     <QuestionSet questions={together} onAnswer={onAnswer} />
                   </section>
                 </li>
@@ -325,9 +329,9 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
                 <div className="pane overflow-hidden">
                   <p className="flex h-9 items-center gap-2 border-b px-3 text-(length:--fs-name) font-medium">
                     <HandHelping size={14} className="text-muted-foreground" />
-                    What moves
+                    {t("chat.found.name")}
                   </p>
-                  {found ? <ProposalView proposal={found} shown={shown} onShow={onShow} /> : <p className="px-3 py-2 text-(length:--fs-name) text-muted-foreground">Saved as {item.proposal}.</p>}
+                  {found ? <ProposalView proposal={found} shown={shown} onShow={onShow} /> : <p className="px-3 py-2 text-(length:--fs-name) text-muted-foreground">{t("chat.found.savedAs", { proposal: item.proposal })}</p>}
                 </div>
               </li>
             );
@@ -341,8 +345,8 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
       )}
       {onUndo && made.length > 1 && !waiting && (
         <li key="undo-all" className="flex justify-end pt-1">
-          <UndoButton label={`Undo all of ${AGENT}’s changes`} onUndo={() => onUndo()}>
-            Undo all ({made.length})
+          <UndoButton label={t("chat.change.undoAllName")} onUndo={() => onUndo()}>
+            {t("chat.change.undoAll", { changes: made.length })}
           </UndoButton>
         </li>
       )}
@@ -372,7 +376,7 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
       <span className="relative truncate">{tool.words}</span>
       <span className={cn("relative ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs tabular-nums", failed ? "text-bad" : "text-muted-foreground")}>
         {running ? <RunningFor /> : tool.seconds !== undefined && secondsText(tool.seconds)}
-        {!running && (failed ? <X size={13} aria-label="Failed" /> : <Check size={13} aria-label="Done" />)}
+        {!running && (failed ? <X size={13} aria-label={t("chat.tool.failed")} /> : <Check size={13} aria-label={t("chat.tool.done")} />)}
       </span>
     </>
   );
@@ -381,11 +385,13 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
     <li data-chat-key={tool.key} className="flex flex-col">
       <div className="flex h-7 items-center">
       {looks ? (
-        <button type="button" aria-pressed={focused} title={`${tool.words}: show in 3D`} className={cn(TOOL_ROW, "item select-none")} onClick={() => onTool(tool)}>
+        <button type="button" aria-pressed={focused} title={t("chat.tool.show", { what: tool.words })} className={cn(TOOL_ROW, "item select-none")} onClick={() => onTool(tool)}>
           {words}
         </button>
       ) : (
-        <div className={TOOL_ROW}>{words}</div>
+        <div title={tool.words} className={TOOL_ROW}>
+          {words}
+        </div>
       )}
       </div>
       {failed && tool.why && <p className="mb-1 ml-7 line-clamp-4 text-xs leading-5 whitespace-pre-line text-muted-foreground">{tool.why}</p>}
@@ -420,7 +426,7 @@ function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => 
   const undo = () => {
     setUndoing(true);
     onUndo()
-      .catch((failed: unknown) => toast.error(failed instanceof Error ? failed.message : "Kinemate couldn't undo it."))
+      .catch((failed: unknown) => toast.error(failed instanceof Error ? failed.message : t("chat.change.notUndone")))
       .finally(() => setUndoing(false));
   };
   return (
@@ -435,10 +441,10 @@ type Change = Extract<ChatItem, { kind: "change" }>;
 
 /** How a change of Kinora's ended, in words, once it is no longer waiting. */
 function changeEnd(change: Change): string | undefined {
-  if (change.undone) return "Undone.";
-  if (change.result === "rejected") return "You rejected it.";
-  if (change.result === "no-answer") return "No answer in time, so nothing changed.";
-  if (change.result === "failed") return `Not made: ${change.failed ?? "it didn't fit the cycle."}`;
+  if (change.undone) return t("chat.change.undone");
+  if (change.result === "rejected") return t("chat.change.rejected");
+  if (change.result === "no-answer") return t("chat.change.noAnswer");
+  if (change.result === "failed") return t("chat.change.notMade", { why: change.failed ?? t("chat.change.noFit") });
   return undefined;
 }
 
@@ -458,7 +464,7 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
   };
   if (waits)
     return (
-      <section aria-label={`${AGENT} asks to change ${changesWhat(change)}`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-(length:--fs-name)">
+      <section aria-label={asksText(change)} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-(length:--fs-name)">
         <p className="font-medium leading-snug">{askText(change, names).headline}</p>
         <ChangeAsk change={change} motion={motion} disabled={sending} onDecide={live && onDecide ? decide : undefined} />
       </section>
@@ -466,7 +472,7 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
   const ended = changeEnd(change);
   const Icon = change.shots.length > 0 ? Clapperboard : SlidersHorizontal;
   return (
-    <section aria-label={`${AGENT}’s change`} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-(length:--fs-name)">
+    <section aria-label={t("chat.change.name")} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-(length:--fs-name)">
       <div className="flex items-start gap-2">
         <Icon aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
         <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
@@ -475,8 +481,8 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
           ))}
         </ul>
         {change.result === "applied" && !change.undone && onUndo && (
-          <UndoButton label="Undo this change" onUndo={() => onUndo(change.id)}>
-            Undo
+          <UndoButton label={t("chat.change.undoOne")} onUndo={() => onUndo(change.id)}>
+            {t("common.undo")}
           </UndoButton>
         )}
       </div>
@@ -518,7 +524,7 @@ export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { chan
         </ul>
       )}
       {change.why && <p className="text-xs leading-5 text-muted-foreground">{whyText(change)}</p>}
-      {onDecide ? <AllowOrDeny yes="Accept" no="Reject" disabled={disabled} onAnswer={onDecide} className={cn(onCard && "pt-1")} /> : <p className="text-muted-foreground">Waiting for the builder.</p>}
+      {onDecide ? <AllowOrDeny yes={t("chat.change.accept")} no={t("chat.change.reject")} disabled={disabled} onAnswer={onDecide} className={cn(onCard && "pt-1")} /> : <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
     </>
   );
 }
@@ -537,26 +543,26 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
   };
   if (allowOrDeny(question.options))
     return (
-      <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
+      <section aria-label={t("chat.ask.asksFirst")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
         <p className="leading-snug font-medium">{question.question}</p>
-        {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? "Allow" : "Deny")} />}
-        {waiting && !live && <p className="text-muted-foreground">Waiting for the builder.</p>}
-        {!waiting && <p className="text-muted-foreground">{question.answer === "Allow" ? "You allowed it." : question.answer === "Deny" || question.answer === null ? "You denied it." : `You: ${question.answer}`}</p>}
+        {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? ALLOW : DENY)} />}
+        {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
+        {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === ALLOW ? t("chat.ask.allowed") : question.answer === DENY || question.answer === null ? t("chat.ask.denied") : t("chat.ask.you", { answer: question.answer })}</p>}
       </section>
     );
   return (
-    <section aria-label={`${AGENT} asks`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
+    <section aria-label={t("chat.ask.asks")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
       <p className="font-medium leading-snug">{question.question}</p>
       {waiting && live && (
         <>
           <Answers question={question} disabled={sending} onSend={send} />
           <Button variant="link" size="sm" disabled={sending} className="-ml-0.5 self-start px-0.5" onClick={() => send(null)}>
-            Skip, use your best guess
+            {t("chat.ask.skipGuess")}
           </Button>
         </>
       )}
-      {waiting && !live && <p className="text-muted-foreground">Waiting for the builder to answer.</p>}
-      {!waiting && <p className="text-muted-foreground">{question.answer === null ? `No answer: ${AGENT} goes with its best evidence.` : `You: ${question.answer}`}</p>}
+      {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waitingAnswer")}</p>}
+      {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === null ? t("chat.ask.noAnswer") : t("chat.ask.you", { answer: question.answer })}</p>}
     </section>
   );
 }
@@ -570,13 +576,11 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
     onPermit(permission.id, allow).catch(sayWhyNotSent).finally(() => setSending(false));
   };
   return (
-    <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
-      <p className="leading-snug">
-        {AGENT} asks first: <span className="font-medium">{permission.words}</span>
-      </p>
+    <section aria-label={t("chat.ask.asksFirst")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
+      <p className="leading-snug">{drawn("chat.ask.asksFirstWhat", { what: <span className="font-medium">{permission.words}</span> })}</p>
       {permission.allow === undefined && live && <AllowOrDeny disabled={sending} onAnswer={answer} />}
-      {permission.allow === undefined && !live && <p className="text-muted-foreground">Waiting for the builder.</p>}
-      {permission.allow !== undefined && <p className="text-muted-foreground">{permission.allow ? "You allowed it." : "You denied it."}</p>}
+      {permission.allow === undefined && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
+      {permission.allow !== undefined && <p className="text-muted-foreground">{t(permission.allow ? "chat.ask.allowed" : "chat.ask.denied")}</p>}
     </section>
   );
 }
@@ -585,7 +589,7 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
  * Yes, the main button, and no: Allow and Deny, the answers to a request to use a tool or to change an
  * approved step, unless `yes` and `no` name them otherwise, such as Accept and Reject for a change.
  */
-export function AllowOrDeny({ disabled, onAnswer, className, yes = "Allow", no = "Deny" }: { disabled: boolean; onAnswer: (allow: boolean) => void; className?: string; yes?: string; no?: string }) {
+export function AllowOrDeny({ disabled, onAnswer, className, yes = t("chat.ask.allow"), no = t("chat.ask.deny") }: { disabled: boolean; onAnswer: (allow: boolean) => void; className?: string; yes?: string; no?: string }) {
   return (
     <div className={cn("flex flex-wrap gap-1.5", className)}>
       <Button size="sm" disabled={disabled} onClick={() => onAnswer(true)}>

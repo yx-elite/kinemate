@@ -86,7 +86,7 @@ export function MiniCycle({ motion, ref, words, short, runs = true, paused, onPa
       {words && (
         <div className="flex h-7 items-center gap-1.5 text-[13px]">
           {runs && onPause && (
-            <Button variant="quiet" size="icon-sm" aria-label={t(paused ? "machine.cycle.play" : "machine.cycle.pause")} className="-ml-1.5" onClick={() => onPause(!paused)}>
+            <Button variant="quiet" size="icon-sm" aria-label={t(paused ? "common.play" : "common.pause")} className="-ml-1.5" onClick={() => onPause(!paused)}>
               <Icon className="size-3.5 fill-current" />
             </Button>
           )}

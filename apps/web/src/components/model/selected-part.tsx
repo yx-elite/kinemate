@@ -1,6 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Box, Boxes, ChevronRight, Focus, Fullscreen } from "lucide-react";
 import Link from "next/link";
@@ -56,6 +57,8 @@ export function SelectedPart({
 }) {
   const { ref: eyeRef, hover: hideHover } = useIconHover();
   const HideIcon = hidden ? EyeIcon : EyeOffIcon;
+  const hideWords = t(hidden ? "model.show.show" : "model.show.hide");
+  const onlyWords = t(only ? "model.show.rest" : "model.show.only");
   const found = useMemo(() => {
     const node = nodes.find((candidate) => candidate.path === path);
     if (!node) return null;
@@ -70,11 +73,11 @@ export function SelectedPart({
   }, [nodes, path]);
   const Icon = found?.node.kind === "assembly" ? Boxes : Box;
   return (
-    <DetailsCard aria-label="Selected part">
-      <PanelHead close="Clear the selection" onClose={onClear}>
+    <DetailsCard aria-label={t("model.part.name")}>
+      <PanelHead close={t("model.part.unselect")} onClose={onClear}>
         <Icon aria-hidden className="size-3.5 shrink-0" />
         <h2 title={found?.node.name} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
-          {found ? found.node.name : "Not in this revision"}
+          {found ? found.node.name : t("model.part.notHere")}
         </h2>
       </PanelHead>
       <ScrollArea fade className="min-h-0 flex-initial">
@@ -82,53 +85,53 @@ export function SelectedPart({
         <dl key={path} className="card-fresh grid grid-cols-[4.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5 px-3 pt-0.5 pb-3 leading-4.5 text-muted-foreground">
           {found ? (
             <>
-              <dt>Type</dt>
-              <dd className="text-foreground">{found.node.kind === "assembly" ? `Sub-assembly of ${found.inside.toLocaleString("en")} ${found.inside === 1 ? "part" : "parts"}` : "Part"}</dd>
-              <dt>Copies</dt>
-              <dd className="text-foreground">{found.copies === 1 ? "The only one" : `One of ${found.copies.toLocaleString("en")}`}</dd>
+              <dt>{t("model.part.type")}</dt>
+              <dd className="text-foreground">{found.node.kind === "assembly" ? t("model.part.typeAssembly", { count: found.inside }) : t("model.part.typePart")}</dd>
+              <dt>{t("model.part.copies")}</dt>
+              <dd className="text-foreground">{found.copies === 1 ? t("model.part.onlyOne") : t("model.part.oneOf", { all: found.copies })}</dd>
               {fastener && found.node.kind === "part" && (
                 <>
-                  <dt>Fastener</dt>
+                  <dt>{t("model.part.fastener")}</dt>
                   <dd className="text-foreground">{onMark ? <FastenerAnswer key={path} facts={fastener} onMark={onMark} /> : fastenerWords(fastener)}</dd>
                 </>
               )}
               {found.above && (
                 <>
-                  <dt>Parent</dt>
+                  <dt>{t("model.part.parent")}</dt>
                   <dd className="break-words text-foreground">{found.above.replaceAll("/", " › ")}</dd>
                 </>
               )}
-              <dt>Material</dt>
+              <dt>{t("model.part.material")}</dt>
               <dd className="-my-1">
                 <Link href={materialHref} className={buttonVariants({ variant: "link", size: "sm", className: "-ml-2 gap-0.5 text-(length:--fs-row) text-foreground" })}>
-                  Open in Look
+                  {t("model.part.openInLook")}
                   <ChevronRight className="text-muted-foreground" />
                 </Link>
               </dd>
             </>
           ) : (
             <>
-              <dt>Path</dt>
+              <dt>{t("model.part.path")}</dt>
               <dd className="break-words text-foreground">{path}</dd>
-              <dd className="col-span-2">{revision} has no part with this path. It may be from another revision.</dd>
+              <dd className="col-span-2">{t("model.part.notHereDetail", { revision })}</dd>
             </>
           )}
         </dl>
       </ScrollArea>
       {found && (
         <div className={CARD_FOOT}>
-          <Tool label={hidden ? "Show" : "Hide"} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
+          <Tool label={hideWords} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
             <HideIcon ref={eyeRef} size={16} />
-            {hidden ? "Show" : "Hide"}
+            {hideWords}
           </Tool>
           {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
-          <Tool label={only ? "Show the rest" : "Show only"} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
+          <Tool label={onlyWords} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
             <Focus />
-            {only ? "Show the rest" : "Show only"}
+            {onlyWords}
           </Tool>
-          <Tool label="Fit to screen" shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
+          <Tool label={t("shortcuts.names.fit")} shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
             <Fullscreen />
-            Fit
+            {t("model.part.fit")}
           </Tool>
         </div>
       )}
@@ -138,9 +141,9 @@ export function SelectedPart({
 
 /** Whether a part is a fastener, in words, and who said so. */
 function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
-  if (marked !== null) return `${fastener ? "Yes" : "No"}, the builder said`;
-  if (found === "maybe") return "Maybe, not checked yet";
-  return fastener ? "Yes, by its name" : "No";
+  if (marked !== null) return t(fastener ? "model.part.yesBuilder" : "model.part.noBuilder");
+  if (found === "maybe") return t("model.part.maybe");
+  return t(fastener ? "model.part.yesByName" : "model.fasteners.no");
 }
 
 /**
@@ -148,5 +151,5 @@ function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
  * height. One per part, so a pick still saving never shows on the next part you select.
  */
 function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => Promise<unknown> }) {
-  return <YesNo label="Is it a fastener" fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-1" />;
+  return <YesNo label={t("model.fasteners.askThis")} fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-1" />;
 }

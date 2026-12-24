@@ -1,6 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 import { ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
@@ -9,6 +10,7 @@ import { KIND_ICONS } from "@/components/motion/proposal-view";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
 import { SearchField } from "@/components/search-field";
+import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { useLongPress } from "@/hooks/use-long-press";
 import { useMedia } from "@/hooks/use-media";
@@ -54,7 +56,8 @@ function hiddenAbove(path: string, isHidden: (path: string) => boolean) {
 export const partCount = (nodes: TreeNode[]) => nodes.filter((node) => node.kind === "part").length;
 
 /** Which parts a search keeps by whether they show. */
-type FindFilter = "all" | "visible" | "hidden";
+const FILTERS = ["all", "visible", "hidden"] as const;
+type FindFilter = (typeof FILTERS)[number];
 
 /**
  * The state of the parts tree: which rows are open, and the search. The card's title row and the
@@ -261,7 +264,7 @@ export function PartsTree({
     <>
       <FindRow find={find} onEnter={pickFirst} />
       {find.found === 0 ? (
-        <p className="px-3 pb-3 text-(length:--fs-row) text-muted-foreground">{find.typed ? `No part named “${find.words.trim()}”.` : "No part here."}</p>
+        <p className="px-3 pb-3 text-(length:--fs-row) text-muted-foreground">{find.typed ? t("model.tree.noneNamed", { words: find.words.trim() }) : t("model.tree.noneHere")}</p>
       ) : (
         <div className="relative flex min-h-0 flex-auto flex-col text-(length:--fs-row) pointer-coarse:text-(length:--fs-name)" style={{ "--stuck": `${stuckHigh}px` } as CSSProperties}>
           <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="tree-view px-1 pb-2.5">
@@ -316,12 +319,6 @@ export function PartsTree({
   );
 }
 
-const FILTERS: { value: FindFilter; label: string }[] = [
-  { value: "all", label: "All" },
-  { value: "visible", label: "Showing" },
-  { value: "hidden", label: "Hidden" },
-];
-
 /**
  * The search box below the card's title. Its row's height opens like the card folds, and the box
  * pops down into it, a little small at first. Shut, it is gone for readers and for Tab.
@@ -336,7 +333,7 @@ function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () 
       {/* Shut, it is gone once the fold ends. Open, it shows at once, so it can take focus. */}
       <div className={cn("min-h-0 overflow-hidden", !find.shown && "invisible transition-[visibility] duration-300")}>
         <SearchField
-          label="Search parts"
+          label={t("model.tree.search")}
           value={find.words}
           onChange={find.setWords}
           inputRef={input}
@@ -349,19 +346,19 @@ function FindRow({ find, onEnter }: { find: PartsTreeState["find"]; onEnter: () 
             else find.show(false);
           }}
           className={cn("origin-top-right px-2.5 pt-0.5 pb-1.5 transition-[translate,scale,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 scale-95 opacity-0")}
-          end={
+          end={find.found !== null || find.words ? (
             <>
-              {find.found !== null && <span className="px-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">{find.found.toLocaleString("en")} found</span>}
+              {find.found !== null && <span className="px-1 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums">{t("model.tree.found", { count: find.found })}</span>}
               {find.words && (
-                <Button variant="quiet" size="icon-sm" aria-label="Clear the search" onClick={() => { find.setWords(""); input.current?.focus(); }}>
+                <Button variant="quiet" size="icon-sm" aria-label={t("shell.clearSearch")} onClick={() => { find.setWords(""); input.current?.focus(); }}>
                   <X />
                 </Button>
               )}
             </>
-          }
+          ) : undefined}
         />
         <div className={cn("px-2.5 pb-2.5 transition-[translate,opacity] duration-300 ease-(--ease-pop) motion-reduce:transition-none", !find.shown && "-translate-y-2 opacity-0")}>
-          <Segmented label="Keep" size="sm" value={find.filter} onChange={find.setFilter} choices={FILTERS} className="flex w-full *:flex-1" />
+          <Segmented label={t("model.tree.keep")} size="sm" value={find.filter} onChange={find.setFilter} choices={FILTERS.map((value) => ({ value, label: t(`model.tree.filters.${value}`) }))} className={EVEN} />
         </div>
       </div>
     </div>
@@ -397,7 +394,7 @@ function Guides({ depth, high }: { depth: number; high: number }) {
 type Face = { row: TreeRow; words: string; kind: MoverKind | undefined; hidden: boolean };
 
 /** How many parts a row stands for: "×4" for copies, 1,814 for what is inside a sub-assembly. Nothing for one part. */
-const amount = (row: TreeRow) => (row.fasteners ? row.copies.toLocaleString("en") : row.copies > 1 ? `×${row.copies.toLocaleString("en")}` : row.inside > 0 ? row.inside.toLocaleString("en") : "");
+const amount = (row: TreeRow) => (row.fasteners ? numberText(row.copies) : row.copies > 1 ? `×${numberText(row.copies)}` : row.inside > 0 ? numberText(row.inside) : "");
 
 /** A row's name, its motion's icon and its amount. The amount steps aside for the row's buttons. */
 function RowFace({ row, words, kind, hidden }: Face) {
@@ -456,7 +453,9 @@ function Row({
   const shared = cn("tree-hit flex size-full items-center gap-1.5 text-left pointer-coarse:pr-9", hiddenHere ? "pr-7" : "pr-2");
   // The row's buttons show while you point at the row, it has focus, or its menu is open.
   const inSight = "tree-act";
-  const name = row.fasteners ? `${row.copies} fasteners` : `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
+  const part = `${row.label}${row.copies > 1 ? ` ×${row.copies}` : ""}`;
+  const more = row.fasteners ? t("model.tree.moreFasteners", { count: row.copies }) : t("model.tree.more", { part });
+  const hide = row.fasteners ? t(hidden ? "model.tree.showFasteners" : "model.tree.hideFasteners", { count: row.copies }) : t(hidden ? "model.tree.showPart" : "model.tree.hidePart", { part });
   const { path } = row;
   const { touching, ...press } = useLongPress(onMenu);
   const small = "absolute top-1/2 size-5 -translate-y-1/2 active:not-aria-[haspopup]:-translate-y-1/2 pointer-coarse:size-8 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4";
@@ -486,7 +485,7 @@ function Row({
             <RowFace row={row} {...face} />
           </button>
           {row.canOpen && (
-            <button type="button" aria-expanded={row.open} aria-label={`${row.open ? "Close" : "Open"} ${row.label}`} onClick={(event) => onToggle(event.altKey)} className="tree-hit absolute top-0 grid h-full place-items-center" style={arrowAt(row)}>
+            <button type="button" aria-expanded={row.open} aria-label={t(row.open ? "model.tree.closePart" : "model.tree.openPart", { part: row.label })} onClick={(event) => onToggle(event.altKey)} className="tree-hit absolute top-0 grid h-full place-items-center" style={arrowAt(row)}>
               {arrowOf(row)}
             </button>
           )}
@@ -500,10 +499,10 @@ function Row({
           <RowFace row={row} {...face} />
         </button>
       )}
-      <Button variant="quiet" size="icon-sm" aria-label={`More for ${name}`} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn(small, inSight, "right-6 pointer-coarse:hidden")}>
+      <Button variant="quiet" size="icon-sm" aria-label={more} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn(small, inSight, "right-6 pointer-coarse:hidden")}>
         <Ellipsis />
       </Button>
-      <Button variant="quiet" size="icon-sm" aria-label={`${hidden ? "Show" : "Hide"} ${name}`} onClick={onHide} className={cn(small, "right-0.5", !hiddenHere && inSight)}>
+      <Button variant="quiet" size="icon-sm" aria-label={hide} onClick={onHide} className={cn(small, "right-0.5", !hiddenHere && inSight)}>
         {hidden ? <EyeOff /> : <Eye />}
       </Button>
     </div>

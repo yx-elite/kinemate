@@ -1,6 +1,7 @@
 "use client";
 
 import { FastenerList, type FastenerPart, isFastener } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -113,10 +114,11 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
 export type Fasteners = ReturnType<typeof useFasteners>;
 
 /** The answers to "is it a fastener", as a small two-way choice. */
-const ANSWERS = [
-  { value: "yes", label: "Yes" },
-  { value: "no", label: "No" },
-] as const;
+const answers = () =>
+  [
+    { value: "yes", label: t("model.fasteners.yes") },
+    { value: "no", label: t("model.fasteners.no") },
+  ] as const;
 
 /**
  * Yes and No for whether a part is a fastener, the current answer raised, or neither while nobody
@@ -132,7 +134,7 @@ export function YesNo({ label, fastener, onMark, className }: { label: string; f
     setPicked(mine);
     void onMark(value).finally(() => setPicked((now) => (now === mine ? undefined : now)));
   };
-  return <Segmented label={label} size="sm" value={shown === null ? "" : shown ? "yes" : "no"} onChange={(value) => pick(value === "yes")} choices={ANSWERS} className={className} />;
+  return <Segmented label={label} size="sm" value={shown === null ? "" : shown ? "yes" : "no"} onChange={(value) => pick(value === "yes")} choices={answers()} className={className} />;
 }
 
 /**
@@ -158,22 +160,22 @@ export function CheckList({
   return (
     <Popover>
       <PopoverTrigger render={<Button variant="raised" size="sm" className={className} />}>
-        Check
+        {t("model.fasteners.check")}
       </PopoverTrigger>
-      <PopoverContent aria-label="Check fasteners" anchor={note} side="right" align="end" sideOffset={8} collisionPadding={12} className="flex w-86 max-w-[calc(100vw-1.5rem)] flex-col p-0">
-        <CardTop title="Check fasteners" tag={<Tag>{parts.length}</Tag>} />
-        <p className="-mt-1 px-3 pb-2 text-(length:--fs-row) leading-4.5 text-muted-foreground">Kinemate thinks these may be fasteners. One answer covers all copies of a part.</p>
+      <PopoverContent aria-label={t("model.fasteners.title")} anchor={note} side="right" align="end" sideOffset={8} collisionPadding={12} className="flex w-86 max-w-[calc(100vw-1.5rem)] flex-col p-0">
+        <CardTop title={t("model.fasteners.title")} tag={<Tag>{parts.length}</Tag>} />
+        <p className="-mt-1 px-3 pb-2 text-(length:--fs-row) leading-4.5 text-muted-foreground">{t("model.fasteners.about")}</p>
         <ScrollArea className="max-h-72">
-          <ul aria-label="Parts to check" className="flex flex-col px-1.5 pb-1.5">
+          <ul aria-label={t("model.fasteners.list")} className="flex flex-col px-1.5 pb-1.5">
             {parts.map((part) => {
               const [first] = part.paths;
               return (
                 <li key={part.name} className="flex h-9 items-center gap-2 pr-0.5">
                   <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => onSelect(first)}>
                     <span className="truncate text-foreground">{part.name}</span>
-                    <span className="shrink-0 font-normal text-muted-foreground">{part.paths.length === 1 ? "1 copy" : `${part.paths.length.toLocaleString("en")} copies`}</span>
+                    <span className="shrink-0 font-normal text-muted-foreground">{t("model.fasteners.copies", { count: part.paths.length })}</span>
                   </Button>
-                  <YesNo label={`Is ${part.name} a fastener`} fastener={null} onMark={(fastener) => onMark(first, fastener)} />
+                  <YesNo label={t("model.fasteners.ask", { part: part.name })} fastener={null} onMark={(fastener) => onMark(first, fastener)} />
                 </li>
               );
             })}

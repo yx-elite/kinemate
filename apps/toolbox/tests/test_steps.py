@@ -14,7 +14,6 @@ import anyio
 import pytest
 from jsonschema import Draft202012Validator
 from kinemate_toolbox.cycle import Cycle, approval_problems
-from kinemate_toolbox.proposal import number
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 from mcp import Client
@@ -202,10 +201,21 @@ def test_refuses_to_change_an_approved_step_until_the_engineer_allows_it(
     assert "The engineer allowed it" in result.content[0].text
     question = json.loads(asked[0].read_text(encoding="utf-8"))
     assert question["options"] == ["Allow", "Deny"]
-    assert (
-        "Stopper 1 to 25 mm" in question["question"]
-        and "time 0.3 s → 0.2 s" in question["question"]
-    )
+    # The question goes out as facts: the helper puts it into words, in the engineer's language.
+    assert question["approved"] == {
+        "step": {"do": "move", "name": "Stopper 1", "turns": False, "to": 25},
+        "changes": [{"what": "time", "from": 0.3, "to": 0.2}],
+        "why": "The pallet is light.",
+    }
+    # A change that can't be is refused at once. The engineer never waits on it, and Kinora never
+    # hears that they said no.
+    for change, why_not in (
+        ({"time": "fast"}, "can't be asked for"),
+        ({"profile": {"speedUp": 0.6, "slowDown": 0.6}}, "more than the whole move"),
+        ({"axis": [0, 0, 0]}, "a direction of zero"),
+    ):
+        wrong = ask | {"change": change}
+        assert why_not in error(server, "ask_to_change_approved", **wrong)
     # Only the change allowed goes through, and the change says the engineer allowed it.
     assert "not change" in error(server, "change_steps", changes=[faster[0] | {"time": 0.1}])
     _text(call(server, "change_steps", changes=faster))
@@ -262,8 +272,8 @@ def test_the_group_under_an_approved_step_changes_only_once_the_engineer_allows_
     asked = _answer_later(tmp_path / "questions", "Allow")
     ask = {"step": "s2", "change": {"travel": travel + 5}, "why": "It goes further."}
     call(server, "ask_to_change_approved", **ask)
-    question = json.loads(asked[0].read_text(encoding="utf-8"))["question"]
-    assert f"its group's travel {number(travel)} mm → {number(travel + 5)} mm" in question
+    question = json.loads(asked[0].read_text(encoding="utf-8"))["approved"]
+    assert question["changes"] == [{"what": "travel", "from": travel, "to": travel + 5}]
     stopper["travel"] = travel + 10
     assert 'its group\'s "travel"' in error(server, "submit_proposal", proposal=whole)
     stopper["travel"] = travel + 5

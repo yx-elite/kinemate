@@ -74,7 +74,7 @@ export function StageNav({
         {/* The name's bar: first in the row, or on top of the parts, 6 px in from their edges and no wider than they are. */}
         <div style={docked === null ? undefined : { width: docked - 8, marginLeft: -left - 6, marginTop: -6 }} className={cn("min-w-0 justify-self-start max-md:hidden", docked !== null && "self-start")}>
           <WithPanelShut shown={folded} className={cn("menu flex max-w-full min-w-0 items-center p-1", docked === null ? "gap-0.5" : "name-docked")}>
-            <Tool label={`Back to ${workspace.name}`} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...backHover} />}>
+            <Tool label={t("model.nav.back", { workspace: workspace.name })} side="bottom" render={<Link href={workspaceHref(workspace.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...backHover} />}>
               <ArrowLeftIcon ref={backIcon} size={16} />
             </Tool>
             {docked === null && <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />}
@@ -145,7 +145,7 @@ const BAR_PAGES = MODULE_PAGES.filter(({ page }) => page === "overview" || STAGE
 function PageLinks({ workspaceId, moduleId, current, viewing, bare }: { workspaceId: string; moduleId: string; current: ModulePage; viewing: Viewing; bare: boolean }) {
   const { track, thumb, placed } = useThumb<HTMLElement>('[aria-current="page"]', [current]);
   return (
-    <nav ref={track} aria-label="Module pages" className="menu relative isolate flex items-center gap-0.5 p-1">
+    <nav ref={track} aria-label={t("model.nav.pages")} className="menu relative isolate flex items-center gap-0.5 p-1">
       {thumb}
       {BAR_PAGES.map(({ page, icon }) => (
         <PageLink key={page} href={modulePageHref(page, workspaceId, moduleId, viewing)} current={page === current} icon={icon} flat={placed} bare={bare}>

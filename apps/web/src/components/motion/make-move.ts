@@ -1,5 +1,6 @@
 import { AWAY, type Belt, type DrawnBox, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
 import type { MoveArrow } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 
 // A move you make by hand on the Motion page: a slide, a turn or a belt, from parts you pick. It
 // becomes a group or a belt in motion.json, as Kinora's findings do, through the same change and
@@ -86,11 +87,11 @@ export function idFor(name: string, taken: ReadonlySet<string>): string {
  */
 export function cantJoin(path: string, parts: readonly string[], motion: MotionFile | null, nameOf: (path: string) => string): string | null {
   for (const mover of motion ? [...motion.belts, ...motion.groups] : []) {
-    if (mover.parts.some((part) => inside(path, part))) return `${nameOf(path)} moves with ${mover.name} already.`;
-    if (mover.parts.some((part) => inside(part, path))) return `${nameOf(path)} holds parts of ${mover.name}, which moves on its own.`;
+    if (mover.parts.some((part) => inside(path, part))) return t("chat.move.cantJoin.moves", { part: nameOf(path), mover: mover.name });
+    if (mover.parts.some((part) => inside(part, path))) return t("chat.move.cantJoin.holds", { part: nameOf(path), mover: mover.name });
   }
   const holder = parts.find((part) => part !== path && inside(path, part));
-  return holder ? `${nameOf(path)} is in ${nameOf(holder)}, which is in this move already.` : null;
+  return holder ? t("chat.move.cantJoin.inside", { part: nameOf(path), holder: nameOf(holder) }) : null;
 }
 
 /** `parts` with the one at `path` taken away, or added: in place of the parts of it that were there. */
@@ -113,7 +114,7 @@ const round = (value: number) => Math.round(value * 10) / 10;
  * A belt's top is the top of its parts, along the drawing's `up`. Kept by you, so it is sure.
  */
 export function madeOf(draft: MoveDraft, id: string, box: DrawnBox, up: Up): Belt | Group {
-  const finding = { id, name: draft.name.trim() || "Move", parts: [...draft.parts], evidence: "Made by hand on the Motion page.", sure: "high" as const };
+  const finding = { id, name: draft.name.trim() || t("chat.move.unnamed"), parts: [...draft.parts], evidence: "Made by hand on the Motion page.", sure: "high" as const };
   if (draft.kind === "belt") return { ...finding, direction: draft.axis, surface: round(box[1][up === "z" ? 2 : 1]), ...(draft.speed > 0 && { speed: draft.speed }) };
   const mover = { axis: draft.axis, travel: draft.travel, modelledAt: Math.min(draft.drawnAt, draft.travel) };
   return draft.kind === "slide" ? { ...finding, kind: "slide", ...mover } : { ...finding, kind: "turn", ...mover, origin: (draft.pivot ?? middleOf(box)).map(round) as Vec3 };

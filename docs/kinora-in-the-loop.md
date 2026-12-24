@@ -127,7 +127,7 @@ Type **/** and a list shows above the bar: the built-in commands first, then you
   <img src="diagrams/kinora-skills.light.svg" alt="Commands and skills: typing / lists the built-in commands and your saved skills; picking one writes it into the box and sending it starts a normal turn; when the same find-what-moves hint is asked three times in a week, Kinora offers to save it as a skill; Yes names and saves it in settings.json, Not now stops the offer on this browser">
 </picture>
 
-**The built-in commands** (`KINORA_COMMANDS` in `packages/schema/src/commands.ts`) are the same for everyone:
+**The built-in commands** (`kinoraCommands` in `packages/schema/src/commands.ts`) are the same for everyone. What each one writes is in your language:
 
 | Command | What it writes into the box |
 | --- | --- |

@@ -17,6 +17,15 @@ MOST = 10
 """The most problems one answer names, so a badly wrong proposal doesn't give a wall of text."""
 
 
+ZERO = "has a direction of zero"
+TOO_LONG = "speeding up and slowing down can't take more than the whole move"
+
+
+def too_long(profile: object) -> bool:
+    """Whether a move's own profile speeds up and slows down for longer than the move takes."""
+    return isinstance(profile, dict) and profile["speedUp"] + profile["slowDown"] > 1
+
+
 def check(proposal: dict[str, Any], paths: Collection[str]) -> list[str]:
     """Everything wrong with a proposal, in plain words, or nothing. `paths` are the part list's."""
     problem = shape_problem("Proposal", proposal)
@@ -25,15 +34,14 @@ def check(proposal: dict[str, Any], paths: Collection[str]) -> list[str]:
     findings = [*proposal["belts"], *proposal["groups"]]
     # The checks of the shape that JSON Schema can't write.
     problems = [
-        f'"{found["id"]}" has a direction of zero.'
+        f'"{found["id"]}" {ZERO}.'
         for found in findings
         if any(key in found and not any(found[key]) for key in ("direction", "axis"))
     ]
     problems += [
-        f'Step "{found["id"]}": speeding up and slowing down can\'t take more than the whole move.'
+        f'Step "{found["id"]}": {TOO_LONG}.'
         for found in proposal["cycle"]
-        if isinstance(found.get("profile"), dict)
-        and found["profile"]["speedUp"] + found["profile"]["slowDown"] > 1
+        if too_long(found.get("profile"))
     ]
     problems += proposal_problems(proposal)
     problems += [

@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
 import { type CSSProperties, memo } from "react";
@@ -44,7 +45,7 @@ export const RowName = memo(function RowName({ row, top, sizes, out, on, over, n
       data-row={row.id}
       data-over={over || undefined}
       data-out={out || undefined}
-      title={follows ? `Turns with ${follows}` : row.short && row.name}
+      title={follows ? t("timeline.row.turnsWith", { belt: follows }) : row.short && row.name}
       className={cn("tl-line tl-over flex items-center border-b pr-1.5 pl-3 text-(length:--fs-row)", row.steps.length === 0 && "text-muted-foreground")}
       style={place(top, sizes.row)}
     >

@@ -2,6 +2,7 @@
 
 import type { DrawnBox, MotionChange, MotionFile, Up } from "@kinemate/schema";
 import type { DrawnFace, PreviewHandle } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
 import { type RefObject, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -18,6 +19,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
+import { drawn } from "@/lib/drawn";
 import { adding, asKind, axisName, cantJoin, draftOf, idFor, madeOf, type MoveDraft, type MoveKind, namesIn, previewOf, snapped, toggled } from "./make-move";
 import { KIND_ICONS } from "./proposal-view";
 
@@ -88,11 +90,11 @@ const AXES = [
   { value: "Y", label: "Y" },
   { value: "Z", label: "Z" },
 ] as const;
-const SLANTED = [...AXES, { value: "face", label: "Face" }] as const;
+const slanted = () => [...AXES, { value: "face", label: t("chat.move.face") }] as const;
 const KINDS = [
-  { value: "slide", label: "Slide", icon: still(KIND_ICONS.slide) },
-  { value: "turn", label: "Turn", icon: still(KIND_ICONS.turn) },
-  { value: "belt", label: "Belt", icon: still(KIND_ICONS.belt) },
+  { value: "slide", icon: still(KIND_ICONS.slide) },
+  { value: "turn", icon: still(KIND_ICONS.turn) },
+  { value: "belt", icon: still(KIND_ICONS.belt) },
 ] as const;
 
 /** The sign of the way along its axis. */
@@ -126,58 +128,66 @@ type Props = {
 export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel }: Props) {
   const keys = useDoneKeys<HTMLElement>(onMake, onCancel);
   const named = axisName(draft.axis);
-  const unit = draft.kind === "turn" ? "°" : "mm";
+  const unit = t(draft.kind === "turn" ? "common.unit.degrees" : "common.unit.mm");
   const set = (next: Partial<MoveDraft>) => onChange({ ...draft, ...next });
   const flip = () => set({ axis: draft.axis.map((part) => 0 - part) as MoveDraft["axis"] });
   const turn = draft.kind === "turn";
+  /** How far along its stroke, with its unit. */
+  const far = (value: number) => {
+    const shown = numberText(value, 3, { useGrouping: false });
+    return turn ? t("chat.move.degrees", { angle: shown }) : t("common.mm", { value: shown });
+  };
+  const pivotAt = (point: readonly number[]) => {
+    const [x, y, z] = point.map((part) => numberText(Math.round(part), 0, { useGrouping: false }));
+    return t("chat.move.pivot.point", { x: x!, y: y!, z: z! });
+  };
   const Icon = KIND_ICONS[draft.kind];
   const ready = measured && draft.parts.length > 0;
   return (
-    <DetailsCard {...keys} aria-label="New move">
-      <PanelHead close="Cancel the new move" onClose={onCancel}>
+    <DetailsCard {...keys} aria-label={t("chat.move.title")}>
+      <PanelHead close={t("chat.move.close")} onClose={onCancel}>
         <Icon aria-hidden size={14} className="shrink-0" />
-        <h2 className={CARD_TITLE}>New move</h2>
+        <h2 className={CARD_TITLE}>{t("chat.move.title")}</h2>
         <span className="-ml-1 flex-1">
-          <Info label="a new move">Click parts in 3D or in the list to add them or take them away. Then give it steps on the timeline.</Info>
+          <Info label={t("chat.move.info")}>{t("chat.move.about")}</Info>
         </span>
       </PanelHead>
       <ScrollArea fade className="min-h-0 flex-auto">
         <div className="card-fields flex flex-col gap-3.5 px-3 pt-0.5 pb-3.5">
-          <Input aria-label="Name of the move" value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full px-2" />
-          <Segmented size="sm" label="Kind" value={draft.kind} onChange={onKind} className="flex w-full *:flex-1 *:px-1" choices={KINDS} />
-          <Group label={turn ? "Turns about" : "Way"} info={turn ? "The axis it turns about, along X, Y or Z, or square to a face you pick." : "The way it goes, along X, Y or Z, or straight out of a face you pick."}>
+          <Input aria-label={t("chat.move.name")} value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full px-2" />
+          <Segmented size="sm" label={t("chat.move.kind")} value={draft.kind} onChange={onKind} className="flex w-full *:flex-1 *:px-1" choices={KINDS.map((kind) => ({ ...kind, label: t(`chat.move.kinds.${kind.value}`) }))} />
+          <Group label={t(turn ? "chat.move.turnsAbout.name" : "chat.move.way.name")} info={t(turn ? "chat.move.turnsAbout.about" : "chat.move.way.about")}>
             {() => (
               <div className="flex flex-col gap-1">
                 <div className="flex items-center gap-1.5">
                   {/* Plus or minus along the axis. A slanted way has no sign, so it flips instead. */}
                   {named ? (
-                    <Segmented size="sm" label="Sign of the way" value={named.slice(0, 1) as "+" | "−"} onChange={(sign) => sign !== named.slice(0, 1) && flip()} className="flex shrink-0 *:w-7 *:px-0" choices={SIGNS} />
+                    <Segmented size="sm" label={t("chat.move.sign")} value={named.slice(0, 1) as "+" | "−"} onChange={(sign) => sign !== named.slice(0, 1) && flip()} className="flex shrink-0 *:w-7 *:px-0" choices={SIGNS} />
                   ) : (
                     <Button variant="raised" size="sm" onClick={flip}>
                       <FlipVertical2 />
-                      Flip
+                      {t("chat.move.flip")}
                     </Button>
                   )}
                   <Segmented
                     size="sm"
-                    label={turn ? "Axis it turns about" : "Axis it goes along"}
+                    label={t(turn ? "chat.move.turnsAbout.axis" : "chat.move.way.axis")}
                     value={(named?.slice(1) as "X" | "Y" | "Z" | undefined) ?? "face"}
                     onChange={(axis) => axis !== "face" && set({ axis: [axis === "X" ? 1 : 0, axis === "Y" ? 1 : 0, axis === "Z" ? 1 : 0] })}
                     className="flex min-w-0 flex-1 *:flex-1 *:px-1"
-                    choices={named ? AXES : SLANTED}
+                    choices={named ? AXES : slanted()}
                   />
                   <Button variant="raised" size="sm" onClick={onPick}>
                     <MousePointerClick />
-                    Pick face
+                    {t("chat.move.pickFace")}
                   </Button>
                 </div>
                 {turn && (
                   <p className="flex h-7 items-center gap-1 text-(length:--fs-note) text-muted-foreground">
-                    Pivot:
-                    <span className="truncate font-medium text-foreground tabular-nums">{draft.pivot ? `${draft.pivot.map((part) => Math.round(part)).join(", ")} mm` : "Middle of its parts"}</span>
-                    <Info label="the pivot">The point it turns about. Pick the face at the end of its pin or shaft: the pivot goes to that face&apos;s middle.</Info>
+                    {drawn("chat.move.pivot.at", { point: <span className="truncate font-medium text-foreground tabular-nums">{draft.pivot ? pivotAt(draft.pivot) : t("chat.move.pivot.middle")}</span> })}
+                    <Info label={t("chat.move.pivot.info")}>{t("chat.move.pivot.about")}</Info>
                     {draft.pivot && (
-                      <Tool label="Back to the middle of its parts" render={<Button variant="quiet" size="icon-sm" onClick={() => set({ pivot: null })} className="-mr-1.5 ml-auto" />}>
+                      <Tool label={t("chat.move.pivot.reset")} render={<Button variant="quiet" size="icon-sm" onClick={() => set({ pivot: null })} className="-mr-1.5 ml-auto" />}>
                         <RotateCcw size={14} />
                       </Tool>
                     )}
@@ -187,54 +197,52 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
             )}
           </Group>
           {draft.kind === "belt" ? (
-            <Group label="Speed" info="How fast it carries. At 0, each thing takes the whole run to reach its station.">
-              {() => <NumberField label="Speed" value={draft.speed} unit="mm/s" onCommit={(speed) => set({ speed })} className="w-full" />}
+            <Group label={t("chat.move.speed.name")} info={t("chat.move.speed.about")}>
+              {() => <NumberField label={t("chat.move.speed.name")} value={draft.speed} unit={t("common.unit.speed")} onCommit={(speed) => set({ speed })} className="w-full" />}
             </Group>
           ) : (
             <div className="flex flex-col gap-2">
               <div className="grid grid-cols-2 gap-2">
-                <Group label={turn ? "Angle" : "Stroke"} info={turn ? "How far it turns, end to end." : "How far it goes, end to end."}>
-                  {() => <NumberField label={turn ? "Angle" : "Stroke"} value={draft.travel} unit={unit} least={1} onCommit={(travel) => set({ travel, drawnAt: Math.min(draft.drawnAt, travel) })} className="w-full" />}
+                <Group label={t(turn ? "chat.move.angle.name" : "chat.move.stroke.name")} info={t(turn ? "chat.move.angle.about" : "chat.move.stroke.about")}>
+                  {() => <NumberField label={t(turn ? "chat.move.angle.name" : "chat.move.stroke.name")} value={draft.travel} unit={unit} least={1} onCommit={(travel) => set({ travel, drawnAt: Math.min(draft.drawnAt, travel) })} className="w-full" />}
                 </Group>
-                <Group label="Drawn at" info="Where the drawing shows it, from 0 at one end to its whole stroke at the other. Drag the bar to set it.">
-                  {() => <NumberField label="Drawn at" value={draft.drawnAt} unit={unit} most={draft.travel} onCommit={(drawnAt) => set({ drawnAt })} className="w-full" />}
+                <Group label={t("chat.move.drawnAt.name")} info={t("chat.move.drawnAt.about")}>
+                  {() => <NumberField label={t("chat.move.drawnAt.name")} value={draft.drawnAt} unit={unit} most={draft.travel} onCommit={(drawnAt) => set({ drawnAt })} className="w-full" />}
                 </Group>
               </div>
               {/* Where it stands on its stroke, as you drag: a tenth of its unit at a time. */}
-              <Slider label="Drawn at" value={draft.drawnAt} min={0} max={draft.travel} step={0.1} onChange={(drawnAt) => set({ drawnAt })} valueText={(at) => `${at} ${unit}`} />
+              <Slider label={t("chat.move.drawnAt.name")} value={draft.drawnAt} min={0} max={draft.travel} step={0.1} onChange={(drawnAt) => set({ drawnAt })} valueText={far} />
               <p className="-mt-1 flex justify-between text-(length:--fs-note) text-muted-foreground tabular-nums">
                 <span>0</span>
-                <span>
-                  {draft.travel} {unit}
-                </span>
+                <span>{far(draft.travel)}</span>
               </p>
             </div>
           )}
-          <Group label="Parts" action={<Tag>{draft.parts.length}</Tag>}>
+          <Group label={t("chat.move.parts")} action={<Tag>{draft.parts.length}</Tag>}>
             {() => (
               <div className="-mt-1 flex flex-col text-(length:--fs-note)">
-                <ul aria-label="Parts of the move" className="flex flex-col">
+                <ul aria-label={t("chat.move.partsName")} className="flex flex-col">
                   {draft.parts.map((path) => (
                     <li key={path} title={path} className="flex h-7 items-center gap-2">
                       <span className="min-w-0 flex-1 truncate">{nameOf(path)}</span>
-                      <Button variant="quiet" size="icon-sm" aria-label={`Take ${nameOf(path)} out`} onClick={() => onRemove(path)} className="-mr-1.5">
+                      <Button variant="quiet" size="icon-sm" aria-label={t("chat.move.takeOut", { part: nameOf(path) })} onClick={() => onRemove(path)} className="-mr-1.5">
                         <X size={14} />
                       </Button>
                     </li>
                   ))}
                 </ul>
-                <p className="flex h-7 items-center text-muted-foreground">Click parts in 3D or in the list to add them.</p>
+                <p className="flex h-7 items-center text-muted-foreground">{t("chat.move.addParts")}</p>
               </div>
             )}
           </Group>
         </div>
       </ScrollArea>
       <div className={`${CARD_FOOT} justify-end`}>
-        <Tool label="Cancel" keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
-          Cancel
+        <Tool label={t("common.cancel")} keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
+          {t("common.cancel")}
         </Tool>
-        <Tool label="Make the move" keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
-          Make move
+        <Tool label={t("chat.move.makeName")} keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
+          {t("chat.move.make")}
         </Tool>
       </div>
     </DetailsCard>

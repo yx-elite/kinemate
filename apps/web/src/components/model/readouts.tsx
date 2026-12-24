@@ -2,10 +2,15 @@
 
 import type { Counters } from "@kinemate/schema";
 import { type Cost, lengthText } from "@kinemate/viewer";
+import { numberText, t } from "@kinemate/words";
 import { Fragment, type ReactElement } from "react";
+import { drawn } from "@/lib/drawn";
 
 /** A chip of the readouts: small, see-through, one line, its digits all one width. */
 const CHIP = "veil flex h-6 items-center gap-1.5 px-2 text-[11px] whitespace-nowrap text-foreground/75 tabular-nums";
+
+/** Stands for a length while the line round it is written. No text holds it. */
+const PLACE = "\u0000";
 
 /** A number in the full text colour, so it stands out from its softer word. */
 const Num = ({ children }: { children: string }) => <span className="text-foreground">{children}</span>;
@@ -20,31 +25,34 @@ const Num = ({ children }: { children: string }) => <span className="text-foregr
 export function Readouts({ square, cost, counters }: { square: number | null; cost: Cost | null | undefined; counters: Counters }) {
   const counts = [
     cost && counters.fps && (
-      <output key="fps" aria-label="Frame rate">
-        {cost.fps === null ? "still" : <><Num>{String(cost.fps)}</Num> fps</>}
+      <output key="fps" aria-label={t("model.counters.fps")}>
+        {cost.fps === null ? t("model.readouts.still") : drawn("model.readouts.fps", { rate: <Num>{numberText(cost.fps)}</Num> })}
       </output>
     ),
     cost && counters.draws && (
-      <output key="draws" aria-label="Draws">
-        <Num>{cost.drawings.toLocaleString("en")}</Num> draws
+      <output key="draws" aria-label={t("model.counters.draws")}>
+        {drawn("model.readouts.draws", { count: cost.drawings, draws: <Num>{numberText(cost.drawings)}</Num> })}
       </output>
     ),
     cost && counters.triangles && (
-      <output key="triangles" aria-label="Triangles">
-        <Num>{compact(cost.triangles)}</Num> triangles
+      <output key="triangles" aria-label={t("model.counters.triangles")}>
+        {drawn("model.readouts.triangles", { count: cost.triangles, triangles: <Num>{compact(cost.triangles)}</Num> })}
       </output>
     ),
     // A counter that is off, or has no count yet, gives nothing, and takes no dot.
   ].filter((line): line is ReactElement => Boolean(line));
   if (square === null && counts.length === 0) return null;
+  /** The words round the length of a floor square: the length alone shows, and a screen reader hears the whole line. */
+  const [before, after] = t("model.readouts.square", { length: PLACE }).split(PLACE);
   return (
-    <div role="group" aria-label="Measures" className="on-stage flex items-center gap-1.5">
+    <div role="group" aria-label={t("model.readouts.name")} className="on-stage flex items-center gap-1.5">
       {square !== null && (
-        <output aria-label="Floor grid" title="One floor square" className={CHIP}>
+        <output aria-label={t("model.display.grid")} title={t("model.readouts.squareHint")} className={CHIP}>
           {/* A map's scale bar: open at the top, as long as the words are short. */}
           <span aria-hidden className="h-[5px] w-7 shrink-0 border border-t-0 border-current" />
-          <span className="sr-only">1 square = </span>
+          <span className="sr-only">{before}</span>
           {lengthText(square)}
+          {after && <span className="sr-only">{after}</span>}
         </output>
       )}
       {counts.length > 0 && (
@@ -62,4 +70,4 @@ export function Readouts({ square, cost, counters }: { square: number | null; co
 }
 
 /** A big count kept short, such as 2.8 M or 940 K, so the note stays one short line. */
-const compact = (count: number) => new Intl.NumberFormat("en", { notation: "compact", maximumFractionDigits: 1 }).format(count).replace(/([KMB])$/, " $1");
+const compact = (count: number) => numberText(count, 1, { notation: "compact" }).replace(/([KMB])$/, " $1");

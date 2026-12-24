@@ -1,6 +1,7 @@
 "use client";
 
-import type { ArrowSize, Counters } from "@kinemate/schema";
+import { ArrowSize, type Counters } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { SlidersHorizontal } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
@@ -17,18 +18,10 @@ import { BarCard } from "./bar-card";
 import { layoutChoices } from "./panels";
 
 /** The counters, in the order they show over the stage. */
-const COUNTERS: { key: keyof Counters; label: string }[] = [
-  { key: "fps", label: "Frame rate" },
-  { key: "draws", label: "Draws" },
-  { key: "triangles", label: "Triangles" },
-];
+const COUNTERS = ["fps", "draws", "triangles"] as const satisfies readonly (keyof Counters)[];
 
 /** The sizes the motion arrows come in. */
-const ARROW_SIZES: { value: ArrowSize; label: string }[] = [
-  { value: "small", label: "Small" },
-  { value: "medium", label: "Medium" },
-  { value: "large", label: "Large" },
-];
+const arrowSizes = () => ArrowSize.options.map((value) => ({ value, label: t(`model.display.arrowSizes.${value}`) }));
 
 /** The sizes the small-parts slider stops at, in mm. 0 hides none. */
 const SMALL_STEPS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500] as const;
@@ -62,57 +55,57 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
   const phone = usePhone();
   const roomy = useRoomy();
   return (
-    <BarCard label="Display" icon={<SlidersHorizontal size={16} />} className="w-68">
+    <BarCard label={t("model.display.name")} icon={<SlidersHorizontal size={16} />} className="w-fit min-w-68">
         <div className="px-2">
           {roomy && !phone && (
             <div className="pb-1.5">
-              <Row label="Panels" info="Where they stand. Drag a panel by its title to move just that one.">
-                {panels.layout === null && <span className="text-xs font-normal text-muted-foreground">Your own</span>}
+              <Row label={t("model.display.panels")} info={t("model.display.panelsAbout")}>
+                {panels.layout === null && <span className="text-xs font-normal text-muted-foreground">{t("model.display.panelsOwn")}</span>}
               </Row>
-              <Segmented label="Panels" size="sm" className={EVEN} value={panels.layout ?? ""} onChange={(layout) => layout && panels.choose(layout)} choices={layoutChoices()} />
+              <Segmented label={t("model.display.panels")} size="sm" className={EVEN} value={panels.layout ?? ""} onChange={(layout) => layout && panels.choose(layout)} choices={layoutChoices()} />
             </div>
           )}
-          <Row label="Floor grid">
-            <Switch label="Floor grid" checked={grid} onChange={onGrid} />
+          <Row label={t("model.display.grid")}>
+            <Switch label={t("model.display.grid")} checked={grid} onChange={onGrid} />
           </Row>
-          <Row label="See-through" info="Frosted cards. Off is lighter for a slow computer.">
-            <Switch label="See-through" checked={choices.seeThrough} onChange={(on) => choose({ seeThrough: on })} />
+          <Row label={t("model.display.seeThrough")} info={t("model.display.seeThroughAbout")}>
+            <Switch label={t("model.display.seeThrough")} checked={choices.seeThrough} onChange={(on) => choose({ seeThrough: on })} />
           </Row>
           {onMotion && (
             <>
-              <Row label="Motion arrows" info="Which way belts and long moves go.">
-                <Switch label="Motion arrows" checked={choices.motionArrows} onChange={(on) => choose({ motionArrows: on })} />
+              <Row label={t("model.display.arrows")} info={t("model.display.arrowsAbout")}>
+                <Switch label={t("model.display.arrows")} checked={choices.motionArrows} onChange={(on) => choose({ motionArrows: on })} />
               </Row>
               {choices.motionArrows && (
                 <Segmented
-                  label="Arrow size"
+                  label={t("model.display.arrowSize")}
                   size="sm"
                   className={cn(EVEN, "mb-1")}
                   value={choices.arrowSize}
                   onChange={(size) => choose({ arrowSize: size })}
-                  choices={ARROW_SIZES}
+                  choices={arrowSizes()}
                 />
               )}
-              <Row label="Labels" info="Names of belts, moving groups and stations.">
-                <Switch label="Labels" checked={choices.motionLabels} onChange={(on) => choose({ motionLabels: on })} />
+              <Row label={t("model.display.labels")} info={t("model.display.labelsAbout")}>
+                <Switch label={t("model.display.labels")} checked={choices.motionLabels} onChange={(on) => choose({ motionLabels: on })} />
               </Row>
             </>
           )}
-          {COUNTERS.map(({ key, label }) => (
-            <Row key={key} label={label}>
-              <Switch label={label} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
+          {COUNTERS.map((key) => (
+            <Row key={key} label={t(`model.counters.${key}`)}>
+              <Switch label={t(`model.counters.${key}`)} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
             </Row>
           ))}
           <ErrorNote className="pb-1">{error}</ErrorNote>
         </div>
         <div aria-hidden className={separatorClass} />
         <div className="flex flex-col gap-1.5 p-2">
-          <Setting label="Hide small parts" value={smaller ? `Under ${smaller} mm` : "Off"} info="Hides parts smaller than this. Only on this browser.">
-            <Slider label="Hide small parts" value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
+          <Setting label={t("model.display.smallParts")} value={smaller ? t("model.display.under", { size: smaller }) : t("model.display.off")} info={t("model.display.smallPartsAbout")}>
+            <Slider label={t("model.display.smallParts")} value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
           </Setting>
           {/* Always there, so a screen reader hears the first count too; empty at Off, where it takes no room. */}
           <p role="status" className="text-xs text-muted-foreground tabular-nums empty:sr-only">
-            {smaller > 0 && `${small.toLocaleString("en")} ${small === 1 ? "part" : "parts"} hidden`}
+            {smaller > 0 && t("model.display.hidden", { count: small })}
           </p>
         </div>
     </BarCard>

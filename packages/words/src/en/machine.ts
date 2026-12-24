@@ -43,8 +43,6 @@ export const machine = {
   },
   // The small picture of a machine's cycle. The times are written out, such as "70.7 s".
   cycle: {
-    play: "Play",
-    pause: "Pause",
     // How far the cycle is, and how long it is.
     at: "{{now}} of {{cycle}}",
     long: "Cycle, {{cycle}}",

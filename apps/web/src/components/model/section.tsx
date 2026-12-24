@@ -2,6 +2,7 @@
 
 import type { SectionCut } from "@kinemate/schema";
 import { flipped } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { Check, Eraser, FlipVertical2, MousePointerClick, X } from "lucide-react";
 import { type ReactNode, useState } from "react";
 import { NumberField } from "@/components/number-field";
@@ -12,14 +13,14 @@ const AXES = ["X", "Y", "Z"] as const;
 
 /**
  * Where `cut` stands, as the card shows it: on an axis of the drawing, the axis and its place along
- * it in millimetres. A slanted cut has no axis, and its place is how far it stands from the
+ * it in millimetres. A slanted cut has no axis (null), and its place is how far it stands from the
  * drawing's origin along its normal, turned to point the plus way of its first axis. Both read the
  * same for the cut's two sides, so flipping it keeps the number.
  */
-function placeOf({ normal, at }: SectionCut): { axis: string; mm: number; toAt: (mm: number) => number } {
+function placeOf({ normal, at }: SectionCut): { axis: (typeof AXES)[number] | null; mm: number; toAt: (mm: number) => number } {
   const square = normal.findIndex((part) => Math.abs(part) === 1);
   const sign = Math.sign(normal.find((part) => part !== 0) ?? 1);
-  return { axis: square === -1 ? "Along" : AXES[square]!, mm: at * 1000 * sign, toAt: (mm) => (Number(mm.toFixed(1)) / 1000) * sign };
+  return { axis: square === -1 ? null : AXES[square]!, mm: at * 1000 * sign, toAt: (mm) => (Number(mm.toFixed(1)) / 1000) * sign };
 }
 
 /**
@@ -84,19 +85,19 @@ export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone 
     <div
       {...keys}
       role="group"
-      aria-label="Section"
+      aria-label={t("model.section.name")}
       className="menu flex max-w-full items-center gap-1 p-1"
     >
-      <span className="pr-1 pl-2 text-[13px] font-medium max-md:hidden">Section</span>
-      {cut ? <Place cut={cut} onChange={onChange} /> : <span className="px-2 text-[13px] text-muted-foreground">No section</span>}
-      {cut && quiet("Flip", () => onChange(flipped(cut)), <FlipVertical2 size={16} />)}
-      {quiet(cut ? "Pick another face" : "Pick a face", onPick, <MousePointerClick size={16} />)}
-      {cut && quiet("Remove the section", onRemove, <Eraser size={16} />)}
+      <span className="pr-1 pl-2 text-[13px] font-medium max-md:hidden">{t("model.section.name")}</span>
+      {cut ? <Place cut={cut} onChange={onChange} /> : <span className="px-2 text-[13px] text-muted-foreground">{t("model.section.none")}</span>}
+      {cut && quiet(t("model.section.flip"), () => onChange(flipped(cut)), <FlipVertical2 size={16} />)}
+      {quiet(t(cut ? "model.section.pickAnother" : "model.section.pick"), onPick, <MousePointerClick size={16} />)}
+      {cut && quiet(t("model.section.remove"), onRemove, <Eraser size={16} />)}
       <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border" />
-      {quiet("Cancel", onCancel, <X size={16} />, "esc")}
-      <Tool label="Done" keys="enter" side="bottom" render={<Button size="sm" onClick={onDone} className="max-sm:w-7 max-sm:px-0" />}>
+      {quiet(t("common.cancel"), onCancel, <X size={16} />, "esc")}
+      <Tool label={t("common.done")} keys="enter" side="bottom" render={<Button size="sm" onClick={onDone} className="max-sm:w-7 max-sm:px-0" />}>
         <Check />
-        <span className="max-sm:hidden">Done</span>
+        <span className="max-sm:hidden">{t("common.done")}</span>
       </Tool>
     </div>
   );
@@ -107,10 +108,10 @@ function Place({ cut, onChange }: { cut: SectionCut; onChange: (cut: SectionCut)
   const { axis, mm, toAt } = placeOf(cut);
   return (
     <>
-      <span aria-hidden className="w-9 shrink-0 text-center text-xs font-medium text-muted-foreground max-sm:w-6">
-        {axis}
+      <span aria-hidden className="min-w-9 shrink-0 text-center text-xs font-medium text-muted-foreground max-sm:w-6 max-sm:min-w-0">
+        {axis ?? t("model.section.along")}
       </span>
-      <NumberField label={`Section at ${axis}`} value={mm} unit="mm" least={-Infinity} onCommit={(next) => onChange({ ...cut, at: toAt(next) })} className="w-32 flex-none max-md:w-24 max-sm:w-20" />
+      <NumberField label={axis === null ? t("model.section.atSlant") : t("model.section.at", { axis })} value={mm} unit={t("common.unit.mm")} least={-Infinity} onCommit={(next) => onChange({ ...cut, at: toAt(next) })} className="w-32 flex-none max-md:w-24 max-sm:w-20" />
     </>
   );
 }

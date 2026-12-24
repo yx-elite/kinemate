@@ -1,6 +1,7 @@
 "use client";
 
 import type { PanelId } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { PanelLeftClose, PanelRightClose } from "lucide-react";
 import { createContext, type HTMLAttributes, type ReactNode, useContext } from "react";
@@ -32,7 +33,7 @@ export const usePanel = () => useContext(PanelContext);
  * the panel is docked, and closes the card (`onClose`) while it floats. `fold` and `close` name the two, such as "Fold the
  * parts" and "Close the step". `children` are the title and the buttons before that one.
  */
-export function PanelHead({ fold = "Fold the panel", close, onClose, className, children }: { fold?: string; close?: string; onClose?: () => void; className?: string; children: ReactNode }) {
+export function PanelHead({ fold = t("model.panels.foldThis"), close, onClose, className, children }: { fold?: string; close?: string; onClose?: () => void; className?: string; children: ReactNode }) {
   const { side, grip, onFold } = usePanel();
   const Fold = side === "left" ? PanelLeftClose : PanelRightClose;
   return (

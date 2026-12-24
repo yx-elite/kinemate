@@ -1,5 +1,6 @@
 "use client";
 
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Pipette, X } from "lucide-react";
 import { createContext, type KeyboardEvent, type PointerEvent, useContext, useState } from "react";
@@ -29,10 +30,10 @@ const GRID = [
 ];
 
 type Tab = "grid" | "spectrum" | "sliders";
-const TABS: Choice<Tab>[] = [
-  { value: "grid", label: "Grid" },
-  { value: "spectrum", label: "Spectrum" },
-  { value: "sliders", label: "Sliders" },
+const tabs = (): Choice<Tab>[] => [
+  { value: "grid", label: t("look.picker.tabs.grid") },
+  { value: "spectrum", label: t("look.picker.tabs.spectrum") },
+  { value: "sliders", label: t("look.picker.tabs.sliders") },
 ];
 
 /** The browser's eyedropper, which picks a colour anywhere on the screen. Only some browsers have it. */
@@ -69,19 +70,19 @@ function Picker({ label, value, onChange, onClose }: Colour & { onClose: () => v
   return (
     <>
       <div className="-mr-1.5 flex h-11 items-center justify-between">
-        <h3 className="text-sm font-semibold">Colour</h3>
-        <Button variant="quiet" size="icon-sm" aria-label="Close" onClick={onClose}>
+        <h3 className="text-sm font-semibold">{t("look.picker.title")}</h3>
+        <Button variant="quiet" size="icon-sm" aria-label={t("common.close")} onClick={onClose}>
           <X />
         </Button>
       </div>
-      <Segmented size="sm" label="Pick by" value={tab} onChange={setTab} choices={TABS} className={EVEN} />
-      {tab === "grid" && <Swatches label="Colours" colours={GRID} value={value} onPick={onChange} near />}
+      <Segmented size="sm" label={t("look.picker.by")} value={tab} onChange={setTab} choices={tabs()} className={EVEN} />
+      {tab === "grid" && <Swatches label={t("look.picker.grid")} colours={GRID} value={value} onPick={onChange} near />}
       {tab === "spectrum" && <Spectrum value={value} onChange={onChange} />}
       {tab === "sliders" && <Sliders value={value} onChange={onChange} />}
       {strip.length > 0 && (
         <div className="flex flex-col gap-1.5">
-          <p className="text-xs text-muted-foreground">On this machine</p>
-          <Swatches label="Colours on this machine" colours={strip} value={value} onPick={onChange} />
+          <p className="text-xs text-muted-foreground">{t("look.picker.machine")}</p>
+          <Swatches label={t("look.picker.machineLabel")} colours={strip} value={value} onPick={onChange} />
         </div>
       )}
       <HexRow label={label} value={value} onChange={onChange} />
@@ -158,7 +159,7 @@ function Spectrum({ value, onChange }: { value: string; onChange: (colour: strin
     <div
       role="slider"
       tabIndex={0}
-      aria-label="Spectrum"
+      aria-label={t("look.picker.tabs.spectrum")}
       aria-valuetext={value.toUpperCase()}
       aria-valuemin={0}
       aria-valuemax={360}
@@ -184,10 +185,11 @@ function Sliders({ value, onChange }: { value: string; onChange: (colour: string
   const withPart = (at: number, to: number) => hexOf(...(parts.map((part, which) => (which === at ? to : part)) as [number, number, number]));
   return (
     <div className="flex flex-col gap-3">
-      {(["Red", "Green", "Blue"] as const).map((name, at) => {
+      {(["red", "green", "blue"] as const).map((part, at) => {
+        const name = t(`look.picker.parts.${part}`);
         const set = (to: number) => onChange(withPart(at, to));
         return (
-          <div key={name} className="flex flex-col gap-1.5">
+          <div key={part} className="flex flex-col gap-1.5">
             <p className="text-xs text-muted-foreground">{name}</p>
             <div className="flex items-center gap-2">
               <Slider label={name} value={parts[at]} min={0} max={255} step={1} onChange={set} bed={<span className="block size-full" style={{ background: `linear-gradient(to right, ${withPart(at, 0)}, ${withPart(at, 255)})` }} />} />
@@ -205,7 +207,7 @@ function PartInput({ label, value, onChange }: { label: string; value: number; o
   const [draft, setDraft] = useState<string>();
   return (
     <Input
-      aria-label={`${label} from 0 to 255`}
+      aria-label={t("look.picker.range", { part: label })}
       inputMode="numeric"
       value={draft ?? String(value)}
       onChange={(event) => {
@@ -236,7 +238,7 @@ function HexRow({ label, value, onChange }: Colour) {
       <div className="relative min-w-0 flex-1">
         <span aria-hidden className="swatch absolute top-1 left-1 size-5" style={{ background: value }} />
         <Input
-          aria-label={`${label} as hex`}
+          aria-label={t("look.picker.hex", { colour: label })}
           spellCheck={false}
           value={draft ?? value.toUpperCase()}
           onChange={(event) => {
@@ -250,7 +252,7 @@ function HexRow({ label, value, onChange }: Colour) {
         />
       </div>
       {Dropper && (
-        <Button variant="raised" size="icon-sm" aria-label="Pick a colour from the screen" onClick={() => void pickFromScreen(Dropper)}>
+        <Button variant="raised" size="icon-sm" aria-label={t("look.picker.fromScreen")} onClick={() => void pickFromScreen(Dropper)}>
           <Pipette />
         </Button>
       )}

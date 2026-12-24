@@ -31,8 +31,8 @@ export function showLook(view: PreviewHandle | null, look: Look, { see, gentle =
   view.seeThrough(see ? target : null);
 }
 
-/** Whether `target` is the 3D view, where a press or a wheel moves the camera. */
-const onView = (target: EventTarget | null) => target instanceof Element && target.closest('[role="img"][aria-label^="3D preview"]') !== null;
+/** Whether `target` is the stage's 3D view, where a press or a wheel moves the camera: not the one in a dialog, such as Share. */
+const onView = (target: EventTarget | null) => target instanceof Element && target.closest('[role="img"][data-state]') !== null && target.closest('[role="dialog"]') === null;
 
 /**
  * The camera follows what Kinora looks at, `look`, while `on`: it glides there at most once every

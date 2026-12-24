@@ -2,6 +2,7 @@
 
 import type { Timing, TourLook, TourShot } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Maximize, Minimize, Pause, Play, SkipBack, SkipForward, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
@@ -12,18 +13,16 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { useFullScreen } from "@/hooks/use-full-screen";
 import { EASE_FLUID } from "@/lib/glide";
+import { keyText } from "@/lib/shortcuts";
 import { CalloutWords, CaptionWords, CinemaWords, useArrive } from "./tour-words";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
 /** Whether a tour plays: it takes Escape, Space and the arrows for itself. */
-export const tourPlaying = () => document.querySelector('[aria-roledescription="tour"]') !== null;
+export const tourPlaying = () => document.querySelector("[data-tour-plays]") !== null;
 
-/** The three looks of a tour on screen, as the builder picks one. */
-export const TOUR_LOOKS: { value: TourLook; label: string }[] = [
-  { value: "cinema", label: "Cinema" },
-  { value: "caption", label: "Caption" },
-  { value: "callout", label: "Callout" },
-];
+/** The three looks of a tour on screen, in the order you pick one. */
+export const TOUR_LOOKS: readonly TourLook[] = ["cinema", "caption", "callout"];
+const tourLooks = () => TOUR_LOOKS.map((value) => ({ value, label: t(`tour.looks.${value}`) }));
 
 /** How long the controls stay after the pointer stops, in ms. */
 const CONTROLS_STAY = 2400;
@@ -153,7 +152,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   if (!state || !shot) return null;
   const shown = awake || state.paused;
   const nowWords = live && shot.step ? stepWords(shot.step) : undefined;
-  const kicker = shot.step ? stepWords(shot.step) : shot.parts || partsOf(shot).length ? undefined : "The whole machine";
+  const kicker = shot.step ? stepWords(shot.step) : shot.parts || partsOf(shot).length ? undefined : t("tour.player.whole");
   const bars = (height: string, children: ReactNode, bottom: ReactNode) => (
     <>
       <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: EASE_FLUID }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
@@ -173,7 +172,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const time = <span ref={timeText} className="shrink-0 text-xs text-paper/60 tabular-nums" />;
 
   return (
-    <div ref={box} role="region" tabIndex={-1} aria-label="Showcase tour" aria-roledescription="tour" onPointerMove={wake} onPointerDown={wake} className="@container/tour absolute inset-0 z-30 overflow-clip outline-none" style={{ cursor: shown ? undefined : "none" }}>
+    <div ref={box} role="region" tabIndex={-1} aria-label={t("tour.name")} aria-roledescription={t("tour.role")} data-tour-plays onPointerMove={wake} onPointerDown={wake} className="@container/tour absolute inset-0 z-30 overflow-clip outline-none" style={{ cursor: shown ? undefined : "none" }}>
       {/* The picture goes dark in a fade between two shots, under the bars, the words and the controls. */}
       <div ref={dim} aria-hidden className="pointer-events-none absolute inset-0 bg-carbon opacity-0" />
       {look === "cinema" &&
@@ -198,7 +197,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             n={index + 1}
             title={shot.title}
             words={shot.words}
-            now={<AnimatePresence>{nowWords && <motion.div key={nowWords} {...arrive} className="shrink-0 max-md:hidden"><Kicker live>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>}
+            now={<AnimatePresence>{nowWords && <motion.div key={nowWords} {...arrive} className="shrink-0 max-md:hidden"><Kicker live>{t("tour.player.now", { step: nowWords })}</Kicker></motion.div>}</AnimatePresence>}
           />,
         )}
       {look === "callout" && (
@@ -223,7 +222,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             title={shot.title}
             words={shot.words}
             top="max(32px, 5.5cqh)"
-            now={<AnimatePresence initial={false}>{nowWords && <motion.div key={nowWords} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}><Kicker live onPage>{`Now · ${nowWords}`}</Kicker></motion.div>}</AnimatePresence>}
+            now={<AnimatePresence initial={false}>{nowWords && <motion.div key={nowWords} initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }}><Kicker live onPage>{t("tour.player.now", { step: nowWords })}</Kicker></motion.div>}</AnimatePresence>}
           />
         </>
       )}
@@ -236,24 +235,24 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             transition={{ duration: 0.2 }}
             className={cn("menu absolute inset-x-0 mx-auto flex w-fit items-center gap-0.5 p-1", look === "caption" ? "bottom-[calc(max(96px,17cqh)+16px)]" : look === "cinema" ? "bottom-[calc(max(44px,7cqh)+16px)] right-[max(20px,4cqw)] left-auto mx-0" : "bottom-[calc(max(36px,6.5cqh)+16px)]")}
           >
-            <Control label="Shot before" keys="←" onClick={() => tour.skip(-1)}>
+            <Control label={t("tour.player.before")} keys="←" onClick={() => tour.skip(-1)}>
               <SkipBack size={16} />
             </Control>
-            <Control label={state.paused ? "Play" : "Pause"} keys="Space" onClick={() => tour.pause()}>
+            <Control label={t(state.paused ? "common.play" : "common.pause")} keys={t("shortcuts.keys.space")} onClick={() => tour.pause()}>
               {state.paused ? <Play size={16} /> : <Pause size={16} />}
             </Control>
-            <Control label="Next shot" keys="→" onClick={() => tour.skip(1)}>
+            <Control label={t("tour.player.next")} keys="→" onClick={() => tour.skip(1)}>
               <SkipForward size={16} />
             </Control>
             <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-            <Segmented size="sm" label="Look of the tour" value={look} onChange={onLook} choices={TOUR_LOOKS} />
+            <Segmented size="sm" label={t("tour.player.look")} value={look} onChange={onLook} choices={tourLooks()} />
             <span aria-hidden className="mx-1 h-4 w-px bg-border" />
-            <Control label={full ? "Leave full screen" : "Full screen"} onClick={toggleFull}>
+            <Control label={t(full ? "tour.player.leaveFullScreen" : "tour.player.fullScreen")} onClick={toggleFull}>
               {full ? <Minimize size={16} /> : <Maximize size={16} />}
             </Control>
             <Button variant="quiet" size="sm" onClick={tour.stop} className="gap-1.5 pl-1.5">
               <X size={16} />
-              <span>Esc</span>
+              <span>{keyText("esc", false)}</span>
             </Button>
           </motion.div>
         )}
@@ -290,7 +289,7 @@ function Kicker({ live, onPage = false, children }: { live: boolean; onPage?: bo
 /** One thin line for each shot: those seen in the text colour, the one on screen filling in lime as it goes. */
 function Progress({ shots, index, numbered = false }: { shots: readonly TourShot[]; index: number; numbered?: boolean }) {
   return (
-    <ol aria-label="Shots" className="flex min-w-0 flex-1 items-center gap-1.5">
+    <ol aria-label={t("tour.shots")} className="flex min-w-0 flex-1 items-center gap-1.5">
       {shots.map((shot, at) => (
         <li key={shot.id} aria-current={at === index ? "step" : undefined} className="flex min-w-0 flex-1 items-center gap-1.5" title={shot.title}>
           {numbered && <span className={cn("text-[10.5px] tabular-nums", at === index ? "text-paper" : "text-paper/50")}>{at + 1}</span>}
@@ -304,7 +303,7 @@ function Progress({ shots, index, numbered = false }: { shots: readonly TourShot
 /** The shots as chapters along the top: each one's title over its line. */
 function Chapters({ shots, index }: { shots: readonly TourShot[]; index: number }) {
   return (
-    <ol aria-label="Shots" className="flex min-w-0 flex-1 gap-3">
+    <ol aria-label={t("tour.shots")} className="flex min-w-0 flex-1 gap-3">
       {shots.map((shot, at) => (
         <li key={shot.id} aria-current={at === index ? "step" : undefined} className="flex min-w-0 flex-1 flex-col gap-2">
           <span className={cn("truncate text-xs", at === index ? "text-paper" : "text-paper/50")}>{shot.title}</span>

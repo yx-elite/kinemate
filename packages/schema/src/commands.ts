@@ -1,3 +1,4 @@
+import { type Said, say, told } from "@kinemate/words";
 import type { Skill } from "./settings.ts";
 
 /**
@@ -8,17 +9,16 @@ import type { Skill } from "./settings.ts";
  */
 export type KinoraCommand = { name: string; about: string; text: string };
 
+/** The usual next asks after `/find`, so you need not know how to word them. Kinora asks you what it needs to know for each. */
+const ASKS = ["real", "check", "fill", "views", "tour"] as const;
+
 /**
- * The built-in commands: `/find`, then the usual next asks, so you need not know how to word them.
- * Kinora asks you what it needs to know for each.
+ * The built-in commands: `/find`, then the usual next asks. What each is about and the message it
+ * writes are in your language, as you send the message as your own words. So call it when they show.
  */
-export const KINORA_COMMANDS: readonly KinoraCommand[] = [
-  { name: "find", about: "Find what moves", text: "/find " },
-  { name: "real", about: "Make it move like the real machine", text: "Make it move like the real machine, with real speeds and times. Ask me what you need to know." },
-  { name: "check", about: "Check that the cycle repeats cleanly", text: "Check that the cycle repeats cleanly, and fix every Wrong line." },
-  { name: "fill", about: "Fill the machine with pallets or parts", text: "Ask me how many pallets or parts are in the machine at once, and add copies where the others wait." },
-  { name: "views", about: "Suggest views of the machine at work", text: "Suggest views that show this machine at work, such as each station and the whole machine." },
-  { name: "tour", about: "Suggest a showcase tour", text: "Suggest a showcase tour that shows this machine at work, from the whole machine to each station and back." },
+export const kinoraCommands = (write: (said: Said) => string = told): KinoraCommand[] => [
+  { name: "find", about: write(say("chat.find.name")), text: "/find " },
+  ...ASKS.map((name) => ({ name, about: write(say(`chat.commands.about.${name}`)), text: write(say(`chat.commands.message.${name}`)) })),
 ];
 
 /** One of your skills as a command: it finds what moves, with its hint. */

@@ -2,6 +2,7 @@
 
 import type { TourLook } from "@kinemate/schema";
 import type { Frame } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { Plus } from "lucide-react";
 import { AnimatePresence, motion } from "motion/react";
 import type { CSSProperties, ReactNode, Ref } from "react";
@@ -29,17 +30,17 @@ export function FilmFrame({ words, gap, onAddShot, children, ref }: { words: Fil
     <motion.div ref={ref} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="absolute inset-0">
       {/* Dark over a dark background too, whatever the theme, as the cards on it are. */}
       <div aria-hidden style={{ clipPath: ROUND }} className="absolute inset-0 bg-app/66 dark:bg-carbon/66 in-data-[tone=dark]:bg-carbon/66" />
-      <div role="group" aria-label="Camera view" style={PICTURE} className="@container-[size]/tour absolute outline outline-foreground/30 in-data-[tone=dark]:outline-paper/30">
+      <div role="group" aria-label={t("tour.cameraView")} style={PICTURE} className="@container-[size]/tour absolute outline outline-foreground/30 in-data-[tone=dark]:outline-paper/30">
         <div aria-hidden style={{ opacity: "var(--film-dark, 0)" }} className="absolute inset-0 bg-carbon" />
         {words && <Words {...words} />}
         <AnimatePresence>
           {gap && (
             <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.2 }} className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-carbon/75 text-sm font-medium text-paper">
-              No shot here
+              {t("tour.noShot")}
               {onAddShot && (
                 <Button variant="raised" size="sm" onClick={onAddShot} className="pointer-events-auto pl-2">
                   <Plus size={16} />
-                  Add shot
+                  {t("tour.addShot")}
                 </Button>
               )}
             </motion.div>

@@ -1,4 +1,5 @@
 import type { Belt, Group, TreeNode } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 
 /**
  * One row of the parts tree on screen. Copies of one design in the same parent share one row, "Leg
@@ -102,7 +103,7 @@ export function visibleRows(index: TreeIndex, open: ReadonlySet<string>, keep?: 
     for (const entry of kept(all)) {
       if (entry.kind === "fasteners") {
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: "Fasteners", kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent });
+        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: t("model.tree.fasteners"), kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent });
         if (isOpen) add(entry.entries, depth + 1, entry.key);
       } else if (entry.kind === "copies") {
         const [first] = entry.nodes;

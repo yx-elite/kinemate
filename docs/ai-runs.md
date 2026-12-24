@@ -646,7 +646,10 @@ away as `its group`. The helper keeps the group as you saved it (`mergeProposal`
 change a step you approved, "Stopper 1 to 25 mm": time 1 s → 0.3 s. The pallet is light." It is a
 question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** (`ALLOW_OR_DENY` in
 `packages/schema`), so the chat and the dock show it as an Allow / Deny card, under "Kinora asks
-first", with the tag "Approved step". Then:
+first", with the tag "Approved step". The tool box doesn't know your language, so its question file
+holds plain facts instead of a sentence: the step, each thing that would change, and why (`approved`,
+the `ApprovedAsk` shape). The helper writes the question from them (`approvedQuestion` in
+`packages/ai`). Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
   make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
