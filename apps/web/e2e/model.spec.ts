@@ -698,6 +698,30 @@ test("the background the builder picks shows behind the machine, on the Overview
   await pick("Custom");
   // Our own picker, the same on every system: the colour can be typed as hex.
   await lookPanel(page).getByRole("button", { name: "Colour", exact: true }).click();
+  // In its spectrum the handle stays under the pointer at white too, and at the right edge. The arrow keys go on from there.
+  const picker = page.getByRole("dialog", { name: "Colour", exact: true });
+  await picker.getByRole("radio", { name: "Spectrum" }).click();
+  const spectrum = picker.getByRole("slider", { name: "Spectrum" });
+  const box = await stillBox(spectrum);
+  const handleAt = async () => {
+    const handle = (await spectrum.locator("span").boundingBox())!;
+    return Math.round(((handle.x + handle.width / 2 - box.x) / box.width) * 100);
+  };
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y - 20);
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).toHaveValue("#FFFFFF");
+  await expect.poll(handleAt).toBe(60);
+  await page.mouse.move(box.x + box.width + 20, box.y + box.height / 2);
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).toHaveValue("#FF0000");
+  await expect.poll(handleAt).toBe(100);
+  await page.mouse.move(box.x + box.width * 0.6, box.y - 20);
+  await page.mouse.up();
+  await spectrum.press("ArrowLeft");
+  await expect.poll(handleAt).toBe(59);
+  await spectrum.press("ArrowDown");
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).not.toHaveValue("#FFFFFF");
+  await expect.poll(handleAt).toBe(59);
   await page.getByRole("textbox", { name: "Colour as hex" }).fill("#C02040");
   await page.keyboard.press("Escape");
   await expect.poll(savedBackground).toEqual({ backdrop: "colour", colour: "#c02040" });

@@ -9,7 +9,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Slider } from "@/components/ui/slider";
-import { channels, distance, hexOf, hexToHsl, hslToHex, isHex } from "@/lib/colour-space";
+import { channels, distance, hexOf, hexToHsl, type Hsl, hslToHex, isHex } from "@/lib/colour-space";
 import { EVEN } from "./parts";
 
 /** The CAD colours of the machine on the stage, the most used first: ready-made colours in every colour picker of the panel. */
@@ -140,18 +140,24 @@ function Swatches({ label, colours, value, onPick, near = false }: { label: stri
  * middle. Drag in it, or use the arrow keys: left and right turn the hue, up and down lighten it.
  */
 function Spectrum({ value, onChange }: { value: string; onChange: (colour: string) => void }) {
-  const { h, l } = hexToHsl(value);
+  /** The place you picked last. White and black are one colour at every hue, and so is red at both sides, so the colour alone can't say where you are. */
+  const [picked, setPicked] = useState<Hsl>();
+  const { h, l } = picked && hslToHex(picked) === value ? picked : hexToHsl(value);
+  const put = (place: Hsl) => {
+    setPicked(place);
+    onChange(hslToHex(place));
+  };
   const pick = (event: PointerEvent<HTMLDivElement>) => {
     const box = event.currentTarget.getBoundingClientRect();
     const x = Math.min(1, Math.max(0, (event.clientX - box.left) / box.width));
     const y = Math.min(1, Math.max(0, (event.clientY - box.top) / box.height));
-    onChange(hslToHex({ h: x * 360, s: 1, l: 1 - y }));
+    put({ h: x * 360, s: 1, l: 1 - y });
   };
   const press = (event: KeyboardEvent<HTMLDivElement>) => {
     const turn = { ArrowLeft: [-5, 0], ArrowRight: [5, 0], ArrowUp: [0, 0.03], ArrowDown: [0, -0.03] }[event.key];
     if (!turn) return;
     event.preventDefault();
-    onChange(hslToHex({ h: (h + turn[0] + 360) % 360, s: 1, l: Math.min(1, Math.max(0, l + turn[1])) }));
+    put({ h: (h + turn[0] + 360) % 360, s: 1, l: Math.min(1, Math.max(0, l + turn[1])) });
   };
   const rainbow = `linear-gradient(to right, ${[0, 60, 120, 180, 240, 300, 360].map((hue) => hslToHex({ h: hue, s: 1, l: 0.5 })).join(", ")})`;
   const shade = `linear-gradient(${hslToHex({ h: 0, s: 0, l: 1 })}, transparent 50%, ${hslToHex({ h: 0, s: 0, l: 0 })})`;
