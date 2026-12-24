@@ -92,8 +92,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
   const bar = camera.spanOf(shot);
   const move = moveOf(shot);
   const { walk } = camera;
-  const own = dollyOf(shot);
-  const follows = own?.follow;
+  const follows = dollyOf(shot)?.follow;
   const choices = showcase.followChoices(follows, selected).map((choice) => ({ ...choice, icon: Box }));
   /** The name of what the camera follows, while it is known. */
   const followed = choices.find(({ value }) => value === follows)?.label;
@@ -133,7 +132,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
             )}
             {!off && follows !== undefined && (
               <Field label={t("tour.card.follows")}>
-                <PickMenu label={t("tour.card.followsLabel")} value={follows} options={choices} disabled={false} onChange={(next) => change({ camera: { ...own!, follow: next } })} className="w-full" />
+                <PickMenu label={t("tour.card.followsLabel")} value={follows} options={choices} disabled={false} onChange={(next) => camera.setFollow(shot.id, next)} className="w-full" />
               </Field>
             )}
             {walk && !off && <WalkFields camera={camera} walk={walk} showcase={showcase} selected={selected} />}

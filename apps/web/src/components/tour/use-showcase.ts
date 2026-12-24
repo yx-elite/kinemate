@@ -13,6 +13,7 @@ import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
 import { sameShots } from "@/lib/tour-edits";
+import { takenAlong } from "@/lib/tour-follow";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
@@ -184,10 +185,9 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
       return stage && pose && poseFor(inMm(pose), follows, stage.playhead(), step);
     },
     /** The camera of a shot of the step `was`, for the step `now` in its place: one that follows something goes along to where that stands as the other step starts. */
-    cameraAt({ start, end, follow: follows }: ShotCamera, was: string | undefined, now: string | undefined): ShotCamera {
-      const at = (pose: ShotCamera["start"]) => poseFor(pose, follows, startOf(was), now);
-      return { start: at(start), end: at(end), ...(follows !== undefined && { follow: follows }) };
-    },
+    cameraAt: (camera: ShotCamera, was: string | undefined, now: string | undefined) => takenAlong(camera, { follow, seconds: startOf(was) }, { follow, seconds: startOf(now) }),
+    /** The camera of a shot of `step` as it stands `seconds` into the cycle: one that follows something went along with it by then. */
+    cameraThen: (camera: ShotCamera, step: string | undefined, seconds: number) => takenAlong(camera, { follow, seconds: startOf(step) }, { follow, seconds }),
     shotParts,
     play,
     changeShots,

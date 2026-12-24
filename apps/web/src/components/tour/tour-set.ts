@@ -1,8 +1,9 @@
 import { carriedThings, dollyOf, type DrawnBox, inside, ownerOf, type Places, type PlayedMotion, placesOf, type ShotWalk, type Side, type StepTime, type Timing, type TourShot, type Up, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import type { RefObject } from "react";
+import { type Follow, followOf } from "@/lib/tour-follow";
 import { sidesFromFront } from "./auto-tour";
-import { clearShot, type Follow, followOf, heldPose, movedWith, onFloor, type ShotFrame, shotFrames, type ShotView, wayOf, withCuts } from "./tour-path";
+import { clearShot, heldPose, movedWith, onFloor, type ShotFrame, shotFrames, type ShotView, wayOf, withCuts } from "./tour-path";
 import { type Bump, bumpsOf, looksAt, tallOf } from "./walk-edits";
 
 type View = RefObject<PreviewHandle | null>;

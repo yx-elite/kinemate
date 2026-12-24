@@ -301,7 +301,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
       return camera && { camera };
     }
     if (move !== "follow") {
-      const at = here ? showcase.viewFor(shot.step) : dollyOf(shot)?.start;
+      const own = dollyOf(shot);
+      // One that followed a thing stays where it stood as the shot starts, not where it is kept.
+      const at = here ? showcase.viewFor(shot.step) : own && showcase.cameraThen(own, shot.step, startOf(shot)).start;
       return here && !at ? null : { move, camera: at ? { start: at, end: at } : undefined };
     }
     const [follow, own] = [followFor(shot), here ? null : endsOf(shot)?.start];
@@ -558,6 +560,16 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
       if (!fields) return;
       change(id, fields);
       if (move === "walk") showWalk(id);
+    },
+    /** Has the camera of a shot that follows a thing follow another one, from where the shot starts now. */
+    setFollow(id: string, follow: string) {
+      const shot = showcase.settled().find((one) => one.id === id);
+      const own = shot && dollyOf(shot);
+      if (!own) return;
+      const at = startOf(shot);
+      const { start, end } = showcase.cameraThen(own, shot.step, at);
+      const kept = (pose: ShotCamera["start"]) => showcase.poseFor(pose, follow, at, shot.step);
+      change(id, { camera: { start: kept(start), end: kept(end), follow } });
     },
     /** Shows a shot at `at` while you drag it, and keeps it there once `done`. */
     place(id: string, at: { from: number; to?: number }, done: boolean) {

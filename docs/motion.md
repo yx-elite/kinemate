@@ -507,10 +507,14 @@ thing or a moving group, or a part or sub-assembly inside one (`camera.follow`: 
 poses are then where the camera stands with the cycle at the step's start (0 s for a shot with no
 step), and the whole camera moves with the middle of what it follows as the cycle plays on, so a
 pallet filmed on the belt stays in the picture, and so does a gripper at the end of a turning arm,
-which swings far from the arm's middle (`cameraFrame` and `followOf` in
-`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view measures
+which swings far from the arm's middle (`cameraFrame` in `apps/web/src/components/tour/tour-path.ts` and
+`followOf` in `apps/web/src/lib/tour-follow.ts`). A part goes with the group it is in: the 3D view measures
 it once as it is drawn (`measure`), hidden or not, and the group's move takes it from there. For a part
 that a new STEP file no longer has, the camera follows the group's middle.
+
+As the poses are kept for one moment, they are taken along when that moment changes (`takenAlong`): when the
+shot starts with another step, follows another thing or does another move. The picture it starts with stays
+the same.
 
 **Walking.** A shot's camera may also walk over the floor, as a person who shows someone round
 (`camera.points`, 2 to 12, and `camera.eye`, `ShotWalk` in `@kinemate/schema`):

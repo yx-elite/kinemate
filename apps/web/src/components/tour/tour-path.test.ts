@@ -1,7 +1,8 @@
 import { blocksOf, type DrawnBox, filmOf, mergeProposal, onLine, type ShotCamera, type ShotWalk, timing, TOUR_FADE, TOUR_GLIDE, type TourShot } from "@kinemate/schema";
 import { type CameraPose, dollyPose, type PreviewHandle, shotPose } from "@kinemate/viewer";
 import { describe, expect, it } from "vitest";
-import { alongWith, cameraFrame, clearShot, followOf, glassAt, momentOf, openingPass, type Pass, passAgain, passFrom, type ShotFrame, shotFrames, shotViews, walkFrame, withCuts } from "./tour-path";
+import { followOf } from "@/lib/tour-follow";
+import { alongWith, cameraFrame, clearShot, glassAt, momentOf, openingPass, type Pass, passAgain, passFrom, type ShotFrame, shotFrames, shotViews, walkFrame, withCuts } from "./tour-path";
 
 const steps = [
   { id: "up", start: { first: true as const }, time: 2 },
