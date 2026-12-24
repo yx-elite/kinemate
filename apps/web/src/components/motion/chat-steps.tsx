@@ -296,7 +296,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "question": {
             // Questions asked together are one card, where the first of them stands: you answer them in a row.
             const together = live ? setOf(item, items) : [];
-            if (together.length > 0 && item.answer === undefined)
+            if (together.length > 0 && item.answer === undefined && !item.over)
               return together[0].id !== item.id ? null : (
                 <li key={item.key} className="py-1">
                   <section aria-label={t("chat.ask.asks")} className="pane-inset p-3 text-(length:--fs-name)">
@@ -536,7 +536,7 @@ export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { chan
  */
 function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem, { kind: "question" }>; live: boolean; onAnswer: Props["onAnswer"] }) {
   const [sending, setSending] = useState(false);
-  const waiting = question.answer === undefined;
+  const waiting = question.answer === undefined && !question.over;
   const send = (answer: string | null) => {
     setSending(true);
     onAnswer(question.id, answer).catch(sayWhyNotSent).finally(() => setSending(false));
@@ -546,6 +546,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
       <section aria-label={t("chat.ask.asksFirst")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
         <p className="leading-snug font-medium">{question.question}</p>
         {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? ALLOW : DENY)} />}
+        {question.over && <p className="text-muted-foreground">{t("chat.ask.runEnded")}</p>}
         {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
         {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === ALLOW ? t("chat.ask.allowed") : question.answer === DENY || question.answer === null ? t("chat.ask.denied") : t("chat.ask.you", { answer: question.answer })}</p>}
       </section>
@@ -561,6 +562,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
           </Button>
         </>
       )}
+      {question.over && <p className="text-muted-foreground">{t("chat.ask.runEnded")}</p>}
       {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waitingAnswer")}</p>}
       {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === null ? t("chat.ask.noAnswer") : t("chat.ask.you", { answer: question.answer })}</p>}
     </section>
@@ -571,6 +573,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
 /** Kinora asks before a tool use: one its tool box doesn't cover, or any while you chose Ask first. Allow is the main button. */
 function PermissionCard({ permission, live, onPermit }: { permission: Extract<ChatItem, { kind: "permission" }>; live: boolean; onPermit: Props["onPermit"] }) {
   const [sending, setSending] = useState(false);
+  const waiting = permission.allow === undefined && !permission.over;
   const answer = (allow: boolean) => {
     setSending(true);
     onPermit(permission.id, allow).catch(sayWhyNotSent).finally(() => setSending(false));
@@ -578,8 +581,9 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
   return (
     <section aria-label={t("chat.ask.asksFirst")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
       <p className="leading-snug">{drawn("chat.ask.asksFirstWhat", { what: <span className="font-medium">{permission.words}</span> })}</p>
-      {permission.allow === undefined && live && <AllowOrDeny disabled={sending} onAnswer={answer} />}
-      {permission.allow === undefined && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
+      {waiting && live && <AllowOrDeny disabled={sending} onAnswer={answer} />}
+      {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
+      {permission.over && <p className="text-muted-foreground">{t("chat.ask.runEnded")}</p>}
       {permission.allow !== undefined && <p className="text-muted-foreground">{t(permission.allow ? "chat.ask.allowed" : "chat.ask.denied")}</p>}
     </section>
   );

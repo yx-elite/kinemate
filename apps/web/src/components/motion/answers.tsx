@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import type { ChatItem } from "./chat-items";
 
-export type Question = Pick<Extract<ChatItem, { kind: "question" }>, "id" | "question" | "options" | "several" | "recommended" | "set">;
+export type Question = Pick<Extract<ChatItem, { kind: "question" }>, "id" | "keptAs" | "question" | "options" | "several" | "recommended" | "set">;
 
 /** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
 export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : t("chat.ask.notSent"));
@@ -41,8 +41,8 @@ function useKeptHere<T>(key: string, start: T): [T, (next: T) => void] {
   return [value, (next) => keep(key, next)];
 }
 
-const draftKey = (id: string) => `draft:${id}`;
-const draftOf = (id: string) => (kept.values.get(draftKey(id)) as Draft | undefined) ?? NO_DRAFT;
+const draftKey = ({ keptAs }: Question) => `draft:${keptAs}`;
+const draftOf = (question: Question) => (kept.values.get(draftKey(question)) as Draft | undefined) ?? NO_DRAFT;
 
 /** Several answers as one, in words for Kinora and for the chat. */
 const ANSWERS_BETWEEN = "; ";
@@ -117,7 +117,7 @@ function OwnWords({ question, draft, disabled, onDraft }: { question: Question; 
  */
 export function Answers({ question, disabled, onSend }: { question: Question; disabled: boolean; onSend: (answer: string) => void }) {
   const { options, recommended = [] } = question;
-  const [draft, setDraft] = useKeptHere(draftKey(question.id), NO_DRAFT);
+  const [draft, setDraft] = useKeptHere(draftKey(question), NO_DRAFT);
   if (!question.several)
     return (
       <>
@@ -144,7 +144,7 @@ export function Answers({ question, disabled, onSend }: { question: Question; di
     event.preventDefault();
     if (answer === null) return;
     onSend(answer);
-    forget(draftKey(question.id));
+    forget(draftKey(question));
   };
   const count = draft.ticked.length + (draft.own.trim() ? 1 : 0);
   return (
@@ -180,7 +180,7 @@ function OwnAnswer({ offered, disabled, onSend }: { offered: boolean; disabled: 
 export function setOf(question: Question, all: readonly ChatItem[]): Question[] {
   const id = question.set?.id;
   if (id === undefined) return [];
-  return all.filter((item) => item.kind === "question" && item.set?.id === id && item.answer === undefined).sort((one, other) => (one.kind === "question" && other.kind === "question" ? (one.set?.place ?? 0) - (other.set?.place ?? 0) : 0)) as Question[];
+  return all.filter((item) => item.kind === "question" && item.set?.id === id && item.answer === undefined && !item.over).sort((one, other) => (one.kind === "question" && other.kind === "question" ? (one.set?.place ?? 0) - (other.set?.place ?? 0) : 0)) as Question[];
 }
 
 /**
@@ -194,19 +194,19 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
   const [sending, setSending] = useKeptHere(`sending:${set}`, false);
   const index = Math.min(at, questions.length - 1);
   const question = questions[index];
-  const [draft, setDraft] = useKeptHere(draftKey(question.id), NO_DRAFT);
+  const [draft, setDraft] = useKeptHere(draftKey(question), NO_DRAFT);
   const last = index === questions.length - 1;
   const done = (one: Question, given: Draft) => given.skipped === true || answerOf(one, given) !== null;
   // The one in front reads its draft as it changes; the others changed before, and are read where they are kept.
-  const ready = done(question, draft) && (!last || questions.every((one) => one.id === question.id || done(one, draftOf(one.id))));
+  const ready = done(question, draft) && (!last || questions.every((one) => one.id === question.id || done(one, draftOf(one))));
 
   const send = async () => {
     setSending(true);
     try {
       // Each answer makes its question leave this list, so the list is read once, before the first goes.
       for (const one of [...questions]) {
-        await onAnswer(one.id, answerOf(one, one.id === question.id ? draft : draftOf(one.id)));
-        forget(draftKey(one.id));
+        await onAnswer(one.id, answerOf(one, one.id === question.id ? draft : draftOf(one)));
+        forget(draftKey(one));
       }
       forget(`at:${set}`);
     } catch (failed) {

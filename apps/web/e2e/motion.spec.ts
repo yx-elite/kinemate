@@ -1923,6 +1923,40 @@ test("questions asked in one go are one card: you tick several, go back, and sen
   await expect(steps(motion)).toContainText("Thank you, I go on.");
 });
 
+test("a question you left when you stopped Kinora is closed, and the next one, also in a new chat, has none of its ticks", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await script([{ call: "ask_engineer", args: { question: "Which stations stop a pallet?", options: ["Station 1", "Station 2"], several: true } }, { say: "Thank you, I go on." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const asks = motion.getByRole("region", { name: "Kinora asks", exact: true });
+  /** Ticks an answer to the newest question, then stops Kinora before it is sent. */
+  const leave = async () => {
+    await asks.last().getByRole("button", { name: "Station 1" }).click();
+    await expect(asks.last().getByRole("button", { name: "Send answer" })).toBeEnabled();
+    await motion.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(footer(motion)).toContainText("You stopped it");
+  };
+  await startRun(page, "");
+  await expect(asks).toHaveCount(1, { timeout: 20_000 });
+  await leave();
+
+  await hintBox(motion).fill("Ask me again.");
+  await sendButton(motion).click();
+  await expect(asks).toHaveCount(2);
+  await expect.soft(asks.first()).toContainText("No answer: the run ended first.");
+  await expect.soft(asks.first().getByRole("button")).toHaveCount(0);
+  await expect.soft(asks.last().getByRole("button", { name: "Station 1" })).toHaveAttribute("aria-pressed", "false");
+  await leave();
+
+  await motion.getByRole("button", { name: "New chat" }).click();
+  await startRun(motion, "");
+  await expect(asks).toHaveCount(1);
+  await expect.soft(asks.getByRole("button", { name: "Station 1" })).toHaveAttribute("aria-pressed", "false");
+  await asks.getByRole("button", { name: "Station 2" }).click();
+  await asks.getByRole("button", { name: "Send answer" }).click();
+  await expect(asks).toContainText("You: Station 2");
+  await expect(steps(motion)).toContainText("Thank you, I go on.");
+});
+
 test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },

@@ -156,7 +156,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const { focus, shown, showTool, showParts } = useShowing(view, onMark, see, clears);
   /** The chat's scrolling box, and whether it shows its newest words. */
 
-  const chat = useMemo(() => (followed ? chatOf(followed.events) : undefined), [followed]);
+  const chat = useMemo(() => (followed ? chatOf(followed.events, undefined, followed.run.id) : undefined), [followed]);
   const ended = chat?.end !== undefined;
   const turns = chat?.turns ?? 0;
   const handedIn = chat?.items.filter((item) => item.kind === "proposal").length ?? 0;

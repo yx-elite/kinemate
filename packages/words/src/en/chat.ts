@@ -192,6 +192,8 @@ export const chat = {
     // `answer` is what the person answered.
     you: "You: {{answer}}",
     noAnswer: "No answer: {{agent}} goes with its best evidence.",
+    // On a question or a request that nobody answered before {{agent}} stopped: it can't be answered any more.
+    runEnded: "No answer: the run ended first.",
     // For everyone who watches while the builder has the choice.
     waiting: "Waiting for the builder.",
     waitingAnswer: "Waiting for the builder to answer.",
