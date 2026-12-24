@@ -16,7 +16,7 @@
     "transcribe-cpp": "0.6.0"
   },
   "devDependencies": {
-    "@types/node": "^26.6.11",
+    "@types/node": "^26.6.12",
     "typescript": "^5.9.3"
   }
 }
