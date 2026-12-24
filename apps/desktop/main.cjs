@@ -157,11 +157,12 @@ async function open() {
   followWelcome(window);
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
-  // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
-  // where they are signed in, never in a Kinemate window.
+  // Kinemate has one window. A link of its own that asks for another one, such as with a ⌘-click, opens
+  // in this one, a module in its tab. A link that leaves Kinemate, such as "Report on GitHub", opens in
+  // the person's own browser, where they are signed in.
   window.webContents.setWindowOpenHandler(({ url: link }) => {
-    if (link.startsWith(url)) return { action: "allow" };
-    if (/^https?:\/\//.test(link)) shell.openExternal(link);
+    if (link.startsWith(`${url}/`)) window.loadURL(link);
+    else if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
   const { child, logFile, logged } = startHelper(port);

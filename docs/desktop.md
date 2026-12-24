@@ -23,7 +23,9 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    by itself later, while the app is open: no page works without it.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
-5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser.
+5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser. Kinemate
+   itself has one window: a ⌘-click, a Ctrl-click or the middle button on a link opens the page in it, a
+   module in its own tab.
 6. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
    Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
    once. A helper that hangs is ended after 8 seconds, with every program it started, also the

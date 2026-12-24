@@ -130,3 +130,21 @@ describe("when you open Kinemate again", () => {
     expect(app.seen.relaunches).toBe(0);
   });
 });
+
+describe("a link that asks for a window of its own", () => {
+  it("opens in Kinemate's one window when it is Kinemate's, else in the person's own browser", async () => {
+    const app = openApp(answers());
+    await app.shows();
+    const window = app.window();
+    const home = window.url;
+    const module = `${home}/workspaces/1/modules/infeed`;
+    expect(window.opens({ url: module })).toEqual({ action: "deny" });
+    expect(window.url).toBe(module);
+    // The second one is another site: what stands before the "@" is only a name.
+    for (const away of ["https://github.com/yx-elite/kinemate", `${home}@example.com/`]) {
+      expect(window.opens({ url: away })).toEqual({ action: "deny" });
+      expect(app.seen.outside.at(-1)).toBe(away);
+    }
+    expect(window.url).toBe(module);
+  });
+});
