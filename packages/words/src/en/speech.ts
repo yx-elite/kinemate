@@ -18,7 +18,8 @@ export const speech = {
     pickModel: "Pick a speech model in Settings › Voice first.",
     unknownModel: "Kinemate doesn't know this speech model.",
     ended: "This recording has ended. Speak again.",
-    tooLong: "That recording is longer than 10 minutes. Say it in parts.",
+    // What was said up to then is written down.
+    tooLong: "The recording stopped at 10 minutes. Say the rest in a new one.",
     notWhole: "The sound is not whole samples.",
     cannotLoad: "Kinemate couldn't load {{model}}.",
     windowsNeeds: "On Windows, install the latest Microsoft Visual C++ Redistributable (2015–2022, x64), then restart Kinemate.",

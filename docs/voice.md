@@ -29,7 +29,16 @@ screen: it loads native code and reads the keychain. The shapes it hands to scre
 5. When you are done, `POST /api/speech/live/<id>/end` writes down the rest and answers all of it.
    Only this short last step shows "Writing down what you said…". Throwing it away sends `DELETE`.
 6. The helper keeps one dictation at a time: a new one ends the one before, and one that gets no
-   sound for a minute ends by itself, such as when its page was closed. Ten minutes at most.
+   sound for a minute ends by itself, such as when its page was closed.
+
+**When something goes wrong**, what you said is kept:
+
+- At ten minutes the recording stops as if you pressed the check, and the bar says so.
+- When a recording ends badly, such as when another window starts one, the words you saw so far go into
+  the box, and the bar says what went wrong.
+- When there are no words yet, such as with a cloud service that can't be reached, the page keeps the
+  sound and offers **Try again**, which sends all of it as a new dictation. The sound is only in the
+  page's memory. It is gone once it is written down, when you start a new recording or leave the page.
 
 How the words come while you speak depends on the model:
 

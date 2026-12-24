@@ -154,6 +154,39 @@ test("the bar waits small on the dock, opens wide over the tools while you use i
   await expect(hintBox(page)).toBeVisible();
 });
 
+test("words you spoke stay when a recording ends badly, and a recording nothing was written down of is sent again with Try again", { tag: ["@chat"] }, async ({ page, baseURL }) => {
+  await changeSettings({ voice: { model: "compatible", service: { baseUrl: "https://speech.example/v1", model: "stand-in" } } });
+  await onMotion(page);
+  const box = hintBox(page);
+  const speak = bar(page).getByRole("button", { name: "Speak" });
+  const recording = page.getByRole("group", { name: "Recording" });
+  // Next.js keeps an empty alert of its own on every page.
+  const problem = page.getByRole("alert").filter({ hasText: /\w/ });
+
+  // Another window starts a recording, so the helper lets go of this one.
+  await box.fill("Listen:");
+  await speak.click();
+  await expect(box).toHaveValue(/^Listen: The two belts/);
+  await ask(baseURL!, "speech/live", { names: [] });
+  await expect(recording).toBeHidden();
+  await expect(problem).toContainText("This recording has ended.");
+  await expect(box).toHaveValue(/^Listen: The two belts/);
+  await expect(box).toBeEditable();
+  await expect(page.getByRole("button", { name: "Try again" })).toBeHidden();
+
+  // A cloud service shows no words while you speak, and the internet is gone just as you press the check.
+  await box.fill("");
+  await page.route("**/api/speech/live/*", (route) => route.fulfill({ json: { committed: "", tentative: "" } }));
+  await page.route("**/api/speech/live/*/end", (route) => route.fulfill({ status: 409, json: { error: { code: "SPEECH", message: "Kinemate can't reach speech.example." } } }), { times: 1 });
+  await speak.click();
+  await recording.getByRole("button", { name: "Use what I said" }).click();
+  await expect(problem).toContainText("Kinemate can't reach speech.example.");
+  await expect(box).toHaveValue("");
+  await page.getByRole("button", { name: "Try again" }).click();
+  await expect(box).toHaveValue(fakeHeard);
+  await expect(problem).toBeHidden();
+});
+
 test("you choose the model, effort and tool use of the next run from your Claude Code's own models, the run gets them, and settings.json remembers the model", { tag: ["@motion", "@chat", "@settings"] }, async ({ page }) => {
   await script([{ say: "A quick look." }]);
   await onMotion(page);

@@ -207,7 +207,16 @@ export function PromptBar({ text, onText, busy, where, asks, error, onSend, onSt
       box.current?.focus();
     },
   });
-  const shownError = voice.error ?? error;
+  const shownError = voice.tryAgain ? (
+    <>
+      {voice.error}{" "}
+      <Button type="button" variant="link" className="inline h-auto p-0 text-foreground underline underline-offset-4" onClick={voice.tryAgain}>
+        {t("common.tryAgain")}
+      </Button>
+    </>
+  ) : (
+    (voice.error ?? error)
+  );
   // While you speak, the words so far show after what you wrote, the part that may still change in grey.
   const live = voice.live && liveWords(text, voice.live);
   const dock = where === "dock";
