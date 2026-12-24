@@ -92,7 +92,8 @@ network drive.
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
 results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
 only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
-deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
+deletes job and `.publishing-` folders left by a crash, half-written files (`<name>.<id>.tmp`) anywhere
+in the module, and recipe folders older than its own. A
 newer recipe's folder stays, for a newer Kinemate on your team. Then, if the revision the module is on has no
 finished results, it processes it again by itself. A cache file that can't be read, such as one cut
 short, counts as missing: it is made again, and the helper's log says which file it was.

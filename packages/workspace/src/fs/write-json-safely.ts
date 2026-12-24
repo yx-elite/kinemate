@@ -34,6 +34,9 @@ export async function writeTextSafely(target: string, text: string, { makeFolder
   }
 }
 
+/** True for the name of a temporary file of `writeTextSafely`. One is left only when the computer or the app stopped before its rename. */
+export const isTemporary = (name: string) => /\.[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}\.tmp$/.test(name);
+
 /** `data` as the text of a Kinemate file, after checking it against its shape. */
 export function jsonText<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, compact = false): string {
   return `${JSON.stringify(parseFile(target, schema, data), null, compact ? undefined : 2)}\n`;
