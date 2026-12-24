@@ -11,18 +11,24 @@ const EVERY = 4 * 60 * 60 * 1000;
  * quits. Once it is ready the page shows a notice, and "Restart" installs it at once. macOS takes
  * updates only for a signed app, so an unsigned one just writes why in updates.log.
  * `ours(url)` says whether a page asking for the restart is Kinemate's own, and `beforeInstall`
- * runs before the app quits to install.
+ * runs before the app quits to install. Gives back what installs the waiting version and opens it, or
+ * says false when none waits.
  */
 function startUpdates({ window, ours, beforeInstall }) {
   let ready;
+  const install = () => {
+    if (!ready) return false;
+    // Silent on Windows, as at a quit, and opens the new version when done.
+    autoUpdater.quitAndInstall(true, true);
+    return true;
+  };
   ipcMain.handle("update:ready", () => ready ?? null);
   ipcMain.handle("update:restart", async (event) => {
     if (!ready || !ours(event.senderFrame?.url ?? "")) return;
     await beforeInstall();
-    // Silent on Windows, as at a quit, and opens the new version when done.
-    autoUpdater.quitAndInstall(true, true);
+    install();
   });
-  if (!app.isPackaged) return;
+  if (!app.isPackaged) return install;
 
   const logFile = path.join(app.getPath("logs"), "updates.log");
   const write = (level) => (message) => appendFileSync(logFile, `${new Date().toISOString()} ${level} ${message}\n`);
@@ -46,6 +52,7 @@ function startUpdates({ window, ours, beforeInstall }) {
   const check = () => autoUpdater.checkForUpdates().catch(() => {});
   check();
   setInterval(check, EVERY).unref();
+  return install;
 }
 
 module.exports = { startUpdates };

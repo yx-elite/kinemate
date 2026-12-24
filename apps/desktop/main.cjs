@@ -26,6 +26,10 @@ let helper;
 // The app itself stops the helper, to quit or for an update.
 let stopping = false;
 let quitting = false;
+// You opened Kinemate again while it was still quitting.
+let openAgain = false;
+// Quits, installs the version that waits and opens it. False when none waits.
+let installUpdate = () => false;
 
 // The first free port from PORTS, else any free one.
 async function freePort() {
@@ -118,15 +122,19 @@ async function waitFor(port, child) {
   throw new Error(t("desktop.failed.late"));
 }
 
-// One Kinemate at a time: a second start brings the open window to the front instead.
+// One Kinemate at a time: a second start brings the open window to the front instead. One that is
+// quitting has no window left, so Kinemate opens anew once it is gone.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => {
+    openAgain = quitting;
     // While Kinemate starts, that is the start screen.
     const front = BrowserWindow.getAllWindows().find((one) => one.isVisible() || one.isMinimized());
     if (front?.isMinimized()) front.restore();
     front?.focus();
   });
+  // A Mac starts no second Kinemate: a click in the Dock or the Finder comes here.
+  app.on("activate", () => (openAgain = quitting));
   handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
   app.whenReady().then(open);
 }
@@ -173,7 +181,7 @@ async function open() {
     giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));
   });
   // The helper stops first, so the installer finds none of the app's programs running.
-  startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
+  installUpdate = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   try {
     await waitFor(port, child);
     if (hasEnded(child)) return;
@@ -201,6 +209,9 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   stopHelper(helper).finally(() => {
     stopped = true;
+    // A version that waits takes this one's place as it quits, so then the new one opens.
+    if (openAgain && installUpdate()) return;
+    if (openAgain) app.relaunch();
     app.quit();
   });
 });

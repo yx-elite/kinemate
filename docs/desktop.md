@@ -27,7 +27,8 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 6. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
    Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
    once. A helper that hangs is ended after 8 seconds, with every program it started, also the
-   workers it starts in process groups of their own.
+   workers it starts in process groups of their own. When you open Kinemate again in that time, it opens
+   anew once it is gone, and in the new version when one waits.
 7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
 8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See

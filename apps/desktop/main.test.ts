@@ -86,11 +86,47 @@ describe("when the app stops the helper", () => {
   it("restarts for an update with no message", async () => {
     const app = openApp(answers());
     await app.shows();
-    app.updater.emit("update-downloaded", { version: "0.2.0" });
-    // On a Mac the system's own updater takes the file in after that.
-    app.electron.autoUpdater.emit("update-downloaded");
+    app.downloads("0.2.0");
     await app.ask(app.window(), "update:restart");
     await app.quits();
     expect(app.seen).toMatchObject({ box: undefined, relaunches: 0 });
+  });
+});
+
+describe("when you open Kinemate again", () => {
+  // Windows starts a second Kinemate, which gives way to this one. A Mac only tells this one.
+  it.each(["second-instance", "activate"])("opens anew when the one before still quits (%s)", async (again) => {
+    const app = openApp(answers(500));
+    await app.shows();
+    app.window().close();
+    app.electron.app.emit(again);
+    app.electron.app.emit(again);
+    await app.quits();
+    expect(app.seen.relaunches).toBe(1);
+  });
+
+  it("opens the new version when one waits", async () => {
+    const app = openApp(answers(500));
+    await app.shows();
+    app.downloads("0.2.0");
+    const install = vi.spyOn(app.updater, "quitAndInstall");
+    app.window().close();
+    app.electron.app.emit("second-instance");
+    await app.quits();
+    // Without a sound, and open it when done.
+    expect(install.mock.calls).toEqual([[true, true]]);
+    expect(app.seen.relaunches).toBe(0);
+  });
+
+  it("brings the open window to the front", async () => {
+    const app = openApp(answers());
+    await app.shows();
+    const front = vi.spyOn(app.window(), "focus");
+    app.electron.app.emit("second-instance");
+    app.electron.app.emit("activate");
+    expect(front).toHaveBeenCalledOnce();
+    app.window().close();
+    await app.quits();
+    expect(app.seen.relaunches).toBe(0);
   });
 });

@@ -144,7 +144,7 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
 
 /** Opens the whole app (`main.cjs`), with this code as its helper's server. */
 export function openApp(server: string) {
-  const updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => {}, quitAndInstall: () => electron.app.quit() });
+  const updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => {}, quitAndInstall: (..._how: boolean[]) => electron.app.quit() });
   let helper: programs.ChildProcess | undefined;
   const { ask, electron, logs, resources, run, seen, windows } = standInElectron({
     "electron-updater": { autoUpdater: updater },
@@ -183,6 +183,12 @@ export function openApp(server: string) {
     logFile: path.join(logs, "helper.log"),
     seen,
     updater,
+    /** This version is downloaded and waits. */
+    downloads: (version: string) => {
+      updater.emit("update-downloaded", { version });
+      // On a Mac the system's own updater takes the file in after that.
+      electron.autoUpdater.emit("update-downloaded");
+    },
     /** The app's own window. The start screen is the one before it. */
     window: () => windows[1],
     /** The helper, once the app has started it. */
