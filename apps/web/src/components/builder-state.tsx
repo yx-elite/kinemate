@@ -4,7 +4,7 @@ import { type LockAction, ModuleChanged, shownName, WindowLockState } from "@kin
 import { t } from "@kinemate/words";
 import { AppWindow } from "lucide-react";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
+import { createContext, type ReactNode, startTransition, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
 import { toast } from "sonner";
 import { HandGrabIcon } from "@/components/icons/hand-grab";
 import { LockOpenIcon } from "@/components/icons/lock-open";
@@ -41,17 +41,37 @@ const BuilderContext = createContext<Builder | null>(null);
 export function BuilderProvider({ workspaceId, moduleId, children }: { workspaceId: string; moduleId: string; children: ReactNode }) {
   const path = moduleApi(workspaceId, moduleId, "lock");
   const [state, setState] = useState<WindowLockState>();
-  const [busy, startTransition] = useTransition();
+  const [busy, startAction] = useTransition();
+  const router = useRouter();
   // Answers can arrive out of order. Only an answer to a newer question replaces the one shown.
   const order = useRef({ sent: 0, shown: 0 });
+  /** What the newest answer said, also while the page it waits for is still on its way. */
+  const newest = useRef<WindowLockState["kind"]>(undefined);
 
   async function ask(send: () => Promise<WindowLockState>) {
     const question = ++order.current.sent;
     const answer = await send();
     if (question > order.current.shown) {
       order.current.shown = question;
-      setState(answer);
+      show(answer);
     }
+  }
+
+  /**
+   * Shows an answer. When building comes to this window, the page may be older than the last save of the window that built
+   * before. So it is read again first, and building opens here in the same moment the new page shows: no change can start
+   * from the old one. The helper refuses the other window by then, so nothing newer can come after.
+   */
+  function show(answer: WindowLockState) {
+    const before = newest.current;
+    newest.current = answer.kind;
+    // The first answer comes just after the page itself.
+    if (answer.kind !== "mine" || before === undefined) return setState(answer);
+    startTransition(() => {
+      setState(answer);
+      if (before !== "mine") router.refresh();
+    });
+    if (before !== "mine") moduleChanged();
   }
 
   // A failed read keeps the state shown. The next one tries again.
@@ -70,7 +90,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   }, [secondsLeft]);
 
   function act(action: LockAction) {
-    startTransition(async () => {
+    startAction(async () => {
       try {
         await ask(() => api.post(path, WindowLockState, { window: windowId(), action }));
       } catch (failure) {
@@ -92,8 +112,8 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
  * time the lock changes hands, as the builder may have saved just before they stopped, and when the
  * tab comes back, as a whole turn of building may have passed while it was hidden. When it moved,
  * the page reads again: the server's part once, which brings the look and the placement, and every
- * part that reads for itself, through `moduleChanged`. The window that builds asks no more: its own
- * saves are no news to it.
+ * part that reads for itself, through `moduleChanged`. The window that builds asks no more: it read the page
+ * again as building came to it, and its own saves are no news to it.
  */
 function useFollowChanges(path: string, kind: WindowLockState["kind"] | undefined) {
   const router = useRouter();

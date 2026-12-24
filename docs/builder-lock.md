@@ -37,6 +37,10 @@ page reads the module again: the look, the placement, the motion, the fastener a
 versions and the history. A look you only try on your own stays yours until **Reset**, which then
 brings back the builder's newest. The window that builds never asks.
 
+A change always starts from what is saved. When building comes to a window, its page reads the module
+again first, and opens for changes only once the new look is there: the window that built before may
+have saved just before.
+
 ### On the home page
 
 Each workspace card shows the people building in it as round faces, up to three and then "+N".
