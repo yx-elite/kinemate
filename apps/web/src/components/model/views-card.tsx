@@ -72,7 +72,8 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
     <BarCard label={t("model.views.name")} icon={<Bookmark size={16} />} className="w-80 p-0">
       <CardTop title={t("model.views.title")} info={t("model.views.about")} />
       {views.length === 0 && !canEdit && <p className="border-t px-3 py-2.5 text-[13px] text-muted-foreground">{t("model.views.none")}</p>}
-      {views.length > SEARCH_FROM && (
+      {/* The search stays while it holds words, also once there are fewer views: its words still choose the rows. */}
+      {(views.length >= SEARCH_FROM || query) && (
         <div className="border-t px-3 py-2">
           <Input aria-label={t("model.views.find")} placeholder={t("model.views.find")} className="h-7" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>

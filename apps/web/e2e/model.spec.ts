@@ -1120,7 +1120,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await expect(views.getByRole("listitem")).toContainText(["From above", "Right end"]);
 });
 
-test("a view that says its parts frames them afresh from its own side", { tag: ["@model"] }, async ({ page }) => {
+test("a view that says its parts frames them afresh from its own side, and from ten views on a search finds one", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const foot = `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`;
   await processed(page, conveyor);
@@ -1134,7 +1134,8 @@ test("a view that says its parts frames them afresh from its own side", { tag: [
   await views.getByRole("button", { name: "Save view" }).click();
   await expect.poll(async () => (await savedLook()).views?.length).toBe(1);
   const look = await savedLook();
-  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ ...look, views: [{ ...look.views[0], parts: [foot] }] }));
+  const others = Array.from({ length: 9 }, (_, at) => ({ ...look.views[0], id: `other-${at + 2}`, name: `View ${at + 2}` }));
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ ...look, views: [{ ...look.views[0], parts: [foot] }, ...others] }));
 
   // The foot fitted from the right, by hand, is the picture the view must give.
   const opened = new URL(page.url());
@@ -1152,6 +1153,16 @@ test("a view that says its parts frames them afresh from its own side", { tag: [
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeGreaterThan(40);
   await page.keyboard.press("Shift+Digit1");
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeLessThanOrEqual(2);
+
+  // Once the view you found is deleted, the search still leads back to the others.
+  await page.getByRole("button", { name: "Views" }).click();
+  const find = views.getByRole("textbox", { name: "Find a view" });
+  await find.fill("View 10");
+  await views.getByRole("button", { name: "Delete View 10" }).click();
+  await page.getByRole("dialog", { name: "Delete View 10?" }).getByRole("button", { name: "Delete view" }).click();
+  await expect(views.getByRole("listitem")).toHaveText("No view has that name.");
+  await find.fill("");
+  await expect(views.getByRole("listitem")).toHaveCount(9);
 });
 
 test("Fit frames the selected part, and F frames the whole model again once nothing is selected", { tag: ["@model"] }, async ({ page }) => {
