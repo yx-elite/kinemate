@@ -994,6 +994,34 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await savedMotion((saved) => saved.steps[1].time === 0.5);
 });
 
+test("a message you edit is still about the step and the numbered group you chose for it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await stepBars(dock).nth(1).click();
+  await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
+  await hintBox(page).pressSequentially("Make @sto");
+  await expect(page.getByRole("listbox", { name: "Parts and groups" }).getByRole("option").first()).toContainText("Stopper 1");
+  await page.keyboard.press("Enter");
+  await hintBox(page).pressSequentially("faster.");
+  await script([{ say: "It is quick already." }]);
+  await sendButton(page).click();
+  const motion = card(page);
+  await expect(footer(motion)).toContainText("Done");
+
+  await script([{ say: "Now it takes half the time." }]);
+  const yours = steps(motion).getByRole("listitem").filter({ hasText: "faster." }).first();
+  await yours.hover();
+  await yours.getByRole("button", { name: "Edit" }).click();
+  await motion.getByRole("textbox", { name: "Edit your message" }).fill("Make @1 twice as fast.");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(steps(motion)).toContainText("Now it takes half the time.");
+  await expect(steps(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["Stopper 1: Extends 0 \u2192 25 mm", "1Stopper 1"]);
+  await expect(steps(motion).getByRole("button", { name: "1: Stopper 1" })).toBeVisible();
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain('"id": "lift"');
+  expect(started.prompt).toContain("- @1: Stopper 1 (stop1), a moving group");
+  expect(started.prompt).toContain("Now: The engineer says: Make @1 twice as fast.");
+});
+
 test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
   await script([{ call: "change_group", args: { id: "stop1", change: { carries: { from: 10, way: "pushes" } }, why: "The stopper pushes the pallet off." } }]);

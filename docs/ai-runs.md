@@ -237,7 +237,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
 - **Under each message**, while you point at it: the time it was sent and **Copy**. Your own
   messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
-  removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
+  removed, and Kinora answers the edited one from the turns before it. The edited message is still about
+  the steps, shots and numbered things you sent it with, and each number keeps its thing, also one from a
+  removed message that your new words name (`chosenAgain` in `refs.ts`). The chat stays one chat in
   Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
   them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
   handed in after that message stays the module's newest, so Kinora still sees it.

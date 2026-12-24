@@ -40,7 +40,7 @@ import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
-import { type Asked, type Chosen, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
+import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -59,7 +59,7 @@ export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
 /** The things a chat points at so far: those of your turns. */
-const chatRefsOf = (chat: ChatState) => refsOf(chat.items.flatMap((item) => (item.kind === "you" ? [item] : [])));
+const chatRefsOf = ({ items }: Pick<ChatState, "items">) => refsOf(items.flatMap((item) => (item.kind === "you" ? [item] : [])));
 
 /** What the stage may ask of the chat: open it about steps or shots chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
 export type ChatHandle = {
@@ -321,22 +321,22 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
 
   /**
    * Sends a message: the next turn of the current chat, once its turn ended, or a new chat. With
-   * `from`, it rewinds the current chat to that turn and sends it again, edited: the messages after
-   * it are gone, and Kinora stops first if it still works.
+   * `edited`, it rewinds the current chat to that message and sends it again with your new words: the
+   * messages after it are gone, and Kinora stops first if it still works.
    */
-  const send = ({ message: words, find }: { message: string; find: boolean }, from?: number) => {
-    const editing = current !== null && from !== undefined;
+  const send = ({ message: words, find }: { message: string; find: boolean }, edited?: Extract<ChatItem, { kind: "you" }>) => {
+    const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined || sent || (going && !editing) || (!find && !words)) return;
     const typed = draft;
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
-    // An edited message is sent again without chips: they belong to the message you write now.
-    // The chips get their numbers for the chat they go to, and your words go along.
-    const { chips: about, draft: message } = settle(editing ? [] : chips, onward ? chatRefs : [], words);
+    // An edited message is sent again with what it was about: the chips above the bar belong to the message you write now.
+    // Those get their numbers for the chat they go to, and your words go along.
+    const { chips: about, draft: message } = editing ? { chips: chosenAgain(edited, words, allRefs, chatRefsOf({ items: before(chat.items, edited.turn) })), draft: words } : settle(chips, onward ? chatRefs : [], words);
     const { steps, shots, refs } = splitChosen(about);
     setStartError(undefined);
-    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? from : onward ? turns : 0, cut: editing ? from : undefined, ...(about.length > 0 && { chips: about }) });
+    setSent({ message, find, id: editing ? undefined : onward, turns: editing ? edited.turn : onward ? turns : 0, cut: editing ? edited.turn : undefined, ...(about.length > 0 && { chips: about }) });
     if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
@@ -346,7 +346,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const start = async () => {
       await afterPaint();
       const line = tour?.sent();
-      return run.start({ message, find, chat: onward, ...(editing && { from }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }) }, choice);
+      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }) }, choice);
     };
     start().then(
       ({ id }) => setSent((now) => now && { ...now, id }),
@@ -509,7 +509,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 shown={shown}
                 onShow={showParts}
                 waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t("chat.status.thinking") : undefined}
-                onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item.turn) : undefined}
+                onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item) : undefined}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}
                 onUndo={canEdit ? (change) => run.undo(change).then((after) => onAct?.({ kind: "motion", key: `undo:${Date.now()}`, after })) : undefined}

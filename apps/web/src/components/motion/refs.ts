@@ -53,6 +53,17 @@ export function settle(chips: readonly Chosen[], chat: readonly ChosenRef[], dra
   return { chips: settled, draft: renamed.size === 0 ? draft : draft.replace(MENTION, (written, n: string) => (renamed.has(Number(n)) ? `@${renamed.get(Number(n))}` : written)) };
 }
 
+/**
+ * What a message you edit is about: the steps, the shots and the things it was sent with, and each other thing
+ * your new words name, also one that came later in the `chat` and whose message goes. All keep their numbers.
+ * `earlier` are the things of the messages before it, which stay.
+ */
+export function chosenAgain({ steps = [], shots = [], refs = [] }: { steps?: readonly ChosenStep[]; shots?: readonly ChosenShot[]; refs?: readonly ChosenRef[] }, words: string, chat: readonly ChosenRef[], earlier: readonly ChosenRef[]): Chosen[] {
+  const known = new Set([...earlier, ...refs].map((ref) => ref.n));
+  const named = new Set([...words.matchAll(MENTION)].map(([, n]) => Number(n)));
+  return [...steps, ...shots, ...refs, ...chat.filter((ref) => named.has(ref.n) && !known.has(ref.n))];
+}
+
 /** A number written in words, such as "@2". */
 export const MENTION = /@(\d{1,2})(?!\d)/g;
 
