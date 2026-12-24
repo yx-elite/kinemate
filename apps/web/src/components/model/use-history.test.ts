@@ -204,6 +204,18 @@ describe("Undo and Redo when only you build", () => {
     expect(file.look[name]).toEqual(mine);
   });
 
+  it("take back your last saved change, never one that was refused", async () => {
+    const [first, saved, refused] = GROUPS.views;
+    const here = await stage();
+    await here.change("views", saved);
+    file.refuses = true;
+    await here.change("views", refused);
+    file.refuses = false;
+    expect(here.shows("views")).toEqual(saved);
+    await here.undo();
+    expect(file.look.views).toEqual(first);
+  });
+
   it("take back a look you tried before you started building", async () => {
     const [saved, mine] = GROUPS.light;
     const here = await stage({ canEdit: false });

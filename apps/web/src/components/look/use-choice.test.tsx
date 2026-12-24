@@ -5,12 +5,16 @@ import { useHistory } from "@/components/model/use-history";
 import { testPage } from "@/testing/page";
 import { useChoice } from "./use-choice";
 
+const said = vi.hoisted(() => ({ error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: said }));
 vi.mock("@/lib/window-id", () => ({ windowId: () => "this-window" }));
 
 // The brightness was chosen before the scene. The file keeps an order of its own.
 const [studio, lab, hall]: Light[] = [{ scene: "studio" }, { brightness: 1.1, scene: "lab" }, { brightness: 1.1, scene: "hall" }];
 /** The light in the module's file. */
 let file: Light;
+/** Whether the helper refuses each of the next saves, in order, as after a teammate took over. */
+let refused: boolean[];
 let light: ReturnType<typeof useChoice<Light>>;
 
 function Stage({ saved, builds }: { saved: Light; builds: boolean }) {
@@ -18,16 +22,21 @@ function Stage({ saved, builds }: { saved: Light; builds: boolean }) {
   useEffect(() => void (light = now));
   return null;
 }
+/** Longer than a change waits before it is saved. */
+const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(500)));
 const choose = async (next: Light) => {
   await act(async () => light.change(next));
-  await act(async () => void (await vi.advanceTimersByTimeAsync(500)));
+  await settle();
   expect(file).toEqual(next);
 };
 
 beforeEach(() => {
   vi.useFakeTimers();
   file = studio;
+  refused = [];
+  said.error.mockReset();
   vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+    if (refused.shift()) return Response.json({ error: { code: "NOT_BUILDER", message: "Engineer B builds now." } }, { status: 409 });
     file = Light.parse(JSON.parse(init.body as string).light);
     return Response.json({});
   });
@@ -61,5 +70,43 @@ describe("a page that was read before your last save and comes after it", () => 
     // Building comes back to this window in the same moment as the page that holds their last save.
     await show(<Stage saved={hall} builds />);
     expect(light.chosen).toEqual(hall);
+  });
+});
+
+describe("a change that was not saved", () => {
+  it("goes back to the saved look, which then follows the next builder, and your next change keeps theirs", async () => {
+    const { show } = testPage();
+    await show(<Stage saved={studio} builds />);
+    // Engineer B just took over. This page hears of it a moment later.
+    refused = [true];
+    await act(async () => light.change(lab));
+    await settle();
+    expect(light).toMatchObject({ chosen: studio, state: "saved" });
+    expect(said.error).toHaveBeenCalledExactlyOnceWith("Engineer B builds now.");
+
+    await show(<Stage saved={studio} builds={false} />);
+    file = hall;
+    await show(<Stage saved={hall} builds={false} />);
+    expect(light.chosen).toEqual(hall);
+    await show(<Stage saved={hall} builds />);
+    await choose({ ...light.chosen, brightness: 1.2 });
+    expect(file).toEqual({ scene: "hall", brightness: 1.2 });
+  });
+
+  it("stays while a newer change of yours is on its way, as that one holds it too", async () => {
+    const { show } = testPage();
+    await show(<Stage saved={studio} builds />);
+    refused = [true, false];
+    await act(async () => light.change(lab));
+    // The first is on its way when the second is made.
+    await act(async () => void (await vi.advanceTimersByTimeAsync(399)));
+    await act(async () => {
+      vi.advanceTimersByTime(1);
+      light.change(hall);
+    });
+    expect(light).toMatchObject({ chosen: hall, state: "saving" });
+    await settle();
+    expect(light).toMatchObject({ chosen: hall, state: "saved" });
+    expect(file).toEqual(hall);
   });
 });
