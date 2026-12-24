@@ -160,7 +160,8 @@ limits stand in the AI provider card, under the AI you use (`PlanLimitsRow`). It
 used. That question costs nothing. Claude Code gets a sealed session (`askQuietly` in
 `claude/quiet-session.ts`) that sends no prompt, and `readPlan` (`claude/plan-usage.ts`) reads the
 plan from it. Antigravity gets `agy usage` (see "Antigravity's plan" below). The helper keeps the
-answer for 60 seconds. It asks only when the adapter can read a plan (`planLimit` in its
+answer for 60 seconds, or until a test, a key or a sign-in in Settings (`aiChanges` in `status.ts`), as you
+may be on another account then. It asks only when the adapter can read a plan (`planLimit` in its
 capabilities, below). Until it has an answer, the screens show the limits the newest run of the
 same AI saw.
 

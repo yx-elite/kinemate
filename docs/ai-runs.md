@@ -270,9 +270,10 @@ going between them never loads the model again (`apps/web/src/components/motion/
   holds still. A new model such as Fable shows without a change to Kinemate.
   `GET /api/ai/models` asks the AI you use for its list (`listModels` of its adapter). Claude Code
   starts sealed and sends the list when it starts, before any message, so asking costs nothing. The
-  helper keeps the list for 10 minutes, and on Claude shows Opus, Sonnet and Haiku 5.5 when Claude Code
-  can't be asked. Effort is Low, Medium, High, Extra or Max, as far as the model takes it: picking
-  a model that doesn't take the chosen effort steps down to the highest it takes. The run passes
+  helper keeps the list for 10 minutes, or until a test, a key or a sign-in in Settings, as another account
+  may offer other models. On Claude it shows Opus, Sonnet and Haiku 5.5 when Claude Code can't be asked.
+  Effort is Low, Medium, High, Extra or Max, as far as the model takes it: picking a model that doesn't
+  take the chosen effort steps down to the highest it takes. The run passes
   both to Claude Code as `--model` and `--effort`. An AI that lists no models says "Uses its own
   default model" there, and its runs send none.
 - **Tool use.** Beside the model, **Auto** (the default) lets the tool box's tools run without

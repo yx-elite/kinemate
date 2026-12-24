@@ -471,6 +471,19 @@ test("an older answer about the AI never takes the place of a newer one", { tag:
   await expect(row).toHaveAccessibleName("AI: Claude Code 2.1.337 · ready");
 });
 
+test("Settings asks an AI for its models again after a test, as you may have signed in with another account", { tag: ["@settings", "@chat"] }, async ({ page }) => {
+  await changeSettings({ provider: { kind: "claude-code" } });
+  let name = "Before";
+  await page.route("**/api/ai/models?kind=claude-code", (route) => route.fulfill({ json: [{ id: name.toLowerCase(), name, about: "", efforts: [] }] }));
+  await page.goto("/settings/ai");
+  const model = card(page).getByRole("button", { name: /^Model:/ });
+  await expect(model).toHaveAccessibleName("Model: Before");
+  name = "After";
+  await page.getByRole("button", { name: "Test again" }).click();
+  await expect(ticksPassed(page)).toBeVisible();
+  await expect(model).toHaveAccessibleName("Model: After");
+});
+
 test("Test again in API key mode uses the saved key, and never shows it", { tag: ["@settings"] }, async ({ page, baseURL }) => {
   await saveKey(baseURL!);
   const bodies: string[] = [];

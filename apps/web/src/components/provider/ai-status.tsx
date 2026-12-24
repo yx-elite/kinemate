@@ -18,6 +18,7 @@ import { cn } from "cn";
 import { Spinner } from "./check-parts";
 import { CheckList, FixActions, useProviderChecks } from "./provider-checks";
 import { kindName } from "./providers";
+import { forgetModels } from "./use-providers";
 
 type StatusState = { status: ProviderStatus | null; refresh: () => Promise<void> };
 
@@ -28,8 +29,12 @@ const StatusContext = createContext<StatusState>({ status: null, refresh: async 
  * Settings always agree. It asks the helper when the page shows and after every test.
  */
 export function ProviderStatusProvider({ children }: { children: ReactNode }) {
-  const [status = null, refresh] = useNewestAnswer<ProviderStatus>(() => api.get("provider", ProviderStatus));
-  useReadWhileShown(refresh);
+  const [status = null, read] = useNewestAnswer<ProviderStatus>(() => api.get("provider", ProviderStatus));
+  useReadWhileShown(read);
+  const refresh = () => {
+    forgetModels();
+    return read();
+  };
   return <StatusContext value={{ status, refresh }}>{children}</StatusContext>;
 }
 

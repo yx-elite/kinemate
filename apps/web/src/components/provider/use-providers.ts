@@ -3,6 +3,7 @@
 import { type AiModel, AiModels, isClaude, KNOWN_MODELS, ProviderEntry, type ProviderKind } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "@/lib/api";
+import { useStored, valueStore } from "@/lib/value-store";
 import { kindOf, PROVIDERS, type ProviderId } from "./providers";
 
 export type Entries = Partial<Record<ProviderId, ProviderEntry>>;
@@ -36,6 +37,14 @@ export function useProviders(chosen: ProviderKind | null) {
 
 /** The model lists, asked once a page load for each AI and shared by every screen. An empty or failed list is asked again next time. */
 const listed = new Map<ProviderKind, Promise<AiModel[]>>();
+/** How often the lists were forgotten, so a screen that shows one asks again. */
+const forgotten = valueStore(0);
+
+/** Called after anything that may have changed how an AI runs, such as a key or another account: it may offer other models now. */
+export function forgetModels() {
+  listed.clear();
+  forgotten.put(forgotten.now() + 1);
+}
 
 /** The models Kinemate knows without asking: Claude's. */
 const known = (kind: ProviderKind | null) => (kind === null || isClaude(kind) ? KNOWN_MODELS : []);
@@ -47,6 +56,7 @@ const known = (kind: ProviderKind | null) => (kind === null || isClaude(kind) ? 
  */
 export function useModelList(kind: ProviderKind | null): { models: AiModel[]; asked: boolean } {
   const [answer, setAnswer] = useState<{ kind: ProviderKind | null; models: AiModel[] }>();
+  const times = useStored(forgotten, (count) => count);
   useEffect(() => {
     let shown = true;
     const key = kind ?? "claude-code";
@@ -60,7 +70,7 @@ export function useModelList(kind: ProviderKind | null): { models: AiModel[]; as
     return () => {
       shown = false;
     };
-  }, [kind]);
+  }, [kind, times]);
   const asked = answer?.kind === kind;
   return { models: asked && answer.models.length > 0 ? answer.models : known(kind), asked };
 }
