@@ -272,30 +272,36 @@ export function placesOf(motion: PlayedMotion, drawnBoxes: ReadonlyMap<string, D
     if (step.do === "run" && belts.has(step.belt)) changes.push({ at: startOf(step), order, kind: "run", step });
   });
   // When each carrying slide or turn takes what it reaches and lets it go. It takes it as it passes
-  // its meeting point on its way out. One that lifts lets it go as it passes that point on its way
-  // back; one that pushes, the moment it starts back, so the thing stays where it was pushed.
+  // its meeting point on its way out, or sets out from there. One that lifts lets it go as it comes
+  // back to that point; one that pushes, the moment it starts back, so the thing stays where it was
+  // pushed.
   for (const group of movers.values()) {
     if (!group.carries) continue;
     const { from, way = "lifts" } = group.carries;
-    let at = startOfCycle(group);
-    for (const move of movesOf.get(group.id) ?? []) {
-      const order = motion.steps.indexOf(move);
+    const moves = movesOf.get(group.id) ?? [];
+    const starts = startOfCycle(group);
+    let at = starts;
+    for (const { id, to, time, profile } of moves) {
+      const { start } = times.get(id)!;
+      const order = motion.steps.findIndex((step) => step.id === id);
       // To the millionth of a second, so an even move meets at a round time.
-      const passing = () => Math.round((startOf(move) + move.time * timeShare((from - at) / (move.to - at), move.profile)) * 1e6) / 1e6;
-      if (at < from && move.to >= from) changes.push({ at: passing(), order, kind: "meet", group, up: true });
-      else if (way === "lifts" && at >= from && move.to < from) changes.push({ at: passing(), order, kind: "meet", group, up: false });
-      else if (way === "pushes" && move.to < at) changes.push({ at: startOf(move), order, kind: "meet", group, up: false });
-      at = move.to;
+      const passing = () => Math.round((start + time * timeShare((from - at) / (to - at), profile)) * 1e6) / 1e6;
+      // As it sets out from its meeting point it takes what is there by then: also what it set down itself that very moment, or a pass step did.
+      if (to > at && at === from) changes.push({ at: Math.max(start, passing()), order: motion.steps.length, kind: "meet", group, up: true });
+      else if (at < from && to >= from) changes.push({ at: passing(), order, kind: "meet", group, up: true });
+      else if (way === "lifts" && to < at && at >= from && to <= from) changes.push({ at: passing(), order, kind: "meet", group, up: false });
+      else if (way === "pushes" && to < at) changes.push({ at: start, order, kind: "meet", group, up: false });
+      at = to;
     }
+    // The cycle starts with it holding what the drawing shows on it. One that starts right at its
+    // meeting point holds it too, as a jaw drawn closed on its part does, unless it sets out from there
+    // first, or can't go further in, as a pop-up that is down.
+    const first = moves.find(({ to }) => to !== from);
+    if (starts < from || (starts === from && (first ? first.to > from : from === 0))) continue;
+    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { taken: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
   }
   // A thing changes hands before a belt that starts at the same moment carries what is on it.
   changes.sort((a, b) => a.at - b.at || Number(a.kind === "run") - Number(b.kind === "run") || a.order - b.order);
-
-  // The cycle starts with each carrying slide or turn holding what the drawing shows on it.
-  for (const group of movers.values()) {
-    if (!group.carries || startOfCycle(group) < group.carries.from) continue;
-    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { taken: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
-  }
 
   const stations = motion.stations;
   /** The belt's run `step` carries the thing from `t` until the run ends: to the run's station, or to the next one ahead. */

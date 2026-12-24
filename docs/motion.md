@@ -58,6 +58,9 @@ place each time, so it goes on from where it was left:
   and the belt's next run carries it on from there. It carries only what it reaches then: a thing
   whose box stands over it, ahead of it along its axis, within 50 mm. When the drawing shows the
   pop-up up with a pallet on it, the cycle starts with the pop-up holding it.
+  A pop-up that rests flush under its pallet meets it at 0, right where it rests. The pallet is the
+  belt's until the pop-up goes up, and again once it is back down. A jaw that stops right where it
+  meets its part, at the end of its stroke, holds it from there until it opens.
 - **A slide or turn that pushes** has `carries: { "from": 20, "way": "pushes" }`. It takes what it
   reaches at 20 mm on its way out, the same way, and keeps it while it goes further out, over
   several moves too. The moment it starts a move back, it lets go: the thing stays right where it

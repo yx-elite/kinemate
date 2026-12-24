@@ -226,6 +226,119 @@ describe("placesOf with a pusher", () => {
   });
 });
 
+// The pop-up again, flush with the belt this time: it meets its pallet at 0, right where it rests. Past
+// Station 2 the belt goes on to Station 3 (x −500).
+describe("placesOf with a slide that rests right where it meets its load", () => {
+  const flush = (steps: MotionStep[], popup: { from?: number; modelledAt?: number; startsAt?: number } = {}) => {
+    const { from = 0, ...at } = popup;
+    const motion = line(steps);
+    const groups = motion.groups.map((group) => (group.id === "popup" ? { ...group, ...at, carries: { from } } : group));
+    return placesOf(MotionFile.parse({ ...motion, groups, stations: [...motion.stations, { name: "Station 3", at: [-500, 910, 0] }] }), new Map([...boxes(), ["popup", [[-100, 700, -100], [100, 900, 100]] as DrawnBox]]));
+  };
+  const step = (id: string, to: number, start: MotionStep["start"]): MotionStep => ({ ...set, id, do: "move", group: "popup", to, profile: "even", start });
+  const run = (start: MotionStep["start"], id = "run"): MotionStep => ({ ...set, id, do: "run", belt: "top", start });
+  const [up, down] = [step("up", 80, { first: true }), step("down", 0, { after: "up" })];
+  /** Where the middle of a pallet drawn at `x` stands at `t`: along the belt, and its height. */
+  const at = (places: ReturnType<typeof placesOf>, id: string, x: number, t: number) => rounded(movedPoint(places.thing(id, t)!.move, [x, 910, 0])).slice(0, 2);
+
+  it("lifts a pallet that rode onto it", () => {
+    const places = flush([run({ first: true }), step("up", 80, { after: "run" })]);
+    expect(at(places, "pallet-b", 500, 1)).toEqual([0, 910]);
+    expect(at(places, "pallet-b", 500, 1.5)).toEqual([0, 950]);
+    expect(at(places, "pallet-b", 500, 2)).toEqual([0, 990]);
+  });
+
+  it("sets the pallet down on the belt, which carries it on", () => {
+    const places = flush([up, down, run({ after: "down" })]);
+    expect(at(places, "pallet-a", 0, 1)).toEqual([0, 990]);
+    expect(at(places, "pallet-a", 0, 2)).toEqual([0, 910]);
+    expect(at(places, "pallet-a", 0, 3)).toEqual([-500, 910]);
+    expect(places.held.get("pallet-a")!.map(({ on }) => on)).toEqual(["popup", "top"]);
+  });
+
+  it("leaves the pallet to the belt until it first goes up, and when it never does", () => {
+    expect(at(flush([run({ first: true })]), "pallet-a", 0, 1)).toEqual([-500, 910]);
+    expect(at(flush([run({ first: true }), step("up", 80, { after: "run" })]), "pallet-a", 0, 2)).toEqual([-500, 910]);
+  });
+
+  it("takes one pallet after the other, when it goes up twice in a cycle", () => {
+    // It lifts pallet A and sets it down, the belt brings pallet B in its place, and it lifts that one: the moves listed last first.
+    const places = flush([step("down-2", 0, { after: "up-2" }), step("up-2", 80, { after: "run" }), run({ after: "down" }), down, up]);
+    expect(at(places, "pallet-a", 0, 4)).toEqual([-500, 910]);
+    expect(at(places, "pallet-b", 500, 1)).toEqual([500, 910]);
+    expect(at(places, "pallet-b", 500, 4)).toEqual([0, 990]);
+    expect(at(places, "pallet-b", 500, 5)).toEqual([0, 910]);
+    expect(places.held.get("pallet-b")).toEqual([{ from: 0, on: "top" }, { from: 3, on: "popup", why: "popup" }, { from: 5, on: "top", why: "popup" }]);
+  });
+
+  it("keeps the pallet as it comes down and goes right up again, in whatever order the file lists its moves", () => {
+    const places = flush([step("again", 80, { after: "down" }), up, down]);
+    expect([1, 2, 3].map((t) => at(places, "pallet-a", 0, t))).toEqual([[0, 990], [0, 910], [0, 990]]);
+  });
+
+  it("lifts a pallet that a pass step brings in at the very moment it goes up", () => {
+    const pass = { ...set, do: "pass" as const, thing: "pallet-a" };
+    const places = flush([step("up", 80, { after: "leave" }), { ...pass, id: "leave", to: "away", start: { first: true } }, { ...pass, id: "arrive", to: "top", at: "Station 2", start: { after: "leave" } }]);
+    expect(at(places, "pallet-a", 0, 2)).toEqual([0, 990]);
+  });
+
+  it("sets down the pallet it holds as the cycle starts", () => {
+    const places = flush([step("down", 0, { first: true }), run({ after: "down" })], { startsAt: 80 });
+    expect(places.thing("pallet-a", 0)).toMatchObject({ on: "popup" });
+    expect(places.thing("pallet-a", 1)).toMatchObject({ on: "top" });
+  });
+
+  it("does the same at any other meeting point it rests at", () => {
+    // Drawn 10 mm up, right under the pallet: the belt carries pallet A on, and pallet B onto it, until it goes up. Then it comes back there.
+    const places = flush([run({ first: true }), step("up", 80, { after: "run" }), step("down", 10, { after: "up" }), run({ after: "down" }, "on")], { from: 10, modelledAt: 10 });
+    expect(at(places, "pallet-a", 0, 1)).toEqual([-500, 910]);
+    expect([1, 2, 3, 4].map((t) => at(places, "pallet-b", 500, t))).toEqual([[0, 910], [0, 980], [0, 910], [-500, 910]]);
+  });
+
+  it("pushes from where it rests, one pallet after the other", () => {
+    const pusher = { ...finding, id: "pusher", name: "Pusher", kind: "slide", parts: ["Pusher:1"], axis: [0, 0, 1], travel: 400, modelledAt: 0, carries: { from: 0, way: "pushes" } };
+    const push = (id: string, to: number, after?: string): MotionStep => ({ ...set, id, do: "move", group: "pusher", to, profile: "even", start: after ? { after } : { first: true } });
+    const places = placesOf(line([push("out", 400), push("back", 0, "out"), run({ after: "back" }), push("out-2", 400, "run")], 0, 900, [pusher]), new Map([...boxes(), ["pusher", [[-100, 900, -200], [100, 940, -160]] as DrawnBox]]));
+    const across = (id: string, t: number) => rounded(movedPoint(places.thing(id, t)!.move, [0, 0, 0]))[2];
+    expect([1, 2, 4].map((t) => across("pallet-a", t))).toEqual([400, 400, 400]);
+    expect([1, 3, 4].map((t) => across("pallet-b", t))).toEqual([0, 0, 400]);
+  });
+});
+
+// A jaw on a carriage closes 20 mm until it touches its part, and the carriage takes both 300 mm along Z.
+describe("placesOf with a jaw that stops right where it meets its part", () => {
+  const machine = (steps: MotionStep[], jaw: { travel?: number; modelledAt?: number } = {}) =>
+    placesOf(
+      MotionFile.parse({
+        format: 1,
+        belts: [],
+        groups: [
+          { ...finding, id: "carriage", name: "Carriage", kind: "slide", parts: ["X:1"], axis: [0, 0, 1], travel: 300, modelledAt: 0 },
+          { ...finding, id: "jaw", name: "Jaw", kind: "slide", parts: ["Jaw:1"], axis: [1, 0, 0], travel: 20, modelledAt: 0, ...jaw, on: "carriage", carries: { from: 20 } },
+          { ...finding, id: "part", name: "Part", kind: "carried", parts: ["Part:1"] },
+        ],
+        stations: [],
+        steps,
+      }),
+      new Map<string, DrawnBox>([["jaw", [[0, 0, 0], [20, 40, 40]]], ["part", [[40, 0, 0], [80, 40, 40]]]]),
+    );
+  const move = (group: string, to: number, start: number): MotionStep => ({ ...set, id: `${group}-${to}`, do: "move", group, to, profile: "even", start: { first: true, wait: start } });
+  const partAt = (places: ReturnType<typeof placesOf>, t: number) => movedPoint(places.thing("part", t)!.move, [0, 0, 0]);
+
+  it("holds the part from there on, until it opens", () => {
+    const places = machine([move("jaw", 20, 0), move("carriage", 300, 1), move("jaw", 0, 2)]);
+    expect(places.held.get("part")).toEqual([{ from: 0, on: "ground" }, { from: 1, on: "jaw", why: "jaw" }, { from: 2, on: "ground", why: "jaw" }]);
+    expect(partAt(places, 3)).toEqual([0, 0, 300]);
+  });
+
+  it("holds it from the start when it is drawn closed, also when it never opens or could close further", () => {
+    for (const travel of [20, 30]) {
+      expect(partAt(machine([move("carriage", 300, 0), move("jaw", 0, 1)], { travel, modelledAt: 20 }), 2)).toEqual([0, 0, 300]);
+      expect(partAt(machine([move("carriage", 300, 0)], { travel, modelledAt: 20 }), 1)).toEqual([0, 0, 300]);
+    }
+  });
+});
+
 // A lift drawn up at the top belt's height, with a short belt of its own that runs toward −X. It
 // goes down 400 mm to the bottom level with the pallet on its belt.
 describe("placesOf with a belt mounted on a lift", () => {
