@@ -383,7 +383,7 @@ chat's title turns it off, on this browser. It is on at first.
 - **A step's glass.** The handle's `setGlass(paths)` draws the parts a playing step names
   see-through, in place of what is looked at. A click on the stage leaves them. `setGlass(null)`
   brings back what is looked at. The dock sets it while the step plays and clears it after, or when
-  it goes.
+  it goes. A part you hid stays hidden: it gets no glass, here and in a tour shot.
 - **A tour shot's glass.** `setGlass(paths, "tour")` sets glass from the tour, kept apart from the
   step's, and the stage draws both. `inTheWayOf(views)` finds what is in the way for a list of
   views, each a camera pose, the cycle's time and the paths looked at: it poses the machine at that

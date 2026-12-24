@@ -1140,12 +1140,18 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (hiddenNow() !== shadedFor) shade();
     dirty = true;
   };
-  /** Fades the parts in `seeing` to glass, and every other one back to solid. */
-  const fadeToSeeing = () => {
+  /** The pieces to draw as glass of each part at `paths`: a hidden part has none, and a sub-assembly not those that are hidden in it. */
+  const glassOf = (paths: readonly string[]) => {
+    const gone = new Set(hidden.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
+    const showing = paths.map((path) => [path, parts!.piecesOf(path).filter((piece) => !gone.has(pieceKey(piece)))] as const);
+    return new Map(showing.filter(([, pieces]) => pieces.length > 0));
+  };
+  /** Fades the parts of `next`, as `glassOf` gives them, to glass, and every other one back to solid. */
+  const fadeToSeeing = (next: ReadonlyMap<string, readonly Piece[]> = new Map()) => {
     if (!model || !parts) return;
     model.updateWorldMatrix(true, true);
     const before = glass.held();
-    glass.set(new Map(seeing.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
+    glass.set(next, hiding.placeOf);
     applyHidden();
     // With no fade between, a part is solid at once.
     const held = new Set(glass.held());
@@ -2024,7 +2030,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function lookThrough() {
     seeAgain = false;
     if (!model || !parts) return;
-    if (stepGlass) return showSeeing([...stepGlass]);
+    if (stepGlass) return showSeeing(stepGlass);
     if (!seeTarget) return;
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
@@ -2045,10 +2051,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   }
 
   /** Draws the parts `next` see-through, and tells who listens when they changed. */
-  function showSeeing(next: string[]) {
-    const changed = next.length !== seeing.length || next.some((path, at) => path !== seeing[at]);
-    seeing = next;
-    fadeToSeeing();
+  function showSeeing(next: readonly string[]) {
+    const pieces = glassOf(next);
+    const before = seeing;
+    seeing = [...pieces.keys()];
+    const changed = seeing.length !== before.length || seeing.some((path, at) => path !== before[at]);
+    fadeToSeeing(pieces);
     if (changed) tellSeeThrough?.(seeing);
   }
 
@@ -2207,7 +2215,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     try {
       glass.group.visible = false;
       const drawn = () => {
-        pictureGlass.set(new Map(paths.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
+        pictureGlass.set(glassOf(paths), hiding.placeOf);
         return run();
       };
       // Those that fade are drawn by `fading`, as ever.

@@ -105,8 +105,8 @@ vi.mock("./factory/textures.ts", async (importOriginal) => {
   return { ...(await importOriginal<object>()), createPatterns: () => plain };
 });
 
-const paint = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
-// A canvas for the overlays, or the layer of the pins and its pins.
+const paint = { canvas: { toDataURL: () => "" }, createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, clearRect() {}, drawImage() {} };
+// A canvas for the overlays or a small picture, or the layer of the pins and its pins.
 vi.stubGlobal("document", { createElement: () => ({ getContext: (kind: string) => (kind === "2d" ? paint : null), style: {}, setAttribute() {}, append() {}, replaceChildren() {}, remove() {} }) });
 vi.stubGlobal("getComputedStyle", () => ({ position: "relative" }));
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -1265,6 +1265,31 @@ describe("playing a cycle", () => {
     const [own, ...more] = shown((mesh) => mesh.geometry === geometry && !(mesh.material instanceof MeshMatcapMaterial));
     expect(more).toHaveLength(0);
     expect((own!.material as MeshStandardMaterial).clippingPlanes).toHaveLength(1);
+  });
+
+  it("draws no glass for a hidden part that a step sees through", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setHidden(["Machine/Lift"]);
+    stage.setGlass(["Machine/Lift", "Machine/Crate"]);
+    play(40);
+    expect(overlaid("Machine/Crate")).toHaveLength(1);
+    expect(overlaid("Machine/Lift")).toHaveLength(0);
+  });
+
+  it("draws no glass for a hidden part in the picture of a shot that sees through it", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setHidden(["Machine/Lift"]);
+    play(2);
+    const glass: number[][] = [];
+    const render = pretend.renderer.render.bind(pretend.renderer);
+    vi.spyOn(pretend.renderer, "render").mockImplementation((scene, camera) => {
+      render(scene, camera);
+      glass.push(["Machine/Crate", "Machine/Lift"].map((path) => overlaid(path).length));
+    });
+    stage.shotPicture({ pose: stage.pose()!, at: 0, glass: ["Machine/Lift", "Machine/Crate"] }, 160);
+    expect(glass).toEqual([[1, 0]]);
   });
 
   it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {
