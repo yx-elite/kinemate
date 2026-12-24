@@ -5,6 +5,7 @@ export const workspace = {
     title: "Can't open",
     workspace: "Kinemate can't open this workspace",
     module: "Kinemate can't open this module",
+    page: "Kinemate can't show this page",
     noPage: "There is no page here",
     noPageAbout: "The address may have a typo, or be from another version of Kinemate.",
     back: "Back to all workspaces",
