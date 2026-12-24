@@ -227,4 +227,20 @@ describe("taking a step away", () => {
     expect(after.steps.map((step) => step.id)).toEqual(["p", "x", "y"]);
     for (const id of ["x", "y"]) expect(now.get(id)!.start).toBeCloseTo(before.get(id)!.start);
   });
+
+  it("keeps their exact time, so a move right behind one of them on the same slide still fits", () => {
+    const move = (id: string, group: string, to: number, start: object, time: number) => ({ id, do: "move", group, to, profile: "smooth", start, time, by: "you" });
+    for (const time of [0.33, 1 / 3]) {
+      const steps = [
+        move("swing", "arm", 90, { first: true }, 1),
+        move("stop-up", "stop1", 20, { after: "swing" }, time),
+        move("lift-up", "lift", 100, { after: "stop-up" }, 1),
+        move("lift-down", "lift", 0, { first: true, wait: 2 + time }, 1),
+      ] as MotionFile["steps"];
+      const before = timing(steps).times;
+      const after = applyChanges({ ...motion, steps }, removal(steps, before, "stop-up"));
+      expect(timing(after.steps).times.get("lift-up")!.start).toBeCloseTo(before.get("lift-up")!.start, 8);
+      expect(motionProblems(after)).toEqual([]);
+    }
+  });
 });
