@@ -54,6 +54,19 @@ describe("a change of Kinora's to the tour", () => {
     expect(changed).toEqual([{ id: "lift", before: line[1], after: null }]);
   });
 
+  it("takes a camera that follows a thing along to where that stands as another step starts, unless it comes with a camera", () => {
+    // The lift stands 1 m up as the pusher starts, and down at 0 s.
+    const follow = (id: string, seconds: number) => (id === "lift" ? [0, 0, seconds === 14 ? 1 : 0] : null);
+    const follows = (z: number) => ({ start: { position: [4000, 0, z], target: [0, 0, z] }, end: { position: [3000, 0, z], target: [0, 0, z] }, follow: "lift" }) as TourShot["camera"];
+    const shown = onLine([shot("lift", 4, { step: "up", camera: follows(0) })], timing);
+    const cameraAfter = (edit: ShotEdits[number]["shot"], from = shown) => kinoraShots(from, [{ id: "lift", shot: edit }], timing, follow).shots[0]!.camera;
+    expect(cameraAfter({ step: "push" })).toEqual(follows(1000));
+    expect(cameraAfter({ step: null }, onLine([shot("lift", 4, { step: "push", camera: follows(1000) })], timing))).toEqual(follows(0));
+    expect(cameraAfter({ step: "push", camera: follows(500) })).toEqual(follows(500));
+    expect(cameraAfter({ step: "push", camera: null })).toBeUndefined();
+    expect(cameraAfter({ start: 14 })).toEqual(follows(0));
+  });
+
   it("changes nothing when the shot is like that already", () => {
     expect(make({ id: "lift", shot: { words: "It goes up.", start: 7.5 } }).changed).toEqual([]);
   });

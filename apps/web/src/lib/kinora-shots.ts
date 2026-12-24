@@ -1,6 +1,6 @@
 import { blocksOf, type ChangedShot, dollyOf, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
 import { changeShot, placeShot, sameShots } from "./tour-edits";
-import { movedAs } from "./tour-follow";
+import { type Follow, movedAs, takenAlong, wentBy } from "./tour-follow";
 
 type Shots = readonly TourShot[];
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -26,8 +26,11 @@ type Place = { from: number; to?: number };
 /** The places a change gives its shots, by the shot's id. */
 type Asked = Map<string, Place>;
 
-/** `line` with one `edit` of Kinora's on the shot `id`. The time it gives the shot goes into `asked`. */
-function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycle, asked: Asked): TourShot[] {
+/**
+ * `line` with one `edit` of Kinora's on the shot `id`. The time it gives the shot goes into `asked`. `follow` says
+ * where things stand: with another step, a camera goes along with the thing it follows, unless the edit gives one.
+ */
+function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycle, asked: Asked, follow?: Follow): TourShot[] {
   asked.delete(id);
   const place = (shots: Shots, at: Place) => {
     asked.set(id, at);
@@ -48,7 +51,10 @@ function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycl
     const shot: TourShot = { from: sideOf(edit.camera ?? undefined), move: "hold", transition: "cut", ...fieldsOf(fields), id, title: edit.title, seconds };
     return place([...line, shot], { from, to: from + seconds });
   }
-  const next = changeShot(line, id, fieldsOf(fields), timing);
+  const own = dollyOf(was);
+  const at = (step: string | null | undefined) => ({ follow, seconds: timing.times.get(step ?? "")?.start ?? 0 });
+  const along = own && edit.step !== undefined && edit.camera === undefined && { camera: takenAlong(own, at(was.step), at(edit.step)) };
+  const next = changeShot(line, id, { ...fieldsOf(fields), ...along }, timing);
   if (start === undefined && cycle === undefined && seconds === undefined) return next;
   const { from: stands } = blocksOf(next, timing).find(({ shot }) => shot.id === id)!;
   // The loop as the camera line told Kinora.
@@ -67,13 +73,14 @@ export function changedShots(before: Shots, after: Shots): ChangedShot[] {
 
 /**
  * Kinora's `edits` made on the tour's `line`, which is on its places (`onLine`): the shots after them, and
- * each one that is different. Every other shot stays where it is. Throws, in words Kinora can act on, for a
- * shot or a step that isn't there, and for a change after which some shot no longer shows.
+ * each one that is different. Every other shot stays where it is. `follow` says where the things stand that a camera
+ * follows. Throws, in words Kinora can act on, for a shot or a step that isn't there, and for a change after which
+ * some shot no longer shows.
  */
-export function kinoraShots(line: Shots, edits: ShotEdits, timing: Cycle): { shots: TourShot[]; changed: ChangedShot[] } {
+export function kinoraShots(line: Shots, edits: ShotEdits, timing: Cycle, follow?: Follow): { shots: TourShot[]; changed: ChangedShot[] } {
   if (timing.cycle <= 0) throw new Error("There is no cycle yet, so the tour has no line to put a shot on.");
   const asked: Asked = new Map();
-  const made = edits.reduce<TourShot[]>((now, edit) => edited(now, edit, timing, asked), [...line]);
+  const made = edits.reduce<TourShot[]>((now, edit) => edited(now, edit, timing, asked, follow), [...line]);
   // A shot that grew before the one beside it made room gets the rest of its time now: the order of the edits is no matter.
   const shots = [...asked].reduce((now, [id, at]) => placeShot(now, id, at, timing), made);
   if (shots.length === 0) throw new Error("A tour keeps at least one shot.");
@@ -102,11 +109,10 @@ const untouched = (a: TourShot | null, b: TourShot | null, timing: Cycle) => sam
  */
 function backTo({ before, after }: ChangedShot, now: TourShot | null, timing: Cycle): TourShot | null | undefined {
   if (untouched(now, after, timing)) return before;
-  const [was, left, stands] = [before, after, now].map((shot) => (shot ? dollyOf(shot) : undefined));
-  if (!after || left?.follow === undefined || !stands) return undefined;
-  const by = stands.start.target.map((at, axis) => at - left.start.target[axis]!);
-  if (!untouched(now, { ...after, camera: movedAs(left, by) }, timing)) return undefined;
-  return before && was?.follow === left.follow && before.step === after.step ? { ...before, camera: movedAs(was, by) } : before;
+  const [was, left] = [before, after].map((shot) => (shot ? dollyOf(shot) : undefined));
+  const by = now && wentBy(left, dollyOf(now));
+  if (!after || !by || !untouched(now, { ...after, camera: now.camera }, timing)) return undefined;
+  return before && was && was.follow === left!.follow && before.step === after.step ? { ...before, camera: movedAs(was, by) } : before;
 }
 
 /**

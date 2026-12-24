@@ -64,6 +64,14 @@ export function takenAlong(camera: ShotCamera, was: When, now: When): ShotCamera
   return by.some(Boolean) ? movedAs(camera, by) : camera;
 }
 
+/** By how much the camera `now` is `was` gone along with the thing both follow, in mm. Undefined when it is another camera. */
+export function wentBy(was: ShotCamera | undefined, now: ShotCamera | undefined): number[] | undefined {
+  if (was?.follow === undefined || now?.follow !== was.follow) return undefined;
+  const by = now.start.target.map((at, axis) => at - was.start.target[axis]!);
+  const numbers = ({ start, end }: ShotCamera) => [start.position, start.target, end.position, end.target].join();
+  return numbers(movedAs(was, by)) === numbers(now) ? by : undefined;
+}
+
 /** A motion as a camera that follows a thing sees it: when each step starts, and where things stand. */
 type Followed = { times: Timing["times"]; follow: Follow };
 

@@ -1,6 +1,7 @@
 import { blocksOf, carriedThings, type ChangedShot, dollyOf, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
 import { factsText, numberText, t } from "@kinemate/words";
 import { apart, wordsFor } from "@/components/motion/timeline/words";
+import { wentBy } from "@/lib/tour-follow";
 import { type MoveKind, moveOf } from "./camera-moves";
 import { wayOf } from "./tour-path";
 
@@ -62,7 +63,8 @@ function cameraSays({ before, after, stood }: Kept, names: ReturnType<typeof nam
   // Another step brings its own view: naming the step says it.
   const framed = ({ parts, from, camera }: TourShot) => (camera ? { camera } : { parts, from });
   if (was) return follows.length + moves.length > 0 ? [...follows, ...moves] : [{ now: t("tour.changes.anotherView") }];
-  if (same(framed(before), framed(after))) return [...follows, ...moves];
+  const along = before.step !== after.step && wentBy(dollyOf(before), own);
+  if (same(framed(before), framed(after)) || along) return [...follows, ...moves];
   const [there, here] = [stood ?? dollyOf(before), own];
   const [from, to] = [there && awayOf(there), here && awayOf(here)];
   if (from && to && Math.abs(to / from - 1) > SAME_DISTANCE) return [{ now: t(to < from ? "tour.changes.closer" : "tour.changes.further"), detail: t("tour.changes.distance", metresTo(from, to)) }, ...follows, ...moves];

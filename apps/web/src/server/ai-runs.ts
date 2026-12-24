@@ -607,7 +607,7 @@ export function createRuns({
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
       try {
-        const made = await (change.shots ? tourChange(held, change.shots, async () => tourNow(held, await playing(held), line), line) : motionChange(held, change));
+        const made = await (change.shots ? tourChange(held, change.shots, async () => tourNow(held, await playing(held), line, parts), line) : motionChange(held, change));
         if (made.nothing) return made.nothing;
         const ask = made.asks && (await loadSettings()).askBeforeChange;
         // The run may have ended while this was worked out: nobody would close its card then.

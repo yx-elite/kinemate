@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type RunSettings, startRun } from "@kinemate/ai";
 import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai/testing";
-import type { CameraLine, RunEvent, SentLine, TourShot, UsageLine } from "@kinemate/schema";
+import { CACHE_RECIPE, type CameraLine, type PartsFile, type RunEvent, type SentLine, type TourShot, type UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
   addModule,
@@ -14,15 +14,18 @@ import {
   changeMotion,
   ChatNotFoundError,
   clearLocalCopies,
+  currentRevision,
   type HeldLock,
   importStep,
   listChats,
   listProposals,
   modulePaths,
   PartListMissingError,
+  publishCache,
   readChat,
   readLook,
   readMotion,
+  readRevision,
   releaseLock,
   saveSettings,
   takeLock,
@@ -1017,6 +1020,23 @@ describe("Kinora's changes to the showcase tour", () => {
     await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("mine", 8, 4)] } }));
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: mine changed after Kinora's change");
     expect(await tour()).toEqual([["whole", 6], ["mine", 4]]);
+  });
+
+  it("takes the camera of a shot that follows a thing along when Kinora has it start with another step", async () => {
+    await saveSettings({ askBeforeChange: false });
+    // The stopper starts down, and is 25 mm up when its way back starts.
+    await changeMotion(held, [{ change: "add", step: { id: "back", do: "move", group: "stop1", to: 0, start: { after: "s1" }, time: 5, by: "you", profile: "air" } }]);
+    const revision = (await currentRevision(root, "infeed"))!;
+    const { sha256 } = (await readRevision(root, "infeed", revision))!;
+    const rod = { name: "Rod", volume: 1, area: 1, moments: [1, 1, 1], box: [[-8, 0, -8], [8, 80, 8]], triangles: 12, colour: null, fastener: null } satisfies PartsFile["shapes"][string];
+    const placed = { path: PROPOSAL.groups[0]!.parts[0]!, shape: "rod", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 50, 0, 1], box: [[-8, 50, -8], [8, 130, 8]], center: [0, 90, 0] } satisfies PartsFile["parts"][number];
+    await publishCache(held, revision, "parts", { format: 1, sha256, recipe: CACHE_RECIPE, units: "mm", shapes: { rod }, parts: [placed], skipped: [] });
+    const view = (y: number) => ({ start: { position: [900, y, 0], target: [0, y, 0] }, end: { position: [600, y, 0], target: [0, y, 0] }, follow: "stop1" }) as TourShot["camera"];
+    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), { ...shot("mine", 8, 5), camera: view(0) }] } }));
+    await start([{ call: "change_shots", args: { changes: [{ shot: "mine", step: "back", why: "It shows the way back." }] } }], "the way back", { find: false });
+    await follow();
+    await settled();
+    expect((await readLook(root, "infeed")).tour?.shots?.[1]).toMatchObject({ id: "mine", step: "back", camera: view(25) });
   });
 
   it("Undo all takes back changes to the motion and to the tour together, or neither", async () => {

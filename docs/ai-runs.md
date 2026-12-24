@@ -618,6 +618,9 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
   the timeline's own rules: a shot may not cover another, and up to 100 fit. The order of the edits in one
   change is no matter. With Ask before on it always asks first. A shot you changed while the card waited is never written
   over: Kinora hears that it must read the line again.
+- **Another step takes the camera along.** A camera that follows a thing is kept for the moment its shot's step
+  starts. When Kinora gives the shot another step and no new camera, the helper takes the camera along to where the
+  thing stands then, as the Shot panel does. It places the things by the part list's boxes.
 - **The first change makes the tour yours.** It writes the whole line into `look.json`, as an edit by hand
   does. The `change-end` event says so (`made`, the shots before it), so taking back every change brings
   back the tour made from the motion.
