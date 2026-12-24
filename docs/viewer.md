@@ -17,6 +17,8 @@ each file uses is in [formats.md](formats.md).
   for them.
 - The Model page shows `model-far.glb` first, the simpler copy. Then `model.glb` takes its place
   with the camera where you left it. The preview's `data-detail` says which one is on the stage.
+- The browser can take the graphics chip away, such as when its driver starts again. Once it gives the chip
+  back, the machine and the view cube are drawn again, and the light of the room is made again.
 - On a computer without a graphics chip the picture is the plain one: no shadow, no smoothing of
   edges and no reflections of the room. A model of more than 250,000 triangles also stays on its
   simpler copy there. Why is under "Without a graphics chip" below.

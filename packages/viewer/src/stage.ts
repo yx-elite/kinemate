@@ -1259,6 +1259,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
   const raycaster = new Raycaster();
   const canvas = renderer.domElement;
+  // The browser took the graphics chip away, such as when its driver started again, and gives it back empty.
+  // three.js fills it with the machine again for the next picture, but asks for none itself. It has no copy of
+  // the scenes, which were made on the chip: they are made again.
+  canvas.addEventListener("webglcontextrestored", () => {
+    scenes.clear();
+    if (wanted) void showScene(wanted).catch(() => undefined);
+    dirty = true;
+  });
   /** Points `raycaster` from the camera through the pointer. */
   const aimAt = (event: { clientX: number; clientY: number }) => {
     const box = canvas.getBoundingClientRect();

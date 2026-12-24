@@ -1,6 +1,6 @@
 import { stageArrow } from "@kinemate/design/tokens";
-import { FACTORY_DEFAULTS, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
-import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
+import { FACTORY_DEFAULTS, litBy, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
+import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, type Scene, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
 import { createStage, type Stage } from "./stage.ts";
@@ -75,7 +75,10 @@ const pretend = vi.hoisted(() => {
   return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras };
 });
 
-vi.mock("three", async (importOriginal) => ({ ...(await importOriginal<object>()), WebGLRenderer: pretend.Renderer, PMREMGenerator: class { dispose() {} } }));
+vi.mock("three", async (importOriginal) => {
+  const three = await importOriginal<typeof import("three")>();
+  return { ...three, WebGLRenderer: pretend.Renderer, PMREMGenerator: class { fromScene = () => ({ texture: new three.Texture() }); dispose() {} } };
+});
 vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
   const { BoxGeometry, Group, Mesh, MeshStandardMaterial } = await import("three");
   /** A machine of one grey box, `pretend.size` big, standing on the floor, and the small cubes in `pretend.extras`. */
@@ -313,6 +316,23 @@ describe("createStage", () => {
     stage.setGrid(false);
     play(1);
     expect(told).toHaveBeenLastCalledWith(null);
+  });
+
+  it("draws the machine again, and the room that metal reflects, once the browser gives a lost graphics chip back", async () => {
+    const stage = await staged();
+    stage.setLight(litBy());
+    play(60);
+    const { pictures, domElement } = pretend.renderer;
+    const room = () => (pictures.at(-1)!.scene as Scene).environment;
+    const [before, lost] = [pictures.length, room()];
+    expect(lost).not.toBeNull();
+    for (const event of ["webglcontextlost", "webglcontextrestored"]) domElement.dispatchEvent(new Event(event));
+    play(2);
+    expect(pictures.length).toBeGreaterThan(before);
+    expect(pictures.at(-1)!.shadow).toBe(true);
+    // The old one was a picture on the graphics chip alone: it went with it.
+    expect(room()).not.toBeNull();
+    expect(room()).not.toBe(lost);
   });
 });
 

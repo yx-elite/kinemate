@@ -443,6 +443,9 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
     });
   }
 
+  // After the browser took the graphics chip away and gave it back, the canvas is empty.
+  canvas.addEventListener("webglcontextrestored", ask);
+
   /** Tints the piece under the pointer, and only redraws what changed. */
   function pick(side: ViewSide | null) {
     if (same(side, picked) || (side === null && picked === null)) return;

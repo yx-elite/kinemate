@@ -1598,6 +1598,35 @@ test("Section cuts along the face you click, kept with Done or Enter, undone wit
   await expect(cut).toHaveAttribute("data-cut", "");
 });
 
+test("the machine and the view cube are drawn again once the browser gives a lost graphics chip back", { tag: ["@model"] }, async ({ browser }) => {
+  const page = await onModelPage(browser);
+  const cube = (options?: { style: string }) => page.getByRole("group", { name: "View cube" }).screenshot(options);
+  const machineBefore = await stillModel(page);
+  // The cube is drawn a moment after the machine, so its place can still be empty here.
+  const empty = await cube({ style: "canvas { visibility: hidden }" });
+  let cubeBefore = empty;
+  await expect
+    .poll(async () => {
+      const last = cubeBefore;
+      cubeBefore = await cube();
+      return !cubeBefore.equals(empty) && cubeBefore.equals(last);
+    })
+    .toBe(true);
+  // As a driver that starts again does: every drawing of the page goes at once, and comes back empty.
+  await page.evaluate(() => {
+    const chips = [...document.querySelectorAll("canvas")].flatMap((canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context") ?? []);
+    Object.assign(window, { chips });
+    for (const chip of chips) chip.loseContext();
+  });
+  await expect.poll(() => drawnModel(page)).toBeNull();
+  expect((await cube()).equals(cubeBefore)).toBe(false);
+  await page.evaluate(() => {
+    for (const chip of (window as unknown as { chips: WEBGL_lose_context[] }).chips) chip.restoreContext();
+  });
+  expect(drift(await stillModel(page), machineBefore)).toBeLessThanOrEqual(2);
+  await expect.poll(async () => (await cube()).equals(cubeBefore)).toBe(true);
+});
+
 /** Moves the pointer to `x`, `y`, from a pixel beside it, so the stage looks under it again after the camera moved. */
 async function pointAt(page: Page, x: number, y: number) {
   await page.mouse.move(x + 1, y);
