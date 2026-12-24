@@ -49,6 +49,8 @@ export const api = {
   get: <T>(path: string, schema: z.ZodType<T>, signal?: AbortSignal) => call(path, schema, signal && { signal }),
   post: <T>(path: string, schema: z.ZodType<T>, body: unknown, signal?: AbortSignal) =>
     call(path, schema, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), ...(signal && { signal }) }),
+  /** Sends the last save of a window that closes: the browser still delivers it once the page is gone. It takes at most 64 kB so. */
+  postLast: (path: string, body: unknown) => call(path, z.unknown(), { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body), keepalive: true }),
   /** Sends raw bytes as the body, such as a recording, when no progress is needed. */
   postBytes: <T>(path: string, schema: z.ZodType<T>, body: BodyInit, signal?: AbortSignal) => call(path, schema, { method: "POST", headers: { "content-type": "application/octet-stream" }, body, ...(signal && { signal }) }),
   put: <T>(path: string, schema: z.ZodType<T>, body: unknown) =>

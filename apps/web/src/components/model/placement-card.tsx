@@ -14,6 +14,7 @@ import { separatorClass } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import { same, useNewSaved, useOwnSaves } from "@/hooks/use-new-saved";
+import { useUnsent } from "@/hooks/use-unsent";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
@@ -47,6 +48,7 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
   /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   useLandsBeforeVersion(() => sending.current);
+  const unsent = useUnsent(path);
   async function change(made: PlacementChange) {
     const next = placedAfter(chosen, guess, made);
     setChosen(next);
@@ -55,9 +57,14 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
       return void toast(t("model.placement.onlyYou"));
     }
     const placement = { ...next, format: 1 };
+    const body = { window: windowId(), placement };
+    unsent.holds(body);
     setSaving((count) => count + 1);
     sending.current = sending.current
-      .then(() => api.post(path, z.unknown(), { window: windowId(), placement }))
+      .then(() => {
+        unsent.starts(body);
+        return api.post(path, z.unknown(), body);
+      })
       .then(
         () => {
           setKept(next);

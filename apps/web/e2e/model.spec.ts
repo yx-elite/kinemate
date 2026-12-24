@@ -662,7 +662,7 @@ async function onLookPage(page: Page) {
   };
 }
 
-test("a version saved right after a Look change keeps that change, though the change is saved a moment later", { tag: ["@look", "@versions"] }, async ({ page }) => {
+test("a Look change is kept when you save a version or close the window right after it, though it is saved a moment later", { tag: ["@look", "@versions"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   await pick("Scene");
   await pick("Soft dark");
@@ -675,6 +675,11 @@ test("a version saved right after a Look change keeps that change, though the ch
   const version = (await saved.textContent())!.slice("Saved as ".length);
   const kept = await readFile(path.join(modulePaths(line.workspace.path, "infeed").version(version).look), "utf8");
   expect(JSON.parse(kept).background).toEqual({ backdrop: "studio-dark" });
+
+  // Closing the window right after a change keeps it too.
+  await pick("Soft dark");
+  await page.close({ runBeforeUnload: true });
+  await expect.poll(savedBackground).toEqual({ backdrop: "studio-dark-soft" });
 });
 
 test("the background the builder picks shows behind the machine, on the Overview too, and is saved for everyone", { tag: ["@look"] }, async ({ page }) => {

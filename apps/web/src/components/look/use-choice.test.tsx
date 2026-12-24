@@ -2,6 +2,7 @@ import { Light } from "@kinemate/schema";
 import { act, useEffect } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHistory } from "@/components/model/use-history";
+import { openPage } from "@/testing/open-page";
 import { testPage } from "@/testing/page";
 import { useChoice } from "./use-choice";
 
@@ -42,6 +43,31 @@ beforeEach(() => {
   });
 });
 afterEach(() => vi.useRealTimers());
+
+describe("a change you make while the save before it is on its way", () => {
+  /** You chose the lab, whose save the slow helper hasn't answered, and then the hall, `ago` ms before you close the window. */
+  const closedAfter = async (ago: number) => {
+    const sent: string[] = [];
+    const page = await openPage(() => useChoice<Light>("look", "light", studio, true, useHistory(true)));
+    vi.stubGlobal("fetch", (_: string, { body, keepalive }: RequestInit) => {
+      sent.push(`${JSON.parse(body as string).light.scene}${keepalive ? " as the window closes" : ""}`);
+      return new Promise(() => {});
+    });
+    for (const [next, wait] of [[lab, 500], [hall, ago]] as const) {
+      await page.does(() => page.now.change(next));
+      await page.does(() => vi.advanceTimersByTime(wait));
+    }
+    await page.does(() => window.dispatchEvent(new Event("pagehide")));
+    return sent;
+  };
+
+  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+  afterEach(() => vi.unstubAllGlobals());
+
+  it.each([100, 500])("is sent when you close the window %i ms later", async (ago) => {
+    expect(await closedAfter(ago)).toEqual(["lab", "hall as the window closes"]);
+  });
+});
 
 describe("a page that was read before your last save and comes after it", () => {
   /** You build, and chose the lab and then the hall. Each was saved. */
