@@ -4,6 +4,7 @@ import { KinemateError, tryLoadSettings } from "@kinemate/workspace";
 import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { connection } from "next/server";
+import { FreshOnBack } from "@/components/fresh-on-back";
 import { InLanguage } from "@/components/in-language";
 import { SavedChoices } from "@/components/saved-choices";
 import { WindowEdge } from "@/components/window-edge";
@@ -52,6 +53,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: MARK_DESKTOP }} />
         <WindowEdge />
+        <FreshOnBack />
         <InLanguage locale={locale()}>
           <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned }} provider={provider?.kind ?? null}>{children}</SavedChoices>
         </InLanguage>

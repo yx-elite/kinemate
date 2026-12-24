@@ -13,7 +13,7 @@ import { Button } from "@/components/ui/button";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { api } from "@/lib/api";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
-import { same, useNewSaved } from "@/hooks/use-new-saved";
+import { same, useNewSaved, useOwnSaves } from "@/hooks/use-new-saved";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
@@ -32,7 +32,9 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
   const [kept, setKept] = useState(saved);
   /** Whether you changed it yourself while someone else builds. It stays yours until you leave the page. */
   const [yours, setYours] = useState(false);
+  const own = useOwnSaves<PlacementChoice>(canSave);
   useNewSaved(saved, () => {
+    if (own.isOld(saved)) return;
     // A save of this window's own still on its way stays too.
     if (!yours && same(chosen, kept)) setChosen(saved);
     setKept(saved);
@@ -49,10 +51,12 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
       return void toast(t("model.placement.onlyYou"));
     }
     try {
-      const sent = api.post(path, z.unknown(), { window: windowId(), placement: { ...next, format: 1 } });
+      const placement = { ...next, format: 1 };
+      const sent = api.post(path, z.unknown(), { window: windowId(), placement });
       sending.current = sent.catch(() => undefined);
       await sent;
       setKept(next);
+      own.landed(kept, placement);
     } catch (failure) {
       setChosen(before);
       toast.error((failure as Error).message);

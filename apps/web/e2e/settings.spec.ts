@@ -4,7 +4,7 @@ import { BOTH_SIDES } from "./helpers";
 import { changeSettings, readSettings, settingsFile } from "./provider";
 
 test.afterEach(async ({ request, baseURL }) => {
-  await request.post("/api/settings", { data: { theme: "system", seeThrough: true, panels: BOTH_SIDES, textSize: "small" }, headers: { origin: baseURL! } });
+  await request.post("/api/settings", { data: { theme: "system", seeThrough: true, panels: BOTH_SIDES, textSize: "small", askBeforeChange: true }, headers: { origin: baseURL! } });
 });
 
 test("the chosen theme is still there after a reload", { tag: ["@settings"] }, async ({ page }) => {
@@ -46,6 +46,29 @@ test("the panels' ready-made layouts and the text size are kept on this computer
   await page.reload();
   await expect(layouts.getByRole("radio", { name: "Floating" })).toBeChecked();
   await expect(page.locator("html")).toHaveAttribute("data-text", "larger");
+});
+
+test("after the browser's Back a setting shows as it is saved, and never as it was before", { tag: ["@settings"] }, async ({ page }) => {
+  const asks = page.getByRole("switch", { name: "Ask before Kinora changes the motion" });
+  await page.goto("/settings/ai");
+  await expect(asks).toBeChecked();
+  await asks.click();
+  await expect.poll(async () => (await readSettings()).askBeforeChange).toBe(false);
+  await page.getByRole("link", { name: "Usage", exact: true }).first().click();
+  await expect(page.getByRole("heading", { name: "Usage", exact: true })).toBeVisible();
+
+  // While the helper is slow to answer, the page you left stays: an old page is never there to change.
+  let answer = () => {};
+  const slow = new Promise<void>((done) => (answer = done));
+  await page.route(/[?&]_rsc=/, async (route) => {
+    await slow;
+    await route.continue();
+  });
+  await page.goBack();
+  await expect(page).toHaveURL(/\/settings\/ai$/);
+  await expect(asks).toHaveCount(0);
+  answer();
+  await expect(asks).not.toBeChecked();
 });
 
 test("the theme can be changed with the keyboard only", { tag: ["@settings"] }, async ({ page }) => {
