@@ -66,6 +66,7 @@ place each time, so it goes on from where it was left:
   several moves too. The moment it starts a move back, it lets go: the thing stays right where it
   was pushed, on what held it before, and goes on from there with that belt's next run. A pusher
   or an ejector works so. `way` left out is `"lifts"`, the first kind, so older files keep working.
+  A group that a pin or a belt moves lifts and pushes the same way, such as a piston on a crank.
 - **A pass step** hands a thing over as the step starts: `{ "do": "pass", "thing": "pallet-1",
   "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
   cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
