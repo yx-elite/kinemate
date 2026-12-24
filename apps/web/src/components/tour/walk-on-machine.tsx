@@ -4,7 +4,7 @@ import type { ShotWalk } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { cn } from "cn";
 import { TriangleAlert } from "lucide-react";
-import { motion } from "motion/react";
+import { motion, useIsPresent } from "motion/react";
 import { type KeyboardEvent, type PointerEvent, type RefObject, useEffect, useEffectEvent, useMemo, useRef } from "react";
 import { useDrag } from "@/hooks/use-drag";
 import { FADES, LABEL, lineThrough, put, putAt, type ScreenPoint, written } from "./on-machine";
@@ -66,6 +66,8 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
   /** The two ways along the floor, for the ring on it. */
   const [across, along] = sky[2] ? [[1, 0, 0], [0, 1, 0]] : [[1, 0, 0], [0, 0, 1]];
 
+  /** False while it fades out, back to Camera view: the tour's camera holds the view then, so it must not move it any more. */
+  const present = useIsPresent();
   /** Where the way's first point was drawn last, and for how many pictures it stood there. */
   const rest = useRef({ at: "", pictures: 0 });
   /** Has a walk you just made show whole, with what it looks at first and last, once the view stands still. */
@@ -93,7 +95,7 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
     lines("circle", round.map((angle) => on!.map((at, axis) => at + RING.far * (Math.cos(angle) * across![axis]! + Math.sin(angle) * along![axis]!))), "Z");
 
     const points = stage.onScreen(places.points);
-    if (unseen.now() === shotId) showWhole(stage, points);
+    if (present && unseen.now() === shotId) showWhole(stage, points);
     for (const [n, at] of points.entries()) putAt(all("point")[n]!, at);
     if (canEdit) for (const [n, at] of stage.onScreen(places.handles).entries()) if (all("handle")[n]) putAt(all("handle")[n]!, at);
     for (const [n, at] of stage.onScreen(places.spots).entries()) {
