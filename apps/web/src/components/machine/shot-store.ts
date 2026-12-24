@@ -7,8 +7,8 @@
 export type KeptShots = { stamp: string; updatedAt: string; frames: Blob[]; whole: boolean };
 
 const [NAME, STORE] = ["kinemate-machines", "shots"];
-/** The most machines kept. Past it, the one not looked at for longest goes. */
-const MOST = 150;
+/** The most machines kept: Home lists 100 workspaces with up to four machines each. Past it, the one not looked at for longest goes. */
+const MOST = 400;
 
 let opened: Promise<IDBDatabase> | undefined;
 const open = () =>

@@ -4,10 +4,10 @@ import { exists } from "./fs/exists.ts";
 import { workspacePaths } from "./paths.ts";
 import { loadSettings, updateSettings } from "./settings-store.ts";
 
-const MAX_RECENT = 20;
-const MAX_RECENT_MODULES = 60;
+const MAX_RECENT = 100;
+const MAX_RECENT_MODULES = 300;
 
-/** Puts a workspace at the top of the recent list, and its module `moduleId` at the top of the modules you opened. Keeps at most 20 workspaces and 60 modules, each once. */
+/** Puts a workspace at the top of the recent list, and its module `moduleId` at the top of the modules you opened. Keeps at most 100 workspaces and 300 modules, each once. */
 export async function addRecent(id: string, root: string, moduleId?: string): Promise<void> {
   const lastOpenedAt = new Date().toISOString();
   await updateSettings((settings) => ({

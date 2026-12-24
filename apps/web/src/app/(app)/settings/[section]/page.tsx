@@ -1,9 +1,9 @@
 import { t } from "@kinemate/words";
 import { KinemateError, settingsPath, tryLoadSettings } from "@kinemate/workspace";
-import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import { settingsSections, type SettingsSlug } from "@/components/app-shell/nav";
+import { NoPage } from "@/components/page/missing";
 import { PageBody, PageHeader } from "@/components/page/page-header";
 import { SettingsPanel } from "@/components/panels/settings-panel";
 import { LanguageChoice } from "@/components/settings/language-choice";
@@ -94,7 +94,7 @@ export default async function SettingsSectionPage({ params }: PageProps<"/settin
   const { section } = await params;
   const meta = settingsSections().find((s) => s.slug === section);
   const page = SECTIONS[section as SettingsSlug];
-  if (!meta || !page) notFound();
+  if (!meta || !page) return <NoPage />;
   return (
     <Frame menu panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
       <PageBody>

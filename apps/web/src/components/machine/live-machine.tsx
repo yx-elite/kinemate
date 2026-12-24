@@ -3,8 +3,9 @@
 import type { LookFile, MotionFile, Quality } from "@kinemate/schema";
 import { type backdropOf, type CameraPose, ModelPreview, type PreviewHandle } from "@kinemate/viewer";
 import { useReducedMotion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { cn } from "cn";
+import { useInSight } from "@/hooks/use-in-sight";
 import { busiest } from "./busiest";
 import { around } from "./orbit";
 import { Turntable } from "./turntable";
@@ -68,7 +69,7 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
   const less = useReducedMotion();
   const live = state === "live" && !less;
   const from = useMemo(() => (motion ? busiest(motion.steps) : 0), [motion]);
-  const seen = useSeen(box);
+  const seen = useInSight(box);
   const tell = useEffectEvent((seconds: number) => onTime?.(seconds));
   const tellLive = useEffectEvent((now: boolean) => onLive?.(now));
   useEffect(() => tellLive(live), [live]);
@@ -178,15 +179,4 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shots, dark, a
       />
     </div>
   );
-}
-
-/** Whether an element is on the screen now. */
-function useSeen(ref: RefObject<HTMLElement | null>) {
-  const [seen, setSeen] = useState(true);
-  useEffect(() => {
-    const watch = new IntersectionObserver(([entry]) => setSeen(entry.isIntersecting));
-    watch.observe(ref.current!);
-    return () => watch.disconnect();
-  }, [ref]);
-  return seen;
 }

@@ -43,11 +43,12 @@ const nextTurns = () => {
  * The pictures of a module's machine: undefined while it waits its turn, and null for one with nothing to show, such as
  * a module with no STEP file. They are taken once by `ShotMaker` and kept in this browser. The still comes first, with no `frames` beside it,
  * and is all there is where the machine never `turns`. After a change to the module the old ones show until the new ones are there.
+ * A machine that is not `near` the part of the page you see waits until it is, so a page with hundreds of them starts with those you look at.
  */
-export function useMachineShots(workspaceId: string, module: ModuleSummary, turns = true): MachineShots | null | undefined {
+export function useMachineShots(workspaceId: string, module: ModuleSummary, { turns = true, near = true } = {}): MachineShots | null | undefined {
   const key = `${workspaceId}/${module.id}`;
   const ask = useEffectEvent(() => {
-    if (!module.revision) return;
+    if (!module.revision || !near) return;
     const before = wanted.get(key);
     wanted.set(key, { key, workspaceId, module, places: (before?.places ?? 0) + 1, turning: (before?.turning ?? 0) + Number(turns) });
     known.tell();
@@ -59,7 +60,7 @@ export function useMachineShots(workspaceId: string, module: ModuleSummary, turn
       known.tell();
     };
   });
-  useEffect(() => ask(), [key, module.revision, module.updatedAt, turns]);
+  useEffect(() => ask(), [key, module.revision, module.updatedAt, turns, near]);
   const found = known.useValue(key);
   return module.revision ? found?.shots : null;
 }

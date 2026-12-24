@@ -9,8 +9,8 @@ import { LOCK_TIMING } from "./lock/lock.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { type LockWatch, watchLock } from "./lock/watch-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
-import { saveSettings } from "./settings-store.ts";
-import { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
+import { loadSettings, saveSettings, updateSettings } from "./settings-store.ts";
+import { addRecent, clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 import { type LockOf, listRecentBuilders, loadHome } from "./workspace-summary.ts";
 
@@ -34,10 +34,19 @@ describe("recent list", () => {
     expect(await ids()).toEqual([a.id, c.id, b.id]);
   });
 
-  it("keeps at most 20", async () => {
-    const made = [];
-    for (let i = 1; i <= 22; i++) made.push(await createWorkspace(parent, `Line ${i}`));
-    expect(await ids()).toEqual(made.slice(2).reverse().map((workspace) => workspace.id));
+  it("keeps at most 100 workspaces and 300 modules", async () => {
+    // One short of each limit, written at once: opening 100 workspaces one by one takes long.
+    const lastOpenedAt = new Date(0).toISOString();
+    const old = Array.from({ length: 99 }, (_, i) => ({ id: crypto.randomUUID(), path: path.join(parent, `Old ${i}`), lastOpenedAt }));
+    const oldModules = Array.from({ length: 299 }, (_, i) => ({ workspaceId: old[i % 99].id, moduleId: `module-${i}`, lastOpenedAt }));
+    await updateSettings((settings) => ({ ...settings, recentWorkspaces: old, recentModules: oldModules }));
+
+    const [a, b] = [crypto.randomUUID(), crypto.randomUUID()];
+    await addRecent(a, path.join(parent, "A"), "infeed");
+    await addRecent(b, path.join(parent, "B"), "infeed");
+    const { recentWorkspaces, recentModules } = await loadSettings();
+    expect(recentWorkspaces.map(({ id }) => id)).toEqual([b, a, ...old.slice(0, 98).map(({ id }) => id)]);
+    expect(recentModules.map(({ workspaceId }) => workspaceId)).toEqual([b, a, ...oldModules.slice(0, 298).map(({ workspaceId }) => workspaceId)]);
   });
 
   it("hides a workspace whose folder is gone, and shows it again when it comes back", async () => {
