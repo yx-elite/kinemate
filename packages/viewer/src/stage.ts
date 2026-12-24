@@ -998,7 +998,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (told) tellCut?.(next);
     if (sameCut(next, cut.cut)) return;
     cut.show(next);
-    looks.clip(model ?? null, next ? cut.planes : null);
+    const planes = next ? cut.planes : null;
+    looks.clip(model ?? null, planes);
+    // What fades is drawn in copies of the model's materials.
+    fading.clip(planes);
+    glass.recut();
     if (looking()) {
       // Other parts are in the way now. It looks once the cut rests, not at each step of a drag.
       movedAt = performance.now();

@@ -174,6 +174,15 @@ function topOf(is: (mesh: Mesh) => boolean): number {
   return new Box3().setFromObject(drawn(is)).max.z;
 }
 
+/** The meshes the last picture shows that `is` is, with every parent showing. */
+function shown(is: (mesh: Mesh) => boolean): Mesh[] {
+  const found: Mesh[] = [];
+  pretend.renderer.pictures.at(-1)!.scene.traverseVisible((object) => {
+    if ((object as Mesh).isMesh && is(object as Mesh)) found.push(object as Mesh);
+  });
+  return found;
+}
+
 /** Presses and lets go of a mouse button in the middle of the 3D view: the main one, or the right one for 2. */
 function click(button = 0) {
   const pointer = (type: string) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button, clientX: 400, clientY: 300 });
@@ -938,6 +947,36 @@ describe("a carried thing that leaves the machine", () => {
     expect(drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry)).toEqual([pallet]);
     expect(pallet.material).toBe(own);
   });
+
+  const withPallet = async () => {
+    pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] });
+    const stage = await staged();
+    stage.setMotion(leaving);
+    return stage;
+  };
+
+  it("is cut where the machine is, also while the cut is dragged, and whole again once the cut is gone", async () => {
+    const stage = await withPallet();
+    stage.setPlayhead(0.5);
+    play(1);
+    const { geometry } = drawn((mesh) => mesh.userData.part === "Machine/Pallet");
+    /** How far the middle of the machine stands from what cuts each mesh that draws the pallet, and the sides each shows. */
+    const cuts = () =>
+      shown((mesh) => mesh.geometry === geometry).map(({ material }) => {
+        const { clippingPlanes, side } = material as MeshStandardMaterial;
+        return [(clippingPlanes ?? []).map((plane) => plane.distanceToPoint(new Vector3())), side];
+      });
+    const whole = cuts();
+    expect(whole.length).toBeGreaterThan(0);
+    for (const at of [0, 0.05]) {
+      stage.setCut({ normal: [0, -1, 0], at });
+      play(1);
+      for (const cut of cuts()) expect(cut).toEqual([[expect.closeTo(at, 3)], DoubleSide]);
+    }
+    stage.setCut(null);
+    play(1);
+    expect(cuts()).toEqual(whole);
+  });
 });
 
 describe("playing a cycle", () => {
@@ -1172,6 +1211,19 @@ describe("playing a cycle", () => {
     stage.setGlass(null);
     play(30);
     expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
+  });
+
+  it("cuts a part on its way to see-through where the machine is cut", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setGlass(["Machine/Crate"]);
+    play(3);
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    play(1);
+    const { geometry } = drawn((mesh) => mesh.userData.part === "Machine/Crate");
+    const [own, ...more] = shown((mesh) => mesh.geometry === geometry && !(mesh.material instanceof MeshMatcapMaterial));
+    expect(more).toHaveLength(0);
+    expect((own!.material as MeshStandardMaterial).clippingPlanes).toHaveLength(1);
   });
 
   it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {

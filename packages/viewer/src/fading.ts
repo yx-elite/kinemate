@@ -1,8 +1,8 @@
-import { Group, type Material, Matrix4, MeshBasicMaterial, MeshDepthMaterial, type Object3D } from "three";
+import { DoubleSide, FrontSide, Group, type Material, Matrix4, MeshBasicMaterial, MeshDepthMaterial, type Object3D, type Plane } from "three";
 import { createOverlay } from "./overlay.ts";
 import type { Piece } from "./part-index.ts";
 import type { Pose } from "./poses.ts";
-import { fadingCopy } from "./see-through.ts";
+import { cutLike, fadingCopy } from "./see-through.ts";
 
 /**
  * A carried thing that fades, or a copy of one: its pieces, all of them showing, its pose, and the
@@ -106,6 +106,11 @@ export function createFading() {
         holder.matrix.copy(place.multiplyMatrices(model.matrixWorld, pose.matrix).multiply(back));
         holder.matrixWorldNeedsUpdate = true;
       }
+    },
+    /** Cuts what is drawn by `planes`, or by none for null, once the model's own materials are cut so. */
+    clip(planes: Plane[] | null) {
+      cutLike(depth, { clippingPlanes: planes, clipShadows: false, side: planes ? DoubleSide : FrontSide, transparent: false });
+      for (const { copies } of looks.values()) for (const [source, copy] of copies) cutLike(copy, source);
     },
     /** Forgets every thing and its materials: the model, or its materials, changed. */
     forget() {

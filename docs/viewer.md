@@ -686,10 +686,11 @@ How it works (`cut.ts`): a cut is `SectionCut` in `@kinemate/schema`, a `normal`
 a place `at` along it, in metres in the machine's own frame, as a pose is. It keeps the points
 where the point times the normal is at most `at`. The stage turns it into one three.js clipping
 plane, which every part's material gets as its own `clippingPlanes` (`clip` in
-`part-materials.ts`). The renderer turns on local clipping only, so the floor, the grid, the
-factory and the marks are never cut. While the machine is cut, the materials are drawn on both
-sides, and a back face, which you only see through a cut, is drawn in the cut's grey
-(`stageCut.cap` in `@kinemate/design`). That is cheaper than building a cap shape for each cut part.
+`part-materials.ts`). What fades is drawn in copies of those materials, which share the plane
+(`cutLike` in `see-through.ts`), so it is cut in the same place. The renderer turns on local clipping
+only, so the floor, the grid, the factory and the marks are never cut. While the machine is cut, the
+materials are drawn on both sides, and a back face, which you only see through a cut, is drawn in the
+cut's grey (`stageCut.cap` in `@kinemate/design`). That is cheaper than building a cap shape for each cut part.
 The shadows are clipped too, so light falls into the cut. The handle is one more stage handle beside
 the factory's (`Handle` in `stage.ts`): a press on it starts a drag that moves the cut, not the
 camera. The preview takes `cut`, shows its handle only with `cutHandle`, and tells the page through
