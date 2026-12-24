@@ -17,6 +17,8 @@ const [dist, program] = process.argv.slice(2).map((p) => path.resolve(p));
 const windows = process.platform === "win32";
 const feedFile = windows ? "latest.yml" : "latest-mac.yml";
 const logFile = windows ? path.join(process.env.APPDATA, "Kinemate", "logs", "updates.log") : path.join(homedir(), "Library", "Logs", "Kinemate", "updates.log");
+// The app writes this file as its start screen makes way for the app's own window.
+const startedFile = path.join(windows ? process.env.APPDATA : path.join(homedir(), "Library", "Application Support"), "Kinemate", "start-times.json");
 
 // The feed says the files are a version newer than the one installed.
 const feed = readFileSync(path.join(dist, feedFile), "utf8").replace(/^version: (\d+)\.(\d+)\.(\d+)/m, (_, a, b, c) => `version: ${a}.${b}.${Number(c) + 1}`);
@@ -30,7 +32,7 @@ const server = createServer((request, response) => {
 });
 await new Promise((resolve) => server.listen(0, "127.0.0.1", resolve));
 
-rmSync(logFile, { force: true });
+for (const file of [logFile, startedFile]) rmSync(file, { force: true });
 // The installer writes the program anew, so it becomes another file. Its time can't tell: the
 // installer keeps the time the file had when it was built.
 const fileId = () => (existsSync(program) ? statSync(program, { bigint: true }).ino : undefined);
@@ -40,6 +42,9 @@ const log = () => (existsSync(logFile) ? readFileSync(logFile, "utf8") : "");
 
 try {
   await within(5 * 60_000, () => /is ready to install/.test(log()), "The app did not download the update");
+  await within(5 * 60_000, () => existsSync(startedFile), "The app did not show its window");
+  // The start screen lies over the window while it fades. Closing it then closes only the start screen.
+  await sleep(2_000);
   quit(app);
   await within(60_000, () => app.exitCode !== null || app.signalCode !== null, "The app did not quit");
   await within(5 * 60_000, () => fileId() !== undefined && fileId() !== before, "The app quit but did not install the update");
