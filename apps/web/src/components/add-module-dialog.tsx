@@ -40,8 +40,8 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
       return;
     }
     setRefused(undefined);
-    // A name you typed stays. One that came from the file before goes with it.
-    if (!name.trim() || (file && name === nameFromFile(file.name))) setName(nameFromFile(next.name));
+    // A name you typed stays, and so does that of a module already made. One that came from the file before goes with it.
+    if (!made && (!name.trim() || (file && name === nameFromFile(file.name)))) setName(nameFromFile(next.name));
     setFile(next);
   }
 

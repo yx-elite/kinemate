@@ -358,3 +358,21 @@ test("Cancel while a module is still being made sends no file, and leaves you wh
   expect(sent).toEqual([]);
 });
 
+test("another file after one that failed goes into the module already made, under the name the dialog shows", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  let failing = true;
+  await page.route("**/revisions**", (route) => (failing && route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: { code: "TEST", message: "The disk is full." } } }) : route.fallback()));
+  await addInfeed(page);
+  await expect(dialog(page).getByRole("alert")).toContainText("The disk is full.");
+
+  failing = false;
+  await dialog(page).getByLabel("STEP file").setInputFiles(stepFile("Outfeed.step"));
+  await expect(dialog(page).getByRole("button", { name: /^Outfeed\.step/ })).toBeVisible();
+  await expect(dialog(page).getByText("modules/infeed")).toBeVisible();
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("Infeed");
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+  await expect(page).toHaveURL(`/workspaces/${workspace.id}/modules/infeed`);
+  await expect(page.getByRole("region", { name: "Source files" })).toContainText("Outfeed.step");
+});
+
