@@ -2,6 +2,7 @@
 
 import { AppSettings, type ProviderKind, type RunModel, type SettingsChange } from "@kinemate/schema";
 import { createContext, type ReactNode, useContext, useEffect, useState } from "react";
+import { useNewSaved } from "@/hooks/use-new-saved";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
@@ -24,13 +25,14 @@ function showSolid(solid: boolean) {
 }
 
 /**
- * Holds your choices for the whole app, from the settings the page was sent with. A choice shows at
- * once and is saved. Saves go one after another; a failed one puts that choice back to the one last
- * saved and says why.
+ * Holds your choices for the whole app, from the settings the page was sent with, and what is new in
+ * them each time it is sent again. A choice shows at once and is saved. Saves go one after another; a
+ * failed one puts that choice back to the one last saved and says why.
  */
 export function SavedChoices({ saved, provider, children }: { saved: Choices; provider: ProviderKind | null; children: ReactNode }) {
   const [choices, setChoices] = useState(saved);
-  const { change: choose, error } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
+  const { change: choose, take, error } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models"]);
+  useNewSaved(saved, (before) => take(saved, before));
   // Surfaces turn solid with the choice, and back when a failed save puts it back.
   useEffect(() => showSolid(!choices.seeThrough), [choices.seeThrough]);
 

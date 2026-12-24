@@ -1,5 +1,6 @@
 import { t } from "@kinemate/words";
 import { useRef, useState } from "react";
+import { same } from "./use-new-saved";
 
 /** One thing a change sets: a setting, or one entry of a map setting such as the model of one AI. */
 type Entry = { key: string; field: string; sub?: string; value: unknown };
@@ -16,6 +17,8 @@ export function savedEdits() {
   let count = 0;
   const waiting = (key: string) => pending.some((edit) => edit.entries.some((entry) => entry.key === key));
   return {
+    /** Whether the entry of this key has a save on its way. */
+    waiting,
     /** Notes a change before it shows. `now` reads an entry as the page shows it, before the change. */
     start(entries: Entry[], now: (entry: Entry) => unknown) {
       for (const entry of entries) if (!waiting(entry.key)) committed.set(entry.key, now(entry));
@@ -76,6 +79,8 @@ function write<T extends object>(settings: T, entries: Entry[]): T {
  * as the model of each AI: a change to one names only the entries it changes, is saved as is, and a
  * failed one puts back only those entries. `change` ends once the save did, also when it failed. It sends `sent` in place of
  * the change where the helper takes it in other words, such as one pin instead of the whole list.
+ * `take` is for settings the page was sent with anew: it shows what is new since `before`, such as a pin that is gone,
+ * but never puts back what has a save on its way.
  */
 export function useSavedSetting<T extends object, Sent extends object = never>(value: T, setValue: (update: (now: T) => T) => void, save: (change: Partial<T> | Sent) => Promise<unknown>, maps: readonly (keyof T & string)[] = []) {
   const [error, setError] = useState<string>();
@@ -98,5 +103,11 @@ export function useSavedSetting<T extends object, Sent extends object = never>(v
       },
     );
   };
-  return { change, error, setError };
+  const take = (sent: Partial<T>, before: Partial<T>) => {
+    const now = entriesOf(sent, maps);
+    const gone = entriesOf(before, maps).flatMap((entry) => (now.some(({ key }) => key === entry.key) ? [] : [{ ...entry, value: undefined }]));
+    const news = [...now, ...gone].filter((entry) => !edits.waiting(entry.key) && !same(entry.value, read(before, entry)));
+    if (news.length > 0) setValue((shown) => write(shown, news));
+  };
+  return { change, take, error, setError };
 }
