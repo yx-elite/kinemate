@@ -43,3 +43,8 @@ describe("a question you never answered", () => {
     expect(newest?.kind === "question" && setOf(newest, items).map(({ question }) => question)).toEqual(["New 1", "New 2"]);
   });
 });
+
+it("counts the questions of a set that are still on their way, so you can't send the first one alone", () => {
+  const first = asks("q1", "How fast do the belts run?", { options: ["200 mm/s"], set: { id: "q1", place: 0, of: 2 } });
+  expect(drawn([turn("Find what moves"), first])).toEqual(["Find what moves", "How fast do the belts run?", "200 mm/s", "Back", "1 of 2", "Skip", "Next"]);
+});

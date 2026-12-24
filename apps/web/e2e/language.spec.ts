@@ -431,6 +431,8 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await check(page, "The chat, while Kinora asks to use a tool", names);
     await button(chat, "Allow").click();
     await chat.getByRole("button", { name: "200 mm/s" }).click();
+    // The second question may come a moment after the first.
+    await expect(chat.getByText("Which stations stop a pallet?")).toBeVisible();
     await check(page, "The chat, with a set of questions", names);
     await button(chat, "Skip").click();
     await button(chat, "Send answers").click();

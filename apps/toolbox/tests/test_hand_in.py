@@ -155,12 +155,17 @@ def test_questions_asked_together_are_all_written_and_all_answered(
         ({"options": ["A", "B"], "recommended": ["C"]}, "word for word"),
         ({"options": ["A", "B"], "recommended": ["A", "B"]}, "Recommend one option"),
         ({"more": [{"question": f"Q{n}?"} for n in range(4)]}, "4 questions at most"),
+        ({"more": [{"question": "How far?", "options": [100, 80]}]}, "options in words"),
+        (
+            {"more": [{"question": "Which side?", "options": ["A", "B"], "recommended": "A"}]},
+            "as a list",
+        ),
     ],
 )
 def test_a_question_that_cannot_be_asked_is_refused(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, asked: dict[str, Any], says: str
 ) -> None:
-    server = make_server_for(conveyor[0], questions=str(tmp_path))
+    server = make_server_for(conveyor[0], questions=str(tmp_path), answerWithin=0.5)
     assert says in error(server, "ask_engineer", question="Which?", **asked)
     assert not list(tmp_path.glob("*.question.json"))
 

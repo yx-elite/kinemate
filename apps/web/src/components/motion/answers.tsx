@@ -195,7 +195,9 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
   const index = Math.min(at, questions.length - 1);
   const question = questions[index];
   const [draft, setDraft] = useKeptHere(draftKey(question), NO_DRAFT);
-  const last = index === questions.length - 1;
+  // They come in one after the other, and are answered in order: the ones after the first here all still wait.
+  const all = questions[0].set ? questions[0].set.of - questions[0].set.place : questions.length;
+  const last = index === all - 1;
   const done = (one: Question, given: Draft) => given.skipped === true || answerOf(one, given) !== null;
   // The one in front reads its draft as it changes; the others changed before, and are read where they are kept.
   const ready = done(question, draft) && (!last || questions.every((one) => one.id === question.id || done(one, draftOf(one))));
@@ -238,7 +240,7 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
           {t("common.back")}
         </Button>
         <span className="text-xs text-muted-foreground tabular-nums">
-          {t("chat.ask.place", { place: index + 1, all: questions.length })}
+          {t("chat.ask.place", { place: index + 1, all })}
         </span>
         <span className="ml-auto flex items-center">
           <Button type="button" variant="link" size="sm" title={t("chat.ask.skipGuess")} disabled={sending} onClick={skip}>
