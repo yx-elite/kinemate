@@ -63,8 +63,8 @@ Line A.kinemate/
 |---|---|---|
 | `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved: see [Copies, moves and other paths](#copies-moves-and-other-paths). | Once, when the workspace is made |
 | `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file or a video of it (MP4). A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
-| `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
-| `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike. | When the module is added, and when it is renamed |
+| `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. It comes from the name: "Pick & Place" gets `pick-place`. When a module of another name has that folder, a new one gets the next free one, such as `pick-place-2`. | When the module is added |
+| `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike, and it alone says whether a name is free. | When the module is added, and when it is renamed |
 | `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
 | `lock-beats/` | The heartbeat that shows the builder is still there. | Every few seconds while someone builds |
 | `source/revNN/model.step` | One imported STEP file, copied byte for byte. | Once, when the file is imported |
