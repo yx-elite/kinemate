@@ -1,4 +1,4 @@
-import { access, mkdir, rm } from "node:fs/promises";
+import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
@@ -374,5 +374,27 @@ test("another file after one that failed goes into the module already made, unde
   await dialog(page).getByRole("button", { name: "Add module" }).click();
   await expect(page).toHaveURL(`/workspaces/${workspace.id}/modules/infeed`);
   await expect(page.getByRole("region", { name: "Source files" })).toContainText("Outfeed.step");
+});
+
+test("why a workspace didn't open goes away once you pick another one or another folder", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const newer = await makeWorkspace(request, baseURL!, "Newer job");
+  await makeWorkspace(request, baseURL!, "Other job");
+  await writeFile(path.join(newer.path, "workspace.json"), JSON.stringify({ format: 999 }));
+  await page.goto("/");
+  await main(page).getByRole("button", { name: "Open folder…" }).click();
+  const refused = dialog(page).getByRole("alert");
+  const openNewer = async () => {
+    await dialog(page).getByRole("button", { name: "Newer job Workspace" }).click();
+    await dialog(page).getByRole("button", { name: "Open workspace" }).click();
+    await expect(refused).toContainText("format 999");
+  };
+  await openNewer();
+  await dialog(page).getByRole("button", { name: "Other job Workspace" }).click();
+  await expect(refused).toBeHidden();
+
+  await openNewer();
+  await dialog(page).getByRole("button", { name: "Up one folder" }).click();
+  await expect(dialog(page).getByLabel("Folder path")).not.toHaveValue(parent);
+  await expect(refused).toBeHidden();
 });
 

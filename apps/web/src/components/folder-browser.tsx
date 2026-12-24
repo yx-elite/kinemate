@@ -79,7 +79,15 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = t
   const [{ listing, typed, selected, error: browseError }, dispatch] = useReducer(reduce, { typed: start ?? "", edited: false });
   const latest = useRef(0);
   const action = useAction();
-  const go = (folder?: string) => browse(folder, dispatch, latest);
+  // Why one folder didn't open says nothing about the next one.
+  const go = (folder?: string) => {
+    action.clearError();
+    return browse(folder, dispatch, latest);
+  };
+  const select = (folder: string) => {
+    action.clearError();
+    dispatch({ type: "selected", folder });
+  };
 
   useEffect(() => {
     void browse(start, dispatch, latest);
@@ -142,7 +150,7 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = t
         <ScrollArea fade className="h-[min(312px,100dvh-15rem)]">
           <div role="group" aria-label={t("shell.folders.list")} className="flex flex-col gap-0.5 p-2">
             {listing?.folders.map((entry) => (
-              <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
+              <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={select} confirm={confirm} />
             ))}
             {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">{t("shell.folders.empty")}</p>}
           </div>
