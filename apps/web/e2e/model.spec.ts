@@ -1577,6 +1577,21 @@ test("the front is the side you look at or a face you pick, is saved for everyon
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z", front: "-y" });
 });
 
+test("the switch beside the module's name says no version keeps the module any more once the builder gives it another front", { tag: ["@model", "@versions"] }, async ({ browser }) => {
+  const page = await onModelPage(browser);
+  const shows = (what: string) => page.getByRole("button", { name: `Infeed. Showing: Current, ${what}`, exact: true });
+  await page.keyboard.press("ControlOrMeta+Alt+s");
+  await page.keyboard.press("Enter");
+  await expect(shows("same as v001")).toBeVisible();
+
+  const card = await openPlacement(page);
+  await card.getByRole("radiogroup", { name: "Front side" }).getByRole("radio", { name: "+X" }).click();
+  await expect.poll(savedPlacement).toMatchObject({ front: "+x" });
+  await page.keyboard.press("Escape");
+  await expect(card).toBeHidden();
+  await expect(shows("with changes no version keeps")).toBeVisible();
+});
+
 test("Section cuts along the face you click, kept with Done or Enter, undone with Escape, and a saved view keeps it for everyone", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const section = page.getByRole("button", { name: "Section", exact: true });

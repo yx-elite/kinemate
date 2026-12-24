@@ -13,7 +13,7 @@ const on = (name: string) => (hear: () => void) => {
 };
 const tell = (name: string) => () => void window.dispatchEvent(new Event(name));
 
-/** Says that a version was saved, restored, deleted or got another note, so every list reads again. */
+/** Says that a version was saved, restored, deleted or got another note, or that the module now differs from its versions, so every list reads again. */
 export const versionsChanged = tell(CHANGED);
 /** Calls `hear` whenever the module's versions changed on this page. Returns how to stop. */
 export const onVersionsChanged = on(CHANGED);
