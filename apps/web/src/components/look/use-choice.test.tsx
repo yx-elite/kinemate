@@ -110,3 +110,30 @@ describe("a change that was not saved", () => {
     expect(file).toEqual(hall);
   });
 });
+
+describe("a look you tried while you didn't build", () => {
+  const tried = async () => {
+    const { show } = testPage();
+    await show(<Stage saved={studio} builds={false} />);
+    await act(async () => light.change(lab));
+    expect(light).toMatchObject({ chosen: lab, state: "trying" });
+    return show;
+  };
+
+  it("goes back to the saved one once you start building, and is never saved", async () => {
+    const show = await tried();
+    await show(<Stage saved={studio} builds />);
+    expect(light).toMatchObject({ chosen: studio, state: "saved" });
+    await settle();
+    expect(file).toEqual(studio);
+  });
+
+  it("goes back to the one the builder before you saved last, and later follows the next builder again", async () => {
+    const show = await tried();
+    await show(<Stage saved={hall} builds />);
+    expect(light).toMatchObject({ chosen: hall, state: "saved" });
+    await show(<Stage saved={hall} builds={false} />);
+    await show(<Stage saved={studio} builds={false} />);
+    expect(light.chosen).toEqual(studio);
+  });
+});

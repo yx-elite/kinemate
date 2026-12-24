@@ -23,14 +23,14 @@ export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
 /**
  * How the machine stands, and a way to change it, which takes effect at once. In the window that
  * builds (`canSave`) each change is saved to `path` for everyone, and goes back when that fails.
- * Anyone else's lasts until they leave the page. When the builder saves a new placement while you
- * watch, it shows here too, unless you changed it yourself.
+ * Anyone else's lasts until they leave the page or build. When the builder saves a new placement
+ * while you watch, it shows here too, unless you changed it yourself.
  */
 export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacement, canSave: boolean) {
   const [chosen, setChosen] = useState(saved);
   /** What the module's file holds, as far as this window knows: what came, or what this window saved. */
   const [kept, setKept] = useState(saved);
-  /** Whether you changed it yourself while someone else builds. It stays yours until you leave the page. */
+  /** Whether you changed it yourself while someone else builds. It stays yours until you leave the page or build. */
   const [yours, setYours] = useState(false);
   const own = useOwnSaves<PlacementChoice>(canSave);
   useNewSaved(saved, () => {
@@ -41,7 +41,8 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
   });
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
-  // Not saved, not on its way there and not only yours: it was refused.
+  if (yours && canSave) setYours(false);
+  // Not saved, not on its way there and not only yours: it was refused, or you tried it before you built.
   if (!yours && saving === 0 && !same(chosen, kept)) setChosen(kept);
   /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());

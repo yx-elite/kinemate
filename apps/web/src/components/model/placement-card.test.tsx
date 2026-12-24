@@ -81,3 +81,15 @@ describe("two quick changes of the placement", () => {
     expect([files.at(-1)?.front, placement.placed.front]).toEqual(["+y", "+y"]);
   });
 });
+
+it("a placement you tried goes back to the saved one once you start building, and is never saved", async () => {
+  const { show } = testPage();
+  await show(<Stage saved={{ up: "z", front: "+x" }} builds={false} />);
+  await change({ front: "-x" });
+  expect(placement.placed.front).toBe("-x");
+  await show(<Stage saved={{ up: "z", front: "+x" }} />);
+  expect(placement.placed.front).toBe("+x");
+  // The next change starts from the saved one.
+  await place({ floor: 20 });
+  expect(files).toEqual([{ format: 1, up: "z", front: "+x", floor: 20 }]);
+});

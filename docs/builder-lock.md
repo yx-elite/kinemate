@@ -34,8 +34,8 @@ reload. Every 3 seconds it asks its app when the module last changed
 (`GET .../modules/<id>/changed`, the newest time of its look, motion, placement, STEP file,
 versions and history files), and once more when the lock changes hands. When that time moved, the
 page reads the module again: the look, the placement, the motion, the fastener answers, the
-versions and the history. A look you only try on your own stays yours until **Reset**, which then
-brings back the builder's newest. The window that builds never asks.
+versions and the history. A look you only try on your own stays yours until **Reset** or until you
+start building. Both bring back the builder's newest. The window that builds never asks.
 
 A change always starts from what is saved. When building comes to a window, its page reads the module
 again first, and opens for changes only once the new look is there: the window that built before may

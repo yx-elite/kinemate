@@ -1178,7 +1178,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
 });
 
-test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", { tag: ["@look", "@teamwork"] }, async ({ page }) => {
+test("someone who isn't building can try a light, it is never saved, and Reset or starting to build brings the saved one back", { tag: ["@look", "@teamwork"] }, async ({ page }) => {
   await processed(page, conveyor);
   await stopWithoutSaving(page);
   await page.getByRole("link", { name: "Look" }).first().click();
@@ -1195,7 +1195,16 @@ test("someone who isn't building can try a light, it is never saved, and Reset b
 
   await banner.getByRole("button", { name: "Reset" }).click();
   await expect(banner).toBeHidden();
-  await expect(lookPanel(page).getByRole("radio", { name: "Top", exact: true })).toBeChecked();
+  const top = lookPanel(page).getByRole("radio", { name: "Top", exact: true });
+  await expect(top).toBeChecked();
+
+  await lookPanel(page).getByRole("radio", { name: "Side" }).click();
+  await expect(banner).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
+  await expect(banner).toBeHidden();
+  await expect(top).toBeChecked();
+  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Saved");
 });
 
 /**
