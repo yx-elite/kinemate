@@ -37,26 +37,26 @@ test("a module someone else builds shows their face on its workspace's folder, o
   await expect(buildingNow(page)).toBeHidden();
 });
 
-/** Opens home with 20 workspaces. Returns how long the second load took to learn who builds what, in ms. */
-async function loadHomeWith20(page: Page, baseURL: string): Promise<number> {
-  for (let i = 0; i < 20; i++) await makeLine(baseURL, path.join(folder, `line-${i}`));
+/** Opens home with `count` workspaces. Returns how long the second load took to learn who builds what, in ms. */
+async function loadHomeWith(count: number, page: Page, baseURL: string): Promise<number> {
+  for (let i = 0; i < count; i++) await makeLine(baseURL, path.join(folder, `line-${i}`));
   // The first load also warms up the server, so only the second one counts.
   await page.goto("/");
   const builders = page.waitForResponse((response) => new URL(response.url()).pathname === "/api/workspaces");
   await page.goto("/");
   expect((await builders).ok()).toBe(true);
-  await expect(page.getByRole("main").getByRole("link", { name: "Open Line" })).toHaveCount(20);
+  await expect(page.getByRole("main").getByRole("link", { name: "Open Line" })).toHaveCount(count);
   return page.evaluate(() => Math.max(...performance.getEntriesByType("resource").filter((entry) => entry.name.endsWith("/api/workspaces")).map((entry) => (entry as PerformanceResourceTiming).responseEnd)));
 }
 
-test("home with 20 workspaces shows every folder and learns who builds what", { tag: ["@home"] }, async ({ page, baseURL }) => {
-  await loadHomeWith20(page, baseURL!);
+test("home with 25 workspaces shows every folder and learns who builds what", { tag: ["@home"] }, async ({ page, baseURL }) => {
+  await loadHomeWith(25, page, baseURL!);
 });
 
 // A time limit on a shared CI runner measures the runner, so the limit is checked on your computer only.
-test("home with 20 workspaces loads, with who builds what, in under 300 ms", { tag: ["@local", "@home"] }, async ({ page, baseURL }) => {
-  const loaded = await loadHomeWith20(page, baseURL!);
-  console.log(`Home with 20 workspaces and their builders loaded in ${Math.round(loaded)} ms`);
+test("home with 100 workspaces, the most it keeps, loads with who builds what in under 300 ms", { tag: ["@local", "@home"] }, async ({ page, baseURL }) => {
+  const loaded = await loadHomeWith(100, page, baseURL!);
+  console.log(`Home with 100 workspaces and their builders loaded in ${Math.round(loaded)} ms`);
   expect(loaded).toBeLessThan(300);
 });
 

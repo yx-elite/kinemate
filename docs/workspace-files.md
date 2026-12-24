@@ -246,9 +246,9 @@ It holds:
 - `provider`: the way to the AI you picked, such as your own Claude Code, an API key or Codex. See
   [ai-provider.md](ai-provider.md).
 - `defaultFolder`: where new workspaces go.
-- `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
+- `recentWorkspaces`: the workspaces on your home page, up to 100, with where each folder is and
   when you last opened it.
-- `recentModules`: the modules you opened, newest first, so the one you opened last stands first in its workspace.
+- `recentModules`: the modules you opened, up to 300, newest first, so the one you opened last stands first in its workspace.
 - `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.

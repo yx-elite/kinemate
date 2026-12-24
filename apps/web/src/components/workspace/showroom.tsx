@@ -86,7 +86,7 @@ export function Showroom({ workspace, modules, broken, views }: { workspace: Boa
 /** The machine that shows, with its name and its cycle over its foot. */
 function Machine({ thing: { workspace, module }, foot, covered }: { thing: BoardModule; foot: RefObject<HTMLElement | null>; covered: number }) {
   const machine = useMachine(workspace.id, module);
-  const shots = useMachineShots(workspace.id, module, false);
+  const shots = useMachineShots(workspace.id, module, { turns: false });
   const dark = useDark();
   const clock = useRef<ClockHandle>(null);
   const [paused, setPaused] = useState(false);
