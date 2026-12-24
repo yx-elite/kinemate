@@ -238,9 +238,10 @@ Everything here can be made again, so it is safe to delete:
 - Without `pieces/`, the next processing cuts the file again.
 
 **Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
-It deletes everything in the folder but `jobs/`, including what a crashed import left. While
-processing runs on this computer it deletes nothing, because the worker may be reading the files,
-and says "Processing is running on this computer. Clear the local copies when it ends."
+It deletes everything in the folder but `jobs/`, `runs/` and the folder of a chat Kinora is working in,
+so an AI run goes on undisturbed. What a crashed import left goes too. While processing runs on this
+computer it deletes nothing, because the worker may be reading the files, and says "Processing is
+running on this computer. Clear the local copies when it ends."
 
 **Always in step with the revision.** A revision's STEP file never changes, and these files are
 found by its SHA-256, a fingerprint of every byte. So a copy can only ever be opened for the file

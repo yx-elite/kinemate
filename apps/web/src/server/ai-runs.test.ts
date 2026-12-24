@@ -12,6 +12,7 @@ import {
   changeLook,
   changeMotion,
   ChatNotFoundError,
+  clearLocalCopies,
   type HeldLock,
   importStep,
   listChats,
@@ -296,6 +297,22 @@ describe("AI runs", () => {
     expect(events.at(-1)).toMatchObject({ type: "end", end: "stopped" });
     expect((await usageLines()).map((line) => line.ended)).toEqual(["stopped"]);
     expect(await listProposals(root, "infeed")).toEqual([]);
+  });
+
+  it("goes on to its end when you clear the local copies meanwhile", async () => {
+    const { id } = await start([{ call: "ask_engineer", args: { question: "How far?" } }, { call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    const events = await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      await clearLocalCopies(runs.goesOn);
+      // The tool box looks for its run folder four times a second, and ends the run once it is gone.
+      await sleep(1_000);
+      await runs.answer(infeed(), run, event.id, "25 mm");
+    });
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "done" });
+    expect(await readdir(chatsFolder())).toEqual([id]);
+    await settled();
+    expect(await listProposals(root, "infeed")).toHaveLength(1);
+    expect(runs.goesOn(id)).toBe(false);
   });
 
   it("asks you before a tool that isn't the tool box's", async () => {

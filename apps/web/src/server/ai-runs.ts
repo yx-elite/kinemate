@@ -766,6 +766,9 @@ export function createRuns({
     /** Allows or denies a tool the module's run `id` asked to use. */
     permit: (module: ModuleRef, id: string, permission: string, allow: boolean) => going(module, id).permit(permission, allow),
 
+    /** Whether the turn of chat `id` goes on, in any module, so its folder is in use. */
+    goesOn: (id: string) => goingChat()?.id === id,
+
     /** Stops the module's run `id` at once. */
     stop: (module: ModuleRef, id: string) => going(module, id).stop("stopped"),
 

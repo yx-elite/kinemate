@@ -2,7 +2,7 @@ import { lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { readFolder } from "./fs/read-folder.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
-import { localCacheFolder, localJobsFolder } from "./paths.ts";
+import { localCacheFolder, localChatsFolder, localJobsFolder, localRunsFolder } from "./paths.ts";
 
 /** What this computer's local cache holds: where it is, how many STEP files it has copies of, and its size. */
 export type LocalCopies = { folder: string; steps: number; bytes: number };
@@ -23,15 +23,18 @@ export async function localCopies(): Promise<LocalCopies> {
 /**
  * Deletes everything in the local cache. It can all be made again: the next job copies the STEP
  * file in from the workspace again and checks it, and the next processing makes a new reopen copy. A file in use, such
- * as an import still streaming in on Windows, stays. So do the jobs' folders: a job deletes its
- * own, and one can start while this runs.
+ * as an import still streaming in on Windows, stays. So do the folders of the jobs and the AI runs: each
+ * deletes its own, and one can start while this runs. The AI program of a run works in its chat's folder,
+ * so the folder of a chat that goes on (`goesOn`, by its id) stays too.
  */
-export async function clearLocalCopies(): Promise<void> {
+export async function clearLocalCopies(goesOn: (chat: string) => boolean = () => false): Promise<void> {
   const folder = localCacheFolder();
-  for (const entry of await readFolder(folder)) {
-    if (path.join(folder, entry.name) === localJobsFolder()) continue;
-    await retryWhileBusy(() => rm(path.join(folder, entry.name), { recursive: true, force: true })).catch((error: unknown) =>
-      console.error(`Kinemate couldn't delete the local copy ${entry.name}:`, error),
-    );
+  const stays = [localJobsFolder(), localRunsFolder(), localChatsFolder()];
+  const targets = (await readFolder(folder)).map((entry) => path.join(folder, entry.name)).filter((target) => !stays.includes(target));
+  const chats = await readFolder(localChatsFolder());
+  for (const target of [...targets, ...chats.map((chat) => path.join(localChatsFolder(), chat.name))]) {
+    // Asked right before each one goes: a chat can go on while this runs.
+    if (goesOn(path.basename(target))) continue;
+    await retryWhileBusy(() => rm(target, { recursive: true, force: true })).catch((error: unknown) => console.error(`Kinemate couldn't delete the local copy ${target}:`, error));
   }
 }
