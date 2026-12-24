@@ -9,6 +9,7 @@ import { LOCK_TIMING } from "./lock/lock.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { type LockWatch, watchLock } from "./lock/watch-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
+import { modulePaths } from "./paths.ts";
 import { loadSettings, saveSettings, updateSettings } from "./settings-store.ts";
 import { addRecent, clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
@@ -140,6 +141,20 @@ describe("listRecentBuilders", () => {
     await expectBuilders("building");
     now += LOCK_TIMING.staleAfter;
     await expectBuilders("not-responding");
+  });
+
+  it("leaves out only the module whose lock can't be read, and still says who builds the others", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    const conveyor = await addModule(a.path, "Conveyor");
+    const gripper = await addModule(a.path, "Gripper");
+    const b = await createWorkspace(parent, "Line B");
+    const feeder = await addModule(b.path, "Feeder");
+    for (const [root, id] of [[a.path, gripper.id], [b.path, feeder.id]]) await takeLock(root, id, { user: "Ali", computer: "Computer B" });
+    // A teammate builds it with a newer Kinemate.
+    await writeFile(modulePaths(a.path, conveyor.id).lock, JSON.stringify({ format: 2, token: "x" }));
+
+    const builders = await listRecentBuilders(({ root, moduleId }) => watchLock(root, moduleId).check());
+    expect(Object.fromEntries(Object.entries(builders).map(([id, each]) => [id, each.map(({ module }) => module)]))).toEqual({ [a.id]: ["Gripper"], [b.id]: ["Feeder"] });
   });
 
   it("shows your profile as it is now on your own lock, not the one saved when you started", async () => {

@@ -1,6 +1,6 @@
 import { stat } from "node:fs/promises";
 import { type BrokenLock, HeartbeatFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
-import { WorkspaceAwayError } from "../errors.ts";
+import { InvalidFileError, WorkspaceAwayError } from "../errors.ts";
 import { readJson } from "../fs/read-json.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths } from "../paths.ts";
@@ -47,15 +47,28 @@ export function watchLock(
         return { kind: "free" };
       }
       const [beat, claims, id] = await Promise.all([
-        retryWhileBusy(() => readJson(paths.lockBeat(lock.token), HeartbeatFile)),
+        readBeat(paths.lockBeat(lock.token)),
         claimsOn(paths, lock.token),
         lockId(paths.lock, lock),
       ]);
       const now = clock();
-      seen = observe(seen, id, beat?.beat, claims.length ? Math.max(...claims) : undefined, now);
+      seen = observe(seen, id, beat, claims.length ? Math.max(...claims) : undefined, now);
       return judge(lock, seen, now, timing, you);
     },
   };
+}
+
+/**
+ * The heartbeat's number. A heartbeat that is missing or damaged, such as after a power cut, counts as
+ * none, so its lock goes stale like any quiet one. One of a newer Kinemate still fails: that builder may be alive.
+ */
+async function readBeat(file: string): Promise<number | undefined> {
+  try {
+    return (await retryWhileBusy(() => readJson(file, HeartbeatFile)))?.beat;
+  } catch (error) {
+    if (error instanceof InvalidFileError) return undefined;
+    throw error;
+  }
 }
 
 /**

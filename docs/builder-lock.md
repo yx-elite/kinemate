@@ -52,7 +52,8 @@ module. Someone whose heartbeat stopped is listed first, with a red name and dot
 "stopped" judgement the module page makes before it offers **Take over**.
 
 The home page asks the helper every 3 seconds (`GET /api/workspaces`). The helper reads every
-module's `lock.json` through the same watcher the module page uses, so both pages always agree.
+module's `lock.json` through the same watcher the module page uses, so both pages always agree. A
+module whose lock can't be read, such as one a newer Kinemate wrote, is left out alone.
 
 Each person can choose a display name and a picture, on the first-start page or in Settings →
 Profile. Both are saved in your own `settings.json`, and copied into every file that names you,
@@ -295,6 +296,9 @@ same for 2 minutes counts as gone.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
   shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
   looks the same inside, so others tell one from the next by when the file last changed.
+- **An empty or broken heartbeat.** It counts as no heartbeat. The screen still shows who builds, and
+  others may take over once it has stood still for 2 minutes. A heartbeat of a newer Kinemate is not
+  broken: that builder may be at work, so nobody can take over with an older one.
 - **A STEP import that was cancelled or crashed.** An import makes the whole revision, the STEP
   file and `revision.json`, in a temporary folder, `source/.importing-<id>/`, and renames it to
   `source/revNN/` as its last step. A cancel or a failure only ever deletes that folder, never a

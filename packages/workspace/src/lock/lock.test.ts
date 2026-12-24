@@ -422,6 +422,28 @@ describe("a claim left by a taker that died", () => {
   });
 });
 
+describe("a broken heartbeat", () => {
+  it.each([
+    ["an empty", ""],
+    ["a garbled", '{ "format": 1, "be'],
+  ])("counts %s heartbeat as none, so it shows who builds and lets others take over after the stale limit", async (_, text) => {
+    // The builder's computer lost power while it beat.
+    const old = await takeLock(root, "infeed");
+    await writeFile(modulePaths(root, "infeed").lockBeat(old.lock.token), text);
+    const watch = fakeWatch();
+    expect(await watch.check()).toEqual({ kind: "theirs-alive", lock: old.lock });
+    watch.wait(TWO_MINUTES);
+    const taken = await takeOver(root, "infeed", left(await watch.check()));
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+
+  it("never calls a builder stopped because their newer Kinemate beats in another shape", async () => {
+    const newer = await takeLock(root, "infeed");
+    await writeFile(modulePaths(root, "infeed").lockBeat(newer.lock.token), JSON.stringify({ format: 2, beat: 7 }));
+    await expect(watchUntilStale()).rejects.toMatchObject({ code: "NEWER_FORMAT" });
+  });
+});
+
 describe("a broken lock.json", () => {
   it.each([
     ["an empty", ""],
