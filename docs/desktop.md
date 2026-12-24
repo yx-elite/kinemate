@@ -143,8 +143,9 @@ Electron (`icons.cjs`), and the installer builder makes every other size from th
 
 ## Checks
 
-`main.test.ts` runs the app's own files in `pnpm test`, in plain Node with a stand-in
-for Electron (`test/stand-in-electron.ts`): no window opens, and a small program plays the helper.
+`main.test.ts` and `updates.test.ts` run the app's own files in `pnpm test`, in plain Node with a
+stand-in for Electron (`test/stand-in-electron.ts`): no window opens, and a small program plays the
+helper.
 
 `check-app.mjs` runs the bundle the way the app does, so a broken one stops the build instead of
 reaching someone's computer:
@@ -201,7 +202,9 @@ first public release.
 `updates.cjs` uses electron-updater. It reads the newest release of this repository on GitHub,
 downloads it quietly, and installs it when the app quits. Once it is ready the page shows a notice,
 and Restart installs it at once: the app first stops the helper, so the installer finds none of the
-app's programs running. What the updater does goes to `updates.log`, beside `helper.log`.
+app's programs running. While a version waits, no newer one is downloaded: it would take the place of
+the file the notice names. The app finds it after the restart. What the updater does goes to
+`updates.log`, beside `helper.log`.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
 `onUpdateReady(listener)` and `restartToUpdate()`, and the system and the window's buttons for the

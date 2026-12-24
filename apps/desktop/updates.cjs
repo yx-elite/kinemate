@@ -38,6 +38,8 @@ function startUpdates({ window, ours, beforeInstall }) {
 
   const announce = (version) => {
     ready = version;
+    // Downloading a newer one deletes the file of this one first. The next start finds the newer one.
+    autoUpdater.autoDownload = false;
     autoUpdater.logger.info(`Version ${version} is ready to install.`);
     if (!window.isDestroyed()) window.webContents.send("update:ready", version);
   };
