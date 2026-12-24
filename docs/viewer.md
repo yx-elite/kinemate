@@ -675,6 +675,10 @@ The cut is only on this page, like the camera: a reload shows the whole machine.
 it for everyone (see Saved views), and Kinora can suggest a view with a cut (`cut: true`, see
 `docs/ai-runs.md`).
 
+What you see is what you click. A click, the part menu and picking a face go through what the cut took
+away, to what shows behind it. Where the cut opens a part, that is the part, and its face there is the cut.
+What is cut away is never in the way of what Kinora looks at. A tour shows no cut, so it leaves this out.
+
 The stage's notes and the Section card stand in one column at the top middle (`STAGE_TOP` in
 `stage-card.ts`), one under another, so "Trying a look" never hides under the card.
 

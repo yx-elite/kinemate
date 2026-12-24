@@ -1,5 +1,5 @@
 import { stageMark } from "@kinemate/design/tokens";
-import { type Box3, Group, type Material, MeshMatcapMaterial, type Object3D, Raycaster, Vector3 } from "three";
+import { type Box3, Group, type Material, MeshMatcapMaterial, type Object3D, type Plane, Raycaster, Vector3 } from "three";
 import { createOverlay, type PlaceOf, shadingBall } from "./overlay.ts";
 import type { PartIndex, Piece } from "./part-index.ts";
 import { type Hides, meets } from "./picking.ts";
@@ -17,11 +17,11 @@ const AIM = [0.1, 0.5, 0.9];
 /**
  * The parts in the way of what is looked at: every part a ray from the camera at `from` meets
  * before it enters the box `target`, in the scene. Rays aim at points spread through the box. The
- * pieces `skip` says (hidden ones, and what is looked at itself) let the rays through and never
- * count. At most `MOST_SEE_THROUGH` paths, the ones closest to the box first. None when the camera
- * stands inside the box. The model's places must be up to date.
+ * pieces `skip` says (hidden ones, and what is looked at itself) and what `cut` takes away let the
+ * rays through and never count. At most `MOST_SEE_THROUGH` paths, the ones closest to the box
+ * first. None when the camera stands inside the box. The model's places must be up to date.
  */
-export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, target: Box3, skip: Hides): string[] {
+export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, target: Box3, skip: Hides, cut: readonly Plane[] = []): string[] {
   if (target.isEmpty() || target.containsPoint(from)) return [];
   const raycaster = new Raycaster();
   const size = target.getSize(new Vector3());
@@ -40,7 +40,7 @@ export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, targe
         // a part that only touches it) is never in the way.
         const reach = from.distanceTo(entry) - edge;
         raycaster.far = reach;
-        for (const hit of meets(model, raycaster, skip)) {
+        for (const hit of meets(model, raycaster, skip, cut)) {
           const path = parts.pathOf({ mesh: hit.object, copy: hit.instanceId });
           if (path === undefined) continue;
           const gap = reach - hit.distance;

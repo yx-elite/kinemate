@@ -174,6 +174,12 @@ function topOf(is: (mesh: Mesh) => boolean): number {
   return new Box3().setFromObject(drawn(is)).max.z;
 }
 
+/** Presses and lets go of a mouse button in the middle of the 3D view: the main one, or the right one for 2. */
+function click(button = 0) {
+  const pointer = (type: string) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button, clientX: 400, clientY: 300 });
+  for (const type of ["pointerdown", "pointerup"]) pretend.renderer.domElement.dispatchEvent(pointer(type));
+}
+
 /** The box of the machine in the last picture. */
 function boxDrawn(): Mesh {
   let found: Mesh | undefined;
@@ -605,6 +611,57 @@ describe("camera poses and fitting a part", () => {
     const { cut } = stage.viewOf(["Machine/Knob"], [0, -1, 0], true)!;
     expect(cut!.normal).toEqual([0, -1, 0]);
     expect(cut!.at).toBeCloseTo(0.52, 3);
+  });
+
+  it("picks what shows in a cut, by a click, the menu or a face, and never what the cut took away", async () => {
+    // A cover in front of the machine's box, seen from the front.
+    pretend.extras.push({ path: "Machine/Cover", side: 0.4, at: [0, -1.1, 0.5] });
+    const stage = await staged();
+    stage.viewFrom(VIEWS.front);
+    play(60);
+    const [picked, menu, face] = [vi.fn(), vi.fn(), vi.fn()];
+    stage.watchPick(picked);
+    stage.watchMenu(menu);
+    const clicks = () => {
+      stage.watchFacePick();
+      click();
+      click(2);
+      stage.watchFacePick({ pick: face, fits: () => true });
+      click();
+      return [picked.mock.lastCall![0], menu.mock.lastCall![0], face.mock.lastCall![0].at.y];
+    };
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.3)]);
+    // Only what stands behind y = -0.7 stays: the whole cover is cut away.
+    stage.setCut({ normal: [0, -1, 0], at: 0.7 });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Box", "Machine/Box", expect.closeTo(-0.5)]);
+    // Through the cover: what the cut opened is the cover's own, and its face there is the cut.
+    stage.setCut({ normal: [0, -1, 0], at: 1.1 });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.1)]);
+    expect(stage.cutAlong(face.mock.lastCall![0])).toEqual({ normal: [0, -1, 0], at: 1.1 });
+    // Glass is hollow where it is cut: you see its far wall there, so you pick that.
+    stage.setMaterials({ byColour: { "#ffffff": { finish: "glass" } } });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-0.9)]);
+    stage.setCut(null);
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.3)]);
+  });
+
+  it("draws no glass for a cover the cut took away until the cut is gone, but does for one that stands in the way of a tour, which shows no cut", async () => {
+    pretend.extras.push({ path: "Machine/Wall", side: 0.4, at: [0.8, -1.1, 0.56] });
+    const stage = await staged();
+    const told = vi.fn();
+    stage.watchSeeThrough(told);
+    stage.setCut({ normal: [0, -1, 0], at: 0.6 });
+    stage.seeThrough({ paths: ["Machine/Box"] });
+    play(40);
+    expect(told).toHaveBeenLastCalledWith([]);
+    expect(stage.inTheWayOf([{ pose: stage.pose()!, at: 0, paths: ["Machine/Box"] }])).toEqual(["Machine/Wall"]);
+    stage.setCut(null);
+    play(40);
+    expect(told).toHaveBeenLastCalledWith(["Machine/Wall"]);
   });
 
   it("has no pose before a model shows", () => {

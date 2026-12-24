@@ -1,5 +1,7 @@
-import { type Intersection, InstancedMesh, Matrix3, Matrix4, Mesh, type Object3D, type Raycaster, Sphere, Triangle, Vector3 } from "three";
+import { type Intersection, InstancedMesh, Matrix3, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, type Plane, type Raycaster, Sphere, Triangle, Vector3 } from "three";
 import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
+import { KEEP } from "./cut.ts";
+import { fillsCut } from "./finish-shaders.ts";
 import type { PartIndex, Piece } from "./part-index.ts";
 import type { Face } from "./placement.ts";
 
@@ -31,16 +33,22 @@ function prepare(model: Object3D, raycaster: Raycaster) {
 /** Whether a piece is hidden: the ray goes through it. */
 export type Hides = (piece: Piece) => boolean;
 
-/** What the ray meets, nearest first, up to the ray's `far`, but the pieces `hides` says are hidden. */
-export function hits(model: Object3D, raycaster: Raycaster, hides: Hides) {
+/** The planes the machine is cut by, as `createCut` gives them: what lies behind one is cut away. */
+type Cut = readonly Plane[];
+const WHOLE: Cut = [];
+
+/** What the ray meets, nearest first, up to the ray's `far`, but the pieces `hides` says are hidden and what `cut` takes away. */
+export function hits(model: Object3D, raycaster: Raycaster, hides: Hides, cut: Cut) {
   model.updateWorldMatrix(true, true);
-  return meets(model, raycaster, hides);
+  return meets(model, raycaster, hides, cut);
 }
 
 /** As `hits`, for a model whose places are up to date: for many rays at once, which update them once. */
-export function meets(model: Object3D, raycaster: Raycaster, hides: Hides) {
+export function meets(model: Object3D, raycaster: Raycaster, hides: Hides, cut: Cut) {
   prepare(model, raycaster);
-  return raycaster.intersectObject(model, true).filter((hit): hit is Intersection<Mesh> => hit.object instanceof Mesh && !hides({ mesh: hit.object, copy: hit.instanceId }));
+  return raycaster
+    .intersectObject(model, true)
+    .filter((hit): hit is Intersection<Mesh> => hit.object instanceof Mesh && !hides({ mesh: hit.object, copy: hit.instanceId }) && cut.every((plane) => plane.distanceToPoint(hit.point) >= 0));
 }
 
 /**
@@ -62,9 +70,9 @@ export function prepareSome(model: Object3D, more: () => boolean): boolean {
 
 const NONE: Hides = () => false;
 
-/** The path of the part the ray meets first, if it meets one. A hidden part lets the ray through. */
-export function pick(model: Object3D, parts: PartIndex, raycaster: Raycaster, hides = NONE): string | undefined {
-  for (const hit of hits(model, raycaster, hides)) {
+/** The path of the part the ray meets first, if it meets one. A hidden part, and what `cut` takes away, let the ray through. */
+export function pick(model: Object3D, parts: PartIndex, raycaster: Raycaster, hides = NONE, cut = WHOLE): string | undefined {
+  for (const hit of hits(model, raycaster, hides, cut)) {
     const path = parts.pathOf({ mesh: hit.object, copy: hit.instanceId });
     if (path !== undefined) return path;
   }
@@ -79,13 +87,11 @@ function placeOf(hit: Intersection) {
   if (hit.object instanceof InstancedMesh && hit.instanceId !== undefined) place.multiply(hit.object.getMatrixAt(hit.instanceId, new Matrix4()));
 }
 
-/** The normal of the face `hit` met, in the scene, of length 1, facing the ray that met it. */
-function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
+/** The normal of the face `hit` met, in the scene, of length 1, out of its part. */
+function normalOf(hit: Intersection): Vector3 {
   placeOf(hit);
   // Through the normal matrix: a squeezed mesh, such as a compressed one, turns a normal another way than a point.
-  const normal = hit.face!.normal.clone().applyMatrix3(turn.getNormalMatrix(place)).normalize();
-  // A face seen from behind, such as one drawn the wrong way round, still faces the one who clicked it.
-  return normal.dot(raycaster.ray.direction) > 0 ? normal.negate() : normal;
+  return hit.face!.normal.clone().applyMatrix3(turn.getNormalMatrix(place)).normalize();
 }
 
 /**
@@ -94,13 +100,36 @@ function normalOf(hit: Intersection, raycaster: Raycaster): Vector3 {
  */
 export type FaceHit = Face & { at: Vector3; middle?: () => Vector3 };
 
-/** The face the ray meets first: its height, its normal and the point met, in the scene. Undefined when the ray meets no face. A hidden part lets the ray through. */
-export function faceAt(model: Object3D, raycaster: Raycaster, hides = NONE): FaceHit | undefined {
-  const [hit] = hits(model, raycaster, hides);
+/**
+ * The face the ray meets first: its height, its normal and the point met, in the scene. Undefined when the ray
+ * meets no face. A hidden part, and what `cut` takes away, let the ray through. Where `cut` opens a solid part,
+ * the face is the cut's own.
+ */
+export function faceAt(model: Object3D, raycaster: Raycaster, hides = NONE, cut = WHOLE): FaceHit | undefined {
+  const [hit] = hits(model, raycaster, hides, cut);
   if (!hit?.face) return undefined;
-  const normal = normalOf(hit, raycaster);
+  const normal = normalOf(hit);
+  if (normal.dot(raycaster.ray.direction) > 0) {
+    // Met from inside its part. A solid is open there when the ray came in through the cut.
+    const opened = fillsCut(hit.object.material as MeshStandardMaterial) ? cutFace(raycaster, hit.distance, cut) : undefined;
+    if (opened) return opened;
+    // Else it is drawn the wrong way round, and still faces the one who clicked it.
+    normal.negate();
+  }
   const { x, y, z } = normal;
   return { height: hit.point.z, normal: [x, y, z], at: hit.point, middle: () => flatMiddle(hit, normal) };
+}
+
+/** The face `cut` lays where the ray passes it within `reach`, if it does: a cut solid shows filled there, though no triangles draw it. */
+function cutFace({ ray }: Raycaster, reach: number, cut: Cut): FaceHit | undefined {
+  for (const plane of cut) {
+    const at = ray.intersectPlane(plane, new Vector3());
+    if (!at || at.distanceTo(ray.origin) > reach) continue;
+    // The planes keep a hair more than the cut: back onto the cut itself.
+    at.addScaledVector(plane.normal, KEEP);
+    const { x, y, z } = plane.normal;
+    return { height: at.z, normal: [-x, -y, -z], at };
+  }
 }
 
 /** How far a triangle may stand from the face's plane, and still be part of the flat face: 0.1 mm. */

@@ -225,6 +225,9 @@ export function dress(material: MeshStandardMaterial, finish: Finish, side: Side
   if (shaderKey(material) !== before) material.needsUpdate = true;
 }
 
+/** Whether a cut shows filled where it opens what wears `material`: a solid does, glass and light are hollow. */
+export const fillsCut = (material: MeshStandardMaterial) => material.defines?.[SOLID] !== undefined;
+
 /** What decides which shader a material needs, of what `dress` sets. */
 const shaderKey = (material: MeshStandardMaterial) => `${Object.keys(material.defines ?? {}).join()}|${material.side}|${material.transparent}|${material.toneMapped}|${material.premultipliedAlpha}`;
 

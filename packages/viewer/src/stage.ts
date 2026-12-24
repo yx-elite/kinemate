@@ -999,6 +999,11 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (sameCut(next, cut.cut)) return;
     cut.show(next);
     looks.clip(model ?? null, next ? cut.planes : null);
+    if (looking()) {
+      // Other parts are in the way now. It looks once the cut rests, not at each step of a drag.
+      movedAt = performance.now();
+      seeAgain = true;
+    }
     shade();
     placeCut();
     dirty = true;
@@ -1326,7 +1331,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     rightPressed = undefined;
     if (!tellMenu || tellFace || !model || !parts || from.dragged || farFrom(from, event)) return;
     aimAt(event);
-    tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, { x: event.clientX, y: event.clientY });
+    tellMenu(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null, { x: event.clientX, y: event.clientY });
   });
   // On a touch screen a long press opens the menu, as the right button does with a mouse. Moving
   // the finger, lifting it or a second finger for a pinch cancels it.
@@ -1359,7 +1364,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       kinds.forEach((kind) => window.addEventListener(kind, stop, true));
       window.setTimeout(done, 2000);
       aimAt({ clientX: at.x, clientY: at.y });
-      tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, at);
+      tellMenu(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null, at);
     }, LONG_PRESS);
     holding = { timer, ...at };
   });
@@ -1400,13 +1405,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       solidAgain();
     }
     if (tellFace) {
-      const face = faceAt(model, raycaster, hiding.hides);
+      const face = faceAt(model, raycaster, hiding.hides, cut.planes);
       if (!face) return;
       faceUnder(face);
       // Before it is told, so a pick that ends the picking still pulses.
       if (tellFace.fits(face) && !still) faceMarker.pulse(performance.now());
       tellFace.pick(face);
-    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides) ?? null);
+    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null);
   });
   /**
    * The whole model's box, its centre and its radius, found once per model, and what the camera
@@ -1622,7 +1627,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (hovered && model) {
       aimAt(hovered);
       hovered = undefined;
-      faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
+      faceUnder(faceAt(model, raycaster, hiding.hides, cut.planes) ?? null);
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
     placeAround();
@@ -2009,19 +2014,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
     const around = "paths" in seeTarget ? new Box3() : new Box3().setFromPoints(spaceCorners(seeTarget.low, seeTarget.high));
-    showSeeing(blocking(camera.position, "paths" in seeTarget ? seeTarget.paths : [], around));
+    showSeeing(blocking(camera.position, "paths" in seeTarget ? seeTarget.paths : [], around, cut.planes));
   }
 
   /**
    * The parts in the way, seen from `from`, of the parts at `paths`, or of the box `around` when none
    * of them shows. What is looked at, the marked parts and the hidden ones stay solid: the rays go
-   * through them. Every other part must be solid, and the model's places up to date.
+   * through them, and through what `planes` cut away. Every other part must be solid, and the model's places up to date.
    */
-  function blocking(from: Vector3, paths: readonly string[], around: Box3): string[] {
+  function blocking(from: Vector3, paths: readonly string[], around: Box3, planes: readonly Plane[] = []): string[] {
     const looked = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
     const box = looked.length > 0 ? new Box3().setFromPoints(pieceCorners(looked, hiding)) : around;
     const kept = new Set([...looked, ...markedPaths().flatMap((path) => parts!.piecesOf(path))].map(pieceKey));
-    return inTheWay(model!, parts!, from, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece)));
+    return inTheWay(model!, parts!, from, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece)), planes);
   }
 
   /** Draws the parts `next` see-through, and tells who listens when they changed. */
