@@ -83,7 +83,7 @@ async function endLock(paths: ModulePaths, token: string, claim: number, end: ()
 async function makeBeatsFolder(paths: ModulePaths): Promise<void> {
   try {
     // Not recursive: never make folders for a module that is gone.
-    await mkdir(paths.lockBeats);
+    await retryWhileBusy(() => mkdir(paths.lockBeats));
   } catch (error) {
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT") throw new ModuleNotFoundError();

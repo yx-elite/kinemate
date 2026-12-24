@@ -8,6 +8,9 @@ export const errors = {
   notJson: "is not valid JSON",
   newerFormat: "{{file}} uses format {{found}}, but this Kinemate reads up to format {{known}}. Update Kinemate.",
   fileBusy: "Another program is still using the file. Close it and try again.",
+  notAllowed: "You don't have the right to read and write in this folder. Ask its owner, then try again.",
+  // On Windows, which gives one answer for both.
+  notAllowedOrBusy: "Another program may be using a file here, or you don't have the right to read and write in this folder. Close the program or ask the folder's owner, then try again.",
   workspaceExists: '"{{name}}" already exists in this folder. Choose another name or another folder.',
   moduleExists: 'This workspace already has a module called "{{name}}". Upper and lower case count as the same.',
   moduleRenamed: 'Someone renamed this module to "{{name}}". Save again to rename it anyway.',

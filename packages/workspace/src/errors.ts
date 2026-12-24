@@ -48,6 +48,13 @@ export class BusyError extends KinemateError {
   }
 }
 
+/** The computer doesn't let this person read or write there. On Windows it can also mean another program holds the file, after every retry. */
+export class NotAllowedError extends KinemateError {
+  constructor(cause: unknown) {
+    super("NOT_ALLOWED", say(process.platform === "win32" ? "errors.notAllowedOrBusy" : "errors.notAllowed"), { cause });
+  }
+}
+
 /** Hands back a KinemateError instead of throwing it, so a screen can explain it. Other errors still throw. */
 export async function catchKinemateError<T>(work: Promise<T>): Promise<T | KinemateError> {
   try {

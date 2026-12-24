@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HeartbeatFile, type LeftLock, PlacementFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
@@ -103,6 +103,19 @@ describe("takeLock and releaseLock", () => {
     const gripper = await takeLock(root, "gripper");
     await expect(assertStillMine(infeed)).resolves.toBeUndefined();
     await expect(assertStillMine(gripper)).resolves.toBeUndefined();
+  });
+
+  // Windows ignores a folder's read-only mark, and root ignores it everywhere.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["built before", true],
+    ["never built", false],
+  ])("says you may not write when you start building in a folder you may only read, on a module %s", async (_, before) => {
+    const { root: folder } = modulePaths(root, "infeed");
+    if (before) await releaseLock(await takeLock(root, "infeed"));
+    await chmod(folder, 0o555);
+    const failure = await takeLock(root, "infeed").catch((error: Error) => error.message);
+    await chmod(folder, 0o755);
+    expect(failure).toMatch(/^You don't have the right to read and write/);
   });
 
   it("refuses a module that is gone, and makes no folder for it", async () => {
