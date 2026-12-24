@@ -114,3 +114,12 @@ test("in Search the arrow keys keep the chosen row in sight and tell a screen re
   await expect(page).toHaveURL("/settings/about");
 });
 
+test("when Search can't read your workspaces it says why, never that nothing matches", { tag: ["@home"] }, async ({ page }) => {
+  await page.route("**/api/search", (route) => route.fulfill({ status: 409, json: { error: { code: "TEST", message: "The list can't be read." } } }));
+  await page.goto("/");
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog");
+  await search.getByLabel("Search workspaces, modules and settings", { exact: true }).fill("Infeed");
+  await expect(search.getByRole("alert")).toHaveText("The list can't be read.");
+  await expect(search.getByText("No matching")).toHaveCount(0);
+});

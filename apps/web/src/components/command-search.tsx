@@ -6,6 +6,7 @@ import { Box, Layers, Search, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useId, useMemo, useRef, useState } from "react";
 import { settingsSections } from "@/components/app-shell/nav";
+import { ErrorNote } from "@/components/error-note";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -79,6 +80,7 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
 export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; newTab?: TabPlace; onOpenChange: (open: boolean) => void }) {
   const [workspaces, setWorkspaces] = useState<SearchWorkspace[]>([]);
   const [loaded, setLoaded] = useState(false);
+  const [problem, setProblem] = useState<string>();
   const [session, setSession] = useState(0);
 
   const handleOpenChange = (next: boolean) => {
@@ -96,11 +98,15 @@ export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; n
       .then((data) => {
         if (alive) {
           setWorkspaces(data.workspaces);
+          setProblem(undefined);
           setLoaded(true);
         }
       })
-      .catch(() => {
-        if (alive) setLoaded(true);
+      .catch((failure: Error) => {
+        if (alive) {
+          setProblem(failure.message);
+          setLoaded(true);
+        }
       });
     return () => {
       alive = false;
@@ -112,13 +118,14 @@ export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; n
       <DialogContent showCloseButton={false} className="top-[14vh] bottom-auto sm:max-w-[640px]">
         <DialogTitle className="sr-only">{t(newTab ? "search.newTab.title" : "search.title")}</DialogTitle>
         <DialogDescription className="sr-only">{t(newTab ? "search.newTab.about" : "search.about")}</DialogDescription>
-        <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
+        <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} problem={problem} onClose={() => handleOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspaces: SearchWorkspace[]; newTab?: TabPlace; loading: boolean; onClose: () => void }) {
+/** `problem` says why the workspaces couldn't be read, if they couldn't. */
+function CommandSearchBody({ workspaces, newTab, loading, problem, onClose }: { workspaces: SearchWorkspace[]; newTab?: TabPlace; loading: boolean; problem?: string; onClose: () => void }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -212,9 +219,13 @@ function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspace
         <ScrollArea className="min-h-[240px] max-h-[420px]">
           <div id={listId} role="listbox" aria-label={t("search.results")} className="p-1.5">
             {grouped.length === 0 ? (
-              <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-                {t(loading ? "search.loading" : newTab ? "search.newTab.noMatch" : "search.noMatch")}
-              </p>
+              problem ? (
+                <ErrorNote className="px-3 py-8 text-center">{problem}</ErrorNote>
+              ) : (
+                <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
+                  {t(loading ? "search.loading" : newTab ? "search.newTab.noMatch" : "search.noMatch")}
+                </p>
+              )
             ) : (
               grouped.map(({ group, items }) => {
                 const Icon = GROUP_ICONS[group];
