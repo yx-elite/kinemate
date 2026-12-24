@@ -181,7 +181,8 @@ export class AcpReader {
         const cost = isObject(update.cost) ? update.cost : undefined;
         if (cost?.currency !== "USD" || typeof cost.amount !== "number") return [];
         this.sessionUsd = cost.amount;
-        return [{ type: "cost", ...this.cost(false) }];
+        // The words first: a cost past the spending limit ends the run, and nothing after it is told.
+        return [...this.flush(), { type: "cost", ...this.cost(false) }];
       }
       // Its thinking, its plan, its commands and modes, its title: nothing the chat shows.
       default:

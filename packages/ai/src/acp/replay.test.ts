@@ -3,6 +3,7 @@ import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
 import { afterAll, describe, expect, it } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
+import { contractTranscripts } from "../testing/contract.ts";
 import { cleanUpTurns, playTurn } from "./test-helpers.ts";
 
 // Real turns of Antigravity 1.5.25 on the test conveyor (scripts/record-turn.ts), played back to the
@@ -47,5 +48,17 @@ describe("real Antigravity 1.5.25 turns, played back", () => {
     expect(end).toMatchObject({ end: "done", tokens: { in: 3218 } });
     expect(events).toContainEqual(expect.objectContaining({ type: "text", text: expect.stringContaining("Stopper Unit (SUB):1") }));
     expect(tools(events)).toHaveLength(0);
+  });
+});
+
+// Real turns of OpenCode on a stand-in model, from the contract's recordings. Each costs $0.00084, which
+// OpenCode tells for the whole session, once, after everything it had to say.
+describe("an OpenCode turn that costs more than the spending limit", async () => {
+  const recorded = await contractTranscripts(path.join(RECORDINGS, "contract"));
+
+  it("still shows Kinora's answer", async () => {
+    const { events, end } = await playTurn("opencode", recorded("opencode", "one turn"), { spendingLimitUsd: 0.0005 });
+    expect(end.end).toBe("spending-limit");
+    expect(events).toContainEqual(expect.objectContaining({ type: "text", text: "A stopper rises 25 mm." }));
   });
 });

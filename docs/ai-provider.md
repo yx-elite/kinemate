@@ -709,7 +709,7 @@ shell, its file tools and your own MCP servers under the same settings.
 | `agent_message_chunk` | Joined into one `text`, sent once something else happens or the turn ends |
 | `agent_message_chunk` starting with "⚠" (agy) | How the turn ended: `plan-limit` when its words say the quota ran out, else `failed`. "Model produced invalid output" is agy retrying, and is let pass |
 | `tool_call`, `tool_call_update` | `tool` once its input is known, then `tool-end` when it is `completed` or `failed` |
-| `usage_update` with a cost in USD | `cost` |
+| `usage_update` with a cost in USD | The text so far, then `cost`: a cost past the spending limit ends the run |
 | `agent_thought_chunk`, `plan` | Nothing shown; the text so far is sent |
 | Anything else | Nothing |
 
@@ -736,6 +736,8 @@ for the whole session: Kinemate takes off what the session cost before. agy and 
 cost: Kinemate estimates it from the tokens and the price table (see [The spending
 limit](#the-spending-limit)), never exact, and 0 for a model with no price there. They tell their
 tokens only at the end of the turn, so with a key the estimate can stop a run only after its turn.
+OpenCode also says its cost only then, in every turn we recorded: the limit can't stop its turn midway,
+and the whole answer still shows.
 
 **Capabilities.**
 
