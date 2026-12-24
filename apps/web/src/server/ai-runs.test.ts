@@ -26,8 +26,9 @@ import {
 } from "@kinemate/workspace";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
+import { defineRoute } from "./define-route";
 import { makeLine } from "./run-test-line";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
@@ -43,11 +44,14 @@ let held: HeldLock;
 let runs: Runs;
 /** Each Claude Code session a deleted chat asked to forget, with the folder its runs worked in. */
 let forgotten: [string, string][];
+const fakeClaude = async (): Promise<Setup> => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON });
 /** The helper as Kinemate starts it, with the stand-in Claude Code. */
 const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
-  createRuns({ setup: async () => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
+  createRuns({ setup: fakeClaude, forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
 const infeed = () => ({ root, moduleId: "infeed" });
-
+/** A model Kinemate has no price for: Codex with an API key can't start on it while the spending limit is on, as it is at first. Codex itself never runs. */
+const NO_PRICE = { model: "gpt-7-new", effort: "medium", ask: false } as const;
+const codexWithKey = async (): Promise<Setup> => ({ connection: { kind: "codex", program: FAKE_CLAUDE, yourHome: scratch, account: "api-key", via: "key", apiKey: "sk-test" }, python: PYTHON });
 
 beforeEach(async () => {
   scratch = await mkdtemp(path.join(os.tmpdir(), "km-ai-runs-"));
@@ -324,6 +328,23 @@ describe("AI runs", () => {
     await expect(start([])).rejects.toBeInstanceOf(PartListMissingError);
     expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
     expect(await runFolders()).toEqual([]);
+  });
+
+  it("tells the page why the AI can't start, and only in words written for a person", async () => {
+    vi.stubEnv("PORT", "3000");
+    const answered = async (from: Runs) => {
+      const route = defineRoute({ handler: () => from.start(held, "the rod lifts", NO_PRICE) });
+      const response = await route(new Request("http://127.0.0.1:3000/api/x", { method: "POST", headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), { params: Promise.resolve({}) });
+      return ((await response.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^Kinemate has no price for the model gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
+
+    // A fault of the computer's names files of yours: that stays in the terminal.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const full = new Error("ENOSPC: no space left on device, mkdir '/Users/engineer-a/kinemate/runs/run-1/questions'");
+    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Something went wrong in Kinemate. Check the terminal for details.");
+    expect(logged).toHaveBeenCalledWith(full);
+    logged.mockRestore();
   });
 
   it("answers a page that waits as soon as there is news, and a reload from event 0", async () => {

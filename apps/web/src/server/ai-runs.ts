@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -618,7 +618,7 @@ export function createRuns({
     } catch (error) {
       onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
       await addUsage(usage("failed"));
-      throw error;
+      throw error instanceof CantStartError ? new KinemateError("AI_CANT_START", error.said) : error;
     }
 
     const lockCheck = setInterval(() => {
