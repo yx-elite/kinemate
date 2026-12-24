@@ -1,5 +1,6 @@
 import { sameContents } from "@kinemate/schema";
 import { useMemo, useState } from "react";
+import { without } from "@/lib/without";
 
 /**
  * Changes to the same choices this close together, in ms, are one step: a slider you drag, or a
@@ -73,6 +74,12 @@ export function useHistory(canEdit: boolean, held?: string) {
     });
   }
 
+  /** Someone else saved `name`: every step that changed it goes, as none of them knows their work. */
+  function forget(name: string) {
+    const others = (steps: Step[]) => steps.filter((step) => !(name in step.changes));
+    setSteps(({ done, undone, made, now }) => ({ done: others(done), undone: others(undone), made, now: without(now, name) }));
+  }
+
   const back = useMemo(() => done.findLast((step) => stands(step, "after", now)), [done, now]);
   const forth = useMemo(() => undone.findLast((step) => stands(step, "before", now)), [undone, now]);
 
@@ -104,6 +111,7 @@ export function useHistory(canEdit: boolean, held?: string) {
     redo,
     record,
     found,
+    forget,
     /** How `name` puts a value back, without counting as a new change. */
     follow: (name: string, put: (value: unknown) => void) => void apply.set(name, put),
   };

@@ -704,10 +704,17 @@ async function buildInThisWindow(page: Page) {
   await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
 }
 
-test("a window that builds again reads the motion another window changed meanwhile, and its next change is made on it", { tag: ["@motion", "@teamwork"] }, async ({ page, context }) => {
+test("a window that builds again reads what another window changed meanwhile, its next change is made on it, and Undo never goes past it", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, context }) => {
   const { cycleTime } = await acceptedOnTimeline(page);
+  const undo = page.getByRole("button", { name: "Undo", exact: true });
+  const open = (on: Page, name: string) => on.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name }).click();
+  const light = (on: Page, name: string) => on.getByRole("region", { name: "Look" }).getByRole("radio", { name, exact: true });
+  await open(page, "Look");
+  await light(page, "Back").click();
+  await expect(page.getByRole("status", { name: "Look" })).toHaveText("Saved");
+  await expect(undo).toBeEnabled();
 
-  // A second window of yours builds now, and makes the stopper's step take 1 s.
+  // A second window of yours builds now, makes the stopper's step take 1 s and chooses another light.
   const other = await context.newPage();
   await other.goto(motionUrl());
   await buildInThisWindow(other);
@@ -717,10 +724,19 @@ test("a window that builds again reads the motion another window changed meanwhi
   await time.fill("1");
   await time.press("Enter");
   await savedMotion((motion) => motion.steps[1].time === 1);
+  await open(other, "Look");
+  await light(other, "Side").click();
+  await expect(light(page, "Side")).toBeChecked({ timeout: 10_000 });
 
-  // Building here again shows that change, and a change made here keeps it.
+  // Building here again shows both changes, and Undo leaves them alone.
   await buildInThisWindow(page);
+  await expect(undo).toBeDisabled();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect(light(page, "Side")).toBeChecked();
+  await open(page, "Motion");
   await expect(cycleTime).toContainText("Cycle 1.4 s");
+
+  // A change made here keeps the other window's, and Undo takes back only the change made here.
   await cycleTime.click();
   const target = page.getByRole("dialog", { name: "Target cycle time" }).getByRole("textbox", { name: "Target" });
   await target.fill("2");
@@ -729,6 +745,10 @@ test("a window that builds again reads the motion another window changed meanwhi
   // It stands at the ruler's end, and its words are whole there.
   const [words, ruler] = await Promise.all([page.getByText("Target 2 s", { exact: true }), page.getByRole("group", { name: "Ruler", exact: true })].map(async (each) => (await each.boundingBox())!));
   expect(words.x + words.width).toBeLessThanOrEqual(ruler.x + ruler.width);
+  await page.keyboard.press("Escape");
+  await undo.click();
+  await savedMotion((motion) => motion.target === undefined && motion.steps[1].time === 1);
+  await expect(undo).toBeDisabled();
 });
 
 test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, browser }) => {

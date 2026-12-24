@@ -74,6 +74,8 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   const failed = useRef(false);
   const show = (found: MotionFile | null) => {
     if (latest.current !== undefined && changesBetween(latest.current ?? EMPTY_MOTION, found ?? EMPTY_MOTION).length > 0) {
+      // With no save of yours refused, someone else changed it: your steps don't know their work.
+      if (!failed.current) history.forget("motion");
       history.found("motion", found ?? EMPTY_MOTION);
     }
     failed.current = false;

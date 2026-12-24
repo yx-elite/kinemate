@@ -350,8 +350,10 @@ or from its window. **Undo** and **Redo** put the cycle back the same way, as th
 their own, however quickly the next change follows.
 
 An undo step holds the whole motion before and after it, so it is made only while the motion is as
-the step left it. A change that was not saved is no undo step any more, and an Undo that was not
-saved can be pressed again (`found` in `use-history.ts`).
+the step left it. Once a teammate or another window of yours changed the motion, your undo steps
+from before that are gone, and the buttons are off when nothing is left to undo. So Undo never takes
+back their work. A change that was not saved is no undo step any more, and an Undo that was not
+saved can be pressed again (`found` and `forget` in `use-history.ts`).
 
 ## Making a move by hand
 

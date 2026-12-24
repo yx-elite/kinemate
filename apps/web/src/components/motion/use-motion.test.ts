@@ -59,6 +59,14 @@ async function motionPage() {
     shows: () => page.does(() => document.dispatchEvent(new Event("visibilitychange"))),
   };
 }
+type Page = Awaited<ReturnType<typeof motionPage>>;
+
+/** A teammate, or another window of yours, sets the lift's time to 7 s while this window doesn't build. */
+async function teammateBuilds(page: Page) {
+  await page.builds(false);
+  helper.file = applyChanges(helper.file, [timed("s2", 7)]);
+  await page.builds(true);
+}
 
 /** Kinora sets the time of the step `id` in the helper. The page has yet to hear of what it gives. */
 function kinoraSets(id: string, time: number): MadeMotion {
@@ -75,6 +83,35 @@ beforeEach(() => {
 afterEach(() => {
   vi.useRealTimers();
   vi.unstubAllGlobals();
+});
+
+describe("Undo and Redo after someone else built", () => {
+  it("keep what they changed, and take back only what you change after it", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await teammateBuilds(page);
+    await page.undo();
+    expect(times()).toEqual([2, 7]);
+    expect(page.history().canUndo).toBe(false);
+
+    await page.setTime("s1", 3);
+    await page.undo();
+    expect(times()).toEqual([2, 7]);
+    expect(page.history().canUndo).toBe(false);
+    await page.redo();
+    expect(times()).toEqual([3, 7]);
+    expect(said).toEqual([]);
+  });
+
+  it("don't bring back what you had undone before they built", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await page.undo();
+    await teammateBuilds(page);
+    await page.redo();
+    expect(times()).toEqual([1, 7]);
+    expect(page.history().canRedo).toBe(false);
+  });
 });
 
 describe("Undo and Redo when only you build", () => {
