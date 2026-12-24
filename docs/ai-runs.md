@@ -664,6 +664,8 @@ the `ApprovedAsk` shape). The helper writes the question from them (`approvedQue
   A plain step name, as older proposals have it, lets nothing through.
 - The change may be the step's `time`, `to`, `profile` or `at`, or the `axis`, `origin` (a turn's)
   or `travel` of the group it moves: "its group's travel 25 mm → 30 mm".
+- When you let it take a step out, the group that step moved may go too, unless another approved
+  step moves it.
 - **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
   own come back with it.
 

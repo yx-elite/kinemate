@@ -301,7 +301,9 @@ def _same(
     group: dict[str, Any] | None,
 ) -> bool:
     """Whether a proposal's step and the group it moves (`mine`) are `step` and `group`, beyond
-    the step's start."""
+    the step's start. A step that is gone from both counts on no group any more."""
+    if step is None:
+        return mine[0] is None
     return same_beyond_start(step, mine[0]) and not _group_fields(group, mine[1])
 
 

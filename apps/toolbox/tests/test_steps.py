@@ -281,6 +281,41 @@ def test_the_group_under_an_approved_step_changes_only_once_the_engineer_allows_
     assert _handed_in(tmp_path)["allowed"] == [{"id": "s2", "at": APPROVED["at"]}]
 
 
+def test_a_step_the_engineer_lets_go_may_take_its_group_along(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    whole = _proposal(conveyor[1])
+    without = whole | {"cycle": whole["cycle"][:1], "groups": []}
+    assert "can't remove it" in error(server, "submit_proposal", proposal=without)
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"remove": True}, why="No stopper.")
+    _text(call(server, "submit_proposal", proposal=without))
+    yes = [{"id": "s2", "at": APPROVED["at"]}]
+    assert _handed_in(tmp_path) == without | {"allowed": yes}
+    # A later draft may take the group along too, once an earlier one took out the step alone.
+    earlier = whole | {"cycle": whole["cycle"][:1], "allowed": yes}
+    assert Cycle(_motion(whole), earlier, True).allowed(without) == yes
+
+
+def test_a_group_stays_while_another_approved_step_moves_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    whole = _proposal(conveyor[1])
+    down = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s1"}}
+    whole["cycle"].append(down | {"time": 0.3, "why": "Lets the pallet go."})
+    whole["cycle"][1]["start"] = {"after": "s3"}
+    write_json(tmp_path / "motion.json", _motion(whole))
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"remove": True}, why="It stays down.")
+    del whole["cycle"][1]
+    longer = whole["groups"][0] | {"travel": whole["groups"][0]["travel"] + 5}
+    refused = error(server, "submit_proposal", proposal=whole | {"groups": [longer]})
+    assert 'Step "s3" is approved' in refused and 'Step "s2"' not in refused
+    _text(call(server, "submit_proposal", proposal=whole))
+
+
 def test_while_a_draft_waits_step_edits_go_into_it(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
