@@ -164,7 +164,7 @@ Start with [Contributing](.github/CONTRIBUTING.md). It has the setup, the checks
 | [Desktop app](docs/desktop.md) | [AI runs](docs/ai-runs.md) |
 | [Builder lock](docs/builder-lock.md) | [Manual testing](docs/manual-testing.md) |
 | [Workspace files](docs/workspace-files.md) | [Slow tests](docs/slow-tests.md) |
-| [Sharing a machine](docs/share.md) | |
+| [Sharing a machine](docs/share.md) | [Languages](docs/languages.md) |
 
 ## Licence
 

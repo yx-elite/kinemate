@@ -138,6 +138,8 @@ export const AppSettings = z.object({
   provider: Provider.nullable(),
   defaultFolder: z.string().nullable(),
   theme: Theme,
+  /** The language of the app, such as "zh-CN", or "auto" for the computer's. One this Kinemate doesn't speak counts as "auto". Older files leave it out. */
+  language: z.string().max(35).default("auto"),
   recentWorkspaces: z.array(RecentWorkspace),
   /** The modules you opened, newest first. Older files leave it out. */
   recentModules: z.array(RecentModule).default([]),
@@ -186,6 +188,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
   provider: null,
   defaultFolder: null,
   theme: "system",
+  language: "auto",
   recentWorkspaces: [],
   recentModules: [],
   pinned: [],
@@ -215,6 +218,7 @@ export const DEFAULT_SETTINGS: AppSettings = {
 export const SettingsChange = z
   .object({
     theme: AppSettings.shape.theme,
+    language: AppSettings.shape.language.unwrap(),
     defaultFolder: AppSettings.shape.defaultFolder,
     profile: AppSettings.shape.profile,
     /** Pins a workspace or a module (`pinOf`), or takes the pin off. One at a time, so two windows never undo each other's. */

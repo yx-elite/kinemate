@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { BoxIcon } from "@/components/icons/box";
 import { ChartColumnIncreasingIcon } from "@/components/icons/chart-column-increasing";
 import { FolderOpenIcon } from "@/components/icons/folder-open";
@@ -10,17 +11,19 @@ import { SparklesIcon } from "@/components/icons/sparkles";
 import { SunIcon } from "@/components/icons/sun";
 import { UserIcon } from "@/components/icons/user";
 
-export const SETTINGS_SECTIONS = [
-  { slug: "profile", label: "Profile", icon: UserIcon },
-  { slug: "ai", label: "AI settings", icon: SparklesIcon },
-  { slug: "voice", label: "Voice", icon: MicIcon },
-  { slug: "usage", label: "Usage", icon: ChartColumnIncreasingIcon },
-  { slug: "workspaces", label: "Workspaces", icon: FolderOpenIcon },
-  { slug: "appearance", label: "Appearance", icon: SunIcon },
-  { slug: "about", label: "About", icon: InfoIcon },
-] as const;
+/** The pages of Settings, in panel order. */
+export const settingsSections = () =>
+  [
+    { slug: "profile", label: t("settings.profile.name"), icon: UserIcon },
+    { slug: "ai", label: t("settings.ai.name"), icon: SparklesIcon },
+    { slug: "voice", label: t("settings.voice.name"), icon: MicIcon },
+    { slug: "usage", label: t("settings.usage.name"), icon: ChartColumnIncreasingIcon },
+    { slug: "workspaces", label: t("settings.workspaces.name"), icon: FolderOpenIcon },
+    { slug: "appearance", label: t("settings.appearance.name"), icon: SunIcon },
+    { slug: "about", label: t("settings.about.name"), icon: InfoIcon },
+  ] as const;
 
-export type SettingsSlug = (typeof SETTINGS_SECTIONS)[number]["slug"];
+export type SettingsSlug = ReturnType<typeof settingsSections>[number]["slug"];
 
 /** The module pages you can open, in panel order. */
 export const MODULE_PAGES = [

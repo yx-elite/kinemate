@@ -1,6 +1,8 @@
+import { locale } from "@kinemate/words";
 import { catchKinemateError, currentPersonWithProfile, KinemateError, listRecent, recentName } from "@kinemate/workspace";
 import { cookies } from "next/headers";
 import type { ReactNode } from "react";
+import { KeepLanguage } from "@/components/in-language";
 import { PAGE_COOKIES } from "@/lib/page-cookies";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
 import { FrameShell } from "./frame-shell";
@@ -35,6 +37,7 @@ export async function Frame({ panel, title, current, stage, menu, children }: Pr
       current={current === undefined ? await lastOpened() : current}
       you={{ person: await currentPersonWithProfile(), version: VERSION, issueUrl: REPORT_PROBLEM_URL }}
     >
+      <KeepLanguage sent={locale()} />
       {children}
     </FrameShell>
   );

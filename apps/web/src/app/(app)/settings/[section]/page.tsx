@@ -1,10 +1,12 @@
+import { t } from "@kinemate/words";
 import { KinemateError, settingsPath, tryLoadSettings } from "@kinemate/workspace";
 import { notFound } from "next/navigation";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
-import { SETTINGS_SECTIONS, type SettingsSlug } from "@/components/app-shell/nav";
+import { settingsSections, type SettingsSlug } from "@/components/app-shell/nav";
 import { PageBody, PageHeader } from "@/components/page/page-header";
 import { SettingsPanel } from "@/components/panels/settings-panel";
+import { LanguageChoice } from "@/components/settings/language-choice";
 import { SettingsCard, SettingsProblem, SettingsRow } from "@/components/settings/settings-card";
 import { PanelPlacesPicker, TextSizeChoice } from "@/components/settings/panel-places";
 import { SeeThroughSwitch } from "@/components/settings/see-through";
@@ -14,56 +16,59 @@ import { GithubMark } from "@/components/icons/github-mark";
 import { AGENT } from "@/lib/agent";
 import { REPO_URL } from "@/lib/links";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
+import { offeredLanguages } from "@/server/language";
 import { AiProviderSection } from "../sections/ai-provider";
 import { UsageSection } from "../sections/usage";
 import { VoiceSection } from "../sections/voice";
 import { ProfileSection } from "../sections/profile";
 import { WorkspacesSection } from "../sections/workspaces";
 
-type Section = { description: string; content: () => Promise<ReactNode> };
+type Section = { about: () => string; content: () => Promise<ReactNode> };
 
 const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   profile: {
-    description: "How teammates see you in the workspaces you share.",
+    about: () => "How teammates see you in the workspaces you share.",
     content: ProfileSection,
   },
   ai: {
-    description: `Which AI runs ${AGENT}, whether it works, and what it costs.`,
+    about: () => `Which AI runs ${AGENT}, whether it works, and what it costs.`,
     content: AiProviderSection,
   },
   voice: {
-    description: `Talk to ${AGENT} instead of typing: the speech model, the microphone and your words.`,
+    about: () => `Talk to ${AGENT} instead of typing: the speech model, the microphone and your words.`,
     content: VoiceSection,
   },
   usage: {
-    description: "Every AI run on this computer, by day and by provider, with what each cost. Teammates never see them.",
+    about: () => "Every AI run on this computer, by day and by provider, with what each cost. Teammates never see them.",
     content: UsageSection,
   },
   workspaces: {
-    description: "Where new workspaces go, the workspaces you opened, and the copies on this computer.",
+    about: () => "Where new workspaces go, the workspaces you opened, and the copies on this computer.",
     content: WorkspacesSection,
   },
   appearance: {
-    description: "How Kinemate looks on this computer.",
+    about: () => t("settings.appearance.about"),
     content: async () => {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
+      const languages = offeredLanguages();
       return (
-        <SettingsCard title="Display" description="Theme, panels and text size.">
-          <SettingsRow label="Theme" description="Applies right away on this computer.">
+        <SettingsCard title={t("settings.appearance.display.title")} description={t("settings.appearance.display.about")}>
+          <SettingsRow label={t("settings.appearance.theme.name")} description={t("settings.appearance.theme.about")}>
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
-          <SettingsRow label="See-through" description="Frosted cards over the 3D view. Off is lighter." action={<SeeThroughSwitch />} />
-          <SettingsRow label="Panels" description="Where they stand on the 3D pages. Drag a title or a name to move one.">
+          <SettingsRow label={t("settings.appearance.seeThrough.name")} description={t("settings.appearance.seeThrough.about")} action={<SeeThroughSwitch />} />
+          <SettingsRow label={t("settings.appearance.panels.name")} description={t("settings.appearance.panels.about")}>
             <PanelPlacesPicker />
           </SettingsRow>
-          <SettingsRow label="Text size" description="The words in the panels beside the 3D view." action={<TextSizeChoice />} />
+          <SettingsRow label={t("settings.appearance.textSize.name")} description={t("settings.appearance.textSize.about")} action={<TextSizeChoice />} />
+          {languages.length > 1 && <SettingsRow label={t("settings.appearance.language.name")} description={t("settings.appearance.language.about")} action={<LanguageChoice saved={settings.language} offered={languages} />} />}
         </SettingsCard>
       );
     },
   },
   about: {
-    description: "This copy of Kinemate.",
+    about: () => "This copy of Kinemate.",
     content: async () => (
       <SettingsCard title="Application" description="Version, licence, and where settings are stored.">
         <SettingsRow label="Version">{VERSION}</SettingsRow>
@@ -87,13 +92,13 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
 
 export default async function SettingsSectionPage({ params }: PageProps<"/settings/[section]">) {
   const { section } = await params;
-  const meta = SETTINGS_SECTIONS.find((s) => s.slug === section);
+  const meta = settingsSections().find((s) => s.slug === section);
   const page = SECTIONS[section as SettingsSlug];
   if (!meta || !page) notFound();
   return (
     <Frame menu panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
       <PageBody>
-        <PageHeader title={meta.label} description={page.description} />
+        <PageHeader title={meta.label} description={page.about()} />
         {await page.content()}
       </PageBody>
     </Frame>

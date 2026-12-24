@@ -14,7 +14,7 @@ import { usePanelLayout } from "@/components/settings/panel-places";
 import { usePhone } from "@/hooks/use-phone";
 import { useRoomy } from "@/hooks/use-roomy";
 import { BarCard } from "./bar-card";
-import { LAYOUT_CHOICES } from "./panels";
+import { layoutChoices } from "./panels";
 
 /** The counters, in the order they show over the stage. */
 const COUNTERS: { key: keyof Counters; label: string }[] = [
@@ -69,7 +69,7 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
               <Row label="Panels" info="Where they stand. Drag a panel by its title to move just that one.">
                 {panels.layout === null && <span className="text-xs font-normal text-muted-foreground">Your own</span>}
               </Row>
-              <Segmented label="Panels" size="sm" className={EVEN} value={panels.layout ?? ""} onChange={(layout) => layout && panels.choose(layout)} choices={LAYOUT_CHOICES} />
+              <Segmented label="Panels" size="sm" className={EVEN} value={panels.layout ?? ""} onChange={(layout) => layout && panels.choose(layout)} choices={layoutChoices()} />
             </div>
           )}
           <Row label="Floor grid">

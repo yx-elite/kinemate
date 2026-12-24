@@ -3,17 +3,18 @@
 import { Radio } from "@base-ui/react/radio";
 import { RadioGroup } from "@base-ui/react/radio-group";
 import type { TextSize } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
-import { CORNERS_KEY, LAYOUT_CHOICES, layoutOf, type PanelLayout, placesFor } from "@/components/model/panels";
+import { CORNERS_KEY, layoutChoices, layoutOf, type PanelLayout, placesFor } from "@/components/model/panels";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { keep } from "@/hooks/use-kept";
 
-const TEXT_SIZES: { value: TextSize; label: string }[] = [
-  { value: "small", label: "Small" },
-  { value: "larger", label: "Larger" },
+const textSizes = (): { value: TextSize; label: string }[] => [
+  { value: "small", label: t("settings.appearance.textSize.small") },
+  { value: "larger", label: t("settings.appearance.textSize.larger") },
 ];
 
 /** Chooses one of the ready-made places, and sends the floating panels back to their corners. */
@@ -34,8 +35,8 @@ export function PanelPlacesPicker() {
   const { layout, choose, error } = usePanelLayout();
   return (
     <div className="flex flex-col items-start gap-2">
-      <RadioGroup aria-label="Panels" value={layout} onValueChange={(next) => choose(next as PanelLayout)} className="grid w-full max-w-md grid-cols-3 gap-3">
-        {LAYOUT_CHOICES.map(({ value, label }) => (
+      <RadioGroup aria-label={t("settings.appearance.panels.name")} value={layout} onValueChange={(next) => choose(next as PanelLayout)} className="grid w-full max-w-md grid-cols-3 gap-3">
+        {layoutChoices().map(({ value, label }) => (
           <Radio.Root key={value} value={value} className="pick group flex min-w-0 cursor-pointer flex-col gap-2 p-1 text-center text-[13px] text-muted-foreground transition-colors data-checked:font-medium data-checked:text-foreground">
             <span aria-hidden data-picture className="tiny-stage relative block aspect-[8/5] w-full">
               <TinyPanels layout={value} />
@@ -70,7 +71,7 @@ export function TextSizeChoice() {
   const { choices, choose, error } = useSavedChoices();
   return (
     <div className="flex flex-col items-end gap-2">
-      <Segmented label="Text size" value={choices.textSize} onChange={(textSize) => choose({ textSize })} choices={TEXT_SIZES} />
+      <Segmented label={t("settings.appearance.textSize.name")} value={choices.textSize} onChange={(textSize) => choose({ textSize })} choices={textSizes()} />
       <ErrorNote>{error}</ErrorNote>
     </div>
   );

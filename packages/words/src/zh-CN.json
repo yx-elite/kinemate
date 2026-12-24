@@ -1,0 +1,39 @@
+{
+  "settings": {
+    "title": "设置",
+    "profile": { "name": "个人资料" },
+    "ai": { "name": "AI 设置" },
+    "voice": { "name": "语音" },
+    "usage": { "name": "用量" },
+    "workspaces": { "name": "工作区" },
+    "appearance": {
+      "name": "界面",
+      "about": "Kinemate 在这台电脑上的界面。",
+      "display": { "title": "显示", "about": "主题、面板和文字大小。" },
+      "theme": {
+        "name": "主题",
+        "about": "在这台电脑上立即生效。",
+        "light": "浅色",
+        "dark": "深色",
+        "system": "跟随系统",
+        "notSaved": "主题未保存。{{why}}"
+      },
+      "seeThrough": { "name": "透明效果", "about": "3D 视图上的磨砂卡片。关闭后更流畅。" },
+      "panels": {
+        "name": "面板",
+        "about": "面板在 3D 页面上的位置。拖动标题或名称即可移动。",
+        "sides": "两侧",
+        "float": "浮动",
+        "right": "全部靠右"
+      },
+      "textSize": { "name": "文字大小", "about": "3D 视图旁面板中的文字。", "small": "小", "larger": "较大" },
+      "language": {
+        "name": "语言",
+        "about": "按钮、菜单和消息。零件名称保持不变。",
+        "auto": "跟随这台电脑",
+        "notSaved": "语言未保存。{{why}}"
+      }
+    },
+    "about": { "name": "关于" }
+  }
+}

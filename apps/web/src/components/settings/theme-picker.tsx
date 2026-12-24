@@ -1,6 +1,7 @@
 "use client";
 
 import { AppSettings, type Theme } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { Monitor } from "lucide-react";
 import { useState } from "react";
 import { ErrorNote } from "@/components/error-note";
@@ -12,10 +13,11 @@ import { resolvedAppearance } from "@/hooks/use-dark";
 import { api } from "@/lib/api";
 import { lessMotion } from "@/lib/glide";
 
-const THEMES: Choice<Theme>[] = [
-  { value: "light", label: "Light", icon: SunIcon },
-  { value: "dark", label: "Dark", icon: MoonIcon },
-  { value: "system", label: "Same as system", icon: still(Monitor) },
+const SystemIcon = still(Monitor);
+const themes = (): Choice<Theme>[] => [
+  { value: "light", label: t("settings.appearance.theme.light"), icon: SunIcon },
+  { value: "dark", label: t("settings.appearance.theme.dark"), icon: MoonIcon },
+  { value: "system", label: t("settings.appearance.theme.system"), icon: SystemIcon },
 ];
 
 /** The crossfade that runs now, so one that a newer one cut short doesn't clean up after it. */
@@ -40,7 +42,7 @@ function applyTheme(next: Theme) {
     return;
   }
 
-  const pieces = [...(document.activeElement?.closest("[aria-label=Theme]")?.querySelectorAll<HTMLElement>(":scope > :not(input)") ?? [])];
+  const pieces = [...(document.activeElement?.closest("[role=radiogroup], [role=group]")?.querySelectorAll<HTMLElement>(":scope > :not(input)") ?? [])];
   const name = (of: (index: number) => string) => pieces.forEach((piece, index) => piece.style.setProperty("view-transition-name", of(index)));
   root.dataset.themeTransition = "";
   name((index) => `theme-choice-${index}`);
@@ -70,7 +72,7 @@ export function useThemeChoice(saved: Theme) {
     } catch (failure) {
       setTheme(before);
       document.documentElement.dataset.theme = before;
-      setError(`The theme was not saved. ${(failure as Error).message}`);
+      setError(t("settings.appearance.theme.notSaved", { why: (failure as Error).message }));
     }
   }
 
@@ -81,7 +83,7 @@ export function ThemePicker({ saved }: { saved: Theme }) {
   const { theme, choose, error } = useThemeChoice(saved);
   return (
     <div className="flex flex-col items-start gap-2">
-      <Segmented label="Theme" value={theme} onChange={choose} choices={THEMES} />
+      <Segmented label={t("settings.appearance.theme.name")} value={theme} onChange={choose} choices={themes()} />
       <ErrorNote>{error}</ErrorNote>
     </div>
   );

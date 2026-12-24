@@ -4,7 +4,7 @@ import { SearchIndex, type SearchWorkspace } from "@kinemate/schema";
 import { Box, Layers, Search, Settings } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { useEffect, useMemo, useRef, useState } from "react";
-import { SETTINGS_SECTIONS } from "@/components/app-shell/nav";
+import { settingsSections } from "@/components/app-shell/nav";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -43,14 +43,15 @@ const GROUP_ICONS = {
   Settings,
 } as const;
 
-const SETTING_ITEMS: PaletteItem[] = SETTINGS_SECTIONS.map(({ slug, label }) => ({
-  id: `setting:${slug}`,
-  group: "Settings",
-  label,
-  meta: SETTING_META[slug]?.meta ?? "Settings",
-  href: `/settings/${slug}`,
-  keywords: `${label} ${SETTING_META[slug]?.keywords ?? ""}`,
-}));
+const settingItems = (): PaletteItem[] =>
+  settingsSections().map(({ slug, label }) => ({
+    id: `setting:${slug}`,
+    group: "Settings",
+    label,
+    meta: SETTING_META[slug]?.meta ?? "Settings",
+    href: `/settings/${slug}`,
+    keywords: `${label} ${SETTING_META[slug]?.keywords ?? ""}`,
+  }));
 
 function buildItems(all: SearchWorkspace[]): PaletteItem[] {
   // A workspace that can't be read now, such as one on a share that is away, has nothing to open.
@@ -76,7 +77,7 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
     })),
   );
 
-  return [...workspaceItems, ...moduleItems, ...SETTING_ITEMS];
+  return [...workspaceItems, ...moduleItems, ...settingItems()];
 }
 
 /**
