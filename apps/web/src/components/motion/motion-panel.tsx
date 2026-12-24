@@ -468,7 +468,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             <Button variant="quiet" size="icon-sm" aria-label={t("chat.past.title")} title={t("chat.past.here")} aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
               <History size={16} />
             </Button>
-            {canEdit && current && ended && (
+            {canEdit && current && ended && !sent && (
               <Button variant="quiet" size="icon-sm" aria-label={t("chat.new")} title={t("chat.new")} onClick={newChat}>
                 <SquarePen size={16} />
               </Button>

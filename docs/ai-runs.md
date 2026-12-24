@@ -245,7 +245,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   handed in after that message stays the module's newest, so Kinora still sees it.
 - **A message that can't be sent**, such as while Kinora works in another module, is not lost. It comes back
   into the box with its chips, before what you wrote since (`withSince` in `refs.ts`). An edited one stays
-  open in its box. The bar says why.
+  open in its box. The bar says why. **New chat** waits until a message on its way has arrived.
 - **The open chat** is a panel, on the right at first (see "The panels" in [viewer.md](viewer.md#the-panels)). It shares
   its place with the details panel: a click on a step brings the step to the front, a message you send brings the chat,
   and their upright names switch between them. Put the chat away with the button at the end of its title, and the bar flows

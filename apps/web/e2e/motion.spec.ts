@@ -2044,7 +2044,7 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   await expect(page.getByRole("button", { name: /Kinora/ })).toHaveCount(0);
 });
 
-test("a message that can't be sent comes back with what you wrote meanwhile, and an edited one stays in its box", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+test("a message that can't be sent comes back with what you wrote meanwhile, an edited one stays in its box, and New chat waits until it is sent", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "A short look." }]);
   await onMotion(page);
   const motion = card(page);
@@ -2061,6 +2061,7 @@ test("a message that can't be sent comes back with what you wrote meanwhile, and
   await box.pressSequentially("heavy?");
   await sendButton(motion).click();
   await expect(box).toHaveValue("");
+  await expect.soft(motion.getByRole("button", { name: "New chat" })).toHaveCount(0);
   await box.pressSequentially("Or @Pallet (SUB):5");
   await page.keyboard.press("Enter");
   answer();
