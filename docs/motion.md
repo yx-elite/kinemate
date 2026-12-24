@@ -312,7 +312,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   top speed, and even times), with the top speed over the line and the times where the move stops
   speeding up and starts slowing down under it. While the step plays, a live line and dot run over
   it. Drag a corner to set how long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
-  steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. **Soft
+  steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. A click on it, or
+  a drag of the other corner, leaves its number as it is. **Soft
   corners**, under the graph, bends both ramps from straight lines to S-curves. The part you change
   lights up in the live colour (lime in dark mode; carbon with a lime heart in the corner's dot in
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in

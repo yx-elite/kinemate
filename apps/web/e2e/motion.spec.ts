@@ -685,6 +685,49 @@ test("you change the accepted cycle on the timeline and in the step card, each c
   await expect(ask).toBeFocused();
 });
 
+test("a click on a corner of the speed graph changes nothing, and a drag of it changes only that corner", { tag: ["@motion"] }, async ({ page }) => {
+  // Kinora's own profile, in thirds: finer than the hundredth a corner you drag lands on.
+  const found = await proposal();
+  const third = { speedUp: 0.333, slowDown: 0.333, soft: 0.333 };
+  const dock = await proposedOnTimeline(page, { ...found, cycle: [{ ...found.cycle[0], profile: third }] });
+  await acceptAll(dock);
+  await stepBars(dock).first().click();
+  const step = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
+  const approved = step.getByRole("button", { name: "Approve step" });
+  await approved.click();
+  await savedMotion((motion) => motion.steps[0].approved !== undefined);
+
+  /** Takes the corner where the move stops speeding up, moves it `by` pixels, and lets go. */
+  const take = async (by: number) => {
+    const corner = step.getByRole("slider", { name: "Speeds up for" });
+    await corner.scrollIntoViewIfNeeded();
+    const box = (await corner.boundingBox())!;
+    const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+    await page.mouse.move(x, y);
+    await page.mouse.down();
+    if (by) await page.mouse.move(x + by, y, { steps: 3 });
+    await page.mouse.up();
+    // The page shows a change at once, by its next picture.
+    await page.evaluate(() => new Promise((done) => requestAnimationFrame(() => requestAnimationFrame(done))));
+  };
+  await take(0);
+  await expect(approved).toHaveAttribute("aria-pressed", "true");
+  await take(20);
+  await expect(approved).toHaveAttribute("aria-pressed", "false");
+  const { steps } = await savedMotion((motion) => motion.steps[0].approved === undefined);
+  expect(steps[0].profile).toEqual({ ...third, speedUp: expect.any(Number) });
+  expect((steps[0].profile as typeof third).speedUp).toBeGreaterThan(0.36);
+
+  // Undo takes back the drag, the one change since the approval.
+  await page.getByRole("button", { name: "Undo" }).click();
+  await savedMotion((motion) => motion.steps[0].approved !== undefined && JSON.stringify(motion.steps[0].profile) === JSON.stringify(third));
+
+  // As far as it goes, up to the other corner: both ramps still fit in the move.
+  await take(200);
+  const far = await savedMotion((motion) => motion.steps[0].approved === undefined);
+  expect(far.steps[0].profile).toEqual({ ...third, speedUp: 0.667 });
+});
+
 /** Engineer B on Computer B opens the same folder, as on a shared drive, and its Motion page. */
 async function teammateOnMotion(browser: Browser) {
   await ask(secondHelper, "workspaces/open", { path: line.workspace.path });

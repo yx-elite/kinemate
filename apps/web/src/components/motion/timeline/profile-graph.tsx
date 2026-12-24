@@ -76,10 +76,12 @@ export function ProfileGraph({ profile, time, distance, turns, disabled, onChang
     at.current = next;
     setShown(next);
   };
-  /** The corner you hold: the drawing's place on screen, and how far from the corner's middle you took it. */
-  const held = useRef<{ corner: Corner; left: number; width: number; off: number; moved: boolean }>(null);
+  /** The corner you hold: the drawing's place on screen, and where you took it: on the screen, and how far from the corner's middle. */
+  const held = useRef<{ corner: Corner; left: number; width: number; from: number; off: number }>(null);
   /** What you change now: a corner, or how soft the ramps are. */
   const [changing, setChanging] = useState<Corner | "soft">();
+  /** What you moved since you took hold of it: a click alone moves nothing. */
+  const moved = useRef<Corner | "soft">(null);
   /** Counts the changes you let go of, so the graph settles on the saved profile after each. */
   const [settled, setSettled] = useState(0);
   const still = useReducedMotion();
@@ -101,12 +103,18 @@ export function ProfileGraph({ profile, time, distance, turns, disabled, onChang
     return () => glide.stop();
   }, [target.speedUp, target.slowDown, target.soft, settled, still]);
 
-  /** You let go: the graph lands on tidy numbers, and they are saved when they are new. */
+  /** You let go: what you moved lands on a tidy number, and is saved when it is new. The rest of the profile stays as it was. */
   const land = () => {
-    const landed = { speedUp: fine(at.current.speedUp), slowDown: fine(at.current.slowDown), soft: fine(at.current.soft) };
-    show(landed);
+    const part = moved.current;
+    moved.current = null;
     setChanging(undefined);
     setSettled((count) => count + 1);
+    if (!part) return;
+    const landed = { speedUp: target.speedUp, slowDown: target.slowDown, soft: target.soft };
+    landed[part] = fine(at.current[part]);
+    // Rounded up, a corner beside a finer one could take both ramps past the whole move.
+    if (landed.speedUp + landed.slowDown > 1) landed[part] = 1 - landed[part === "speedUp" ? "slowDown" : "speedUp"];
+    show(landed);
     if (!same(landed, target)) onChange(own(landed));
   };
 
@@ -162,15 +170,15 @@ export function ProfileGraph({ profile, time, distance, turns, disabled, onChang
         const middle = name === "speedUp" ? at.current.speedUp : 1 - at.current.slowDown;
         event.currentTarget.setPointerCapture(event.pointerId);
         // The corner stays under the pointer where you took it: it never jumps to the pointer.
-        held.current = { corner: name, left: rect.left, width: rect.width, off: (event.clientX - rect.left) / rect.width - middle, moved: false };
+        held.current = { corner: name, left: rect.left, width: rect.width, from: event.clientX, off: (event.clientX - rect.left) / rect.width - middle };
         setChanging(name);
       },
       onPointerMove(event: PointerEvent<SVGGElement>) {
         const hold = held.current;
-        if (hold?.corner !== name) return;
+        if (hold?.corner !== name || (!moved.current && event.clientX === hold.from)) return;
         const x = Math.min(1, Math.max(0, (event.clientX - hold.left) / hold.width - hold.off));
         const now = at.current;
-        hold.moved = true;
+        moved.current = name;
         show(name === "speedUp" ? { ...now, speedUp: Math.min(x, 1 - now.slowDown) } : { ...now, slowDown: Math.min(1 - x, 1 - now.speedUp) });
       },
       onLostPointerCapture() {
@@ -288,6 +296,7 @@ export function ProfileGraph({ profile, time, distance, turns, disabled, onChang
             step={5}
             disabled={disabled || (target.speedUp === 0 && target.slowDown === 0)}
             onChange={(percent) => {
+              moved.current = "soft";
               setChanging("soft");
               show({ ...at.current, soft: percent / 100 });
             }}
