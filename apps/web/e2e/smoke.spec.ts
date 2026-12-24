@@ -17,6 +17,12 @@ test("an address with no page says so inside the app, with the way back, and lea
     await expect(page).toHaveURL("/");
   }
   expect((await page.request.get("/nothing/here")).status()).toBe(404);
+
+  // A phone held sideways: the bar at the top never covers the card.
+  await page.setViewportSize({ width: 568, height: 300 });
+  await page.goto("/nothing/here");
+  const [bar, card] = [await page.getByRole("banner").boundingBox(), await page.getByRole("alert").filter({ hasText: "There is no page here" }).boundingBox()];
+  expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
 });
 
 // A web page can point its own name at 127.0.0.1 (DNS rebinding). Its requests reach this app, but
