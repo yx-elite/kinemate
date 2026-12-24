@@ -37,7 +37,7 @@ from typing import BinaryIO
 import numpy as np
 
 from .scan import Records
-from .step_index import BATCH, StepIndex
+from .step_index import BATCH, StepIndex, without_notes
 
 # The end of a STEP file, after its last record.
 _END = b"ENDSEC;\nEND-ISO-10303-21;\n"
@@ -274,7 +274,7 @@ def cut(links: Links, definitions: Iterable[int], usages: Iterable[int]) -> Cut:
 def _record_text(file: BinaryIO, index: StepIndex, place: int) -> bytes:
     """The text of the record at `place`, read from `file`, the STEP file."""
     file.seek(int(index.starts[place]))
-    text = file.read(int(index.starts[place + 1] - index.starts[place]))
+    text = without_notes(file.read(int(index.starts[place + 1] - index.starts[place])))
     return text[: text.rindex(b";") + 1]
 
 

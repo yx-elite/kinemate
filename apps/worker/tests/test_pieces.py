@@ -11,6 +11,7 @@ import pytest
 from kinemate_test_machines.cad import Assembly, box, placement, quiet, top_face
 from kinemate_worker import cut as cutter
 from kinemate_worker import pieces as piece_by_piece
+from kinemate_worker import step_index
 from kinemate_worker.cut import find_links
 from kinemate_worker.export_glb import _split
 from kinemate_worker.pieces import Branch, anchors, cut_job, piece_parts, plan
@@ -300,6 +301,54 @@ def test_a_sub_assembly_used_twice_and_split_has_each_part_once(tmp_path: Path) 
     assert len(pieces["pieces"]) > 1
     read = [part["path"] for parts in _read_pieces(pieces, tmp_path) for part in parts["parts"]]
     assert sorted(read) == sorted(n["path"] for n in scan(step) if n["kind"] == "part")
+
+
+# A note as a person or a script can leave between the records: with an apostrophe, a semicolon and
+# what looks like a record, but is none.
+NOTE = "/* the builder's note; was #5=OLD('old',(#6)); */"
+
+
+def test_a_file_with_notes_between_its_records_is_cut_like_one_without(tmp_path: Path) -> None:
+    step = _two_stations_with_the_same_big_unit(tmp_path)
+    noted = tmp_path / "noted.step"
+    text = step.read_text(encoding="ascii")
+    head, records = text.split("DATA;\n", 1)
+    noted.write_text(f"{head}DATA;\n{NOTE}\n" + records.replace(";\n", f";\n{NOTE}\n"), "ascii")
+    code, _, whole = process(noted, tmp_path / "whole")
+    assert code == 0 and whole is not None
+
+    code, messages, pieces = cut(noted, tmp_path / "cut", int(noted.stat().st_size * 0.8))
+    assert code == 0 and pieces is not None, messages
+    assert len(pieces["pieces"]) > 1
+    assert _colours(*_read_pieces(pieces, tmp_path)) == _colours(whole)
+
+
+def _colours(*lists: dict[str, Any]) -> list[tuple[str, list[float]]]:
+    """Every part of these part lists, by its path, with its colour."""
+    return sorted(
+        (part["path"], parts["shapes"][part["shape"]]["colour"])
+        for parts in lists
+        for part in parts["parts"]
+    )
+
+
+@pytest.mark.parametrize("size", [64, 1_000, step_index.PIECE])
+def test_a_note_never_counts_as_a_record_or_a_link_also_when_it_is_cut_in_two(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch, size: int
+) -> None:
+    monkeypatch.setattr(step_index, "PIECE", size)
+    records = ["#1=A('it''s /* no note */',#2);", "#2=B('');", "#3=C('',(#1,#2));"]
+    found = []
+    for name, between in (("plain", "\n"), ("noted", f"\n{NOTE}\n")):
+        step = tmp_path / f"{name}.step"
+        body = between.join(["DATA;", *records, "ENDSEC;"])
+        step.write_text(f"ISO-10303-21;\nHEADER;\nENDSEC;\n{body}\n", encoding="ascii")
+        index = build_index(step, tmp_path / name)
+        # A list of colours, such as #3, is cut to the parts of a piece, so it must be known as one.
+        lists = find_links(index, Records({}, {}, {}, [], set())).lists
+        found.append((index.numbers.tolist(), index.links.tolist(), index.targets.tolist(), lists))
+    assert found[0] == ([1, 2, 3], [0, 1, 1, 3], [1, 0, 1], {2: records[2].encode()})
+    assert found[1] == found[0]
 
 
 def test_a_whole_file_with_no_solid_part_still_says_so(tmp_path: Path) -> None:
