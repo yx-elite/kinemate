@@ -398,3 +398,15 @@ test("why a workspace didn't open goes away once you pick another one or another
   await expect(refused).toBeHidden();
 });
 
+test("a module whose look can't be read says which file and why, on its Overview and on its 3D pages, and its other pages stay a click away", { tag: ["@home", "@model", "@look"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
+  await writeFile(path.join(workspace.path, "modules", "infeed", "look.json"), JSON.stringify({ format: 999 }));
+  for (const address of ["/model", "/model?view=look", "/model?view=motion", ""]) {
+    await page.goto(`/workspaces/${workspace.id}/modules/infeed${address}`);
+    await expect(main(page).getByRole("alert"), address).toContainText("Kinemate can't open this module");
+    await expect(main(page).getByRole("alert"), address).toContainText(/look\.json uses format 999, but this Kinemate reads up to format \d+\. Update Kinemate\./);
+  }
+  await page.getByRole("link", { name: "Versions", exact: true }).click();
+  await expect(main(page).getByRole("heading", { name: "Versions", exact: true })).toBeVisible();
+});
