@@ -45,7 +45,7 @@ How the words come while you speak depends on the model:
   says why.
 - **Cloud services**: the words come at the end, all at once.
 
-Um and uh, your **Heard as** words and numbers as digits apply to the words while you speak, too.
+Leaving out filler words, your **Heard as** words and numbers as digits apply to the words while you speak, too.
 
 **Mode** says how the key and the button work:
 
@@ -126,8 +126,13 @@ choices send audio, and the Voice page says so on each of them.
 
 ## Words
 
-- **Remove filler words** leaves out um, uh, erm and the like. A model that can do it itself is
-  asked to; for the others the helper takes them out after.
+- **Remove filler words** leaves out the sounds people make while they think. A model that can do it
+  itself is asked to; for the others the helper takes them out after (`removeFillers` in `words.ts`).
+  In every language uh, uhm, hmm, mhm and mmm go: they are a word in none. Um, er, erm and eh go only in
+  English, because "um" and "er" are words in German, Portuguese, Danish and others. The language is
+  English when you picked it, when the model only knows English, or when a model on this computer says it
+  heard English, as Whisper does. With **Auto-detect** and a model that doesn't say it, such as a cloud
+  service, um stays: pick English to leave it out. Units stay in every language: mm, and um right after a number.
 - **Vocabulary**: words the model should know, such as part names. Models that take a word list
   get them. If a model writes a word wrong, add what it writes in **Heard as**, and the helper
   changes it to your word each time.

@@ -54,8 +54,9 @@ export const isCloud = (voice: VoiceSettings) => voice.model === "openai" || voi
 
 /**
  * What the model wrote, ready for the chat's box: um and uh left out if you asked and the model
- * didn't do it itself, and your words written as you spell them.
+ * didn't do it itself, and your words written as you spell them. `heardIn` is the language the model
+ * heard, when it says so. Else it is the one you picked.
  */
-export function polish(text: string, voice: VoiceSettings, cleaned: boolean): string {
-  return applyHeardAs(voice.removeFillers && !cleaned ? removeFillers(text) : text, voice.vocabulary);
+export function polish(text: string, voice: VoiceSettings, cleaned: boolean, heardIn?: string): string {
+  return applyHeardAs(voice.removeFillers && !cleaned ? removeFillers(text, heardIn || voice.language) : text, voice.vocabulary);
 }

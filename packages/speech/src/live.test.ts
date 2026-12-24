@@ -1,5 +1,5 @@
 import { existsSync } from "node:fs";
-import { copyFile, mkdir, readFile } from "node:fs/promises";
+import { copyFile, mkdir, readFile, truncate, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { DEFAULT_VOICE, type VoiceSettings } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
@@ -18,13 +18,40 @@ describe("a dictation", () => {
 
   it("with the stand-in, hears one more word for each piece, the last not yet sure, and all of it at the end", async () => {
     vi.stubEnv("KINEMATE_SPEECH_FAKE", "Um, lift the vex low pallet.");
-    const live = await startLive(hearing({ model: "whisper-tiny", vocabulary: [{ word: "Vexlo", heard: "vex low" }] }));
+    const live = await startLive(hearing({ model: "whisper-tiny", language: "en", vocabulary: [{ word: "Vexlo", heard: "vex low" }] }));
     expect(await live.feed(new Float32Array(QUARTER))).toEqual({ committed: "", tentative: "Um," });
     await live.feed(new Float32Array(QUARTER));
     expect(await live.feed(new Float32Array(QUARTER))).toEqual({ committed: "Lift", tentative: "the" });
     expect(await live.end()).toBe("Lift the Vexlo pallet.");
     const keepUm = await startLive(hearing({ model: "whisper-tiny", removeFillers: false }));
     expect(await keepUm.end()).toBe("Um, lift the vex low pallet.");
+    const german = await startLive(hearing({ model: "whisper-tiny", language: "de" }));
+    expect(await german.end()).toBe("Um, lift the vex low pallet.");
+  });
+
+  it("on Auto-detect goes by the language the model heard: um is a sound in English and a word in German", async () => {
+    const heard = [
+      { text: "Um, lift it.", language: "en" },
+      { text: "Fahr den Lift um 20 Grad hoch.", language: "de" },
+    ];
+    const engine = { capabilities: { languages: ["en", "de"], supportsStreaming: false }, supports: () => false, transcribe: async () => heard.shift(), dispose: () => undefined };
+    vi.doMock("transcribe-cpp", () => ({ TranscribeModel: { load: async () => engine } }));
+    // Without the pause finder, all of it is written down at the end.
+    vi.stubGlobal("fetch", () => Promise.reject(new Error("offline")));
+    vi.spyOn(console, "warn").mockImplementation(() => undefined);
+    const model = speechModel("whisper-tiny")!;
+    await mkdir(path.dirname(modelPath(model)), { recursive: true });
+    await writeFile(modelPath(model), "");
+    await truncate(modelPath(model), model.size);
+    const say = async () => {
+      const live = await startLive(hearing({ model: model.id, language: "auto" }));
+      await live.feed(new Float32Array(2 * QUARTER));
+      return live.end();
+    };
+    expect(await say()).toBe("Lift it.");
+    expect(await say()).toBe("Fahr den Lift um 20 Grad hoch.");
+    await unloadModel();
+    vi.doUnmock("transcribe-cpp");
   });
 
   it("asks for a model, or a key, first", async () => {

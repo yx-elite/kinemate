@@ -77,6 +77,7 @@ function atTheEnd(write: (samples: Float32Array) => Promise<string>): Live {
 async function streamed(model: SpeechModel, engine: TranscribeModel, options: EngineOptions, { voice }: Hearing): Promise<Live> {
   const chosen = optionsFor(engine, options);
   const cleaned = chosen.transcriptStyle === "clean";
+  const ready = (text: string) => polish(text.trim(), voice, cleaned, model.englishOnly ? "en" : undefined);
   const session = engine.createSession();
   const stream = await session.stream({ ...chosen, commitPolicy: "stable_prefix", ...(model.live && { family: { kind: "parakeet_buffered", ...model.live } }) });
   const close = () => {
@@ -88,14 +89,14 @@ async function streamed(model: SpeechModel, engine: TranscribeModel, options: En
       onEngine(async () => {
         await stream.feed(samples);
         const { committed, tentative } = stream.text;
-        return { committed: polish(committed.trim(), voice, cleaned), tentative: polish(tentative.trim(), voice, cleaned) };
+        return { committed: ready(committed), tentative: ready(tentative) };
       }),
     end: () =>
       onEngine(async () => {
         try {
           await stream.finalize();
           const { committed, tentative } = stream.text;
-          return polish(`${committed} ${tentative}`.trim(), voice, cleaned);
+          return ready(`${committed} ${tentative}`);
         } finally {
           close();
         }
@@ -145,8 +146,8 @@ function byPhrase(model: SpeechModel, vad: TranscribeModel, options: EngineOptio
 
   const write = async ({ to, speech }: { to: number; speech: number }) => {
     if (speech >= shortest) {
-      const { text, cleaned } = await transcribeLocal(model, sound.between(start, to), options);
-      const written = polish(text, voice, cleaned);
+      const { text, cleaned, heardIn } = await transcribeLocal(model, sound.between(start, to), options);
+      const written = polish(text, voice, cleaned, heardIn);
       if (written) phrases.push(written);
     }
     start = to;
@@ -219,7 +220,7 @@ export async function startLive(hearing: Hearing): Promise<Live> {
   const vad = await loadVad();
   if (vad) return byPhrase(model, vad, options, hearing);
   return atTheEnd(async (samples) => {
-    const { text, cleaned } = await transcribeLocal(model, samples, options);
-    return polish(text, voice, cleaned);
+    const { text, cleaned, heardIn } = await transcribeLocal(model, samples, options);
+    return polish(text, voice, cleaned, heardIn);
   });
 }
