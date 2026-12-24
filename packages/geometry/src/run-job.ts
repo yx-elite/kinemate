@@ -2,14 +2,15 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { startProgram, stopProgram } from "@kinemate/programs";
 import { WorkerMessage, type WorkerErrorCode, type WorkerRequest } from "@kinemate/schema";
+import { type Said, say } from "@kinemate/words";
 import { findWorker, WorkerMissingError, type WorkerProgram } from "./find-worker.ts";
 import type { ProcessingPlan } from "./memory.ts";
 
 /** Why a job failed: the worker's own reason, or one the helper saw. */
 export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING";
 
-/** How a job ended. A failure keeps the last lines of worker.log, for **Details**. */
-export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; code: JobFailure; message: string; log: string[] } | { state: "cancelled" };
+/** How a job ended. A failure says why, and keeps the last lines of worker.log, for **Details**. */
+export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; code: JobFailure; said: Said; log: string[] } | { state: "cancelled" };
 
 /**
  * The messages that tell a job's progress. `done` and `error` end it, so they never get here. The
@@ -22,7 +23,15 @@ export type ProgressMessage =
   | { type: "piece"; done: number; total: number; bytes: number };
 
 /** What a person reads when processing stopped for a reason they can't act on. */
-export const CRASHED = "Processing stopped unexpectedly. Try again, or send the details to the Kinemate team.";
+export const CRASHED = say("jobs.crashed");
+/** Why the worker says a job failed, for a person. */
+const whyFailed = {
+  NOT_STEP: () => say("jobs.notStep"),
+  NO_PARTS: () => say("jobs.noParts"),
+  NO_SOLIDS: () => say("jobs.noSolids"),
+  READ_FAILED: () => say("jobs.cannotRead"),
+  TOO_BIG: (part) => say("jobs.tooBig", { part }),
+} satisfies Record<WorkerErrorCode, (part: string) => Said>;
 /** How many lines of worker.log a failure keeps. */
 const LOG_LINES = 20;
 
@@ -47,7 +56,7 @@ export async function runJob(
     started = await startProgram(worker.program, [...worker.args, folder], { env: { ...process.env, PYTHONUTF8: "1" }, errorLog: log });
   } catch (error) {
     const missing = error instanceof WorkerMissingError ? error : new WorkerMissingError();
-    return { state: "failed", code: "WORKER_MISSING", message: missing.message, log: [String(error)] };
+    return { state: "failed", code: "WORKER_MISSING", said: missing.said, log: [String(error)] };
   }
 
   const stop = () => void stopProgram(started.child);
@@ -61,12 +70,12 @@ export async function runJob(
       const message = parse(line);
       if (!message) {
         await writeFile(log, `\nKinemate: the worker sent a line that is not a message: ${line.slice(0, 500)}\n`, { flag: "a" });
-        end = { state: "failed", code: "BROKEN_MESSAGE", message: CRASHED, log: [] };
+        end = { state: "failed", code: "BROKEN_MESSAGE", said: CRASHED, log: [] };
         await stopProgram(started.child);
         break;
       }
       if (message.type === "done") end = { state: "done", peakMemory: message.peakMemory };
-      else if (message.type === "error") end = { state: "failed", code: message.code, message: message.message, log: [] };
+      else if (message.type === "error") end = { state: "failed", code: message.code, said: whyFailed[message.code](message.part ?? ""), log: [] };
       else onMessage?.(message);
     }
     await started.ended;
@@ -76,7 +85,7 @@ export async function runJob(
     await stopProgram(started.child);
   }
   if (signal?.aborted) return { state: "cancelled" };
-  end ??= { state: "failed", code: "CRASHED", message: CRASHED, log: [] };
+  end ??= { state: "failed", code: "CRASHED", said: CRASHED, log: [] };
   return end.state === "failed" ? { ...end, log: await lastLines(log) } : end;
 }
 

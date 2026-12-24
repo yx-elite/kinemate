@@ -1,6 +1,7 @@
 import { deleteSecret, KeychainError, readSecret, saveSecret, type Secret } from "@kinemate/ai";
 import type { CloudSpeech, SpeechState } from "@kinemate/schema";
 import { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel, warmModel } from "@kinemate/speech";
+import { type Said, say, t, told } from "@kinemate/words";
 import { KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
 
 /** The keychain entry of each cloud service's key. */
@@ -11,7 +12,7 @@ async function inKeychain<T>(work: () => Promise<T>): Promise<T> {
   try {
     return await work();
   } catch (error) {
-    if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.message);
+    if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.said);
     throw error;
   }
 }
@@ -31,7 +32,7 @@ type Download = { done: number; controller: AbortController };
  * more than once.
  */
 const STORE = Symbol.for("kinemate.speech-downloads");
-function store(): { downloads: Map<string, Download>; problems: Map<string, string> } {
+function store(): { downloads: Map<string, Download>; problems: Map<string, Said> } {
   const global = globalThis as { [STORE]?: ReturnType<typeof store> };
   return (global[STORE] ??= { downloads: new Map(), problems: new Map() });
 }
@@ -43,7 +44,8 @@ export async function speechState(): Promise<SpeechState> {
   return {
     models: SPEECH_MODELS.map(({ id, name, note, quality, size, licence, englishOnly }) => {
       const going = downloads.get(id);
-      return { id, name, note, quality, size, licence, englishOnly, installed: installed.has(id) && !going, download: going ? { done: going.done, total: size } : null, problem: problems.get(id) };
+      const problem = problems.get(id);
+      return { id, name, note: told(note), quality: t(`speech.quality.${quality}`), size, licence, englishOnly, installed: installed.has(id) && !going, download: going ? { done: going.done, total: size } : null, problem: problem && told(problem) };
     }),
     voice,
     keys: { openai, service },
@@ -60,7 +62,7 @@ async function chooseIfNone(model: string) {
 /** The model with this id, or a 409 a screen understands. */
 function modelOf(id: string) {
   const model = speechModel(id);
-  if (!model) throw new KinemateError("NOT_FOUND", "Kinemate doesn't know this speech model.");
+  if (!model) throw new KinemateError("NOT_FOUND", say("speech.errors.unknownModel"));
   return model;
 }
 
@@ -81,7 +83,7 @@ export function startDownload(id: string): void {
     .catch((error: unknown) => {
       if (going.controller.signal.aborted) return;
       if (!(error instanceof SpeechError)) console.error(error);
-      problems.set(id, error instanceof SpeechError ? error.message : "The download failed. Try again.");
+      problems.set(id, error instanceof SpeechError ? error.said : say("speech.download.failed"));
     })
     .finally(() => downloads.delete(id));
 }

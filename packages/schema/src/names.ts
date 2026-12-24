@@ -1,3 +1,5 @@
+import { type Said, say } from "@kinemate/words";
+
 const MAX_LENGTH = 100;
 const FORBIDDEN = /[<>:"/\\|?*]/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
@@ -8,15 +10,15 @@ const RESERVED = /^(con|prn|aux|nul|com[1-9]|lpt[1-9])(\..*)?$/i;
  * Why a typed name can't be a folder name on every computer, or null when it is fine.
  * The name is trimmed first. The rules are Windows' rules, the strictest ones.
  */
-export function nameProblem(typed: string): string | null {
+export function nameProblem(typed: string): Said | null {
   const name = typed.trim();
-  if (!name) return "Type a name.";
-  if (name.length > MAX_LENGTH) return `A name can have at most ${MAX_LENGTH} characters.`;
-  if (FORBIDDEN.test(name)) return 'A name can\'t use these characters: < > : " / \\ | ? *';
-  if (CONTROL.test(name)) return "A name can't use control characters.";
-  if (name.startsWith(".")) return "A name can't start with a dot.";
-  if (name.endsWith(".")) return "A name can't end with a dot. Windows doesn't allow it.";
-  if (RESERVED.test(name)) return `Windows keeps the name "${name}" for itself. Choose another name.`;
+  if (!name) return say("names.empty");
+  if (name.length > MAX_LENGTH) return say("names.tooLong", { most: MAX_LENGTH });
+  if (FORBIDDEN.test(name)) return say("names.characters");
+  if (CONTROL.test(name)) return say("names.control");
+  if (name.startsWith(".")) return say("names.startsWithDot");
+  if (name.endsWith(".")) return say("names.endsWithDot");
+  if (RESERVED.test(name)) return say("names.keptByWindows", { name });
   return null;
 }
 
@@ -38,11 +40,11 @@ export function moduleIdFor(typed: string): string {
 }
 
 /** Like `nameProblem`, and also checks the folder name the module would get. */
-export function moduleNameProblem(typed: string): string | null {
+export function moduleNameProblem(typed: string): Said | null {
   const problem = nameProblem(typed);
   if (problem) return problem;
   const id = moduleIdFor(typed);
-  if (!id) return "A module name needs at least one letter or number.";
-  if (RESERVED.test(id)) return `Windows keeps the name "${id}" for itself. Choose another name.`;
+  if (!id) return say("names.needsLetter");
+  if (RESERVED.test(id)) return say("names.keptByWindows", { name: id });
   return null;
 }

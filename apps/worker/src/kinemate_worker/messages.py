@@ -32,12 +32,13 @@ def say(message: dict[str, Any]) -> None:
 
 
 class JobError(Exception):
-    """A job failed for a reason the worker knows. `code` is one of WorkerErrorCode."""
+    """A job failed for a reason the worker knows. `code` is one of WorkerErrorCode, and `part` the
+    part it is about. The helper writes the sentence, in the person's language."""
 
-    def __init__(self, code: str, message: str) -> None:
-        super().__init__(message)
+    def __init__(self, code: str, part: str | None = None) -> None:
+        super().__init__(code if part is None else f"{code}: {part}")
         self.code = code
-        self.message = message
+        self.part = part
 
 
 def write_json(out: Path, data: Any) -> None:

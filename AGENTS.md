@@ -198,7 +198,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   two forms for a count (`parts_one`, `parts_other`). Call `t()` inside a component or a function; a list with
   texts is a function too (`const themes = () => [...]`). The screens move there one by one: a file whose texts
   have moved is in `translated` in `apps/web/eslint.config.mjs`, and lint then fails on a text written into it.
-  See `docs/languages.md`.
+  An error, or any sentence Kinora or a log reads too, is `say("errors.moduleExists", { name })`: `told` writes it in
+  the person's language and `inEnglish` for the other. See `docs/languages.md`.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
   helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
   native code.

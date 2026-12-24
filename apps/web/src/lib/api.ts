@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { z } from "zod";
 import type { ApiErrorBody } from "@/server/define-route";
 
@@ -12,13 +13,11 @@ export class ApiError extends Error {
   }
 }
 
-const CRASHED = { code: "INTERNAL", message: "Kinemate hit a problem it didn't expect. Try again, or restart Kinemate." };
-
 async function call<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
   const response = await fetch(`/api/${path}`, init);
   // A helper that crashed answers with a page, not JSON: say so in words, not as a parse error.
   const body: unknown = await response.json().catch(() => undefined);
-  if (!response.ok) throw new ApiError((body as ApiErrorBody | undefined)?.error ?? CRASHED);
+  if (!response.ok) throw new ApiError((body as ApiErrorBody | undefined)?.error ?? { code: "INTERNAL", message: t("errors.crashed") });
   return schema.parse(body);
 }
 
@@ -36,10 +35,10 @@ function upload<T>(path: string, schema: z.ZodType<T>, file: Blob, { onProgress,
     request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
     request.onload = () => {
       if (request.status >= 200 && request.status < 300) resolve(schema.parse(request.response));
-      else reject(new ApiError((request.response as ApiErrorBody | null)?.error ?? { code: "INTERNAL", message: "Kinemate didn't answer." }));
+      else reject(new ApiError((request.response as ApiErrorBody | null)?.error ?? { code: "INTERNAL", message: t("errors.noAnswer") }));
     };
-    request.onerror = () => reject(new ApiError({ code: "NETWORK", message: "Kinemate stopped answering during the upload." }));
-    request.onabort = () => reject(new DOMException("The upload was cancelled.", "AbortError"));
+    request.onerror = () => reject(new ApiError({ code: "NETWORK", message: t("errors.uploadCut") }));
+    request.onabort = () => reject(new DOMException(t("errors.uploadCancelled"), "AbortError"));
     signal.addEventListener("abort", () => request.abort(), { once: true });
     request.send(file);
   });

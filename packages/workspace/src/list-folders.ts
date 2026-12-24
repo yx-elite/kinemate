@@ -4,6 +4,7 @@ import os from "node:os";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { FolderListing, Place } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { FolderNotFoundError, FolderNotReadableError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { resolveTypedPath } from "./location.ts";
@@ -64,9 +65,9 @@ async function isFolder(parent: string, entry: Dirent): Promise<boolean> {
 async function startingPlaces(): Promise<Place[]> {
   const home = os.homedir();
   const folders: Place[] = [
-    { label: "Home", path: home, kind: "home" },
-    { label: "Documents", path: path.join(home, "Documents"), kind: "folder" },
-    { label: "Desktop", path: path.join(home, "Desktop"), kind: "folder" },
+    { label: t("places.home"), path: home, kind: "home" },
+    { label: t("places.documents"), path: path.join(home, "Documents"), kind: "folder" },
+    { label: t("places.desktop"), path: path.join(home, "Desktop"), kind: "folder" },
   ];
   const present = await Promise.all(folders.map((place) => exists(place.path)));
   return [...folders.filter((_, index) => present[index]), ...(await drives())];

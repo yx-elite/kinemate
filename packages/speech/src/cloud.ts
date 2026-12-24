@@ -1,3 +1,4 @@
+import { type Said, say } from "@kinemate/words";
 import { SpeechError } from "./errors.ts";
 import { encodeWav } from "./wav.ts";
 
@@ -7,13 +8,13 @@ export const OPENAI = { baseUrl: "https://api.openai.com/v1", model: "gpt-transc
 /** How long a cloud service may take to answer. */
 const ANSWER_WITHIN_MS = 120_000;
 
-/** What is wrong with a service's address, in plain words, or undefined when it is fine. */
-export function serviceUrlProblem(baseUrl: string): string | undefined {
-  if (!URL.canParse(baseUrl)) return "Write the whole address, starting with https://.";
+/** What is wrong with a service's address, or undefined when it is fine. */
+export function serviceUrlProblem(baseUrl: string): Said | undefined {
+  if (!URL.canParse(baseUrl)) return say("speech.errors.wholeAddress");
   const url = new URL(baseUrl);
-  if (url.protocol !== "https:" && url.protocol !== "http:") return "The address must start with https:// or http://.";
+  if (url.protocol !== "https:" && url.protocol !== "http:") return say("speech.errors.addressStart");
   // A name and password in the address would be sent with every recording, and shown on the page.
-  if (url.username || url.password) return "Leave the name and password out of the address. Put a key in the API key box instead.";
+  if (url.username || url.password) return say("speech.errors.addressHoldsKey");
   return undefined;
 }
 
@@ -41,14 +42,14 @@ export async function transcribeCloud({ baseUrl, model, apiKey, language, words 
     body: form,
     signal: AbortSignal.timeout(ANSWER_WITHIN_MS),
   }).catch((error: unknown) => {
-    throw new SpeechError(`Kinemate can't reach ${new URL(url).host}. Check your internet connection, then try again.`, { cause: error });
+    throw new SpeechError(say("speech.errors.cannotReach", { host: new URL(url).host }), { cause: error });
   });
   const body = (await response.json().catch(() => undefined)) as { text?: unknown; error?: { message?: unknown } } | undefined;
-  if (response.status === 401 || response.status === 403) throw new SpeechError("The speech service refused the API key. Check it in Settings › Voice.");
+  if (response.status === 401 || response.status === 403) throw new SpeechError(say("speech.errors.keyRefused"));
   if (!response.ok) {
-    const said = typeof body?.error?.message === "string" ? ` It said: ${body.error.message}` : "";
-    throw new SpeechError(`The speech service answered ${response.status}.${said}`);
+    const answered = say("speech.errors.serviceAnswered", { status: String(response.status) });
+    throw new SpeechError(typeof body?.error?.message === "string" ? [answered, say("speech.errors.serviceSaid", { words: body.error.message })] : answered);
   }
-  if (typeof body?.text !== "string") throw new SpeechError("The speech service answered, but without any text.");
+  if (typeof body?.text !== "string") throw new SpeechError(say("speech.errors.noText"));
   return body.text;
 }

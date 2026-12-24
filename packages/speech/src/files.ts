@@ -5,6 +5,7 @@ import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
+import { say } from "@kinemate/words";
 import { localDataFolder } from "@kinemate/workspace";
 import { type ModelFile, modelUrl, SPEECH_MODELS, VAD_MODEL } from "./catalog.ts";
 import { SpeechError } from "./errors.ts";
@@ -51,9 +52,9 @@ export async function downloadModel(model: ModelFile, { onProgress, signal, host
   await mkdir(path.dirname(target), { recursive: true });
   try {
     const response = await fetch(modelUrl(model, host), { signal, redirect: "follow" }).catch((error: unknown) => {
-      throw signal?.aborted ? error : new SpeechError("Kinemate can't reach the download. Check your internet connection, then try again.", { cause: error });
+      throw signal?.aborted ? error : new SpeechError(say("speech.download.cannotReach"), { cause: error });
     });
-    if (!response.ok || !response.body) throw new SpeechError(`The download server answered ${response.status}. Try again later.`);
+    if (!response.ok || !response.body) throw new SpeechError(say("speech.download.serverAnswered", { status: String(response.status) }));
     const hash = createHash("sha256");
     let done = 0;
     const count = new Transform({
@@ -66,8 +67,8 @@ export async function downloadModel(model: ModelFile, { onProgress, signal, host
     });
     // The web app checks types with the browser's streams: the same stream, under another name.
     await pipeline(Readable.fromWeb(response.body as unknown as NodeStream<Uint8Array>), count, createWriteStream(part), { signal });
-    if (done !== model.size) throw new SpeechError(`The download stopped short: ${done} of ${model.size} bytes came. Try again.`);
-    if (hash.digest("hex") !== model.sha256) throw new SpeechError("The downloaded file is not the one Kinemate expects, so it was deleted. Try again.");
+    if (done !== model.size) throw new SpeechError(say("speech.download.stoppedShort", { done, size: model.size }));
+    if (hash.digest("hex") !== model.sha256) throw new SpeechError(say("speech.download.wrongFile"));
     await rename(part, target);
   } finally {
     await rm(part, { force: true });

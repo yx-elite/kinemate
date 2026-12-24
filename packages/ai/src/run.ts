@@ -2,9 +2,10 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { priceOf } from "./prices.ts";
-import { errorText } from "./problems.ts";
+import { errorInEnglish, errorText } from "./problems.ts";
 import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
 
 /** What one start of the program gets from the shared run. */
@@ -59,8 +60,7 @@ export type Talk = {
 };
 
 /** Why a run with the spending limit on can't start on a model with no price. */
-export const noPriceWords = (model: string) =>
-  `Kinemate has no price for ${model ? `the model ${model}` : "this AI's default model"}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.`;
+export const noPriceWords = (model: string) => (model ? t("ai.run.noPrice", { model }) : t("ai.run.noPriceForDefault"));
 
 /** Events that say nothing of what Kinora did, so a resumed session that fails after them can still start again unseen. */
 const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
@@ -121,7 +121,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const id = await settings.onProposal?.(proposal);
       if (id) settings.onEvent({ type: "proposal", proposal: id });
     } catch (error) {
-      finish("failed", `Kinemate couldn't save the proposal: ${errorText(error)}`);
+      finish("failed", t("ai.run.proposalNotSaved", { why: errorText(error) }));
     }
   };
 
@@ -169,7 +169,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     void Promise.allSettled([stopping, handingIn]).then(([stopped]) => {
       if (stopped.status === "rejected") {
         // The program may still run, so the run didn't end as it should have.
-        message = [end === "failed" ? message : undefined, `Kinemate couldn't end the program: ${errorText(stopped.reason)}`].filter(Boolean).join(" ");
+        message = [end === "failed" ? message : undefined, t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean).join(" ");
         end = "failed";
       }
       const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
@@ -217,7 +217,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     let answer: string | null | { answer: string; check?: string };
     if (!parsed.success) answer = `Kinemate couldn't read the change: ${parsed.error.issues[0]?.message}`;
     else if (!settings.onChange) answer = "This run can't change anything.";
-    else answer = await settings.onChange(id, parsed.data, abort.signal).catch((error: unknown) => `Kinemate couldn't make the change: ${errorText(error)}`);
+    else answer = await settings.onChange(id, parsed.data, abort.signal).catch((error: unknown) => `Kinemate couldn't make the change: ${errorInEnglish(error)}`);
     answered(id);
     const [words, check] = answer !== null && typeof answer === "object" ? [answer.answer, answer.check] : [answer, undefined];
     if (!ended) await writeAnswer(id, words, check).catch(() => {});

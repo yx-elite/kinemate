@@ -91,7 +91,7 @@ def scan_job(request: dict[str, Any]) -> None:
 def check_step(head: bytes) -> None:
     """Fails with NOT_STEP unless `head`, the start of a file, starts as every STEP file does."""
     if not head.lstrip(b"\xef\xbb\xbf").startswith(STEP_START):
-        raise JobError("NOT_STEP", "This file is not a STEP file.")
+        raise JobError("NOT_STEP")
 
 
 @dataclass(frozen=True)
@@ -195,7 +195,7 @@ def read_records(path: Path) -> Records:
                 Usage(number, _shown_name(values[1], values[0], letters), relating, related)
             )
     if not records.definitions:
-        raise JobError("READ_FAILED", "This STEP file lists no parts.")
+        raise JobError("NO_PARTS")
     return records
 
 

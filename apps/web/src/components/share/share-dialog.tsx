@@ -144,7 +144,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, onRecording, 
             ) : (
               <DialogClose render={<Button type="button" variant="raised" />}>Cancel</DialogClose>
             )}
-            <Button ref={main} type="submit" disabled={making || nameWrong !== null || cannot !== undefined}>
+            <Button ref={main} type="submit" disabled={making || nameWrong !== undefined || cannot !== undefined}>
               {why ? "Try again" : film ? (making ? "Recording…" : "Save video") : making ? "Saving…" : "Save file"}
             </Button>
           </>

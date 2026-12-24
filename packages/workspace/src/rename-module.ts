@@ -1,4 +1,5 @@
 import { ModuleFile, moduleNameProblem } from "@kinemate/schema";
+import { say } from "@kinemate/words";
 import { KinemateError, ModuleExistsError, ModuleNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { listModules } from "./list-modules.ts";
@@ -9,7 +10,7 @@ import { modulePaths } from "./paths.ts";
 /** Someone renamed the module after you last saw its name, so nothing was saved. `current` is its name now. */
 export class RenamedMeanwhileError extends KinemateError {
   constructor(current: string) {
-    super("RENAMED_MEANWHILE", `Someone renamed this module to "${current}". Save again to rename it anyway.`);
+    super("RENAMED_MEANWHILE", say("errors.moduleRenamed", { name: current }));
   }
 }
 

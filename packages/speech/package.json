@@ -12,6 +12,7 @@
   },
   "dependencies": {
     "@kinemate/schema": "workspace:*",
+    "@kinemate/words": "workspace:*",
     "@kinemate/workspace": "workspace:*",
     "transcribe-cpp": "0.6.0"
   },

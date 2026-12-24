@@ -1,14 +1,15 @@
 import path from "node:path";
 import { isFile } from "@kinemate/programs";
+import { type Said, say } from "@kinemate/words";
 import { KinemateError } from "@kinemate/workspace";
 
 /**
  * A program a job runs isn't there: the worker before `uv sync`, which leaves no Python environment
- * in the Kinemate folder, or the pack program, with its own `message`.
+ * in the Kinemate folder, or the pack program, with words of its own (`said`).
  */
 export class WorkerMissingError extends KinemateError {
-  constructor(message = "Kinemate's geometry worker isn't installed. Run `uv sync` in the Kinemate folder.") {
-    super("WORKER_MISSING", message);
+  constructor(said: Said = say("jobs.workerMissing")) {
+    super("WORKER_MISSING", said);
   }
 }
 
@@ -49,7 +50,7 @@ export async function findPacker(): Promise<WorkerProgram> {
   if (process.env.KINEMATE_PACKER) return { program: process.execPath, args: [process.env.KINEMATE_PACKER] };
   const folder = await kinemateFolder(process.cwd());
   const main = folder && path.join(folder, "packages", "geometry", "src", "pack", "main.ts");
-  if (!main || !(await isFile(main))) throw new WorkerMissingError("Kinemate's pack program isn't in the Kinemate folder. Get Kinemate again.");
+  if (!main || !(await isFile(main))) throw new WorkerMissingError(say("jobs.packerMissing"));
   return { program: process.execPath, args: [main] };
 }
 

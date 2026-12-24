@@ -1,8 +1,10 @@
 import type { SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { PlanLimit, RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { Ending } from "../adapter.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
+import { CLAUDE_CODE } from "./kind.ts";
 import { estimateUsd } from "./prices.ts";
 
 /** Claude Code names the tool box's tools `mcp__kinemate__<tool>`. */
@@ -55,7 +57,7 @@ export class RunReader {
       case "system":
         if (message.subtype === "init") {
           const toolbox = message.mcp_servers.find((server) => server.name === TOOLBOX);
-          if (toolbox?.status !== "connected") this.ending = { end: "failed", message: `The tool box didn't start (${toolbox?.status ?? "missing"}).` };
+          if (toolbox?.status !== "connected") this.ending = { end: "failed", message: t("ai.run.toolboxMissing", { status: toolbox?.status ?? "missing" }) };
           if (message.session_id && message.session_id !== this.session.resumed) return [{ type: "session", id: message.session_id }];
         }
         return [];
@@ -134,7 +136,7 @@ export class RunReader {
     if (message.subtype === "error_max_budget_usd") this.ending = { end: "spending-limit" };
     else if (!message.is_error) this.ending = { end: "done" };
     else if (this.limit?.status === "rejected") this.ending = { end: "plan-limit", message: said };
-    else this.ending = { end: "failed", message: said || "Claude Code stopped with an error." };
+    else this.ending = { end: "failed", message: said || t("ai.run.stoppedWithError", { program: CLAUDE_CODE }) };
     const session: RunEvent[] = message.session_id ? [{ type: "session", id: message.session_id, total: { usd: total.usd, models: Object.fromEntries(total.byModel) } }] : [];
     return [{ type: "cost", ...this.cost() }, ...session];
   }

@@ -87,19 +87,19 @@
           "type": "string",
           "enum": [
             "NOT_STEP",
+            "NO_PARTS",
             "NO_SOLIDS",
             "READ_FAILED",
             "TOO_BIG"
           ]
         },
-        "message": {
+        "part": {
           "type": "string"
         }
       },
       "required": [
         "type",
-        "code",
-        "message"
+        "code"
       ],
       "additionalProperties": false
     }

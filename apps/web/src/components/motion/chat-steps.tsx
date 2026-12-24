@@ -2,7 +2,7 @@
 
 import { allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Clapperboard, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Check, Clapperboard, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -199,18 +199,39 @@ export function Thinking({ words }: { words: string }) {
   );
 }
 
-/** The icon for a tool use, from its words. */
-function ToolIcon({ words }: { words: string }) {
-  const props = { size: 14, className: "relative shrink-0 text-muted-foreground" };
-  if (/camera line$| tour\b| shots?$/.test(words)) return <Clapperboard {...props} />;
-  // The web: a search, or a page read from a site, such as "Reading example.com".
-  if (words.startsWith("Searching the web") || words.startsWith("Reading ")) return <Globe {...props} />;
-  if (words.startsWith("Searching")) return <Search {...props} />;
-  if (words.startsWith("Looking at the parts in one place")) return <ScanSearch {...props} />;
-  if (words.startsWith("Looking at the whole")) return <Box {...props} />;
-  if (words.startsWith("Asking")) return <Hand {...props} />;
-  if (words.startsWith("Handing in")) return <HandHelping {...props} />;
-  return <Eye {...props} />;
+/** The icon of each tool. The ones left out look at something, such as a part. */
+const TOOL_ICONS: Record<string, LucideIcon> = {
+  overview: Box,
+  search_parts: Search,
+  parts_in_region: ScanSearch,
+  ask_engineer: Hand,
+  ask_to_change_approved: Hand,
+  submit_proposal: HandHelping,
+  tour_guide: Clapperboard,
+  suggest_tour: Clapperboard,
+  camera_line: Clapperboard,
+  change_shots: Clapperboard,
+  add_shot: Clapperboard,
+  remove_shot: Clapperboard,
+  web_search: Globe,
+  web_fetch: Globe,
+};
+
+/** The tool of a row from a chat that kept only its words, which were English then. */
+function toolFromWords(words: string): string | undefined {
+  if (/camera line$| tour\b| shots?$/.test(words)) return "camera_line";
+  if (/^Searching the web|^Reading (?!the cycle)/.test(words)) return "web_search";
+  if (words.startsWith("Searching")) return "search_parts";
+  if (words.startsWith("Looking at the parts in one place")) return "parts_in_region";
+  if (words.startsWith("Looking at the whole")) return "overview";
+  if (words.startsWith("Asking")) return "ask_engineer";
+  if (words.startsWith("Handing in")) return "submit_proposal";
+}
+
+/** The icon for a tool use. */
+function ToolIcon({ use }: { use: Tool }) {
+  const Icon = TOOL_ICONS[use.tool ?? toolFromWords(use.words) ?? ""] ?? Eye;
+  return <Icon size={14} className="relative shrink-0 text-muted-foreground" />;
 }
 
 type Props = {
@@ -347,7 +368,7 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
   const words = (
     <>
       {running && <Wipe />}
-      <ToolIcon words={tool.words} />
+      <ToolIcon use={tool} />
       <span className="relative truncate">{tool.words}</span>
       <span className={cn("relative ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs tabular-nums", failed ? "text-bad" : "text-muted-foreground")}>
         {running ? <RunningFor /> : tool.seconds !== undefined && secondsText(tool.seconds)}

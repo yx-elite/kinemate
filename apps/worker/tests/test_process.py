@@ -200,7 +200,7 @@ def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     text.write_text("hello", encoding="utf-8")
     code, messages, parts = process(text, tmp_path / "job")
     assert code == 1
-    assert messages[-1] == {"type": "error", "code": "NOT_STEP", "message": messages[-1]["message"]}
+    assert messages[-1] == {"type": "error", "code": "NOT_STEP"}
     assert parts is None
 
 

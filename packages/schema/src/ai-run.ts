@@ -1,3 +1,4 @@
+import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
@@ -7,6 +8,7 @@ import { Side, Up } from "./placement.ts";
 import type { PlayedGroup } from "./playback.ts";
 import { isClaude, ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
+import { addProblem } from "./said.ts";
 
 export { turnsRound } from "./linkage.ts";
 
@@ -261,23 +263,23 @@ export const Proposal = z
     allowed: Allowed.optional(),
   })
   .superRefine((proposal, context) => {
-    for (const message of proposalProblems(proposal)) context.addIssue({ code: "custom", message });
+    for (const said of proposalProblems(proposal)) addProblem(context, said);
   });
 export type Proposal = z.infer<typeof Proposal>;
 
 /**
- * What doesn't fit together inside a proposal, in plain words for Claude to fix: a name used
+ * What doesn't fit together inside a proposal, for Kinora or the engineer to fix: a name used
  * twice, a step, a mount or a carried group that points at nothing, a move past its travel, groups
  * mounted or carried things held in a loop, steps that wait for each other in a loop, or two moves
  * of one group at the same time. That every part exists is checked
  * against the part list, by the tool box.
  */
-export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "speed">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): string[] {
-  const problems: string[] = [];
+export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "speed">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): Said[] {
+  const problems: Said[] = [];
   const copies = proposal.groups.flatMap((group) => (group.kind === "carried" ? (group.copies ?? []).map((copy) => ({ ...copy, of: group.id })) : []));
   const ids = [...proposal.belts, ...proposal.groups, ...copies, ...proposal.cycle].map((found) => found.id);
-  for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(`The name "${id}" is used twice.`);
-  for (const { id } of [...proposal.belts, ...proposal.groups, ...copies].filter(({ id }) => id === GROUND || id === AWAY)) problems.push(`The name "${id}" is kept for where a carried thing can be. Pick another.`);
+  for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(say("motion.problems.nameTwice", { name: id }));
+  for (const { id } of [...proposal.belts, ...proposal.groups, ...copies].filter(({ id }) => id === GROUND || id === AWAY)) problems.push(say("motion.problems.nameKept", { name: id }));
   const belts = new Map(proposal.belts.map((belt) => [belt.id, belt]));
   const movers = new Map(proposal.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const])));
   const things = new Set([...proposal.groups.flatMap((group) => (group.kind === "carried" ? [group.id] : [])), ...copies.map((copy) => copy.id)]);
@@ -285,53 +287,53 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "sp
   const holdsThings = (on: string) => belts.has(on) || movers.has(on) || things.has(on);
   for (const group of proposal.groups) {
     if (group.kind === "carried") {
-      if (group.on === group.id) problems.push(`"${group.id}" can't be held by itself.`);
-      else if (group.on !== undefined && !holdsThings(group.on)) problems.push(`"${group.id}" rides on "${group.on}", which is no belt, slide, turn or carried thing.`);
+      if (group.on === group.id) problems.push(say("motion.problems.holdsItself", { thing: group.id }));
+      else if (group.on !== undefined && !holdsThings(group.on)) problems.push(say("motion.problems.ridesOnNothing", { thing: group.id, on: group.on }));
       continue;
     }
-    if (group.modelledAt > group.travel) problems.push(`"${group.id}" is drawn at ${group.modelledAt}, past its travel of ${group.travel}.`);
-    if (group.startsAt !== undefined && group.startsAt > group.travel && !turnsRound(group)) problems.push(`"${group.id}" starts at ${group.startsAt}, past its travel of ${group.travel}.`);
-    if (group.carries && group.carries.from > group.travel) problems.push(`"${group.id}" carries from ${group.carries.from}, past its travel of ${group.travel}.`);
-    if (group.on !== undefined && !movers.has(group.on)) problems.push(`"${group.id}" is mounted on "${group.on}", which is no slide or turn.`);
+    if (group.modelledAt > group.travel) problems.push(say("motion.problems.drawnPastTravel", { group: group.id, at: group.modelledAt, travel: group.travel }));
+    if (group.startsAt !== undefined && group.startsAt > group.travel && !turnsRound(group)) problems.push(say("motion.problems.startsPastTravel", { group: group.id, at: group.startsAt, travel: group.travel }));
+    if (group.carries && group.carries.from > group.travel) problems.push(say("motion.problems.carriesPastTravel", { group: group.id, at: group.carries.from, travel: group.travel }));
+    if (group.on !== undefined && !movers.has(group.on)) problems.push(say("motion.problems.mountedOnNothing", { group: group.id, on: group.on }));
     if (group.kind === "turn" && group.drivenBy) {
       const belt = belts.get(group.drivenBy.belt);
-      if (!belt) problems.push(`"${group.id}" turns with "${group.drivenBy.belt}", which is no belt.`);
-      else if (belt.speed === undefined) problems.push(`"${group.id}" turns with "${belt.id}", which has no speed. Give the belt a speed in mm/s.`);
+      if (!belt) problems.push(say("motion.problems.turnsWithNoBelt", { group: group.id, belt: group.drivenBy.belt }));
+      else if (belt.speed === undefined) problems.push(say("motion.problems.beltHasNoSpeed", { group: group.id, belt: belt.id }));
     }
   }
   for (const copy of copies) {
-    if (stations && !stations.has(copy.at)) problems.push(`The copy "${copy.id}" of "${copy.of}" stands at "${copy.at}", which is no station.`);
-    if (copy.on === copy.id) problems.push(`"${copy.id}" can't be held by itself.`);
-    else if (copy.on !== undefined && !holdsThings(copy.on)) problems.push(`"${copy.id}" rides on "${copy.on}", which is no belt, slide, turn or carried thing.`);
+    if (stations && !stations.has(copy.at)) problems.push(say("motion.problems.copyAtNoStation", { copy: copy.id, of: copy.of, station: copy.at }));
+    if (copy.on === copy.id) problems.push(say("motion.problems.holdsItself", { thing: copy.id }));
+    else if (copy.on !== undefined && !holdsThings(copy.on)) problems.push(say("motion.problems.ridesOnNothing", { thing: copy.id, on: copy.on }));
   }
-  for (const belt of proposal.belts) if (belt.on !== undefined && !movers.has(belt.on)) problems.push(`"${belt.id}" is mounted on "${belt.on}", which is no slide or turn.`);
+  for (const belt of proposal.belts) if (belt.on !== undefined && !movers.has(belt.on)) problems.push(say("motion.problems.mountedOnNothing", { group: belt.id, on: belt.on }));
   const mounted = mountLoop(movers);
-  if (mounted) problems.push(`Groups are mounted on each other in a loop: ${mounted.join(" → ")}.`);
+  if (mounted) problems.push(say("motion.problems.mountLoop", { loop: mounted.join(" → ") }));
   const holding = holdLoop(proposal.groups);
   const driven = new Set(proposal.groups.flatMap((group) => (group.kind === "turn" && group.drivenBy ? [group.id] : [])));
-  if (holding) problems.push(`Carried things hold each other in a loop: ${holding.join(" → ")}.`);
+  if (holding) problems.push(say("motion.problems.holdLoop", { loop: holding.join(" → ") }));
   if (!mounted) problems.push(...pinLoops(movers, new Set(proposal.cycle.flatMap((found) => (found.do === "move" ? [found.group] : [])))).problems);
   const steps = new Map(proposal.cycle.map((found) => [found.id, found]));
   for (const found of proposal.cycle) {
-    if (found.do === "run" && !belts.has(found.belt)) problems.push(`Step "${found.id}" runs "${found.belt}", which is no belt.`);
-    if (found.do === "run" && found.to !== undefined && stations && !stations.has(found.to)) problems.push(`Step "${found.id}" runs to "${found.to}", which is no station.`);
+    if (found.do === "run" && !belts.has(found.belt)) problems.push(say("motion.problems.runsNoBelt", { step: found.id, belt: found.belt }));
+    if (found.do === "run" && found.to !== undefined && stations && !stations.has(found.to)) problems.push(say("motion.problems.runsToNoStation", { step: found.id, station: found.to }));
     if (found.do === "move") {
       const group = movers.get(found.group);
-      if (group === undefined) problems.push(`Step "${found.id}" moves "${found.group}", which is no slide or turn.`);
-      else if (driven.has(group.id)) problems.push(`Step "${found.id}" moves "${group.id}", which turns with its belt and has no steps of its own.`);
-      else if (found.to > group.travel && !(group.kind === "turn" && group.spins)) problems.push(`Step "${found.id}" moves "${found.group}" to ${found.to}, past its travel of ${group.travel}.`);
+      if (group === undefined) problems.push(say("motion.problems.movesNothing", { step: found.id, group: found.group }));
+      else if (driven.has(group.id)) problems.push(say("motion.problems.movesDriven", { step: found.id, group: group.id }));
+      else if (found.to > group.travel && !(group.kind === "turn" && group.spins)) problems.push(say("motion.problems.movesPastTravel", { step: found.id, group: found.group, to: found.to, travel: group.travel }));
     }
     if (found.do === "pass") {
-      if (!things.has(found.thing)) problems.push(`Step "${found.id}" passes "${found.thing}", which is no carried group.`);
-      if (found.to === found.thing) problems.push(`Step "${found.id}" passes "${found.thing}" to itself.`);
-      else if (found.to !== GROUND && found.to !== AWAY && !holdsThings(found.to)) problems.push(`Step "${found.id}" passes "${found.thing}" to "${found.to}", which is no belt, slide, turn or carried thing, nor "${GROUND}" or "${AWAY}".`);
-      if (found.at !== undefined && stations && !stations.has(found.at)) problems.push(`Step "${found.id}" puts "${found.thing}" at "${found.at}", which is no station.`);
+      if (!things.has(found.thing)) problems.push(say("motion.problems.passesNothing", { step: found.id, thing: found.thing }));
+      if (found.to === found.thing) problems.push(say("motion.problems.passesToItself", { step: found.id, thing: found.thing }));
+      else if (found.to !== GROUND && found.to !== AWAY && !holdsThings(found.to)) problems.push(say("motion.problems.passesToNothing", { step: found.id, thing: found.thing, to: found.to, ground: GROUND, away: AWAY }));
+      if (found.at !== undefined && stations && !stations.has(found.at)) problems.push(say("motion.problems.putsAtNoStation", { step: found.id, thing: found.thing, station: found.at }));
     }
     const before = waitsFor(found.start);
-    if (before !== undefined && !steps.has(before)) problems.push(`Step "${found.id}" waits for "${before}", which is no step.`);
+    if (before !== undefined && !steps.has(before)) problems.push(say("motion.problems.waitsForNothing", { step: found.id, before }));
   }
   const loop = waitingLoop(proposal.cycle);
-  if (loop) problems.push(`Steps wait for each other in a loop: ${loop.join(" → ")}.`);
+  if (loop) problems.push(say("motion.problems.waitLoop", { loop: loop.join(" → ") }));
   else problems.push(...movesAtOnce(proposal.cycle));
   return problems;
 }
@@ -340,11 +342,11 @@ export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "sp
 const AT_ONCE = 1e-9;
 
 /** Two moves of one group at the same time, in the cycle's order: the group can't go two ways at once. Other groups may move together. */
-function movesAtOnce(cycle: readonly LinkedStep[]): string[] {
+function movesAtOnce(cycle: readonly LinkedStep[]): Said[] {
   const { times } = timing(cycle);
   const moves = cycle.filter((found) => found.do === "move");
   const meet = (a: StepTime, b: StepTime) => a.start < b.end - AT_ONCE && b.start < a.end - AT_ONCE;
-  return moves.flatMap((a, at) => moves.slice(at + 1).flatMap((b) => (b.group === a.group && meet(times.get(a.id)!, times.get(b.id)!) ? [`Steps "${a.id}" and "${b.id}" both move "${a.group}" at the same time. Start one after the other ends.`] : [])));
+  return moves.flatMap((a, at) => moves.slice(at + 1).flatMap((b) => (b.group === a.group && meet(times.get(a.id)!, times.get(b.id)!) ? [say("motion.problems.movesAtOnce", { one: a.id, other: b.id, group: a.group })] : [])));
 }
 
 /** What the checks need of a step: its name, its start rule, its time, and what it moves, runs or passes. The motion file's steps have these too. */
@@ -607,6 +609,8 @@ export const RunEvent = z.discriminatedUnion("type", [
     ...when,
     type: z.literal("tool"),
     id: z.string().min(1),
+    /** The tool's own name, such as "part_info", which picks the row's icon. A chat from before Kinemate kept it has none. */
+    tool: z.string().min(1).optional(),
     words: z.string().min(1),
     paths: z.array(PartPath),
     box: z.tuple([Vector, Vector]).optional(),

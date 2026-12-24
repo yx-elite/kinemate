@@ -1,6 +1,8 @@
+import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { Person } from "./person.ts";
 import { RevisionId } from "./revision.ts";
+import { refusing } from "./said.ts";
 
 /**
  * <workspace>/modules/<module>/versions/vNNN/version.json, written once, when you save a version.
@@ -21,13 +23,15 @@ export type VersionFile = z.infer<typeof VersionFile>;
 /** The longest note a version takes, in characters. */
 export const NOTE_LONGEST = 120;
 
+/** Why `note` can't stand beside a version, or null. */
+export function noteProblem(note: string): Said | null {
+  if (!note.trim()) return say("names.noteEmpty");
+  if (note.trim().length > NOTE_LONGEST) return say("names.noteTooLong", { most: NOTE_LONGEST });
+  return /[\r\n]/.test(note.trim()) ? say("names.noteOneLine") : null;
+}
+
 /** A short note on a version, such as "Before the gripper change": one line, at most `NOTE_LONGEST` characters. */
-export const VersionNote = z
-  .string()
-  .trim()
-  .min(1, "A note can't be empty.")
-  .max(NOTE_LONGEST, `A note is at most ${NOTE_LONGEST} characters.`)
-  .refine((note) => !/[\r\n]/.test(note), "A note is one line.");
+export const VersionNote = z.string().trim().superRefine(refusing(noteProblem));
 
 /** versions/vNNN/note.json. The one part of a version that can change: the builder can write or clear its note later. */
 export const NoteFile = z.object({ format: z.literal(1), note: VersionNote });

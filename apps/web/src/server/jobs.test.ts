@@ -5,6 +5,7 @@ import { Readable } from "node:stream";
 import { estimateStep, type JobEnd } from "@kinemate/geometry";
 import { CACHE_RECIPE, type Person, type Step } from "@kinemate/schema";
 import { importStep, modulePaths, publishCache, takeLock } from "@kinemate/workspace";
+import { asIs, say } from "@kinemate/words";
 import { describe, expect, it, onTestFinished, vi } from "vitest";
 import { createJobs, type JobWork } from "./jobs";
 
@@ -49,7 +50,7 @@ describe("the job queue", () => {
     const id = jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: first.work });
     expect(jobs.add(moduleRef("infeed"), { kind: "scan", revision: "rev01", work: controlled().work })).toBe(id);
 
-    first.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: ["last line"] });
+    first.finish({ state: "failed", code: "CRASHED", said: asIs("It stopped."), log: ["last line"] });
     await new Promise((resolve) => setTimeout(resolve, 0));
     expect(await jobs.list(moduleRef("infeed"))).toEqual([
       {
@@ -89,7 +90,7 @@ describe("the job queue", () => {
 
   it.each<JobEnd>([
     { state: "done", peakMemory: 1 },
-    { state: "failed", code: "NOT_STEP", message: "This file is not a STEP file.", log: [] },
+    { state: "failed", code: "NOT_STEP", said: say("jobs.notStep"), log: [] },
   ])("processes a revision only once its scan has ended ($state)", async (end) => {
     const jobs = createJobs();
     const scan = controlled();
@@ -214,6 +215,7 @@ describe("the job queue", () => {
 
   it.each([
     ["keeps", "READ_FAILED", false],
+    ["keeps", "NO_PARTS", false],
     ["keeps", "TOO_BIG", false],
     ["runs again", "CRASHED", true],
   ] as const)("when you build again, it %s a %s failure, and runs it again when you ask", async (_, code, again) => {
@@ -221,7 +223,7 @@ describe("the job queue", () => {
     // Jobs that run for real end at once: the worker isn't there.
     vi.stubEnv("KINEMATE_WORKER", path.join(root, "no-worker"));
     const jobs = createJobs();
-    jobs.add(held, { kind: "process", revision: revision.id, work: async () => ({ state: "failed", code, message: "It failed.", log: [] }) });
+    jobs.add(held, { kind: "process", revision: revision.id, work: async () => ({ state: "failed", code, said: asIs("It failed."), log: [] }) });
     /** The one job of the module, once it has ended. A real job first copies the STEP in and checks it, which can take seconds on Windows. */
     const ended = async () => {
       await expect.poll(async () => (await jobs.list(held)).map((job) => job.state), { timeout: 15_000 }).toEqual(["failed"]);
@@ -244,7 +246,7 @@ describe("the job queue", () => {
     const jobs = createJobs();
     const scan = controlled();
     jobs.add(held, { kind: "scan", revision: revision.id, work: scan.work });
-    scan.finish({ state: "failed", code: "CRASHED", message: "It stopped.", log: [] });
+    scan.finish({ state: "failed", code: "CRASHED", said: asIs("It stopped."), log: [] });
     await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
 
     // Another run saved the parts tree meanwhile.

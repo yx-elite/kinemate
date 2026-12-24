@@ -1,0 +1,171 @@
+/**
+ * Reaching the AI that {{agent}} runs on. `program` is the name of an AI program, such as Claude Code or Codex, and
+ * `service` the name of a company or its AI, such as OpenAI. Names stay as they are.
+ */
+export const ai = {
+  // The setup checks: is the program there, are you signed in, does it answer?
+  problems: {
+    missing: "Kinemate can't find {{program}} on this computer.",
+    signedOut: "{{program}} is installed, but you are not signed in.",
+    keyRejected: "This key was rejected.",
+    keyNotValid: "{{service}} says this API key isn't valid.",
+    notAnthropicKey: "This isn't an Anthropic API key. It starts with sk-ant-.",
+    usageLimit: "You reached your {{program}} usage limit.",
+    // `time` is a time today, such as "3:00 PM".
+    resetsAt: "It resets at {{time}}.",
+    // `time` is a weekday and a time, such as "Monday 3:00 PM".
+    resetsOn: "It resets on {{time}}.",
+    billing: "Your API account has no credit.",
+    tooOld: "Your {{program}} is too old for Kinemate.",
+    update: "Update {{program}} to version {{version}} or newer.",
+    updateFrom: "Update {{program}} to version {{version}} or newer. This one is {{found}}.",
+    keychain: "The keychain didn't let Kinemate save or read your key.",
+    failed: "Something went wrong.",
+    noSavedKey: "No API key is saved in your keychain. Enter it again.",
+    noKey: "No API key is saved. Add yours in Settings.",
+    testKeyFirst: "Test the key before Kinemate saves it.",
+    takesNoKey: "This AI takes no API key.",
+    noCheck: '{{program}} has no "{{check}}" check.',
+    notAsAsked: "{{program}} answered, but not as asked: {{words}}",
+    noAnswer: "{{program}} couldn't answer.",
+    noAnswerWithin: "{{program}} didn't answer within {{seconds}} seconds.",
+    stoppedWithoutAnswer: "{{program}} stopped without an answer.",
+    ended: "{{program}} ended.",
+    programEnded: "The program ended.",
+    refusedRequest: "{{program}} refused the request.",
+    unsure: "{{program}} didn't say if you are signed in.",
+    notSignedOutWithin: "{{program}} didn't sign out within {{seconds}} seconds.",
+    notSignedOut: "{{program}} couldn't sign out.",
+    stillSignedOut: "{{program}} finished, but you are still not signed in.",
+    stoppedBeforeSignIn: "{{program}} stopped before you signed in.",
+  },
+  // A check that passed says what it found.
+  passed: {
+    signedIn: "Signed in",
+    // `plan` is the name of a plan, such as "ChatGPT Plus".
+    signedInWith: "Signed in with {{plan}}",
+    signedInWithKey: "Signed in with an {{service}} API key",
+    withYourKey: "With your API key",
+    withYourServiceKey: "With your {{service}} API key",
+    claudePlan: "Claude subscription",
+    keySaved: "Saved in your keychain",
+    keyNowSaved: "Key saved in your keychain",
+    answered: "Answered in {{seconds}} s",
+    answeredFor: "Answered in {{seconds}} s · US ${{usd}}",
+    // The price is Kinemate's own estimate.
+    answeredForAbout: "Answered in {{seconds}} s · about US ${{usd}}",
+    // `where` is the text `runsOn` below.
+    answeredElsewhere: "Answered in {{seconds}} s · {{where}}. Web search may not work there.",
+  },
+  // `host` is an internet address, such as "api.example.com".
+  runsOn: "Runs on {{host}} (from your {{program}} settings)",
+  // The one thing to do next: a button, or words with a command to copy after them.
+  fixes: {
+    install: "Install {{program}}",
+    signIn: "Sign in",
+    newKey: "Get a new key",
+    addCredit: "Add credit",
+    run: "Open a terminal and run",
+    runInside: "Open a terminal, run {{command}} and sign in with",
+  },
+  // The keychain is where the computer keeps passwords.
+  keychain: {
+    save: "The keychain didn't let Kinemate save your API key.",
+    read: "The keychain didn't let Kinemate read your API key.",
+    delete: "The keychain didn't let Kinemate delete your API key.",
+  },
+  // Why a message to {{agent}} couldn't start, or ended early.
+  run: {
+    installFirst: "Kinemate can't find {{program}} on this computer. Install it, then try again.",
+    signInFirst: "{{program}} is installed, but you are not signed in. Open a terminal, run {{command}}, then try again.",
+    signInAgain: "{{program}} says you are not signed in. Sign in, then try again.",
+    noPrice: "Kinemate has no price for the model {{model}}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.",
+    noPriceForDefault: "Kinemate has no price for this AI's default model, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.",
+    // `why` is another program's own words.
+    proposalNotSaved: "Kinemate couldn't save the proposal: {{why}}",
+    notStopped: "Kinemate couldn't end the program: {{why}}",
+    endedEarly: "{{program}} ended in the middle of the turn: {{why}}",
+    toolboxMissing: "The tool box didn't start ({{status}}).",
+    refused: "The model refused the request.",
+    tooLong: "The model reached the most it may write in one answer.",
+    tooManySteps: "{{agent}} took too many steps in one turn.",
+    unknownEnd: "The turn ended for a reason Kinemate doesn't know: {{reason}}.",
+    noReason: "{{program}} ended the turn without saying how.",
+    withError: "{{program}} ended the turn with an error.",
+    stoppedWithError: "{{program}} stopped with an error.",
+    noThread: "{{program}} opened no thread.",
+    noResume: "{{program}} can't go on from a session.",
+    noInstructions: "This version of {{program}} can't take {{agent}}'s instructions. Update {{program}}, then try again.",
+  },
+  // Why something in the chat with {{agent}} can't be done now.
+  chat: {
+    setUpFirst: "Set up the AI in Settings first.",
+    writeFirst: "Write something for {{agent}} first.",
+    // `module` is the name of a part of the machine someone builds, such as "Infeed".
+    busy: "{{agent}} is already working in {{module}}. This computer runs one at a time.",
+    stillWorking: "{{agent}} is still working in this chat. Stop it first, then delete the chat.",
+    runEnded: "This run has ended.",
+    ended: "This chat has ended.",
+    startNew: "This chat has ended. Start a new one.",
+    noSuchMessage: "That message isn't in this chat.",
+    answeredAlready: "This change was answered already.",
+    nothingToUndo: "There is no change of {{agent}}'s left to undo in this chat.",
+    // `names` are steps or camera shots, and `count` how many.
+    undoClash_one: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change it by hand instead.",
+    undoClash_other: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change them by hand instead.",
+    // Stands for a message with no words that asked {{agent}} to find what moves.
+    findWhatMoves: "Find what moves",
+  },
+  // What {{agent}} does now, one line in the chat for each step. "Step" and "shot" as on the timeline.
+  doing: {
+    overview: "Looking at the whole machine",
+    lookingInside: "Looking inside {{part}}",
+    lookingAt: "Looking at {{part}}",
+    searching: 'Searching for "{{words}}"',
+    onePlace: "Looking at the parts in one place",
+    asking: "Asking you a question",
+    handingIn: "Handing in what moves",
+    readingCycle: "Reading the cycle",
+    changingSteps_one: "Changing a step",
+    changingSteps_other: "Changing {{count}} steps",
+    addingStep: "Adding a step",
+    removingStep: "Removing step {{step}}",
+    // `what` is a name, or one or more of the lines under `group`.
+    changing: "Changing {{what}}",
+    askingApproved: "Asking to change a step you approved",
+    playingFrom: "Playing the cycle from {{from}} s",
+    playing: "Playing {{from}} to {{to}} s of the cycle",
+    choosingStep: "Choosing step {{step}} on the timeline",
+    choosingSteps_one: "Choosing {{count}} step on the timeline",
+    choosingSteps_other: "Choosing {{count}} steps on the timeline",
+    namingHides: "Naming what hides step {{step}}",
+    suggestingViews_one: "Suggesting a view",
+    suggestingViews_other: "Suggesting {{count}} views",
+    planningTour: "Planning the tour",
+    suggestingTour_one: "Suggesting a tour of {{count}} shot",
+    suggestingTour_other: "Suggesting a tour of {{count}} shots",
+    readingCamera: "Reading the camera line",
+    changingShots_one: "Changing a shot",
+    changingShots_other: "Changing {{count}} shots",
+    addingShot: "Adding a shot",
+    removingShot: "Removing a shot",
+    searchingWeb: "Searching the web",
+    searchingWebFor: "Searching the web for {{words}}",
+    // `site` is a website, such as "example.com".
+    reading: "Reading {{site}}",
+    readingPage: "Reading a web page",
+    using: "Using {{tool}}",
+  },
+  // What changes of a belt or a moving group. `id` is its name, or the word `it`.
+  group: {
+    it: "it",
+    on: "what {{id}} is mounted on",
+    carries: "what {{id}} carries",
+    startsAt: "where {{id}} starts",
+    spins: "whether {{id}} spins",
+    drivenBy: "what drives {{id}}",
+    pinnedTo: "what {{id}} is pinned to",
+    speed: "the speed of {{id}}",
+    copies: "the copies of {{id}}",
+  },
+} as const;

@@ -1,6 +1,7 @@
 import type { SDKAssistantMessageError, SDKMessage, SDKResultMessage } from "@anthropic-ai/claude-agent-sdk";
 import type { ProblemKind } from "@kinemate/schema";
-import type { ClaudeKind } from "./kind.ts";
+import { dateText, t } from "@kinemate/words";
+import { CLAUDE_CODE, type ClaudeKind } from "./kind.ts";
 
 export type TestOutcome = { ok: true; answer: string; costUsd: number } | { ok: false; problem: ProblemKind; message?: string };
 
@@ -20,7 +21,7 @@ const TOO_OLD = /does not support this model; version (\S+) or newer is required
  */
 export function readTestQuestion(messages: readonly SDKMessage[], mode: ClaudeKind, stderr = ""): TestOutcome {
   const tooOld = [...messages.map(wordsOf), stderr].join("\n").match(TOO_OLD);
-  if (tooOld) return { ok: false, problem: "too-old", message: `Update Claude Code to version ${tooOld[1]} or newer.` };
+  if (tooOld) return { ok: false, problem: "too-old", message: t("ai.problems.update", { program: CLAUDE_CODE, version: tooOld[1]! }) };
 
   let found: ProblemKind | undefined;
   let resetsAt: number | undefined;
@@ -39,7 +40,7 @@ export function readTestQuestion(messages: readonly SDKMessage[], mode: ClaudeKi
   if (result?.subtype === "success" && !result.is_error) {
     return { ok: true, answer: result.result.trim(), costUsd: result.total_cost_usd };
   }
-  const words = (result ? wordsOf(result) : "") || stderr.trim() || "Claude Code stopped without an answer.";
+  const words = (result ? wordsOf(result) : "") || stderr.trim() || t("ai.problems.stoppedWithoutAnswer", { program: CLAUDE_CODE });
   return { ok: false, problem: "failed", message: words };
 }
 
@@ -54,12 +55,12 @@ function wordsOf(message: SDKMessage): string {
 
 /**
  * Says when the usage limit resets, if Claude Code said. `resetsAt` is in seconds since 1970.
- * The time shows in this computer's own clock and language.
+ * The time shows in this computer's own clock, the way its reader writes it.
  */
 function resetMessage(resetsAt: number | undefined): string | undefined {
   if (resetsAt === undefined) return undefined;
   const at = new Date(resetsAt * 1000);
   const today = at.toDateString() === new Date().toDateString();
-  const time = at.toLocaleString(undefined, { weekday: today ? undefined : "long", hour: "numeric", minute: "2-digit" });
-  return `You reached your Claude usage limit. It resets ${today ? "at" : "on"} ${time}.`;
+  const time = dateText(at, { weekday: today ? undefined : "long", hour: "numeric", minute: "2-digit" });
+  return `${t("ai.problems.usageLimit", { program: "Claude" })} ${today ? t("ai.problems.resetsAt", { time }) : t("ai.problems.resetsOn", { time })}`;
 }

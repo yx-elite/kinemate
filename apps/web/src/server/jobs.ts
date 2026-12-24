@@ -2,6 +2,7 @@ import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
 import { currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
+import { type Said, say, told } from "@kinemate/words";
 import { type ModuleRef, moduleKey } from "./module-ref";
 
 /**
@@ -26,22 +27,23 @@ const LOOK_ELSEWHERE_EVERY = 1_000;
 export type JobWork = (signal: AbortSignal, onMessage: (message: ProgressMessage) => void) => Promise<JobEnd>;
 
 /** How a job ended. A job that threw, such as after a takeover, fails with any `KinemateError` code. */
-type Ended = JobEnd | { state: "failed"; code: string; message: string; log: string[] };
+type Ended = JobEnd | { state: "failed"; code: string; said: Said; log: string[] };
 
 /**
  * Failures that come back the same on every try, until the file or this computer changes: the file
- * isn't STEP, OpenCascade can't read it or finds no solid in it, it needs more memory than this
+ * isn't STEP or lists no parts, OpenCascade can't read it or finds no solid in it, it needs more memory than this
  * computer has, or the workspace's copy isn't the imported file.
  */
-const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }>["code"] | "STEP_CHANGED">(["NOT_STEP", "READ_FAILED", "NO_SOLIDS", "TOO_BIG", "STEP_CHANGED"]);
+const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }>["code"] | "STEP_CHANGED">(["NOT_STEP", "NO_PARTS", "READ_FAILED", "NO_SOLIDS", "TOO_BIG", "STEP_CHANGED"]);
 
 /**
  * A job in the queue. `bytes` is the size of the STEP file it reads now, the whole file or a
  * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
  * `started` and `stepStarted` are times on this computer's clock, in ms.
  */
-type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "error" | "pieces"> & {
+type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "pieces"> & {
   module: string;
+  error: { code: string; said: Said; log: string[] } | null;
   bytes: number;
   work: JobWork;
   stop: AbortController;
@@ -82,7 +84,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
     const end: Ended = await job.work(job.stop.signal, (message) => showProgress(job, message, clock())).catch(failure);
     if (end.state === "failed" && !job.stop.signal.aborted) {
       job.state = "failed";
-      job.error = { code: end.code, message: end.message, log: end.log };
+      job.error = { code: end.code, said: end.said, log: end.log };
     } else {
       remove(job);
     }
@@ -146,7 +148,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
       secondsLeft: null,
       seconds: null,
       elsewhere: job.person,
-      error: stopped ? { code: "STOPPED_ELSEWHERE", message: `Processing stopped on ${shownName(job.person)}'s computer.`, log: [] } : null,
+      error: stopped ? { code: "STOPPED_ELSEWHERE", message: told(say("jobs.stoppedElsewhere", { person: shownName(job.person) })), log: [] } : null,
       pieces: null,
     }));
   }
@@ -222,14 +224,14 @@ function shown({ id, kind, revision, state, step, count, error, bytes, started, 
   const estimate = step && stepStarted !== undefined ? estimateStep(step, bytes, (now - stepStarted) / 1000, { reopen }) : undefined;
   const progress = count && count.total > 0 ? count.done / count.total : (estimate?.progress ?? null);
   const seconds = started === undefined || state !== "running" ? null : (now - started) / 1000;
-  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error, pieces };
+  return { id, kind, revision, state, step, count, progress, secondsLeft: estimate?.secondsLeft ?? null, seconds, elsewhere: null, error: error && { code: error.code, message: told(error.said), log: error.log }, pieces };
 }
 
 /** A job that threw, such as after a takeover, fails with the reason a person can read. */
 function failure(error: unknown): Ended {
-  if (error instanceof KinemateError) return { state: "failed", code: error.code, message: error.message, log: [] };
+  if (error instanceof KinemateError) return { state: "failed", code: error.code, said: error.said, log: [] };
   console.error("A Kinemate job failed:", error);
-  return { state: "failed", code: "CRASHED", message: CRASHED, log: [String(error)] };
+  return { state: "failed", code: "CRASHED", said: CRASHED, log: [String(error)] };
 }
 
 const KEY = Symbol.for("kinemate.jobs.kept");

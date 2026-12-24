@@ -1,8 +1,9 @@
 import type { NewSessionResponse } from "@agentclientprotocol/sdk/unstable";
 import { type AiModel, AiModels, type CheckProblem, type CheckResult, type CheckStep, RunEffort, RunModel } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { noteKeyThatWorked, typedOrSaved } from "../key-check.ts";
 import { answeredWords } from "../prices.ts";
-import { errorText, passed, problem } from "../problems.ts";
+import { errorText, installFix, passed, problem, runFix } from "../problems.ts";
 import { acpProgramVersion, olderThan } from "./find-program.ts";
 import { ProbeSignedOut, ProbeTimeout, withProbe } from "./probe.ts";
 import { answeredBy, tokensOf } from "./reader.ts";
@@ -18,24 +19,24 @@ const KEY_REFUSED = /api key not valid|invalid api key|incorrect api key|api_key
 
 /** Words that say the program is older than Kinemate works with, or undefined. A run doesn't start on it either. */
 export function tooOld(spec: AcpProgram, version: string): string | undefined {
-  if (spec.minimumVersion && olderThan(version, spec.minimumVersion)) return `Update ${spec.name} to version ${spec.minimumVersion} or newer. This one is ${version}.`;
+  if (spec.minimumVersion && olderThan(version, spec.minimumVersion)) return t("ai.problems.updateFrom", { program: spec.name, version: spec.minimumVersion, found: version });
 }
 
 /** The program, or the problem that stops every tick after "installed". */
 async function installed(spec: AcpProgram, step: CheckStep): Promise<{ program: string; version: string } | CheckProblem> {
   const found = await acpProgramVersion(spec);
-  if (!found) return problem(step, "missing", `Kinemate can't find ${spec.name} on this computer.`, spec.fixes.install);
+  if (!found) return problem(step, "missing", t("ai.problems.missing", { program: spec.name }), installFix(spec.name, spec.fixes.install));
   const old = tooOld(spec, found.version);
-  return old ? problem(step, "too-old", old, spec.fixes.update) : found;
+  return old ? problem(step, "too-old", old, runFix(spec.fixes.update)) : found;
 }
 
 /** A failed probe as a tick: signed out, a key refused, out of quota, or the program's own words. */
 function probeProblem(spec: AcpProgram, step: CheckStep, error: unknown): CheckProblem {
-  if (error instanceof ProbeSignedOut || signedOutError(error)) return problem(step, "signed-out", `${spec.name} is installed, but you are not signed in.`, spec.fixes.signIn);
-  if (quotaError(spec, error)) return problem(step, "usage-limit", `You reached your ${spec.name} usage limit. ${errorWords(error)}`, null);
+  if (error instanceof ProbeSignedOut || signedOutError(error)) return problem(step, "signed-out", t("ai.problems.signedOut", { program: spec.name }), runFix(spec.fixes.signIn.command, spec.fixes.signIn.inside));
+  if (quotaError(spec, error)) return problem(step, "usage-limit", `${t("ai.problems.usageLimit", { program: spec.name })} ${errorWords(error)}`, null);
   if (error instanceof ProbeTimeout) return problem(step, "failed", error.message, null);
   const words = errorWords(error) || errorText(error);
-  if (KEY_REFUSED.test(words)) return problem(step, "key-rejected", `${spec.name} says this API key isn't valid.`, null);
+  if (KEY_REFUSED.test(words)) return problem(step, "key-rejected", t("ai.problems.keyNotValid", { service: spec.name }), null);
   return problem(step, "failed", words, null);
 }
 
@@ -52,13 +53,13 @@ export async function acpCheck(spec: AcpProgram, step: CheckStep, typed?: string
     const found = await installed(spec, step);
     return "program" in found ? passed(step, `${spec.name} ${found.version}`) : found;
   }
-  if (step !== "signed-in" && step !== "test-question") return problem(step, "failed", `${spec.name} has no "${step}" tick.`, null);
+  if (step !== "signed-in" && step !== "test-question") return problem(step, "failed", t("ai.problems.noCheck", { program: spec.name, check: step }), null);
   const found = await installed(spec, step);
   if (!("program" in found)) return found;
   const own = spec.apiKey && typed;
   const apiKey = await typedOrSaved(spec.apiKey?.secret, own || undefined);
   try {
-    if (step === "signed-in") return await withProbe(spec, found.program, apiKey, SIGNED_IN_MS, async () => passed(step, apiKey ? "With your API key" : "Signed in"));
+    if (step === "signed-in") return await withProbe(spec, found.program, apiKey, SIGNED_IN_MS, async () => passed(step, apiKey ? t("ai.passed.withYourKey") : t("ai.passed.signedIn")));
     return noteKeyThatWorked(spec.apiKey?.secret, own || undefined, await testQuestion(spec, found.program, apiKey));
   } catch (error) {
     return probeProblem(spec, step, error);
@@ -75,7 +76,7 @@ async function testQuestion(spec: AcpProgram, program: string, apiKey: string | 
     const { stopReason, said, usage, usd, meta } = await ask("Reply with the single word: ready.");
     const notice = spec.notice?.test(said) ? said.replace(spec.notice, "").trim() : undefined;
     if (notice) return probeProblem(spec, step, new Error(notice));
-    if (stopReason !== "end_turn" || !/ready/i.test(said)) return problem(step, "failed", `${spec.name} answered, but not as asked: ${said.trim().slice(0, 200) || stopReason}`, null);
+    if (stopReason !== "end_turn" || !/ready/i.test(said)) return problem(step, "failed", t("ai.problems.notAsAsked", { program: spec.name, words: said.trim().slice(0, 200) || stopReason }), null);
     // The program's own cost when it says one, else Kinemate's estimate from the tokens, as in a run.
     const model = answeredBy(meta) ?? configOption(session.configOptions, "model")?.currentValue;
     return passed(step, answeredWords((performance.now() - started) / 1000, usd !== undefined ? { usd } : usage && { model, tokens: tokensOf(usage, spec.geminiCounts) }));

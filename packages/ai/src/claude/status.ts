@@ -1,7 +1,8 @@
 import type { CheckProblem, ProviderStatus } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { ClaudeKind } from "./kind.ts";
 import { KeychainError, readApiKey } from "../keychain.ts";
-import { errorText, NO_SAVED_KEY, problem } from "../problems.ts";
+import { errorText, problem } from "../problems.ts";
 import { claudeRunsOnWords, yourGateway } from "./environment.ts";
 import { claudeCodeVersion } from "./find-claude-code.ts";
 import { signedIn } from "./login-status.ts";
@@ -24,7 +25,7 @@ async function secondCheck(kind: ClaudeKind, program: string): Promise<{ check: 
       return check.ok ? { account: email } : { check };
     }
     if (await readApiKey()) return {};
-    return { check: problem("key-saved", "keychain", NO_SAVED_KEY) };
+    return { check: problem("key-saved", "keychain", t("ai.problems.noSavedKey")) };
   } catch (error) {
     if (error instanceof KeychainError) return { check: problem("key-saved", "keychain") };
     return { check: problem(kind === "claude-code" ? "signed-in" : "key-saved", "failed", errorText(error)) };

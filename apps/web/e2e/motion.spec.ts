@@ -1568,6 +1568,25 @@ async function chatWhenDone(page: Page) {
   await expect(footer(card(page))).toContainText("Done");
 }
 
+test("a quick look into Free view and back stays in Camera view: the camera drawn on the machine doesn't move the view any more as it goes", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, film, view } = await onCameraRow(page);
+  await shots.nth(1).click();
+  await expect(film).toBeVisible();
+  // It brings itself into sight 0.4 s after Free view opens, and fades for 0.2 s: the clicks in between are the ones that count.
+  for (const after of [250, 300, 350]) {
+    await view("Free view").evaluate((free, { after }) => {
+      const camera = [...free.closest('[role="radiogroup"]')!.querySelectorAll<HTMLElement>('[role="radio"]')].find((one) => one !== free)!;
+      (free as HTMLElement).click();
+      return new Promise<void>((done) => setTimeout(() => (camera.click(), done()), after));
+    }, { after });
+    // Longer than it would have waited.
+    await page.waitForTimeout(500);
+    await expect(view("Camera view")).toBeChecked();
+    await expect(page.getByText("You moved the view.")).toBeHidden();
+  }
+});
+
 test("you chat about a shot from its card; Kinora's change waits: the film shows its shot or the one now, nothing of the tour can be changed meanwhile, Reject leaves the tour, Accept makes it yours, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { dock, shots, shot, film, view } = await onCameraRow(page);

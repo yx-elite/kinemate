@@ -1,6 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { InitializeResponse, McpServerStdio, SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
+import { t } from "@kinemate/words";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { isObject } from "./connection.ts";
 import { type AcpProgram, ACP_PROGRAMS, SERVER_NAME } from "./programs.ts";
@@ -36,7 +37,7 @@ function merge(a: Record<string, unknown>, b: Record<string, unknown>): Record<s
 /** The program can't take Kinora's instructions, so the run doesn't start without them. */
 export class NoInstructions extends Error {
   constructor(spec: AcpProgram) {
-    super(`This version of ${spec.name} can't take Kinora's instructions. Update ${spec.name}, then try again.`);
+    super(t("ai.run.noInstructions", { program: spec.name }));
     this.name = "NoInstructions";
   }
 }

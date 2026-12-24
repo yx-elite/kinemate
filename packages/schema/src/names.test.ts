@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { say } from "@kinemate/words";
 import { moduleIdFor, moduleNameProblem, nameEnding, nameProblem } from "./names.ts";
 
 describe("nameProblem", () => {
@@ -8,7 +9,7 @@ describe("nameProblem", () => {
   });
 
   it.each(["a<b", "a>b", "a:b", 'a"b', "a/b", "a\\b", "a|b", "a?b", "a*b"])("refuses %s, which Windows doesn't allow", (name) => {
-    expect(nameProblem(name)).toMatch(/can't use these characters/);
+    expect(nameProblem(name)).toEqual(say("names.characters"));
   });
 
   it.each(["", "   ", "Line.", ".hidden", "tab\there", "CON", "con", "Aux.txt", "COM1", "lpt9", "x".repeat(101)])("refuses %j", (name) => {
@@ -28,8 +29,8 @@ describe("module names", () => {
   });
 
   it("refuses a name whose folder would be empty or reserved by Windows", () => {
-    expect(moduleNameProblem("+++")).toMatch(/letter or number/);
-    expect(moduleNameProblem("con-")).toMatch(/Windows keeps/);
+    expect(moduleNameProblem("+++")).toEqual(say("names.needsLetter"));
+    expect(moduleNameProblem("con-")).toEqual(say("names.keptByWindows", { name: "con" }));
     expect(moduleNameProblem("Gripper")).toBeNull();
   });
 });

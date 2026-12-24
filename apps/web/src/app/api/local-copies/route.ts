@@ -1,3 +1,4 @@
+import { say } from "@kinemate/words";
 import { clearLocalCopies, KinemateError } from "@kinemate/workspace";
 import { defineRoute } from "@/server/define-route";
 import { helperJobs } from "@/server/jobs";
@@ -8,7 +9,7 @@ import { helperJobs } from "@/server/jobs";
  */
 export const DELETE = defineRoute({
   handler: async () => {
-    if (helperJobs().busy()) throw new KinemateError("PROCESSING", "Processing is running on this computer. Clear the local copies when it ends.");
+    if (helperJobs().busy()) throw new KinemateError("PROCESSING", say("errors.processing"));
     await clearLocalCopies();
   },
 });

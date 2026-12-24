@@ -4,7 +4,7 @@ import path from "node:path";
 import { locale, setLocale } from "@kinemate/words";
 import { saveSettings, settingsPath } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { offeredLanguages, setLanguageOf } from "./language";
+import { firstLanguage, offeredLanguages, setLanguageOf } from "./language";
 
 let home: string;
 
@@ -19,9 +19,10 @@ afterEach(async () => {
   await rm(home, { recursive: true, force: true });
 });
 
+const asking = (headers: HeadersInit) => new Request("http://127.0.0.1:3000/", { headers });
 /** The locale of a page that a browser with these languages asks for. */
 async function shownTo(languages: string) {
-  await setLanguageOf(new Request("http://127.0.0.1:3000/", { headers: { "accept-language": languages } }));
+  await setLanguageOf(asking({ "accept-language": languages }));
   return locale();
 }
 
@@ -54,5 +55,18 @@ describe("setLanguageOf", () => {
   it("follows the computer when the settings file is broken, so the page that says so can still be read", async () => {
     await writeFile(settingsPath(), "{ broken");
     expect(await shownTo("zh-CN")).toBe("zh-CN");
+  });
+});
+
+describe("firstLanguage", () => {
+  it("takes the language of the first window that asks after a restart, and nothing later changes it", async () => {
+    Reflect.deleteProperty(globalThis, Symbol.for("kinemate.locale"));
+    // The tool box asks too, and names no language.
+    await firstLanguage(asking({}));
+    expect(locale()).toBe("en");
+    await firstLanguage(asking({ "accept-language": "zh-CN" }));
+    expect(locale()).toBe("zh-CN");
+    await firstLanguage(asking({ "accept-language": "en-GB" }));
+    expect(locale()).toBe("zh-CN");
   });
 });

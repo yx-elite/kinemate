@@ -1,7 +1,9 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import type { CheckResult, SignInEnd, SignInState } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { cleanEnvironment } from "./environment.ts";
 import { findClaudeCode } from "./find-claude-code.ts";
+import { CLAUDE_CODE } from "./kind.ts";
 import { signedInCheck } from "./login-status.ts";
 import { errorText, problem } from "../problems.ts";
 import { commandFor, runProgram, stopProgram } from "@kinemate/programs";
@@ -76,8 +78,8 @@ export async function signOut(timeLimitMs = SIGN_OUT_TIME_LIMIT_MS): Promise<Che
   const output = await runProgram(program, ["auth", "logout"], { env, timeoutMs: timeLimitMs }).catch((error: unknown) => errorText(error));
   forgetQuietStatus();
   if (typeof output === "string") return problem("signed-in", "failed", output);
-  if (output.timedOut) return problem("signed-in", "failed", `Claude Code didn't sign out within ${Math.round(timeLimitMs / 1000)} seconds.`);
-  if (output.code !== 0) return problem("signed-in", "failed", lastLine(output.stderr) ?? "Claude Code couldn't sign out.");
+  if (output.timedOut) return problem("signed-in", "failed", t("ai.problems.notSignedOutWithin", { program: CLAUDE_CODE, seconds: Math.round(timeLimitMs / 1000) }));
+  if (output.code !== 0) return problem("signed-in", "failed", lastLine(output.stderr) ?? t("ai.problems.notSignedOut", { program: CLAUDE_CODE }));
   return freshCheck(program);
 }
 
@@ -141,8 +143,8 @@ function endOf(stop: Running["stop"], code: number | null, check: CheckResult, e
   const done = (ended: SignInEnd, message: string | null = null): Done => ({ state: "done", ended, message, check });
   if (stop) return done(stop);
   if (check.ok) return done("signed-in");
-  if (code === 0) return done("failed", "Claude Code finished, but you are still not signed in.");
-  return done("failed", lastLine(errors) ?? "Claude Code stopped before you signed in.");
+  if (code === 0) return done("failed", t("ai.problems.stillSignedOut", { program: CLAUDE_CODE }));
+  return done("failed", lastLine(errors) ?? t("ai.problems.stoppedBeforeSignIn", { program: CLAUDE_CODE }));
 }
 
 /** Claude Code's own short message: its last line of errors. */

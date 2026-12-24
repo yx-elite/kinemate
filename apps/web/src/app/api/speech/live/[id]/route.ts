@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { defineRoute, fail } from "@/server/define-route";
 import { cancelLive, feedLive } from "@/server/speech-live";
 
@@ -10,7 +11,7 @@ export const POST = defineRoute({
   fileBody: true,
   handler: async (_, { id }: { id: string }, request) => {
     const body = await request.arrayBuffer();
-    if (body.byteLength % 4 !== 0) return fail(400, "BAD_REQUEST", "The sound is not whole samples.");
+    if (body.byteLength % 4 !== 0) return fail(400, "BAD_REQUEST", t("speech.errors.notWhole"));
     return feedLive(id, new Float32Array(body));
   },
 });

@@ -42,9 +42,10 @@ export type WorkerRequest = z.infer<typeof WorkerRequest>;
 
 /**
  * Why a job failed, when the worker knows. A crash has no code: the worker ends without `done`.
- * TOO_BIG: even one part alone needs more memory than this computer has.
+ * NO_PARTS: the STEP file lists none. TOO_BIG: even one part alone, `part`, needs more memory than this
+ * computer has.
  */
-export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_SOLIDS", "READ_FAILED", "TOO_BIG"]);
+export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_PARTS", "NO_SOLIDS", "READ_FAILED", "TOO_BIG"]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;
 
 /** Real progress inside a step, such as 412 of 991 shapes. */
@@ -61,7 +62,7 @@ export const WorkerMessage = z.discriminatedUnion("type", [
   z.object({ type: z.literal("count"), ...Count.shape }),
   /** The job finished. `peakMemory` is the worker's highest memory use, in bytes. */
   z.object({ type: z.literal("done"), peakMemory: z.int().nonnegative() }),
-  z.object({ type: z.literal("error"), code: WorkerErrorCode, message: z.string() }),
+  z.object({ type: z.literal("error"), code: WorkerErrorCode, part: z.string().optional() }),
 ]);
 export type WorkerMessage = z.infer<typeof WorkerMessage>;
 

@@ -19,7 +19,7 @@ export const DELETE = defineRoute({
     try {
       await deleteProviderKey(kind);
     } catch (error) {
-      if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.message);
+      if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.said);
       throw error;
     }
     if (isClaude(kind)) await dropProvider((now) => now === "api-key");

@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -66,12 +66,12 @@ import {
   usedModel,
   writeRunCheck,
 } from "@kinemate/workspace";
+import { asIs, listText, type Said, say, t } from "@kinemate/words";
 import { helperBuilders } from "./builders";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { lineOf, ownShots, saveShots, tourNow } from "./tour-line";
 import { madeTour, shotsBefore } from "@/lib/kinora-shots";
-import { AGENT } from "@/lib/agent";
 
 /**
  * How long Kinora may go without doing anything (no words, no tool use) before the run stops, not
@@ -88,57 +88,56 @@ export const RUN_NEWS_WAIT_MS = 25_000;
 /** Another run goes on. Nothing started. */
 export class AiRunBusyError extends KinemateError {
   constructor(module: string) {
-    super("AI_RUN_BUSY", `${AGENT} is already working in ${module}. This computer runs one at a time.`);
+    super("AI_RUN_BUSY", say("ai.chat.busy", { module }));
   }
 }
 
 /** No way to talk to the AI is chosen yet. */
 export class AiNotSetUpError extends KinemateError {
   constructor() {
-    super("AI_NOT_SET_UP", "Set up the AI in Settings first.");
+    super("AI_NOT_SET_UP", say("ai.chat.setUpFirst"));
   }
 }
 
 /** Claude Code isn't on this computer, or no API key is saved for API key mode. */
 export class ClaudeCodeMissingError extends KinemateError {
-  constructor(message = "Kinemate can't find Claude Code on this computer. Install it, then try again.") {
-    super("CLAUDE_CODE_MISSING", message);
+  constructor(said: Said) {
+    super("CLAUDE_CODE_MISSING", said);
   }
 }
 
 /** The run asked about isn't going on any more, or never was. */
 export class AiRunNotFoundError extends KinemateError {
-  constructor(message = "This run has ended.") {
-    super("AI_RUN_NOT_FOUND", message);
+  constructor(said = say("ai.chat.runEnded")) {
+    super("AI_RUN_NOT_FOUND", said);
   }
 }
 
 /** A message with no words that doesn't ask to find what moves: nothing to send. */
 export class EmptyMessageError extends KinemateError {
   constructor() {
-    super("EMPTY_MESSAGE", `Write something for ${AGENT} first.`);
+    super("EMPTY_MESSAGE", say("ai.chat.writeFirst"));
   }
 }
 
 /** The chat's run still goes on, so its chat can't be deleted yet. */
 export class AiRunGoingError extends KinemateError {
   constructor() {
-    super("AI_RUN_GOING", `${AGENT} is still working in this chat. Stop it first, then delete the chat.`);
+    super("AI_RUN_GOING", say("ai.chat.stillWorking"));
   }
 }
 
 /** There is no change of Kinora's in this chat left to undo. */
 export class NothingToUndoError extends KinemateError {
   constructor() {
-    super("NOTHING_TO_UNDO", `There is no change of ${AGENT}'s left to undo in this chat.`);
+    super("NOTHING_TO_UNDO", say("ai.chat.nothingToUndo"));
   }
 }
 
 /** Steps or shots changed after Kinora's change, so undoing it would lose those edits. Nothing was undone. */
 export class UndoClashError extends KinemateError {
   constructor(names: readonly string[]) {
-    const which = names.length === 1 ? names[0] : `${names.slice(0, -1).join(", ")} and ${names.at(-1)}`;
-    super("UNDO_CLASH", `Nothing was undone: ${which} changed after ${AGENT}'s change, and undoing it would lose that edit. Change ${names.length === 1 ? "it" : "them"} by hand instead.`);
+    super("UNDO_CLASH", say("ai.chat.undoClash", { names: listText(names), count: names.length }));
   }
 }
 
@@ -292,7 +291,7 @@ export function createRuns({
     const key = moduleKey(held);
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
     // Checked with no wait before the chat is taken below, so a delete that started first wins.
-    if (chat !== undefined && deleting.has(chat)) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
+    if (chat !== undefined && deleting.has(chat)) throw new AiRunNotFoundError(say("ai.chat.startNew"));
     const previous = kept.chats.get(key);
     const going = goingChat();
     const rewinds = from !== undefined && chat !== undefined && previous?.id === chat;
@@ -302,7 +301,7 @@ export function createRuns({
       if (!rewinds || going !== previous || !going.run) throw new AiRunBusyError(going.moduleName);
       going.run.stop("stopped");
     }
-    if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError("This chat has ended. Start a new one.");
+    if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError(say("ai.chat.startNew"));
     const others = [...kept.chats.values()];
     const turn: Turn = { message, find, choice, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
@@ -543,7 +542,7 @@ export function createRuns({
     current.add = onEvent;
     current.decide = (id, accept) => {
       const resolve = waits.get(id);
-      if (!resolve) throw new AiRunNotFoundError("This change was answered already.");
+      if (!resolve) throw new AiRunNotFoundError(say("ai.chat.answeredAlready"));
       resolve(accept);
     };
 
@@ -579,9 +578,8 @@ export function createRuns({
           stopCurrent(current, "lock-lost");
           return null;
         }
-        const why = errorText(error);
-        onEvent({ type: "change-end", id, result: "failed", why: why.slice(0, 2000) });
-        return why;
+        onEvent({ type: "change-end", id, result: "failed", why: errorText(error).slice(0, 2000) });
+        return errorInEnglish(error);
       }
     };
 
@@ -603,7 +601,7 @@ export function createRuns({
         onEvent({ type: "change", id, why: change.why, ...made.shown, ask });
         return await settle(id, made, ask, ended);
       } catch (error) {
-        return errorText(error);
+        return errorInEnglish(error);
       }
     };
 
@@ -616,8 +614,7 @@ export function createRuns({
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
       current.run = await launch({ python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange }, how.connection);
     } catch (error) {
-      const message = error instanceof Error ? error.message : String(error);
-      onEvent({ type: "end", end: "failed", message, seconds: seconds(), ...cost });
+      onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
       await addUsage(usage("failed"));
       throw error;
     }
@@ -708,7 +705,7 @@ export function createRuns({
      */
     async undo(held: HeldLock, workspaceId: string, id: string, change?: string): Promise<MotionFile> {
       const current = ofModule(held);
-      if (!current || current.id !== id) throw new AiRunNotFoundError("This chat has ended.");
+      if (!current || current.id !== id) throw new AiRunNotFoundError(say("ai.chat.ended"));
       const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
       if (made.length === 0) throw new NothingToUndoError();
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
@@ -786,9 +783,6 @@ export function createRuns({
 /** A model for a usage line or a proposal, left out when none is known. */
 const withModel = (model: string | undefined) => (model ? { model } : {});
 
-/** Words for what went wrong, without the code name of Kinemate's errors. */
-const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
-
 /** The motion that plays in the module now: Kinora's draft while it waits for the engineer, else the saved one. */
 async function playing(held: HeldLock): Promise<MotionFile | null> {
   const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
@@ -821,7 +815,7 @@ function cutOf(events: readonly RunEvent[], from: number): number {
   // A chat from before turns has no event for its first one: it starts at the first event.
   if (events[0]?.type !== "turn") starts.unshift(0);
   const cut = starts[from];
-  if (cut === undefined) throw new AiRunNotFoundError("That message isn't in this chat.");
+  if (cut === undefined) throw new AiRunNotFoundError(say("ai.chat.noSuchMessage"));
   return cut;
 }
 
@@ -848,7 +842,7 @@ function fromFile(key: string, { head, events }: Chat): Current {
 /** The start of what a turn asked, on one line, for its usage line. A turn with no words that finds what moves says so. */
 function askedText(turn: { message: string; find: boolean }): string {
   const words = turn.message.replace(/\s+/g, " ").trim();
-  if (!words) return turn.find ? "Find what moves" : "";
+  if (!words) return turn.find ? t("ai.chat.findWhatMoves") : "";
   return words.length > USAGE_ASKED_LENGTH ? `${words.slice(0, USAGE_ASKED_LENGTH - 1)}…` : words;
 }
 
@@ -865,9 +859,9 @@ export async function connectionOf(kind: ProviderKind): Promise<Connection> {
   const found = await adapterFor(kind)
     .connect()
     .catch((error: unknown) => {
-      throw error instanceof KeychainError ? new KinemateError("KEYCHAIN", error.message) : error;
+      throw error instanceof KeychainError ? new KinemateError("KEYCHAIN", error.said) : error;
     });
-  if ("missing" in found) throw new ClaudeCodeMissingError(found.missing);
+  if ("missing" in found) throw new ClaudeCodeMissingError(asIs(found.missing));
   return found;
 }
 

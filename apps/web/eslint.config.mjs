@@ -119,7 +119,7 @@ const eslintConfig = defineConfig([
   {
     files: translated,
     plugins: { i18next },
-    rules: { "i18next/no-literal-string": ["error", { framework: "react", mode: "all", message: "Put this text in packages/words and show it with t().", ...notText }] },
+    rules: { "i18next/no-literal-string": ["error", { framework: "react", mode: "all", "should-validate-template": true, message: "Put this text in packages/words and show it with t().", ...notText }] },
   },
   {
     // Only the helper, its routes and src/server, starts programs and reads the keychain.
