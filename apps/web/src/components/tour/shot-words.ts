@@ -1,6 +1,6 @@
 import { blocksOf, carriedThings, type ChangedShot, dollyOf, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
 import { factsText, numberText, t } from "@kinemate/words";
-import { wordsFor } from "@/components/motion/timeline/words";
+import { apart, wordsFor } from "@/components/motion/timeline/words";
 import { type MoveKind, moveOf } from "./camera-moves";
 import { wayOf } from "./tour-path";
 
@@ -19,6 +19,8 @@ export type ShotNames = { numbers: ReadonlyMap<string, number>; motion: MotionFi
 const round = (value: number) => (Math.abs(value) < 1 ? Math.round(value * 100) / 100 : Math.round(value * 10) / 10);
 const text = (value: number) => numberText(round(value), 2);
 const metres = (mm: number) => text(mm / 1000);
+/** From how many metres to how many, such as "3.2" and "1.9", and two that lie close together as "1.06" and "1.12". */
+const metresTo = (from: number, to: number) => apart(from / 1000, to / 1000, (value, more) => numberText(value, (Math.abs(value) < 1 ? 2 : 1) + more), 0);
 const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /** A change of distance smaller than this share is no closer and no further. */
@@ -48,7 +50,7 @@ function cameraSays({ before, after, stood }: Kept, names: ReturnType<typeof nam
   if (now && was) {
     const [from, to] = [lengthOf(was), lengthOf(now)];
     return [
-      ...(was.eye === now.eye ? [] : [{ now: t(now.eye > was.eye ? "tour.changes.higher" : "tour.changes.lower"), detail: t("tour.changes.metres", { from: metres(was.eye), to: metres(now.eye) }) }]),
+      ...(was.eye === now.eye ? [] : [{ now: t(now.eye > was.eye ? "tour.changes.higher" : "tour.changes.lower"), detail: t("tour.changes.metres", metresTo(was.eye, now.eye)) }]),
       ...(same(was.points, now.points) ? [] : [{ now: t("tour.changes.anotherWay"), detail: round(from / 1000) === round(to / 1000) ? undefined : t("tour.changes.metres", { from: metres(from), to: metres(to) }) }]),
     ];
   }
@@ -59,10 +61,11 @@ function cameraSays({ before, after, stood }: Kept, names: ReturnType<typeof nam
   const moves: Said[] = had === has || has === "way" || has === "follow" ? [] : [{ now: t(`tour.changes.moves.${has}`), detail: t("tour.changes.movesBefore", { move: t(`tour.changes.moves.${had}`) }) }];
   // Another step brings its own view: naming the step says it.
   const framed = ({ parts, from, camera }: TourShot) => (camera ? { camera } : { parts, from });
-  if (same(framed(before), framed(after)) || was) return [...follows, ...moves];
+  if (was) return follows.length + moves.length > 0 ? [...follows, ...moves] : [{ now: t("tour.changes.anotherView") }];
+  if (same(framed(before), framed(after))) return [...follows, ...moves];
   const [there, here] = [stood ?? dollyOf(before), own];
   const [from, to] = [there && awayOf(there), here && awayOf(here)];
-  if (from && to && Math.abs(to / from - 1) > SAME_DISTANCE) return [{ now: t(to < from ? "tour.changes.closer" : "tour.changes.further"), detail: t("tour.changes.distance", { from: metres(from), to: metres(to) }) }, ...follows, ...moves];
+  if (from && to && Math.abs(to / from - 1) > SAME_DISTANCE) return [{ now: t(to < from ? "tour.changes.closer" : "tour.changes.further"), detail: t("tour.changes.distance", metresTo(from, to)) }, ...follows, ...moves];
   return follows.length > 0 ? [...follows, ...moves] : [{ now: t("tour.changes.anotherView") }, ...moves];
 }
 

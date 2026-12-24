@@ -1,5 +1,5 @@
-import { type ApprovedAsk, AWAY, GROUND, type MoveProfile } from "@kinemate/schema";
-import { factsText, numberText, t } from "@kinemate/words";
+import { type ApprovedAsk, AWAY, GROUND } from "@kinemate/schema";
+import { factsText, numberText, profileText, t } from "@kinemate/words";
 
 type Change = ApprovedAsk["changes"][number];
 
@@ -17,9 +17,6 @@ function stepText(step: ApprovedAsk["step"]): string {
   return station === undefined ? t(`motion.step.${goes}`, { name, to }) : t(`motion.step.${goes}At`, { name, to, station });
 }
 
-const profileText = (profile: MoveProfile | null) =>
-  typeof profile === "object" && profile ? t("ai.approved.ownProfile", { up: Math.round(profile.speedUp * 100), down: Math.round(profile.slowDown * 100) }) : t(`chat.changed.profiles.${profile ?? "smooth"}`);
-
 /** One thing that would change, from what to what, such as "time 0.5 s → 0.3 s". */
 function changeText(change: Change, step: ApprovedAsk["step"]): string {
   /** Both values in words. A thing the step doesn't have yet is "nothing". */
@@ -36,7 +33,7 @@ function changeText(change: Change, step: ApprovedAsk["step"]): string {
     case "time":
       return t("ai.approved.time", { from: change.from ?? 0, to: change.to });
     case "profile":
-      return t("ai.approved.profile", { from: profileText(change.from), to: profileText(change.to) });
+      return t("ai.approved.profile", { from: profileText(change.from ?? "smooth"), to: profileText(change.to) });
     case "axis":
       return t("ai.approved.axis", both(change, point));
     case "origin":

@@ -7,6 +7,12 @@ type Said = { id: string; start: Start } & ({ do: "move"; group: string; to: num
 /** A number with at most one decimal, such as "0.5" or "1,200". */
 export const round = (value: number) => numberText(Math.round(value * 10) / 10, 1);
 
+/** Two values in words, from one to the other, with as many decimals as it takes to tell them apart, so a small change never reads as none. */
+export function apart<T>(from: T, to: T, words: (value: T, decimals: number) => string, decimals: number): { from: string; to: string } {
+  const at = [0, 1, 2, 3].map((more) => decimals + more).find((some) => words(from, some) !== words(to, some)) ?? decimals;
+  return { from: words(from, at), to: words(to, at) };
+}
+
 /** A number with all its `decimals`, such as "3.0", for one that changes in its place. */
 export const fixed = (value: number, decimals: number) => numberText(Number(value.toFixed(decimals)), decimals, { minimumFractionDigits: decimals, useGrouping: false });
 
@@ -35,16 +41,17 @@ export function wordsFor(found: { belts: readonly PlayedBelt[]; groups: readonly
   const passes = (to: string) => (to === GROUND ? "setDown" : kindOf(to) === "carried" ? "onto" : "passes");
   /** Whether a group turns, so its numbers are degrees and not mm. */
   const turns = (id: string) => kindOf(id) === "turn";
+  /** What a step does, such as "Pop-up to 100 mm" or "Top belt runs to Lift". */
+  const what = (step: Said) => {
+    const name = nameOf(ownerOf(step));
+    if (step.do === "move") return t(turns(step.group) ? "motion.step.turn" : "motion.step.slide", { name, to: round(step.to) });
+    if (step.do === "run") return step.to ? t("motion.step.runsTo", { name, station: step.to }) : t("motion.step.runs", { name });
+    if (step.to === AWAY) return t("motion.step.leaves", { name });
+    const to = nameOf(step.to);
+    return step.at ? t(`motion.step.${passes(step.to)}At`, { name, to, station: step.at }) : t(`motion.step.${passes(step.to)}`, { name, to });
+  };
   return {
-    /** What a step does, such as "Pop-up to 100 mm" or "Top belt runs to Lift". */
-    what: (step: Said) => {
-      const name = nameOf(ownerOf(step));
-      if (step.do === "move") return t(turns(step.group) ? "motion.step.turn" : "motion.step.slide", { name, to: round(step.to) });
-      if (step.do === "run") return step.to ? t("motion.step.runsTo", { name, station: step.to }) : t("motion.step.runs", { name });
-      if (step.to === AWAY) return t("motion.step.leaves", { name });
-      const to = nameOf(step.to);
-      return step.at ? t(`motion.step.${passes(step.to)}At`, { name, to, station: step.at }) : t(`motion.step.${passes(step.to)}`, { name, to });
-    },
+    what,
     /**
      * A step's own short label on its bar: where it goes, or that it runs. A slide shows which way
      * from where it stood (`from`): ↑ out, ↓ back, such as "↑25".
@@ -74,14 +81,17 @@ export function wordsFor(found: { belts: readonly PlayedBelt[]; groups: readonly
       if (step.to === from) return t("timeline.does.staysAt", { at: way.to });
       return t(step.to > from ? "timeline.does.extends" : "timeline.does.retracts", way);
     },
-    /** When a step starts, such as "first", "after Pop-up, wait 0.5 s" or "with Top belt". */
-    start: (step: Said) => {
+    /**
+     * When a step starts, such as "first", "after Pop-up, wait 0.5 s" or "with Top belt". With `whole`, the
+     * other step is named by what it does, "after Pop-up to 100 mm", to tell two steps of one group apart.
+     */
+    start: (step: Said, whole = false) => {
       const { start } = step;
-      const seconds = start.wait ? round(start.wait) : undefined;
+      const seconds = start.wait ? numberText(start.wait, 2) : undefined;
       if ("first" in start) return seconds === undefined ? t("timeline.start.first") : t("timeline.start.firstWait", { seconds });
       const [rule, id] = "after" in start ? (["after", start.after] as const) : (["with", start.with] as const);
       const other = byId.get(id);
-      const name = other ? nameOf(ownerOf(other)) : id;
+      const name = !other ? id : whole ? what(other) : nameOf(ownerOf(other));
       return seconds === undefined ? t(`timeline.start.${rule}`, { name }) : t(`timeline.start.${rule}Wait`, { name, seconds });
     },
     nameOf,
