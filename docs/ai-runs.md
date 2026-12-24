@@ -218,9 +218,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Kinora about this machine", with the **/** key at its end. Click it or press **/** and it opens wide, with room for three lines.
   Open, its hint adds ", or type / for commands and @ for parts", because a / typed there lists the
   commands below and an @ the parts.
-  The cards on the stage (Parts, the selected part, Look, the tools bar) fade away, so the bar
-  and the machine have the stage. Escape or a click elsewhere makes it small again and brings the
-  cards back as they were. While you write, a thin light runs round the bar (`glow-ring`): lime in
+  What it then covers, such as the tools bar or the view cube, fades away. Escape or a click elsewhere makes
+  it small again and brings them back. While you write, a thin light runs round the bar (`glow-ring`): lime in
   dark mode, the text colour in light mode. Where the stage is narrow, the dock stands above the tools bar.
 - **Send** (or Enter) sends what you wrote. It is grey while the box is empty. `/find` at the
   start asks Kinora to find what moves, with the rest as a hint; anything else is a question.
@@ -230,8 +229,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   the machine at once, and add copies), `/views` (suggest views of the machine at work) and `/tour`
   (suggest a showcase tour).
   Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type / for commands"),
-  until **New chat**. The bar flows in a soft arc into the chat card, which unfolds upward from its foot on
-  the right. **Open the chat**, in the wide bar, opens the card without sending, for past chats.
+  until **New chat**. The bar flows in a soft arc into the chat's own bar, at the foot of its
+  panel. **Open the chat**, in the wide bar, opens the chat without sending, for past chats.
 - **Under each message**, while you point at it: the time it was sent and **Copy**. Your own
   messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
@@ -239,10 +238,12 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
   them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
   handed in after that message stays the module's newest, so Kinora still sees it.
-- **While the chat is open**, the cards stay away: Kinora's work shows on the machine itself.
-  Close the chat with its X, or Escape, and the bar flows back to the dock. Escape first closes a
-  menu or list that is open over the chat. Going to another page closes the
-  chat too, so that page shows its own cards. A reload opens with the chat shut.
+- **The open chat** is a panel, on the right at first (see "The panels" in [viewer.md](viewer.md#the-panels)). It shares
+  its place with the details panel: a click on a step brings the step to the front, a message you send brings the chat,
+  and their upright names switch between them. Put the chat away with the button at the end of its title, and the bar flows
+  back to the dock. On the Look page the look settings then have their place back. A chat that floats has an X, and
+  Escape shuts it too, after a menu or list that is open over it. Going to another page closes the
+  chat, so that page shows its own panels. A reload opens with the chat shut.
 - **News on the dock.** While Kinora works and the chat is shut, the dock says "Kinora is working"
   with the seconds. When the run ends while the chat is shut, it says how it ended until you open
   the chat. Clicking it opens the chat. Someone who isn't the builder sees "See what Kinora found"

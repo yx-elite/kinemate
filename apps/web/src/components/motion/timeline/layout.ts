@@ -8,13 +8,62 @@ export type Row = {
   steps: MotionStep[];
   /** For a pulley that turns with its belt and has no steps of its own: that belt's id. */
   follows?: string;
+  /** Its name without the words every row of its section starts with, such as "J2 lower arm" under "Robot". */
+  short?: string;
 };
 /** The heading over the rows of what the machine carries. */
 export const CARRIED = "Carried";
 /** The heading over the pulleys that only turn with their belt. */
 const COUPLED = "Coupled pulleys";
-/** Rows under one heading: the belts, a station, the groups near none, or what the machine carries. */
+/** Rows under one heading: the belts, a station, an arm, the groups near none, or what the machine carries. */
 export type Section = { name: string; rows: Row[] };
+
+const capital = (words: string) => words.replace(/^./, (letter) => letter.toUpperCase());
+
+/** The words every name starts with, whole words only: "Robot" for "Robot J1" and "Robot J2". */
+function sharedStart(names: readonly string[]): string {
+  const [first, ...others] = names.map((name) => name.split(" "));
+  if (!first || others.length === 0) return "";
+  let count = 0;
+  while (count < first.length - 1 && others.every((name) => name[count] === first[count] && name.length > count + 1)) count++;
+  return first.slice(0, count).join(" ");
+}
+
+/** How many groups must stand one on another before they are an arm: a slide with a turn on it is just a station's. */
+const ARM = 3;
+
+/**
+ * The arms of a machine: groups mounted one on another at least three deep, such as a robot's joints or a
+ * gantry's axes, with all that is mounted on them, from the foot to the tool. An arm is named by the
+ * words its moving joints' names share at their start, or by its foot. A pulley that only turns with
+ * its belt is no joint.
+ */
+export function armsOf({ groups, steps }: Pick<MotionFile, "groups" | "steps">): { root: string; name: string; members: Mover[] }[] {
+  const moves = new Set(steps.flatMap((step) => (step.do === "move" ? [step.group] : [])));
+  const movers = new Map(groups.flatMap((group) => (group.kind === "carried" || onlyFollows(group, moves) ? [] : [[group.id, group] as const])));
+  /** The groups `group` stands on, itself first and the foot last. A mount that goes round is cut. */
+  const under = (group: Mover) => {
+    const line = [group];
+    for (let next = group.on === undefined ? undefined : movers.get(group.on); next && !line.includes(next); next = next.on === undefined ? undefined : movers.get(next.on)) line.push(next);
+    return line;
+  };
+  const byRoot = new Map<string, { group: Mover; deep: number }[]>();
+  for (const group of movers.values()) {
+    const line = under(group);
+    const root = line.at(-1)!.id;
+    byRoot.set(root, [...(byRoot.get(root) ?? []), { group, deep: line.length }]);
+  }
+  return [...byRoot].flatMap(([root, found]) => {
+    if (!found.some(({ deep }) => deep >= ARM)) return [];
+    const members = found.sort((a, b) => a.deep - b.deep).map(({ group }) => group);
+    const moving = members.filter((member) => moves.has(member.id));
+    return [{ root, name: sharedStart((moving.length > 1 ? moving : members).map((member) => member.name)) || movers.get(root)!.name, members }];
+  });
+}
+type Mover = Exclude<MotionFile["groups"][number], { kind: "carried" }>;
+
+/** Whether a group is a pulley that only turns with its belt: none of the steps in `moves` turns it. */
+const onlyFollows = (group: Mover, moves: ReadonlySet<string>) => group.kind === "turn" && group.drivenBy !== undefined && !moves.has(group.id);
 
 /** Where something stands, in mm in the drawing's frame. */
 type Point = readonly [number, number, number];
@@ -27,7 +76,10 @@ const distance = (a: Point, b: Point) => Math.hypot(a[0] - b[0], a[1] - b[1], a[
  * the machine carries: a carried thing's row holds the steps that pass it on, and shows who holds
  * it, with the pulleys that only turn with their belt (`drivenBy`, with no steps of their own) just
  * before it, each its own row, in the order of their belts. Rows go by when they first move, and those that
- * never move last; carried things keep the file's order. A heading with no rows is left out.
+ * never move last; carried things keep the file's order. The joints of an arm (see `armsOf`) stay
+ * together under a heading of their own, after the station the arm stands at, from its foot to its
+ * tool. A heading with no rows is left out, and one whose name is taken gets a number, as two
+ * stations may share a name, or an arm and its station.
  */
 export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, times: ReadonlyMap<string, StepTime>, middles?: ReadonlyMap<string, Point>): Section[] {
   const stepsOf = new Map<string, MotionStep[]>();
@@ -43,26 +95,42 @@ export function sectionsOf(motion: Pick<MotionFile, "belts" | "groups" | "statio
   const atStation = motion.stations.map((station): Section => ({ name: station.name, rows: [] }));
   const unplaced: Section = { name: motion.stations.length ? "Not at a station" : "Moving groups", rows: [] };
   const coupled: Section = { name: COUPLED, rows: [] };
+  const nearestStation = (id: string) => {
+    const middle = middles?.get(id);
+    return middle === undefined ? -1 : motion.stations.reduce((best, station, at) => (best < 0 || distance(middle, station.at) < distance(middle, motion.stations[best].at) ? at : best), -1);
+  };
+  const arms = armsOf(motion);
+  const inArm = new Set(arms.flatMap((arm) => arm.members.map((member) => member.id)));
+  const armsAt = new Map<number, Section[]>();
+  for (const { root, name, members } of arms) {
+    const rows = members.map((member): Row => ({ ...rowOf(member.id, member.name, member.kind), ...(member.name.startsWith(`${name} `) && { short: capital(member.name.slice(name.length + 1)) }) }));
+    const at = nearestStation(root);
+    armsAt.set(at, [...(armsAt.get(at) ?? []), { name, rows: [...rows.filter((row) => row.steps.length > 0), ...rows.filter((row) => row.steps.length === 0)] }]);
+  }
   for (const group of motion.groups) {
-    if (group.kind === "carried") continue;
+    if (group.kind === "carried" || inArm.has(group.id)) continue;
     const row = rowOf(group.id, group.name, group.kind);
     if (group.kind === "turn" && group.drivenBy && row.steps.length === 0) {
       coupled.rows.push({ ...row, follows: group.drivenBy.belt });
       continue;
     }
-    const middle = middles?.get(group.id);
-    const nearest = middle === undefined ? -1 : motion.stations.reduce((best, station, at) => (best < 0 || distance(middle, station.at) < distance(middle, motion.stations[best].at) ? at : best), -1);
+    const nearest = nearestStation(group.id);
     (nearest < 0 ? unplaced : atStation[nearest]).rows.push(row);
   }
-  for (const section of [...atStation, unplaced]) {
-    byStart(section.rows);
-    sections.push(section);
-  }
+  atStation.forEach((section, at) => sections.push({ ...section, rows: byStart(section.rows) }, ...(armsAt.get(at) ?? [])));
+  sections.push(...(armsAt.get(-1) ?? []), { ...unplaced, rows: byStart(unplaced.rows) });
   const beltAt = new Map(motion.belts.map((belt, at) => [belt.id, at]));
   coupled.rows.sort((a, b) => (beltAt.get(a.follows!) ?? Infinity) - (beltAt.get(b.follows!) ?? Infinity) || a.name.localeCompare(b.name));
   sections.push(coupled);
   sections.push({ name: CARRIED, rows: carriedThings(motion.groups).map((thing) => rowOf(thing.id, thing.name, "carried")) });
-  return sections.filter((section) => section.rows.length > 0);
+  const names = new Set<string>();
+  return sections.flatMap((section) => {
+    if (section.rows.length === 0) return [];
+    let { name } = section;
+    for (let n = 2; names.has(name); n++) name = `${section.name} ${n}`;
+    names.add(name);
+    return [{ ...section, name }];
+  });
 }
 
 /** The steps in the order they start, as the step list numbers them: by start, then as the file lists them. */
@@ -71,6 +139,20 @@ export function stepOrder(steps: readonly MotionStep[], times: ReadonlyMap<strin
     .map((step, at) => ({ step, at }))
     .sort((a, b) => (times.get(a.step.id)?.start ?? 0) - (times.get(b.step.id)?.start ?? 0) || a.at - b.at)
     .map(({ step }) => step);
+}
+
+/**
+ * The steps of a row to draw between `from` and `to` seconds, each with its place in the row: those
+ * that run then, and the one before a wait that goes on then. The row goes by start. A row that
+ * fades out can still hold a step the motion has no longer: it has no time any more, and is left out.
+ */
+export function stepsNear(steps: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, from: number, to: number): { step: MotionStep; at: number; start: number; end: number }[] {
+  return steps.flatMap((step, at) => {
+    const time = times.get(step.id);
+    if (!time) return [];
+    const until = Math.max(time.end, times.get(steps[at + 1]?.id ?? "")?.start ?? 0);
+    return until >= from && time.start <= to ? [{ step, at, ...time }] : [];
+  });
 }
 
 /** A little before and after a time, so a step that ends where another starts counts as ended. */
@@ -202,14 +284,14 @@ export function waiting(start: Start, wait: number): Start {
 export const nudged = (start: Start, by: number): Start => waiting(start, Math.max(0, (start.wait ?? 0) + by));
 
 /** A name for a new step of `owner` that no step has yet, such as "stop1-2". */
-export function newStepId(steps: readonly MotionStep[], owner: string): string {
+function newStepId(steps: readonly MotionStep[], owner: string): string {
   const taken = new Set(steps.map((step) => step.id));
   const base = owner.slice(0, 36);
   for (let n = 1; ; n++) if (!taken.has(`${base}-${n}`)) return `${base}-${n}`;
 }
 
 /** How long a step you add takes at first, in seconds. */
-export const NEW_STEP_TIME = 0.5;
+const NEW_STEP_TIME = 0.5;
 
 /**
  * A step you add on `row` at `seconds`: yours, not approved, half a second long, starting then. A

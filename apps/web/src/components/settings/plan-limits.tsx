@@ -12,7 +12,7 @@ const WINDOWS: Record<string, string> = {
 };
 
 /** A limit's name: "Weekly, Fable" for one model, and "Weekly, all models" beside one. In the side panel, shorter. */
-export function limitName(window: string, { small = false, scoped = false } = {}): string {
+function limitName(window: string, { small = false, scoped = false } = {}): string {
   const model = /^seven_day:(.+)$/.exec(window)?.[1];
   if (model) return small ? `Weekly ${model}` : `Weekly, ${model}`;
   if (window === "seven_day" && scoped && !small) return "Weekly, all models";
@@ -34,6 +34,15 @@ export function timeText(at: string | Date, now = new Date()): string {
   return (time.toDateString() === now.toDateString() ? TIME : DAY_AND_TIME).format(time);
 }
 
+/** How much of a limit is used, in whole percent. One that reset since Kinemate saw it shows 0, as nothing used it since. */
+export function usedNow({ used, resetsAt }: SeenLimit, now = new Date()): number {
+  return isReset(resetsAt, now) ? 0 : Math.min(100, Math.round(used * 100));
+}
+const isReset = (at: string | null, now: Date) => at !== null && new Date(at) <= now;
+
+/** A limit's name in the side panel, as short as it can be. */
+export const shownName = ({ name, window }: SeenLimit): string => (name ? shortName(name) : limitName(window, { small: true }));
+
 /** When a limit resets: the time today, else the weekday and time within a week. */
 function resetText(at: string, now: Date): string {
   const time = new Date(at);
@@ -54,9 +63,8 @@ const cut = (used: number) => `inset(0 ${100 - used}% 0 0 round 9999px)`;
 /**
  * Each window of your plan's limit: its name, as the program gives it or from its window, when it resets, how much is used and a thin bar
  * whose colour says how much is left.
- * A window that reset since Kinemate saw it shows 0%, as nothing used it since. Small in the side
- * panel, larger in Settings. With `grow`, each bar fills from empty as it first shows, such as when
- * the side panel turns to another AI. A bar whose value changes later eases to it.
+ * Small in the side panel, larger in Settings. With `grow`, each bar fills from empty as it first shows. A bar whose value
+ * changes later eases to it.
  */
 export function PlanLimits({ limits, now = new Date(), small = false, grow = false }: { limits: readonly SeenLimit[]; now?: Date; small?: boolean; grow?: boolean }) {
   const reduce = useReducedMotion();
@@ -64,18 +72,16 @@ export function PlanLimits({ limits, now = new Date(), small = false, grow = fal
   return (
     <ul aria-label="Plan limits" className={cn("flex flex-col", small ? "gap-2.5" : "gap-3.5")}>
       {limits.map((limit) => {
-        const reset = limit.resetsAt !== null && new Date(limit.resetsAt) <= now;
-        const used = reset ? 0 : Math.min(100, Math.round(limit.used * 100));
-        const name = limit.name ? (small ? shortName(limit.name) : limit.name) : limitName(limit.window, { small, scoped });
+        const used = usedNow(limit, now);
+        const name = small ? shownName(limit) : (limit.name ?? limitName(limit.window, { scoped }));
         return (
           <li key={limit.window} className="flex flex-col gap-1.5">
             <div className={cn("flex items-baseline justify-between gap-3", small ? "text-xs" : "text-sm")}>
               <span className="min-w-0 truncate">
                 {name}
-                {limit.resetsAt && !reset && (
+                {limit.resetsAt && !isReset(limit.resetsAt, now) && (
                   <span className="text-muted-foreground">
-                    {" · "}
-                    {small ? "" : "resets "}
+                    {small ? " · " : " · resets "}
                     {resetText(limit.resetsAt, now)}
                   </span>
                 )}

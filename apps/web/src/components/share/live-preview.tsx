@@ -6,8 +6,8 @@ import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useDark } from "@/hooks/use-dark";
 import { previewSrc, type Share } from "./use-share";
 
-/** How big the customer's page is drawn before it is made small to fit: a small laptop window, in the shape of a video. */
-const PAGE = { width: 896, height: 504 };
+/** How wide the customer's page is drawn before it is made small to fit: a small laptop window. It gets the shape of the place it stands in. */
+const PAGE_WIDTH = 896;
 
 /**
  * The customer's page itself, small and live, so it is the honest result of the choices. A choice
@@ -16,10 +16,10 @@ const PAGE = { width: 896, height: 504 };
  */
 export function LivePreview({ share }: { share: Share }) {
   const box = useRef<HTMLDivElement>(null);
-  const [scale, setScale] = useState(0);
+  const [size, setSize] = useState<Size>({ scale: 0, height: 0 });
   const dark = useDark();
   useEffect(() => {
-    const watch = new ResizeObserver(([entry]) => setScale(entry.contentRect.width / PAGE.width));
+    const watch = new ResizeObserver(([{ contentRect: { width, height } }]) => setSize({ scale: width / PAGE_WIDTH, height: (height / width) * PAGE_WIDTH }));
     watch.observe(box.current!);
     return () => watch.disconnect();
   }, []);
@@ -29,14 +29,17 @@ export function LivePreview({ share }: { share: Share }) {
   // On the customer's own colours it follows yours, as it will follow theirs.
   const playback = share.preview?.playback && { ...share.preview.playback, theme: share.preview.playback.theme ?? (dark ? "dark" : "light") } satisfies Playback;
   return (
-    <div ref={box} role="img" aria-label="What your customer sees" className="pane-cut stage-floor relative aspect-video">
-      {scale > 0 && pages.map((page) => <Page key={page} src={previewSrc(share)} playback={page === wanted ? playback : undefined} scale={scale} visible={page === shown} onReady={() => setShown(page)} />)}
+    <div ref={box} role="img" aria-label="What your customer sees" className="stage-floor relative size-full overflow-hidden">
+      {size.scale > 0 && pages.map((page) => <Page key={page} src={previewSrc(share)} playback={page === wanted ? playback : undefined} size={size} visible={page === shown} onReady={() => setShown(page)} />)}
     </div>
   );
 }
 
+/** How much smaller a page is drawn, and how high it is before that. */
+type Size = { scale: number; height: number };
+
 /** One page, opened once with the choices of that moment. After that it hears each new `playback`. */
-function Page({ src, playback, scale, visible, onReady }: { src: string; playback: Playback | undefined; scale: number; visible: boolean; onReady: () => void }) {
+function Page({ src, playback, size, visible, onReady }: { src: string; playback: Playback | undefined; size: Size; visible: boolean; onReady: () => void }) {
   const frame = useRef<HTMLIFrameElement>(null);
   const [opened] = useState(src);
   const [there, setThere] = useState(false);
@@ -59,7 +62,7 @@ function Page({ src, playback, scale, visible, onReady }: { src: string; playbac
       title="What your customer sees"
       src={opened}
       tabIndex={-1}
-      style={{ ...PAGE, transform: `scale(${scale})` }}
+      style={{ width: PAGE_WIDTH, height: size.height, transform: `scale(${size.scale})` }}
       className={cn("pointer-events-none absolute top-0 left-0 origin-top-left border-0 transition-opacity duration-300", !visible && "opacity-0")}
     />
   );

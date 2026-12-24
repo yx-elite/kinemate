@@ -22,20 +22,21 @@ const FACE_BUTTONS = [
 
 /**
  * The view cube of the preview behind `view`: it turns with the camera, and a click on a face, an
- * edge or a corner looks at the model from there. `dark` follows how dark the stage is drawn. For
- * the keyboard and screen readers, each face is also a button no one sees.
+ * edge or a corner looks at the model from there. `dark` follows how dark the stage is drawn, and
+ * `glass` lets you see through it. For the keyboard and screen readers, each face is also a button
+ * no one sees.
  */
-export function ViewCube({ view, dark, className }: { view: RefObject<PreviewHandle | null>; dark: boolean; className?: string }) {
+export function ViewCube({ view, dark, glass = true, className }: { view: RefObject<PreviewHandle | null>; dark: boolean; glass?: boolean; className?: string }) {
   const drawing = useRef<HTMLDivElement>(null);
   const widget = useRef<CubeWidget>(null);
-  const darkAtStart = useRef(dark);
+  const atStart = useRef({ dark, glass });
 
   useEffect(() => {
     const stage = view.current;
     let made: CubeWidget;
     // A browser that can't draw 3D shows no cube; the keys and the buttons still work.
     try {
-      made = createCubeWidget(drawing.current!, (side) => view.current?.viewFrom(side), darkAtStart.current);
+      made = createCubeWidget(drawing.current!, (side) => view.current?.viewFrom(side), atStart.current.dark, atStart.current.glass);
     } catch {
       return;
     }
@@ -48,7 +49,7 @@ export function ViewCube({ view, dark, className }: { view: RefObject<PreviewHan
     };
   }, [view]);
 
-  useEffect(() => widget.current?.setDark(dark), [dark]);
+  useEffect(() => widget.current?.setLook(dark, glass), [dark, glass]);
 
   return (
     <div role="group" aria-label="View cube" className={className} style={{ width: CUBE_SIZE, height: CUBE_SIZE, position: "relative" }}>

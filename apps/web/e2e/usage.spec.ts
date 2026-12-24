@@ -5,7 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { testHome } from "../playwright.config";
 import { changeSettings, readSettings } from "./provider";
 
-// Settings › AI, Settings › Usage and the side panel's foot, from a usage file the test writes and the
+// Settings › AI, Settings › Usage and the AI row at the foot of the sidebar, from a usage file the test writes and the
 // stand-in Claude Code, which reads as a Claude Max plan. The file the other tests' runs wrote is put back after.
 const usageFile = path.join(testHome, "usage.jsonl");
 let before: string | undefined;
@@ -52,7 +52,7 @@ async function writeRuns() {
   await writeFile(usageFile, `${lines.join("\n")}\n`);
 }
 
-const tracker = (page: Page) => page.getByRole("complementary", { name: "Side panel" }).getByRole("region", { name: "AI usage" });
+const tracker = (page: Page) => page.getByRole("navigation", { name: "Main" }).getByRole("region", { name: "AI usage" });
 const accountCard = (page: Page) => page.locator("section").filter({ has: page.getByRole("heading", { name: "Account and limits", exact: true }) });
 const row = (page: Page, label: string) => accountCard(page).locator("dl > div").filter({ has: page.getByText(label, { exact: true }) });
 /** The plan limits stand under the AI you use, in the AI provider card. */
@@ -177,31 +177,48 @@ test("Settings › Usage shows a cost Kinemate estimated as estimated, and one i
   await expect(runs.nth(2)).toContainText("≈ $0.12");
 });
 
-test("the side panel's foot shows your plan, its account and each window, and opens Settings", { tag: ["@settings", "@home"] }, async ({ page }) => {
+test("the foot of the sidebar shows your plan and its nearest limit, and every limit while you point at it", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
   const usage = tracker(page);
-  await expect(usage).toContainText("Claude Max");
+  // One quiet row: the limit of all models you are nearest to, not the one of a single model.
+  await expect(usage).toHaveText("Claude MaxWeekly 70%");
+  await usage.hover();
   await expect(usage).toContainText("engineer@example.com");
   const windows = usage.getByRole("listitem");
   await expect(windows).toHaveCount(3);
   await expect(windows.nth(0)).toContainText(/^5-hour · .*4%$/);
   await expect(windows.nth(2)).toContainText(/^Weekly Fable · .*100%/);
 
-  await usage.click();
-  await expect(page).toHaveURL(/\/settings\/ai$/);
+  // It goes when you leave, and the keyboard opens it too.
+  await page.getByRole("main").hover();
+  await expect(windows).toHaveCount(0);
+  await usage.getByRole("button").focus();
+  await page.keyboard.press("Shift+Tab");
+  await page.keyboard.press("Tab");
+  await expect(windows).toHaveCount(3);
+  await page.keyboard.press("Escape");
+  await expect(windows).toHaveCount(0);
+
+  // Shut, it is the AI's icon alone, and nothing rises from behind it.
+  await page.getByRole("button", { name: "Hide side panel" }).click();
+  await expect(usage.getByText("Claude Max")).toBeHidden();
+  await usage.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toContainText("AI: Claude Code");
+  await expect(windows).toHaveCount(0);
 });
 
-test("with an API key the side panel's foot shows what today and this month cost, and before the AI is set up it stays away", { tag: ["@settings", "@home"] }, async ({ page }) => {
+test("with an API key the foot of the sidebar shows what today and this month cost, and before the AI is set up it offers to", { tag: ["@settings", "@home"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "api-key" } });
   await writeFile(usageFile, `${JSON.stringify(line(minutesAgo(2), 0.5, { adapter: "api-key", usdExact: true }))}\n`);
   await page.goto("/settings/appearance");
-  await expect(tracker(page)).toContainText("API key");
+  await expect(tracker(page)).toHaveText("API keyToday $0.50");
+  await tracker(page).hover();
   await expect(tracker(page)).toContainText("Today$0.50");
   await expect(tracker(page)).toContainText("This month$0.50");
   await expect(tracker(page).getByRole("meter")).toHaveCount(0);
 
   await changeSettings({ provider: null });
   await page.reload();
-  await expect(page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Appearance" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "AI: Set up AI" })).toHaveText("Set up AI");
   await expect(tracker(page)).toHaveCount(0);
 });

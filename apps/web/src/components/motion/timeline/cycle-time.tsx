@@ -23,18 +23,18 @@ export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?:
   );
   if (!onTarget) {
     return (
-      <span className="flex items-center gap-1.5 px-2 text-[13px] whitespace-nowrap text-muted-foreground" aria-label="Cycle time">
+      <span className="flex items-center gap-1.5 px-2 text-(length:--fs-row) whitespace-nowrap text-muted-foreground" aria-label="Cycle time">
         {words}
       </span>
     );
   }
   return (
     <Popover>
-      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label="Cycle time" className="group gap-1.5 px-2 font-normal" />}>
+      <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label="Cycle time" className="group gap-1.5 px-2 text-(length:--fs-row) font-normal" />}>
         {words}
         <ChevronDown aria-hidden className="size-3 transition-transform duration-200 group-aria-expanded:rotate-180" />
       </PopoverTrigger>
-      <PopoverContent aria-label="Target cycle time" side="top" align="end" sideOffset={12} className="w-64 gap-0 p-0 text-[13px]">
+      <PopoverContent aria-label="Target cycle time" side="top" align="end" sideOffset={12} className="w-60 gap-0 p-0 text-(length:--fs-name)">
         <CardTop title="Target cycle time" info="The cycle time you aim for. The timeline marks it." />
         <div className="flex flex-col px-3 pb-2">
           <Row label="Target">

@@ -13,6 +13,7 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Keys } from "@/components/keys";
 import { BarCard, CardTop } from "./bar-card";
+import { CARD_FOOT } from "./stage-card";
 import { movedIn, ReorderGrip } from "./reorder-grip";
 
 /** From this many views on, the card can find one by its name. */
@@ -67,7 +68,7 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
       <CardTop title="Saved views" info="The builder saves them for everyone. Press Shift and a view's number to go there." />
       {views.length === 0 && !canEdit && <p className="border-t px-3 py-2.5 text-[13px] text-muted-foreground">No saved views yet.</p>}
       {views.length > SEARCH_FROM && (
-        <div className="border-t p-2">
+        <div className="border-t px-3 py-2">
           <Input aria-label="Find a view" placeholder="Find a view" className="h-7" value={query} onChange={(event) => setQuery(event.target.value)} />
         </div>
       )}
@@ -98,7 +99,7 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
         </ScrollArea>
       )}
       {canEdit && (
-        <form onSubmit={save} className="flex gap-1.5 border-t p-2">
+        <form onSubmit={save} className={CARD_FOOT}>
           <Input aria-label="Name of the view" placeholder={`View ${views.length + 1}`} maxLength={VIEW_NAME_MAX} value={name} onChange={(event) => setName(event.target.value)} className="h-7" />
           <Button type="submit" variant="raised" size="sm">
             Save view

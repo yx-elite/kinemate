@@ -8,7 +8,7 @@ import { ProviderIcon } from "@/components/icons/provider";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { DOTS, type DotState } from "@/components/status-dot";
 import { separatorClass } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
+import { Popover, PopoverContent } from "@/components/ui/popover";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { Reveal, Swap } from "@/components/reveal";
@@ -22,7 +22,7 @@ type StatusState = { status: ProviderStatus | null; refresh: () => Promise<void>
 const StatusContext = createContext<StatusState>({ status: null, refresh: async () => {} });
 
 /**
- * Holds the AI's quiet status for every screen in the app frame, so the rail and
+ * Holds the AI's quiet status for every screen in the app frame, so the sidebar and
  * Settings always agree. It asks the helper when the page shows and after every test.
  */
 export function ProviderStatusProvider({ children }: { children: ReactNode }) {
@@ -58,13 +58,13 @@ export function statusLine(status: ProviderStatus | null): string {
   return `${KIND_NAMES[status.kind]} · ${status.state === "ready" ? "ready" : "needs a fix"}`;
 }
 
-/** The AI menu: who the AI is, its status, the fix when there is a problem, and a few actions. Opened from `trigger`. */
+/** The AI menu: who the AI is, its status, the fix when there is a problem, and a few actions. Opened from `trigger`, a `PopoverTrigger`. */
 export function AiStatusMenu({ trigger, side, align }: { trigger: ReactElement; side: "right" | "bottom"; align: "start" | "end" }) {
   const { status } = useProviderStatus();
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger render={trigger} />
+      {trigger}
       <PopoverContent side={side} align={align} sideOffset={8}>
         <MenuBody status={status} close={() => setOpen(false)} />
       </PopoverContent>
@@ -146,7 +146,7 @@ const ROW = "item flex h-7 w-full items-center gap-2 px-2 text-left text-[13px]"
 function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => void }) {
   return (
     <button type="button" className={ROW} disabled={running} onClick={onClick}>
-      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={15} />}</Swap>
+      <Swap id={running ? "spinner" : "icon"}>{running ? <Spinner label="Testing" /> : <RefreshCw size={14} />}</Swap>
       {running ? "Testing…" : "Test again"}
     </button>
   );
@@ -155,7 +155,7 @@ function TestAgainRow({ running, onClick }: { running: boolean; onClick: () => v
 function SettingsLink({ label, close }: { label: string; close: () => void }) {
   return (
     <Link href="/settings/ai" onClick={close} className={ROW}>
-      <Settings size={15} />
+      <Settings size={14} />
       {label}
     </Link>
   );

@@ -9,6 +9,10 @@ export const GET = defineRoute({
     const name = MODEL_FILES.find((file) => file === params.file);
     const found = name && (await openModelFile(root, moduleId, revisionOf(params), name));
     if (!found) return fail(404, "MODEL_NOT_READY", "This STEP file has no such 3D file yet.");
+    // A page that left before the first byte never reads the stream, and then nothing else closes the file.
+    const close = () => void found.stream.cancel().catch(() => {});
+    if (request.signal.aborted) close();
+    else request.signal.addEventListener("abort", close, { once: true });
     // The page names the file by when its model was made, so that address always means these bytes, and the browser keeps them.
     // Only while the helper is sure the bytes are that model's: else the browser asks again next time.
     const named = found.madeAt !== null && new URL(request.url).searchParams.get("made") === found.madeAt;

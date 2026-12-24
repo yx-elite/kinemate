@@ -3,14 +3,14 @@
 import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { cn } from "cn";
-import { ChevronDown, CirclePause, Pause, Play, Repeat, SkipBack, StepForward, TrendingUp } from "lucide-react";
+import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
-import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { AGENT } from "@/lib/agent";
 import { type MenuEntry, PartMenu } from "@/components/model/part-menu";
+import { type PanelPlace, PanelProvider } from "@/components/model/panel";
 import { menuOpen, Tool, typing } from "@/components/model/stage-tools";
-import { SearchField } from "@/components/search-field";
 import { Segmented } from "@/components/segmented";
 import { Tag } from "@/components/tag";
 import { useShortcut } from "@/lib/shortcuts";
@@ -19,13 +19,12 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
-import { GLIDE } from "@/lib/glide";
+import { useWindowKeys } from "@/hooks/use-window-keys";
 import { countOf } from "@/lib/run-text";
 import { without } from "@/lib/without";
 import { ShotCard } from "@/components/tour/shot-card";
 import type { CameraLine } from "@/components/tour/use-camera-line";
 import type { Showcase } from "@/components/tour/use-showcase";
-import { SideCard } from "@/components/model/side-card";
 import { pressShot, useCameraRow } from "./camera-row";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
 import type { KinoraAct } from "../kinora-act";
@@ -33,17 +32,23 @@ import type { MotionState } from "../use-motion";
 import { CURSOR_GLIDE_S, setKinoraActing } from "./kinora-cursor";
 import { CycleTime } from "./cycle-time";
 import { approvedOf } from "./approve-check";
-import { newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
+import { timeWords } from "./hover-card";
+import { CARRIED, newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
+import { Wave } from "./names";
+import { huesOf } from "./rows";
 import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
+import { SpeedMenu } from "./speed-menu";
 import { speedOf, useFilmPlayer } from "./use-film-player";
-import { SPEEDS, usePlayer } from "./use-player";
+import { usePlayer } from "./use-player";
 import { round, wordsFor } from "./words";
 
 /** How tall the open dock may be, in pixels. */
-const HEIGHT = { least: 132, start: 264, most: 560 };
+const HEIGHT = { least: 132, start: 300, most: 600 };
 /** How tall its bar is, which is all that shows of a folded dock. */
-const BAR = 44;
+const BAR = 40;
+/** With more carried things than this, their rows start folded. */
+const MANY_CARRIED = 8;
 
 type Props = {
   view: RefObject<PreviewHandle | null>;
@@ -53,8 +58,18 @@ type Props = {
   canEdit: boolean;
   /** Why nobody changes this timeline, the builder neither, such as while it plays a saved version. */
   viewingWhy?: string;
-  /** Where the chosen step's card goes, on the stage's right. */
+  /** Where the chosen step's card goes: the details panel. */
   cardPlace: HTMLElement | null;
+  /** Where that panel stands, so the card knows whether it fills a side or floats. */
+  cardPanel: PanelPlace;
+  /** Hears which step you chose, or null once none is, so the stage opens the details panel. */
+  onChosen?: (step: string | null) => void;
+  /** Called when you choose or add a step yourself, so its card comes to the front. Never when Kinora shows one: that must not cover its chat. */
+  onOpenCard?: () => void;
+  /** Whether the timeline runs from edge to edge along the bottom, as the panels at its sides do, and doesn't float as a card. */
+  flush?: boolean;
+  /** How wide the column of names is, in pixels: as wide as the panel over it, so their edges are one line. */
+  names?: number;
   /** Where each group stands as drawn, in mm, once the 3D view knows: it puts each group under its nearest station. */
   middles?: ReadonlyMap<string, readonly [number, number, number]>;
   /** Each group's box as drawn, in mm, once the 3D view knows: it places what the machine carries, so its rows show who holds it. */
@@ -160,9 +175,10 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * Next step and Pause after each step, the cycle time, and the cycle as a timeline or a numbered
  * list. Drag its top edge to make it taller, or fold it to its bar: it glides shut, and what stands
  * above it hears the new height at once, so everything moves together. Space plays and pauses, and
- * the arrow keys go to the step before or after, anywhere on the page but in a text field.
+ * the arrow keys go to the step before or after, anywhere on the page but in a text field. Escape
+ * closes the chosen step.
  */
-export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, middles, boxes, onAsk, onAskTour, showcase, camera, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -217,15 +233,19 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   /** Accepts or removes the parts Kinora named to turn see-through while the chosen step plays. */
   const changeGlass = (step: MotionStep, glass: StepSeeThrough | null) => state.change([{ change: "step", step: { ...without(step, "seeThrough"), ...(glass && { seeThrough: glass }) } }], true, true);
   const [find, setFind] = useState("");
+  const all = useMemo(() => sectionsOf(motion, timing.times, middles), [motion, timing, middles]);
+  const hues = useMemo(() => huesOf(all, motion), [all, motion]);
+  const count = useMemo(() => all.reduce((sum, section) => sum + section.rows.length, 0), [all]);
   const sections = useMemo(() => {
-    const all = sectionsOf(motion, timing.times, middles);
     const text = find.trim().toLowerCase();
     if (!text) return all;
     const parts = new Map([...motion.belts, ...motion.groups].map((thing) => [thing.id, thing.parts]));
     const fits = (id: string, name: string) => name.toLowerCase().includes(text) || (parts.get(id) ?? []).some((path) => path.toLowerCase().includes(text));
     return all.map((section) => ({ ...section, rows: section.rows.filter((row) => fits(row.id, row.name)) })).filter((section) => section.rows.length > 0);
-  }, [motion, timing, middles, find]);
-  const [folded, setFolded] = useState<ReadonlySet<string>>(new Set());
+  }, [all, motion, find]);
+  // A machine that carries many things, such as cartons, opens with their rows folded: they would bury what moves.
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(all.some((section) => section.name === CARRIED && section.rows.length > MANY_CARRIED) ? [CARRIED] : []));
+  const fold = useCallback((name: string) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name])), []);
   const [selected, setSelected] = useState<string | null>(null);
   const [shutKept, keepShut] = useKept("km-timeline");
   const shut = shutKept === "shut";
@@ -233,22 +253,35 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   const list = phone || listKept === "steps";
   const [chainKept, keepChain] = useKept("km-timeline-chain");
   const chainOn = chainKept === "on";
+  const [linksKept, keepLinks] = useKept("km-timeline-links");
+  const linksOn = linksKept === "on";
+  /** Where the timeline puts its zoom buttons: in this bar. */
+  const [tools, setTools] = useState<HTMLElement | null>(null);
   const [height, setHeight] = useKeptWidth("km-timeline-height", HEIGHT);
-  const { dragging, edge } = useResizeEdge({ label: "Resize the timeline", side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
+  const { edge } = useResizeEdge({ label: "Resize the timeline", side: "top", width: height, least: HEIGHT.least, most: HEIGHT.most, onWidth: setHeight, onReset: () => setHeight(HEIGHT.start) });
 
-  /** Chooses a step, in place of a shot, and gives the stage back to you. */
-  const choose = (step: MotionStep) => {
+  /** Marks a step, its parts and its start, whoever asked for it, in place of a shot, and gives the stage back to you. */
+  const show = (step: MotionStep) => {
     camera.choose(null);
     camera.setMode("free");
     setSelected(step.id);
     onMark(partsOf(ownerOf(step)));
     player.seek(base.times.get(step.id)!.start);
   };
+  /** You choose a step: its card comes to the front as well. */
+  const choose = (step: MotionStep) => {
+    show(step);
+    onOpenCard?.();
+  };
   const close = () => {
     setSelected(null);
     onMark([]);
   };
-  const cameraRow = useCameraRow({ camera, showcase, canEdit: canEdit && !viewingWhy, selected: part, onOpen: camera.open, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
+  const openShot = (id: string) => {
+    camera.open(id);
+    onOpenCard?.();
+  };
+  const cameraRow = useCameraRow({ camera, showcase, canEdit: canEdit && !viewingWhy, selected: part, onOpen: openShot, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
     const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
@@ -257,6 +290,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     camera.setMode("free");
     setSelected(step.id);
     onMark(partsOf(row.id));
+    onOpenCard?.();
   };
   /** Takes a step away. Steps that waited for it keep their place in time, waiting for another. Undo brings it back. */
   const remove = (step: MotionStep) => {
@@ -272,20 +306,20 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     if ("step" in on) {
       const { step } = on;
       return [
-        { label: "Open the step", onClick: () => choose(step) },
-        ...(canEdit ? [{ label: `Chat with ${AGENT}`, onClick: () => asking([step]) }] : []),
-        ...(approves ? [{ label: step.approved ? "Take the approval away" : "Approve", onClick: () => state.approve([step.id], !step.approved) }] : []),
+        { label: "Open the step", icon: SquarePen, onClick: () => choose(step) },
+        ...(canEdit ? [{ label: `Chat with ${AGENT}`, icon: MessageSquare, onClick: () => asking([step]) }] : []),
+        ...(approves ? [{ label: step.approved ? "Take the approval away" : "Approve", icon: step.approved ? Undo2 : Check, onClick: () => state.approve([step.id], !step.approved) }] : []),
       ];
     }
     const { row } = on;
     return [
-      { label: "Show its parts", onClick: () => onMark(partsOf(row.id)) },
-      ...(canChange ? [{ label: "Add a step here", onClick: () => add(row) }] : []),
-      ...(shotsChange && row.kind !== "belt" ? [{ label: "Follow in a new shot", onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
-      ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, onClick: () => asking(row.steps) }] : []),
-      ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", onClick: () => approveRow(row) }] : []),
+      { label: "Show its parts", icon: Boxes, onClick: () => onMark(partsOf(row.id)) },
+      ...(canChange ? [{ label: "Add a step here", icon: Plus, onClick: () => add(row) }] : []),
+      ...(shotsChange && row.kind !== "belt" ? [{ label: "Follow in a new shot", icon: LocateFixed, onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
+      ...(canEdit && row.steps.length > 0 ? [{ label: `Chat with ${AGENT} about it`, icon: MessageSquare, onClick: () => asking(row.steps) }] : []),
+      ...(approves && row.steps.length > 0 ? [{ label: approvedOf(row.steps) === "all" ? "Take the approvals away" : "Approve all its steps", icon: approvedOf(row.steps) === "all" ? Undo2 : Check, onClick: () => approveRow(row) }] : []),
       ...(onArrows && row.kind !== "carried"
-        ? [{ label: "Arrow", sub: ARROW_SHOWS[row.kind === "belt" ? "belt" : "move"].map(({ id, label }) => ({ id, label, on: (arrows[row.id] ?? "auto") === id })), onSub: (id: string) => onArrows(withArrow(arrows, row.id, id as ArrowShow | "auto")) }]
+        ? [{ label: "Arrow", icon: MoveRight, sub: ARROW_SHOWS[row.kind === "belt" ? "belt" : "move"].map(({ id, label }) => ({ id, label, on: (arrows[row.id] ?? "auto") === id })), onSub: (id: string) => onArrows(withArrow(arrows, row.id, id as ArrowShow | "auto")) }]
         : []),
     ];
   };
@@ -309,11 +343,17 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
     setShotWas(chosenShotId);
     if (chosenShotId) setSelected(null);
   }
+  /** A shot you choose, or a new one, takes the details panel, as a step does. One that a change of Kinora's opens by itself leaves the panels as they are: you may be in the chat, which can stand in the same place. */
+  const shotOpened = useEffectEvent(() => {
+    onMark([]);
+    if (!camera.waiting) onOpenCard?.();
+  });
   useEffect(() => {
-    if (chosenShotId) onMark([]);
-  }, [chosenShotId, onMark]);
-  const cardShot = camera.carded ? chosenShot : null;
+    if (chosenShotId) shotOpened();
+  }, [chosenShotId]);
   const chosen = chosenShot ? undefined : saved.steps.find((step) => step.id === selected);
+  const chosenId = chosen?.id ?? null;
+  useEffect(() => onChosen?.(chosenId), [chosenId, onChosen]);
   useEffect(() => () => onMark([]), [onMark]);
   // The chosen move's arrow follows its edits: a new stroke, a new place before it, or a new start.
   const arrow = chosen?.do === "move" ? `${chosen.group}|${moveFrom(saved, base.times, chosen.id)}|${chosen.to}|${base.times.get(chosen.id)!.start}` : null;
@@ -339,7 +379,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   const playAct = useEffectEvent(async (act: KinoraAct) => {
     if (act.kind === "show") {
       const step = saved.steps.find((found) => found.id === act.show.steps?.[0]);
-      if (step) choose(step);
+      if (step) show(step);
       if (act.show.from !== undefined) {
         player.seek(act.show.from);
         player.play({ ...player.settings, loop: false }, act.show.to);
@@ -431,22 +471,20 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
   useShortcut("play", player.toggle);
-  const press = useEffectEvent((event: KeyboardEvent) => {
-    if (touring || typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
+  useWindowKeys((event) => {
+    // A control that took the key itself, such as a choice on the step's card, keeps it.
+    if (event.defaultPrevented || touring || typing(event.target) || menuOpen() || event.metaKey || event.ctrlKey || event.altKey) return;
     const way = { ArrowRight: 1, ArrowLeft: -1 }[event.key];
     if (shotsChange && pressShot(event, camera)) return event.preventDefault();
     if (event.shiftKey && way && chosen && canChange) changeStep({ ...chosen, start: nudged(chosen.start, way * NUDGE), by: "you" });
     else if (event.shiftKey) return;
+    else if (event.key === "Escape" && chosen) close();
     else if ((event.key === "Delete" || event.key === "Backspace") && chosen && canChange) remove(chosen);
     else if (event.key === "ArrowRight") player.goBeside(1);
     else if (event.key === "ArrowLeft") player.goBeside(-1);
     else return;
     event.preventDefault();
   });
-  useEffect(() => {
-    window.addEventListener("keydown", press);
-    return () => window.removeEventListener("keydown", press);
-  }, []);
 
   const root = useRef<HTMLElement>(null);
   // The height it glides to is told at once, not each frame of the glide. A phone's dock is as tall as its list.
@@ -463,15 +501,22 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
   useEffect(() => onFrame((seconds) => clock.current && (clock.current.textContent = seconds.toFixed(2))), [onFrame]);
 
   const { playing, settings, change } = player;
+  const chosenAt = chosen && timing.times.get(chosen.id);
+  /** The timeline as you see it, with its zoom, its lines and the critical path, and not the list of steps or only the bar. */
+  const charted = !phone && !shut && !list;
   return (
     <section
       ref={root}
       aria-label="Timeline"
-      style={phone ? undefined : { height: shut ? BAR : height }}
-      className={cn("menu pointer-events-auto relative flex flex-col overflow-hidden p-0", phone ? !shut && "max-h-[45dvh]" : !dragging && ["transition-[height]", GLIDE], dragging && "select-none")}
+      data-flush={flush || undefined}
+      data-side={flush ? "bottom" : undefined}
+      data-shut={shut || undefined}
+      data-playing={playing || undefined}
+      style={phone ? undefined : { height: shut && !flush ? BAR : height }}
+      className={cn("tl-dock pointer-events-auto relative flex flex-col p-0", flush ? "panel-ground on-stage" : "menu overflow-hidden", phone && !shut && "max-h-[45dvh]")}
     >
-      {!phone && !shut && <div {...edge} className="focus-ring absolute inset-x-3 top-0 z-10 h-2 cursor-row-resize touch-none" />}
-      <div className="flex h-11 shrink-0 items-center gap-1 px-1.5">
+      {!phone && !shut && <div {...edge} className={cn("pull-edge focus-ring absolute z-10 h-2", flush ? "inset-x-0 -top-1 [--line:50%]" : "inset-x-3 top-0 [--line:0px]")} />}
+      <div className="@container/bar flex h-10 shrink-0 items-center gap-0.5 px-1.5 text-(length:--fs-row)">
         {!phone && (
           <Tool label="To the start" shortcut="cycleStart" render={<Button variant="quiet" size="icon-sm" onClick={() => player.seek(0)} />}>
             <SkipBack />
@@ -480,61 +525,80 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
         <Tool label={playing ? "Pause" : "Play"} shortcut="play" render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
           {playing ? <Pause /> : <Play />}
         </Tool>
-        {!phone && (
-          <>
-            <Tool label="Go round again" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })} />}>
-              <Repeat />
-            </Tool>
-            <Segmented size="sm" label="Speed" value={settings.speed} onChange={(speed) => change({ speed })} choices={SPEEDS.map((value) => ({ value, label: `${value}×` }))} />
-          </>
-        )}
-        <span className="px-1.5 text-[13px] whitespace-nowrap text-muted-foreground tabular-nums" aria-label="Time in the cycle">
-          <span ref={clock} className="text-foreground">
-            0.00
-          </span>{" "}
-          / {round(timing.cycle)} s
-        </span>
         <Tool label="Next step" render={<Button variant="quiet" size="icon-sm" disabled={order.length === 0} onClick={player.nextStep} />}>
           <StepForward />
         </Tool>
         {!phone && (
-          <Tool label="Pause after each step" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })} />}>
-            <CirclePause />
-          </Tool>
-        )}
-        {!phone && camera.shots.length > 0 && (
           <>
-            <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />
-            <Segmented size="sm" label="What the stage shows" value={camera.mode} onChange={camera.setMode} choices={VIEWS} className="shrink-0" />
+            <Split />
+            <Tool label="Go round again" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.loop} onClick={() => change({ loop: !settings.loop })} />}>
+              <Repeat />
+            </Tool>
+            <Tool label="Pause after each step" render={<Button variant="quiet" size="icon-sm" aria-pressed={settings.pauseEach} onClick={() => change({ pauseEach: !settings.pauseEach })} />}>
+              <CirclePause />
+            </Tool>
+            <SpeedMenu speed={settings.speed} onChange={(speed) => change({ speed })} />
+            <Split />
           </>
         )}
-        <div className="flex min-w-0 flex-1 items-center justify-end gap-1">
-          {!phone && !shut && !list && (
+        <span className="px-1.5 whitespace-nowrap text-muted-foreground tabular-nums" aria-label="Time in the cycle">
+          <span ref={clock} className="font-semibold text-foreground">
+            0.00
+          </span>{" "}
+          / {round(timing.cycle)} s
+        </span>
+        {!phone && <Split />}
+        {!phone && camera.shots.length > 0 && <Segmented size="sm" label="What the stage shows" value={camera.mode} onChange={camera.setMode} choices={VIEWS} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
+        <p className="min-w-0 flex-1 truncate px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
+          {phone ? null : playing ? (
+            <span data-on="" className="flex items-center gap-2 text-foreground tabular-nums">
+              <Wave />
+              {player.phase.running.size === 0 ? "Waiting" : `${player.phase.running.size} moving`}
+            </span>
+          ) : chosen && chosenAt ? (
             <>
-              <Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} title="Show the steps that decide the cycle time" onClick={() => keepChain(chainOn ? "off" : "on")} className={changing ? "@max-[1330px]/stage:hidden" : "@max-[1160px]/stage:hidden"}>
-                <TrendingUp />
-                {!changing && <span className="@max-[1240px]/stage:hidden">Critical path</span>}
-              </Button>
-              <span aria-hidden className={cn("mx-1 h-4 w-px shrink-0 bg-border", changing ? "@max-[1330px]/stage:hidden" : "@max-[1160px]/stage:hidden")} />
+              <span className="font-medium text-foreground">{words.nameOf(ownerOf(chosen))}</span>
+              {" · "}
+              {words.label(chosen, chosen.do === "move" ? moveFrom(saved, base.times, chosen.id) : undefined)}
+              {" · "}
+              <span className="tabular-nums">{timeWords(chosenAt)}</span>
             </>
+          ) : cameraRow.foot ? (
+            cameraRow.foot
+          ) : (
+            !shut && `Click a step to open it.${list ? "" : " Pinch, or Ctrl and scroll, to zoom."}`
           )}
+        </p>
+        <div className="flex shrink-0 items-center gap-0.5">
           {(state.draft || changing) && (
-            <Tag className={cn("whitespace-nowrap max-md:hidden", changing && "@max-[1120px]/stage:hidden")}>
+            <Tag className="whitespace-nowrap max-md:hidden">
               {AGENT}&rsquo;s {state.draft ? `draft · ${countOf(saved.steps.length, "step")}` : `change · ${changing}`}
             </Tag>
           )}
           {state.draft && canEdit && (
             <Tooltip>
-              <TooltipTrigger render={<Button size="sm" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
+              <TooltipTrigger render={<Button size="sm" className="mx-1" disabled={state.accepting} onClick={() => void state.accept()} />}>Accept all</TooltipTrigger>
               <TooltipContent side="top">Save everything {AGENT} found</TooltipContent>
             </Tooltip>
           )}
-          {!phone && <SearchField label="Find a part" value={find} onChange={setFind} className={cn("w-40", changing ? "@max-[1285px]/stage:hidden" : "@max-[1110px]/stage:hidden")} />}
+          {charted && (
+            <>
+              <Tool label={chainOn ? `${countOf(timing.chain.length, "step")} decide the cycle time` : "Show the steps that decide the cycle time"} render={<Button variant="quiet" size="sm" aria-label="Critical path" aria-pressed={chainOn} onClick={() => keepChain(chainOn ? "off" : "on")} className="text-(length:--fs-row) @max-[1120px]/bar:w-7 @max-[1120px]/bar:px-0 @max-[1120px]/bar:has-[>svg:first-child]:pl-0" />}>
+                <TrendingUp className="size-3.5" />
+                <span className="@max-[1120px]/bar:hidden">Critical path</span>
+              </Tool>
+              <Tool label="Show every line between steps" render={<Button variant="quiet" size="icon-sm" aria-pressed={linksOn} onClick={() => keepLinks(linksOn ? "off" : "on")} className="@max-[960px]/bar:hidden" />}>
+                <Spline />
+              </Tool>
+              <Split />
+            </>
+          )}
           <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
           {!phone && !shut && (
             <Segmented
               size="sm"
               label="Show the cycle as"
+              className="mx-1"
               value={list ? "steps" : "timeline"}
               onChange={(next) => keepList(next)}
               choices={[
@@ -543,27 +607,37 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
               ]}
             />
           )}
+          {/* The zoom buttons: the timeline itself knows its scale. */}
+          <span ref={setTools} className="flex items-center gap-0.5 empty:hidden" />
+          {!phone && <Split />}
           <Tool label={shut ? "Unfold the timeline" : "Fold the timeline"} render={<Button variant="quiet" size="icon-sm" aria-expanded={!shut} onClick={() => keepShut(shut ? "open" : "shut")} />}>
-            <ChevronDown className={cn("transition-transform", GLIDE, shut && "rotate-180")} />
+            <ChevronDown className={cn("transition-transform duration-[420ms] ease-(--ease-fluid) motion-reduce:transition-none", shut && "rotate-180")} />
           </Tool>
         </div>
       </div>
       {/* On a computer the cycle stays under a folded dock, cut off by it, so folding only glides its height. */}
       {(!phone || !shut) && (
-        <div inert={shut} style={phone ? undefined : { height: height - BAR }} className={cn("flex min-h-0 shrink-0 flex-col transition-opacity", GLIDE, phone && "flex-1", shut && "opacity-0")}>
+        <div inert={shut} style={phone ? undefined : { height: height - BAR }} className={cn("flow flex min-h-0 shrink-0 flex-col", phone ? "flex-1" : flush && "overflow-hidden", shut && "invisible opacity-0")}>
         {list ? (
-          <StepList order={order} timing={timing} phase={player.phase} words={words} selected={selected} onSelect={choose} />
+          <StepList motion={saved} order={order} timing={timing} phase={player.phase} playing={playing} words={words} selected={selected} onSelect={choose} phone={phone} />
         ) : (
           <TimelineChart
             motion={motion}
             timing={timing}
             sections={sections}
+            hues={hues}
             phase={player.phase}
             player={player}
             words={words}
             selected={selected}
             onSelect={choose}
             folded={folded}
+            onFold={fold}
+            find={find}
+            onFind={setFind}
+            count={count}
+            names={names}
+            tools={shut ? null : tools}
             base={base}
             onDrag={
               canChange
@@ -573,7 +647,6 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
                   }
                 : undefined
             }
-            onFold={(name) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name]))}
             onApprove={state.canApprove ? approveRow : undefined}
             onMenu={(on, at) => setMenu({ on, at })}
             onAdd={canChange ? add : undefined}
@@ -582,51 +655,59 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, midd
             cursor={cursor}
             least={Math.max(held, ghost ? realTiming.cycle : 0)}
             chainOn={chainOn}
+            linksOn={linksOn}
+            idle={shut}
             camera={cameraRow}
           />
         )}
         </div>
       )}
-      <PartMenu anchor={menu?.at ?? null} title={menu ? ("step" in menu.on ? `${words.nameOf(ownerOf(menu.on.step))} · ${words.what(menu.on.step)}` : menu.on.row.name) : undefined} entries={menu ? menuOf(menu.on) : []} onClose={() => setMenu(null)} />
+      <PartMenu anchor={menu?.at ?? null} title={menu ? ("step" in menu.on ? words.what(menu.on.step) : menu.on.row.name) : undefined} entries={menu ? menuOf(menu.on) : []} onClose={() => setMenu(null)} />
       {cardPlace &&
         createPortal(
-          <AnimatePresence>
-            {(chosen || cardShot) && !phone && (
-              <SideCard key="chosen" label={cardShot ? `Shot: ${cardShot.title}` : `Step: ${words.what(chosen!)}`}>
-                {cardShot ? (
-                  <ShotCard
-                    camera={camera}
-                    showcase={showcase}
-                    shot={cardShot}
-                    selected={part}
-                    readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
-                    onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: cardShot.id, words: `Shot ${camera.chosenAt + 1}: ${cardShot.title}` }]) : undefined}
-                    onPlay={() => camera.playShot(speedOf(player.settings))}
-                    onClose={() => camera.choose(null)}
-                  />
-                ) : (
-                  chosen && (
-                    <StepCard
-                      motion={saved}
-                      timing={base}
-                      step={chosen}
-                      words={words}
-                      onChange={canChange ? changeStep : undefined}
-                      onFound={canChange ? changeFound : undefined}
-                      onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
-                      onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
-                      onDelete={canChange ? () => remove(chosen) : undefined}
-                      onAsk={canEdit ? onAsk : undefined}
-                      onClose={close}
-                      readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
-                    />
-                  )
-                )}
-              </SideCard>
-            )}
-          </AnimatePresence>,
+          <PanelProvider value={cardPanel}>
+            <AnimatePresence>
+              {chosen && !phone && (
+                <StepCard
+                  key="step"
+                  motion={saved}
+                  timing={base}
+                  step={chosen}
+                  words={words}
+                  onChange={canChange ? changeStep : undefined}
+                  onFound={canChange ? changeFound : undefined}
+                  onChoose={choose}
+                  onFrame={player.onFrame}
+                  onGlass={canChange ? (glass) => changeGlass(chosen, glass) : undefined}
+                  onApprove={state.canApprove && !kinora?.ghost ? (on) => state.approve([chosen.id], on) : undefined}
+                  onDelete={canChange ? () => remove(chosen) : undefined}
+                  onAsk={canEdit ? onAsk : undefined}
+                  onClose={close}
+                  readOnlyWhy={canChange ? undefined : kinora?.ghost ? `Accept or reject ${AGENT}\u2019s change in the chat first.` : state.draft ? (canEdit ? "Accept all to change this step." : `Only the builder can accept ${AGENT}\u2019s draft.`) : (viewingWhy ?? "Only the builder can change the motion.")}
+                />
+              )}
+              {chosenShot && !phone && (
+                <ShotCard
+                  key="shot"
+                  camera={camera}
+                  showcase={showcase}
+                  shot={chosenShot}
+                  selected={part}
+                  readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? "Only the builder can change the camera.")}
+                  onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: chosenShot.id, words: `Shot ${camera.chosenAt + 1}: ${chosenShot.title}` }]) : undefined}
+                  onPlay={() => camera.playShot(speedOf(player.settings))}
+                  onClose={() => camera.choose(null)}
+                />
+              )}
+            </AnimatePresence>
+          </PanelProvider>,
           cardPlace,
         )}
     </section>
   );
+}
+
+/** The thin line between two groups of the bar's buttons. */
+function Split() {
+  return <span aria-hidden className="mx-1 h-4 w-px shrink-0 bg-border" />;
 }

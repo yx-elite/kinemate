@@ -34,8 +34,8 @@ export type UiMode = "light" | "dark";
 
 /**
  * Colours for the app's surfaces and text. Cool greys only, and lime is the one bright colour.
- * `bg` is the rail, `panel` the side panel, `shell` the main page. In dark mode the main page is
- * darkest and the rail lightest, so the work (and later the 3D model) stands out most.
+ * `bg` is the sidebar and the frame round the page, `panel` a flat ground on a page, `shell` the main page. In dark mode
+ * the main page is darkest and the sidebar lightest, so the work (and later the 3D model) stands out most.
  */
 export type UiColors = {
   bg: string;
@@ -49,8 +49,23 @@ export type UiColors = {
   divider: string;
   ink: string;
   muted: string;
+  /** The main button and what is switched on or chosen: black on light, white on dark. */
   primary: string;
   onPrimary: string;
+  /** What is live: the playhead, the step that runs now, work in progress. Lime, but carbon on light, where lime can't be seen. */
+  live: string;
+  onLive: string;
+  /**
+   * The rows of the motion timeline, so a glance tells one row's steps from its neighbour's: six hues, taken in turn by
+   * the rows that move, and a cool grey for what is only carried along. They say "which row", never good or bad.
+   */
+  rowViolet: string;
+  rowTeal: string;
+  rowCoral: string;
+  rowBlue: string;
+  rowPink: string;
+  rowCyan: string;
+  rowGrey: string;
   /** Status text and icons: dark enough to read as small text. */
   ok: string;
   busy: string;
@@ -59,6 +74,9 @@ export type UiColors = {
   okDot: string;
   busyDot: string;
   badDot: string;
+  /** The ground of the welcome page's film, near its light and far from it. The film is painted on it, so it can't change alone. */
+  filmLit: string;
+  filmFar: string;
 };
 
 export const uiColors = {
@@ -75,12 +93,23 @@ export const uiColors = {
     muted: "#5C626D",
     primary: carbon,
     onPrimary: paper,
+    live: carbon,
+    onLive: paper,
+    rowViolet: "#7C54E6",
+    rowTeal: "#0D9C88",
+    rowCoral: "#DE5F36",
+    rowBlue: "#1F7FDB",
+    rowPink: "#D6438B",
+    rowCyan: "#0F94B5",
+    rowGrey: "#6C7583",
     ok: "#218358",
     busy: "#AB6400",
     bad: "#CE2C31",
     okDot: "#30A46C",
     busyDot: "#F5A524",
     badDot: "#E5484D",
+    filmLit: "#FAFAFB",
+    filmFar: "#DEE1E7",
   },
   dark: {
     bg: "#222428",
@@ -93,14 +122,25 @@ export const uiColors = {
     divider: "#363A42",
     ink: paper,
     muted: "#A9B0BC",
-    primary: lime,
+    primary: paper,
     onPrimary: carbon,
+    live: lime,
+    onLive: carbon,
+    rowViolet: "#9B7BF7",
+    rowTeal: "#17B6A0",
+    rowCoral: "#F2805B",
+    rowBlue: "#3D9DF5",
+    rowPink: "#EC6CA9",
+    rowCyan: "#2FBBDD",
+    rowGrey: "#98A1AF",
     ok: "#3DD68C",
     busy: "#F59E0B",
     bad: "#F87171",
     okDot: "#30A46C",
     busyDot: "#F5A524",
     badDot: "#E5484D",
+    filmLit: "#34363C",
+    filmFar: "#131417",
   },
 } as const satisfies Record<UiMode, UiColors>;
 
@@ -303,30 +343,6 @@ export const stageFactory = {
 
 /** The pastel people palette: backgrounds for the default profile pictures. Lime is never one of them. */
 export const avatarPastels = ["#FFD6D6", "#FFE2C4", "#FFF0B8", "#D6F5DF", "#CDEFF0", "#D4E6FF", "#E4DCFF", "#FFD9EE"] as const;
-
-/**
- * The pastel families for workspace covers: three neighbouring colours each, a step stronger than
- * the avatar pastels so they still show once blended. A cover uses one family, so it never clashes.
- * Lime is never one of them.
- */
-export const coverFamilies = {
-  lilac: ["#C8B4FF", "#E2C6FF", "#F6C4EC"],
-  sky: ["#9FD3FF", "#B9C8FF", "#A6EEE8"],
-  mint: ["#A9EBC4", "#A6EEE8", "#D4F2A8"],
-  peach: ["#FFC09A", "#FFE29A", "#FFB4C4"],
-  rose: ["#FFB4C4", "#F6C4EC", "#D6C0FF"],
-  butter: ["#FFDA7E", "#FFE9A6", "#FFC9A0"],
-  coral: ["#FFAE9E", "#FFC7A8", "#FFBCD0"],
-  sage: ["#A9D49C", "#B5E8C2", "#EBDFA6"],
-  periwinkle: ["#B3BDFF", "#CDB9FF", "#ABD6FF"],
-  aqua: ["#97E3DF", "#B4EEC8", "#A9D9FF"],
-  blush: ["#FFC4CF", "#FFD3B8", "#F8E3D6"],
-} as const;
-
-/** The pale tint every cover also blends in, so it stays light and airy. */
-export const coverMist = "#F6F4FF";
-
-coverFamilies satisfies LimeFree<typeof coverFamilies>;
 
 /**
  * The AI providers' own brand colours, for their logos only (`provider-mark.tsx` in the web app): the

@@ -10,6 +10,7 @@ import { listModules } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { modulePaths } from "./paths.ts";
 import { listRecent } from "./recent.ts";
+import { loadSettings, saveSettings } from "./settings-store.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 
 useTempHome();
@@ -44,14 +45,16 @@ describe("deleteModule", () => {
 });
 
 describe("deleteWorkspace", () => {
-  it("deletes the workspace folder and takes it off the recent list", async () => {
+  it("deletes the workspace folder and takes it off the recent list and its pins off", async () => {
     const workspace = await createWorkspace(parent, "Line A");
     await addModule(workspace.path, "Infeed");
+    await saveSettings({ pin: { id: `${workspace.id}/infeed`, on: true } });
 
     await deleteWorkspace(workspace.path, workspace.id);
 
     expect(await readdir(parent)).toEqual([]);
     expect(await listRecent()).toEqual([]);
+    expect((await loadSettings()).pinned).toEqual([]);
   });
 
   it("deletes nothing when the folder now holds another workspace", async () => {

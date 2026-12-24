@@ -1,5 +1,6 @@
 import { readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
+import { pinOf } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
@@ -11,7 +12,7 @@ import { openWorkspace } from "./open-workspace.ts";
 import { saveSettings } from "./settings-store.ts";
 import { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
-import { type LockOf, listRecentBuilders, summarizeWorkspace } from "./workspace-summary.ts";
+import { type LockOf, listRecentBuilders, loadHome } from "./workspace-summary.ts";
 
 useTempHome();
 let parent: string;
@@ -67,21 +68,36 @@ describe("recent list", () => {
   });
 });
 
-describe("summarizeWorkspace", () => {
-  it("gives a card its name, folder and number of modules", async () => {
+describe("loadHome", () => {
+  it("gives each workspace its name, folder and first modules, in their usual order, and the modules opened last", async () => {
     const a = await createWorkspace(parent, "Line A");
-    await addModule(a.path, "Infeed");
-    await addModule(a.path, "Gripper");
-    const [entry] = await listRecent();
-    expect(await summarizeWorkspace(entry)).toMatchObject({ id: a.id, name: "Line A", path: a.path, modules: 2, network: false, problem: null });
+    for (const name of ["Alpha", "Beta", "Gamma", "Delta", "Epsilon"]) await addModule(a.path, name);
+    const b = await createWorkspace(parent, "Line B");
+    await openWorkspace(a.path, "gamma");
+    await openWorkspace(a.path, "beta");
+    // A module that isn't there counts as opening the workspace alone.
+    await openWorkspace(b.path, "nothing");
+    await saveSettings({ pin: { id: pinOf(a.id), on: true } });
+    await saveSettings({ pin: { id: pinOf(a.id, "epsilon"), on: true } });
+
+    const { workspaces, lately } = await loadHome();
+    expect(workspaces.map(({ id }) => id)).toEqual([a.id, b.id]);
+    expect(workspaces[0]).toMatchObject({ id: a.id, name: "Line A", path: a.path, count: 5, problem: null });
+    const shown = workspaces[0].modules;
+    expect(shown).toHaveLength(4);
+    expect(shown.slice(0, 3).map(({ id }) => id)).toEqual(["epsilon", "beta", "gamma"]);
+    expect(shown[1]).toMatchObject({ name: "Beta", revision: null, parts: null, cycle: null, version: null, openedAt: expect.any(String) });
+    expect(lately.map(({ workspace, module }) => [workspace.name, module.name])).toEqual([
+      ["Line A", "Beta"],
+      ["Line A", "Gamma"],
+    ]);
   });
 
   it("explains a workspace.json that can't be read", async () => {
     const a = await createWorkspace(parent, "Line A");
     await writeFile(path.join(a.path, "workspace.json"), "{ broken");
-    const [entry] = await listRecent();
-    const card = await summarizeWorkspace(entry);
-    expect(card).toMatchObject({ name: "Line A", modules: 0 });
+    const [card] = (await loadHome()).workspaces;
+    expect(card).toMatchObject({ name: "Line A", count: 0, modules: [] });
     expect(card.problem).toContain("workspace.json");
   });
 });

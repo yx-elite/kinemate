@@ -1,29 +1,23 @@
 import { guessUp, placedBy, type RevisionRow } from "@kinemate/schema";
-import { listRevisions, readCache, readPartCounts, readPlacement } from "@kinemate/workspace";
+import { currentRevision, listRevisions, readCache, readPartCounts, readPlacement } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
 import { fileIn } from "@/server/file-in";
 import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
-/** The module's imported STEP files, newest first, each with its part list's counts, the machine's size and the 3D files' facts once they are made. */
+/** The module's imported STEP files, newest first, each with whether the module is on it, and its part list's counts, the machine's size and the 3D model's facts once they are made. */
 export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]> => {
-  const [revisions, placement] = await Promise.all([listRevisions(root, moduleId), readPlacement(root, moduleId)]);
+  const [revisions, current, placement] = await Promise.all([listRevisions(root, moduleId), currentRevision(root, moduleId), readPlacement(root, moduleId)]);
   return Promise.all(
     revisions.map(async (revision) => {
       const [parts, model] = await Promise.all([readPartCounts(root, moduleId, revision.id), readCache(root, moduleId, revision.id, "model")]);
       return {
         ...revision,
+        current: revision.id === current,
         placement: placedBy(placement, guessUp(revision.program)),
         parts,
-        model: model && {
-          bytes: model.files.model,
-          farBytes: model.files.far,
-          triangles: model.counts.triangles,
-          farTriangles: model.counts.farTriangles,
-          madeAt: model.madeAt,
-          madeBy: model.madeBy,
-        },
+        model: model && { shapes: model.counts.shapes, madeAt: model.madeAt, madeBy: model.madeBy },
       };
     }),
   );

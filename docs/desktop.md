@@ -6,15 +6,19 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 
 ## How it works
 
-1. `main.cjs` opens the window at once, with "Starting Kinemate...", so a slow first start never
-   looks like nothing happened. Only one Kinemate runs at a time: a second start brings the open
-   window to the front.
+1. `main.cjs` shows the start screen at once, so a slow first start never looks like nothing
+   happened. See [The start screen](#the-start-screen). Only one Kinemate runs at a time: a second
+   start brings the open window to the front. On a new computer the app's window is small,
+   1120 × 740, in the middle of the screen, because the welcome page comes first. It grows to
+   1400 × 900 once you go into the app (`followWelcome` in `window.cjs`). A window you made fill the
+   screen stays as it is. Both windows open on the screen the pointer is on.
 2. It starts the helper, the Next.js server of `apps/web`, with Electron's own Node
    (`ELECTRON_RUN_AS_NODE`), through `helper.cjs`, on `127.0.0.1`. The port is 3210, or the next
    free one up to 3229 when another program has it, else any free one. The page remembers its layout
    per address, so the app keeps one port while it can. What the helper says goes to `helper.log` in
    the app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
-3. When the helper answers, the window opens Kinemate. When it stops or takes more than 3 minutes,
+3. When the helper answers, the app's window draws the first page out of sight, and then takes over
+   from the start screen. When it stops or takes more than 3 minutes,
    a box says why and where the log is.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
@@ -28,25 +32,51 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
    [Updates](#updates).
 
+## The start screen
+
+`start.cjs` opens it and `start/` holds its page: a machine at work on a floor grid, the version, the
+licence, what is new, and one bar.
+
+- Its width is 40% of the screen's, from 680 to 960 px, and everything in it grows with it.
+- The bar follows the three real steps: the engine, the workspaces and the first page. How long each
+  took is kept in `start-times.json`, so the next bar runs evenly. After 8 seconds in a step it says
+  that this start takes a little longer.
+- The news comes from `whats-new.json`, with one list for each minor version, such as `"0.2"` for
+  0.2.0 and 0.2.1. Write a line as what a person can now do. It shows four and counts the rest.
+- The machine is a film for each theme, drawn from Kinemate's own 3D view, with its ground in it. With
+  less motion asked for, only its first picture shows.
+- `pnpm --filter @kinemate/design assets` writes its colours (`theme.css`) and the logo. Never edit
+  them by hand.
+
 ## The top row and its tabs
 
 The app hides the system's title bar, and the page draws the window's top row itself, 40 px high
 (`apps/web/src/components/desktop/`). In a browser there is no row: the page only draws it when the
 app's bridge (`window.kinemateDesktop`) is there.
 
-- **Tabs.** The first tab is Home: only an icon, it never closes and never moves. Home, Settings and
-  every page that is not a module show in it. Every other tab is one module, with its workspace's
-  cover; the workspace's name shows when you point at it. A link to a module shows its tab, or opens
-  one: right after the tab you came from, or at the end when you came from Home. A tab remembers the
-  page of the module it showed. "+" goes to Home, to pick a module.
+- **Tabs.** Each tab is one module you have open, with the icon of the page it shows and its name. Two
+  tabs with one name say their workspace too, and any tab says it when you point at it. Home, Settings
+  and every other page have no tab: the sidebar leads there, and no tab is raised. A link to a module
+  shows its tab, or opens one: right after the tab you came from, or at the end when you came from
+  another page. A tab remembers the page of the module it showed. "+" opens Search, to pick a module.
 - **The tab that shows follows from the page's address**, so every link, the search and the
-  shortcuts work as before. Which tabs are open, their order and where each was is layout: the
-  browser keeps it under `km-tabs` (`apps/web/src/lib/tabs.ts`), and it is there again after a restart.
-- **Keys.** Ctrl+W or ⌘W closes the module's tab (never Home, never the window), Ctrl+Tab and
-  Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one (9 is the last).
-  Ctrl+Shift+T or ⇧⌘T opens the tab you closed last again, then the one before it, for as long as
-  the window is open. The middle button closes a tab too, and a drag moves it. The shortcuts panel
-  ("?") lists these keys only in the desktop app.
+  shortcuts work as before. Which tabs are open, their order, pins and groups are layout: the
+  browser keeps them under `km-tabs` (`apps/web/src/lib/tabs.ts`), and they are there again after a
+  restart.
+- **Pins and groups.** A pinned tab stands first, in no group, with no "x". A group has a name and a
+  small dot in a colour of its own. A click on the name folds it: then only the tab you look at still
+  shows. You put a tab in a group from its menu or with a drag, and drag the name to move the whole
+  group. A group with no tab left is gone. `settle` in `tabs.ts` keeps these rules after every change.
+- **The menu.** A right-click on a tab opens a new tab right after it, loads its page again, pins it,
+  puts it in a group, and closes it, the others or those to its right. Arrange tabs gives each workspace
+  with two or more loose tabs a group (Group by workspace), sorts by name, or undoes all groups. A pinned tab
+  closes only when you ask for that tab. A right-click on a group's name renames, folds, undoes or
+  closes the group.
+- **Keys.** Ctrl+T or ⌘T opens a new tab, Ctrl+W or ⌘W closes the tab (never the window), Ctrl+R or ⌘R loads
+  its page again, Ctrl+Tab and Ctrl+Shift+Tab go round the tabs, and Ctrl or ⌘ with 1 to 9 picks one
+  (9 is the last). Ctrl+Shift+T or ⇧⌘T opens the tab you closed last again, then the one before it, for as
+  long as the window is open. The middle button closes a tab too, and a drag moves it. The shortcuts
+  panel ("?") lists these keys only in the desktop app.
 - **A module renamed or deleted** here or by a teammate: its tab takes the new name, or closes. The
   row asks the helper every 30 seconds, and at once after a rename or a delete in this window.
 - **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand
@@ -170,10 +200,11 @@ update check uses it.
 
 ## Releases
 
-1. Raise `version` in `apps/desktop/package.json`, and merge it.
+1. Raise `version` in `apps/desktop/package.json`. When its first or second number changes, add its news to
+   `apps/desktop/whats-new.json`. Merge it.
 2. Tag that commit `v<version>`, such as `v0.2.0`, and push the tag.
-3. The workflow checks that the tag matches the version, builds both installers, and puts them with
-   their update files (`latest.yml`, `latest-mac.yml`) in a draft release.
+3. The workflow checks that the tag matches the version and that the version has news, builds both
+   installers, and puts them with their update files (`latest.yml`, `latest-mac.yml`) in a draft release.
 4. Write what changed, and publish the draft. Apps already installed find it within 4 hours.
 
 An app updates only from a published release, never from a draft.

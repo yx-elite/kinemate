@@ -2,6 +2,7 @@ import { access, mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
+import { tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
 
@@ -39,7 +40,9 @@ test("a new workspace is still there after a restart, and opens from the list", 
 
   await main(page).getByRole("button", { name: "New workspace" }).click();
   await dialog(page).getByLabel("Name").fill("Test Line");
-  await expect(dialog(page).getByText(path.join(parent, "Test Line.kinemate"))).toBeVisible();
+  // Its folder shows the name as you type, and the foot says where it goes, with the whole path when you point at it.
+  await expect(dialog(page).getByText("Test Line", { exact: true })).toBeVisible();
+  await expect(dialog(page).getByTitle(parent, { exact: true })).toContainText("Saved in");
   await dialog(page).getByRole("button", { name: "Create workspace" }).click();
 
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
@@ -73,21 +76,40 @@ test("a module is added from its dialog, and the same name twice is refused", { 
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "module.json"))).toBe(true);
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "lock.json"))).toBe(true);
 
-  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Packer" }).click();
-  await expect(main(page).getByRole("link", { name: /Infeed.*No STEP yet/ })).toBeVisible();
+  // The workspace's own row in the sidebar leads back to it, and its menu adds a module too.
+  const row = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Current workspace: Packer" });
+  await row.click();
+  await expect(tile(page, "Infeed")).toBeVisible();
 
-  await page.getByRole("button", { name: "Add module" }).first().click();
+  await row.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add module…" }).click();
   await dialog(page).getByLabel("Name").fill("INFEED");
   await dialog(page).getByRole("button", { name: "Add module" }).click();
   await expect(dialog(page).getByRole("alert")).toContainText("already has a module");
   await expect(dialog(page)).toBeVisible();
 });
 
+test("Add module takes the STEP file too, and its name from it", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Filler");
+  await page.goto(`/workspaces/${workspace.id}`);
+  await main(page).getByRole("button", { name: "Add module" }).click();
+  const picker = dialog(page).getByLabel("STEP file");
+  await picker.setInputFiles({ name: "photo.png", mimeType: "image/png", buffer: Buffer.from("x") });
+  await expect(dialog(page).getByRole("alert")).toContainText(".step or .stp");
+  await picker.setInputFiles({ name: "Infeed_belt.step", mimeType: "application/step", buffer: Buffer.from("ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n") });
+  await expect(dialog(page).getByRole("alert")).toHaveCount(0);
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("Infeed belt");
+  await expect(dialog(page).getByRole("button", { name: /^Infeed_belt\.step/ })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+  await expect(page).toHaveURL(new RegExp(`/workspaces/${workspace.id}/modules/infeed-belt$`));
+  await expect(page.getByRole("region", { name: "Source files" })).toContainText("Infeed_belt.step");
+});
+
 test("a module named in any language opens its own pages", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Linie");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Förderband" });
   await page.goto(`/workspaces/${workspace.id}`);
-  await main(page).getByRole("link", { name: /Förderband.*No STEP yet/ }).click();
+  await tile(page, "Förderband").click();
   await expect(main(page).getByRole("heading", { name: "Förderband" })).toBeVisible();
   await page.getByRole("link", { name: "Model" }).click();
   await expect(page.getByText("No STEP file yet")).toBeVisible();
@@ -111,7 +133,7 @@ test("opening a pasted folder puts that workspace once, at the top of the list",
   await dialog(page).getByRole("button", { name: "Open workspace" }).click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${line.id}$`));
 
-  await page.getByRole("link", { name: "All workspaces" }).click();
+  await page.getByRole("link", { name: "Home", exact: true }).click();
   const cards = page.getByRole("link", { name: /^Open / });
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toHaveAccessibleName("Open Test Line");
@@ -160,7 +182,10 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   await expect(main(page).getByRole("link", { name: /Infeed/ })).toHaveCount(0);
   expect(await onDisk(path.join(workspace.path, "modules", "infeed"))).toBe(false);
 
-  await main(page).getByRole("link", { name: /Gripper/ }).click({ button: "right" });
+  await tile(page, "Gripper").click({ button: "right" });
+  // It has no STEP file, so its menu has nothing to open in 3D.
+  await expect(page.getByRole("menuitem", { name: "Open", exact: true })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Open in 3D" })).toHaveCount(0);
   await page.getByRole("menuitem", { name: "Delete module…" }).click();
   await dialog(page).getByLabel("Type Gripper to confirm").fill("Gripper");
   await dialog(page).getByRole("button", { name: "Delete module" }).click();
@@ -169,7 +194,7 @@ test("a module is deleted from its menu on its page, or with a right-click on it
   expect(await onDisk(path.join(workspace.path, "modules", "gripper"))).toBe(false);
 });
 
-test("a module is renamed from its row in the side panel, keeps its folder, and never takes another module's name", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+test("a module is renamed from its row in the sidebar, keeps its folder, and never takes another module's name", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   const workspace = await makeWorkspace(request, baseURL!, "Labeller");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Gripper" });
@@ -202,7 +227,7 @@ test("the card menu works with the keyboard only", { tag: ["@home"] }, async ({ 
   await page.keyboard.press("Enter");
   await expect(page.getByRole("menuitem", { name: "Open" })).toBeFocused();
   const copy = page.getByRole("menuitem", { name: "Copy path" });
-  for (let i = 0; i < 3 && !(await copy.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
+  for (let i = 0; i < 6 && !(await copy.evaluate((el) => el === document.activeElement)); i++) await page.keyboard.press("ArrowDown");
   await expect(copy).toBeFocused();
   await page.keyboard.press("Enter");
   await expect(page.getByText("Path copied")).toBeVisible();
@@ -238,7 +263,29 @@ test("Settings sets the default folder and clears the recent list", { tag: ["@ho
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 
   await main(page).getByRole("button", { name: "New workspace" }).click();
-  await expect(dialog(page).getByLabel("Folder")).toHaveValue(elsewhere);
+  await expect(dialog(page).getByTitle(elsewhere, { exact: true })).toContainText("Saved in");
+});
+
+test("New workspace turns to the folders and back, and keeps the name", { tag: ["@home"] }, async ({ page }) => {
+  const elsewhere = path.join(parent, "Elsewhere");
+  await mkdir(elsewhere);
+  await page.goto("/");
+  await main(page).getByRole("button", { name: "New workspace" }).click();
+  await dialog(page).getByLabel("Name").fill("Line 9");
+  await dialog(page).getByRole("button", { name: "Change" }).click();
+  await expect(dialog(page).getByRole("heading", { name: "Choose a folder" })).toBeVisible();
+  await dialog(page).getByRole("button", { name: "Back" }).click();
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("Line 9");
+
+  await dialog(page).getByRole("button", { name: "Change" }).click();
+  await dialog(page).getByRole("group", { name: "Folders" }).getByRole("button", { name: "Elsewhere" }).click();
+  // The foot names the folder you are in.
+  await expect(dialog(page).getByTitle(elsewhere, { exact: true })).toHaveText("Elsewhere");
+  await dialog(page).getByRole("button", { name: "Use this folder" }).click();
+  await expect(dialog(page).getByText(/^Saved in/)).toHaveAttribute("title", elsewhere);
+  await dialog(page).getByRole("button", { name: "Create workspace" }).click();
+  await expect(main(page).getByRole("heading", { name: "Line 9" })).toBeVisible();
+  expect(await onDisk(path.join(elsewhere, "Line 9.kinemate", "workspace.json"))).toBe(true);
 });
 
 test("a workspace whose folder is gone says so instead of crashing", { tag: ["@home"] }, async ({ page, request, baseURL }) => {

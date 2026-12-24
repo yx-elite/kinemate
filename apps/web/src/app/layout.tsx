@@ -4,6 +4,7 @@ import type { Metadata } from "next";
 import { Geist, Geist_Mono, Unbounded } from "next/font/google";
 import { connection } from "next/server";
 import { SavedChoices } from "@/components/saved-choices";
+import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
 
 const geistSans = Geist({
@@ -38,19 +39,21 @@ async function savedLook() {
 const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, video, models, provider } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, provider } = await savedLook();
   return (
     <html
       lang="en"
       data-theme={theme}
       data-solid={seeThrough ? undefined : ""}
+      data-text={textSize}
       // The script below adds `data-desktop` before React looks.
       suppressHydrationWarning
       className={`${geistSans.variable} ${geistMono.variable} ${unbounded.variable} h-full antialiased`}
     >
       <body className="flex min-h-full flex-col">
         <script dangerouslySetInnerHTML={{ __html: MARK_DESKTOP }} />
-        <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, share, video, models }} provider={provider?.kind ?? null}>{children}</SavedChoices>
+        <WindowEdge />
+        <SavedChoices saved={{ seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned }} provider={provider?.kind ?? null}>{children}</SavedChoices>
       </body>
     </html>
   );

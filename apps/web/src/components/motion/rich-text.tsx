@@ -41,7 +41,7 @@ function remarkRefs() {
  */
 export function RichText({ text }: { text: string }) {
   return (
-    <div className="rich-text min-w-0 text-[13px] leading-relaxed">
+    <div className="rich-text min-w-0 text-(length:--fs-name) leading-relaxed">
       <Markdown remarkPlugins={[remarkGfm, remarkMath, remarkRefs]} rehypePlugins={[rehypeKatex]} components={COMPONENTS}>
         {text}
       </Markdown>
@@ -63,8 +63,8 @@ const COMPONENTS: Components & { "km-ref": (props: { n?: string }) => ReactNode 
   p: ({ children }) => <p className="my-1.5 first:mt-0 last:mb-0">{children}</p>,
   h1: ({ children }) => <h3 className="mt-3 mb-1 text-[14px] font-semibold first:mt-0">{children}</h3>,
   h2: ({ children }) => <h3 className="mt-3 mb-1 text-[14px] font-semibold first:mt-0">{children}</h3>,
-  h3: ({ children }) => <h4 className="mt-2.5 mb-1 text-[13px] font-semibold first:mt-0">{children}</h4>,
-  h4: ({ children }) => <h4 className="mt-2.5 mb-1 text-[13px] font-semibold first:mt-0">{children}</h4>,
+  h3: ({ children }) => <h4 className="mt-2.5 mb-1 text-(length:--fs-name) font-semibold first:mt-0">{children}</h4>,
+  h4: ({ children }) => <h4 className="mt-2.5 mb-1 text-(length:--fs-name) font-semibold first:mt-0">{children}</h4>,
   ul: ({ children }) => <ul className="my-1.5 list-disc pl-5 marker:text-muted-foreground">{children}</ul>,
   ol: ({ children }) => <ol className="my-1.5 list-decimal pl-5 marker:text-muted-foreground">{children}</ol>,
   li: ({ children }) => <li className="my-0.5 pl-0.5">{children}</li>,

@@ -48,6 +48,14 @@ export async function makeLine(helper: string, parent: string): Promise<{ id: st
   return workspace;
 }
 
+/** Where the panels beside the 3D view stand on a new computer. */
+export const BOTH_SIDES = { left: [["parts"]], right: [["details", "chat"]], float: [] };
+
+/** The link of a module on its workspace's page: its tile, or its row in the list. */
+export const tile = (page: Page, module: string) => page.getByRole("main").getByRole("link", { name: module, exact: true });
+/** The whole tile or row of a module there, with what stands on it. */
+export const tileCard = (page: Page, module: string) => page.getByRole("article").filter({ has: page.getByRole("link", { name: module, exact: true }) });
+
 export const sourceCard = (page: Page) => page.getByRole("region", { name: "Source files" });
 /** The Overview's preview of a processed revision: it shows once processing has made the 3D model. */
 export const ready = (page: Page) => page.getByRole("link", { name: /^Open rev\d+ in 3D$/ });
@@ -60,10 +68,10 @@ export const choose = (page: Page, file: string) => sourceCard(page).locator('in
  * start as a new computer has them, but the floor grid is off unless `floorGrid`: the tests that
  * measure where the model is drawn look at every pixel the 3D view changes, and the grid would count.
  * The switches are saved on the computer the page is on: say which `helper` that is when it is not
- * the first one.
+ * the first one. The panels stand where a new computer has them too: Parts on the left, the rest on the right.
  */
 export async function openAndBuild(page: Page, workspaceId: string, { floorGrid = false, helper = test.info().project.use.baseURL! }: { floorGrid?: boolean; helper?: string } = {}) {
-  await ask(helper, "settings", { floorGrid, seeThrough: true, counters: { fps: false, draws: false, triangles: false } });
+  await ask(helper, "settings", { floorGrid, seeThrough: true, counters: { fps: false, draws: false, triangles: false }, panels: BOTH_SIDES, textSize: "small" });
   await page.goto(`/workspaces/${workspaceId}/modules/infeed`);
   await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
   await expect(sourceCard(page).getByRole("button", { name: "Import STEP" })).toBeEnabled();
@@ -98,7 +106,7 @@ export const preview = (page: Page) => page.getByRole("img", { name: /^3D previe
 
 /**
  * The box around what the preview draws, in pixels of the page: the pixels that change when its
- * canvas is hidden. The cards floating on the stage and the side panel lying over it are hidden
+ * canvas is hidden. The cards floating on the stage and the sidebar lying over it are hidden
  * for both pictures, so only the model and its shadow count, even where they cover it. Empty when
  * nothing is drawn.
  */
@@ -109,7 +117,7 @@ export async function drawnModel(page: Page): Promise<{ left: number; top: numbe
   // last script shows again what was hidden, marked with `data-e2e-hidden`, and compares.
   const where = await box.evaluate((element) => {
     const layer = element.parentElement!;
-    for (const other of [...[...layer.parentElement!.children].filter((other) => other !== layer), ...document.querySelectorAll('aside[aria-label="Side panel"]')]) {
+    for (const other of [...[...layer.parentElement!.children].filter((other) => other !== layer), ...document.querySelectorAll('nav[aria-label="Main"]')]) {
       (other as HTMLElement).style.visibility = "hidden";
       other.setAttribute("data-e2e-hidden", "");
     }

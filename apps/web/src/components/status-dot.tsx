@@ -1,7 +1,7 @@
 import type { ReactNode } from "react";
 import { cn } from "cn";
 
-/** The fill for each dot state. The AI rail and menu reuse it for their own dots. */
+/** The fill for each dot state. The sidebar's AI row and the AI menu reuse it for their own dots. */
 export const DOTS = {
   ok: "bg-ok-dot",
   busy: "bg-busy-dot",
@@ -15,9 +15,9 @@ export type DotState = keyof typeof DOTS;
 /** A small coloured dot with a short label. Status colours only ever appear on dots and short text like this. */
 export function StatusDot({ state, children, className }: { state: DotState; children: ReactNode; className?: string }) {
   return (
-    <span className={cn("inline-flex items-center gap-[7px] whitespace-nowrap", className)}>
+    <span className={cn("inline-flex min-w-0 items-center gap-[7px] whitespace-nowrap", className)}>
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOTS[state])} />
-      {children}
+      <span className="truncate">{children}</span>
     </span>
   );
 }

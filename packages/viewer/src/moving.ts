@@ -16,15 +16,30 @@ export function createMoving() {
   const meshes = new Map<Mesh, Matrix4>();
   /** Where each moved copy stood in its mesh, as drawn. */
   const copies = new Map<InstancedMesh, Map<number, Matrix4>>();
-  const inModel = new Matrix4();
+  /** Where a mesh's parent, or a mesh drawn many times, sits in the model's frame, and the way back. Neither ever moves, so it is worked out once. */
+  const frames = new Map<Object3D, { frame: Matrix4; back: Matrix4 }>();
   const place = new Matrix4();
-  const back = new Matrix4();
 
-  /** Where `object`'s own frame sits in the model's frame. */
-  const frameOf = (object: Object3D, model: Object3D) => inModel.copy(model.matrixWorld).invert().multiply(object.matrixWorld);
+  const frameOf = (object: Object3D, model: Object3D) => {
+    let known = frames.get(object);
+    if (!known) {
+      const frame = new Matrix4();
+      for (let at = object; at !== model && at.parent; at = at.parent) frame.premultiply(at.matrix);
+      frames.set(object, (known = { frame, back: frame.clone().invert() }));
+    }
+    return known;
+  };
 
-  /** Puts a mesh in `local`, which three.js keeps as its position, turn and scale. */
-  const placeMesh = (mesh: Mesh, local: Matrix4) => local.decompose(mesh.position, mesh.quaternion, mesh.scale);
+  /**
+   * Puts a mesh in `local`. The mesh keeps it as it is, and tells its own place in the world at
+   * once: three.js would work out the place of every part of the machine again.
+   */
+  const placeMesh = (mesh: Mesh, local: Matrix4) => {
+    mesh.matrixAutoUpdate = false;
+    mesh.matrix.copy(local);
+    mesh.matrixWorldNeedsUpdate = true;
+    mesh.updateWorldMatrix(false, false);
+  };
 
   const resetCopies = (mesh: InstancedMesh) => {
     mesh.instanceMatrix.needsUpdate = true;
@@ -39,7 +54,8 @@ export function createMoving() {
      * keeps out of sight.
      */
     apply(model: Object3D, parts: PartIndex, moves: readonly GroupMove[], hides: (piece: Piece) => boolean) {
-      model.updateWorldMatrix(true, true);
+      model.updateWorldMatrix(true, false);
+      model.updateMatrixWorld();
       const now = new Set<Piece["mesh"] | string>();
       const touched = new Set<InstancedMesh>();
       for (const { paths, pose } of moves) {
@@ -51,9 +67,8 @@ export function createMoving() {
               if (!meshes.has(mesh)) meshes.set(mesh, mesh.matrix.clone());
               now.add(mesh);
               // The mesh's own place, moved in the model's frame: into the model, moved, and back into its parent.
-              const parent = frameOf(mesh.parent!, model);
-              back.copy(parent).invert();
-              placeMesh(mesh, place.copy(back).multiply(pose).multiply(parent).multiply(meshes.get(mesh)!));
+              const { frame, back } = frameOf(mesh.parent!, model);
+              placeMesh(mesh, place.copy(back).multiply(pose).multiply(frame).multiply(meshes.get(mesh)!));
               continue;
             }
             const instanced = mesh as InstancedMesh;
@@ -61,9 +76,8 @@ export function createMoving() {
             if (!drawn) copies.set(instanced, (drawn = new Map()));
             if (!drawn.has(copy)) drawn.set(copy, instanced.getMatrixAt(copy, new Matrix4()));
             now.add(`${instanced.uuid}:${copy}`);
-            const own = frameOf(instanced, model);
-            back.copy(own).invert();
-            instanced.setMatrixAt(copy, place.copy(back).multiply(pose).multiply(own).multiply(drawn.get(copy)!));
+            const { frame, back } = frameOf(instanced, model);
+            instanced.setMatrixAt(copy, place.copy(back).multiply(pose).multiply(frame).multiply(drawn.get(copy)!));
             touched.add(instanced);
           }
         }
@@ -84,7 +98,6 @@ export function createMoving() {
         if (drawn.size === 0) copies.delete(mesh);
       }
       for (const mesh of touched) resetCopies(mesh);
-      model.updateWorldMatrix(true, true);
     },
     /** Where `piece` was drawn, in its parent's frame, or in its mesh's for a copy. Undefined for one that never moved. */
     drawnAt: ({ mesh, copy }: Piece) => (copy === undefined ? meshes.get(mesh) : copies.get(mesh as InstancedMesh)?.get(copy)),
@@ -96,6 +109,7 @@ export function createMoving() {
     forget() {
       meshes.clear();
       copies.clear();
+      frames.clear();
     },
   };
 }
@@ -129,5 +143,22 @@ export function boxOf(model: Object3D, parts: PartIndex, paths: readonly string[
 
 /** The middle of a box, in mm. */
 export const middleOfBox = ([low, high]: DrawnBox) => new Vector3((low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2);
+
+/**
+ * Spares three.js the work of placing every part of `model` in the world again for each picture. The parts that
+ * move are placed as they move (`createMoving`), and the others only move with the whole model, such as when
+ * another side of it goes up.
+ */
+export function placeOnce(model: Object3D) {
+  model.updateMatrixWorld(true);
+  /** Where the model stood when its parts were last placed. */
+  const placed = model.matrixWorld.clone();
+  model.updateMatrixWorld = () => {
+    model.updateWorldMatrix(false, false);
+    if (placed.equals(model.matrixWorld)) return;
+    placed.copy(model.matrixWorld);
+    for (const part of model.children) part.updateMatrixWorld(true);
+  };
+}
 
 export type Moving = ReturnType<typeof createMoving>;

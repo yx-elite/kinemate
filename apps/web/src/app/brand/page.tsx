@@ -125,7 +125,7 @@ export default function BrandPage() {
             </div>
           ))}
         </div>
-        <p className="font-heading text-2xl font-semibold tracking-tight">Unbounded 600</p>
+        <p className="font-display text-2xl font-semibold tracking-tight">Unbounded 600</p>
       </Section>
 
       <Section title="Motion">

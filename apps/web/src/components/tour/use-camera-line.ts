@@ -496,8 +496,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     version,
     setVersion,
     ghosts,
-    /** Whether the chosen shot's card shows. A new way of Kinora's to walk has the stage for itself: its card says what it is. */
-    carded: chosenShot !== null && !(mode === "free" && waiting?.some((one) => one.id === chosenId && walksAnew(one))),
+    /** Whether the stage shows a new way to walk of Kinora's that waits. */
+    newWalk: mode === "free" && (waiting?.some((one) => one.id === chosenId && walksAnew(one)) ?? false),
     /** Plays the chosen shot alone, in Camera view. */
     playShot(speed: FilmSpeed) {
       const at = film.shots.findIndex(({ shot }) => shot === chosenShot);

@@ -137,7 +137,7 @@ test("Kinora looks at a stopper, the camera follows, it asks you, and the group 
   expect(saved).toMatchObject([{ hint: "The stoppers rise.", questions: [{ question: "Does the stopper rise to stop a pallet?", answer: "Yes, it rises" }] }]);
 });
 
-test("the bar waits small on the dock, opens wide and clears the cards while you use it, flows into the chat when you send, and what you say is written into it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+test("the bar waits small on the dock, opens wide over the tools while you use it, flows into the chat when you send, and what you say is written into it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   // A speech service is set up, so the microphone works. The speech stand-in writes down every recording, so nothing is sent to it.
   await changeSettings({ voice: { model: "compatible", service: { baseUrl: "https://speech.example/v1", model: "stand-in" } } });
   await script([{ say: "I heard you." }, { call: "part_info", args: { path: (await truthGroup("stop1"))[0] } }, { say: "The stopper rod slides up to stop a pallet." }, { call: "submit_proposal", args: { proposal: await proposal() } }]);
@@ -145,17 +145,20 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   const parts = page.getByRole("region", { name: "Parts tree" });
   const motion = card(page);
+  const tools = page.getByRole("button", { name: "Fit to screen" });
   await expect(parts).toBeVisible();
+  await expect(tools).toBeVisible();
   await expect(motion).toBeHidden();
   const small = (await bar(page).boundingBox())!;
 
-  // Clicking the bar opens it wide, and the cards step aside until you leave it.
+  // Clicking the bar opens it wide, and the tools it then covers step aside until you leave it. The parts stay.
   await hintBox(page).click();
   await expect(async () => expect((await bar(page).boundingBox())!.height).toBeGreaterThan(small.height + 40)).toPass();
   expect((await bar(page).boundingBox())!.width).toBeGreaterThan(small.width);
-  await expect(parts).toBeHidden();
-  await page.keyboard.press("Escape");
+  await expect(tools).toBeHidden();
   await expect(parts).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(tools).toBeVisible();
   await expect(async () => expect((await bar(page).boundingBox())!.height).toBe(small.height)).toPass();
 
   // The microphone records Chromium's pretend microphone, and the helper writes down what it heard
@@ -176,11 +179,10 @@ test("the bar waits small on the dock, opens wide and clears the cards while you
   await expect(steps(motion)).toContainText("I heard you.");
   await expect(footer(motion)).toContainText("Done");
   await expect(motion.getByRole("button", { name: "New chat" })).toBeVisible();
-  // While the chat is open the parts stay aside. Closed, they come back, and the bar flows back to the dock.
-  await expect(parts).toBeHidden();
+  // The chat has its own side, so the parts stay. Closed, the bar flows back to the foot of the free part.
+  await expect(parts).toBeVisible();
   await motion.getByRole("button", { name: "Close the chat" }).click();
   await expect(motion).toBeHidden();
-  await expect(parts).toBeVisible();
   await expect(hintBox(page)).toBeVisible();
 });
 
@@ -277,6 +279,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     if (!(await motion.isVisible())) {
       await hintBox(page).click();
       await bar(page).getByRole("button", { name: "Open the chat" }).click();
+      await expect(motion.getByRole("button", { name: "Past chats" })).toBeVisible();
     }
     const fresh = motion.getByRole("button", { name: "New chat" });
     if (await fresh.isVisible()) await fresh.click();
@@ -481,14 +484,14 @@ const coloursOf = (within: Locator) =>
     ),
   );
 
-test("picking a face keeps the timeline, with the tools between it and the chat", { tag: ["@motion"] }, async ({ page }) => {
+test("picking a face keeps the timeline, with the tools over it and beside the chat", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   const hint = page.getByRole("status", { name: "Section" });
   await page.getByRole("button", { name: "Section", exact: true }).click();
   await expect(hint).toBeVisible();
   await expect(dock).toBeVisible();
   const [tools, chat, timeline] = await Promise.all([stillBox(page.getByRole("toolbar", { name: "View" })), stillBox(card(page)), stillBox(dock)]);
-  expect(tools.y).toBeGreaterThan(chat.y + chat.height);
+  expect(tools.x + tools.width).toBeLessThan(chat.x);
   expect(tools.y + tools.height).toBeLessThan(timeline.y);
   await page.keyboard.press("Escape");
   await expect(hint).toBeHidden();
@@ -508,8 +511,8 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await rows.filter({ hasText: "Lift Carriage" }).click({ button: "right" });
   await page.getByRole("menuitem", { name: "Make this move" }).click();
   await expect(card.getByLabel("Name of the move")).toHaveValue("Lift Carriage:1");
-  // The menu never scrolls the stage aside: the cards waiting off its right edge stay clipped.
-  expect((await tree.boundingBox())!.x - (await page.locator("main").boundingBox())!.x).toBe(12);
+  // The menu never scrolls the stage aside: the panels waiting off its right edge stay clipped.
+  expect((await tree.boundingBox())!.x - (await page.locator("main").boundingBox())!.x).toBe(0);
   // It starts going up: the test conveyor is drawn with Y up.
   await expect(way.getByRole("radio", { name: "Y" })).toBeChecked();
   await expect(preview(page)).toHaveAttribute("data-marked", "1");
@@ -870,7 +873,7 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await expect(bars.nth(1)).toHaveAccessibleName(/, approved$/);
   await bars.nth(1).click();
   const card = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" });
-  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(card.getByText("0 \u2192 25 mm")).toBeVisible();
   await expect(card.getByRole("button", { name: "Approve step" })).toHaveAttribute("aria-pressed", "true");
   await card.getByRole("textbox", { name: "Time", exact: true }).fill("1");
   await card.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
@@ -894,9 +897,10 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
     { call: "ask_to_change_approved", args: { step: "lift", change: { time: 0.3 }, why: "The pallet is light." } },
     { call: "change_steps", args: faster },
   ]);
+  // The step's card stands in front of the chat, so the words go into the bar at the foot. Sent, the chat comes to the front.
   const motion = page.getByRole("region", { name: "Chat", exact: true });
-  await hintBox(motion).fill("Make the stopper faster.");
-  await sendButton(motion).click();
+  await hintBox(page).fill("Make the stopper faster.");
+  await sendButton(page).click();
   await expect(steps(motion)).toContainText('Step "lift" is approved by the engineer. You may only move its start, not change "time".');
   const asks = motion.getByRole("region", { name: "Kinora asks first" });
   await expect(asks).toContainText('Kinora asks to change a step you approved, "Stopper 1 to 25 mm": time 1 s \u2192 0.3 s.');
@@ -964,6 +968,9 @@ test("@ adds a moving group and a part to the message with numbers, pins stand o
   await expect(list).toHaveCount(0);
 });
 
+/** The upright names of the panels that share the right side: a click brings one to the front. */
+const rightPanel = (page: Page, name: "Step" | "Look" | "Chat") => page.getByRole("navigation", { name: "Right panels" }).getByRole("button", { name });
+
 /** Kinora's step tool that changes how long step `step` takes. */
 const timeOf = (step: string, time: number, why: string): Step => ({ call: "change_steps", args: { changes: [{ step, time, why }] } });
 /** Kinora's cursor on the timeline. */
@@ -975,13 +982,14 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   const cycleTime = dock.getByLabel("Cycle time");
   await stepBars(dock).nth(1).click();
   await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
+  // The step's card stays in front, and the bar at the foot opens wide with the step as a chip.
   const motion = card(page);
-  const chips = bar(motion).getByRole("list", { name: "Chosen for the message" });
+  const chips = bar(page).getByRole("list", { name: "Chosen for the message" });
   await expect(chips).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
 
   await script([timeOf("lift", 0.3, "The pallet is light."), timeOf("lift", 0.2, "The cylinder is quick.")]);
-  await hintBox(motion).fill("Make it faster.");
-  await sendButton(motion).click();
+  await hintBox(page).fill("Make it faster.");
+  await sendButton(page).click();
   // Your message shows its chip, and the run is told which step, with its fields as they are now.
   await expect(steps(motion).getByRole("list", { name: "Chosen for the message" })).toHaveText("Stopper 1: Extends 0 \u2192 25 mm");
   await expect(chips).toHaveCount(0);
@@ -1036,10 +1044,13 @@ test("Kinora changes how a group carries with change_group: the card names it, A
   const carries = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("radiogroup", { name: "Carries what stands on it" });
   await expect(carries.getByRole("radio", { checked: true })).toHaveText("Pushes");
 
+  // The step's card and the chat share the right side: their names bring one or the other to the front.
+  await rightPanel(page, "Chat").click();
   const change = motion.getByRole("region", { name: "Kinora\u2019s change" });
   await change.getByRole("button", { name: "Undo this change" }).click();
   await expect(change).toContainText("Undone.");
   await savedMotion((saved) => saved.groups.find((group) => group.id === "stop1")?.carries === undefined);
+  await rightPanel(page, "Step").click();
   await expect(carries.getByRole("radio", { checked: true })).toHaveText("None");
 });
 
@@ -1063,7 +1074,8 @@ test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the d
   await sendButton(page).click();
   const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
   for (const words of ["Top belt: runs at 200 mm/s", "Stopper 1: starts at 0 \u2192 25 mm", "Pallet 1: adds Pallet 9 at Beside"]) {
-    await expect(asks).toContainText(words);
+    // The first card waits for the two programs a run starts: the stand-in AI and its Python tool box.
+    await expect(asks).toContainText(words, { timeout: 20_000 });
     await asks.getByRole("button", { name: "Accept" }).click();
   }
   await expect(footer(motion)).toContainText("Done");
@@ -1107,6 +1119,7 @@ test("with Ask before off Kinora's changes go in at once, its cursor acts them o
   await belt.getByRole("textbox", { name: "Time", exact: true }).fill("0.35");
   await belt.getByRole("textbox", { name: "Time", exact: true }).press("Enter");
   await savedMotion((saved) => saved.steps[0].time === 0.35);
+  await rightPanel(page, "Chat").click();
   const undoAll = motion.getByRole("button", { name: "Undo all of Kinora\u2019s changes" });
   await undoAll.click();
   await expect(page.getByText(/^Nothing was undone: Top belt changed after Kinora.s change/)).toBeVisible();
@@ -1227,13 +1240,12 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
   // A click on a shot opens its card and looks through its camera. A new title makes the tour the builder's own.
   await shots.first().click();
   await expect(view("Camera view")).toBeChecked();
-  await expect(shot).toContainText("Shot 1 of 4");
+  await expect(shot).toContainText("1 of 4, cycle 1");
   await shot.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
   await shot.getByRole("textbox", { name: "Title of the shot" }).press("Enter");
   await expect.poll(async () => (await firstShot()).title).toBe("Opening");
   await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening, Orbit, 0\.0 to 6\.0 s$/);
-  await expect(dock).toContainText("4 shots");
-  // The card shows its first and last pictures.
+  // The panel shows its first and last pictures.
   await expect.poll(async () => (await coloursOf(shot)).filter((colours) => colours > 50).length).toBe(2);
 
   await shot.getByRole("group", { name: "Camera move" }).getByRole("button", { name: "Push in" }).click();
@@ -1290,7 +1302,7 @@ test("on the camera's row you add a shot where the film has none, drag it, pull 
   const { dock, line, shots, shot, film, view, seek } = await onCameraRow(page);
   // Shot 2 goes with the Delete key, and leaves a part that no shot shows.
   await shots.nth(1).click();
-  await expect(shot).toContainText("Shot 2 of 4");
+  await expect(shot).toContainText("2 of 4, cycle 1");
   await page.keyboard.press("Delete");
   await expect(shots).toHaveCount(2);
   await expect(shot).toHaveCount(0);
@@ -1444,7 +1456,7 @@ test("a part's menu and a group's row film it in a new shot: the camera follows 
   await expect(shots).toHaveCount(5);
   await expect.poll(async () => (await savedTour()).shots?.map(({ camera }) => camera?.follow)).toContain("stop1");
 
-  // One that holds still. In Camera view the parts card is only a chip.
+  // One that holds still.
   await seek(0.9);
   await view("Free view").click();
   await part.click({ button: "right" });
@@ -1455,7 +1467,7 @@ test("a part's menu and a group's row film it in a new shot: the camera follows 
   await expect.poll(async () => (await savedTour()).shots?.find(({ title, camera }) => title === "Stopper Roller" && !camera?.follow)).toMatchObject({ parts: [roller], seeThrough: "auto" });
 });
 
-test("Camera view shows the film on the stage: the parts card is a chip, your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
+test("Camera view shows the film on the stage beside the parts: your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { shots, shot, film, view, dock } = await onCameraRow(page);
   const tree = page.getByRole("region", { name: "Parts tree" });
@@ -1465,10 +1477,10 @@ test("Camera view shows the film on the stage: the parts card is a chip, your ha
   await shots.nth(1).click();
   await expect(film.getByRole("heading", { name: "Top belt" })).toBeVisible();
   await expect(cube).toBeHidden();
-  await expect(tree.getByRole("list")).toHaveCount(0);
-  // The film's picture is 16:9, and no card lies over it.
-  const [picture, beside, below] = await Promise.all([stillBox(film), stillBox(shot), stillBox(dock)]);
+  // The film's picture is 16:9, and no panel lies over it.
+  const [picture, parts, beside, below] = await Promise.all([stillBox(film), stillBox(tree), stillBox(shot), stillBox(dock)]);
   expect(picture.width / picture.height).toBeCloseTo(16 / 9, 1);
+  expect(picture.x).toBeGreaterThan(parts.x + parts.width);
   expect(picture.x + picture.width).toBeLessThan(beside.x);
   expect(picture.y + picture.height).toBeLessThan(below.y);
 
@@ -1490,7 +1502,8 @@ test("Camera view shows the film on the stage: the parts card is a chip, your ha
 
   // The shot plays alone, from its start to its end, and stops there.
   const [start, end] = (await shots.nth(1).getAttribute("aria-label"))!.match(/([\d.]+) to ([\d.]+) s$/)!.slice(1).map(Number);
-  await dock.getByRole("radio", { name: "2×" }).click();
+  await dock.getByRole("button", { name: /^Speed: / }).click();
+  await page.getByRole("menuitemradio", { name: "2×" }).click();
   await shot.getByRole("button", { name: "Play shot" }).click();
   await expect(dock.getByRole("button", { name: "Pause", exact: true })).toBeVisible();
   await expect(dock.getByRole("button", { name: "Play", exact: true })).toBeVisible({ timeout: (end - start) * 1000 + 5000 });
@@ -1549,9 +1562,9 @@ test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tou
 /** Kinora's card with a change that waits for you, in the chat or over the bar, and one line in the chat for each change it made. */
 const kinoraAsks = (page: Page) => page.getByRole("region", { name: "Kinora asks to change the tour" });
 const kinoraChanges = (page: Page) => card(page).getByRole("region", { name: "Kinora\u2019s change" });
-/** Opens the chat, if it is shut, and waits until Kinora is done. */
+/** Opens the chat, if another panel stands in its place, and waits until Kinora is done. */
 async function chatWhenDone(page: Page) {
-  if (!(await card(page).isVisible())) await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  if (!(await card(page).isVisible())) await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(footer(card(page))).toContainText("Done");
 }
 
@@ -1576,6 +1589,11 @@ test("you chat about a shot from its card; Kinora's change waits: the film shows
   const versions = film.getByRole("radiogroup", { name: "The film to look at" });
   await expect(versions.getByRole("radio", { name: "Kinora\u2019s" })).toBeChecked();
 
+  // The chat you are in stays in front. The shot's panel comes with a click on the shot, and Kinora's card then stands over the bar.
+  await expect(card(page)).toBeVisible();
+  await shots.nth(1).click();
+  await expect(card(page)).toBeHidden();
+
   // Neither the pointer nor the keyboard changes the shot now, and nothing is saved.
   await expect(shot).toContainText("Accept or reject Kinora\u2019s change first.");
   await expect(shot.getByRole("button", { name: "Push in" })).toBeDisabled();
@@ -1591,6 +1609,8 @@ test("you chat about a shot from its card; Kinora's change waits: the film shows
 
   // The change opened by itself once: after the tour on the whole stage you are back where you were.
   await view("Free view").click();
+  // The view cube steps aside for Kinora's card, which stands over its place.
+  await expect(page.getByRole("group", { name: "View cube" })).toBeHidden();
   await page.keyboard.press("s");
   const tour = page.getByRole("region", { name: "Showcase tour" });
   await expect(tour).toBeVisible();
@@ -1612,7 +1632,6 @@ test("you chat about a shot from its card; Kinora's change waits: the film shows
   await kinoraAsks(page).getByRole("button", { name: "Accept" }).click();
   await expect.poll(async () => (await savedTour()).shots?.map(({ seconds }) => seconds)[1]).toBe(5);
   await expect(versions).toHaveCount(0);
-  await expect(dock).toContainText("4 shots");
   await expect(shots.nth(1)).not.toHaveAccessibleName(/Kinora/);
   await expect(shot.getByRole("button", { name: "Push in" })).toBeEnabled();
   await expect(view("Camera view")).toBeChecked();
@@ -1690,16 +1709,21 @@ test("with Ask before off, two changes of Kinora's that come at once both stay, 
   await script([shorter("whole", 4), shorter("shot-top", 5), { say: "Both are shorter." }]);
   await hintBox(page).fill("Make the first two shorter.");
   await sendButton(page).click();
+  // Your message opened the chat over the shot's panel.
+  await expect(card(page)).toBeVisible();
+  await shots.nth(2).click();
   const title = shot.getByRole("textbox", { name: "Title of the shot" });
   await title.fill("Mine");
   const seconds = async () => (await savedTour()).shots?.slice(0, 2).map((one) => one.seconds);
   await expect.poll(seconds).toEqual([4, 5]);
+  const before = await shots.nth(1).getAttribute("aria-label");
   hear();
-  await chatWhenDone(page);
-  await expect(kinoraChanges(page)).toHaveCount(2);
+  await expect(shots.nth(1)).not.toHaveAccessibleName(before!);
   await title.press("Enter");
   await expect.poll(async () => (await savedTour()).shots?.map((one) => one.title)[2]).toBe("Mine");
   expect(await seconds()).toEqual([4, 5]);
+  await chatWhenDone(page);
+  await expect(kinoraChanges(page)).toHaveCount(2);
 
   // Undone one by one, in the order they were made, only your title is left.
   for (const change of [0, 1]) await kinoraChanges(page).nth(change).getByRole("button", { name: "Undo this change" }).click();
@@ -1750,7 +1774,7 @@ test("you add a step on a row with none, its card says which way it goes, Delete
   await page.mouse.move(box.x + box.width - 40, name.y + name.height / 2);
   await lanes.getByRole("button", { name: "Add a step for Stopper 1 here" }).click();
   await expect(bars).toHaveCount(1);
-  await expect(card.getByText("Extends 0 \u2192 25 mm")).toBeVisible();
+  await expect(card.getByText("0 \u2192 25 mm")).toBeVisible();
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   await savedMotion((motion) => motion.steps.length === 2 && motion.steps[1].by === "you" && JSON.stringify(motion.steps[1].start) === JSON.stringify({ after: "run" }));
 
@@ -1973,8 +1997,8 @@ test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  // The line under the chat says it in short; the note above the bar says it in full.
-  await expect(footer(motion)).toContainText("Stopped · Spending limit");
+  // The line under the chat says it in short; the note above the bar says it in full. The run first starts two programs, which takes a busy computer a while.
+  await expect(footer(motion)).toContainText("Stopped · Spending limit", { timeout: 20_000 });
   await expect(motion.getByRole("region", { name: "Why it stopped" })).toContainText("Stopped at the spending limit");
 });
 
@@ -2159,16 +2183,15 @@ test("on a phone the chat opens as a drawer", { tag: ["@motion", "@chat"] }, asy
   await expect(drawer).toBeHidden();
 });
 
-test("the look settings step aside while the chat is open, and going to another page shuts the chat", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {
+test("the chat stands over the look settings while it is open and gives them their place back, and going to another page shuts it", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {
   await onMotion(page);
   const pages = page.getByRole("navigation", { name: "Module pages" });
-  await expect(page.getByRole("button", { name: "Chat", exact: true })).toHaveCount(0);
   await pages.getByRole("link", { name: "Look" }).click();
   const look = page.getByRole("region", { name: "Look" });
   await expect(look).toBeVisible();
 
   await hintBox(page).click();
-  await expect(look).toBeHidden();
+  await expect(look).toBeVisible();
   await bar(page).getByRole("button", { name: "Open the chat" }).click();
   await expect(card(page)).toBeVisible();
   await expect(welcome(card(page))).toBeVisible();
@@ -2185,7 +2208,7 @@ test("the look settings step aside while the chat is open, and going to another 
   await expect(page.getByRole("region", { name: "Parts tree" })).toBeVisible();
 });
 
-test("the keyboard alone reaches the message box and sends, and Escape shuts the chat", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+test("the keyboard alone reaches the message box and sends, and Escape shuts a chat that floats", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([{ say: "Started from the keyboard." }]);
   await onMotion(page);
   const motion = card(page);
@@ -2206,7 +2229,15 @@ test("the keyboard alone reaches the message box and sends, and Escape shuts the
   await page.keyboard.press("Enter");
   await expect(steps(motion)).toContainText("Started from the keyboard.");
   await expect(footer(motion)).toContainText("Done");
-  // Escape shuts the open chat, wherever the focus is.
+  // At a side the chat stays when you press Escape, like the parts beside it. In a window too narrow for that it floats
+  // over the machine, and Escape shuts it, wherever the focus is.
+  await page.keyboard.press("Escape");
+  await expect(motion).toBeVisible();
+  await page.setViewportSize({ width: 1000, height: 720 });
+  await expect(motion).toBeHidden();
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await expect(motion).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(motion).toBeHidden();
 });

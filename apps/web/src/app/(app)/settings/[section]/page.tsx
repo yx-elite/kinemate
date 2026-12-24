@@ -6,6 +6,7 @@ import { SETTINGS_SECTIONS, type SettingsSlug } from "@/components/app-shell/nav
 import { PageBody, PageHeader } from "@/components/page/page-header";
 import { SettingsPanel } from "@/components/panels/settings-panel";
 import { SettingsCard, SettingsProblem, SettingsRow } from "@/components/settings/settings-card";
+import { PanelPlacesPicker, TextSizeChoice } from "@/components/settings/panel-places";
 import { SeeThroughSwitch } from "@/components/settings/see-through";
 import { ThemePicker } from "@/components/settings/theme-picker";
 import { ArrowUpRight } from "lucide-react";
@@ -48,11 +49,15 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       const settings = await tryLoadSettings();
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       return (
-        <SettingsCard title="Display" description="Theme and see-through.">
+        <SettingsCard title="Display" description="Theme, panels and text size.">
           <SettingsRow label="Theme" description="Applies right away on this computer.">
             <ThemePicker saved={settings.theme} />
           </SettingsRow>
           <SettingsRow label="See-through" description="Frosted cards over the 3D view. Off is lighter." action={<SeeThroughSwitch />} />
+          <SettingsRow label="Panels" description="Where they stand on the 3D pages. Drag a title or a name to move one.">
+            <PanelPlacesPicker />
+          </SettingsRow>
+          <SettingsRow label="Text size" description="The words in the panels beside the 3D view." action={<TextSizeChoice />} />
         </SettingsCard>
       );
     },
@@ -86,7 +91,7 @@ export default async function SettingsSectionPage({ params }: PageProps<"/settin
   const page = SECTIONS[section as SettingsSlug];
   if (!meta || !page) notFound();
   return (
-    <Frame panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
+    <Frame menu panel={<SettingsPanel current={meta.slug} />} title={meta.label}>
       <PageBody>
         <PageHeader title={meta.label} description={page.description} />
         {await page.content()}

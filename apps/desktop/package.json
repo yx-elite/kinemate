@@ -26,7 +26,10 @@
     "files": [
       "main.cjs",
       "preload.cjs",
+      "start.cjs",
+      "start/**",
       "updates.cjs",
+      "whats-new.json",
       "window.cjs",
       "package.json"
     ],
@@ -72,6 +75,7 @@
     ]
   },
   "dependencies": {
+    "@fontsource-variable/geist": "^5.3.1",
     "electron-updater": "^6.8.11"
   }
 }

@@ -2,8 +2,9 @@
 
 import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useState } from "react";
+import { cn } from "cn";
 import { Button } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
+import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
 /** Makes a function that closes the dialog and goes to `href`. */
 export type GoTo = (href: string) => () => void;
@@ -16,12 +17,16 @@ export function AppDialog({
   trigger,
   open: openFromOutside,
   wide,
+  split,
   onOpenChange,
   children,
 }: {
   trigger?: ReactElement;
   open?: boolean;
+  /** Room for a list, such as the folders of this computer. */
   wide?: boolean;
+  /** Room for a side next to what you fill in (`SplitSheet`). */
+  split?: boolean;
   onOpenChange?: (open: boolean) => void;
   children: (close: () => void, goTo: GoTo) => ReactNode;
 }) {
@@ -40,25 +45,44 @@ export function AppDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {trigger && <DialogTrigger render={trigger} />}
-      <DialogContent className={wide ? "sm:max-w-[680px]" : "sm:max-w-[440px]"}>{children(close, goTo)}</DialogContent>
+      <DialogContent className={wide ? "sm:max-w-[640px]" : split ? "sm:max-w-[500px]" : "sm:max-w-[440px]"}>{children(close, goTo)}</DialogContent>
     </Dialog>
   );
 }
 
-export function DialogHeading({ title, description }: { title: string; description: string }) {
+export function DialogHeading({ title, description, className }: { title: string; description?: string; className?: string }) {
   return (
-    <DialogHeader>
+    <DialogHeader className={className}>
       <DialogTitle>{title}</DialogTitle>
       {/* A long folder path wraps anywhere instead of widening the dialog. */}
-      <DialogDescription className="wrap-anywhere">{description}</DialogDescription>
+      {description && <DialogDescription className="wrap-anywhere">{description}</DialogDescription>}
     </DialogHeader>
   );
 }
 
-/** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. */
-export function FormFooter({ submitLabel, disabled, destructive }: { submitLabel: string; disabled: boolean; destructive?: boolean }) {
+/** The sheet of a dialog with a `side` at its left, such as a picture: the title and `children` stand beside it, and on a phone the side is under the title. */
+export function SplitSheet({ side, title, description, className, children }: { side: ReactNode; title: string; description?: string; className?: string; children: ReactNode }) {
+  return (
+    <DialogSheet className={cn("dialog-split", className)}>
+      {side}
+      <div className="flex min-h-0 min-w-0 flex-col max-sm:contents">
+        <DialogHeading title={title} description={description} className="max-sm:order-first" />
+        {children}
+      </div>
+    </DialogSheet>
+  );
+}
+
+/** What stands at the left of a dialog's foot, beside its buttons: where the thing goes, or what stays private. */
+export const FootNote = ({ className, children }: { className?: string; children: ReactNode }) => (
+  <div className={cn("mr-auto flex min-h-7 min-w-0 items-center gap-1.5 pl-2 text-xs text-muted-foreground max-sm:order-last", className)}>{children}</div>
+);
+
+/** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. `note` stands at the left. */
+export function FormFooter({ submitLabel, disabled, destructive, note }: { submitLabel: string; disabled: boolean; destructive?: boolean; note?: ReactNode }) {
   return (
     <DialogFooter>
+      {note && <FootNote>{note}</FootNote>}
       <DialogClose render={<Button type="button" variant="raised" />}>Cancel</DialogClose>
       <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
         {submitLabel}

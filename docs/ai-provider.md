@@ -62,32 +62,45 @@ for one of the tool box's.
 
 ## The screens
 
-**The welcome page** (`/welcome`). On first start, Home sends you here. The brand moment, the mark
-and the word "kinemate", plays large in the middle. The word then fades and the mark moves up
-above the heading; with less motion turned on, the page opens without it.
-Step 1 of 2 asks how teammates see you. Step 2, the AI step, has **Back** and shows the five AIs
-as tabs (`ProviderTabs`): Claude Code, Codex, Antigravity, Gemini CLI and OpenCode, each with its
-mark in its own colours. Each AI shows as soon as it answered: the first on the list that works is
-picked and its three ticks start at once, with its own sign-in, without waiting for slower AIs
-further down. Nothing is saved yet, so you can still pick another or use a key. An AI that isn't ready shows its next step instead: why, then
-**Sign in** or the command for a terminal, or for one that isn't installed **How to install**,
-which shows the command. **Check again** then starts its ticks. An AI
-that takes a key also shows **Use an API key instead**, which opens a field for the key. The screen
-checks that an Anthropic key starts with `sk-ant-` before it sends anything. Then **Check key**
-starts the ticks. A key that passes them is kept in the keychain, but its AI is chosen only with
-**Continue**, like any other.
+**The welcome page** (`/welcome`, `apps/web/src/components/welcome/`). On first start, Home sends you
+here. It is one panel in the middle of the window: a film of a machine that runs on the left, and on
+the right three short steps, each with one question. The mark and the word "kinemate" play large in
+the middle first, then land on the film. A click or a key skips that, and with less motion turned on
+the page opens without it. Three small bars at the foot say how far you are, and the arrow at the top
+left goes back.
 
-The ticks run one by one. A tick that fails says what went wrong and the one thing to do: a link,
-or a command you can copy. **Try again** runs the ticks again from that one. Once all three passed,
-they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s · US $0.0003";
-a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold. Settings folds
-its ticks the same way. **Continue** turns on only when all three passed, and saves the AI you picked.
-**Set up later** goes home without the AI. Either way, the welcome page
-doesn't come back.
+1. **What should we call you?** Your picture and your name, as your team sees them. A click on the
+   picture draws another. **Skip** keeps your user name.
+2. **Which AI runs Kinora?** The five AIs as logos in a row, in their own colours, with a green dot on
+   each that is ready on this computer.
+3. **Open your first machine.** Drop a STEP file, and it asks for one more thing: the name of the
+   workspace. **Open machine** then makes the workspace, adds the file as its first module and opens
+   it. You can also open a shared folder, or look around first.
 
-**The AI button.** A button in the rail, above your picture, shows the AI's status with a small dot.
-The dot is green when the AI is ready, red when there is a problem, and missing when no AI is
-chosen. The button shows the mark of the AI you chose, and sparkles while none is set up.
+The AI step looks at every AI at once. The first on the list that works is picked and its three ticks
+start, with its own sign-in, without waiting for slower AIs further down. Under the logos stand the
+picked AI's name and one line: "Checking…", then "Ready". The ticks themselves show only in Settings
+and the AI menu. Nothing is saved yet, so you can still pick another.
+
+An AI that isn't ready shows its next step in place of that line: why, then **Sign in** or the command
+for a terminal, or for one that isn't installed **How to install**, which shows the command. **Check
+again** then starts its ticks. When a tick fails, the line says what went wrong and the one thing to do,
+and **Try again** runs the ticks again from that one. An AI that needs something and takes a key also
+shows **Use an API key instead**, which opens a field for the key. The screen checks that an Anthropic
+key starts with `sk-ant-` before it sends anything. Then **Check key** starts the ticks. A key that
+passes them is kept in the keychain, but its AI is chosen only with **Continue**, like any other.
+
+**Continue** turns on only when all three ticks passed, and saves the AI you picked. **Set up later**
+goes on without one. Either way, the welcome page doesn't come back.
+
+**The ticks in Settings.** They run one by one. A tick that fails says what went wrong and the one
+thing to do: a link, or a command you can copy. **Try again** runs the ticks again from that one. Once
+all three passed, they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s ·
+US $0.0003"; a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold.
+
+**The AI row.** A row at the foot of the sidebar, above your picture (`ai-row.tsx`), shows the AI's
+status with a small dot. The dot is green when the AI is ready, red when there is a problem, and missing
+when no AI is chosen. The row shows the mark of the AI you chose, and sparkles while none is set up.
 Clicking it opens the AI menu. At the top is who the AI is: the account you signed in to the AI
 with, such as your email, and the status. Below are **Test again** (runs the three ticks) and **AI settings**. When
 there is a problem, the menu shows its fix at once, such as **Sign in**. The status is the quiet
@@ -96,9 +109,9 @@ comes from one table (`provider-mark.tsx`), in the AI's own brand colours, in li
 alike: Claude Code's orange spark, and the colour marks of Gemini CLI and Antigravity. Codex (the
 OpenAI mark) and OpenCode have no colour logo, so theirs take the full text colour. The colours live
 in `providerColours` in `@kinemate/design`. The tabs in Settings, the first
-start, the **Signed in as** row, the usage tracker and the chat's model menu show the same marks,
-the same whether the AI is ready or not. Only the rail's AI button shows the mark in one colour
-(`mono`), like the rail's other icons. Gemini CLI's and Antigravity's colour marks come from Lobe
+start, the **Signed in as** row and the chat's model menu show the same marks,
+the same whether the AI is ready or not. Only the sidebar's AI row shows the mark in one colour
+(`mono`), like the sidebar's other icons. Gemini CLI's and Antigravity's colour marks come from Lobe
 Icons (MIT, named in `NOTICE`); the others come from Simple Icons (CC0).
 
 **Settings → AI settings.** One card, **AI provider** (`ai-settings.tsx`). At its top the five AIs
@@ -178,13 +191,13 @@ days and 12 months (runs, cost or tokens); and a table of runs, 15 to a page, wi
 the tokens and the cost. The provider list comes from the runs, so a new way to the AI shows up on
 its own.
 
-**The usage tracker** sits at the foot of the side panel on every page (`usage-tracker.tsx`). On a
-plan it shows the AI's mark, the plan name, the email and every window, small; with an API key,
-what today and this month cost. Clicking it opens Settings → AI. It reads `GET /api/usage` and
+**The usage in the sidebar.** While the sidebar is open, the AI row also says who pays and how much is
+used. On a plan it shows the plan name and the limit you are nearest to; with an API key, what
+today cost. Point at it, or reach it with the keyboard, and the rest rises from behind it: the email
+and every limit, or what this month cost. It reads `GET /api/usage` and
 `GET /api/usage/account` when a page opens, when the window comes to the front, once a minute, and
-as soon as you choose another AI. It keeps the old AI's usage until the new one answers, then the
-old words fade up and away, the new ones rise in, the box eases to its new height and the new bars
-fill from empty. It stays away until the AI is set up.
+as soon as you choose another AI. It keeps the old AI's usage until the new one answers. Until the
+AI is set up, the row only says **Set up AI**.
 
 **How the screens talk to the helper.** Screens never use `@kinemate/ai` (a lint rule checks
 this). They call these helper routes:

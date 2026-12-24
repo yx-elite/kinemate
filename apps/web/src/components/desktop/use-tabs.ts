@@ -5,7 +5,7 @@ import { keep, readKept, useKept } from "@/hooks/use-kept";
 import { useDesktop } from "@/lib/desktop";
 import { type ModuleTab, openTab, parseTabs, TABS_KEY, type Tabs, tabKey, tabOf, visit } from "@/lib/tabs";
 
-/** The tabs of the desktop app's top row, as this browser keeps them. Only Home until something is kept, and in the first HTML. */
+/** The tabs of the desktop app's top row, as this browser keeps them. None until something is kept, and in the first HTML. */
 export function useTabs(): Tabs {
   const [kept] = useKept(TABS_KEY);
   return useMemo(() => parseTabs(kept), [kept]);
@@ -18,8 +18,15 @@ export function changeTabs(change: (state: Tabs) => Tabs) {
   if (after !== before) keep(TABS_KEY, JSON.stringify(after));
 }
 
-/** The tab that showed last, as its key (null for Home): a module opened from it gets its tab right after it. */
+/** The tab that showed last, as its key, or null for a page with no tab: a module opened from it gets its tab right after it. */
 let cameFrom: string | null = null;
+
+/** Where a new tab goes: right after the tab `after`, or at the end (null). */
+export type TabPlace = { after: string | null };
+/** The module you picked for a new tab, and where its tab goes. Only for that one: any other opens as usual. */
+let picked: (TabPlace & { key: string | null }) | undefined;
+/** Says where the tab of the module at `href` goes, just before you go there. */
+export const placeTab = (href: string, { after }: TabPlace) => void (picked = { key: tabOf(href), after });
 
 /** Remembers the page a tab shows now. The page of a module whose tab is not open yet waits for `OpenTab`. */
 export function visitPage(href: string) {
@@ -37,7 +44,9 @@ export function OpenTab({ workspace, module, name, workspaceName }: Omit<ModuleT
   useEffect(() => {
     if (!desktop) return;
     const tab = { workspace, module, name, workspaceName, href: window.location.pathname + window.location.search };
-    changeTabs((state) => openTab(state, tab, cameFrom));
+    const after = picked?.key === tabKey(tab) ? picked.after : cameFrom;
+    picked = undefined;
+    changeTabs((state) => openTab(state, tab, after));
     cameFrom = tabKey(tab);
   }, [desktop, workspace, module, name, workspaceName]);
   return null;

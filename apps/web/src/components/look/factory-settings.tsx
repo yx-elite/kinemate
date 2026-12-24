@@ -147,8 +147,8 @@ function SideButton({ side, zone, className, onZone }: { side: string; zone: Zon
       <DropdownMenuTrigger
         render={
           <Button variant={open ? "quiet" : "raised"} size="sm" aria-label={`${side}: ${ZONES[zone].name}`} className={cn("h-auto flex-col gap-1 px-1 text-xs", open && "slot-sm text-muted-foreground", className)}>
-            {/* A wrapper sets its size: the button makes every icon of its own 16 px. */}
-            <span className={cn("block h-7 w-11", !open && "text-muted-foreground")}>
+            {/* A wrapper sets its size: the button gives every icon of its own one size. */}
+            <span className={cn("block h-7 w-11 px-0", !open && "text-muted-foreground")}>
               <ZonePicture zone={zone} className="size-full" />
             </span>
             {short}

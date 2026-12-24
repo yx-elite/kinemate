@@ -173,10 +173,12 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   const still = ready && !tour && !closed;
   const ground = dark ? `color-mix(in oklab, ${uiColors.dark.surface} 45%, var(--km-carbon))` : uiColors.light.hover;
   const shades = backdrop.dark ? uiColors.dark : uiColors.light;
-  const style = { width: `round(${ratioOf(video.shape)} * 100cqh, 2px)`, "--fill-stage": ground, ...backdrop.style } as CSSProperties;
+  const wide = ratioOf(video.shape);
+  // As big as fits, in the video's own shape.
+  const style = { width: `round(min(100cqw, ${wide} * 100cqh), 2px)`, aspectRatio: wide, "--fill-stage": ground, ...backdrop.style } as CSSProperties;
   return (
-    <div className="pane-cut group/film relative grid aspect-video place-items-center [container-type:size]">
-      <div ref={frame} style={style} className={cn("stage-floor relative h-full max-w-full overflow-clip [container-type:size]", video.shape !== "16:9" && "border-x border-(--edge)")} onPointerDown={() => still && setFramedFor(shot)} onWheel={() => still && setFramedFor(shot)}>
+    <div className="group/film relative grid size-full place-items-center p-3 [container-type:size]">
+      <div ref={frame} style={style} className="film-frame stage-floor relative overflow-clip [container-type:size]" onPointerDown={() => still && setFramedFor(shot)} onWheel={() => still && setFramedFor(shot)}>
         {!ready && (
           <p role="status" className="on-stage absolute inset-0 grid place-items-center text-xs text-muted-foreground">
             {state === "failed" ? "This browser can't show 3D." : "Opening the machine"}
@@ -209,7 +211,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
         )}
       </div>
       {still && (
-        <div className={cn("veil absolute top-2 left-2 flex h-7 items-center px-2.5 text-xs transition-opacity", !framed && "pointer-events-none opacity-0 group-hover/film:opacity-100")}>
+        <div className={cn("veil absolute top-5 left-5 flex h-7 items-center px-2.5 text-xs transition-opacity", !framed && "pointer-events-none opacity-0 group-hover/film:opacity-100")}>
           {framed ? (
             <Button
               type="button"

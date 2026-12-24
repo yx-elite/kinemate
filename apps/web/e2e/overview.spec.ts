@@ -5,7 +5,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { secondHelper, testMachines } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics, tile } from "./helpers";
 
 const line = freshLine("overview");
 const conveyor = path.join(testMachines, "test-conveyor.step");
@@ -14,6 +14,9 @@ test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
   execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
+
+/** What sways and runs the machine on its stage, and stands still where drawing would keep the processor busy. */
+const live = (page: Page) => page.locator("[data-live]").filter({ has: preview(page) });
 
 /** A picture of the middle of the preview, where only the model shows: clear of the lines of text over its edges and of the toast in the corner. The fade-in is left out too. */
 async function middleOfPreview(page: Page) {
@@ -41,14 +44,17 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 
   const facts = page.getByLabel("Model facts");
-  await expect(facts.getByText(truth.counts.leafInstances.toLocaleString(), { exact: true })).toBeVisible();
+  await expect(facts).toContainText(`Parts${truth.counts.leafInstances.toLocaleString()} · `);
   // The size is the box around every placed part, in whole mm.
   const { parts } = PartsFile.parse(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").revisionCache("rev01").parts, "utf8")));
   const size = [0, 1, 2].map((axis) => Math.round(Math.max(...parts.map((part) => part.box[1][axis]!)) - Math.min(...parts.map((part) => part.box[0][axis]!))).toLocaleString());
-  await expect(facts.getByText(size.join(" × "), { exact: true })).toBeVisible();
+  await expect(facts.getByText(`${size.join(" × ")} mm`, { exact: true })).toBeVisible();
+  // It has no motion yet, and the card says so in the place of its cycle.
+  await expect(page.getByLabel("Motion facts")).toContainText("Cycle–");
+  await expect(page.getByText("No motion yet")).toBeVisible();
 
   // Two pictures a second apart are the same.
-  await expect(preview(page)).toHaveAttribute("data-turning", "false");
+  await expect(live(page)).toHaveAttribute("data-live", "false");
   const picture = await middleOfPreview(page);
   let before = await picture();
   await expect
@@ -63,6 +69,12 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
 
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
   await expect(page).toHaveURL(/\/modules\/infeed\/model\?revision=rev01$/);
+
+  // Its menu on the workspace's page goes straight to the 3D view too.
+  await page.goto(`/workspaces/${line.workspace.id}`);
+  await tile(page, "Infeed").click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Open in 3D" }).click();
+  await expect(page).toHaveURL(/\/modules\/infeed\/model$/);
 });
 
 test("where the browser has a graphics chip, the Overview's model turns by itself", { tag: ["@model"] }, async ({ browser }) => {
@@ -80,7 +92,7 @@ test("where the browser has a graphics chip, the Overview's model turns by itsel
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 
   // The picture changes while nobody touches it.
-  await expect(preview(page)).toHaveAttribute("data-turning", "true");
+  await expect(live(page)).toHaveAttribute("data-live", "true");
   const picture = await middleOfPreview(page);
   const first = await picture();
   await expect.poll(async () => (await picture()).equals(first), { timeout: 10_000 }).toBe(false);

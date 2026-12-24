@@ -11,6 +11,8 @@ each file uses is in [formats.md](formats.md).
 - It draws only when something changed: a turn, a zoom, a resize, a new model. A model that stands
   still costs nothing.
 - Repeated parts are drawn as copies of one shape, so 200 screws are one drawing.
+- What is far away is drawn in its lighter shape, the one the simpler copy has for it, once nobody can see the
+  difference: less than one pixel (`far-shapes.ts`). Thin things, such as the wires of a fence, always keep their own.
 - Shaders are built beside the page before the model is first drawn, so the page doesn't stop
   for them.
 - The Model page shows `model-far.glb` first, the simpler copy. Then `model.glb` takes its place
@@ -102,8 +104,8 @@ does.
 - **Reset scene**, **Reset materials** and **Reset quality** take every choice of their tab back.
   With a part selected, the Materials tab offers **Reset this part** instead.
 - The "i" beside a setting's name says what it does, only when asked.
-- The small preview on the module's Overview shows the machine in the saved light and on the
-  saved background too. It keeps Kinemate's own quality.
+- The machine on the module's Overview stands in the saved light and on the saved background too, or
+  in the plain studio when nobody chose one. It keeps Kinemate's own quality, and runs its cycle.
 - The model is framed in the space the panel leaves free. On a phone the panel is a drawer.
 - The panel is 320 px wide on every tab. Drag its left edge to make it wider, up to 480 px; a
   double-click sets it back. Your browser remembers the width.
@@ -238,20 +240,32 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   screen that has more than 2 pixels for each CSS pixel counts as 2. **Shadow detail** is how many
   pixels wide the picture is that the shadow is drawn from. Both are under **Advanced**, to set by
   hand. Choosing a level takes a value set by hand back.
+- **Never more pixels than a chip can hold.** A picture has at most 8 million pixels, and 4.5 million while pictures
+  follow each other (`sharpnessOf` in `pace.ts`). Ultra on a Retina screen would be over 10 million, and the page's own
+  panels would wait for each picture.
 - **Automatic**, the choice of a module nobody changed, starts at High. When turning the model
   stays below 27 pictures a second for a second and a half, it steps down to Standard, once, and
   the tab says so. A file that is loading doesn't count. It never steps back up by itself: choose
   a level again, or open the page again. The 27 (clear of a 30 Hz screen) and the second and a half are a first guess, not
   measured on slow computers yet (`packages/viewer/src/pace.ts`).
-- **Sharp when still.** While you turn, move or zoom, the picture is drawn at 1× at most, and at
-  its own sharpness again 0.2 s after the camera rests (`SHARP_WHILE_TURNING` in `stage.ts`). So
-  Ultra or a sharpness above 1× looks the same in a still picture, and turns smoothly. Standard and
-  High draw at 1× or less already, so nothing changes there. On the 220 MB full line at Ultra and
+- **Sharp when still.** While the picture moves, it is drawn at 1× at most, and at its own sharpness again
+  0.2 s after it rests (`SHARP_WHILE_MOVING` in `pace.ts`): while you turn, move or zoom, while the camera
+  glides or the machine steps aside for a panel, in the tour, and while the cycle plays. So
+  Ultra or a sharpness above 1× looks the same in a still picture, and moves smoothly. On the 220 MB full line at Ultra and
   2× sharpness, on an Apple M4 at Retina size, turning went from 17 to 48 pictures a second.
+- **Less sharp only where it must be.** A moving picture that stays under 50 pictures a second is drawn with fewer
+  pixels, down to 0.6 of its sharpness along each side (`createEase` in `pace.ts`). It judges ten pictures at a time. When
+  fewer pixels don't make it faster, the time goes elsewhere, such as into a slow screen, so it gives them back. It
+  starts over for another machine, quality or a view of quite another size. Not without a graphics chip, where the time goes into triangles.
 - **The shadow stays while the camera moves.** The sun stands still with the machine, so turning
-  the camera draws the picture again but not the shadow. Only a change to the machine draws the
+  the camera, or a panel that opens beside the machine, draws the picture again but not the shadow. Only a change to the machine draws the
   shadow again: a part that moves, hides, fades or is cut. At Automatic on the same full line this
   took turning from 37 to 48 pictures a second.
+- **A cycle casts few shadows.** While it plays, the shadow is drawn in every picture. So everything that stands still
+  casts it as one shape, and each moving group as one more that goes along with it (`shades.ts`). They are made in
+  spare moments; until then, and while the machine is cut, each part casts its own.
+- **Dragging an edge or the window** keeps the picture's size and lets the page show it bigger or smaller, and draws
+  it in its new size once the edge stands still for 120 ms. A new size takes a new picture from the graphics chip.
 - **Shadow on the floor** shows or hides the machine's shadow on the floor.
 - **Floor grid** is the same switch as under Display. It is yours, not part of the saved
   quality.
@@ -270,6 +284,10 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   look olive. For someone who asked for less motion, and without a
   graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
   inside it.
+- The tree is slim, 22 px a row (32 px for a finger). A row ends with how many parts are inside it, or
+  "×4" for four copies of one design. The fasteners of one sub-assembly share one row at its end,
+  **Fasteners**, which opens to show them. While you scroll, the levels above the first row stay on top.
+  On Motion, a part that a belt or moving group names has a small sign of what moves it.
 - The tree opens the rows above the selected part, scrolls to its row and raises it. The arrow
   before a row opens and closes it, and with Alt every row inside it too; the row itself selects.
   Nothing closes by itself. **Collapse all** in the tree's title closes every row below the top
@@ -277,13 +295,13 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
 - **Search parts** in the tree's title, or ⌘F or Ctrl+F anywhere on the stage, pops a search
   box open below the title. It keeps the rows whose name has the words, with the levels above them
   opened, marks the words and says how many it found. A row of copies stays as you left it, and
-  opens to only the copies found. The filter in the box keeps all parts, the ones that show or the
+  opens to only the copies found. The choice under the box keeps all parts, the ones that show or the
   hidden ones. Enter selects the first row found. Escape clears the words, then shuts the box. An
-  empty box also shuts a moment after the pointer leaves the card, unless its filter menu is open.
+  empty box also shuts a moment after the pointer leaves the card.
   Shut, the box forgets its words and filter.
-- A card on the right says what is selected: its name, whether it is a part or a sub-assembly of
+- The details panel, called Part here, says what is selected: its name, whether it is a part or a sub-assembly of
   how many parts, how many copies of its design the machine has, and what it sits inside.
-- **Escape**, the card's close button, or a click beside the machine selects nothing. A drag turns
+- **Escape**, the close button of a floating card, or a click beside the machine selects nothing. A drag turns
   the model and never selects.
 - The address carries the selection as `?part=<path>`, so a copied link or a reload opens with the
   same part selected, also after going between Model and Look, which keeps the selection. The
@@ -311,8 +329,8 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 
 | Where | How |
 | --- | --- |
-| Parts tree | The eye at the end of every row: bright while the part shows |
-| Selected part's card | The eye after **Material**. Its tooltip says **Show** while the part is hidden |
+| Parts tree | The eye at the end of the row you point at, in the place of its amount. On a touch screen every row has it |
+| Selected part's panel | **Hide**, under the facts. It says **Show** while the part is hidden |
 | Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
@@ -493,7 +511,10 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
   undo. While a menu or dialog is open, the number keys and F are its own.
 - The cube is cut into tiles like a keycap (`cube-shape.ts`): 6 faces with their corners cut off,
   a flat bevel on each of the 12 edges and a hexagon on each of the 8 corners, 26 pieces in all.
-  A light seam shows between the tiles and fades toward the back, as the outline does. The piece
+  A light seam shows between the tiles and fades toward the back, as the outline does. While
+  **See-through** is on the cube is glass (`glass`): you see its far edges, the ring, the axes and the
+  machine through it, and only the names on it stay solid. The far tiles and seams are drawn first,
+  then the near ones, and a stencil keeps the outline from showing through. The piece
   under the pointer turns see-through lime, the live colour, and a click looks from it. It
   stands on a compass ring, north at the back, with the X, Y and Z axes from its front left bottom
   corner in red, green and blue, as in every CAD program: the one place blue is used (`viewCube` in
@@ -583,7 +604,7 @@ ring, `cameraOnScreen(pose)` how to draw a camera that stands on the machine, an
 middle of some parts stands now. `measure(paths)` gives the box round some parts as they are drawn, the same
 wherever the cycle has them now, and hidden or not: a camera that follows a part goes by its middle.
 `shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
-time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the shot's card; the
+time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the Shot panel; the
 view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
 a second, and not at all where the view is slow.
 `fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close
@@ -864,12 +885,35 @@ on. All three are for you only, saved on this computer (`motionArrows`, `arrowSi
 `coveredBottom` is how many pixels along the box's bottom lie under a card, such as the timeline:
 the model is framed in the free part above it, as beside the side cards.
 
+## The panels
+
+Three panels stand beside the 3D view: **Parts**, the details of what you chose (**Part** on Model,
+**Step** on Motion, **Look** on Look) and **Chat**. Each stands on the left, on the right, or floats:
+
+- Drag a panel by its title, or by its upright name on the strip. A box shows where it lands: a whole side,
+  the top or bottom half of a side, or beside another panel, where they share a place and you switch between
+  them. Anywhere else it floats. Escape puts it back, and so does letting go over the strip its name is on. A
+  right-click on the title or the name lists the same places.
+- Drag a side's edge for its width, and the line between two halves to share the room. A double-click
+  sets either back. The button at the end of a title folds the side to a strip of upright names.
+- **Settings › Appearance › Panels** and the Display card have three ready-made layouts: **Both
+  sides** (the first one: Parts on the left, the rest on the right), **Floating** and **All right**.
+
+Where the panels stand is saved on this computer (`panels` in settings.json); widths, the halves and what
+is folded stay in this browser. **Text size** (`textSize`) makes the words in them one pixel bigger. In a
+window under 1080 px wide they all float, and on a phone they are drawers.
+
+The rules, such as what a drop does, are in `components/model/panels.ts` (no screen in them, with tests).
+`use-panels.ts` keeps the state, and `panel-frame.tsx` draws it. The 3D view lies under everything: the stage
+tells it how much is covered (`covered`, `coveredRight`, `coveredBottom`), so Fit and the first
+picture keep the machine in the free part, and the camera glides along as a side opens.
+
 ## See-through
 
 **See-through**, under **Display** on the stage and in Settings › Appearance, is one setting saved
 on this computer (`seeThrough` in settings.json). The Display card's switches live in one store,
 `SavedChoices` in `components/saved-choices.tsx`, filled from settings.json when the page is sent. Off, the frosted menus and cards and the
-see-through notes over the 3D view turn solid at once (`data-solid` on `<html>`, set before the page
+see-through notes over the 3D view, the panels at its sides and the view cube turn solid at once (`data-solid` on `<html>`, set before the page
 is sent). Their blur is drawn again with every picture, so turning it off helps when the view feels
 slow.
 
@@ -955,9 +999,26 @@ graphics chip, page frames a second:
   clashes and the pins' trouble only when they are read; only Kinora's words read them. The clash
   check places each thing once a moment, not once for each other thing: 62 ms, with the same
   answers. `piecesOf` finds the pieces of a sub-assembly once, not on every frame.
-- **What is left is the graphics chip.** While the cycle plays, the shadow is drawn again in every
-  picture: 1,255 draws and 14 million triangles, twice what one still picture holds. That is why
-  Ultra plays slower than it turns.
+- **What was left was the graphics chip.** While the cycle plays, the shadow is drawn again in every
+  picture: 1,255 draws and 14 million triangles, twice what one still picture held.
+
+On 2026-12-24, the same cell in a window of the desktop app's kind (Electron), 1900 × 1000 on a plain
+1920 × 1080 monitor of 100 Hz. Old and new took turns, two rounds, while other programs kept the Mac
+busy (a load of about 6), so read how much better it got, not the numbers alone:
+
+| Page frames a second | Before | After |
+|---|---|---|
+| Playing the cycle | 33 to 34 | 46 to 48 |
+| Turning the camera | 41 to 43 | 59 to 60 |
+| Turning while it plays | 30 to 31 | 38 to 45 |
+| Dragging the edge of a side | 10 to 11 | 42 to 44 |
+| Dragging the timeline's edge | 6 | 78 to 82 |
+| Resizing the window | 22 | 64 to 81 |
+
+- **A picture holds half as much:** about 632 draws and 3.7 million triangles while the cycle plays,
+  with simpler shapes for what is far away and few shapes for the shadow.
+- **An edge you drag no longer makes the browser work the whole page out again.** The slowest frame
+  while you pull the timeline's edge was 220 ms, and is 40 ms now.
 
 ## Without a graphics chip
 

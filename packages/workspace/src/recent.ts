@@ -5,13 +5,18 @@ import { workspacePaths } from "./paths.ts";
 import { loadSettings, updateSettings } from "./settings-store.ts";
 
 const MAX_RECENT = 20;
+const MAX_RECENT_MODULES = 60;
 
-/** Puts a workspace at the top of the recent list. Keeps at most 20, and each workspace once. */
-export async function addRecent(id: string, root: string): Promise<void> {
+/** Puts a workspace at the top of the recent list, and its module `moduleId` at the top of the modules you opened. Keeps at most 20 workspaces and 60 modules, each once. */
+export async function addRecent(id: string, root: string, moduleId?: string): Promise<void> {
+  const lastOpenedAt = new Date().toISOString();
   await updateSettings((settings) => ({
     ...settings,
+    ...(moduleId !== undefined && {
+      recentModules: [{ workspaceId: id, moduleId, lastOpenedAt }, ...settings.recentModules.filter((entry) => entry.workspaceId !== id || entry.moduleId !== moduleId)].slice(0, MAX_RECENT_MODULES),
+    }),
     recentWorkspaces: [
-      { id, path: root, lastOpenedAt: new Date().toISOString() },
+      { id, path: root, lastOpenedAt },
       // The same folder can come back with a new id when it was made again, so match on both.
       ...settings.recentWorkspaces.filter((entry) => entry.id !== id && entry.path !== root),
     ].slice(0, MAX_RECENT),

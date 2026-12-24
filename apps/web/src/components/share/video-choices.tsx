@@ -21,7 +21,6 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
       <VersionField share={share} versions={versions} />
       <Field label="Shape">
         <Segmented
-          size="field"
           className={`${EVEN} *:gap-1.5 tabular-nums`}
           label="Shape"
           value={choices.shape}
@@ -47,7 +46,6 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
         <>
           <Field label="Tour speed">
             <Segmented
-              size="field"
               className={EVEN}
               label="Tour speed"
               value={choices.speed}
@@ -67,7 +65,6 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
       ) : (
         <Field label="Length">
           <Segmented
-            size="field"
             className={EVEN}
             label="Length"
             value={choices.cycles}
@@ -92,7 +89,6 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
     <>
       <Field label="Quality">
         <Segmented
-          size="field"
           className={EVEN}
           label="Quality"
           value={choices.quality}
@@ -105,7 +101,6 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
       </Field>
       <Field label="Frame rate">
         <Segmented
-          size="field"
           className={`${EVEN} tabular-nums`}
           label="Frame rate"
           value={choices.frames}
@@ -121,7 +116,6 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
       <BackgroundField share={share} />
       <Field label="Colours">
         <Segmented
-          size="field"
           className={EVEN}
           label="Colours"
           value={choices.colours === "own" ? own : choices.colours}

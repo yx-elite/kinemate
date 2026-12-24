@@ -34,7 +34,7 @@ export function Keys({ id, keys, className }: { id?: ShortcutId; keys?: string; 
             return (
               <Fragment key={n}>
                 {!mac && n > 0 && "+"}
-                {Sign ? <Sign className="size-[1em] translate-y-[0.14em]" strokeWidth={2} /> : part.text}
+                {Sign ? <Sign className="size-[1em] translate-y-[round(0.14em,1px)]" strokeWidth={2} /> : part.text}
               </Fragment>
             );
           })}

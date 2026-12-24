@@ -59,9 +59,10 @@ function build(tiles: Tile[], inner: number): BufferGeometry {
 /**
  * A unit cube cut into tiles, like a keycap: 6 faces with their corners cut off, a flat bevel strip
  * on each of the 12 edges, and a hexagon on each of the 8 corners. `tiles` has each tile a little
- * smaller, so a seam shows between them: the faces are groups 0 to 5, in the order of `faces`,
- * each with its picture across the face, and the bevels and corners are group 6. `body` is the
- * whole cube without seams, to fill them and to find the piece under the pointer.
+ * smaller, with a seam between them: the faces are groups 0 to 5, in the order of `faces`, each
+ * with its picture across the face, and the bevels and corners are group 6. `seams` fills the
+ * seams and nothing else, so they show as fine lines on a see-through cube too. `body` is the whole
+ * cube in one piece, for its outline and to find the piece under the pointer.
  */
 export function bevelledCube(faces: readonly CubeFace[], cut: CubeCut) {
   const inner = 0.5 - cut.bevel;
@@ -109,7 +110,16 @@ export function bevelledCube(faces: readonly CubeFace[], cut: CubeCut) {
         tiles.push({ corners, outward: new Vector3(x, y, z), group: faces.length });
       }
 
+  // Each tile's half of the seam round it: a strip from its shrunk side to its own.
+  const strips = tiles.flatMap((tile) => {
+    const inside = shrink(tile.corners, cut.seam / 2);
+    return tile.corners.map((corner, at) => {
+      const next = (at + 1) % tile.corners.length;
+      return { corners: [corner, tile.corners[next], inside[next], inside[at]], outward: tile.outward, group: 0 };
+    });
+  });
   return {
+    seams: build(strips, inner),
     tiles: build(
       tiles.map((tile) => ({ ...tile, corners: shrink(tile.corners, cut.seam / 2) })),
       inner,

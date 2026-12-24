@@ -4,6 +4,9 @@ export type Frame = { left: number; top: number; width: number; height: number }
 /** How many pixels of a box's sides lie under cards. */
 export type Covered = { left: number; right: number; bottom: number };
 
+/** Whether the same pixels lie under cards. */
+export const sameCover = (a: Covered, b: Covered) => a.left === b.left && a.right === b.right && a.bottom === b.bottom;
+
 type Size = { width: number; height: number };
 
 /** The shape of a film's picture. */

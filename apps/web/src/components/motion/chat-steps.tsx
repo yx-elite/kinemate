@@ -2,7 +2,7 @@
 
 import { allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { cn } from "cn";
-import { Box, Check, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, Video, X } from "lucide-react";
+import { Box, Check, Clapperboard, Eye, Globe, HandHelping, Hand, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -24,12 +24,12 @@ import { AGENT } from "@/lib/agent";
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
-/** Kinora works: a small grid in the main colour, its cells lighting up in a wave. */
+/** Kinora works: a small grid in the live colour, its cells lighting up in a wave. */
 export function WorkingMark({ className }: { className?: string }) {
   return (
     <span role="img" aria-label="Working" className={cn("inline-grid shrink-0 grid-cols-3 gap-[1.5px]", className)}>
       {Array.from({ length: 9 }, (_, cell) => (
-        <i key={cell} className="size-[3px] bg-primary opacity-[0.18] motion-safe:animate-cell" style={{ animationDelay: `${((cell % 3) + Math.floor(cell / 3)) * 120}ms` }} />
+        <i key={cell} className="size-[3px] bg-live opacity-[0.18] motion-safe:animate-cell" style={{ animationDelay: `${((cell % 3) + Math.floor(cell / 3)) * 120}ms` }} />
       ))}
     </span>
   );
@@ -68,7 +68,7 @@ function useNow() {
  */
 export function YouSaid({ message, find, chips }: { message: string; find: boolean; chips?: readonly Chosen[] }) {
   return (
-    <div className="bubble ml-auto flex max-w-[86%] min-w-0 flex-col items-start gap-1.5 px-2.5 py-2 text-[13px] leading-snug">
+    <div className="bubble ml-auto flex max-w-[86%] min-w-0 flex-col items-start gap-1.5 px-2.5 py-2 text-(length:--fs-name) leading-snug">
       {chips && chips.length > 0 && <ChosenChips chips={chips} inBubble />}
       <p className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
         <WithRefs text={askedText(message, find)} />
@@ -87,7 +87,7 @@ export function ChosenChips({ chips, onRemove, inBubble, className }: { chips: r
     <ul aria-label="Chosen for the message" className={cn("flex max-w-full min-w-0 flex-wrap gap-1", className)}>
       {chips.map((chip) => {
         const key = chosenKey(chip);
-        const Icon = !isRef(chip) && isShot(chip) ? Video : SlidersHorizontal;
+        const Icon = !isRef(chip) && isShot(chip) ? Clapperboard : SlidersHorizontal;
         return (
           <li key={key} data-chip-ref={onRemove && isRef(chip) ? chip.n : undefined} className={cn("tag h-6 max-w-full min-w-0 shrink gap-1 pr-0.5 font-sans text-xs text-foreground", inBubble && "bg-card!")}>
             {isRef(chip) ? <RefBadge n={chip.n} className="-ml-0.5" /> : <Icon aria-hidden size={12} className="shrink-0 text-muted-foreground" />}
@@ -158,7 +158,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
           onChange={(event) => setEditing(event.target.value)}
           onKeyDown={keys}
           onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
-          className="field min-h-16 resize-none px-2.5 py-1.5 text-[13px] leading-snug"
+          className="field min-h-16 resize-none px-2.5 py-1.5 text-(length:--fs-name) leading-snug"
         />
         <p className="text-xs text-muted-foreground">{AGENT} answers again from here. Later messages are removed.</p>
         <div className="flex justify-end gap-1.5">
@@ -191,7 +191,7 @@ function YourMessage({ item, at, onEdit }: { item: Extract<ChatItem, { kind: "yo
 export function Thinking({ words }: { words: string }) {
   const seconds = useTicking();
   return (
-    <div className="flex h-7 items-center gap-2 px-1.5 text-[13px] text-muted-foreground">
+    <div className="flex h-7 items-center gap-2 px-1.5 text-(length:--fs-name) text-muted-foreground">
       <Sparkle size={14} className="shrink-0 motion-safe:animate-pulse" />
       <span className="shimmer-text">{words}</span>
       <span className="tabular-nums">{secondsText(seconds)}</span>
@@ -202,7 +202,7 @@ export function Thinking({ words }: { words: string }) {
 /** The icon for a tool use, from its words. */
 function ToolIcon({ words }: { words: string }) {
   const props = { size: 14, className: "relative shrink-0 text-muted-foreground" };
-  if (/camera line$| tour\b| shots?$/.test(words)) return <Video {...props} />;
+  if (/camera line$| tour\b| shots?$/.test(words)) return <Clapperboard {...props} />;
   // The web: a search, or a page read from a site, such as "Reading example.com".
   if (words.startsWith("Searching the web") || words.startsWith("Reading ")) return <Globe {...props} />;
   if (words.startsWith("Searching")) return <Search {...props} />;
@@ -274,7 +274,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
             if (together.length > 0 && item.answer === undefined)
               return together[0].id !== item.id ? null : (
                 <li key={item.key} className="py-1">
-                  <section aria-label={`${AGENT} asks`} className="pane-inset p-3 text-[13px]">
+                  <section aria-label={`${AGENT} asks`} className="pane-inset p-3 text-(length:--fs-name)">
                     <QuestionSet questions={together} onAnswer={onAnswer} />
                   </section>
                 </li>
@@ -302,11 +302,11 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
             return (
               <li key={item.key} className="py-1">
                 <div className="pane overflow-hidden">
-                  <p className="flex h-9 items-center gap-2 border-b px-3 text-[13px] font-medium">
+                  <p className="flex h-9 items-center gap-2 border-b px-3 text-(length:--fs-name) font-medium">
                     <HandHelping size={14} className="text-muted-foreground" />
                     What moves
                   </p>
-                  {found ? <ProposalView proposal={found} shown={shown} onShow={onShow} /> : <p className="px-3 py-2 text-[13px] text-muted-foreground">Saved as {item.proposal}.</p>}
+                  {found ? <ProposalView proposal={found} shown={shown} onShow={onShow} /> : <p className="px-3 py-2 text-(length:--fs-name) text-muted-foreground">Saved as {item.proposal}.</p>}
                 </div>
               </li>
             );
@@ -333,7 +333,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
  * A tool use's row, the same whether it is a button (it shows parts in 3D) or plain words: 6 px to its icon and from its
  * check, as Kinora's words above and below it, so every icon, word, time and check stands in one line down the chat.
  */
-const TOOL_ROW = "relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5 text-left text-[13px]";
+const TOOL_ROW = "relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-hidden px-1.5 text-left text-(length:--fs-name)";
 
 /**
  * One tool use. While it runs, a fill wipes slowly across the row and its seconds count up. Then it
@@ -403,8 +403,8 @@ function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => 
       .finally(() => setUndoing(false));
   };
   return (
-    <Button variant="raised" size="sm" aria-label={label} title={label} disabled={undoing} className="gap-1 pl-1.5" onClick={undo}>
-      <Undo2 size={14} />
+    <Button variant="raised" size="sm" aria-label={label} title={label} disabled={undoing} onClick={undo}>
+      <Undo2 />
       {children}
     </Button>
   );
@@ -437,15 +437,15 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
   };
   if (waits)
     return (
-      <section aria-label={`${AGENT} asks to change ${changesWhat(change)}`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-[13px]">
+      <section aria-label={`${AGENT} asks to change ${changesWhat(change)}`} data-change={change.id} className="pane-inset flex flex-col gap-2 p-3 text-(length:--fs-name)">
         <p className="font-medium leading-snug">{askText(change, names).headline}</p>
         <ChangeAsk change={change} motion={motion} disabled={sending} onDecide={live && onDecide ? decide : undefined} />
       </section>
     );
   const ended = changeEnd(change);
-  const Icon = change.shots.length > 0 ? Video : SlidersHorizontal;
+  const Icon = change.shots.length > 0 ? Clapperboard : SlidersHorizontal;
   return (
-    <section aria-label={`${AGENT}’s change`} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-[13px]">
+    <section aria-label={`${AGENT}’s change`} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-(length:--fs-name)">
       <div className="flex items-start gap-2">
         <Icon aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
         <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
@@ -516,7 +516,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
   };
   if (allowOrDeny(question.options))
     return (
-      <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
+      <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
         <p className="leading-snug font-medium">{question.question}</p>
         {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? "Allow" : "Deny")} />}
         {waiting && !live && <p className="text-muted-foreground">Waiting for the builder.</p>}
@@ -524,7 +524,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
       </section>
     );
   return (
-    <section aria-label={`${AGENT} asks`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
+    <section aria-label={`${AGENT} asks`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
       <p className="font-medium leading-snug">{question.question}</p>
       {waiting && live && (
         <>
@@ -549,7 +549,7 @@ function PermissionCard({ permission, live, onPermit }: { permission: Extract<Ch
     onPermit(permission.id, allow).catch(sayWhyNotSent).finally(() => setSending(false));
   };
   return (
-    <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-[13px]">
+    <section aria-label={`${AGENT} asks first`} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
       <p className="leading-snug">
         {AGENT} asks first: <span className="font-medium">{permission.words}</span>
       </p>

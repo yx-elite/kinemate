@@ -19,6 +19,11 @@ export type CameraNow = { pose: CameraPose; dark: number };
 /** The camera of the chosen shot: where it starts and ends, and the way between them. */
 export type ChosenCamera = { start: CameraPose; end: CameraPose; path: readonly CameraPose[] };
 
+/** How much the note about a view you moved takes over the small picture. */
+const NOTE_ROOM = 48;
+/** How far under the bar at the top a camera's sign stands, so its label stays clear of it. */
+const CAMERA_ROOM = 12;
+
 type Props = {
   view: RefObject<PreviewHandle | null>;
   camera: CameraLine;
@@ -26,15 +31,15 @@ type Props = {
   look: TourLook;
   /** Which way is up in the machine's own frame. */
   sky: readonly number[];
-  /** How many pixels of each side of a stage that is `width` wide lie under cards. */
-  area: (width: number) => { left: number; right: number; top: number; bottom: number };
+  /** How many pixels of each side of the stage lie under panels, cards and bars. */
+  area: { left: number; right: number; top: number; bottom: number };
   canEdit: boolean;
   /** How tall Kinora's card with its change stands over the foot of the stage, in pixels: 0 while none does. */
   asks: number;
   /** Whether you write to Kinora in the bar at the foot of the stage, which is wide then. */
   writing: boolean;
-  /** The place on the page of the small picture in Free view, such as under the parts card, as wide as that place. None while null. */
-  picturePlace: HTMLElement | null;
+  /** How far down the small picture in Free view stands, and how wide it is. None while null. */
+  picture: { top: number; width: number } | null;
 };
 
 /** The two tours to compare while a change of Kinora's waits. */
@@ -55,12 +60,11 @@ const VERSIONS: readonly { value: LineVersion; label: string }[] = [
  * Put it right over the 3D view, under the cards, and take it away while the tour plays. It draws in step
  * with the 3D view and never renders React per frame.
  */
-export function CameraStage({ view, camera, look, sky, area, canEdit, asks, writing, picturePlace }: Props) {
+export function CameraStage({ view, camera, look, sky, area: { left, right, top, bottom }, canEdit, asks, writing, picture }: Props) {
   const { mode, now, chosen, walk, moved, shots } = camera;
   const box = useRef<HTMLDivElement>(null);
   const film = useRef<HTMLDivElement>(null);
   const size = useSize(box);
-  const { left, right, top, bottom } = area(size?.width ?? 0);
   const frame = useMemo(() => size && filmFrame(size, { left, right, top, bottom }), [size, left, right, top, bottom]);
   useHeldCamera({ view, film, frame, on: mode === "camera", now, onTurned: camera.leave });
   const gap = useSeen(camera, (seen) => seen.gap);
@@ -70,10 +74,10 @@ export function CameraStage({ view, camera, look, sky, area, canEdit, asks, writ
   const shot = gap || asks > 0 || writing ? undefined : shots[at];
   const onBack = () => camera.setMode("camera");
   const edits = canEdit && !camera.waiting;
-  // Kinora's walk shows whole again as a card beside it comes or goes, such as the chat.
-  const { carded, unseen, chosenShot } = camera;
+  // A new walk of Kinora's shows whole again as a panel or card beside it comes or goes, such as the chat.
+  const { newWalk, unseen, chosenShot } = camera;
   const showAgain = useEffectEvent(() => {
-    if (chosenShot && !carded) unseen.put(chosenShot.id);
+    if (chosenShot && newWalk) unseen.put(chosenShot.id);
   });
   useEffect(() => showAgain(), [left, right, asks]);
 
@@ -87,8 +91,8 @@ export function CameraStage({ view, camera, look, sky, area, canEdit, asks, writ
         )}
       </AnimatePresence>
       <AnimatePresence>{mode === "free" && walk && <WalkOnMachine key="walk" view={view} line={camera} walk={walk} sky={sky} beside={{ left, right, top, bottom: bottom + asks }} canEdit={edits} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picturePlace={picturePlace} onBack={onBack} />}</AnimatePresence>
-      <AnimatePresence>{mode === "free" && moved && <MovedNote top={top} onSet={edits && chosen && !walk ? { start: camera.setStart, end: camera.setEnd } : undefined} onBack={onBack} />}</AnimatePresence>
+      <AnimatePresence>{mode === "free" && (chosen || moved) && <CameraOnMachine key="machine" view={view} now={now} chosen={walk ? null : chosen} way={chosen?.path} shot={camera.chosenShot?.id} fit={moved ? undefined : (poses) => view.current?.fitCameras(poses, { left, right, top: top + CAMERA_ROOM, bottom: bottom + asks }) ?? false} walks={walk !== null} open={{ left, right: (size?.width ?? 0) - right }} gap={gap} picture={picture && { ...picture, top: picture.top + (moved ? NOTE_ROOM : 0) }} onBack={onBack} />}</AnimatePresence>
+      <AnimatePresence>{mode === "free" && moved && <MovedNote left={left} right={right} top={top} onSet={edits && chosen && !walk ? { start: camera.setStart, end: camera.setEnd } : undefined} onBack={onBack} />}</AnimatePresence>
     </div>
   );
 }
@@ -151,12 +155,12 @@ function useSize(ref: RefObject<HTMLElement | null>) {
 }
 
 /** Says that you moved the view and not the shot, with the ways on from there: set the shot to it, or go back. */
-function MovedNote({ top, onSet, onBack }: { top: number; onSet?: { start: () => void; end: () => void }; onBack: () => void }) {
+function MovedNote({ left, right, top, onSet, onBack }: { left: number; right: number; top: number; onSet?: { start: () => void; end: () => void }; onBack: () => void }) {
   const reduced = useReducedMotion() ?? false;
   const away = { opacity: 0, y: reduced ? 0 : -6 };
   return (
-    <motion.div initial={away} animate={{ opacity: 1, y: 0 }} exit={away} transition={{ duration: 0.2 }} style={{ top }} className="absolute inset-x-3 flex justify-center">
-      <div role="status" className="menu pointer-events-auto flex h-9 items-center gap-1 pr-1 pl-3 text-[13px] whitespace-nowrap">
+    <motion.div initial={away} animate={{ opacity: 1, y: 0 }} exit={away} transition={{ duration: 0.2 }} style={{ left, right, top }} className="absolute flex justify-center">
+      <div role="status" className="menu on-stage pointer-events-auto flex h-9 items-center gap-1 pr-1 pl-3 text-(length:--fs-row) whitespace-nowrap">
         <span className="pr-2">
           You moved the view.<span className="@max-[960px]/stage:hidden"> The shot is as it was.</span>
         </span>

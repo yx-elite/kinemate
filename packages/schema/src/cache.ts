@@ -104,6 +104,12 @@ export type PartsFile = z.infer<typeof PartsFile>;
 export const Warning = z.object({ code: z.string().min(1), message: z.string(), paths: z.array(z.string()) });
 export type Warning = z.infer<typeof Warning>;
 
+/**
+ * How near a shape in model-far.glb stays to the one in model.glb: within this many metres, and within this share of
+ * the shape's own size, so a tiny part never vanishes from far away.
+ */
+export const FAR_SHAPE = { metres: 0.003, share: 0.1 };
+
 /** cache/revNN/rN/model/model.json: written last into the model folder, so the 3D files beside it are whole. */
 export const ModelFile = z.object({
   format: z.literal(1),

@@ -1,36 +1,34 @@
 "use client";
 
-import type { LookFile, RevisionRow } from "@kinemate/schema";
-import { backdropOf, ModelPreview, type PreviewState } from "@kinemate/viewer";
-import { useReducedMotion } from "motion/react";
+import { backedBy, type MotionFile, type RevisionRow, timing } from "@kinemate/schema";
+import { backdropOf, type PreviewState } from "@kinemate/viewer";
 import Link from "next/link";
-import { Boxes } from "lucide-react";
-import { type RefObject, useState } from "react";
+import { type RefObject, useRef, useState } from "react";
 import { cn } from "cn";
+import { ActionLink } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
+import { BoxIcon } from "@/components/icons/box";
+import { SparklesIcon } from "@/components/icons/sparkles";
+import { LiveMachine, type Shown } from "@/components/machine/live-machine";
+import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
+import { type Processed, shownOf } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
+import { StepSlot } from "@/components/step-slot";
 import { Tag } from "@/components/tag";
-import { buttonVariants } from "@/components/ui/button";
+import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
-import { fileSize } from "@/lib/file-size";
-import { modelHref, moduleApi } from "@/lib/hrefs";
+import { modelHref, motionHref } from "@/lib/hrefs";
+import { count, countOf, moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
 
-/** What the preview takes from the module's look. */
-export type Shown = Pick<LookFile, "light" | "background" | "materials">;
-
-/** A revision that processing has finished, so it has a 3D model and part counts to show. */
-export type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
-export const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
-
 /**
- * The top of the Overview: the newest processed revision, slowly turning, and its numbers on four cards. The
- * whole preview is one link that opens that revision on the Model page. The link always names the
- * revision: this page's list can be a moment old, such as right after an import, and the Model
+ * The top of the Overview: the revision the module is on (`shownOf`) on a wide stage, running its cycle, with its file, its numbers and
+ * its cycle on a frosted card at its right. The whole stage is one link that opens that revision on the Model page. The link always
+ * names the revision: this page's list can be a moment old, such as right after an import, and the Model
  * page would then open a newer revision than the one shown here. Before any revision is
  * processed, it is an empty place that says what will show there, and takes the module's first
- * STEP file. The machine shows in the light and on the background its builder chose.
+ * STEP file. The machine shows in the light and on the background its builder chose, or in the plain studio it has on every page.
  */
 export function ModulePreview({
   workspaceId,
@@ -38,14 +36,19 @@ export function ModulePreview({
   revisions,
   importer,
   look,
+  motion,
+  shots,
 }: {
   workspaceId: string;
   moduleId: string;
   revisions: RevisionRow[] | undefined;
   importer: RefObject<StepImporter | null>;
   look: Shown;
+  motion: MotionFile | null;
+  /** How many shots its tour has, when someone made one. */
+  shots: number;
 }) {
-  const shown = revisions?.find(isProcessed);
+  const shown = revisions && shownOf(revisions);
   if (!shown) {
     const newest = revisions?.[0];
     if (revisions && !newest) return <ImportSlot importer={importer} />;
@@ -55,16 +58,11 @@ export function ModulePreview({
       </div>
     );
   }
-  return (
-    <div className="grid grid-cols-1 gap-stack">
-      <Preview revision={shown} look={look} src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${shown.id}/model/model-far.glb`)}`} href={modelHref(workspaceId, moduleId, shown.id)} />
-      <Facts revision={shown} />
-    </div>
-  );
+  return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} look={look} motion={motion} shots={shots} />;
 }
 
-/** The preview's shape, shared with the empty place so the page doesn't jump when the model arrives. */
-const FRAME = "aspect-[4/3] w-full @2xl:aspect-[16/10]";
+/** The stage's height, shared with the empty place so the page doesn't jump when the model arrives. */
+const FRAME = "h-80 w-full @3xl:h-[clamp(500px,54vh,600px)]";
 
 /**
  * The empty place of a module with no STEP file. The builder drops a file on it, or clicks it to
@@ -72,104 +70,148 @@ const FRAME = "aspect-[4/3] w-full @2xl:aspect-[16/10]";
  */
 function ImportSlot({ importer }: { importer: RefObject<StepImporter | null> }) {
   const { canEdit } = useBuilder();
-  const [over, setOver] = useState(false);
   const words = canEdit ? { title: "Drop a STEP file here", detail: "or click to choose one. The machine shows here once it is processed." } : { title: "No machine yet", detail: "It shows here once a STEP file is imported and processed." };
   return (
-    <button
-      type="button"
-      aria-label={canEdit ? "Import a STEP file" : undefined}
-      onClick={() => importer.current?.pick()}
-      onDragOver={(event) => {
-        // Without this the browser refuses the drop and opens the file instead.
-        event.preventDefault();
-        setOver(true);
-      }}
-      onDragLeave={() => setOver(false)}
-      onDrop={(event) => {
-        event.preventDefault();
-        setOver(false);
-        const file = event.dataTransfer.files[0];
-        if (file && canEdit) importer.current?.importFile(file);
-      }}
-      className={cn(FRAME, "slot flex flex-col items-center justify-center gap-3 p-card text-center transition-colors enabled:cursor-pointer enabled:hover:bg-muted/50", over && canEdit && "bg-muted")}
-    >
-      <Boxes aria-hidden size={32} strokeWidth={1.5} className="text-muted-foreground" />
-      <span className="flex flex-col gap-1">
-        <span className="text-sm font-medium">{words.title}</span>
-        <span className="max-w-64 text-xs text-muted-foreground">{words.detail}</span>
-      </span>
-    </button>
+    <StepSlot
+      {...words}
+      label={canEdit ? "Import a STEP file" : undefined}
+      disabled={!canEdit}
+      onFile={(file) => importer.current?.importFile(file)}
+      onPick={() => importer.current?.pick()}
+      className={FRAME}
+    />
   );
 }
 
-function Preview({ revision, src, href, look }: { revision: Processed; src: string; href: string; look: Shown }) {
+/** From this width of the stage its card floats on it, beside the machine, else it stands under it. The same as `@3xl` in the classes. */
+const BESIDE = 768;
+/** How far the card stands from the stage's edges, in pixels. */
+const GAP = 12;
+
+function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { workspaceId: string; moduleId: string; revision: Processed; look: Shown; motion: MotionFile | null; shots: number }) {
   const [state, setState] = useState<PreviewState>("loading");
-  const still = useReducedMotion();
-  const backdrop = backdropOf(look.background, useDark());
+  const [paused, setPaused] = useState(false);
+  const [runs, setRuns] = useState(false);
+  const dark = useDark();
+  const backdrop = backdropOf(look.background, dark);
+  // Nobody chose a background: the machine stands in the plain studio, as on its tile.
+  const plain = backedBy(look.background).backdrop === "page";
+  const stage = useRef<HTMLElement>(null);
+  const card = useRef<HTMLDivElement>(null);
+  const [stageBox, cardBox] = [useBox(stage), useBox(card)];
+  const covered = stageBox && cardBox && stageBox.width >= BESIDE ? { right: cardBox.width + GAP } : undefined;
+  const clock = useRef<ClockHandle>(null);
+  const cycle = motion && motion.steps.length > 0 ? motion : null;
   return (
-    <Link href={href} aria-label={`Open ${revision.id} in 3D`} className={cn(FRAME, "card card-link relative block bg-transparent")}>
-      {/* The backdrop and all on it sit in one layer cut along one curve (`clip-card`): cut apart, the light
-          backdrop would show as a thin line round the dark fades on a monitor that is not Retina. */}
-      <span style={backdrop.style} className="stage clip-card absolute inset-0 block">
-      {/* It never takes the pointer: on this page you scroll past it, and turn it on the Model page. */}
-      <ModelPreview
-        src={`${src}?made=${encodeURIComponent(revision.model.madeAt)}`}
-        label={`3D preview of ${revision.id}`}
-        dark={backdrop.dark}
-        backdrop={backdrop.scene}
-        floor={backdrop.floor}
-        factory={backdrop.factory}
-        placement={revision.placement}
-        light={look.light}
-        materials={look.materials}
-        turning={!still}
-        onState={setState}
-        className={cn("pointer-events-none size-full transition-opacity duration-500", state === "ready" ? "opacity-100" : "opacity-0")}
-      />
-      {state !== "ready" && (
-        <p role="status" className="absolute inset-0 grid place-items-center p-card text-center text-sm text-muted-foreground">
-          {state === "loading" ? "Opening the 3D preview" : "This browser couldn't show the 3D preview."}
-        </p>
-      )}
-      {/* A soft fade of the stage behind each line of text, so a tall machine turning past never hides it. */}
-      <span aria-hidden className="pointer-events-none absolute inset-x-0 top-0 h-14 bg-linear-to-b from-(--fill-stage) to-transparent" />
-      <span aria-hidden className="pointer-events-none absolute inset-x-0 bottom-0 h-12 bg-linear-to-t from-(--fill-stage) to-transparent" />
-      <span className="absolute inset-x-3 top-3 flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2">
-          <Tag>{revision.id}</Tag>
-          <span className="truncate text-xs font-medium">{revision.fileName}</span>
-        </span>
-        <span aria-hidden className={buttonVariants({ variant: "raised", size: "sm" })}>
-          Open in 3D
-        </span>
-      </span>
-      {/* Who processed it, and when: the one thing about this model the page says nowhere else. */}
-      <span className="absolute inset-x-3 bottom-3 flex items-center gap-2 text-xs text-muted-foreground">
-        <PersonAvatar person={revision.model.madeBy} className="size-5" />
-        <span className="truncate">Processed by {madeBy(revision.model.madeBy, revision.model.madeAt)}</span>
-      </span>
-      </span>
-    </Link>
+    <article ref={stage} data-turns="" className="studio [--studio-corner:var(--radius-xl)]">
+      {!plain && <div aria-hidden style={backdrop.style} className="stage absolute inset-0" />}
+      <Link href={modelHref(workspaceId, moduleId, revision.id)} aria-label={`Open ${revision.id} in 3D`} className="covers" />
+      <div className={cn(FRAME, "relative")}>
+        {stageBox && (
+          <LiveMachine
+            workspaceId={workspaceId}
+            moduleId={moduleId}
+            revision={revision}
+            look={look}
+            motion={motion}
+            dark={plain ? dark : backdrop.dark}
+            around={plain ? undefined : backdrop}
+            covered={covered}
+            paused={paused}
+            onLive={setRuns}
+            label={`3D preview of ${revision.id}`}
+            onState={setState}
+            onTime={(at) => clock.current?.(at)}
+            className="absolute inset-0"
+          />
+        )}
+        {state !== "ready" && (
+          <p role="status" className="absolute inset-0 grid place-items-center p-card text-center text-sm text-muted-foreground">
+            {state === "failed" && "This browser couldn't show the 3D preview."}
+          </p>
+        )}
+      </div>
+      {/* On a light page the card is dark over a dark background, as in the 3D workspace. Over a light one on a dark page it lets less through. */}
+      <div
+        ref={card}
+        className={cn(
+          "live-note relative z-[2] flex flex-col gap-4 p-4 [--note-corner:0px] @3xl:absolute @3xl:inset-y-0 @3xl:right-0 @3xl:m-3 @3xl:w-[308px] @3xl:[--note-corner:var(--radius-xl)]",
+          !plain && !dark && backdrop.dark && "dark-island",
+          !plain && dark && !backdrop.dark && "[--note:88%]",
+        )}
+      >
+        <FileLine revision={revision} />
+        <Facts label="Model facts" facts={machineFacts(revision)} />
+        <div className="mt-auto flex flex-col gap-3">
+          <Facts label="Motion facts" facts={motionFacts(cycle, shots)} />
+          {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle />}
+          <div className="mt-1 flex gap-2 *:flex-1">
+            <ActionLink icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
+              Open in 3D
+            </ActionLink>
+            {/* This page is where a module gets its motion too, so the way there is always open. */}
+            <ActionLink icon={SparklesIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
+              {cycle ? "Motion" : "Add motion"}
+            </ActionLink>
+          </div>
+        </div>
+      </div>
+    </article>
   );
 }
 
-const whole = (value: number) => Math.round(value).toLocaleString();
-
-/** The numbers of the revision shown: parts, triangles, size and the 3D file. */
-function Facts({ revision: { parts, model } }: { revision: Processed }) {
-  const facts = [
-    { name: "Parts", value: parts.placed.toLocaleString(), detail: parts.skipped > 0 ? `${parts.skipped.toLocaleString()} left out` : "All placed" },
-    { name: "Triangles", value: model.triangles.toLocaleString(), detail: `${model.farTriangles.toLocaleString()} from far` },
-    { name: "Size in mm", value: parts.size ? parts.size.map(whole).join(" × ") : "No size", detail: parts.size ? "Long × wide × high" : "No part is placed" },
-    { name: "3D file", value: fileSize(model.bytes), detail: `${fileSize(model.farBytes)} from far` },
-  ];
+/** Which file the machine is from, who processed it and when: the last two the page says nowhere else. */
+function FileLine({ revision: { id, fileName, model } }: { revision: Processed }) {
   return (
-    <dl aria-label="Model facts" className="grid grid-cols-1 gap-stack @md:grid-cols-2">
-      {facts.map(({ name, value, detail }) => (
-        <div key={name} className="card flex min-w-0 flex-col gap-1 p-card">
-          <dt className="text-xs font-medium text-muted-foreground">{name}</dt>
-          <dd title={value} className="truncate font-heading text-lg leading-tight font-semibold tracking-tight tabular-nums">{value}</dd>
-          <dd className="truncate text-xs text-muted-foreground">{detail}</dd>
+    <div className="flex items-start gap-2.5">
+      <Tag className="mt-px">{id}</Tag>
+      <div className="flex min-w-0 flex-1 flex-col gap-1">
+        <p title={fileName} className="line-clamp-2 text-[13px] leading-[18px] font-medium wrap-anywhere">
+          {fileName}
+        </p>
+        <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
+          <PersonAvatar person={model.madeBy} className="size-4.5" />
+          <span className="truncate">{madeBy(model.madeBy, model.madeAt)}</span>
+        </p>
+      </div>
+    </div>
+  );
+}
+
+type Fact = { name: string; value: string; /** Quieter words after the value. */ also?: string; hint?: string };
+
+/** What the machine is: its parts, its size and the program that drew it. */
+function machineFacts({ parts, model, program }: Processed): Fact[] {
+  return [
+    { name: "Parts", value: count(parts.placed), also: `${count(model.shapes)} different`, hint: parts.skipped > 0 ? `${count(parts.skipped)} left out` : "Copies of a part count once as different" },
+    { name: "Size", value: parts.size ? sizeText(parts.size) : NONE, hint: "Long × wide × high" },
+    { name: "Drawn in", value: program ?? NONE, hint: "The design program its STEP file names" },
+  ];
+}
+
+/** What it does. The rows stay without a motion, so every module's card looks alike. */
+function motionFacts(motion: MotionFile | null, shots: number): Fact[] {
+  const cycle = motion && timing(motion.steps).cycle;
+  return [
+    { name: "Cycle", value: cycle ? seconds(cycle) : NONE, also: cycle ? `${count(3600 / cycle)} an hour` : undefined, hint: "How often it runs in an hour without a stop" },
+    { name: "Moving groups", value: motion ? count(moversOf(motion)) : NONE, hint: "Belts, slides and turns" },
+    { name: "Steps", value: motion ? count(motion.steps.length) : NONE },
+    { name: "Tour", value: shots > 0 ? countOf(shots, "shot") : NONE, hint: "The showcase tour you made" },
+  ];
+}
+const NONE = "–";
+
+/** Facts, one to a row, under a hairline. */
+function Facts({ label, facts }: { label: string; facts: Fact[] }) {
+  return (
+    <dl aria-label={label} className="flex flex-col border-t border-foreground/10 pt-2">
+      {facts.map(({ name, value, also, hint }) => (
+        <div key={name} title={hint} className="flex h-6.5 items-center justify-between gap-4 text-[13px]">
+          <dt className="shrink-0 text-muted-foreground">{name}</dt>
+          <dd className={cn("truncate tabular-nums", value === NONE ? "text-muted-foreground" : "font-medium")}>
+            {value}
+            {also && <span className="font-normal text-muted-foreground"> · {also}</span>}
+          </dd>
         </div>
       ))}
     </dl>

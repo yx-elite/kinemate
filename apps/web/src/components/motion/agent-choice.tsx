@@ -101,13 +101,13 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
       }}
     >
       <PopoverTrigger
-        render={<Button type="button" variant="quiet" size="sm" className="min-w-0 gap-1.5 px-2 font-normal text-muted-foreground" aria-label={`Model and effort: ${name}, ${EFFORTS[choice.effort].name}`} />}
+        render={<Button type="button" variant="quiet" size="sm" className="min-w-0 gap-1.5 px-1.5 font-normal text-muted-foreground" aria-label={`Model and effort: ${name}, ${EFFORTS[choice.effort].name}`} />}
       >
         <ProviderMark kind={mark} />
         <span className="truncate">
           {name} · {EFFORTS[choice.effort].name}
         </span>
-        <ChevronDown size={12} className="shrink-0" />
+        <ChevronDown size={12} className="-ml-0.5 shrink-0" />
       </PopoverTrigger>
       <PopoverContent side="top" align="start" sideOffset={8} aria-label="Model and effort" className="w-80 gap-0 p-0">
         {/* Every box in the card (the search, the chosen model, the slider) keeps 8 px from its edge,
@@ -174,10 +174,10 @@ export function AskMenu({ choice, onChoice, onOpenChange }: MenuProps) {
   const now = ASKING[choice.ask ? "yes" : "no"];
   return (
     <DropdownMenu onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger render={<Button type="button" variant="quiet" size="sm" className="shrink-0 gap-1.5 px-2 font-normal text-muted-foreground" aria-label={`Tool use: ${now.name}`} />}>
+      <DropdownMenuTrigger render={<Button type="button" variant="quiet" size="sm" className="shrink-0 gap-1.5 px-1.5 font-normal text-muted-foreground" aria-label={`Tool use: ${now.name}`} />}>
         <now.icon size={14} />
         {now.name}
-        <ChevronDown size={12} />
+        <ChevronDown size={12} className="-ml-0.5" />
       </DropdownMenuTrigger>
       <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-72">
         <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">Tool use</p>

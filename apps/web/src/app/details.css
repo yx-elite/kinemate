@@ -1,0 +1,131 @@
+/* The parts tree and the step card: their rows, facts and graph. */
+
+/* ---------- The parts tree ---------- */
+
+/* What scrolls in the parts tree. Its rows fade out at its foot, and are cut under the rows that stay on top (`--stuck`),
+   so those need no fill of their own and sit on a frosted card as well as on a solid one. */
+@utility tree-view {
+  mask-image: linear-gradient(to bottom, transparent var(--stuck, 0px), #000 var(--stuck, 0px) calc(100% - 14px), transparent);
+}
+/* The hairline under the rows that stay on top. */
+@utility tree-edge {
+  background-color: var(--edge);
+}
+
+/* A row of a long list. While it is out of sight the browser neither lays it out nor draws it, so a list of hundreds costs as
+   much as the rows you see. */
+@utility row-lazy {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 28px;
+  /* The outline of a button in it still shows round it. */
+  overflow-clip-margin: 4px;
+}
+
+/* A row of the parts tree, 22 px high with a 6 px corner. It fills while you point at it or its menu is open, and rises while
+   its part is the chosen one. Its buttons (`tree-act`) take the place of its amount (`tree-amount`) then. On a touch screen
+   its eye always shows, beside the amount. */
+@utility tree-row {
+  border-radius: var(--radius-md);
+  & .tree-act {
+    --item-corner: calc(var(--radius-md) - 1px);
+    opacity: 0;
+    @media (pointer: coarse) {
+      opacity: 1;
+    }
+  }
+  /* With no amount, what stands before it ends on the amounts' own line. */
+  & .tree-amount:empty {
+    margin-left: -6px;
+  }
+  @media (hover: hover) {
+    &:hover {
+      background-color: var(--km-hover);
+    }
+  }
+  &[data-menu] {
+    background-color: var(--km-hover);
+  }
+  &:has(> [aria-pressed="true"], > [data-chosen]) {
+    background-color: var(--fill-raised);
+    background-image: var(--sheen-raised);
+    box-shadow: var(--shadow-raised);
+  }
+  @media not (pointer: coarse) {
+    &:is(:hover, [data-menu], :has(:focus-visible)) {
+      & .tree-act {
+        opacity: 1;
+      }
+      & .tree-amount {
+        min-width: 38px;
+        margin-left: 0;
+        opacity: 0;
+      }
+    }
+  }
+}
+/* What you click in a row: its name, or its arrow. The row itself shows the fill. */
+@utility tree-hit {
+  border-radius: var(--radius-md);
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+/* A row that was just closed: it fades out quickly, while the rows below glide up over it. */
+@utility tree-gone {
+  animation: tree-gone 140ms ease-out both;
+  @media (prefers-reduced-motion: reduce) {
+    display: none;
+  }
+}
+@keyframes tree-gone {
+  to {
+    opacity: 0;
+  }
+}
+
+/* ---------- The step card ---------- */
+
+/* What is in the card fades in when you go from one step to another, so the numbers never just jump. */
+@utility card-fresh {
+  animation: card-fresh 200ms ease-out both;
+  @media (prefers-reduced-motion: reduce) {
+    animation: none;
+  }
+}
+@keyframes card-fresh {
+  from {
+    opacity: 0;
+  }
+}
+
+/* The settings of a step: their fields take the size of the words beside them. A time Kinora guessed (`data-guess`) leaves
+   room for its check at the field's end. */
+@utility card-fields {
+  & input {
+    font-size: var(--fs-row);
+  }
+  & input + [aria-hidden] {
+    font-size: var(--fs-note);
+  }
+  & [data-guess] input + [aria-hidden] {
+    right: 28px;
+  }
+}
+
+/* A row you click in a card, such as a step this one starts. */
+@utility card-row {
+  border-radius: var(--radius-md);
+  &:not(:disabled):hover {
+    background-color: var(--km-hover);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+}
+
+/* The button at the end of a slim line, such as those under the parts tree: 22 px high, with a corner to match. */
+@utility btn-slim {
+  --btn-radius: var(--radius-md);
+}

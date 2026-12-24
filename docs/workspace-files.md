@@ -136,7 +136,7 @@ just as it is now is marked Current and offers no Restore, which would change no
 ## Deleting a module or a workspace
 
 **A module** is deleted from its menu, after you type its name: "..." in its page header, or "..."
-or a right-click on its row in the side panel or on the Overview. It is refused while someone else
+or a right-click on its tile in the workspace or its row in the sidebar. It is refused while someone else
 may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
 first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
 nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
@@ -147,7 +147,7 @@ and open windows keep working. The same lock rule applies. The screen sends the 
 when someone renamed the module first, nothing is saved: the page shows their name, and saving again
 renames it anyway.
 
-**A workspace** is deleted from its "..." menu, on its card or in its side panel, after you type
+**A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type
 its name. It is refused while anyone else may be building one of its modules (see
 [builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
 `workspace.json` still has the id on your recent list, so a folder that was moved or replaced is
@@ -246,6 +246,8 @@ It holds:
 - `defaultFolder`: where new workspaces go.
 - `recentWorkspaces`: the workspaces on your home page, up to 20, with where each folder is and
   when you last opened it.
+- `recentModules`: the modules you opened, newest first, so the one you opened last stands first in its workspace.
+- `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),
@@ -258,6 +260,8 @@ It holds:
   you turn it off.
 - `seeThrough`, `floorGrid`, `counters`, `motionArrows`, `arrowSize` and `motionLabels`: your
   choices under **Display** on the 3D stage. See [viewer.md](viewer.md).
+- `panels` and `textSize`: where the panels beside the 3D view stand, and how big their words are. See
+  "The panels" in [viewer.md](viewer.md).
 - `share`: your choices in the Share window, kept for the next file. See [share.md](share.md).
 - `video`: your choices for a video there, kept for the next one. See "The video" in [share.md](share.md).
 - `voice`: your choices for voice input. See [voice.md](voice.md).

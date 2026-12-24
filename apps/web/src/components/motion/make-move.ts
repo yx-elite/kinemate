@@ -11,7 +11,7 @@ type Vec3 = [number, number, number];
 export type MoveKind = "slide" | "turn" | "belt";
 
 /** How far a new slide goes, in mm, and a new turn, in degrees, until you type your own. */
-export const FIRST_TRAVEL: Record<Exclude<MoveKind, "belt">, number> = { slide: 100, turn: 90 };
+const FIRST_TRAVEL: Record<Exclude<MoveKind, "belt">, number> = { slide: 100, turn: 90 };
 
 /**
  * A move as its card holds it while you make it. `axis` is the way it slides or carries, or the

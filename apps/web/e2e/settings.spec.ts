@@ -1,9 +1,10 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { BOTH_SIDES } from "./helpers";
 import { changeSettings, readSettings, settingsFile } from "./provider";
 
 test.afterEach(async ({ request, baseURL }) => {
-  await request.post("/api/settings", { data: { theme: "system", seeThrough: true }, headers: { origin: baseURL! } });
+  await request.post("/api/settings", { data: { theme: "system", seeThrough: true, panels: BOTH_SIDES, textSize: "small" }, headers: { origin: baseURL! } });
 });
 
 test("the chosen theme is still there after a reload", { tag: ["@settings"] }, async ({ page }) => {
@@ -33,6 +34,18 @@ test("See-through can be turned off, and stays off after a reload and a theme ch
   await page.reload();
   await expect(html).toHaveAttribute("data-solid", "");
   await expect(seeThrough).not.toBeChecked();
+});
+
+test("the panels' ready-made layouts and the text size are kept on this computer", { tag: ["@settings"] }, async ({ page }) => {
+  await page.goto("/settings/appearance");
+  const layouts = page.getByRole("radiogroup", { name: "Panels" });
+  await expect(layouts.getByRole("radio", { name: "Both sides" })).toBeChecked();
+  await layouts.getByRole("radio", { name: "Floating" }).click();
+  await page.getByRole("radiogroup", { name: "Text size" }).getByRole("radio", { name: "Larger" }).click();
+  await expect.poll(async () => (await readSettings()).textSize).toBe("larger");
+  await page.reload();
+  await expect(layouts.getByRole("radio", { name: "Floating" })).toBeChecked();
+  await expect(page.locator("html")).toHaveAttribute("data-text", "larger");
 });
 
 test("the theme can be changed with the keyboard only", { tag: ["@settings"] }, async ({ page }) => {

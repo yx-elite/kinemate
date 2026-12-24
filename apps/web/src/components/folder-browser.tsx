@@ -1,20 +1,21 @@
 "use client";
 
-import { Mark } from "@kinemate/design";
 import { type FolderEntry, FolderListing, type Place } from "@kinemate/schema";
 import { ArrowUp, Folder, HardDrive, House } from "lucide-react";
 import { type Dispatch, type RefObject, useEffect, useReducer, useRef } from "react";
 import { cn } from "cn";
+import { BrandMark } from "@/components/brand-name";
 import { CODE_FIELD } from "@/components/code-field";
-import { DialogHeading } from "@/components/app-dialog";
+import { FootNote, SplitSheet } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { DialogBody, DialogFooter, DialogSheet } from "@/components/ui/dialog";
+import { DialogFooter } from "@/components/ui/dialog";
 import { Input } from "@/components/ui/input";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
+import { folderName } from "@/lib/module-facts";
 
 type Props = {
   title: string;
@@ -101,62 +102,61 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = "
 
   return (
     <>
-      <DialogSheet>
-        <DialogHeading title={title} description={description} />
-        <DialogBody>
-          <div className="pane grid h-[360px] grid-cols-[164px_minmax(0,1fr)] overflow-hidden max-sm:h-[380px] max-sm:grid-cols-1 max-sm:grid-rows-[auto_minmax(0,1fr)]">
-            <ScrollArea className="border-r bg-shell max-sm:border-r-0 max-sm:border-b">
-              <nav aria-label="Places" className="flex flex-col gap-0.5 p-2 max-sm:flex-row">
-                <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
-                <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
-              </nav>
-            </ScrollArea>
-            <div className="grid min-h-0 grid-rows-[auto_minmax(0,1fr)]">
-              <form
-                className="flex items-center gap-1.5 border-b p-2"
-                onSubmit={(event) => {
-                  event.preventDefault();
-                  void go(typed);
-                }}
-              >
-                <Button
-                  type="button"
-                  variant="raised"
-                  size="icon-sm"
-                  disabled={!listing?.parent}
-                  onClick={() => go(listing?.parent ?? undefined)}
-                  aria-label="Up one folder"
-                  title="Up one folder"
-                >
-                  <ArrowUp className="size-3.5" />
-                </Button>
-                <Input
-                  ref={pathBox}
-                  onBlur={() => requestAnimationFrame(showPathEnd)}
-                  aria-label="Folder path"
-                  value={typed}
-                  onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
-                  spellCheck={false}
-                  className={cn("h-7", CODE_FIELD)}
-                />
-                <Button type="submit" variant="raised" size="sm">
-                  Go
-                </Button>
-              </form>
-              <ScrollArea>
-                <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 p-2">
-                  {listing?.folders.map((entry) => (
-                    <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
-                  ))}
-                  {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
-                </div>
-              </ScrollArea>
-            </div>
+      <SplitSheet
+        className="[--side:164px]"
+        title={title}
+        description={description}
+        side={
+          <ScrollArea className="dialog-side">
+            <nav aria-label="Places" className="flex flex-col gap-0.5 p-2 max-sm:flex-row">
+              <PlaceGroup label="This computer" places={places.filter((place) => place.kind !== "drive")} current={listing?.path} go={go} />
+              <PlaceGroup label="Drives" places={places.filter((place) => place.kind === "drive")} current={listing?.path} go={go} />
+            </nav>
+          </ScrollArea>
+        }
+      >
+        <form
+          className="flex shrink-0 items-center gap-1.5 border-b px-4 py-3"
+          onSubmit={(event) => {
+            event.preventDefault();
+            void go(typed);
+          }}
+        >
+          <Button type="button" variant="raised" size="icon-sm" disabled={!listing?.parent} onClick={() => go(listing?.parent ?? undefined)} aria-label="Up one folder" title="Up one folder">
+            <ArrowUp />
+          </Button>
+          <Input
+            ref={pathBox}
+            onBlur={() => requestAnimationFrame(showPathEnd)}
+            aria-label="Folder path"
+            value={typed}
+            onChange={(event) => dispatch({ type: "typed", text: event.target.value })}
+            spellCheck={false}
+            className={cn("h-7", CODE_FIELD)}
+          />
+          <Button type="submit" variant="raised" size="sm">
+            Go
+          </Button>
+        </form>
+        <ScrollArea fade className="h-[min(312px,100dvh-15rem)]">
+          <div role="group" aria-label="Folders" className="flex flex-col gap-0.5 p-2">
+            {listing?.folders.map((entry) => (
+              <EntryRow key={entry.path} entry={entry} mode={mode} selected={entry.path === selected} go={go} select={(folder) => dispatch({ type: "selected", folder })} confirm={confirm} />
+            ))}
+            {listing && listing.folders.length === 0 && <p className="px-2 py-3 text-[13px] text-muted-foreground">No folders in here.</p>}
           </div>
-          <ErrorNote className="break-words">{error}</ErrorNote>
-        </DialogBody>
-      </DialogSheet>
+        </ScrollArea>
+        <ErrorNote className="border-t px-4 py-2.5 break-words">{error}</ErrorNote>
+      </SplitSheet>
       <DialogFooter>
+        {target && (
+          <FootNote>
+            <Folder aria-hidden className="size-3.5 shrink-0" />
+            <span title={target} className="truncate">
+              {folderName(target)}
+            </span>
+          </FootNote>
+        )}
         <Button type="button" variant="raised" onClick={onCancel}>
           {cancelLabel}
         </Button>
@@ -214,8 +214,7 @@ function EntryRow({ entry, mode, selected, go, select, confirm }: {
       onClick={() => select(entry.path)}
       onDoubleClick={() => confirm(entry.path)}
     >
-      <Mark theme="light" size={16} decorative className="shrink-0 dark:hidden" />
-      <Mark theme="dark" size={16} decorative className="hidden shrink-0 dark:block" />
+      <BrandMark size={16} />
       <span className="truncate">{entry.name.replace(/\.kinemate$/i, "")}</span>
       <Tag className="ml-auto">Workspace</Tag>
     </button>

@@ -3,14 +3,11 @@ import path from "node:path";
 import { type Document, Logger, type mat4, type Mesh, NodeIO, type Primitive } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing } from "@gltf-transform/extensions";
 import { cloneDocument, dedup, mergeDocuments, meshopt, prune, simplifyPrimitive, unpartition, weld } from "@gltf-transform/functions";
+import { FAR_SHAPE } from "@kinemate/schema";
 import { MeshoptDecoder, MeshoptEncoder, MeshoptSimplifier } from "meshoptimizer";
 import type { Packed } from "./packed.ts";
 import { PACKED_EXTENSIONS } from "./read-model.ts";
 
-/** The far-away version stays within this many metres of the real model, as the architecture says. */
-const FAR_ERROR = 0.003;
-/** A tiny part never loses more than this share of its size, so it never vanishes from far away. */
-const FAR_MOST = 0.1;
 /** STEP colours are paint. The worker's GLB leaves its colours fully metal, glTF's default. */
 const PAINT = { metal: 0, rough: 0.6 };
 
@@ -143,13 +140,13 @@ function share(doc: Document) {
   }
 }
 
-/** Simplifies one piece of a mesh within `FAR_ERROR`, and keeps it as it was if nothing would be left. */
+/** Simplifies one piece of a mesh within `FAR_SHAPE`, and keeps it as it was if nothing would be left. */
 function simplify(mesh: Mesh, primitive: Primitive) {
   const position = primitive.getAttribute("POSITION")!;
   const [min, max] = [position.getMin([]), position.getMax([])];
   const size = Math.max(max[0] - min[0], max[1] - min[1], max[2] - min[2]);
   if (!(size > 0)) return;
-  const simpler = simplifyPrimitive(primitive.clone(), { simplifier: MeshoptSimplifier, ratio: 0, error: Math.min(FAR_MOST, FAR_ERROR / size) });
+  const simpler = simplifyPrimitive(primitive.clone(), { simplifier: MeshoptSimplifier, ratio: 0, error: Math.min(FAR_SHAPE.share, FAR_SHAPE.metres / size) });
   if ((simpler.getIndices()?.getCount() ?? 0) === 0) return void simpler.dispose();
   mesh.swap(primitive, simpler);
   primitive.dispose();

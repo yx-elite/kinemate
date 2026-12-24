@@ -3,7 +3,7 @@ import { createReadStream } from "node:fs";
 import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { choose, freshLine, openAndBuild, sourceCard } from "./helpers";
+import { choose, freshLine, openAndBuild, sourceCard, tileCard } from "./helpers";
 
 const line = freshLine("import");
 
@@ -46,7 +46,8 @@ test("imports a 600 MB STEP file as rev01, and the same file again saves nothing
   await expect(rows).toHaveCount(1);
 
   await page.goto(`/workspaces/${line.workspace.id}`);
-  await expect(page.getByRole("main").getByRole("link", { name: /Infeed.*STEP rev01/ })).toBeVisible();
+  await page.getByRole("radio", { name: "List" }).click();
+  await expect(tileCard(page, "Infeed")).toContainText("rev01");
 });
 
 /** Opens the module and chooses a text file named like a STEP file, which the helper refuses. */

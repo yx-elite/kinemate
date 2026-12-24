@@ -146,15 +146,15 @@ afterEach(() => {
 });
 
 /** A stage on a page box of its own, until the test ends. */
-function newStage() {
-  const stage = createStage(new pretend.Element() as unknown as HTMLElement, false);
+function newStage(size: { clientWidth?: number; clientHeight?: number } = {}) {
+  const stage = createStage(Object.assign(new pretend.Element(), size) as unknown as HTMLElement, false);
   stages.push(stage);
   return stage;
 }
 
 /** A stage with the machine on it, its first frames shown. */
-async function staged() {
-  const stage = newStage();
+async function staged(size?: { clientWidth: number; clientHeight: number }) {
+  const stage = newStage(size);
   await stage.load("machine.glb");
   play(10);
   return stage;
@@ -220,6 +220,14 @@ describe("createStage", () => {
     expect(pictures.length).toBeGreaterThan(before);
     expect(pictures.slice(before).some(({ shadow }) => shadow)).toBe(false);
     play(300);
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
+  });
+
+  it("keeps a small picture, such as a card's, as sharp while it moves", async () => {
+    const stage = await staged({ clientWidth: 400, clientHeight: 300 });
+    stage.setQuality({ preset: "ultra" });
+    play(2);
+    drag(80, 0);
     expect(pretend.renderer.getPixelRatio()).toBe(1.5);
   });
 
@@ -451,6 +459,20 @@ describe("camera poses and fitting a part", () => {
     expect(stage.viewOf(["Machine/Knob"], [0, 0, 1])!.position.every(Number.isFinite)).toBe(true);
     stage.setHidden(["Machine/Knob"]);
     expect(stage.viewOf(["Machine/Knob"], [1, -1, 1])).toBeNull();
+  });
+
+  it("fits the whole machine from several sides again without looking at it again, as one view would", async () => {
+    const stage = await staged();
+    const sides = [[1, -1, 1], [0, -1, 0]] as const;
+    const views = stage.viewsOfAll(sides)!;
+    const same = () => views().forEach((view, at) => expect(apart(view, stage.viewOf([], sides[at]!)!)).toBeLessThan(1e-9));
+    same();
+    // A card that opens takes room from the machine: the same looks, fitted again.
+    const wide = views()[0]!;
+    stage.setCovered(300);
+    play(200);
+    same();
+    expect(apart(views()[0]!, wide)).toBeGreaterThan(0.01);
   });
 
   it("goes on gliding to a view when a card opens on the way, and ends framed beside it", async () => {
@@ -797,6 +819,30 @@ describe("a carried thing that leaves the machine", () => {
     return found;
   };
   const named = (path: string) => drawnMeshes().find((mesh) => mesh.userData.part === path);
+
+  it("is as sharp as at rest while a tour waits: the camera is held still and the same moment is asked for", async () => {
+    pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] });
+    const stage = await staged();
+    stage.setQuality({ preset: "ultra" });
+    stage.setMotion(leaving);
+    play(2);
+    const { pictures } = pretend.renderer;
+    const wait = (count: number) => {
+      for (let frame = 0; frame < count; frame++) {
+        stage.setPlayhead(0.5);
+        stage.steer({ position: [4, -4, 3], target: [0, 0, 0] });
+        play(1);
+      }
+    };
+    wait(3);
+    expect(pretend.renderer.getPixelRatio()).toBe(1);
+    wait(30);
+    expect(pretend.renderer.getPixelRatio()).toBe(1.5);
+    // Nothing changes any more, so nothing is drawn.
+    const before = pictures.length;
+    wait(10);
+    expect(pictures.length).toBe(before);
+  });
 
   it("fades at full size where it stands, alone, and is gone at the end: not drawn, no shadow", async () => {
     pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });

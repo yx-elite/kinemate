@@ -649,12 +649,11 @@ test("the Versions page lists the history, newest first, in plain words, and Sho
   await pressStop(page);
 
   await expect(historyRows(page)).toHaveText([
-    /^Engineer A stopped building\d/,
+    /^Engineer A built for less than a minute · on Computer A\d/,
     /^Engineer A deleted v002\d/,
     /^Engineer A restored v001 \(the work before is in v002\)\d/,
     /^Engineer A saved v002\d/,
     /^Engineer A saved v001\d/,
-    /^Engineer A started building · on Computer A\d/,
   ]);
   await expect(historyCard(page).getByRole("heading", { name: "Today" })).toBeVisible();
   // A version that still exists leads to viewing it. A deleted one is only its number.
@@ -673,14 +672,16 @@ test("the Versions page lists the history, newest first, in plain words, and Sho
   const before = Date.now() - 2 * 24 * 60 * 60 * 1000;
   for (let i = 0; i < 50; i++) await writeEvent(new Date(before - i * 60_000), { kind: i % 2 ? "stop" : "build", by: b });
   await page.reload();
-  await expect(historyRows(page)).toHaveCount(50);
+  // 50 events, and every start with its stop is one row: 3 of Engineer B now, 5 of Engineer A, and 21 of two days ago.
+  await expect(historyRows(page)).toHaveCount(29);
+  await expect(historyRows(page).nth(9)).toHaveText(/^Engineer B built for 1 min · on Computer B\d/);
   await expect(historyRows(page).nth(0)).toHaveText(/^Engineer B stopped building · on Laptop B\d/);
   await expect(historyRows(page).nth(1)).toHaveText(/^Engineer B took over from Computer B · on Laptop B\d/);
   await expect(historyRows(page).nth(2)).toHaveText(/^Engineer B took over from Engineer A · on Computer B\d/);
   await expect(historyCard(page)).toContainText("50 of 59");
 
   await historyCard(page).getByRole("button", { name: "Show more" }).click();
-  await expect(historyRows(page)).toHaveCount(59);
+  await expect(historyRows(page)).toHaveCount(34);
   await expect(historyCard(page).getByRole("button", { name: "Show more" })).toHaveCount(0);
   await expect(historyCard(page)).not.toContainText("of 59");
 });

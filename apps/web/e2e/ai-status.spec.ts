@@ -99,7 +99,7 @@ test("Sign out asks first, signs Claude Code out, and Sign in brings it back", {
   await expect(main.getByRole("button", { name: "Sign out" })).toBeVisible();
 });
 
-test("the rail button opens the AI menu", { tag: ["@settings"] }, async ({ page }) => {
+test("the AI row of the sidebar opens the AI menu", { tag: ["@settings"] }, async ({ page }) => {
   await changeSettings({ provider: { kind: "claude-code" } });
   await page.goto("/");
   await page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: /^AI: Claude Code/ }).click();

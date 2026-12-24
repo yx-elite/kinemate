@@ -169,7 +169,7 @@ export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side },
     return {
       id: fit(`shot-${owner}`, 40),
       title: fit(mover.name, TOUR_TITLE_MAX),
-      words: fit(words.does(shown.step, shown.from).words, TOUR_WORDS_MAX),
+      words: fit(words.does(shown.step, shown.from), TOUR_WORDS_MAX),
       from: kind === "belt" && "direction" in mover ? squareTo(mover.direction, [corners[7]!, corners[3]!, corners[5]!], sky) : corner,
       move: lifts ? "crane" : MOVE_OF[kind],
       step: shown.step.id,

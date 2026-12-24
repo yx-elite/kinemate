@@ -21,6 +21,10 @@ export type Provider = z.infer<typeof Provider>;
 export const RecentWorkspace = z.object({ id: z.uuid(), path: z.string(), lastOpenedAt: z.iso.datetime() });
 export type RecentWorkspace = z.infer<typeof RecentWorkspace>;
 
+/** One module you opened on this computer, and when. */
+export const RecentModule = z.object({ workspaceId: z.uuid(), moduleId: z.string(), lastOpenedAt: z.iso.datetime() });
+export type RecentModule = z.infer<typeof RecentModule>;
+
 /** Your own settings, in settings.json. Never inside a workspace. */
 /**
  * A hint you saved to ask Kinora again: type / in the chat's bar and pick it by its name. Kept on
@@ -107,12 +111,38 @@ export type VoiceChange = z.infer<typeof VoiceChange>;
 export const ArrowSize = z.enum(["small", "medium", "large"]);
 export type ArrowSize = z.infer<typeof ArrowSize>;
 
+/** A panel beside the 3D view: the parts tree, the details of what you chose (a step, a part or the look), and the chat. */
+export const PanelId = z.enum(["parts", "details", "chat"]);
+export type PanelId = z.infer<typeof PanelId>;
+/** One side of the stage, top to bottom: one stack, or two that split it. The panels of one stack share its place as tabs. */
+const PanelSide = z.array(z.array(PanelId).min(1)).max(2);
+/** Where each panel stands: in a stack on the left or right side, or floating over the 3D view. Every panel stands in one place. */
+export const PanelPlaces = z
+  .object({ left: PanelSide, right: PanelSide, float: z.array(PanelId) })
+  .refine(({ left, right, float }) => [...left.flat(), ...right.flat(), ...float].toSorted().join() === [...PanelId.options].toSorted().join(), "Every panel stands in exactly one place.");
+export type PanelPlaces = z.infer<typeof PanelPlaces>;
+/** The ready-made places Settings offers: the parts on the left and the rest on the right, all floating, or all on the right. */
+export const PANEL_LAYOUTS = {
+  sides: { left: [["parts"]], right: [["details", "chat"]], float: [] },
+  float: { left: [], right: [], float: ["parts", "details", "chat"] },
+  right: { left: [], right: [["parts", "details", "chat"]], float: [] },
+} as const satisfies Record<string, Readonly<{ left: readonly (readonly PanelId[])[]; right: readonly (readonly PanelId[])[]; float: readonly PanelId[] }>>;
+const USUAL_PANELS: PanelPlaces = { left: [["parts"]], right: [["details", "chat"]], float: [] };
+
+/** How big the words of the panels beside the 3D view are. */
+export const TextSize = z.enum(["small", "larger"]);
+export type TextSize = z.infer<typeof TextSize>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
   defaultFolder: z.string().nullable(),
   theme: Theme,
   recentWorkspaces: z.array(RecentWorkspace),
+  /** The modules you opened, newest first. Older files leave it out. */
+  recentModules: z.array(RecentModule).default([]),
+  /** The workspaces and modules you pinned (`pinOf`): they stand first in every list. Older files leave it out. */
+  pinned: z.array(z.string().max(300)).max(500).default([]),
   /** True once you chose how to talk to the AI, or chose "Set up later". Older files leave it out. */
   welcomed: z.boolean().default(false),
   /** How teammates see you. Older files leave it out. */
@@ -138,6 +168,10 @@ export const AppSettings = z.object({
   arrowSize: ArrowSize.default("medium"),
   /** The names of the cycle's belts, slides, turns and stations, as tags on the Motion page. */
   motionLabels: z.boolean().default(false),
+  /** Where the panels beside the 3D view stand. Older files leave it out. */
+  panels: PanelPlaces.default(USUAL_PANELS),
+  /** How big the words of those panels are. Older files leave it out. */
+  textSize: TextSize.default("small"),
   /** What you last chose in the Share window. Older files leave it out. */
   share: withDefaults(ShareChoices.shape, USUAL_SHARE).default(USUAL_SHARE),
   /** What you last chose for a video there. Older files leave it out. */
@@ -153,6 +187,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   defaultFolder: null,
   theme: "system",
   recentWorkspaces: [],
+  recentModules: [],
+  pinned: [],
   welcomed: false,
   skills: [],
   spendingLimitUsd: 2,
@@ -165,6 +201,8 @@ export const DEFAULT_SETTINGS: AppSettings = {
   motionArrows: true,
   arrowSize: "medium",
   motionLabels: false,
+  panels: USUAL_PANELS,
+  textSize: "small",
   share: USUAL_SHARE,
   video: USUAL_VIDEO,
   voice: DEFAULT_VOICE,
@@ -179,6 +217,8 @@ export const SettingsChange = z
     theme: AppSettings.shape.theme,
     defaultFolder: AppSettings.shape.defaultFolder,
     profile: AppSettings.shape.profile,
+    /** Pins a workspace or a module (`pinOf`), or takes the pin off. One at a time, so two windows never undo each other's. */
+    pin: z.object({ id: z.string().max(300), on: z.boolean() }),
     spendingLimitUsd: AppSettings.shape.spendingLimitUsd.unwrap(),
     spendingLimitOn: AppSettings.shape.spendingLimitOn.unwrap(),
     models: AppSettings.shape.models.unwrap(),
@@ -189,6 +229,8 @@ export const SettingsChange = z
     motionArrows: AppSettings.shape.motionArrows.unwrap(),
     arrowSize: AppSettings.shape.arrowSize.unwrap(),
     motionLabels: AppSettings.shape.motionLabels.unwrap(),
+    panels: PanelPlaces,
+    textSize: TextSize,
     share: ShareChoices,
     video: VideoChoices,
     voice: AppSettings.shape.voice.unwrap(),

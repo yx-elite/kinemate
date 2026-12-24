@@ -34,12 +34,12 @@ async function readModule(root: string, folder: string): Promise<Listed> {
 
 /**
  * When anything in the module last changed: the newest of its own files, its STEP file, which one
- * it is on, and its versions folder, which changes as a version is saved or deleted. Files it doesn't have yet are
- * left out; module.json is always there. `also` adds more files or folders to look at.
+ * it is on, that one's 3D model once it is made, and its versions folder, which changes as a version is saved or deleted.
+ * Files it doesn't have yet are left out; module.json is always there. `also` adds more files or folders to look at.
  */
 async function lastChange(root: string, folder: string, latest: string | null, also: string[] = []): Promise<string> {
   const paths = modulePaths(root, folder);
-  const files = [paths.file, paths.look, paths.placement, paths.motion, paths.current, paths.versions, ...(latest ? [paths.revision(latest).file] : []), ...also];
+  const files = [paths.file, paths.look, paths.placement, paths.motion, paths.current, paths.versions, ...(latest ? [paths.revision(latest).file, paths.revisionCache(latest).model] : []), ...also];
   const times = await Promise.all(files.map((file) => stat(file).then((info) => info.mtimeMs, () => 0)));
   return new Date(Math.max(...times)).toISOString();
 }

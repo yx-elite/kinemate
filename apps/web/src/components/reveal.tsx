@@ -3,9 +3,10 @@
 import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
 import { type ReactNode, useCallback, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
+import { EASE_FLUID } from "@/lib/glide";
 
 /** Fast at first, then settling softly: how things open, close and swap in Kinemate. */
-export const FLUID = { duration: 0.3, ease: [0.22, 1, 0.36, 1] } as const;
+export const FLUID = { duration: 0.3, ease: EASE_FLUID } as const;
 
 const WELCOME_HANDOFF = "kinemate:welcome-handoff";
 

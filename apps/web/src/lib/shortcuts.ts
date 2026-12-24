@@ -19,8 +19,10 @@ export const SHORTCUTS = {
   settings: { label: "Settings", keys: "mod+,", area: "everywhere" },
   sidePanel: { label: "Show or hide the side panel", keys: "mod+\\", area: "everywhere" },
 
+  newTab: { label: "New tab", keys: "mod+t", area: "tabs", desktop: true },
   closeTab: { label: "Close tab", keys: "mod+w", area: "tabs", desktop: true },
   reopenTab: { label: "Reopen the closed tab", keys: "mod+shift+t", area: "tabs", desktop: true },
+  reloadTab: { label: "Reload the tab", keys: "mod+r", area: "tabs", desktop: true },
   nextTab: { label: "Next tab", keys: "ctrl+tab", area: "tabs", desktop: true },
   previousTab: { label: "Previous tab", keys: "ctrl+shift+tab", area: "tabs", desktop: true },
   pickTab: { label: "Pick a tab", keys: "mod+1–9", area: "tabs", desktop: true },

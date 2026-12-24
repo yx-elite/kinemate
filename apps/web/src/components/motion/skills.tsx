@@ -42,7 +42,7 @@ export function SkillNote({ state, onYes, onNotNow }: { state: SkillNoteState; o
         {state.kind === "saving" && <LoaderCircle size={14} className="motion-safe:animate-spin" />}
         {state.kind === "saved" && <Check size={14} />}
       </span>
-      <div className="flex min-w-0 flex-1 basis-52 flex-col text-[13px] leading-5">
+      <div className="flex min-w-0 flex-1 basis-52 flex-col text-(length:--fs-name) leading-5">
         {state.kind === "offer" ? (
           <>
             <span className="font-medium">Turn this into a skill?</span>

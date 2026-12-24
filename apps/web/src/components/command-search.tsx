@@ -8,8 +8,11 @@ import { SETTINGS_SECTIONS } from "@/components/app-shell/nav";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogContent, DialogDescription, DialogSheet, DialogTitle } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { placeTab, type TabPlace } from "@/components/desktop/use-tabs";
 import { api } from "@/lib/api";
 import { moduleHref, workspaceHref } from "@/lib/hrefs";
+import { countOf } from "@/lib/module-facts";
+import { shortPath } from "@/lib/short-path";
 import { showShortcuts, useShortcut } from "@/lib/shortcuts";
 
 type SearchGroup = "Workspaces" | "Modules" | "Settings";
@@ -19,6 +22,8 @@ type PaletteItem = {
   group: SearchGroup;
   label: string;
   meta: string;
+  /** The whole path, for a row whose `meta` shows a short one. */
+  title?: string;
   href: string;
   keywords: string;
 };
@@ -54,7 +59,8 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
     id: `ws:${ws.id}`,
     group: "Workspaces",
     label: ws.name,
-    meta: `${ws.folder} · ${ws.modules.length} ${ws.modules.length === 1 ? "module" : "modules"}`,
+    meta: `${shortPath(ws.folder)} · ${countOf(ws.modules.length, "module")}`,
+    title: ws.folder,
     href: workspaceHref(ws.id),
     keywords: `${ws.name} ${ws.folder} ${ws.network ? "network share" : "computer"} workspace`,
   }));
@@ -73,8 +79,11 @@ function buildItems(all: SearchWorkspace[]): PaletteItem[] {
   return [...workspaceItems, ...moduleItems, ...SETTING_ITEMS];
 }
 
-/** Global quick-search palette (`⌘K` / `Ctrl+K`) for workspaces, modules and settings. */
-export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenChange: (open: boolean) => void }) {
+/**
+ * Global quick-search palette (`⌘K` / `Ctrl+K`) for workspaces, modules and settings. With `newTab`, from
+ * the desktop app's tabs, it lists only the modules, and the one you pick gets its tab there.
+ */
+export function CommandSearch({ open, newTab, onOpenChange }: { open: boolean; newTab?: TabPlace; onOpenChange: (open: boolean) => void }) {
   const [workspaces, setWorkspaces] = useState<SearchWorkspace[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [session, setSession] = useState(0);
@@ -107,16 +116,16 @@ export function CommandSearch({ open, onOpenChange }: { open: boolean; onOpenCha
 
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
-      <DialogContent showCloseButton={false} className="top-[14vh] translate-y-0 sm:max-w-[640px]">
-        <DialogTitle className="sr-only">Quick search</DialogTitle>
-        <DialogDescription className="sr-only">Search workspaces, modules and settings.</DialogDescription>
-        <CommandSearchBody key={session} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
+      <DialogContent showCloseButton={false} className="top-[14vh] bottom-auto sm:max-w-[640px]">
+        <DialogTitle className="sr-only">{newTab ? "New tab" : "Quick search"}</DialogTitle>
+        <DialogDescription className="sr-only">{newTab ? "Pick a module to open in a new tab." : "Search workspaces, modules and settings."}</DialogDescription>
+        <CommandSearchBody key={session} newTab={newTab} workspaces={workspaces} loading={!loaded} onClose={() => handleOpenChange(false)} />
       </DialogContent>
     </Dialog>
   );
 }
 
-function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: SearchWorkspace[]; loading: boolean; onClose: () => void }) {
+function CommandSearchBody({ workspaces, newTab, loading, onClose }: { workspaces: SearchWorkspace[]; newTab?: TabPlace; loading: boolean; onClose: () => void }) {
   const router = useRouter();
   const inputRef = useRef<HTMLInputElement>(null);
   const [query, setQuery] = useState("");
@@ -131,7 +140,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
     return () => cancelAnimationFrame(frame);
   }, []);
 
-  const allItems = useMemo(() => buildItems(workspaces), [workspaces]);
+  const allItems = useMemo(() => buildItems(workspaces).filter((item) => !newTab || item.group === "Modules"), [workspaces, newTab]);
 
   const filtered = useMemo(() => {
     const terms = query.trim().toLowerCase().split(/\s+/).filter(Boolean);
@@ -146,6 +155,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
 
   const selectItem = (item: PaletteItem) => {
     onClose();
+    if (newTab) placeTab(item.href, newTab);
     router.push(item.href);
   };
 
@@ -164,7 +174,9 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
     <>
       <DialogSheet>
         <div className="flex items-center gap-2.5 border-b border-border/60 px-4 py-3">
-          <Search aria-hidden className="size-4 shrink-0 text-muted-foreground" />
+          <span className="flex w-6 shrink-0 justify-center">
+            <Search aria-hidden className="size-4 text-muted-foreground" />
+          </span>
           <input
             ref={inputRef}
             value={query}
@@ -184,8 +196,8 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                 selectItem(filtered[safeIndex]);
               }
             }}
-            placeholder="Search workspaces, modules, settings…"
-            aria-label="Search workspaces, modules and settings"
+            placeholder={newTab ? "Open a module in a new tab…" : "Search workspaces, modules, settings…"}
+            aria-label={newTab ? "Search modules" : "Search workspaces, modules and settings"}
             spellCheck={false}
             autoComplete="off"
             className="h-7 w-full bg-transparent text-sm text-foreground outline-none placeholder:text-muted-foreground"
@@ -196,14 +208,14 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
           <div role="listbox" aria-label="Search results" className="p-1.5">
             {grouped.length === 0 ? (
               <p className="px-3 py-8 text-center text-[13px] text-muted-foreground">
-                {loading ? "Loading…" : "No matching workspaces, modules or settings."}
+                {loading ? "Loading…" : newTab ? "No matching modules." : "No matching workspaces, modules or settings."}
               </p>
             ) : (
               grouped.map(({ group, items }) => {
                 const Icon = GROUP_ICONS[group];
                 return (
                   <div key={group} className="mb-1 last:mb-0">
-                    <div className="px-2 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
+                    <div className="px-2.5 pt-2 pb-1 text-[11px] font-medium text-muted-foreground">{group}</div>
                     {items.map((item) => {
                       const idx = indexMap.get(item.id) ?? 0;
                       const selected = idx === safeIndex;
@@ -222,7 +234,9 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
                             <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                           </span>
                           <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
-                          <span className="ml-auto min-w-0 truncate text-xs text-muted-foreground" dir="rtl">&lrm;{item.meta}</span>
+                          <span title={item.title} className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+                            {item.meta}
+                          </span>
                         </button>
                       );
                     })}
@@ -233,7 +247,7 @@ function CommandSearchBody({ workspaces, loading, onClose }: { workspaces: Searc
           </div>
         </ScrollArea>
       </DialogSheet>
-      <div className="flex items-center justify-between px-3 pt-2 pb-1 text-[11.5px] text-muted-foreground">
+      <div className="flex items-center justify-between px-4 pt-2 pb-1 text-[11.5px] text-muted-foreground">
         <span className="inline-flex items-center gap-4">
           <span className="inline-flex items-center gap-1.5">
             <Keys keys="up down" />

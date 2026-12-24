@@ -6,6 +6,7 @@ import { Info } from "@/components/look/parts";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
+import { CARD_TITLE } from "./stage-card";
 
 /**
  * The top of a small card on the stage: its title on one line, then `tag`, such as a count, and an
@@ -15,7 +16,7 @@ import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip
 export function CardTop({ title, tag, info }: { title: string; tag?: ReactNode; info?: ReactNode }) {
   return (
     <div className="flex h-11 shrink-0 items-center gap-1.5 px-3">
-      <h2 className="text-sm font-semibold">{title}</h2>
+      <h2 className={CARD_TITLE}>{title}</h2>
       {tag}
       {info && <Info label={title}>{info}</Info>}
     </div>

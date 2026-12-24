@@ -22,8 +22,8 @@ type Props = {
 };
 
 /**
- * One number you drag along a line. The filled part is carbon in light mode and lime in dark
- * mode, like the main action: it is the live value. The arrow keys move it one step. With a `bed`,
+ * One number you drag along a line. The filled part is carbon in light mode and white in dark
+ * mode, like the main action. The arrow keys move it one step. With a `bed`,
  * the track is 20 px tall, the bed shows the value, such as the effort's slats, and the
  * thumb is a blank button taller than the track (`thumb`).
  */
@@ -46,7 +46,7 @@ export function Slider({ label, value, min, max, step, onChange, onCommit, disab
           <SliderPrimitive.Thumb
             aria-label={label}
             getAriaValueText={valueText && ((_, next) => valueText(next))}
-            className={cn("cursor-grab active:cursor-grabbing", bed ? "thumb h-6 w-3" : "raised size-4 rounded-full")}
+            className={cn("cursor-grab active:cursor-grabbing", bed ? "thumb h-6 w-3" : "knob size-4 rounded-full")}
           />
         </SliderPrimitive.Track>
       </SliderPrimitive.Control>

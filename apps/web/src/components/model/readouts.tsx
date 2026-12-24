@@ -5,16 +5,16 @@ import { type Cost, lengthText } from "@kinemate/viewer";
 import { Fragment, type ReactElement } from "react";
 
 /** A chip of the readouts: small, see-through, one line, its digits all one width. */
-const CHIP = "veil flex h-6 items-center gap-1.5 px-2 text-[11px] whitespace-nowrap text-muted-foreground tabular-nums";
+const CHIP = "veil flex h-6 items-center gap-1.5 px-2 text-[11px] whitespace-nowrap text-foreground/75 tabular-nums";
 
-/** A number in the text colour, so it stands out from its grey word. */
+/** A number in the full text colour, so it stands out from its softer word. */
 const Num = ({ children }: { children: string }) => <span className="text-foreground">{children}</span>;
 
 /**
  * What the stage measures, under the view cube at the stage's bottom left, in small see-through
  * chips. The floor scale has its own chip while the grid shows, as a map shows it: a scale bar,
  * then how long one floor square is. The counters you turned on stand beside it in a chip of their own, their numbers
- * in the text colour and their words in grey, so you read the numbers at a glance. The `veil` keeps
+ * in the full text colour and their words a little softer, so you read the numbers at a glance. The `veil` keeps
  * them readable on a bright or a dark background. Nothing while none shows.
  */
 export function Readouts({ square, cost, counters }: { square: number | null; cost: Cost | null | undefined; counters: Counters }) {
@@ -38,7 +38,7 @@ export function Readouts({ square, cost, counters }: { square: number | null; co
   ].filter((line): line is ReactElement => Boolean(line));
   if (square === null && counts.length === 0) return null;
   return (
-    <div role="group" aria-label="Measures" className="flex items-center gap-1.5">
+    <div role="group" aria-label="Measures" className="on-stage flex items-center gap-1.5">
       {square !== null && (
         <output aria-label="Floor grid" title="One floor square" className={CHIP}>
           {/* A map's scale bar: open at the top, as long as the words are short. */}

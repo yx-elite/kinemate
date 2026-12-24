@@ -44,7 +44,6 @@ export function MoreHtmlChoices({ share }: { share: Share }) {
       </Field>
       <Field label="Detail">
         <Segmented
-          size="field"
           className={EVEN}
           label="Detail"
           value={detail}

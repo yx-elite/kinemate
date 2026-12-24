@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, open, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, TreeFile } from "@kinemate/schema";
+import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, type Shape, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { InvalidFileError } from "./errors.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
@@ -59,19 +59,35 @@ export async function publishCache<K extends CacheKind>(held: HeldLock, revision
 
 /**
  * How many parts a revision's part list places, how many it leaves out, and how long, wide and high
- * the machine is along X, Y and Z, in mm: the box around every placed part. Null when none is placed.
+ * the machine is along X, Y and Z, in mm: the box around every placed part, without damaged ones. Null when none is placed.
  */
 export type PartCounts = { placed: number; skipped: number; size: [number, number, number] | null };
 
 /** The counts of each part list read so far, by its path, with the size and time of the file they came from. */
 const counted = new Map<string, { bytes: number; changed: number; counts: PartCounts | null }>();
 
-/** The size of the box around every placed part, or null when none is placed. */
-function sizeOf({ parts }: PartsFile): PartCounts["size"] {
-  if (parts.length === 0) return null;
+/**
+ * A shape this many times longer than its volume spreads is damaged. A STEP file can hold a face or an edge that runs off for
+ * metres: a fuse of 20 mm then gets a box of 200 m. A real part stays far under it, such as a long air hose with its clamps, at 39.
+ */
+const RUNS_OFF = 500;
+
+/** Whether the shape's box says nothing about its size, because the shape is damaged. */
+function runsOff({ box, moments: [least, middle, most], volume }: Shape): boolean {
+  const longest = Math.max(...([0, 1, 2] as const).map((axis) => box[1][axis] - box[0][axis]));
+  // How far the volume lies from its middle along the longest main axis, as a standard deviation.
+  const spread = Math.sqrt(Math.max(0, middle + most - least) / 2 / volume);
+  return spread > 0 && longest > RUNS_OFF * spread;
+}
+
+/** The size of the box around every placed part whose shape is whole, or null when there is none. */
+function sizeOf({ parts, shapes }: PartsFile): PartCounts["size"] {
+  const damaged = new Set(Object.keys(shapes).filter((key) => runsOff(shapes[key])));
+  const whole = parts.filter(({ shape }) => !damaged.has(shape));
+  if (whole.length === 0) return null;
   const low = [Infinity, Infinity, Infinity];
   const high = [-Infinity, -Infinity, -Infinity];
-  for (const { box } of parts) {
+  for (const { box } of whole) {
     for (const axis of [0, 1, 2] as const) {
       low[axis] = Math.min(low[axis], box[0][axis]);
       high[axis] = Math.max(high[axis], box[1][axis]);

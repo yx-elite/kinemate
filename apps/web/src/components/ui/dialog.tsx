@@ -32,7 +32,7 @@ function DialogOverlay({
     <DialogPrimitive.Backdrop
       data-slot="dialog-overlay"
       className={cn(
-        "fixed inset-0 isolate z-50 bg-carbon/40 transition-opacity duration-150 data-starting-style:opacity-0 data-ending-style:opacity-0",
+        "fixed inset-0 isolate z-50 bg-carbon/40 dims",
         className
       )}
       {...props}
@@ -54,12 +54,13 @@ function DialogContent({
       <DialogPrimitive.Popup
         data-slot="dialog-content"
         className={cn(
-          "float-tray fixed top-1/2 left-1/2 z-50 grid max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] -translate-x-1/2 -translate-y-1/2 overflow-hidden text-sm text-popover-foreground outline-none transition-[opacity,transform] duration-150 sm:max-w-md data-starting-style:scale-95 data-starting-style:opacity-0 data-ending-style:scale-95 data-ending-style:opacity-0",
+          // In the middle by its margins: moved by half its size, an odd one would stand on half pixels, and its words go soft on a plain screen.
+          "float-tray fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden text-sm text-popover-foreground outline-none sm:max-w-md rises",
           className
         )}
         {...props}
       >
-        <ScrollArea className="max-h-[calc(100dvh-2.5rem)]" viewportClassName="grid">
+        <ScrollArea className="max-h-[calc(100dvh-2.5rem)]" viewportClassName="grid grid-cols-[minmax(0,1fr)]">
           {children}
         </ScrollArea>
         {showCloseButton && (
@@ -69,7 +70,7 @@ function DialogContent({
             render={
               <Button
                 variant="quiet"
-                className="absolute top-4 right-4"
+                className="absolute top-[19px] right-[15px]"
                 size="icon-sm"
               />
             }

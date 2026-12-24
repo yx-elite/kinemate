@@ -9,7 +9,7 @@ import { WindowButtons } from "./window-buttons";
  * The window's top row in the desktop app, which hides the system's title bar: the tabs, an empty
  * part you move the window by, and on Windows the window's buttons. On a Mac the system's three
  * buttons stand at its left, so the row leaves them room, except in full screen, where they hide.
- * In a browser there is no row. Its 40 px are kept free by `data-desktop` in globals.css.
+ * In a browser there is no row. Its 40 px are kept free by `data-desktop` in desktop.css.
  *
  * `tabs` is for the app's own pages. A page outside the app's frame, such as Welcome, gets the row bare.
  */

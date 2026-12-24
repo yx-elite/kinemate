@@ -215,7 +215,7 @@ You approve the cycle step by step, so Kinora can't change what you checked.
 - **The row's check**, at the right end of each row on the timeline, approves every step of the row,
   or takes them back once all are approved. A row with only some approved shows a dash.
 - **Approve step**, at the foot of the step card, approves one step.
-- The check draws itself in lime on a dark dot in about 300 ms (none when the computer asks for
+- The check draws itself in white on a dark dot in about 300 ms (none when the computer asks for
   less motion). An approved bar carries a small quiet check.
 - A second click takes the approval away, without asking.
 
@@ -234,49 +234,56 @@ is written twice, once in TypeScript (`approvalProblems`) and once in Python
 
 ## The timeline
 
-A dock under the 3D view on the Motion page (`components/motion/timeline/`). Drag its top edge to
-make it taller, or fold it to its bar; this browser keeps both. The 3D view frames the machine in
-the free part above it, and the view cube, the tools bar and the chat move up out of its way.
+It crosses the whole foot of the Motion page, under the panels at both sides, and is a card of its own
+while the panels float (`components/motion/timeline/`). Drag its top edge to make it taller, or fold it
+to its bar; this browser keeps both. The 3D view frames the machine in the free part above it, and the
+view cube, the tools bar and the chat's bar move up out of its way.
 
-- **The bar:** to the start, Play and Pause, **Go round again**, the speed (0.25× to 2×), the time,
-  **Next step** (plays the next step and stops at its end), **Pause after each step**, **Find a
-  part** (keeps the rows whose name or parts match), the cycle time, and **Timeline** or **Steps**.
-  On the timeline, **Critical path** (kept in this browser) makes the steps on the longest chain
-  stand out. A tag says how many steps Kinora's draft or change has.
-- **The timeline:** the belts first, then each station with the groups nearest to it (by the
-  group's middle as drawn, which the 3D view measures), then the groups near none, then
-  **Coupled pulleys** (pulleys that only turn with their belt, each with a dotted stretch for each
-  run of that belt), then **Carried**. A station's heading is a slim 22 px band, and the rows under
-  it 28 px, with one grey bar for each step, 24 px high with a 5 px corner, labelled with where it
-  goes. A step too short for its words has them beside it when the row has room. Steps that follow
-  each other on a row stand 2 px apart, so they read as one line. A station folds to one row that
-  shows when it is busy. The chosen step and the steps that run now have an edge and a stripe on
-  the left in the main colour; a step already played has an edge in the text colour, and the part
-  already played is hatched. With **Critical path** on, the steps on the longest chain and the
-  lines between them darken, and the others step back. A line runs from each step to the step that
-  waits for it, dashed and faint until that step is done and solid and darker after, with a small
-  circle where one step starts several. A line is an elbow with small round turns: after a wait it
-  leaves its bar level, goes straight down half way between the two bars, and comes into the next
-  one level; with no wait it drops straight from the instant both share onto the second bar's edge;
-  steps that start together are joined on their left, like a bracket (`linkPath` in
-  `timeline/chart.tsx`). While the cycle plays, dashes in the main colour
-  flow along the lines to the steps that come next. Click a bar to choose its step:
-  its parts are marked in 3D and the playhead goes to its start. Click or drag along the ruler to
-  move the playhead; the time stands over it in a small chip with a slim 3 px corner, and stays
-  inside the ruler at both ends. The ruler labels the seconds, with small marks between (thirds of
-  a second between whole seconds), a mark where the cycle ends, and a faint line down the rows at
-  each label.
-- **Zoom:** the ruler fits the whole cycle at first. Zoom in and out with the buttons at the foot, a
-  pinch, or Ctrl or ⌘ and the wheel, round the pointer, until a label stands at each tenth of a
-  second. Zoomed in, the ruler and the bars scroll sideways together (the wheel sideways, Shift and
-  the wheel, or the bar at the foot), the names stay, and the view pages on to keep a playing
-  playhead in sight. **Fit the whole cycle** goes back. The foot also names the chosen step, what it
-  does, and its start, end and length.
+- **The bar:** to the start, Play and Pause, **Next step** (plays the next step and stops at its end),
+  **Go round again**, **Pause after each step**, the speed (a menu, 0.25× to 2×), the time, and what the
+  chosen step does and when. At its right: **Critical path** (kept in this browser), which makes the steps on
+  the longest chain stand out, **Show every line between steps**, the cycle time, **Timeline** or **Steps**, and
+  the zoom. A tag says how many steps Kinora's draft or change has.
+- **Find a part**, over the names, keeps the rows whose name or parts match.
+- **The rows:** the belts first, then each station with the groups nearest to it (by the group's middle as
+  drawn, which the 3D view measures), then the groups near none, then **Coupled pulleys** (pulleys that only
+  turn with their belt), then **Carried**. Joints mounted on each other three deep or more, such as a robot's,
+  stand together under a heading of their own, with short names. A heading folds to one line that shows all
+  its steps, small. **Carried** starts folded when it holds more than 8 things (`timeline/rows.ts`).
+- **Each row has its own colour**, so a glance tells its steps from its neighbour's: six hues taken in turn, in
+  the order of the motion file, so a row keeps its colour when rows trade places. Carried things are grey,
+  and a pulley wears its belt's colour. The colours say which row, never good or bad. In front of a
+  name stands an icon of what kind of move it is, in the text colour, after it where a slide or turn stands now.
+  While the cycle plays, the icon of a row that moves turns into three rows of small dots in the live colour, which
+  move in a wave, and back when the row stops.
+- **The bars:** one for each step, with why it moves when Kinora's reason is short, such as "Swing to L3 P1",
+  else its first words, else where it goes: the longest that fits, or beside the bar when none does. A step
+  that runs fills up to the playhead, a step played is stronger than one to come, and the chosen one has an
+  edge in the live colour. A dashed line runs from a step to the next one on its row while the row waits.
+- **Point at a bar** to read what it is, and to see the lines from the step it waits for and to the steps it
+  starts. **Click it** to open its step: its parts are marked in 3D and the playhead goes to its start. The lines
+  of the chosen step stay, thin elbows with round corners in the colour of the step they start
+  (`timeline/link-shape.ts`). While the cycle plays, the line that starts a step draws itself from the step
+  before it, and then a small light runs along it. No glow.
+- **Rounds:** when a section does the same over and over, such as a robot that places one carton after another,
+  its heading names each round and counts its steps: "Round 3 · L1 P3 7/19". They are read from Kinora's reasons.
+- **The ruler:** click or drag along it to move the playhead. The time stands over the playhead in a small chip.
+  It has a number at each longer mark, a mark where the cycle ends, and a faint dotted line down the rows.
+- **The strip over the ruler** is the whole cycle, small, with a window round the part in sight. Drag the
+  window to go elsewhere, or its ends to zoom, or press beside it to jump there (`timeline/overview.tsx`).
+- **Zoom:** a long cycle opens zoomed in, so its words can be read, and goes along with the playhead; a short one
+  opens whole. Zoom with the buttons, a pinch, or Ctrl or ⌘ and the wheel, round the pointer. **Fit the whole
+  cycle** shows it all.
 - **Steps:** the same cycle as a numbered list, in the order the steps start: the steps that run now
-  lit, those done ticked. On a phone the dock holds only this list.
+  lit, those done ticked. While it plays the list goes along, until you scroll away yourself. On a phone the
+  dock holds only this list.
 - **Keys**, anywhere on the page but in a text field: Space plays and pauses, the arrow keys go to
-  the start of the step before or after, and Home goes to the start of the cycle. "?" lists every
-  key of the page.
+  the start of the step before or after, and Home goes to the start of the cycle. A control that takes an
+  arrow key itself keeps it. "?" lists every key of the page.
+
+While the cycle plays, nothing on the timeline is laid out again: the playhead, the fills, the scrolling rows and
+the strip's window are moved by transform, outside React. React draws only the rows whose steps start or end,
+and only what is near the view.
 
 ## Changing the cycle
 
@@ -288,19 +295,22 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   `timeline/layout.ts`). A step never snaps to a step that waits for it.
 - **Pull a bar's right edge** to change its time, in 0.05 s steps.
 - **Shift and an arrow key** moves the chosen step 0.05 s earlier or later.
-- **The step card**, beside the 3D view while a step is chosen: what it does and when in the
-  cycle, and which way, from where the group stood before: "Extends 0 → 25 mm", "Retracts 25 → 0
-  mm", "Turns 0° → 90°" or "Runs forward to Station 1", with a small arrow. When it starts (**First**,
-  **After** or **With** a step you pick from a menu) and how long it waits, how far it goes, its
-  time or its top speed, and its profile. The card slides in and out, and moves aside when the chat
-  opens. No lines split it, as on the Look card: only its foot has one. It shows Kinora's reason, and a **guess** mark on a time Kinora guessed: confirm it with
-  the tick, or type your own.
-- **The speed graph**, in the card: speed over the move's time, with the top speed over the line
-  and the time of each part (speeding up, holding, slowing down) under it. Drag a corner to set how
-  long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
+- **The step card**, in the details panel (called Step here) while a step is chosen. At its top: what
+  moves, Kinora's reason when it is short, what the step does and when in the cycle, from where the
+  group stood before: "Extends 0 → 25 mm", "Turns 0° → 90°" or "Runs forward to Station 1". Then when it starts
+  (**First**, **After** or **With** a step you pick from a menu), how long it waits, its time, how far
+  it goes and its top speed, two in a row, and its profile. **What it starts** lists the steps that wait for
+  this one, and a click on one chooses it (`timeline/step-facts.ts`). Settings of the group itself, such
+  as what it is mounted on, stand last under "This group, in all its steps". A **guess** mark
+  stands on a time Kinora guessed: confirm it with the tick, or type your own. What is in the card
+  fades softly from one step to the next, and the card stays where it is.
+- **The speed graph**, in the card: speed over the move's time, on a faint grid (quarters of the
+  top speed, and even times), with the top speed over the line and the times where the move stops
+  speeding up and starts slowing down under it. While the step plays, a live line and dot run over
+  it. Drag a corner to set how long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
   steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. **Soft
   corners**, under the graph, bends both ramps from straight lines to S-curves. The part you change
-  lights up in the main colour (lime in dark mode; carbon with a lime heart in the corner's dot in
+  lights up in the live colour (lime in dark mode; carbon with a lime heart in the corner's dot in
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in
   (`timeline/profile-graph.tsx`).
 - **Chat with Kinora**, at the card's foot, opens the chat with the step as a chip above the box
@@ -377,7 +387,7 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
   A change to what a group carries, or to what a group or belt is mounted on (`change_group`),
   shows the same way, such as "Pusher: pushes from 20 mm" or "Gripper: now mounted on Lift".
   While it waits, the timeline and the 3D view play the motion as it would be: each changed step
-  see-through in the main colour where it would be (`bar-ghost`), its old place as a dashed outline
+  see-through in the live colour where it would be (`bar-ghost`), its old place as a dashed outline
   (`bar-was`), and the cycle time as it would be. You can't edit the cycle meanwhile. Accept makes
   it; Reject drops it, and Kinora hears "The engineer rejected this change."
 - **Off:** the change goes in at once.
@@ -429,12 +439,18 @@ shadow fades with it. Other copies of the same shape, such as the other pallets,
 is built once when the fade starts, and its materials once per thing, so a frame only moves it and
 sets one number. The clock
 runs in the view's own draw loop, so playing costs no React work. The time reaches the page through
-`watchPlayhead`: the playhead line, the time and the hatching follow it through one style value
+`watchPlayhead`: the playhead line, the time and the fill of each running step follow it outside React
 each frame, and React draws the timeline again only when a step starts or ends.
 
 On the real conveyor (Apple M4, 1440 × 900, 2026-12-12), playing stayed at 60 fps with no long task,
 hands off and while turning the model: the same as turning while still. The same with the timeline
 open, measured again on the development server.
+
+On a big cell it needs more care. The palletizing cell (10,264 parts, 6.9 M triangles, in the Factory at Ultra;
+Apple M4, 1440 × 900 at Retina size, 2026-12-23) played at 28 pictures a second with the timeline open, and at 49
+folded. Without the timeline at all it was 28 too: the time went into the pixels of the 3D view. Now a picture that
+moves is drawn at 1× at most, and at less when the computer needs it (see "Sharp when still" in
+[viewer.md](viewer.md#quality)): it plays at 59 with the timeline open, and a panel that folds went from 33 to 56 to 60.
 
 The fade costs no more time a frame than the old shrink did (2026-12-13, test conveyor, same Mac and
 window, the chip on, 12 s of a 4 s cycle in which two pallets leave and come back). The page's own
@@ -496,7 +512,7 @@ that a new STEP file no longer has, the camera follows the group's middle.
   shot shows.
 - **What it goes through.** The 3D view looks for what a person as tall as the eye height and 10 cm would walk
   into, 45 cm wide, with the machine as it stands when the walk is there (`walksInto`, `bumpsOf`). A cable duct
-  you step over doesn't count. A red dot on the way and a line on the shot's card say "Goes through Gate", and
+  you step over doesn't count. A red dot on the way and a line in the Shot panel say "Goes through Gate", and
   **See through** there has the shot look through it. With **See through** on Auto the shot looks through all of it
   by itself, but never through what it looks at.
 
@@ -517,7 +533,7 @@ stands as it arrives, halfway and at its end to what the shot looks at (what it 
 looks at, else its parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
 glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
 `apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
-**See through** on the shot's card picks Off, Auto or the part selected on the stage;
+**See through** in the Shot panel picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
 and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
@@ -603,10 +619,11 @@ in `docs/viewer.md`).
 
 **The camera's row.** The first row of the timeline, pinned under the ruler, holds the tour's shots
 (`timeline/camera-row.tsx`). Each stands over the time it shows, as pictures of what its camera sees, with its
-move and as much of its title as fits. Between two shots a line is a glide, a dark block a fade, and a bare
-seam a cut; zoomed in, a small button there picks another way. A quiet hatch is a part that no shot shows,
-which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on through more
-cycles shows one of them at a time, picked beside the row's name.
+move and as much of its title as fits, which stay in sight while you move along the time. Between two shots a line is
+a glide, a dark block a fade, and a bare seam a cut; zoomed in, a small button there picks another way. Thin dashes are
+a part that no shot shows, which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on
+through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the row's name. The row is 44 px high.
+Folded it is 32 px, room enough for that choice, and each shot keeps the icon of its move and its title.
 
 - **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and
   to the playhead, and lasts at least a second.
@@ -622,7 +639,7 @@ cycles shows one of them at a time, picked beside the row's name.
 - The row's "..." plays the tour, sets how its words look, adds a cycle, asks Kinora for a tour, and makes the
   tour from the motion again.
 
-A tour made from the motion says **Automatic**. The first change makes it yours: it is then never made
+A tour made from the motion says so on the timeline's bar, and **Automatic** beside the row's name when it has one cycle. The first change makes it yours: it is then never made
 again by itself. One that changes nothing, such as a shot dropped where it was, leaves
 it automatic. Every change is one change of `look.json` (`tour`), so the stage's Undo takes it back. Quick
 changes to one thing, such as a slider you pull, are one step of Undo together. A shot or a point of a walk
@@ -643,12 +660,13 @@ to Camera view.
 
 - **Camera view** shows the film at the playhead: the largest 16:9 picture that fits between the cards, with
   the shot's words as the tour shows them, and the scene going on round it, dimmed (`tour/film-frame.tsx`). Play
-  plays the film there, skips included. The parts card is a chip, and a cut or the view cube don't show. Where
+  plays the film there, skips included. A floating Parts card steps aside, and a cut, the tools or the view cube don't show. Where
   no shot is, it says so and offers **Add shot**. Take the view by hand and you are in Free view, from where the
   camera stood; the shot stays as it was. A note then offers **Set start**, **Set end** and **Back to camera**.
 - **Free view** is the stage as ever. While a shot is chosen, its camera stands on the machine: where it starts,
-  where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small picture under the
-  parts card shows what it sees, and a click on it goes back to Camera view.
+  where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small live picture at the
+  top of the free part of the stage shows what it sees, and a click on it goes back to Camera view. The view steps back
+  first when a camera would stand out of sight or under a card (`fitCameras` in `stage.ts`).
 - **A walk in Free view** is drawn on the floor (`tour/walk-on-machine.tsx`): its way, its points by their
   numbers, and a post under the camera that says how high it is. Drag a point to move it, or the small
   round between two points to add one there. The arrow keys move the point you are at by 10 cm as you look at the
@@ -657,7 +675,7 @@ to Camera view.
 
 Neither redraws the page as the film plays: what follows it asks the line itself (`useSeen`).
 
-**The shot's card.** On the right, in the place of the step's card (`tour/shot-card.tsx`): the title, which you
+**The Shot panel.** The panel a chosen step opens in, called Shot while a shot is chosen (`tour/shot-card.tsx`): the title, which you
 type over, what the camera does (**Hold**, **Push in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
 **Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **way in** (**Glide**, **Cut** or
 **Fade**). **Set** under a picture keeps where the 3D view's camera stands now as that end of the shot's own
@@ -691,20 +709,21 @@ chat plays the tour from any shot; **Use tour** puts its shots on the timeline, 
 "Suggested tour" in `docs/ai-runs.md`).
 
 **Kinora and the camera's row.** Kinora also reads the shots you have and changes them: "make shot 6 closer",
-"walk in from the front", "the end is too slow". **Chat with Kinora** on a shot's card puts that shot in your
+"walk in from the front", "the end is too slow". **Chat with Kinora** in the Shot panel puts that shot in your
 message. Unlike your own edits, its changes wait for you, with **Ask before Kinora changes the motion** on. The
 card says what changes, such as "Shot 6: closer, 3.1 to 1.9 m away" or "3 shots: shorter, 15 to 9 s" with a row
 for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, there are two tours
 (`version` in `use-camera-line.ts`):
 
 - **Now / Kinora's**, on the film in Camera view, picks the one you see: the film, the row, the pictures and
-  the shot's card all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
-- **On the row** a changed shot is washed out, in the main colour, with its number (`shot-ghost`). Its old place
+  the Shot panel all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
+- **On the row** a changed shot is washed out, with an edge in the live colour and its number (`shot-ghost`). Its old place
   is a dashed outline (`bar-was`).
 - **What opens by itself, once:** one changed shot opens in Camera view, a new walk in Free view with its way on
   the floor, and for a removed one the film shows what comes in its place. Several changed shots only turn the
-  row to the cycle they are in.
-- **Nothing of the tour can be changed meanwhile**: not on the row or the card, not with **Use tour**, and Undo
+  row to the cycle they are in. The panels stay as they are, so the chat you are in is never covered: click the shot to
+  see its panel.
+- **Nothing of the tour can be changed meanwhile**: not on the row or in the Shot panel, not with **Use tour**, and Undo
   waits at the tour's last step (`held` in `use-history.ts`). A bar you were dragging still goes where you let go
   of it (`keep` in `use-camera-line.ts`). If it was the same shot, Accept writes nothing, and Kinora reads the
   line again.

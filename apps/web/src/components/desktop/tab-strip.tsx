@@ -1,34 +1,36 @@
 "use client";
 
 import { SearchIndex } from "@kinemate/schema";
-import { ChevronDown, Home, Plus, X } from "lucide-react";
+import { ChevronDown, Plus } from "lucide-react";
 import { AnimatePresence, motion, Reorder } from "motion/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
-import { type CSSProperties, cloneElement, isValidElement, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { cn } from "cn";
-import { useIconHover } from "@/components/animated-icon";
-import { HomeIcon } from "@/components/icons/home";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
+import { type RefObject, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
+import { useFold } from "@/components/app-shell/app-shell";
+import { type MenuAnchor, PartMenu } from "@/components/model/part-menu";
+import { FLUID } from "@/components/reveal";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { useThumb } from "@/hooks/use-thumb";
+import { useWindowKeys } from "@/hooks/use-window-keys";
 import { api } from "@/lib/api";
-import { coverFallback, coverOf } from "@/lib/cover";
+import { modulePageOf } from "@/lib/hrefs";
 import { onNamesChanged } from "@/lib/module-signals";
 import { useShortcut } from "@/lib/shortcuts";
-import { afterClose, closeTab, followDisk, type ModuleTab, orderTabs, tabKey, tabOf } from "@/lib/tabs";
+import { afterClose, changeGroup, closeTabs, followDisk, type ModuleTab, moveItem, openTab, type StripItem, stripOf, tabKey, tabOf } from "@/lib/tabs";
+import { GroupItem, PAGE_ICONS, TabItem } from "./tab-item";
+import { groupMenu, type TabActions, tabMenu } from "./tab-menu";
 import { changeTabs, useTabs, visitPage } from "./use-tabs";
 
-/** The Home tab's width, and the room round the tabs inside the strip, for a focus ring. */
-const HOME_WIDTH = 34;
+/** The room round the tabs inside the strip, for a focus ring. */
 const PAD = 4;
-/** A module's tab: this wide while there is room, then slimmer down to `least`, then the strip scrolls. */
-const TAB = { width: 184, least: 104 };
-/** How far the strip fades out at its right while more tabs are past it. */
+/** How far the strip fades out at a side while more tabs are past it. */
 const FADE = 32;
 /** How often the tabs check that their modules are still there and still have their names. */
 const FOLLOW_EVERY = 30_000;
-const SOFT = { duration: 0.3, ease: [0.23, 1, 0.32, 1] as const };
+
+/** Finds what stands in the row by its key, so never a tab that is on its way out. */
+const byKey = (key: string) => `[data-key=${JSON.stringify(key)}]`;
 
 const iconButton = "item window-hold grid size-7 shrink-0 place-items-center text-muted-foreground hover:text-foreground";
 
@@ -41,145 +43,109 @@ function TrackPage() {
   return null;
 }
 
-/** A workspace's cover as a small chip, the same colours as its card on Home. */
-function Cover({ workspace }: { workspace: string }) {
-  const image = useMemo(() => coverFallback(coverOf(workspace)), [workspace]);
-  return <span aria-hidden className="tab-cover size-3.5 shrink-0 dark:brightness-82 dark:saturate-90" style={{ backgroundImage: image }} />;
-}
-
-type TabProps = { tab: ModuleTab; on: boolean; flat: boolean; held: boolean; onShow: () => void; onClose: () => void; onHold: (held: boolean) => void };
-
-/** One module's tab. Its raised look is the thumb's, so it slides: the tab only carries the words. In your hand it is raised itself. */
-function ModuleTabItem({ tab, on, flat, held, onShow, onClose, onHold }: TabProps) {
-  // A drag ends in a click on whatever is under the pointer: that click neither shows nor closes the tab.
-  const dragged = useRef(false);
-  const unlessDragged = (run: () => void) => () => {
-    if (!dragged.current) run();
-  };
-  const lifted = held ? { backgroundColor: "var(--fill-raised)", boxShadow: "var(--shadow-raised)", color: "var(--km-ink)", zIndex: 1 } : null;
-  return (
-    <Reorder.Item
-      as="div"
-      value={tabKey(tab)}
-      data-key={tabKey(tab)}
-      role="tab"
-      tabIndex={0}
-      aria-selected={on}
-      aria-label={`${tab.name}, ${tab.workspaceName}`}
-      data-checked={on ? "" : undefined}
-      onPointerDown={() => (dragged.current = false)}
-      onClick={unlessDragged(onShow)}
-      onKeyDown={(event) => {
-        if (event.target !== event.currentTarget || (event.key !== "Enter" && event.key !== " ")) return;
-        event.preventDefault();
-        onShow();
-      }}
-      // The middle button closes, as in a browser. Windows would start its round scroll pointer on it.
-      onMouseDown={(event) => event.button === 1 && event.preventDefault()}
-      onAuxClick={(event) => event.button === 1 && onClose()}
-      onDragStart={() => {
-        dragged.current = true;
-        onHold(true);
-      }}
-      onDragEnd={() => onHold(false)}
-      initial={{ opacity: 0, scale: 0.92 }}
-      animate={{ opacity: 1, scale: 1 }}
-      exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.15 } }}
-      transition={SOFT}
-      style={{ width: TAB.width, flex: "0 1 auto", minWidth: TAB.least, ...lifted }}
-      className={cn("item group window-hold relative flex h-7 items-center gap-1.5 pr-1.5 pl-2 text-[13px]", flat && !held && "segment-flat", on ? "font-medium" : "text-muted-foreground hover:text-foreground")}
-    >
-      <Tooltip>
-        <TooltipTrigger render={<span className="flex min-w-0 flex-1 items-center gap-1.5 self-stretch" />}>
-          <Cover workspace={tab.workspace} />
-          <span className="min-w-0 flex-1 truncate">{tab.name}</span>
-        </TooltipTrigger>
-        <TooltipContent side="bottom">{tab.workspaceName}</TooltipContent>
-      </Tooltip>
-      <button
-        type="button"
-        tabIndex={-1}
-        aria-label={`Close ${tab.name}`}
-        onClick={(event) => {
-          event.stopPropagation();
-          unlessDragged(onClose)();
-        }}
-        className={cn("tab-x grid size-4 shrink-0 place-items-center text-muted-foreground hover:text-foreground", !on && "opacity-0 group-hover:opacity-100 group-focus-visible:opacity-100")}
-      >
-        <X className="size-3" />
-      </button>
-    </Reorder.Item>
-  );
+/** The sunken ground under each group, from its name to its last tab. It is measured, not drawn round them, so a tab you drag in or out stays the same element. */
+function useGrounds(strip: RefObject<HTMLElement | null>, items: readonly StripItem[], held: string | null) {
+  const [grounds, setGrounds] = useState<{ id: string; left: number; width: number }[]>([]);
+  // From which element to which each group goes: this and the elements' sizes are all that move a ground.
+  const spans = items.flatMap((item, at) => {
+    // A group in your hand is its name alone, which wears the raised look.
+    if (!("group" in item) || item.key === held) return [];
+    const inside = items.slice(at + 1).filter((other) => "tab" in other && other.tab.group === item.group.id);
+    return [[item.group.id, item.key, inside.at(-1)?.key ?? item.key]];
+  });
+  const order = [...items.map((item) => item.key), held].join();
+  const measure = useEffectEvent(() => {
+    const find = (key: string) => strip.current?.querySelector<HTMLElement>(byKey(key));
+    setGrounds(
+      spans.flatMap(([id, first, last]) => {
+        const [from, to] = [find(first), find(last)];
+        return from && to ? [{ id, left: from.offsetLeft - 2, width: to.offsetLeft + to.offsetWidth - from.offsetLeft + 4 }] : [];
+      }),
+    );
+  });
+  useLayoutEffect(() => {
+    if (!strip.current) return;
+    // The watcher measures once as it starts, before the next picture.
+    const watch = new ResizeObserver(() => measure());
+    watch.observe(strip.current);
+    for (const item of strip.current.querySelectorAll("[data-key]")) watch.observe(item);
+    return () => watch.disconnect();
+  }, [strip, order]);
+  return grounds.map(({ id, left, width }) => <span key={id} aria-hidden className="tab-ground" style={{ width, transform: `translateX(${left}px)` }} />);
 }
 
 /**
- * The tabs of the desktop app's top row. Home is first and stays: it has no close button, never moves
- * and stays in sight while the others scroll. Every other tab is one module, with its workspace's
- * cover. The tab that shows follows from the page's address, so every link works as before: a link to
- * a module shows its tab, and a link to anything else shows Home.
+ * The tabs of the desktop app's top row: one for each module you have open, and nothing else, as the
+ * sidebar leads everywhere else. The tab that shows follows from the page's address, so every link works
+ * as before: a link to a module shows its tab, and on any other page no tab is raised.
  *
  * The raised look slides from tab to tab (`useThumb`); the page under the row swaps at once.
  */
 export function TabStrip() {
   const router = useRouter();
   const pathname = usePathname();
+  const { openSearch } = useFold();
   const state = useTabs();
   const keys = useMemo(() => state.tabs.map(tabKey), [state.tabs]);
 
-  // The tab you clicked is raised at once, while its page is still on its way.
-  const [going, setGoing] = useState<string | null | undefined>();
+  // The address on its way, if any: the tab you clicked is raised at once, before its page is there.
+  const [going, setGoing] = useState<string>();
   const [seen, setSeen] = useState(pathname);
   if (seen !== pathname) {
     setSeen(pathname);
     setGoing(undefined);
   }
   const here = tabOf(pathname);
-  const wanted = going === undefined ? here : going;
+  const wanted = going === undefined ? here : tabOf(going);
   const active = wanted !== null && keys.includes(wanted) ? wanted : null;
 
-  const go = (key: string | null, href: string) => {
-    setGoing(key);
+  const go = (href: string) => {
+    setGoing(href);
     router.push(href);
   };
-  const show = (key: string | null) => {
-    if (key === active) return;
-    go(key, state.tabs.find((tab) => tabKey(tab) === key)?.href ?? state.home);
+  const show = (tab: ModuleTab | undefined) => {
+    if (tab && tabKey(tab) !== active) go(tab.href);
   };
-  // The tabs you closed, the last one last, for as long as the window is open.
-  const closed = useRef<ModuleTab[]>([]);
-  const close = (key: string) => {
-    const tab = state.tabs.find((other) => tabKey(other) === key);
-    if (tab) closed.current.push(tab);
-    if (key === active) go(tabOf(afterClose(state, key)), afterClose(state, key));
-    changeTabs((kept) => closeTab(kept, key));
+  /** The tabs you closed, the last one last, for as long as the window is open. */
+  const [closed, setClosed] = useState<readonly ModuleTab[]>([]);
+  const close = (gone: readonly string[], then?: string) => {
+    setClosed([...closed, ...state.tabs.filter((tab) => gone.includes(tabKey(tab)))]);
+    if (active !== null && gone.includes(active)) go(state.tabs.find((tab) => tabKey(tab) === then)?.href ?? afterClose(state, active, gone));
+    changeTabs((kept) => closeTabs(kept, gone));
   };
-  // Opening the module's page opens its tab again (`OpenTab`). A tab that is open again by now is skipped.
+  // A tab that is open again by now is skipped.
+  const lastClosed = closed.findLastIndex((tab) => !keys.includes(tabKey(tab)));
   const reopen = () => {
-    let tab = closed.current.pop();
-    while (tab && keys.includes(tabKey(tab))) tab = closed.current.pop();
-    if (tab) go(tabKey(tab), tab.href);
+    if (lastClosed === -1) return;
+    setClosed(closed.slice(0, lastClosed));
+    changeTabs((kept) => openTab(kept, closed[lastClosed], null));
+    go(closed[lastClosed].href);
   };
+  // A page keeps nothing alive behind the others, so a tab you don't look at is loaded anew by showing it.
+  const reload = (tab: ModuleTab | undefined) => {
+    if (tab && tabKey(tab) !== active) go(tab.href);
+    // The page of the raised tab may still be on its way: then the address is the old page's.
+    else if (going !== undefined) window.location.assign(going);
+    else window.location.reload();
+  };
+  const newTab = (after: string | null) => openSearch({ after });
   useShortcut("reopenTab", reopen);
+  useShortcut("newTab", () => newTab(null));
+  useShortcut("reloadTab", () => reload(undefined));
 
-  // Ctrl+W or ⌘W closes the module's tab, Ctrl+Tab goes to the next tab, and Ctrl or ⌘ with 1 to 9 picks one: 9 is the last.
-  const onKey = useEffectEvent((event: KeyboardEvent) => {
+  // Ctrl+W or ⌘W closes the tab, Ctrl+Tab goes to the next one, and Ctrl or ⌘ with 1 to 9 picks one: 9 is the last.
+  useWindowKeys((event: KeyboardEvent) => {
     if (!(event.metaKey || event.ctrlKey) || event.altKey) return;
-    const order = [null, ...keys];
     const key = event.key.toLowerCase();
+    const { tabs } = state;
+    const at = tabs.findIndex((tab) => tabKey(tab) === active);
     if (key === "w") {
-      if (active !== null) close(active);
-    } else if (key === "tab") show(order[(order.indexOf(active) + (event.shiftKey ? -1 : 1) + order.length) % order.length]);
-    else if (/^[1-9]$/.test(key)) {
-      const at = key === "9" ? order.length - 1 : Number(key) - 1;
-      if (at < order.length) show(order[at]);
-    } else return;
+      if (active !== null) close([active]);
+    } else if (key === "tab") show(tabs[event.shiftKey ? (at <= 0 ? tabs.length : at) - 1 : (at + 1) % tabs.length]);
+    else if (/^[1-9]$/.test(key)) show(key === "9" ? tabs.at(-1) : tabs[Number(key) - 1]);
+    else return;
     event.preventDefault();
   });
-  useEffect(() => {
-    const hear = (event: KeyboardEvent) => onKey(event);
-    window.addEventListener("keydown", hear);
-    return () => window.removeEventListener("keydown", hear);
-  }, []);
 
   // A module renamed or deleted, here or by a teammate: its tab follows. A tab opened while the answer was on its way stays.
   const follow = async () => {
@@ -193,29 +159,33 @@ export function TabStrip() {
   useEffect(() => followNow(), [pathname]);
 
   const [held, setHeld] = useState<string | null>(null);
-  const order = keys.join();
-  const { track, thumb, placed } = useThumb<HTMLDivElement>('[role="tab"][data-checked]', [active, order]);
+  const [naming, setNaming] = useState<string | null>(null);
+  const [menu, setMenu] = useState<{ item: StripItem; at: MenuAnchor } | null>(null);
+  const items = stripOf(state, active, held);
+  // All that moves the raised tab: what stands in the row, and how wide each one is.
+  const layout = items.map((item) => ("tab" in item ? `${item.key} ${item.tab.name} ${item.tab.workspaceName} ${item.tab.pinned}` : `${item.key} ${item.group.name} ${item.count} ${item.group.folded} ${naming}`)).join();
+  const { track, thumb, placed } = useThumb<HTMLDivElement>(byKey(active ?? ""), [active, layout]);
+  const grounds = useGrounds(track, items, held);
 
-  // The strip scrolls by the wheel only, never by itself, so everything that follows the scroll is drawn in the same picture.
+  // The strip scrolls by the wheel only, never by itself. A tab on its way out still counts in its scroll width, so the last one that stays says where the row ends.
   const [more, setMore] = useState({ left: false, right: false });
+  const lastKey = items.at(-1)?.key;
+  const endOf = (strip: HTMLElement) => {
+    const end = lastKey === undefined ? null : strip.querySelector<HTMLElement>(byKey(lastKey));
+    return end ? end.offsetLeft + end.offsetWidth : 0;
+  };
   const follows = useEffectEvent(() => {
     const strip = track.current;
     if (!strip) return;
-    const scrolled = strip.scrollLeft;
-    strip.style.setProperty("--tabs-scroll", `${scrolled}px`);
-    // A raised tab that scrolls under Home is cut at Home's edge, with its thumb.
-    const tab = strip.querySelector<HTMLElement>("[data-key][data-checked]");
-    const cut = tab ? scrolled + PAD + HOME_WIDTH - tab.offsetLeft : 0;
-    strip.style.setProperty("--thumb-cut", cut > 0 ? `${cut}px` : "-12px");
-    const next = { left: scrolled > 0, right: scrolled + strip.clientWidth < strip.scrollWidth - 1 };
+    const next = { left: strip.scrollLeft > 0, right: strip.scrollLeft + strip.clientWidth < endOf(strip) };
     setMore((was) => (was.left === next.left && was.right === next.right ? was : next));
   });
-  // The tab that shows is always in sight: clear of Home on its left, and of the fade on its right.
+  // The tab that shows is always in sight, clear of the fade on both sides.
   const showActive = useEffectEvent(() => {
     const strip = track.current;
-    const tab = strip?.querySelector<HTMLElement>("[data-key][data-checked]");
+    const tab = strip?.querySelector<HTMLElement>(byKey(active ?? ""));
     if (strip && tab) {
-      const [least, most] = [tab.offsetLeft + tab.offsetWidth + FADE - strip.clientWidth, tab.offsetLeft - HOME_WIDTH - 2 * PAD];
+      const [least, most] = [Math.min(tab.offsetLeft + tab.offsetWidth + FADE, endOf(strip) + PAD) - strip.clientWidth, tab.offsetLeft - FADE];
       if (strip.scrollLeft > most) strip.scrollTo({ left: most });
       else if (strip.scrollLeft < least) strip.scrollTo({ left: least });
     }
@@ -235,23 +205,18 @@ export function TabStrip() {
       strip.removeEventListener("scroll", hear);
     };
   }, [track]);
-  useLayoutEffect(() => showActive(), [track, active, order]);
-  const wheeled = useRef<ReturnType<typeof setTimeout>>(undefined);
-  useEffect(() => () => clearTimeout(wheeled.current), []);
+  useLayoutEffect(() => showActive(), [track, active, layout]);
 
-  // The thumb lies in the strip and scrolls with the tabs. Under Home, which stays, it stays too.
-  const raised = isValidElement<{ style: CSSProperties }>(thumb)
-    ? cloneElement(thumb, {
-        style: {
-          ...thumb.props.style,
-          clipPath: "inset(-12px -12px -12px var(--thumb-cut, -12px))",
-          ...(active === null && { transform: thumb.props.style.transform?.replace(/\(.*?,/, `(calc(var(--tabs-scroll, 0px) + ${PAD}px),`) }),
-        },
-      })
-    : null;
-
-  const { ref: homeIcon, hover: homeHover } = useIconHover();
-  const flat = placed && held === null;
+  const actions: TabActions = {
+    change: changeTabs,
+    newTab,
+    reload,
+    close,
+    rename: setNaming,
+    ...(lastClosed !== -1 && { reopen }),
+  };
+  const press = (item: StripItem) => ("tab" in item ? show(item.tab) : changeTabs((kept) => changeGroup(kept, item.group.id, { folded: !item.group.folded })));
+  const names = state.tabs.map((tab) => tab.name);
   return (
     <>
       <Suspense>
@@ -262,63 +227,45 @@ export function TabStrip() {
         layoutScroll
         role="tablist"
         aria-label="Open tabs"
-        data-more-left={more.left ? "" : undefined}
-        data-more-right={more.right ? "" : undefined}
-        onWheel={(event) => {
-          const strip = event.currentTarget;
-          strip.scrollBy({ left: Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY });
-          // While the wheel turns, the thumb under Home keeps its place with no glide.
-          strip.setAttribute("data-wheel", "");
-          clearTimeout(wheeled.current);
-          wheeled.current = setTimeout(() => strip.removeAttribute("data-wheel"), 150);
-        }}
-        style={{ paddingLeft: PAD, maskImage: more.right ? `linear-gradient(to right, black calc(100% - ${FADE}px), transparent)` : undefined }}
-        className="window-hold relative isolate flex h-full min-w-0 items-center overflow-hidden data-wheel:*:data-thumb:transition-none"
+        onWheel={(event) => event.currentTarget.scrollBy({ left: Math.abs(event.deltaX) > Math.abs(event.deltaY) ? event.deltaX : event.deltaY })}
+        style={{ paddingInline: PAD, maskImage: more.left || more.right ? `linear-gradient(to right, transparent, black ${more.left ? FADE : 0}px calc(100% - ${more.right ? FADE : 0}px), transparent)` : undefined }}
+        className="window-hold relative isolate flex h-full min-w-0 items-center overflow-hidden"
       >
-        {/* While a tab is in your hand the thumb steps back, and the tab that shows wears the raised look itself. */}
-        {held === null && raised}
-        <Tooltip>
-          <TooltipTrigger
-            render={
-              <button
-                type="button"
-                role="tab"
-                aria-selected={active === null}
-                aria-label="Home"
-                data-checked={active === null ? "" : undefined}
-                onClick={() => (active === null ? go(null, "/") : show(null))}
-                style={{ left: 0, width: HOME_WIDTH }}
-                className={cn("item sticky z-10 grid h-7 shrink-0 place-items-center", flat && "segment-flat", active !== null && "text-muted-foreground hover:text-foreground")}
-                {...homeHover}
-              />
-            }
-          >
-            <HomeIcon ref={homeIcon} size={14} />
-          </TooltipTrigger>
-          <TooltipContent side="bottom">Home</TooltipContent>
-        </Tooltip>
-        <Reorder.Group
-          as="div"
-          axis="x"
-          values={keys}
-          onReorder={(next) => changeTabs((kept) => orderTabs(kept, next as string[]))}
-          // The tabs slim down to their least width before the strip scrolls. They fade out as they scroll under Home.
-          style={{ paddingInline: PAD, minWidth: keys.length * (TAB.least + 2) + 2 * PAD - 2, maskImage: "linear-gradient(to right, transparent calc(var(--tabs-scroll, 0px) - 8px), black calc(var(--tabs-scroll, 0px) + 4px))" }}
-          className="flex h-full shrink items-center gap-0.5"
-        >
+        {grounds}
+        {/* While something is in your hand the thumb steps back, and the tab that shows wears the raised look itself. */}
+        {held === null && thumb}
+        <Reorder.Group as="div" axis="x" values={items.map((item) => item.key)} onReorder={(next) => held !== null && changeTabs((kept) => moveItem(kept, held, next as string[]))} className="flex h-full min-w-0 items-center gap-0.5">
           <AnimatePresence initial={false} mode="popLayout">
-            {state.tabs.map((tab) => {
-              const key = tabKey(tab);
-              return <ModuleTabItem key={key} tab={tab} on={key === active} flat={flat} held={key === held} onShow={() => show(key)} onClose={() => close(key)} onHold={(now) => setHeld(now ? key : null)} />;
+            {items.map((item, at) => {
+              const { key } = item;
+              const next = items[at + 1];
+              const group = "tab" in item ? item.tab.group : item.group.id;
+              const last = group !== undefined && !(next && "tab" in next && next.tab.group === group);
+              const shared = { value: key, last, held: key === held, onHold: (now: boolean) => setHeld(now ? key : null), onPress: () => press(item), onMenu: (at: MenuAnchor) => setMenu({ item, at }) };
+              return "tab" in item ? (
+                <TabItem key={key} {...shared} tab={item.tab} on={key === active} flat={placed && held === null} twin={names.filter((name) => name === item.tab.name).length > 1} tip={menu === null && held === null} onClose={() => close([key])} />
+              ) : (
+                <GroupItem
+                  key={key}
+                  {...shared}
+                  group={item.group}
+                  count={item.count}
+                  naming={naming === item.group.id}
+                  onNamed={(name) => {
+                    setNaming(null);
+                    if (name) changeTabs((kept) => changeGroup(kept, item.group.id, { name }));
+                  }}
+                />
+              );
             })}
           </AnimatePresence>
         </Reorder.Group>
       </motion.div>
       <Tooltip>
-        <TooltipTrigger render={<motion.button layout="position" transition={SOFT} type="button" aria-label="New tab" onClick={() => go(null, "/")} className={iconButton} />}>
+        <TooltipTrigger render={<motion.button layout="position" transition={FLUID} type="button" aria-label="New tab" onClick={() => newTab(null)} className={iconButton} />}>
           <Plus className="size-[15px]" />
         </TooltipTrigger>
-        <TooltipContent side="bottom">New tab: pick a module on Home</TooltipContent>
+        <TooltipContent side="bottom">New tab</TooltipContent>
       </Tooltip>
       {(more.left || more.right) && (
         <DropdownMenu>
@@ -326,21 +273,25 @@ export function TabStrip() {
             <ChevronDown className="size-[15px]" />
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end" className="w-auto max-w-80 min-w-56">
-            <DropdownMenuItem aria-current={active === null ? "true" : undefined} onClick={() => show(null)}>
-              <Home />
-              Home
-            </DropdownMenuItem>
-            <DropdownMenuSeparator />
-            {state.tabs.map((tab) => (
-              <DropdownMenuItem key={tabKey(tab)} aria-current={tabKey(tab) === active ? "true" : undefined} onClick={() => show(tabKey(tab))}>
-                <Cover workspace={tab.workspace} />
-                <span className="min-w-0 truncate">{tab.name}</span>
-                <span className="ml-auto max-w-32 shrink-0 truncate pl-6 text-xs text-muted-foreground">{tab.workspaceName}</span>
-              </DropdownMenuItem>
-            ))}
+            {state.tabs.map((tab) => {
+              const Icon = PAGE_ICONS[modulePageOf(tab.href)];
+              return (
+                <DropdownMenuItem key={tabKey(tab)} aria-current={tabKey(tab) === active ? "true" : undefined} onClick={() => show(tab)}>
+                  <Icon size={14} />
+                  <span className="min-w-0 truncate">{tab.name}</span>
+                  <span className="ml-auto max-w-32 shrink-0 truncate pl-6 text-xs text-muted-foreground">{tab.workspaceName}</span>
+                </DropdownMenuItem>
+              );
+            })}
           </DropdownMenuContent>
         </DropdownMenu>
       )}
+      <PartMenu
+        anchor={menu?.at ?? null}
+        title={menu ? ("tab" in menu.item ? `${menu.item.tab.name} · ${menu.item.tab.workspaceName}` : menu.item.group.name) : undefined}
+        entries={menu ? ("tab" in menu.item ? tabMenu(state, menu.item.tab, actions) : groupMenu(state, menu.item.group, actions)) : []}
+        onClose={() => setMenu(null)}
+      />
     </>
   );
 }

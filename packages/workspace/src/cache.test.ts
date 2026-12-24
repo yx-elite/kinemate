@@ -107,6 +107,19 @@ describe("readPartCounts", () => {
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 0, skipped: 1, size: null });
   });
 
+  it("leaves a damaged part out of the size, whose box runs off for metres", async () => {
+    const list = partsFile(sha256, 2);
+    const [fuse] = list.parts;
+    const box: typeof fuse.box = [
+      [-100_000, 0, 0],
+      [100_000, 10, 10],
+    ];
+    list.shapes.s2 = { ...list.shapes.s1, name: "Fuse", box };
+    list.parts.push({ ...fuse, path: "Top/Fuse:1", shape: "s2", box });
+    await publishCache(held, "rev01", "parts", list);
+    expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 3, skipped: 1, size: [110, 10, 10] });
+  });
+
   it("reads the part list again only once its file changed", async () => {
     const file = modulePaths(root, "infeed").revisionCache("rev01").parts;
     const then = new Date("2026-12-01T09:00:00Z");

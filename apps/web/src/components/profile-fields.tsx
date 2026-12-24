@@ -43,7 +43,25 @@ export function useProfileDraft(user: string, saved: Profile | undefined) {
 
 export type ProfileDraft = ReturnType<typeof useProfileDraft>;
 
-/** The face, Shuffle, the background colours and the name box. The setup step and Settings both show these. */
+/** Another face. */
+const newSeed = () => crypto.randomUUID().slice(0, 8);
+
+/** The face alone, for a page with room for one thing: click it for another one, in the next colour. */
+export function FaceButton({ draft: { user, draft, setDraft } }: { draft: ProfileDraft }) {
+  const { seed, colour } = draft.picture;
+  return (
+    <button type="button" aria-label="Another picture" onClick={() => setDraft({ ...draft, picture: { seed: newSeed(), colour: (colour + 1) % avatarPastels.length } })} className="focus-ring relative block cursor-pointer rounded-full outline-offset-4">
+      <Swap id={`${colour}:${seed}`} scale={0.92}>
+        <PersonAvatar person={{ user, picture: draft.picture }} alt="Your picture" className="size-28" />
+      </Swap>
+      <span aria-hidden className="knob absolute right-0 bottom-0 grid size-8 place-items-center rounded-full text-(--km-carbon)">
+        <Shuffle size={14} />
+      </span>
+    </button>
+  );
+}
+
+/** The face, Shuffle, the background colours and the name box, for Settings. */
 export function ProfileFields({ draft: { user, draft, setDraft } }: { draft: ProfileDraft }) {
   const { picture } = draft;
   const colourLabel = useId();
@@ -55,7 +73,7 @@ export function ProfileFields({ draft: { user, draft, setDraft } }: { draft: Pro
         <Swap id={`${picture.colour}:${picture.seed}`} scale={0.92}>
           <PersonAvatar person={{ user, picture }} alt="Your picture" className="size-26" />
         </Swap>
-        <ActionButton type="button" icon={ShuffleIcon} variant="raised" size="sm" onClick={() => setPicture({ seed: crypto.randomUUID().slice(0, 8) })}>
+        <ActionButton type="button" icon={ShuffleIcon} variant="raised" size="sm" onClick={() => setPicture({ seed: newSeed() })}>
           Shuffle
         </ActionButton>
       </div>

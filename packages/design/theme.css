@@ -16,17 +16,29 @@
   --km-muted: #5C626D;
   --km-primary: #0B0B0C;
   --km-on-primary: #F5F5F4;
+  --km-live: #0B0B0C;
+  --km-on-live: #F5F5F4;
+  --km-row-violet: #7C54E6;
+  --km-row-teal: #0D9C88;
+  --km-row-coral: #DE5F36;
+  --km-row-blue: #1F7FDB;
+  --km-row-pink: #D6438B;
+  --km-row-cyan: #0F94B5;
+  --km-row-grey: #6C7583;
   --km-ok: #218358;
   --km-busy: #AB6400;
   --km-bad: #CE2C31;
   --km-ok-dot: #30A46C;
   --km-busy-dot: #F5A524;
   --km-bad-dot: #E5484D;
+  --km-film-lit: #FAFAFB;
+  --km-film-far: #DEE1E7;
   color-scheme: light;
 }
 
 :root[data-theme="dark"],
-:root[data-tone="dark"] :is(.menu, .on-stage) {
+:root[data-tone="dark"] :is(.menu, .on-stage),
+.dark-island {
   --km-bg: #222428;
   --km-panel: #181A1E;
   --km-shell: #0B0D11;
@@ -37,14 +49,25 @@
   --km-divider: #363A42;
   --km-ink: #F5F5F4;
   --km-muted: #A9B0BC;
-  --km-primary: #C6F432;
+  --km-primary: #F5F5F4;
   --km-on-primary: #0B0B0C;
+  --km-live: #C6F432;
+  --km-on-live: #0B0B0C;
+  --km-row-violet: #9B7BF7;
+  --km-row-teal: #17B6A0;
+  --km-row-coral: #F2805B;
+  --km-row-blue: #3D9DF5;
+  --km-row-pink: #EC6CA9;
+  --km-row-cyan: #2FBBDD;
+  --km-row-grey: #98A1AF;
   --km-ok: #3DD68C;
   --km-busy: #F59E0B;
   --km-bad: #F87171;
   --km-ok-dot: #30A46C;
   --km-busy-dot: #F5A524;
   --km-bad-dot: #E5484D;
+  --km-film-lit: #34363C;
+  --km-film-far: #131417;
   color-scheme: dark;
 }
 
@@ -60,14 +83,25 @@
     --km-divider: #363A42;
     --km-ink: #F5F5F4;
     --km-muted: #A9B0BC;
-    --km-primary: #C6F432;
+    --km-primary: #F5F5F4;
     --km-on-primary: #0B0B0C;
+    --km-live: #C6F432;
+    --km-on-live: #0B0B0C;
+    --km-row-violet: #9B7BF7;
+    --km-row-teal: #17B6A0;
+    --km-row-coral: #F2805B;
+    --km-row-blue: #3D9DF5;
+    --km-row-pink: #EC6CA9;
+    --km-row-cyan: #2FBBDD;
+    --km-row-grey: #98A1AF;
     --km-ok: #3DD68C;
     --km-busy: #F59E0B;
     --km-bad: #F87171;
     --km-ok-dot: #30A46C;
     --km-busy-dot: #F5A524;
     --km-bad-dot: #E5484D;
+    --km-film-lit: #34363C;
+    --km-film-far: #131417;
     color-scheme: dark;
   }
 }

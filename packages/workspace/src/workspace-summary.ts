@@ -1,16 +1,17 @@
 import path from "node:path";
-import { type CardBuilder, type CardBuilders, type LockState, type Profile, type RecentWorkspace, type SearchWorkspace, type WorkspaceCard, WorkspaceFile } from "@kinemate/schema";
+import { type CardBuilder, type CardBuilders, type LockState, type OpenedModule, pinOf, type Profile, type RecentWorkspace, type SearchWorkspace, usualOrder, type WorkspaceCard, WorkspaceFile } from "@kinemate/schema";
 import { catchKinemateError, KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { listModules } from "./list-modules.ts";
 import { displayPath, isNetworkPath } from "./location.ts";
+import { moduleCards } from "./module-cards.ts";
 import { WORKSPACE_SUFFIX, workspacePaths } from "./paths.ts";
 import { currentProfile } from "./person.ts";
 import { loadSettings } from "./settings-store.ts";
 import { listRecent } from "./recent.ts";
 
 async function readWorkspaceOverview({ id, path: root }: RecentWorkspace) {
-  const base = { id, path: root, folder: displayPath(path.dirname(root)), network: await isNetworkPath(root) };
+  const base = { id, path: root };
   const fallbackName = path.basename(root, WORKSPACE_SUFFIX);
   const read = await catchKinemateError(Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), listModules(root)]));
   if (read instanceof KinemateError) return { ...base, name: fallbackName, modules: [], problem: read.message };
@@ -39,20 +40,39 @@ function cardBuilder(module: { id: string; name: string }, lock: LockState, prof
   if (lock.kind === "free") return [];
   const mine = lock.kind.startsWith("mine");
   const builder = "builder" in lock.lock ? lock.lock.builder : null;
-  // Your own lock keeps the profile you had when you started building. Show the one you have now, like the rail does.
+  // Your own lock keeps the profile you had when you started building. Show the one you have now, like the sidebar does.
   const person = mine && builder ? { user: builder.user, computer: builder.computer, ...profile } : builder;
   return [{ moduleId: module.id, module: module.name, person, mine, state: CARD_STATE[lock.kind] }];
 }
 
-/** Everything one home screen card shows. A broken workspace.json gives a card with `problem` set. */
-export async function summarizeWorkspace(entry: RecentWorkspace): Promise<WorkspaceCard> {
-  const { modules, ...rest } = await readWorkspaceOverview(entry);
-  return { ...rest, modules: modules.length };
+/** How many modules of a workspace show on Home, and how many modules you opened last it lists to go back to. */
+const [SHOWN, LATELY] = [4, 5];
+
+/**
+ * What the home screen shows: every workspace on the recent list, the pinned ones first and then the one opened last,
+ * each with its first modules, and the modules you opened last. A broken workspace.json gives a card with `problem` set.
+ */
+export async function loadHome(): Promise<{ workspaces: WorkspaceCard[]; lately: OpenedModule[] }> {
+  const settings = await loadSettings();
+  const read = await Promise.all((await listRecent()).map(async (entry) => ({ ...(await readWorkspaceOverview(entry)), openedAt: entry.lastOpenedAt })));
+  const pins = new Set(settings.pinned);
+  const workspaces = read
+    .map(async ({ modules, ...rest }) => ({ ...rest, count: modules.length, modules: await moduleCards(rest, modules, { most: SHOWN, settings }) }));
+  const lately = settings.recentModules.flatMap(({ workspaceId, moduleId }) => {
+    const workspace = read.find(({ id }) => id === workspaceId);
+    const module = workspace?.modules.find(({ id }) => id === moduleId);
+    return workspace && module ? [{ workspace: { id: workspace.id, name: workspace.name }, module }] : [];
+  });
+  return {
+    workspaces: (await Promise.all(workspaces)).sort((a, b) => usualOrder({ ...a, pinned: pins.has(pinOf(a.id)) }, { ...b, pinned: pins.has(pinOf(b.id)) })),
+    lately: lately.slice(0, LATELY),
+  };
 }
 
-/** A card for every workspace on the recent list, newest first. */
-export async function listRecentCards(): Promise<WorkspaceCard[]> {
-  return Promise.all((await listRecent()).map(summarizeWorkspace));
+/** The name of a workspace on the recent list, or its folder's when its workspace.json can't be read. */
+export async function recentName({ path: root }: RecentWorkspace): Promise<string> {
+  const file = await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined);
+  return file?.name ?? path.basename(root, WORKSPACE_SUFFIX);
 }
 
 /** Who builds which module, in every workspace on the recent list, by workspace id. */
@@ -73,5 +93,5 @@ export async function listSearchWorkspaces(): Promise<SearchWorkspace[]> {
   // Every workspace on the list, also one whose share is away: it comes with its problem, so the
   // desktop app's tabs keep it instead of closing them.
   const items = await Promise.all((await loadSettings()).recentWorkspaces.toSorted((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt)).map(readWorkspaceOverview));
-  return items.map(({ id, name, folder, network, modules, problem }) => ({ id, name, folder, network, modules, problem }));
+  return Promise.all(items.map(async ({ path: root, ...item }) => ({ ...item, folder: displayPath(path.dirname(root)), network: await isNetworkPath(root) })));
 }

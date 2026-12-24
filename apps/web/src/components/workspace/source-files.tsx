@@ -1,7 +1,7 @@
 "use client";
 
-import { ImportResult, type ModuleJob, RevisionRow } from "@kinemate/schema";
-import { type Ref, useImperativeHandle, useRef, useState } from "react";
+import { type ModuleJob, RevisionRow } from "@kinemate/schema";
+import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
 import { ActionButton } from "@/components/action-button";
@@ -13,7 +13,8 @@ import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { fileSize } from "@/lib/file-size";
-import { windowId } from "@/lib/window-id";
+import { importStep, isStepFile, NOT_STEP } from "@/lib/import-step";
+import { onVersionsChanged } from "@/lib/module-signals";
 import { useBuilder } from "@/components/builder-state";
 import { ProcessingCard } from "./processing-card";
 import { madeBy, RecordList, RecordRow } from "./record-row";
@@ -53,27 +54,32 @@ export function SourceFiles({
   const read = () => api.get(path, z.array(RevisionRow)).then(onRevisions, () => undefined);
   // Someone on another computer may import too, so read again whenever this tab comes back.
   useReadWhileShown(read);
-  // A job that leaves the list has finished, so its revision has new results to show.
+  // Bringing back a version can put the module on another revision.
+  const again = useEffectEvent(() => void read());
+  useEffect(() => onVersionsChanged(again), []);
+  // A job that leaves the list has finished, so its revision has new results to show. A quick job can
+  // also start and end between two reads of the list. So while a result is missing and nothing makes
+  // it, look for it at each read.
   const seen = useRef("");
   const { jobs, busy, start, cancel, read: readJobs } = useModuleJobs(workspaceId, moduleId, (list: ModuleJob[]) => {
     const ids = list.map((job) => `${job.id}:${job.state}`).join();
-    if (ids !== seen.current) void read();
+    const missing = !list.some(isLive) && revisions?.some((revision) => !revision.parts || !revision.model);
+    if (ids !== seen.current || missing) void read();
     seen.current = ids;
   });
   const running = jobs.find(isLive);
 
   async function importFile(file: File) {
     if (importing) return;
-    if (!/\.(step|stp)$/i.test(file.name)) {
-      toast.error("That isn't a STEP file. Choose a .step or .stp file.");
+    if (!isStepFile(file.name)) {
+      toast.error(NOT_STEP);
       return;
     }
     const cancel = new AbortController();
     setImporting({ name: file.name, sent: 0, cancel });
     try {
-      const query = new URLSearchParams({ window: windowId(), name: file.name });
       const onProgress = (sent: number) => setImporting((current) => current && { ...current, sent });
-      const result = await api.upload(`${path}?${query}`, ImportResult, file, { onProgress, signal: cancel.signal });
+      const result = await importStep(workspaceId, moduleId, file, { onProgress, signal: cancel.signal });
       if (result.kind === "same") toast(`Same file as ${result.revision.id}. Nothing new was saved.`);
       else toast.success(`Imported as ${result.revision.id}`);
       // The import queued the scan and the processing, so show them at once.

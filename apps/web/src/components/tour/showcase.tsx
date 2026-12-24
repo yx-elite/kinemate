@@ -11,6 +11,7 @@ import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { menuOpen, typing } from "@/components/model/stage-tools";
 import { useFullScreen } from "@/hooks/use-full-screen";
+import { EASE_FLUID } from "@/lib/glide";
 import { CalloutWords, CaptionWords, CinemaWords, useArrive } from "./tour-words";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
@@ -155,10 +156,10 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const kicker = shot.step ? stepWords(shot.step) : shot.parts || partsOf(shot).length ? undefined : "The whole machine";
   const bars = (height: string, children: ReactNode, bottom: ReactNode) => (
     <>
-      <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
+      <motion.div initial={{ y: "-100%" }} animate={{ y: 0 }} exit={{ y: "-100%" }} transition={{ duration: 0.5, ease: EASE_FLUID }} className={cn("absolute inset-x-0 top-0 flex items-center gap-4 bg-carbon px-[max(20px,4cqw)] text-paper", height)}>
         {children}
       </motion.div>
-      <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ duration: 0.5, ease: [0.22, 1, 0.36, 1] }} className="absolute inset-x-0 bottom-0 bg-carbon text-paper">
+      <motion.div initial={{ y: "100%" }} animate={{ y: 0 }} exit={{ y: "100%" }} transition={{ duration: 0.5, ease: EASE_FLUID }} className="absolute inset-x-0 bottom-0 bg-carbon text-paper">
         {bottom}
       </motion.div>
     </>
@@ -233,7 +234,7 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             animate={{ opacity: 1, y: 0 }}
             exit={{ opacity: 0, y: reduced ? 0 : 6 }}
             transition={{ duration: 0.2 }}
-            className={cn("menu absolute left-1/2 flex -translate-x-1/2 items-center gap-0.5 p-1", look === "caption" ? "bottom-[calc(max(96px,17cqh)+16px)]" : look === "cinema" ? "bottom-[calc(max(44px,7cqh)+16px)] right-[max(20px,4cqw)] left-auto translate-x-0" : "bottom-[calc(max(36px,6.5cqh)+16px)]")}
+            className={cn("menu absolute inset-x-0 mx-auto flex w-fit items-center gap-0.5 p-1", look === "caption" ? "bottom-[calc(max(96px,17cqh)+16px)]" : look === "cinema" ? "bottom-[calc(max(44px,7cqh)+16px)] right-[max(20px,4cqw)] left-auto mx-0" : "bottom-[calc(max(36px,6.5cqh)+16px)]")}
           >
             <Control label="Shot before" keys="←" onClick={() => tour.skip(-1)}>
               <SkipBack size={16} />
@@ -276,11 +277,11 @@ function Control({ label, keys, onClick, children }: { label: string; keys?: str
   );
 }
 
-/** A dot and a short line above a title. The dot is lime while what it names moves now, or the main colour on a card in the page's colours (`onPage`). */
+/** A dot and a short line above a title. The dot is lime while what it names moves now, or the live colour on a card in the page's colours (`onPage`). */
 function Kicker({ live, onPage = false, children }: { live: boolean; onPage?: boolean; children: ReactNode }) {
   return (
     <span className="flex items-center gap-2 text-[13px] leading-5">
-      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !live ? "bg-current opacity-50" : onPage ? "bg-primary" : "bg-lime")} />
+      <span aria-hidden className={cn("size-1.5 shrink-0 rounded-full", !live ? "bg-current opacity-50" : onPage ? "bg-live" : "bg-lime")} />
       <span className="truncate">{children}</span>
     </span>
   );

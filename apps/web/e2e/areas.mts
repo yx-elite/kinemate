@@ -9,7 +9,7 @@
 /** Every area, with what its tests cover. */
 export const AREAS = {
   "@home": "Home, workspaces and their modules, the side panel, the profile menu",
-  "@welcome": "The first start: your profile and setting up the AI",
+  "@welcome": "The first start: your name, the AI and your first machine",
   "@settings": "Every Settings page: theme, AI, usage, voice, workspaces, local copies",
   "@model": "Import, processing and the Model page: the 3D view, parts, views, placement",
   "@look": "The Look page: light, background, materials, quality",
@@ -101,13 +101,19 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${moduleApi}versions/`]: ["@versions"],
 
   // Components.
+  [`${parts}app-shell/ai-row.tsx`]: ["@home", "@settings"],
+  [`${parts}board/`]: ["@home"],
   [`${parts}desktop/`]: ["@desktop"],
   [`${parts}home/`]: ["@home"],
   [`${parts}look/`]: ["@look"],
+  [`${parts}machine/`]: ["@home", "@model"],
   [`${parts}model/`]: ["@model", "@look", "@motion"],
   [`${parts}model/version-switch.tsx`]: ["@model", "@versions"],
   [`${parts}motion/`]: ["@motion", "@chat"],
   [`${parts}motion/timeline/`]: ["@motion"],
+  [`${parts}page/shelf.tsx`]: ["@home"],
+  [`${parts}page/wide-page.tsx`]: ["@home", "@model", "@versions"],
+  [`${parts}panels/building-now.tsx`]: ["@home"],
   [`${parts}panels/home-panel.tsx`]: ["@home"],
   [`${parts}panels/workspace-panel.tsx`]: ["@home"],
   [`${parts}panels/settings-panel.tsx`]: ["@settings"],
@@ -118,10 +124,28 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}tour/`]: ["@motion", "@look", "@model", "@sharing"],
   [`${parts}usage/`]: ["@settings"],
   [`${parts}voice/`]: ["@settings", "@chat"],
+  [`${parts}welcome/`]: ["@welcome"],
   [`${parts}workspace/`]: ["@home", "@model", "@versions"],
   [`${parts}workspace/history-list.tsx`]: ["@versions"],
+  [`${parts}workspace/sessions.ts`]: ["@versions"],
   [`${parts}workspace/saved-versions.tsx`]: ["@versions"],
   [`${parts}workspace/versions-list.tsx`]: ["@versions"],
+
+  // Only what these pages use.
+  [`${src}app/dialogs.css`]: ["@home", "@model", "@settings", "@welcome", "@sharing"],
+  [`${src}app/folders.css`]: ["@home", "@model", "@versions"],
+  [`${src}app/machines.css`]: ["@home", "@model"],
+  [`${src}app/welcome.css`]: ["@welcome"],
+  [`${parts}add-module-dialog.tsx`]: ["@home", "@model"],
+  [`${parts}new-workspace-dialog.tsx`]: ["@home"],
+  [`${parts}folder-browser.tsx`]: ["@home", "@settings", "@welcome"],
+  [`${parts}step-slot.tsx`]: ["@welcome", "@home", "@model"],
+  [`${src}hooks/use-new-module.ts`]: ["@welcome", "@home", "@model"],
+  [`${src}hooks/use-pins.ts`]: ["@home"],
+  [`${src}hooks/use-reflow.ts`]: ["@home"],
+  [`${src}lib/import-step.ts`]: ["@welcome", "@home", "@model"],
+  [`${src}lib/module-facts.ts`]: ["@home", "@model"],
+  [`${src}lib/short-path.ts`]: ["@home"],
 
   // Sums the screens and the helper share.
   [`${src}lib/kinora-shots.ts`]: ["@motion", "@chat"],
@@ -137,7 +161,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}server/jobs.ts`]: ["@model"],
   [`${src}server/share.ts`]: ["@sharing"],
   [`${src}server/share-question.ts`]: ["@sharing"],
-  [`${src}server/show-in-folder.ts`]: ["@sharing"],
+  [`${src}server/show-in-folder.ts`]: ["@sharing", "@home"],
   [`${src}server/speech-live.ts`]: ["@settings", "@chat"],
   [`${src}server/speech.ts`]: ["@settings", "@chat"],
   [`${src}server/usage-account.ts`]: ["@settings", "@home"],
@@ -147,6 +171,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // This map only picks tests; it changes none.
   [`${web}e2e/areas.mts`]: NONE,
   [`${web}public/tiles/`]: ["@look"],
+  [`${web}public/welcome/`]: ["@welcome"],
 
   // Packages.
   "packages/ai/": ["@chat", "@settings", "@welcome"],

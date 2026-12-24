@@ -45,7 +45,7 @@ export function FilmFrame({ words, gap, onAddShot, children, ref }: { words: Fil
             </motion.div>
           )}
         </AnimatePresence>
-        {children && <div className="pointer-events-auto absolute top-3 left-1/2 -translate-x-1/2">{children}</div>}
+        {children && <div className="on-stage pointer-events-auto absolute inset-x-0 top-3 mx-auto w-fit">{children}</div>}
       </div>
     </motion.div>
   );

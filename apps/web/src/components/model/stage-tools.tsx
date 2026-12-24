@@ -2,15 +2,12 @@
 
 import type { SavedViews } from "@kinemate/schema";
 import { type PreviewHandle, type ViewSide, VIEWS } from "@kinemate/viewer";
-import { cn } from "cn";
 import { ArrowDownFromLine, Fullscreen, Redo2, Scan, Undo2 } from "lucide-react";
-import { type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type RefObject, useEffect, useEffectEvent, useRef } from "react";
+import { type CSSProperties, type KeyboardEvent as KeyEvent, type ReactElement, type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
-import { GLIDE } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { ariaKeys, keysOf, menuOpen, type ShortcutId, typing, useMac } from "@/lib/shortcuts";
-import { ABOVE_DOCK } from "./stage-card";
 import type { History } from "./use-history";
 
 /** The number keys that look from each side, as in a CAD program. */
@@ -56,8 +53,8 @@ export function useDoneKeys<T extends HTMLElement>(onDone: () => void, onCancel:
 
 /**
  * The bar at the bottom right of the stage: undo and redo, the two views that frame the model, the
- * switch that lets you turn below the floor, and `children`, such as the display menu. It never
- * moves: cards on the right end above it. What the stage measures shows by the view cube instead
+ * switch that lets you turn below the floor, and `children`, such as the display menu. It keeps to the
+ * stage's free part, beside the panels and above the timeline. What the stage measures shows by the view cube instead
  * (`Readouts`), so the bar stays short.
  *
  * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and
@@ -71,6 +68,8 @@ export function StageTools({
   belowFloor,
   onBelowFloor,
   lead,
+  box,
+  style,
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
@@ -81,6 +80,10 @@ export function StageTools({
   onBelowFloor: (on: boolean) => void;
   /** Buttons before the camera's, such as undo and redo on a phone, which has no bar by the module's name. */
   lead?: ReactNode;
+  /** Hears the bar's own box, so the stage knows how much room it takes. */
+  box?: Ref<HTMLDivElement>;
+  /** Moves the bar into the free part of the stage. */
+  style?: CSSProperties;
   children: ReactNode;
 }) {
   const fit = () => (selected === null ? view.current?.fitView() : view.current?.fitPart(selected));
@@ -102,8 +105,8 @@ export function StageTools({
   }, []);
 
   return (
-    <div className={cn("menu absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1", ABOVE_DOCK, GLIDE)}>
-      <div role="toolbar" aria-label="View" className="flex items-center gap-0.5">
+    <div ref={box} style={style} className="menu flow absolute right-3 bottom-3 flex max-w-[calc(100%-1.5rem)] flex-wrap items-center justify-end gap-y-1 p-1">
+      <div role="toolbar" aria-label="View" className="flex items-center gap-1">
         {lead && (
           <>
             {lead}

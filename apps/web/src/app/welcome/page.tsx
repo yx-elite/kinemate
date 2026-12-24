@@ -1,6 +1,6 @@
 import { currentPerson, currentProfile } from "@kinemate/workspace";
 import type { Metadata } from "next";
-import { Welcome } from "@/components/provider/welcome";
+import { Welcome } from "@/components/welcome/welcome";
 
 export const metadata: Metadata = { title: "Welcome · Kinemate" };
 
