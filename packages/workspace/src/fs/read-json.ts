@@ -1,4 +1,6 @@
 import { type FileHandle, open } from "node:fs/promises";
+import { problemsOf } from "@kinemate/schema";
+import { say } from "@kinemate/words";
 import type { z } from "zod";
 import { InvalidFileError, NewerFormatError } from "../errors.ts";
 
@@ -26,7 +28,7 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
   try {
     // The size of the open file, so nobody can swap in a bigger one before it is read.
     const { size } = await file.stat();
-    if (size > MOST_BYTES) throw new InvalidFileError(path, "", `is ${Math.round(size / 2 ** 20)} MB, too big to be a Kinemate file`);
+    if (size > MOST_BYTES) throw new InvalidFileError(path, "", say("errors.fileTooBig", { size: Math.round(size / 2 ** 20) }));
     text = await file.readFile("utf8");
   } finally {
     await file.close();
@@ -36,7 +38,7 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
   try {
     data = JSON.parse(text);
   } catch {
-    throw new InvalidFileError(path, "", "is not valid JSON");
+    throw new InvalidFileError(path, "", say("errors.notJson"));
   }
 
   const known = schema.shape.format.value;
@@ -50,8 +52,7 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
 export function parseFile<S extends FileSchema>(path: string, schema: S, data: unknown): z.infer<S> {
   const result = schema.safeParse(data);
   if (!result.success) {
-    const issue = result.error.issues[0];
-    throw new InvalidFileError(path, issue.path.join("."), issue.message);
+    throw new InvalidFileError(path, result.error.issues[0].path.join("."), problemsOf(result.error)[0]);
   }
   return result.data;
 }

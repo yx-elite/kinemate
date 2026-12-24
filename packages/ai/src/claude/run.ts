@@ -1,7 +1,8 @@
 import { type CanUseTool, deleteSession, type Options, query, type SDKMessage } from "@anthropic-ai/claude-agent-sdk";
 import { stopProgram } from "@kinemate/programs";
 import type { RunCost, RunEvent } from "@kinemate/schema";
-import type { ClaudeKind } from "./kind.ts";
+import { t } from "@kinemate/words";
+import { CLAUDE_CODE, type ClaudeKind } from "./kind.ts";
 import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
@@ -110,7 +111,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
         for (const event of reader.read(message)) emit(notExact(event));
         if (reader.ending) return reader.ending;
       }
-      return { end: "failed", message: stderr.trim().split("\n").at(-1) || "Claude Code ended without an answer." };
+      return { end: "failed", message: stderr.trim().split("\n").at(-1) || t("ai.problems.stoppedWithoutAnswer", { program: CLAUDE_CODE }) };
     } catch (error) {
       // After a spending limit the SDK throws, once Claude Code has said so (measured in Step 0).
       return { end: reader.ending?.end ?? "failed", message: reader.ending?.message ?? errorText(error) };

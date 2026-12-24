@@ -1,5 +1,6 @@
 import { stat } from "node:fs/promises";
 import { type BrokenModule, ModuleFile, type ModuleSummary } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { KinemateError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
@@ -23,7 +24,7 @@ export async function listModules(root: string): Promise<{ modules: ModuleSummar
 async function readModule(root: string, folder: string): Promise<Listed> {
   try {
     const file = await readJson(modulePaths(root, folder).file, ModuleFile);
-    if (!file) return { broken: { folder, problem: "It has no module.json." } };
+    if (!file) return { broken: { folder, problem: t("errors.notAModule") } };
     const revision = await currentRevision(root, folder);
     return { module: { id: folder, name: file.name, revision, updatedAt: await lastChange(root, folder, revision) } };
   } catch (error) {

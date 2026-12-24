@@ -1,3 +1,4 @@
+import { t } from "@kinemate/words";
 import { setLanguageOf } from "@/server/language";
 import { toThisApp } from "@/server/this-app";
 
@@ -9,7 +10,7 @@ import { toThisApp } from "@/server/this-app";
  * under `/_next/`, have none.
  */
 export async function proxy(request: Request): Promise<Response | undefined> {
-  if (!toThisApp(request)) return new Response("Kinemate answers only at its own address.", { status: 403 });
+  if (!toThisApp(request)) return new Response(t("errors.wrongAddress"), { status: 403 });
   if (!new URL(request.url).pathname.startsWith("/_next/")) await setLanguageOf(request);
 }
 

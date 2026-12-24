@@ -2,6 +2,7 @@ import { z } from "zod";
 import { TourShot } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
+import { refusing } from "./said.ts";
 
 // What you choose in the Share window, and what the helper answers. See docs/share.md.
 
@@ -53,10 +54,7 @@ export type ShareRequest = z.infer<typeof ShareRequest>;
 export const SHARE_ENDING = ".html";
 export const VIDEO_ENDING = ".mp4";
 /** The name of a shared file, without its ending. */
-export const ShareName = z.string().trim().superRefine((name, context) => {
-  const problem = nameProblem(name);
-  if (problem) context.addIssue({ code: "custom", message: problem });
-});
+export const ShareName = z.string().trim().superRefine(refusing(nameProblem));
 
 /**
  * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, and the

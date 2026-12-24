@@ -105,7 +105,7 @@ describe("a run", () => {
     expect(events).toContainEqual({ type: "proposal", proposal: "p001" });
     expect(saved).toEqual([PROPOSAL]);
     expect(started.models()).toEqual({ "claude-opus-5-5": end.tokens });
-    expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Looking at Rod", paths: [ROD] });
+    expect(events).toContainEqual({ type: "tool", id: expect.any(String), tool: "part_info", words: "Looking at Rod", paths: [ROD] });
     expect(events).toContainEqual({ type: "question", id: "q1", question: "How far does it travel?", options: ["25 mm", "20 mm"] });
     expect(events.filter((event) => event.type === "tool-end").every((event) => !event.failed)).toBe(true);
     expect(end).toMatchObject({ end: "done", usdExact: true });
@@ -275,8 +275,8 @@ describe("a run", () => {
       { web: "WebFetch", args: { url: "https://www.example.com/cylinders/ab32", prompt: "What is the stroke?" }, fails: "The site refused the request (403)." },
     ]);
     expect((await started.ended).end).toBe("done");
-    expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Searching the web for AB32-25 cylinder stroke", paths: [] });
-    expect(events).toContainEqual({ type: "tool", id: expect.any(String), words: "Reading example.com", paths: [] });
+    expect(events).toContainEqual({ type: "tool", id: expect.any(String), tool: "web_search", words: "Searching the web for AB32-25 cylinder stroke", paths: [] });
+    expect(events).toContainEqual({ type: "tool", id: expect.any(String), tool: "web_fetch", words: "Reading example.com", paths: [] });
     expect(events).toContainEqual({ type: "tool-end", id: expect.any(String), failed: true, why: "The site refused the request (403)." });
     expect(kinds(events)).not.toContain("permission");
   });

@@ -1,5 +1,6 @@
 import type { LiveText } from "@kinemate/schema";
 import { type Live, SAMPLE_RATE, startLive } from "@kinemate/speech";
+import { say } from "@kinemate/words";
 import { KinemateError, loadSettings } from "@kinemate/workspace";
 import { readSpeechKey } from "./speech";
 
@@ -28,7 +29,7 @@ function store(): { session: Session | null } {
   return (global[STORE] ??= { session: null });
 }
 
-const ended = () => new KinemateError("NOT_FOUND", "This recording has ended. Speak again.");
+const ended = () => new KinemateError("NOT_FOUND", say("speech.errors.ended"));
 
 /** Takes the dictation with this id out of the store, so nothing else reaches it. */
 function take(id: string): Session {
@@ -57,7 +58,7 @@ export async function startLiveSession(names: readonly string[]): Promise<{ id: 
   const before = store().session;
   if (before) await drop(take(before.id));
   const { voice } = await loadSettings();
-  if (!voice.on) throw new KinemateError("VOICE_OFF", "Voice input is off. Turn it on in Settings › Voice.");
+  if (!voice.on) throw new KinemateError("VOICE_OFF", say("speech.errors.off"));
   const live = await startLive({ voice, names, readKey: readSpeechKey });
   // Another start may have come in while this model loaded: the newest one wins.
   const other = store().session;
@@ -75,7 +76,7 @@ export function feedLive(id: string, samples: Float32Array): Promise<LiveText> {
   session.bytes += samples.byteLength;
   if (session.bytes > MOST_BYTES) {
     void drop(take(id));
-    throw new KinemateError("TOO_LONG", "That recording is longer than 10 minutes. Say it in parts.");
+    throw new KinemateError("TOO_LONG", say("speech.errors.tooLong"));
   }
   wait(session);
   const heard = session.line.then(() => session.live.feed(samples));

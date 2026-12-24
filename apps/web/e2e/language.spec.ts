@@ -118,3 +118,12 @@ test("in the test language, no text of a finished page is missed or cut off", { 
   await page.getByRole("button", { name: TEST_LANGUAGE }).click();
   expect(await textProblems(page.getByRole("menu"))).toEqual([]);
 });
+
+test("the helper's messages come in the language of the app, and follow a new one", { tag: ["@settings"] }, async ({ page }) => {
+  const refusal = async () => (await (await page.request.get("/api/workspaces/none/modules/none/revisions")).json()).error.message;
+  await page.goto("/settings/appearance");
+  expect(await refusal()).toBe("This workspace is not on your recent list. Open its folder again to see it.");
+  await pick(page, "Language", TEST_LANGUAGE);
+  await expect(html(page)).toHaveAttribute("lang", "en-XA");
+  expect(await refusal()).toMatch(/^\[Thîš wörkšpåçé .+\]$/);
+});

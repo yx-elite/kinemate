@@ -1,6 +1,7 @@
 import { type InitializeResponse, type LoadSessionResponse, type NewSessionResponse, type PromptResponse, RequestError, type ResumeSessionResponse, type SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import { stopProgram } from "@kinemate/programs";
 import { type ProviderVia, SessionId } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { priceOf } from "../prices.ts";
@@ -62,13 +63,13 @@ function endingOf(stopReason: unknown, said?: Ending): Ending {
     case "cancelled":
       return { end: "stopped" };
     case "refusal":
-      return { end: "failed", message: "The model refused the request." };
+      return { end: "failed", message: t("ai.run.refused") };
     case "max_tokens":
-      return { end: "failed", message: "The model reached the most it may write in one answer." };
+      return { end: "failed", message: t("ai.run.tooLong") };
     case "max_turn_requests":
-      return { end: "failed", message: "Kinora took too many steps in one turn." };
+      return { end: "failed", message: t("ai.run.tooManySteps") };
     default:
-      return said ?? { end: "failed", message: `The turn ended for a reason Kinemate doesn't know: ${String(stopReason)}.` };
+      return said ?? { end: "failed", message: t("ai.run.unknownEnd", { reason: String(stopReason) }) };
   }
 }
 
@@ -108,13 +109,13 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
   };
 
   const failure = (error: unknown): Ending => {
-    if (signedOut || signedOutError(error)) return { end: "failed", message: `${spec.name} says you are not signed in. Sign in, then try again.` };
+    if (signedOut || signedOutError(error)) return { end: "failed", message: t("ai.run.signInAgain", { program: spec.name }) };
     if (quotaError(spec, error)) return { end: "plan-limit", message: errorWords(error) };
     if (error instanceof NoInstructions) return { end: "failed", message: error.message };
     if (error instanceof RequestError) return { end: "failed", message: errorWords(error) };
     // The program ended in the middle of the turn, or couldn't start.
     const said = stderrLine(peer?.stderr() ?? "") || errorText(error);
-    return { end: "failed", message: `${spec.name} ended in the middle of the turn: ${said}` };
+    return { end: "failed", message: t("ai.run.endedEarly", { program: spec.name, why: said }) };
   };
 
   const ending = (async (): Promise<Ending> => {
@@ -149,7 +150,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
       let options: SessionConfigOption[] | null | undefined;
       if (resume) {
         const how = goOnWith(spec, initialized);
-        if (!how) throw new Error(`${spec.name} can't go on from a session.`);
+        if (!how) throw new Error(t("ai.run.noResume", { program: spec.name }));
         session = resume;
         const params = { sessionId: resume, cwd: work, mcpServers, ...sessionMeta(spec, initialized, false) };
         if (how === "load") replaying = true;

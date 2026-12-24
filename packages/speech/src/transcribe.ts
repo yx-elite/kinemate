@@ -1,4 +1,5 @@
 import type { CloudSpeech, VoiceSettings } from "@kinemate/schema";
+import { say } from "@kinemate/words";
 import { type SpeechModel, speechModel } from "./catalog.ts";
 import { OPENAI, serviceUrlProblem, transcribeCloud } from "./cloud.ts";
 import { transcribeLocal } from "./engine.ts";
@@ -28,7 +29,7 @@ export const fakeHeard = () => process.env.KINEMATE_SPEECH_FAKE || undefined;
 /** The chosen model on this computer, once downloaded. */
 export async function chosenLocalModel(voice: VoiceSettings): Promise<SpeechModel> {
   const model = voice.model ? speechModel(voice.model) : undefined;
-  if (!model || !(await isInstalled(model))) throw new SpeechError("Pick a speech model in Settings › Voice first.");
+  if (!model || !(await isInstalled(model))) throw new SpeechError(say("speech.errors.pickModel"));
   return model;
 }
 
@@ -38,11 +39,11 @@ export async function transcribeWithCloud(samples: Float32Array, hearing: Hearin
   const language = voice.language === "auto" ? undefined : voice.language;
   if (voice.model === "openai") {
     const apiKey = await readKey("openai");
-    if (!apiKey) throw new SpeechError("Add your OpenAI API key in Settings › Voice first.");
+    if (!apiKey) throw new SpeechError(say("speech.errors.addKey"));
     return transcribeCloud({ ...OPENAI, apiKey, language, words: wordsFor(hearing) }, samples);
   }
   const service = voice.service;
-  if (!service) throw new SpeechError("Set up the speech service in Settings › Voice first.");
+  if (!service) throw new SpeechError(say("speech.errors.setUpService"));
   const problem = serviceUrlProblem(service.baseUrl);
   if (problem) throw new SpeechError(problem);
   return transcribeCloud({ ...service, apiKey: await readKey("compatible"), language, words: wordsFor(hearing) }, samples);

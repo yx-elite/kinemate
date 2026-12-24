@@ -1,7 +1,8 @@
 import { readFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
-import type { ClaudeKind } from "./kind.ts";
+import { t } from "@kinemate/words";
+import { CLAUDE_CODE, type ClaudeKind } from "./kind.ts";
 
 /**
  * Settings that a running Claude Code session leaves behind. Kinemate may itself be started
@@ -70,7 +71,7 @@ export function gatewayHost(env: Record<string, string | undefined>): string | u
 }
 
 /** The words that say where Claude Code runs when your settings send it through another service. */
-export const claudeRunsOnWords = (host: string) => `Runs on ${host} (from your Claude Code settings)`;
+export const claudeRunsOnWords = (host: string) => t("ai.runsOn", { host, program: CLAUDE_CODE });
 
 /**
  * The full environment for Claude Code. The Agent SDK replaces the environment completely, so

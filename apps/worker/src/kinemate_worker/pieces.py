@@ -87,9 +87,7 @@ def plan(links: Links, records: Records, most: int) -> list[Piece]:
             todo[0:0] = deeper
         else:
             name = records.product_name(branch.designs[-1])
-            raise JobError(
-                "TOO_BIG", f"The part “{name}” alone needs more memory than this computer has."
-            )
+            raise JobError("TOO_BIG", part=name)
     return _share_out(sized, most - extra, extra)
 
 

@@ -4,6 +4,7 @@ import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { isFile } from "@kinemate/programs";
 import type { WorkerRequest } from "@kinemate/schema";
+import { say } from "@kinemate/words";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
 import { type ProgressMessage, runJob } from "./run-job.ts";
 
@@ -42,14 +43,14 @@ test("a crash ends failed, with the worker's last log lines", async () => {
   await expect(runJob(hello, { folder })).resolves.toEqual({
     state: "failed",
     code: "CRASHED",
-    message: expect.stringContaining("stopped unexpectedly"),
+    said: say("jobs.crashed"),
     log: ["stand-in: crashing on purpose"],
   });
 });
 
-test("an error the worker knows ends failed with its message", async () => {
+test("an error the worker knows ends failed with what went wrong", async () => {
   await standIn("error");
-  await expect(runJob(hello, { folder })).resolves.toMatchObject({ state: "failed", code: "READ_FAILED", message: "The stand-in can't read this file." });
+  await expect(runJob(hello, { folder })).resolves.toMatchObject({ state: "failed", code: "READ_FAILED", said: say("jobs.cannotRead") });
 });
 
 test("a line that is not a message stops the worker and fails the job", async () => {
@@ -98,7 +99,7 @@ async function expectEnded() {
 test("a missing worker fails with the way to install it", async () => {
   process.env.KINEMATE_WORKER = path.join(folder, "missing-worker");
   try {
-    await expect(runJob(hello, { folder })).resolves.toMatchObject({ state: "failed", code: "WORKER_MISSING", message: expect.stringContaining("uv sync") });
+    await expect(runJob(hello, { folder })).resolves.toMatchObject({ state: "failed", code: "WORKER_MISSING", said: say("jobs.workerMissing") });
   } finally {
     process.env.KINEMATE_WORKER = STAND_IN;
   }

@@ -1,4 +1,5 @@
 import type { StreamOptions, TranscribeModel } from "transcribe-cpp";
+import { say } from "@kinemate/words";
 import { type SpeechModel, VAD_MODEL } from "./catalog.ts";
 import { SpeechError } from "./errors.ts";
 import { fetchPauseFinder, modelPath } from "./files.ts";
@@ -41,8 +42,8 @@ export async function loadModel(model: SpeechModel): Promise<TranscribeModel> {
     kept.loaded = { id: model.id, engine };
     return engine;
   } catch (error) {
-    const windows = process.platform === "win32" ? " On Windows, install the latest Microsoft Visual C++ Redistributable (2015–2022, x64), then restart Kinemate." : "";
-    throw new SpeechError(`Kinemate couldn't load ${model.name}.${windows}`, { cause: error });
+    const failed = say("speech.errors.cannotLoad", { model: model.name });
+    throw new SpeechError(process.platform === "win32" ? [failed, say("speech.errors.windowsNeeds")] : failed, { cause: error });
   }
 }
 
@@ -98,7 +99,7 @@ export function transcribeLocal(model: SpeechModel, samples: Float32Array, optio
       const result = await engine.transcribe(samples, chosen);
       return { text: result.text.trim(), cleaned: chosen.transcriptStyle === "clean" };
     } catch (error) {
-      throw new SpeechError(`${model.name} couldn't write down what you said. Try a shorter recording.`, { cause: error });
+      throw new SpeechError(say("speech.errors.cannotWrite", { model: model.name }), { cause: error });
     }
   });
 }

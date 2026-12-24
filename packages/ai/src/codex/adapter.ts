@@ -1,6 +1,8 @@
 import { CHECK_STEPS } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { Adapter } from "../adapter.ts";
-import { CODEX_KEY, codexCheck, codexReady, codexWay, findCodex } from "./checks.ts";
+import { CODEX_KEY, CODEX_LOGIN, codexCheck, codexReady, codexWay, findCodex } from "./checks.ts";
+import { CODEX } from "./home.ts";
 import { readAccount, readCodexPlan, readModels, withCodex } from "./probe.ts";
 import { type CodexConnection, codexCapabilities, forgetCodexThread, startCodexRun } from "./run.ts";
 
@@ -31,7 +33,7 @@ export function codexAdapter(): Adapter<CodexConnection> {
     },
     async connect() {
       const program = await findCodex();
-      if (!program) return { missing: "Kinemate can't find Codex on this computer. Install it, then try again." };
+      if (!program) return { missing: t("ai.run.installFirst", { program: CODEX }) };
       const { yourHome, apiKey } = await codexWay();
       // With your key there is nothing to ask Codex: it runs on OpenAI with the key.
       if (apiKey) return { kind: "codex", program, yourHome, account: "api-key", via: "key", apiKey };
@@ -49,7 +51,7 @@ export function codexAdapter(): Adapter<CodexConnection> {
       if (connection.account !== "signed-out") return connection;
       // Never kept: once you sign in, the next run must see it.
       if (kept?.connection === asked) kept = undefined;
-      return { missing: "Codex is installed, but you are not signed in. Open a terminal, run codex login, then try again." };
+      return { missing: t("ai.run.signInFirst", { program: CODEX, command: CODEX_LOGIN }) };
     },
     listModels: (connection) => withCodex(connection.program, connection, PROBE_MS, ({ peer }) => readModels(peer)),
     startRun: startCodexRun,

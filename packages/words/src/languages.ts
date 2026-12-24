@@ -47,9 +47,9 @@ export function acceptedLocales(header: string | null): string[] {
   return (header ?? "")
     .split(",")
     .map((part) => {
-      const [locale, ...rest] = part.trim().split(";");
-      const weight = rest.find((piece) => piece.trim().startsWith("q="));
-      return { locale, weight: weight ? Number(weight.trim().slice(2)) : 1 };
+      const [locale = "", ...rest] = part.split(";").map((piece) => piece.trim());
+      const weight = rest.find((piece) => /^q=/i.test(piece));
+      return { locale, weight: weight ? Number(weight.slice(2)) : 1 };
     })
     .filter(({ locale, weight }) => locale !== "*" && weight > 0 && writing(locale) !== undefined)
     .sort((a, b) => b.weight - a.weight)

@@ -1,9 +1,10 @@
 import { createHash } from "node:crypto";
 import type { CheckResult, CheckStep } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { ClaudeKind } from "./kind.ts";
 import { readApiKey, saveApiKey } from "../keychain.ts";
-import { answeredWords } from "../prices.ts";
-import { NO_SAVED_KEY, passed, problem } from "../problems.ts";
+import { answeredWords, secondsWords } from "../prices.ts";
+import { passed, problem } from "../problems.ts";
 import { claudeRunsOnWords, yourGateway } from "./environment.ts";
 import { claudeCodeVersion, findClaudeCode } from "./find-claude-code.ts";
 import { signedInCheck } from "./login-status.ts";
@@ -34,9 +35,9 @@ export const CLAUDE_CHECKS: Record<CheckStep, (input: CheckInput) => Promise<Che
   async "key-works"(input) {
     keyThatWorked = undefined;
     const apiKey = await typedOrSavedKey(input);
-    if (apiKey === null) return problem("key-works", "keychain", NO_SAVED_KEY);
+    if (apiKey === null) return problem("key-works", "keychain", t("ai.problems.noSavedKey"));
     if (!apiKey.startsWith("sk-ant-")) {
-      return problem("key-works", "key-rejected", "This isn't an Anthropic API key. It starts with sk-ant-.");
+      return problem("key-works", "key-rejected", t("ai.problems.notAnthropicKey"));
     }
     const result = await testQuestionTick("key-works", "api-key", apiKey);
     if (result.ok) keyThatWorked = fingerprint(apiKey);
@@ -47,11 +48,11 @@ export const CLAUDE_CHECKS: Record<CheckStep, (input: CheckInput) => Promise<Che
     // A key is saved only right after it answered the test question, so a bad key is never kept.
     const apiKey = await typedOrSavedKey(input);
     if (!apiKey || fingerprint(apiKey) !== keyThatWorked) {
-      return problem("key-saved", "failed", "Test the key before Kinemate saves it.");
+      return problem("key-saved", "failed", t("ai.problems.testKeyFirst"));
     }
     await saveApiKey(apiKey);
     if ((await readApiKey()) !== apiKey) return problem("key-saved", "keychain");
-    return passed("key-saved", "Saved in your keychain");
+    return passed("key-saved", t("ai.passed.keySaved"));
   },
 };
 
@@ -73,6 +74,6 @@ async function testQuestionTick(step: CheckStep, mode: ClaudeKind, apiKey?: stri
   if (!outcome.ok) return problem(step, outcome.problem, outcome.message);
   // Through another service the price is Anthropic's, and Claude's web search runs on Anthropic's servers only.
   const host = mode === "claude-code" ? yourGateway() : undefined;
-  if (host) return passed(step, `Answered in ${outcome.seconds.toFixed(1)} s · ${claudeRunsOnWords(host)}. Web search may not work there.`);
+  if (host) return passed(step, t("ai.passed.answeredElsewhere", { seconds: secondsWords(outcome.seconds), where: claudeRunsOnWords(host) }));
   return passed(step, answeredWords(outcome.seconds, { usd: outcome.costUsd }));
 }

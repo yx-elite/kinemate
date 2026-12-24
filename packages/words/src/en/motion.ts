@@ -1,0 +1,40 @@
+/** Why a change to the motion can't be. The names in quotes are the machine's own: parts, steps and stations. A person reads these, and Kinora in English. */
+export const motion = {
+  problems: {
+    nameTwice: 'The name "{{name}}" is used twice.',
+    nameKept: 'The name "{{name}}" is kept for where a carried thing can be. Pick another.',
+    // "Held" and "rides on": a carried thing, such as a pallet, lies on a belt or another moving part.
+    holdsItself: `"{{thing}}" can't be held by itself.`,
+    ridesOnNothing: '"{{thing}}" rides on "{{on}}", which is no belt, slide, turn or carried thing.',
+    // Travel: how far a slide or a turn can go, in mm or degrees.
+    drawnPastTravel: '"{{group}}" is drawn at {{at}}, past its travel of {{travel}}.',
+    startsPastTravel: '"{{group}}" starts at {{at}}, past its travel of {{travel}}.',
+    carriesPastTravel: '"{{group}}" carries from {{at}}, past its travel of {{travel}}.',
+    mountedOnNothing: '"{{group}}" is mounted on "{{on}}", which is no slide or turn.',
+    turnsWithNoBelt: '"{{group}}" turns with "{{belt}}", which is no belt.',
+    beltHasNoSpeed: '"{{group}}" turns with "{{belt}}", which has no speed. Give the belt a speed in mm/s.',
+    copyAtNoStation: 'The copy "{{copy}}" of "{{of}}" stands at "{{station}}", which is no station.',
+    mountLoop: "Groups are mounted on each other in a loop: {{loop}}.",
+    holdLoop: "Carried things hold each other in a loop: {{loop}}.",
+    runsNoBelt: 'Step "{{step}}" runs "{{belt}}", which is no belt.',
+    runsToNoStation: 'Step "{{step}}" runs to "{{station}}", which is no station.',
+    movesNothing: 'Step "{{step}}" moves "{{group}}", which is no slide or turn.',
+    movesDriven: 'Step "{{step}}" moves "{{group}}", which turns with its belt and has no steps of its own.',
+    movesPastTravel: 'Step "{{step}}" moves "{{group}}" to {{to}}, past its travel of {{travel}}.',
+    passesNothing: 'Step "{{step}}" passes "{{thing}}", which is no carried group.',
+    passesToItself: 'Step "{{step}}" passes "{{thing}}" to itself.',
+    passesToNothing: 'Step "{{step}}" passes "{{thing}}" to "{{to}}", which is no belt, slide, turn or carried thing, nor "{{ground}}" or "{{away}}".',
+    putsAtNoStation: 'Step "{{step}}" puts "{{thing}}" at "{{station}}", which is no station.',
+    waitsForNothing: 'Step "{{step}}" waits for "{{before}}", which is no step.',
+    waitLoop: "Steps wait for each other in a loop: {{loop}}.",
+    movesAtOnce: 'Steps "{{one}}" and "{{other}}" both move "{{group}}" at the same time. Start one after the other ends.',
+    // A pin joins two parts so they turn about one point, such as a cylinder's rod and the lever it pushes.
+    pinnedToItself: '"{{group}}" is pinned to itself.',
+    pinnedToNothing: '"{{group}}" is pinned to "{{to}}", which is no slide or turn.',
+    pinNeedsThree: `"{{group}}" is pinned to "{{to}}" through {{joints}} slides and turns ({{names}}). A pin joins a loop of three, such as a cylinder's rod, its body and the lever it pushes.`,
+    pinNeedsTurn: 'The loop pinned at "{{group}}" has no turn. It needs one, such as a lever.',
+    pinNotFlat: `The loop pinned at "{{group}}" doesn't move in one plane: its turns need one axis, and its slides must move across it.`,
+    pinTwoDrivers: 'In the loop pinned at "{{group}}", only one group may have steps or a start of its own, but {{names}} do. The pin moves the others.',
+    pinTwoLoops: '"{{group}}" is in two pinned loops. A slide or turn can be in one only.',
+  },
+} as const;

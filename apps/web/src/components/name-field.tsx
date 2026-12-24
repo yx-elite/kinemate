@@ -1,14 +1,15 @@
 "use client";
 
+import { type Said, told } from "@kinemate/words";
 import { type ReactNode, useId } from "react";
 import { Input } from "@/components/ui/input";
 
 /** A labelled name box, with the problem (if any) written under it. */
-export function NameField({ label, value, onChange, problem, placeholder, hint, maxLength, type, disabled }: {
+export function NameField({ label, value, onChange, problem: wrong, placeholder, hint, maxLength, type, disabled }: {
   label: string;
   value: string;
   onChange: (value: string) => void;
-  problem?: string | null;
+  problem?: string | Said | null;
   placeholder: string;
   hint?: ReactNode;
   maxLength?: number;
@@ -17,6 +18,7 @@ export function NameField({ label, value, onChange, problem, placeholder, hint, 
   disabled?: boolean;
 }) {
   const id = useId();
+  const problem = wrong && typeof wrong === "object" ? told(wrong) : wrong;
   return (
     <div className="grid gap-1.5">
       <label htmlFor={id} className="text-[13px] font-medium">

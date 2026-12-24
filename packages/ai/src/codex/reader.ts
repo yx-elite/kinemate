@@ -1,9 +1,11 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import type { Ending } from "../adapter.ts";
 import { isObject } from "../program-lines.ts";
 import { estimatedCost } from "../prices.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
+import { CODEX } from "./home.ts";
 import { codexLimits, RateLimits } from "./plan-usage.ts";
 
 /** The kinds of Codex item that are tools: each becomes a tool use in the chat. */
@@ -54,9 +56,9 @@ const less = (a: Tokens, b: Tokens): Tokens => ({ in: Math.max(0, a.in - b.in), 
 export function failedEnding(error: unknown): Ending {
   const said = isObject(error) ? error : {};
   const info = said.codexErrorInfo;
-  const message = [said.message, said.additionalDetails].filter((part): part is string => typeof part === "string" && !!part.trim()).join(" ") || "Codex ended the turn with an error.";
+  const message = [said.message, said.additionalDetails].filter((part): part is string => typeof part === "string" && !!part.trim()).join(" ") || t("ai.run.withError", { program: CODEX });
   if (info === "usageLimitExceeded" || (typeof info === "string" && /SpendLimitExceeded$/.test(info))) return { end: "plan-limit", message };
-  if (info === "unauthorized") return { end: "failed", message: `Codex says you are not signed in. Sign in, then try again. ${message}` };
+  if (info === "unauthorized") return { end: "failed", message: `${t("ai.run.signInAgain", { program: CODEX })} ${message}` };
   return { end: "failed", message };
 }
 
@@ -184,7 +186,7 @@ export class CodexReader {
       case "interrupted":
         return { end: "stopped" };
       default:
-        return isObject(turn.error) ? failedEnding(turn.error) : (this.error ?? { end: "failed", message: `The turn ended for a reason Kinemate doesn't know: ${String(turn.status)}.` });
+        return isObject(turn.error) ? failedEnding(turn.error) : (this.error ?? { end: "failed", message: t("ai.run.unknownEnd", { reason: String(turn.status) }) });
     }
   }
 

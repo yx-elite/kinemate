@@ -1,4 +1,5 @@
 import type { RunCost, Tokens } from "@kinemate/schema";
+import { numberText, t } from "@kinemate/words";
 
 /**
  * List prices of the common OpenAI and Gemini models, in US dollars per million tokens: input, output
@@ -97,11 +98,15 @@ export function estimatedCost(byModel: ReadonlyMap<string, Tokens>, tokens: Toke
  * `cost` is what the program said in US dollars, or the tokens of the model that answered.
  */
 export function answeredWords(seconds: number, cost?: { usd: number } | { model?: string; tokens: Tokens }): string {
-  const took = `Answered in ${seconds.toFixed(1)} s`;
-  if (!cost) return took;
-  if ("usd" in cost) return `${took} · US $${cost.usd.toFixed(4)}`;
+  const took = secondsWords(seconds);
+  const dollars = (usd: number) => numberText(usd, 4, { minimumFractionDigits: 4 });
+  if (!cost) return t("ai.passed.answered", { seconds: took });
+  if ("usd" in cost) return t("ai.passed.answeredFor", { seconds: took, usd: dollars(cost.usd) });
   const estimate = estimatedCost(new Map([[cost.model ?? "", cost.tokens]]), cost.tokens);
   const counted = cost.tokens.in + cost.tokens.out + cost.tokens.cacheRead + cost.tokens.cacheWrite;
-  if (estimate.unpriced || counted === 0) return took;
-  return `${took} · about US $${estimate.usd.toFixed(4)}`;
+  if (estimate.unpriced || counted === 0) return t("ai.passed.answered", { seconds: took });
+  return t("ai.passed.answeredForAbout", { seconds: took, usd: dollars(estimate.usd) });
 }
+
+/** How long an answer took, with one decimal: "2.0". */
+export const secondsWords = (seconds: number) => numberText(seconds, 1, { minimumFractionDigits: 1 });

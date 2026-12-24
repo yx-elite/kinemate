@@ -56,9 +56,9 @@ date.
 | Job | What it does |
 |---|---|
 | `hello` | Answers `done` at once. For testing the plumbing. |
-| `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP, and `READ_FAILED` for one that lists no parts. |
-| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. `parts`, given only for a piece, keeps just the parts it names and gives each its path in the whole file. Fails with `NOT_STEP`, `READ_FAILED`, or `NO_SOLIDS` when no part has a solid shape. A piece with no solid part doesn't fail: it writes `parts.json` with its parts under `skipped`, and no `raw.glb`. |
-| `cut` | For a file too big to read whole (see [geometry.md](geometry.md#piece-by-piece)). Cuts the STEP into pieces that each hold at most `most` bytes, writes each cut-out into the folder `pieces`, and the list of pieces with the whole file's parts tree (`PiecesFile`) to `out`. Its step is `cut`, with a count per piece. Fails with `TOO_BIG` when one part alone is too big, and like `scan` with `NOT_STEP` or `READ_FAILED`. |
+| `scan` | Reads the parts tree from the STEP text, without OpenCascade, and writes `tree.json` to `out`. Fails with `NOT_STEP` for a file that isn't STEP, and `NO_PARTS` for one that lists no parts. |
+| `process` | Reads the STEP with OpenCascade and writes `parts.json` and `raw.glb` into the folder `out`. Its steps are `read`, `shapes`, `triangles`, `parts` and `model`. `reopen` is the fast reopen copy: when that file is there, the worker opens it instead of the STEP and skips `shapes`; when it isn't, or can't be opened, the worker reads the STEP and saves it there. `parts`, given only for a piece, keeps just the parts it names and gives each its path in the whole file. Fails with `NOT_STEP`, `READ_FAILED` when OpenCascade can't read the file, or `NO_SOLIDS` when no part has a solid shape. A piece with no solid part doesn't fail: it writes `parts.json` with its parts under `skipped`, and no `raw.glb`. |
+| `cut` | For a file too big to read whole (see [geometry.md](geometry.md#piece-by-piece)). Cuts the STEP into pieces that each hold at most `most` bytes, writes each cut-out into the folder `pieces`, and the list of pieces with the whole file's parts tree (`PiecesFile`) to `out`. Its step is `cut`, with a count per piece. Fails with `TOO_BIG` when one part alone is too big, and like `scan` with `NOT_STEP` or `NO_PARTS`. |
 | `pack` | Not a Python job: the pack program in Node does it (see below). Packs the raw GLBs in `raws`, one per piece or just one, into `model.glb` and `model-far.glb` in the folder `out`. |
 
 **Messages** (`WorkerMessage`), one JSON object per line on standard output:
@@ -68,7 +68,7 @@ date.
 | `{"type": "step", "step": "read"}` | A new step starts. `"reopen": true` on `read` says it opens the fast reopen copy, not the STEP text. |
 | `{"type": "count", "done": 412, "total": 991}` | Real progress inside a step. |
 | `{"type": "done", "peakMemory": 88342528}` | The job finished. `peakMemory` is the worker's highest memory use, in bytes. |
-| `{"type": "error", "code": "NOT_STEP", "message": ...}` | The job failed for a reason the worker knows. |
+| `{"type": "error", "code": "TOO_BIG", "part": "Frame"}` | The job failed for a reason the worker knows. `part` names the part it is about, only for `TOO_BIG`. The helper writes the sentence, in the person's language. |
 
 The worker never estimates time. For a step that can't count, such as `read` and `shapes`, which
 are each one long OpenCascade call, the helper estimates it from the file size

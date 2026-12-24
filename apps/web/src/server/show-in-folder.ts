@@ -1,5 +1,6 @@
 import { spawn } from "node:child_process";
 import path from "node:path";
+import { say } from "@kinemate/words";
 import { KinemateError } from "@kinemate/workspace";
 
 /**
@@ -21,6 +22,6 @@ export function showInFolder(file: string): Promise<void> {
     // comment inside, the build takes the program for a file of its own and packs the whole repo.
     const child = spawn(/*turbopackIgnore: true*/ program, args, { stdio: "ignore", windowsVerbatimArguments: true });
     child.on("spawn", resolve);
-    child.on("error", () => reject(new KinemateError("NO_FILE_MANAGER", "Kinemate couldn't open the folder. The file is saved there.")));
+    child.on("error", () => reject(new KinemateError("NO_FILE_MANAGER", say("errors.noFileManager"))));
   });
 }

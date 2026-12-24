@@ -1,4 +1,5 @@
 import { MODEL_FILES, openModelFile } from "@kinemate/workspace";
+import { t } from "@kinemate/words";
 import { defineRoute, fail } from "@/server/define-route";
 import { type ModuleParams, moduleOf, revisionOf } from "@/server/module-ref";
 
@@ -8,7 +9,7 @@ export const GET = defineRoute({
     const { root, moduleId } = await moduleOf(params);
     const name = MODEL_FILES.find((file) => file === params.file);
     const found = name && (await openModelFile(root, moduleId, revisionOf(params), name));
-    if (!found) return fail(404, "MODEL_NOT_READY", "This STEP file has no such 3D file yet.");
+    if (!found) return fail(404, "MODEL_NOT_READY", t("errors.modelFileNotFound"));
     // A page that left before the first byte never reads the stream, and then nothing else closes the file.
     const close = () => void found.stream.cancel().catch(() => {});
     if (request.signal.aborted) close();

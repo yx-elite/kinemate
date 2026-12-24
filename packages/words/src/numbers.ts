@@ -23,3 +23,8 @@ export function numberText(value: number, decimals = 0, options: Intl.NumberForm
 export function dateText(date: Date | string, options: Intl.DateTimeFormatOptions): string {
   return dates(options).format(typeof date === "string" ? new Date(date) : date);
 }
+
+const lists = kept((locale: string, options: Intl.ListFormatOptions) => new Intl.ListFormat(locale, options));
+
+/** Several things as one line, such as "a, b and c". */
+export const listText = (things: Iterable<string>): string => lists({ type: "conjunction" }).format(things);

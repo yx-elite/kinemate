@@ -2,6 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { isFile } from "@kinemate/programs";
 import { CACHE_RECIPE, type JobKind, ModelFile, PartsFile, PiecesFile, type Step, TreeFile, type Warning, type WorkerRequest } from "@kinemate/schema";
+import { inEnglish, say } from "@kinemate/words";
 import {
   type HeldLock,
   localPaths,
@@ -142,7 +143,7 @@ async function readInPieces(folder: string, run: Run, madeFrom: MadeFrom, plan: 
     peakMemory = Math.max(peakMemory, end.peakMemory);
   }
   // Only here is it known that no piece has one. A whole read fails the same way, in the worker.
-  if (raws.length === 0) return { state: "failed", code: "NO_SOLIDS", message: "This STEP file has no solid parts Kinemate can show.", log: [] };
+  if (raws.length === 0) return { state: "failed", code: "NO_SOLIDS", said: say("jobs.noSolids"), log: [] };
   return { state: "read", parts: joinPartLists(parts, nodes), raws, peakMemory };
 }
 
@@ -169,7 +170,7 @@ async function processRevision(held: HeldLock, revisionId: string, folder: strin
   const pack = await run({ format: 1, job: "pack", raws: read.raws, out: model }, findPacker);
   if (pack.state !== "done") return pack;
   const packed = await readJson(path.join(folder, PACKED_FILE), Packed);
-  if (!packed) return wroteNothing(PACKED_FILE, "The pack program");
+  if (!packed) return wroteNothing(PACKED_FILE, say("jobs.packerWroteNothing", { file: PACKED_FILE }));
 
   const { parts } = read;
   const file: ModelFile = {
@@ -211,14 +212,13 @@ function stepClock() {
   };
 }
 
-/** Parts with no solid shape are left out of the 3D files. People see why. */
+/** Parts with no solid shape are left out of the 3D files. A teammate may read this file, so its words are English. */
 function skippedWarning(skipped: PartsFile["skipped"]): Warning[] {
   if (!skipped.length) return [];
-  const parts = skipped.length === 1 ? "1 part has" : `${skipped.length} parts have`;
-  return [{ code: "NO_SOLID", message: `${parts} no solid shape and ${skipped.length === 1 ? "is" : "are"} left out.`, paths: skipped.map((part) => part.path) }];
+  return [{ code: "NO_SOLID", message: inEnglish(say("jobs.leftOut", { count: skipped.length })), paths: skipped.map((part) => part.path) }];
 }
 
 /** `program`, the worker or the pack program, said it was done, but its result `file` is missing or doesn't fit its shape. */
-function wroteNothing(file: string, program = "The worker"): Failed {
-  return { state: "failed", code: "CRASHED", message: `${program} said it was done, but wrote no ${file}.`, log: [] };
+function wroteNothing(file: string, said = say("jobs.workerWroteNothing", { file })): Failed {
+  return { state: "failed", code: "CRASHED", said, log: [] };
 }

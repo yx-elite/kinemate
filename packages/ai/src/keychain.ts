@@ -1,3 +1,4 @@
+import { type Said, say, told } from "@kinemate/words";
 import { AsyncEntry } from "@napi-rs/keyring";
 
 /**
@@ -13,16 +14,23 @@ function entry(name: Secret): AsyncEntry {
   return new AsyncEntry(process.env.KINEMATE_KEYCHAIN_SERVICE || "Kinemate", name);
 }
 
+type Action = "save" | "read" | "delete";
+const REFUSED: Record<Action, Said> = { save: say("ai.keychain.save"), read: say("ai.keychain.read"), delete: say("ai.keychain.delete") };
+
 /** The keychain refused to save, read or delete. This is never "no key saved". */
 export class KeychainError extends Error {
-  constructor(action: string, cause: unknown) {
-    super(`The keychain didn't let Kinemate ${action} your API key.`, { cause });
+  readonly said: Said;
+
+  constructor(action: Action, cause: unknown) {
+    const said = REFUSED[action];
+    super(told(said), { cause });
     this.name = "KeychainError";
+    this.said = said;
   }
 }
 
 /** Runs one keychain action, and turns any failure into a KeychainError. */
-async function inKeychain<T>(name: Secret, action: string, work: (entry: AsyncEntry) => Promise<T>): Promise<T> {
+async function inKeychain<T>(name: Secret, action: Action, work: (entry: AsyncEntry) => Promise<T>): Promise<T> {
   try {
     return await work(entry(name));
   } catch (error) {

@@ -1,4 +1,5 @@
 import type { CheckResult, ProviderKind } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { acpAdapter } from "./acp/adapter.ts";
 import type { AcpConnection } from "./acp/run.ts";
 import type { Adapter, Capabilities, Run, RunSettings } from "./adapter.ts";
@@ -58,7 +59,7 @@ export async function deleteProviderKey(kind: ProviderKind): Promise<void> {
  */
 export async function saveProviderKey(kind: ProviderKind, apiKey: string): Promise<CheckResult> {
   const secret = adapterFor(kind).keySecret;
-  if (!secret) return problem("test-question", "failed", "This AI takes no API key.");
+  if (!secret) return problem("test-question", "failed", t("ai.problems.takesNoKey"));
   const result = await saveKeyThatWorked(secret, apiKey, "test-question");
   // The status said "signed in" without the key: the next one must look again.
   forgetQuietStatus();

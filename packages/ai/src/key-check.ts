@@ -1,5 +1,6 @@
 import { createHash } from "node:crypto";
 import type { CheckResult, CheckStep } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { KeychainError, readSecret, type Secret, saveSecret } from "./keychain.ts";
 import { passed, problem } from "./problems.ts";
 
@@ -34,7 +35,7 @@ export function noteKeyThatWorked(secret: Secret | undefined, typed: string | un
  */
 export async function saveKeyThatWorked(secret: Secret, typed: string, step: CheckStep): Promise<CheckResult> {
   const known = worked.get(secret);
-  if (!known?.delete(fingerprint(typed))) return problem(step, "failed", "Test the key before Kinemate saves it.");
+  if (!known?.delete(fingerprint(typed))) return problem(step, "failed", t("ai.problems.testKeyFirst"));
   try {
     await saveSecret(secret, typed);
     if ((await readSecret(secret)) !== typed) return problem(step, "keychain");
@@ -42,5 +43,5 @@ export async function saveKeyThatWorked(secret: Secret, typed: string, step: Che
     if (error instanceof KeychainError) return problem(step, "keychain");
     throw error;
   }
-  return passed(step, "Key saved in your keychain");
+  return passed(step, t("ai.passed.keyNowSaved"));
 }

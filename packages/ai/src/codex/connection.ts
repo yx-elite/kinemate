@@ -1,5 +1,7 @@
 import type { ChildProcess } from "node:child_process";
+import { t } from "@kinemate/words";
 import { isObject, startWithLines, stderrLine } from "../program-lines.ts";
+import { CODEX } from "./home.ts";
 
 // Codex's app server speaks JSON-RPC over its standard input and output, one frame per line, without
 // the "jsonrpc" field. A frame with `method` and `id` is a request, with `method` only a
@@ -83,13 +85,13 @@ export function openCodex(program: string, options: { cwd: string; env: Record<s
       const asked = typeof id === "number" ? waiting.get(id) : undefined;
       if (!asked || typeof id !== "number") return;
       waiting.delete(id);
-      if (isObject(frame.error)) asked.reject(new CodexError(typeof frame.error.code === "number" ? frame.error.code : -32603, String(frame.error.message ?? "Codex refused the request."), frame.error.data));
+      if (isObject(frame.error)) asked.reject(new CodexError(typeof frame.error.code === "number" ? frame.error.code : -32603, String(frame.error.message ?? t("ai.problems.refusedRequest", { program: CODEX })), frame.error.data));
       else asked.resolve(frame.result);
     },
     () => {},
   );
   void started.exited.then(() => {
-    const said = new Error(stderrLine(started.stderr()) || "Codex ended.");
+    const said = new Error(stderrLine(started.stderr()) || t("ai.problems.ended", { program: CODEX }));
     for (const asked of waiting.values()) asked.reject(said);
     waiting.clear();
   });

@@ -1,6 +1,7 @@
 "use client";
 
-import { NOTE_LONGEST, SaveResult, VersionNote } from "@kinemate/schema";
+import { NOTE_LONGEST, noteProblem as problemOf, SaveResult } from "@kinemate/schema";
+import { told } from "@kinemate/words";
 import { type ReactNode, useEffect, useEffectEvent, useId, useState } from "react";
 import { toast } from "sonner";
 import { useBuilder } from "@/components/builder-state";
@@ -14,7 +15,10 @@ import { onAskToSaveVersion, versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
 /** What is wrong with a note, or nothing when it is fine. An empty note is fine: it saves no note. */
-export const noteProblem = (note: string) => (note ? VersionNote.safeParse(note).error?.issues[0].message : undefined);
+export function noteProblem(note: string): string | undefined {
+  const problem = note ? problemOf(note) : null;
+  return problem ? told(problem) : undefined;
+}
 
 /**
  * Saves a version of `module` with `note` when there is one, and tells every list on the page. It

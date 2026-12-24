@@ -32,7 +32,7 @@ describe("the English texts", () => {
     }
   });
 
-  it("are all used, each by its whole key, so a text no screen shows is never translated", () => {
+  it("are all used, so a text nobody reads is never translated", () => {
     const root = path.join(here, "..", "..", "..");
     const code = execFileSync("git", ["ls-files", "--cached", "--others", "--exclude-standard", "*.ts", "*.tsx", "*.mts"], { cwd: root, encoding: "utf8" })
       .split("\n")
@@ -41,7 +41,9 @@ describe("the English texts", () => {
       .filter((file) => existsSync(file))
       .map((file) => readFileSync(file, "utf8"))
       .join("\n");
-    expect([...new Set([...english.keys()].map(keyOf))].filter((key) => !code.includes(`"${key}"`))).toEqual([]);
+    // By its whole key, or as one of a group that the code picks from: t(`speech.quality.${quality}`).
+    const used = (key: string) => code.includes(`"${key}"`) || code.includes(`\`${key.slice(0, key.lastIndexOf(".") + 1)}\${`);
+    expect([...new Set([...english.keys()].map(keyOf))].filter((key) => !used(key))).toEqual([]);
   });
 });
 

@@ -1,5 +1,6 @@
 import type { ChildProcess } from "node:child_process";
 import { type AnyMessage, type ClientContext, client, PROTOCOL_VERSION, RequestError } from "@agentclientprotocol/sdk/unstable";
+import { t } from "@kinemate/words";
 import { isObject, startWithLines, stderrLine } from "../program-lines.ts";
 
 /** Which way a frame went: Kinemate sent it, or the program did. */
@@ -85,7 +86,7 @@ export function openAcp(program: string, args: readonly string[], options: { cwd
       throw RequestError.methodNotFound(method);
     })
     .connect({ readable, writable });
-  void exited.then(() => connection.close(new Error(stderrLine(stderr()) || "The program ended.")));
+  void exited.then(() => connection.close(new Error(stderrLine(stderr()) || t("ai.problems.programEnded"))));
   return { agent: connection.agent, child, exited, stderr };
 }
 

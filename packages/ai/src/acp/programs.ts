@@ -1,5 +1,5 @@
 import path from "node:path";
-import type { Fix, PlanUsage } from "@kinemate/schema";
+import type { PlanUsage } from "@kinemate/schema";
 import type { Capabilities } from "../adapter.ts";
 import { commonFolders } from "../search.ts";
 import type { Secret } from "../keychain.ts";
@@ -81,8 +81,8 @@ export type AcpProgram = {
     ownFolder?: { args: (folder: string) => string[]; file: readonly string[]; settings: Readonly<Record<string, unknown>> };
     settings?: Readonly<Record<string, unknown>>;
   };
-  /** What to do when it is missing, too old, or no one is signed in. */
-  fixes: { install: Fix; update: Fix; signIn: Fix };
+  /** What to do when it is missing (a page to open), too old, or no one is signed in: a command, for a terminal or for the program `inside` once it runs there. */
+  fixes: { install: string; update: string; signIn: { command: string; inside?: string } };
   /** What deletes one of its sessions once its chat is deleted, when it can. */
   forgetArgs?: (session: string) => string[];
   /** Folders its installers use, searched after your search path. */
@@ -124,9 +124,9 @@ export const ANTIGRAVITY: AcpProgram = {
   notice: /^\s*⚠\s*/,
   quotaWords: GOOGLE_QUOTA,
   fixes: {
-    install: { label: "Install Antigravity", href: "https://antigravity.google/download" },
-    update: { label: "Open a terminal and run", command: "agy update" },
-    signIn: { label: "Open a terminal and run", command: "agy acp --login" },
+    install: "https://antigravity.google/download",
+    update: "agy update",
+    signIn: { command: "agy acp --login" },
   },
   forgetArgs: (session) => ["conversations", "clean", "--yes", session],
   installFolders: (computer) => [
@@ -191,9 +191,9 @@ export const GEMINI_CLI: AcpProgram = {
   // Your own settings may choose a Google sign-in, which Gemini CLI would use before the key.
   apiKey: { secret: "gemini-api-key", env: "GEMINI_API_KEY", settings: { security: { auth: { selectedType: "gemini-api-key" } } } },
   fixes: {
-    install: { label: "Install Gemini CLI", href: "https://github.com/google-gemini/gemini-cli#installation" },
-    update: { label: "Open a terminal and run", command: "npm install -g @google/gemini-cli@latest" },
-    signIn: { label: "Open a terminal, run gemini and sign in with", command: "/auth" },
+    install: "https://github.com/google-gemini/gemini-cli#installation",
+    update: "npm install -g @google/gemini-cli@latest",
+    signIn: { command: "/auth", inside: "gemini" },
   },
   installFolders: commonFolders,
   capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
@@ -250,9 +250,9 @@ export const OPENCODE: AcpProgram = {
   webTools: { websearch: "web_search", webfetch: "web_fetch" },
   quotaWords: ANY_QUOTA,
   fixes: {
-    install: { label: "Install OpenCode", href: "https://opencode.ai/docs/" },
-    update: { label: "Open a terminal and run", command: "opencode upgrade" },
-    signIn: { label: "Open a terminal and run", command: "opencode auth login" },
+    install: "https://opencode.ai/docs/",
+    update: "opencode upgrade",
+    signIn: { command: "opencode auth login" },
   },
   installFolders: (computer) => [path.join(computer.home, ".opencode", "bin"), ...commonFolders(computer)],
   capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: true, paysPerRun: true },

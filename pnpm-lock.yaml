@@ -383,6 +383,9 @@ importers:
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       '@modelcontextprotocol/sdk':
         specifier: 1.32.2
         version: 1.32.2(supports-color@7.2.0)(zod@4.6.7)
@@ -436,6 +439,9 @@ importers:
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       '@kinemate/workspace':
         specifier: workspace:*
         version: link:../workspace
@@ -464,6 +470,9 @@ importers:
 
   packages/schema:
     dependencies:
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       zod:
         specifier: ^4.6.7
         version: 4.6.7
@@ -502,6 +511,9 @@ importers:
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       '@kinemate/workspace':
         specifier: workspace:*
         version: link:../workspace
@@ -565,6 +577,9 @@ importers:
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       zod:
         specifier: ^4.6.7
         version: 4.6.7

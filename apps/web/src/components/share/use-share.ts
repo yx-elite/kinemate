@@ -1,6 +1,7 @@
 "use client";
 
 import { nameEnding, nameProblem, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
+import { told } from "@kinemate/words";
 import { useEffect, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -74,6 +75,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
   /** The answer for the version on the preview. The last one stays while the next is on its way, so nothing blinks. */
   const answer = found?.version === version ? found : undefined;
   const preview = answer && "preview" in answer ? answer.preview : undefined;
+  const wrong = nameProblem(fileName);
 
   return {
     asked,
@@ -88,8 +90,8 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     why: answer && "why" in answer ? answer.why : undefined,
     tries,
     fileName,
-    /** What is wrong with the typed name, or null. */
-    nameWrong: nameProblem(fileName),
+    /** What is wrong with the typed name, if anything. */
+    nameWrong: wrong ? told(wrong) : undefined,
     size: size && { bytes: size.bytes, measuring: size.key !== key },
     changed: ADVANCED.filter((field) => kept[field] !== USUAL_SHARE[field]).length,
     choose: (change: Partial<ShareChoices>) => saved.choose({ share: { ...kept, ...change } }),

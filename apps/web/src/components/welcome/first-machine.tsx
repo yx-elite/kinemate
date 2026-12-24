@@ -1,6 +1,7 @@
 "use client";
 
 import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { told } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
@@ -111,7 +112,7 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
       </>
     ),
     busy,
-    error: machine.error ?? problem ?? undefined,
+    error: machine.error ?? (problem ? told(problem) : undefined),
     next,
     others: busy && <OtherWay label="Cancel" onClick={machine.drop} />,
   };
