@@ -22,7 +22,7 @@ export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
 
 /**
  * How the machine stands, and a way to change it, which takes effect at once. In the window that
- * builds (`canSave`) each change is saved to `path` for everyone, and put back when that fails.
+ * builds (`canSave`) each change is saved to `path` for everyone, and goes back when that fails.
  * Anyone else's lasts until they leave the page. When the builder saves a new placement while you
  * watch, it shows here too, unless you changed it yourself.
  */
@@ -39,28 +39,33 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
     if (!yours && same(chosen, kept)) setChosen(saved);
     setKept(saved);
   });
-  /** The last save on its way. */
+  /** How many saves are waiting or on their way. */
+  const [saving, setSaving] = useState(0);
+  // Not saved, not on its way there and not only yours: it was refused.
+  if (!yours && saving === 0 && !same(chosen, kept)) setChosen(kept);
+  /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   useLandsBeforeVersion(() => sending.current);
   async function change(made: PlacementChange) {
-    const before = chosen;
     const next = placedAfter(chosen, guess, made);
     setChosen(next);
     if (!canSave) {
       setYours(true);
       return void toast(t("model.placement.onlyYou"));
     }
-    try {
-      const placement = { ...next, format: 1 };
-      const sent = api.post(path, z.unknown(), { window: windowId(), placement });
-      sending.current = sent.catch(() => undefined);
-      await sent;
-      setKept(next);
-      own.landed(kept, placement);
-    } catch (failure) {
-      setChosen(before);
-      toast.error((failure as Error).message);
-    }
+    const placement = { ...next, format: 1 };
+    setSaving((count) => count + 1);
+    sending.current = sending.current
+      .then(() => api.post(path, z.unknown(), { window: windowId(), placement }))
+      .then(
+        () => {
+          setKept(next);
+          own.landed(kept, placement);
+        },
+        (failure: Error) => void toast.error(failure.message),
+      )
+      .finally(() => setSaving((count) => count - 1));
+    await sending.current;
   }
   return { chosen, placed: placedBy(chosen, guess), change };
 }

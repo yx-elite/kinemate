@@ -1,33 +1,83 @@
 import { type PlacementChange, type PlacementChoice, PlacementFile } from "@kinemate/schema";
 import { act, useEffect } from "react";
-import { expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testPage } from "@/testing/page";
 import { usePlacement } from "./placement-card";
 
 vi.mock("@/lib/window-id", () => ({ windowId: () => "this-window" }));
+const said = vi.hoisted(() => Object.assign(vi.fn(), { error: vi.fn() }));
+vi.mock("sonner", () => ({ toast: said }));
 
+/** What placement.json holds after each save. */
+let files: PlacementChoice[];
+/** The saves sent and not answered yet: each lands, or is refused. */
+let waiting: { lands: () => void; isRefused: () => void }[];
 let placement: ReturnType<typeof usePlacement>;
-function Stage({ saved }: { saved: PlacementChoice }) {
-  const now = usePlacement("placement", { chosen: saved, guess: "z" }, true);
+function Stage({ saved, builds = true }: { saved: PlacementChoice; builds?: boolean }) {
+  const now = usePlacement("placement", { chosen: saved, guess: "z" }, builds);
   useEffect(() => void (placement = now));
   return null;
 }
+const change = (made: PlacementChange) => act(async () => void placement.change(made));
+/** Answers the save that was sent first. */
+const answer = (how: "lands" | "isRefused") => act(async () => waiting.shift()![how]());
+const place = async (made: PlacementChange) => {
+  await change(made);
+  await answer("lands");
+};
+
+beforeEach(() => {
+  files = [];
+  waiting = [];
+  said.error.mockReset();
+  vi.stubGlobal("fetch", (_: string, init: RequestInit) => {
+    const placed = PlacementFile.parse(JSON.parse(init.body as string).placement);
+    return new Promise<Response>((resolve) =>
+      waiting.push({
+        lands: () => (files.push(placed), resolve(Response.json({}))),
+        isRefused: () => resolve(Response.json({ error: { code: "NOT_BUILDER", message: "Engineer B builds now." } }, { status: 409 })),
+      }),
+    );
+  });
+});
 
 it("a placement you saved stays when a page that was read before that save comes after it", async () => {
-  /** What placement.json holds after each save. */
-  const files: PlacementChoice[] = [];
-  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
-    files.push(PlacementFile.parse(JSON.parse(init.body as string).placement));
-    return Response.json({});
-  });
   const { show } = testPage();
   await show(<Stage saved={{}} />);
-  const place = (change: PlacementChange) => act(async () => placement.change(change));
   await place({ up: "y" });
   await place({ front: "-x" });
   await place({ front: "-z" });
-  await show(<Stage saved={files[1]} />);
+  await show(<Stage saved={files[1]!} />);
   expect(placement.placed).toEqual({ up: "y", front: "-z" });
-  await show(<Stage saved={files[0]} />);
+  await show(<Stage saved={files[0]!} />);
   expect(placement.placed).toEqual({ up: "y", front: "-z" });
+});
+
+describe("two quick changes of the placement", () => {
+  const twoChanges = async () => {
+    const { show } = testPage();
+    await show(<Stage saved={{ up: "z", front: "+x" }} />);
+    await change({ front: "-x" });
+    await change({ front: "+y" });
+    return show;
+  };
+
+  it("go back to the saved placement when both are refused, which then follows the next builder", async () => {
+    const show = await twoChanges();
+    await answer("isRefused");
+    await answer("isRefused");
+    expect(placement.placed).toEqual({ up: "z", front: "+x" });
+    expect(said.error).toHaveBeenCalledWith("Engineer B builds now.");
+    await show(<Stage saved={{ up: "z", front: "-y" }} builds={false} />);
+    expect(placement.placed.front).toBe("-y");
+  });
+
+  it("are saved one after another, so the file ends with the last, as the page shows", async () => {
+    await twoChanges();
+    expect(waiting).toHaveLength(1);
+    await answer("isRefused");
+    expect(placement.placed.front).toBe("+y");
+    await answer("lands");
+    expect([files.at(-1)?.front, placement.placed.front]).toEqual(["+y", "+y"]);
+  });
 });
