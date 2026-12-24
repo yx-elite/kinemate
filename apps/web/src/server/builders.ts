@@ -19,6 +19,7 @@ import {
   deleteModule,
   DeleteUnfinishedError,
   deleteVersion,
+  deleteWorkspace,
   forgetDeleted,
   releaseLock,
   renameModule,
@@ -78,7 +79,7 @@ export function createBuilders({
   clock?: () => number;
   timing?: LockTiming;
   you?: Person;
-  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule">;
+  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule" | "forgetModule">;
   runs?: Pick<Runs, "stopModule">;
   entries?: Map<string, Entry>;
 } = {}) {
@@ -131,6 +132,16 @@ export function createBuilders({
       await jobs.cancelModule(building.held);
     }
     await building?.heartbeat.stop();
+  }
+
+  /**
+   * Forgets what this computer keeps about deleted modules by their folders: their jobs. A new module in
+   * such a folder then starts with nothing of the old one.
+   * The modules are gone, so what can't be forgotten must not say they aren't.
+   */
+  async function forgetModules(modules: ModuleRef[]): Promise<void> {
+    const forgotten = await Promise.allSettled(modules.map((module) => jobs.forgetModule(module)));
+    for (const each of forgotten) if (each.status === "rejected") console.error("Kinemate couldn't forget a deleted module:", each.reason);
   }
 
   async function view(entry: Entry, window: string): Promise<WindowLockState> {
@@ -342,6 +353,7 @@ export function createBuilders({
       });
       // The module is gone, so a pin that stays behind must not say it isn't.
       await forgetDeleted(pinOf(workspaceId, module.moduleId)).catch(() => undefined);
+      await forgetModules([module]);
       if (unfinished) throw unfinished;
     },
 
@@ -376,6 +388,19 @@ export function createBuilders({
           }),
         ),
       );
+    },
+
+    /**
+     * Deletes the workspace `id` at `root` with its modules `moduleIds`, once `clearWorkspace` got them ready.
+     * Once it is gone, also with some files left in a hidden folder, this computer forgets its modules.
+     */
+    deleteWorkspace: async (root: string, id: string, moduleIds: { id: string }[]) => {
+      const unfinished = await deleteWorkspace(root, id).catch((error: unknown) => {
+        if (error instanceof DeleteUnfinishedError) return error;
+        throw error;
+      });
+      await forgetModules(moduleIds.map((module) => ({ root, moduleId: module.id })));
+      if (unfinished) throw unfinished;
     },
 
     /**

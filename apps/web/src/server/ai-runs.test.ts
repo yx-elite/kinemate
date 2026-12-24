@@ -1109,7 +1109,7 @@ describe("Kinora's changes to the showcase tour", () => {
 
 describe("AI runs and the builder lock", () => {
   it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
-    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {} } });
+    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
     await releaseLock(held);
     const window = crypto.randomUUID();
     await builders.act(infeed(), window, "take");
