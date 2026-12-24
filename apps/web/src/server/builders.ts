@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type Person, type PlacementFile, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
   acceptProposal,
   changeLook,
@@ -17,7 +17,9 @@ import {
   type LockWatch,
   currentPersonWithProfile,
   deleteModule,
+  DeleteUnfinishedError,
   deleteVersion,
+  forgetDeleted,
   releaseLock,
   renameModule,
   savePlacement,
@@ -322,20 +324,26 @@ export function createBuilders({
      * with `LockHeldError` while someone else may build it. When this helper builds it, its jobs and
      * heartbeat stop first, so nothing writes into it while its folder goes. Otherwise it takes the
      * lock just for the delete, as nobody builds. When it can't go, such as while another program
-     * holds a file open, the lock is freed, so nobody waits for a lock without a heartbeat.
+     * holds a file open, the lock is freed, so nobody waits for a lock without a heartbeat. Once it
+     * is gone, also with some files left in a hidden folder, this computer forgets it: `workspaceId` is
+     * its workspace.
      */
-    deleteModule: (module: ModuleRef) =>
-      inOrder(module, async (entry) => {
+    deleteModule: async (module: ModuleRef, workspaceId: string) => {
+      const unfinished = await inOrder(module, async (entry) => {
         const { held } = await holdBriefly(entry, module);
         await forget(entry);
-        try {
-          await deleteModule(held);
-        } catch (error) {
+        const left = await deleteModule(held).catch(async (error: unknown) => {
+          if (error instanceof DeleteUnfinishedError) return error;
           await releaseLock(held).catch((releaseError: unknown) => console.error("Kinemate couldn't free the lock:", releaseError));
           throw error;
-        }
+        });
         entries.delete(moduleKey(module));
-      }),
+        return left;
+      });
+      // The module is gone, so a pin that stays behind must not say it isn't.
+      await forgetDeleted(pinOf(workspaceId, module.moduleId)).catch(() => undefined);
+      if (unfinished) throw unfinished;
+    },
 
     /**
      * Renames the module from any window of yours, while nobody else may build it. `seen` is the name

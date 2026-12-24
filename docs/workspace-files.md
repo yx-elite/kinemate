@@ -180,7 +180,8 @@ never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside
 taken off your recent list.
 
 Both delete for everyone and can't be undone. If another program holds a file open, such as on
-Windows, the hidden folder stays and the message names it, so you can delete it by hand.
+Windows, the hidden folder stays and the message names it, so you can delete it by hand. The module or the
+workspace itself is gone then too, from every list.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
@@ -276,7 +277,7 @@ It holds:
   when you last opened it. A copy has an id of its own there, and `copyOf`, the id in its
   `workspace.json`. See [Copies, moves and other paths](#copies-moves-and-other-paths).
 - `recentModules`: the modules you opened, up to 300, newest first, so the one you opened last stands first in its workspace.
-- `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
+- `pinned`: the workspaces and modules you pinned to the top of their lists. What you delete leaves this list and the two above.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),

@@ -1,16 +1,16 @@
-import { cp, readdir, rename, writeFile } from "node:fs/promises";
+import { chmod, cp, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { deleteModule, deleteWorkspace } from "./delete.ts";
-import { LockLostError, NotDeletableError } from "./errors.ts";
+import { DeleteUnfinishedError, LockLostError, NotDeletableError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { listModules } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
 import { modulePaths } from "./paths.ts";
-import { listRecent } from "./recent.ts";
+import { addRecent, listRecent } from "./recent.ts";
 import { loadSettings, saveSettings } from "./settings-store.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 
@@ -67,6 +67,23 @@ describe("deleteWorkspace", () => {
 
     expect(await readdir(parent)).toEqual(["Line A.kinemate"]);
     expect((await listRecent()).map(({ id }) => id)).toEqual([workspace.id]);
+  });
+
+  // Windows ignores a folder's read-only mark, and root ignores it everywhere, so the delete can't be made to fail there.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("takes the workspace off every list, also when some of its files couldn't be deleted yet", async () => {
+    const workspace = await createWorkspace(parent, "Line A");
+    await addModule(workspace.path, "Infeed");
+    await addRecent(workspace.id, workspace.path, "infeed");
+    await saveSettings({ pin: { id: workspace.id, on: true } });
+    await writeFile(path.join(workspace.path, "exports", "film.mp4"), "film");
+    // Its film can't be deleted, as while another program plays it on Windows.
+    await chmod(path.join(workspace.path, "exports"), 0o500);
+    await expect(deleteWorkspace(workspace.path, workspace.id)).rejects.toBeInstanceOf(DeleteUnfinishedError);
+    const [hidden] = await readdir(parent);
+    await chmod(path.join(parent, hidden!, "exports"), 0o700);
+
+    const { recentWorkspaces, recentModules, pinned } = await loadSettings();
+    expect({ recentWorkspaces, recentModules, pinned }).toEqual({ recentWorkspaces: [], recentModules: [], pinned: [] });
   });
 
   it("deletes nothing when the folder now holds another workspace", async () => {
