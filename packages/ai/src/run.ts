@@ -137,6 +137,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let handingIn = Promise.resolve();
   /** The proposal file as last saved: a step tool that changed the saved motion instead writes none, so the old one is never saved twice. */
   let handedIn: string | undefined;
+  /** Why it couldn't be saved. The end tells it, also when the turn was over before the save failed. */
+  let notSaved: string | undefined;
   const handIn = async () => {
     try {
       const text = await readFile(request.proposal, "utf8").catch(() => undefined);
@@ -146,7 +148,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const id = await settings.onProposal?.(proposal);
       if (id) settings.onEvent({ type: "proposal", proposal: id });
     } catch (error) {
-      finish("failed", t("ai.run.proposalNotSaved", { why: errorText(error) }));
+      notSaved = t("ai.run.proposalNotSaved", { why: errorText(error) });
+      finish("failed");
     }
   };
 
@@ -192,9 +195,10 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     // Waits for both, even when the program couldn't be stopped: the proposal is still saved first.
     const stopping = (async () => attempt?.stop())();
     void Promise.allSettled([stopping, handingIn]).then(([stopped]) => {
-      if (stopped.status === "rejected") {
-        // The program may still run, so the run didn't end as it should have.
-        message = [end === "failed" ? message : undefined, t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean).join(" ");
+      // Without its proposal, or with a program that may still run, the run didn't end as it should have.
+      const wrong = [notSaved, stopped.status === "rejected" && t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean);
+      if (wrong.length > 0) {
+        message = [end === "failed" && message, ...wrong].filter(Boolean).join(" ");
         end = "failed";
       }
       const session = attempt?.session?.();

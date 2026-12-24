@@ -2,7 +2,7 @@ import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it } from "vitest";
+import { afterAll, describe, expect, it, vi } from "vitest";
 import type { Ending, Run, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
 import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
@@ -160,6 +160,32 @@ describe("the shared run", () => {
     const end = await ended;
     expect(order).toEqual(["saved", "ended"]);
     expect(end).toMatchObject({ end: "failed", message: "Kinemate couldn't end the program: Access is denied." });
+  });
+
+  it("says when the proposal couldn't be saved, also when the turn or a Stop ended the run first", async () => {
+    const ways: [string, () => Promise<Ending>, ((run: Run) => void)?][] = [
+      ["the turn", () => Promise.resolve({ end: "done" })],
+      ["a Stop", () => new Promise(() => {}), (run) => run.stop()],
+    ];
+    for (const [first, ending, then] of ways) {
+      const folder = await runFolder();
+      await writeFile(path.join(folder, "proposal.json"), JSON.stringify(TWO_PART_PROPOSAL));
+      let fail!: (error: Error) => void;
+      const { settings, events } = settingsFor(folder, { onProposal: () => new Promise((_, reject) => (fail = reject)) });
+      const handsIn = ({ emit, tools }: AttemptInput) => {
+        emit(tools.start("t1", { name: "submit_proposal", kind: "toolbox" }, {}));
+        tools.end("t1", false).forEach(emit);
+        return { ending: ending() };
+      };
+      const run = await startRunWith(talkOf([handsIn]), settings);
+      then?.(run);
+      await vi.waitFor(() => expect(fail).toBeDefined());
+      // The run has ended, and only waits for the proposal.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(events.some((event) => event.type === "end")).toBe(false);
+      fail(new Error("The disk is full."));
+      expect(await run.ended, first).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: The disk is full." });
+    }
   });
 
   it("tells what the session cost so far as the last thing before the end, however the run ends", async () => {
