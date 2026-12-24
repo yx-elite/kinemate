@@ -62,6 +62,8 @@ export const SpeechService = z.object({
   model: z.string().trim().min(1).max(100),
 });
 export type SpeechService = z.infer<typeof SpeechService>;
+/** Whether a key saved for the service at `before` may go to `now` too: only to the same server, over the same kind of link. */
+export const sharesKey = (before: string, now: string) => URL.canParse(before) && URL.canParse(now) && new URL(before).origin === new URL(now).origin;
 
 /** The shape of a group of settings in the file. Each field a file leaves out takes its default, so a file saved before a field was added still reads. */
 const withDefaults = <F extends Record<string, z.ZodType>>(fields: F, defaults: z.infer<z.ZodObject<F>>) =>

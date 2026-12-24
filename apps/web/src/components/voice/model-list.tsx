@@ -174,7 +174,7 @@ export function CloudList({ speech }: { speech: Speech }) {
         }
       >
         {service && <UseButton name={t("voice.cloud.service.name")} inUse={state.voice.model === "compatible"} onUse={() => change({ model: "compatible" })} />}
-        <ServiceDialog service={service} onSaved={speech.setState} />
+        <ServiceDialog service={service} keySaved={state.keys.service} onSaved={speech.setState} />
         {service && (
           <DeleteButton className="-mr-1.5" label={t("voice.cloud.service.remove.name")} title={t("voice.cloud.service.remove.title")} description={t("voice.cloud.service.remove.about")} onDelete={() => api.delete("speech/cloud/compatible")} done={t("voice.cloud.service.remove.done")} onDone={speech.reload}>
             {t("voice.cloud.service.remove.after")}

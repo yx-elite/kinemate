@@ -79,6 +79,8 @@ export const voice = {
       key: "API key (optional)",
       keepKey: "Leave empty to keep the saved key",
       noKey: "Leave empty if it needs none",
+      // Shown once you typed another address.
+      dropsKey: "The saved key is for the old address. Saving removes it.",
       remove: { name: "Remove the service", title: "Remove the speech service?", about: "Its address, model and key leave this computer.", after: "You can set it up again at any time.", done: "Service removed" },
     },
   },

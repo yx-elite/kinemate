@@ -122,7 +122,8 @@ An older one makes the model fail to load; the bar then says to install the newe
 - **OpenAI-compatible**: any service that answers like OpenAI's, such as one you run yourself.
   Give its address (such as `https://api.groq.com/openai/v1`; Kinemate adds
   `/audio/transcriptions`), the model's name and, if it needs one, a key. The address must start
-  with `https://` or `http://`, and must not hold a name and password.
+  with `https://` or `http://`, and must not hold a name and password. When you change the address to
+  another server, the saved key is removed, so it never goes there. The dialog says so.
 
 Each recording goes to the service as a 16-bit WAV file, with the language if you picked one and
 your words as a hint. Keys never leave the helper and are never written to the log.
