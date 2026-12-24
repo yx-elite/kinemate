@@ -432,6 +432,24 @@ test("Remove key asks first, then removes the key and the choice", { tag: ["@set
   expect(await readSettings()).toMatchObject({ provider: null, welcomed: true });
 });
 
+test("Remove key right after its test takes the ticks away, so the next step shows", { tag: ["@settings"] }, async ({ page }) => {
+  await signedOutInSettings(page);
+  const claude = card(page);
+  await expect(claude.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await fakeSays("ok");
+  await claude.getByLabel("Your API key").fill(KEY);
+  await claude.getByRole("button", { name: "Check key" }).click();
+  await expect(ticksPassed(page)).toBeVisible();
+
+  await fakeSays("signed-out");
+  await claude.getByRole("button", { name: "Remove key" }).click();
+  await page.getByRole("dialog").getByRole("button", { name: "Remove key" }).click();
+  await expect(claude.getByLabel("Your API key")).toBeVisible();
+  await expect(claude.getByRole("button", { name: "Sign in" })).toBeVisible();
+  await expect(claude.getByRole("button", { name: "Check again" })).toBeVisible();
+  await expect(ticksPassed(page)).toHaveCount(0);
+});
+
 test("Test again in API key mode uses the saved key, and never shows it", { tag: ["@settings"] }, async ({ page, baseURL }) => {
   await saveKey(baseURL!);
   const bodies: string[] = [];
