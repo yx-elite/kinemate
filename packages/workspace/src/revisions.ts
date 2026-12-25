@@ -7,7 +7,7 @@ import { CurrentFile, type ImportResult, type Revision, RevisionFile } from "@ki
 import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { readJson } from "./fs/read-json.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, newestRecord, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
@@ -121,10 +121,7 @@ export async function showRevision(held: HeldLock, id: string, pastProposal?: st
 }
 
 /** Deletes what cancelled or crashed imports left in a module. See `cleanLeftovers`. */
-export async function removeImportLeftovers(paths: ModulePaths): Promise<void> {
-  const temps = (await namesIn(paths.source)).filter((name) => name.startsWith(IMPORTING));
-  await Promise.all([...temps.map((name) => rm(path.join(paths.source, name), { recursive: true, force: true })), removeUnfinished(revisionsIn(paths))]);
-}
+export const removeImportLeftovers = (paths: ModulePaths) => removeRecordLeftovers(revisionsIn(paths), IMPORTING);
 
 /** Writes `file` to `target` and returns its size and SHA-256. Fails with `NotAStepFileError` as soon as the start is wrong. */
 async function copyChecked(file: IncomingFile, target: string, local: LocalCopy, signal?: AbortSignal): Promise<{ bytes: number; sha256: string; program?: string }> {

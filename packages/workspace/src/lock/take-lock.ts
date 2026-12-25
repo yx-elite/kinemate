@@ -1,8 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, rm, unlink } from "node:fs/promises";
+import { rm, unlink } from "node:fs/promises";
 import { type LeftLock, LockFile, type Person } from "@kinemate/schema";
-import { LockHeldError, ModuleNotFoundError } from "../errors.ts";
-import { createNewFile } from "../fs/create-new.ts";
+import { LockHeldError } from "../errors.ts";
+import { createNewFile, makeModuleFolder } from "../fs/create-new.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { jsonText, writeJsonSafely } from "../fs/write-json-safely.ts";
 import { type ModulePaths, modulePaths } from "../paths.ts";
@@ -80,16 +80,7 @@ async function endLock(paths: ModulePaths, token: string, claim: number, end: ()
 }
 
 /** lock-beats/ exists before any lock.json, so every lock has a place for its heartbeat and its ending. */
-async function makeBeatsFolder(paths: ModulePaths): Promise<void> {
-  try {
-    // Not recursive: never make folders for a module that is gone.
-    await retryWhileBusy(() => mkdir(paths.lockBeats));
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") throw new ModuleNotFoundError();
-    if (code !== "EEXIST") throw error;
-  }
-}
+const makeBeatsFolder = (paths: ModulePaths) => retryWhileBusy(() => makeModuleFolder(paths.lockBeats));
 
 /** Leftover files here are harmless, so failing to delete them never fails the caller. */
 async function removeLeftovers(paths: ModulePaths, token: string): Promise<void> {

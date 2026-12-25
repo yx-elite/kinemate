@@ -1,7 +1,6 @@
 import { readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
-import { tryCreateFolder } from "./create-new.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 import { readFolder } from "./read-folder.ts";
 import { type FileSchema, readJson } from "./read-json.ts";
@@ -30,34 +29,19 @@ export function numbered(names: string[], { prefix }: Numbering): { name: string
     .sort((a, b) => b.number - a.number);
 }
 
-/** Tries the numbers after the biggest one in `parent`, one by one, until `take` gets that folder. Returns its name. */
-async function takeNext(parent: string, numbering: Numbering, take: (folder: string) => Promise<boolean>): Promise<string> {
+/**
+ * Moves the finished folder `source`, which already holds its record, to the folder after the
+ * biggest one in `parent`, in one rename, and returns its name: rev03 after rev02, rev100 after
+ * rev99. A folder can't be renamed onto a full one, so when someone else took that number first, it
+ * tries the next at once: Windows calls that clash busy, and waiting would only lose the race again.
+ * Nothing is ever made half way: until the rename, the record is not in `parent` at all.
+ */
+export async function moveToNextNumberedFolder(source: string, { parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
   const [last] = numbered(await readdir(parent), numbering);
   for (let number = (last?.number ?? 0) + 1; ; number++) {
     const name = `${numbering.prefix}${String(number).padStart(numbering.width, "0")}`;
-    if (await take(path.join(parent, name))) return name;
-  }
-}
-
-/**
- * Makes the folder after the biggest one in `parent`, such as rev03 after rev02, and returns its
- * name. Making a folder is all or nothing, so two people asking at the same moment get different
- * numbers. rev99 is followed by rev100.
- */
-export async function createNextNumberedFolder({ parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
-  return takeNext(parent, numbering, (folder) => tryCreateFolder(folder));
-}
-
-/**
- * Moves the finished folder `source`, which already holds its record, to the folder after the
- * biggest one in `parent`, in one rename, and returns its name. A folder can't be renamed onto a
- * full one, so when someone else took that number first, it tries the next at once: Windows calls
- * that clash busy, and waiting would only lose the race again. Nothing is ever made half way: until
- * the rename, the record is not in `parent` at all.
- */
-export async function moveToNextNumberedFolder(source: string, { parent, ...numbering }: Numbering & { parent: string }): Promise<string> {
-  return takeNext(parent, numbering, (target) =>
-    retryWhileBusy(() =>
+    const target = path.join(parent, name);
+    const moved = await retryWhileBusy(() =>
       rename(source, target).then(
         () => true,
         async (error: unknown) => {
@@ -65,8 +49,9 @@ export async function moveToNextNumberedFolder(source: string, { parent, ...numb
           throw error;
         },
       ),
-    ),
-  );
+    );
+    if (moved) return name;
+  }
 }
 
 /** Every finished record, newest first. A missing `parent` counts as empty. */
@@ -88,8 +73,16 @@ export async function newestRecord(records: NumberedRecords): Promise<string | n
   return null;
 }
 
-/** Deletes every unfinished folder. Call it only when nobody can be writing one, such as right after you become the builder. */
-export async function removeUnfinished(records: NumberedRecords): Promise<void> {
+/**
+ * Deletes what cancelled or crashed saves left: the folders they make a record in first, whose names start with
+ * `temp`, and every unfinished folder. Call it only when nobody can be writing one, such as right after you become the builder.
+ */
+export async function removeRecordLeftovers(records: NumberedRecords, temp: string): Promise<void> {
+  const temps = (await namesIn(records.parent)).filter((name) => name.startsWith(temp));
+  await Promise.all([...temps.map((name) => rm(path.join(records.parent, name), { recursive: true, force: true })), removeUnfinished(records)]);
+}
+
+async function removeUnfinished(records: NumberedRecords): Promise<void> {
   const names = numbered(await namesIn(records.parent), records).map(({ name }) => name);
   // Only a record that is surely missing makes a folder unfinished. A drive that is slow to answer must never cost a record.
   const isKept = async (name: string) => (await exists(records.record(name))) || (records.deleted !== undefined && (await exists(records.deleted(name))));

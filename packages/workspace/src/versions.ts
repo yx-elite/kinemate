@@ -3,9 +3,10 @@ import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
 import { NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
-import { ModuleNotFoundError, NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
+import { NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
+import { makeModuleFolder } from "./fs/create-new.ts";
 import { exists } from "./fs/exists.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, numbered, removeUnfinished, withId } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -47,7 +48,7 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
   const temp = path.join(paths.versions, `${SAVING}${randomUUID()}`);
   let id: string;
   try {
-    await makeVersionsFolder(paths);
+    await makeModuleFolder(paths.versions);
     await mkdir(temp);
     await writeMachineCopy(machineFiles(temp), machine);
     if (note) await writeJsonSafely(path.join(temp, "note.json"), NoteFile, { format: 1, note }, { makeFolder: false });
@@ -72,17 +73,6 @@ export async function versionLike(paths: ModulePaths, versions: Version[], revis
     if (isDeepStrictEqual(kept, machine)) return version;
   }
   return undefined;
-}
-
-/** Makes versions/ when the module has none yet. Not recursive: a module someone removed must not come back as an empty folder. */
-async function makeVersionsFolder(paths: ModulePaths): Promise<void> {
-  try {
-    await mkdir(paths.versions);
-  } catch (error) {
-    const code = (error as NodeJS.ErrnoException).code;
-    if (code === "ENOENT") throw new ModuleNotFoundError();
-    if (code !== "EEXIST") throw error;
-  }
 }
 
 /**
@@ -183,7 +173,4 @@ function checkId(paths: ModulePaths, id: string): void {
 }
 
 /** Deletes what cancelled or crashed saves left in a module: their folders, and numbered folders without version.json. */
-export async function removeVersionLeftovers(paths: ModulePaths): Promise<void> {
-  const temps = (await namesIn(paths.versions)).filter((name) => name.startsWith(SAVING));
-  await Promise.all([...temps.map((name) => rm(path.join(paths.versions, name), { recursive: true, force: true })), removeUnfinished(versionsIn(paths))]);
-}
+export const removeVersionLeftovers = (paths: ModulePaths) => removeRecordLeftovers(versionsIn(paths), SAVING);
