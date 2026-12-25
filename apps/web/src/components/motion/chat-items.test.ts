@@ -20,6 +20,19 @@ describe("chatOf", () => {
     ]);
   });
 
+  test("a use Kinemate's check sent back is no failure, and a page that can't be read is one", () => {
+    const { items } = chatOf([
+      { type: "tool", id: "t1", words: "Handing in what moves", paths: [] },
+      { type: "tool-end", id: "t1", failed: true, why: 'Error executing tool submit_proposal: Not handed in. Fix these:\n- Group "lift" has no parts.' },
+      { type: "tool", id: "t2", words: "Reading example.com", paths: [] },
+      { type: "tool-end", id: "t2", failed: true, why: "The page can't be read." },
+    ]);
+    expect(items).toMatchObject([
+      { state: "sent-back", why: 'Not handed in. Fix these:\n- Group "lift" has no parts.' },
+      { state: "failed", why: "The page can't be read." },
+    ]);
+  });
+
   test("a question waits until its answer comes, and null means use your best guess", () => {
     const asked: RunEvent[] = [{ type: "question", id: "q1", question: "Which way do the belts run?", options: ["Left to right", "Right to left"] }];
     const waiting = chatOf(asked);

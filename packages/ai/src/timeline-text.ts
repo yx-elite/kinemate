@@ -52,7 +52,7 @@ function holdersText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | 
     if (group.startsAt !== undefined && group.startsAt !== group.modelledAt) lines.push(`- ${group.name} (${group.id}) starts the cycle at ${round(group.startsAt)} ${unit}; the drawing shows it at ${round(group.modelledAt)} ${unit}.`);
     if (group.kind === "turn" && group.drivenBy) lines.push(`- ${group.name} (${group.id}) turns with ${holderId(group.drivenBy.belt)}: 360 degrees for each ${round(Math.PI * group.drivenBy.diameter)} mm it runs. It needs no steps.`);
     else if (group.kind === "turn" && group.spins) lines.push(`- ${group.name} (${group.id}) spins: it has no end stop, so its moves may go on past 360 degrees.`);
-    if (group.pinnedTo) lines.push(`- ${group.name} (${group.id}) is pinned to ${holderId(group.pinnedTo.group)} at ${vector(group.pinnedTo.at)} mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps.`);
+    if (group.pinnedTo) lines.push(`- ${group.name} (${group.id}) is pinned to ${holderId(group.pinnedTo.group)} at ${vector(group.pinnedTo.at)} mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps and no startsAt.`);
     if (group.carries) {
       const from = `from ${round(group.carries.from)} ${group.kind === "slide" ? "mm" : "degrees"} of its travel: under that it moves alone`;
       lines.push(

@@ -173,7 +173,16 @@ export const chat = {
     sendEdited: "Send the edited message",
   },
   // One thing {{agent}} did, such as "Looking at Lift", with a mark for how it ended.
-  tool: { done: "Done", failed: "Failed", show: "{{what}}: show in 3D" },
+  tool: {
+    done: "Done",
+    failed: "Failed",
+    show: "{{what}}: show in 3D",
+    // Kinemate checks what {{agent}} hands in. This one had a mistake, so {{agent}} got it back.
+    sentBack: "Kinemate found a mistake and sent it back to {{agent}} to correct.",
+    // Buttons that show and hide what the mistake was.
+    why: "Why",
+    hideWhy: "Hide",
+  },
   // What {{agent}} asks you, and your answers.
   ask: {
     asks: "{{agent}} asks",

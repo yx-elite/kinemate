@@ -485,8 +485,9 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         with its belt says `drivenBy: {belt, diameter}` and needs no steps.
         A slide or turn whose point is joined to another one by a pin, such as a cylinder's rod
         end on its lever, says `pinnedTo: {group, at}`, with `at` the pin's middle as drawn. The
-        pin closes a loop of three slides and turns that move in one plane: steps move one of
-        them, and Kinemate moves the other two so the point stays joined the whole way.
+        pin closes a loop of three slides and turns that move in one plane: only one of them has
+        steps or a `startsAt`, and Kinemate moves the other two so the point stays joined the
+        whole way.
         A carried thing may have `copies`, more of the same thing the drawing doesn't show, such
         as more pallets: [{id, name, at, on}], each starting at the station `at`.
 
@@ -595,7 +596,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
           steps. The belt needs a `speed`.
         - `pinnedTo`: {group, at} for a slide or turn joined to another by a pin at `at`, in
           mm as drawn, such as a rod end on its lever (see submit_proposal). Only one group in
-          the loop the pin closes has steps; the pin moves the others.
+          the loop the pin closes has steps or a `startsAt`; the pin moves the others.
         - `speed`: for a belt, how fast it carries, in mm/s. Each thing then rides at that speed
           and waits at its station once it gets there.
         - `copies`: for a carried thing, the whole list of more of it that the drawing doesn't

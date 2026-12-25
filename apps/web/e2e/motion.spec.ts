@@ -1040,6 +1040,7 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   const motion = page.getByRole("region", { name: "Chat", exact: true });
   await hintBox(page).fill("Make the stopper faster.");
   await sendButton(page).click();
+  await steps(motion).getByRole("button", { name: "Why" }).click();
   await expect(steps(motion)).toContainText('Step "lift" is approved by the engineer. You may only move its start, not change "time".');
   const asks = motion.getByRole("region", { name: "Kinora asks first" });
   await expect(asks).toContainText('Kinora asks to change a step you approved, "Stopper 1 to 25 mm": time 1 s \u2192 0.3 s.');
@@ -2322,6 +2323,23 @@ test("when Kinora's tools don't start, it says what to do, and Details says why"
   const details = page.getByRole("dialog", { name: "What went wrong" });
   await expect(details).toContainText("The AI program said of the tool box: failed");
   await expect(details.getByRole("button", { name: "Report on GitHub" })).toHaveAttribute("href", /title=.*tools\+didn/);
+});
+
+test("what Kinemate's check sends back to Kinora stays calm, with the reason behind Why", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const wrong = await proposal();
+  wrong.groups[0].parts = ["No such part"];
+  await script([{ call: "submit_proposal", args: { proposal: wrong } }, { say: "I'll correct it." }]);
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+  const row = steps(motion).getByRole("listitem").filter({ hasText: "Handing in what moves" });
+  await expect(row).toContainText("Kinemate found a mistake and sent it back to Kinora to correct.", { timeout: 20_000 });
+  await expect(row.getByLabel("Failed")).toHaveCount(0);
+  await expect(row).not.toContainText("Not handed in");
+  await row.getByRole("button", { name: "Why" }).click();
+  await expect(row).toContainText("Not handed in");
+  await row.getByRole("button", { name: "Hide" }).click();
+  await expect(row).not.toContainText("Not handed in");
 });
 
 test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"] }, async ({ page }) => {

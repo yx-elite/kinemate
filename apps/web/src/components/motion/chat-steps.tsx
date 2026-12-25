@@ -3,7 +3,7 @@
 import { ALLOW_OR_DENY, allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Box, Check, Clapperboard, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -371,13 +371,15 @@ const TOOL_ROW = "relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-h
 
 /**
  * One tool use. While it runs, a fill wipes slowly across the row and its seconds count up. Then it
- * shows how long it took, with a check, or a cross in red when it failed. A failed one says why under
- * it, in the tool's words, such as what Kinemate's check refused: Kinora reads the same words and
- * usually fixes it at once.
+ * shows how long it took, with a check, or a cross in red when it failed, with why under it. One that
+ * Kinemate's check sent back is no fault of yours or the app's: Kinora reads why and corrects it, so the
+ * row stays calm, and the check's words, written for Kinora, wait behind Why.
  */
 function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTool: (tool: Tool) => void }) {
   const running = tool.state === "running";
   const failed = tool.state === "failed";
+  const sentBack = tool.state === "sent-back";
+  const [whyOpen, setWhyOpen] = useState(false);
   const words = (
     <>
       {running && <Wipe />}
@@ -385,7 +387,8 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
       <span className="relative truncate">{tool.words}</span>
       <span className={cn("relative ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs tabular-nums", failed ? "text-bad" : "text-muted-foreground")}>
         {running ? <RunningFor /> : tool.seconds !== undefined && secondsText(tool.seconds)}
-        {!running && (failed ? <X size={13} aria-label={t("chat.tool.failed")} /> : <Check size={13} aria-label={t("chat.tool.done")} />)}
+        {!running && (failed ? <X size={13} aria-label={t("chat.tool.failed")} /> : !sentBack && <Check size={13} aria-label={t("chat.tool.done")} />)}
+        {sentBack && <CornerUpLeft size={13} aria-hidden />}
       </span>
     </>
   );
@@ -403,6 +406,17 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
         </div>
       )}
       </div>
+      {sentBack && (
+        <div className="mb-1 ml-7 flex flex-col text-xs leading-5 text-muted-foreground">
+          <p>
+            {t("chat.tool.sentBack")}{" "}
+            <Button variant="link" className="inline h-auto p-0 text-xs text-foreground" aria-expanded={whyOpen} onClick={() => setWhyOpen(!whyOpen)}>
+              {t(whyOpen ? "chat.tool.hideWhy" : "chat.tool.why")}
+            </Button>
+          </p>
+          {whyOpen && <p className="whitespace-pre-line wrap-anywhere">{tool.why}</p>}
+        </div>
+      )}
       {failed && tool.why && <p className="mb-1 ml-7 line-clamp-4 text-xs leading-5 whitespace-pre-line text-muted-foreground">{tool.why}</p>}
       {tool.state === "done" && tool.views && <SuggestedViewsCard suggested={tool.views} />}
       {tool.state === "done" && tool.tour && <SuggestedTourCard suggested={tool.tour} />}
