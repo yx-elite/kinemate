@@ -6,7 +6,7 @@ import { round, wordsFor } from "../motion/timeline/words";
 export type From = TourShot["from"];
 
 /** The drawing's axis `side` lies along, as a direction. */
-export function alongSide(side: Side): From {
+function alongSide(side: Side): From {
   const from: [-1 | 0 | 1, -1 | 0 | 1, -1 | 0 | 1] = [0, 0, 0];
   from["xyz".indexOf(side[1]!)] = side[0] === "+" ? 1 : -1;
   return from;

@@ -84,8 +84,6 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     small: group.small.length,
     /** The size in mm below which parts hide, or 0. */
     smaller: hiding.smaller,
-    /** Whether the fasteners show, as a group. */
-    fastenersShown: hiding.fasteners === "shown",
     /** Hides the parts at `paths`, or shows them again when all of them are hidden. A path outside Show only ends it. */
     toggle(paths: readonly string[]) {
       const found = paths.filter((path) => known.has(path));

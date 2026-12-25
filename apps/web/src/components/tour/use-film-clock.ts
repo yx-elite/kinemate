@@ -13,7 +13,7 @@ const HOLDS = 150;
 export type FilmSpeed = { speed: number; loop: boolean };
 
 /** A moment of the film: `t` seconds into `pass`. In a `gap` no shot shows, and it is the last picture of the shot before. */
-export type FilmPlace = { pass: Pass; t: number; gap: boolean };
+type FilmPlace = { pass: Pass; t: number; gap: boolean };
 
 /**
  * Where the tour's line stands: the playhead's place in the cycle, and which loop of the tour that is.

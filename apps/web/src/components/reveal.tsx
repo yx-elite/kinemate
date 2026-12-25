@@ -129,10 +129,10 @@ const TURN_STILL = {
  * new height only once the new content is in. Content that changes under the same `id`, such as
  * numbers read again, just changes. Keep showing the old content until the new is ready, so a turn
  * never shows an empty box. With less motion asked for, the content only fades. That only changes the
- * turn itself: what turns inside, such as a spinner, moves as it always does. `className` goes on the
- * turning block. The box does not clip, so put it inside something that does.
+ * turn itself: what turns inside, such as a spinner, moves as it always does. The box does not
+ * clip, so put it inside something that does.
  */
-export function Turn({ id, children, className }: { id: string; children: ReactNode; className?: string }) {
+export function Turn({ id, children }: { id: string; children: ReactNode }) {
   // The content drawn now. The old one stays until it has faded, so the height eases after it, not when `id` changes.
   const [drawn, setDrawn] = useState(id);
   const box = useEasedHeight<HTMLDivElement>(drawn);
@@ -142,7 +142,7 @@ export function Turn({ id, children, className }: { id: string; children: ReactN
   return (
     <div ref={box}>
       <AnimatePresence initial={false} mode="wait">
-        <motion.div key={id} ref={landed} {...(reduce ? TURN_STILL : TURN)} className={className}>
+        <motion.div key={id} ref={landed} {...(reduce ? TURN_STILL : TURN)}>
           {children}
         </motion.div>
       </AnimatePresence>

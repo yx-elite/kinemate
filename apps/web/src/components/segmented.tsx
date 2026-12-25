@@ -9,7 +9,7 @@ import type { AnimatedIcon } from "@/components/still-icon";
 import { Tag } from "@/components/tag";
 import { useThumb } from "@/hooks/use-thumb";
 
-export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; count?: number; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
+export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
 
 type Props<V extends string> = {
   label: string;
@@ -62,7 +62,7 @@ export function Segmented<V extends string>({ label, value, onChange, choices, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow, icons }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
+function Segment({ value, label, icon: Icon, soon, sizing, flat, narrow, icons }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
@@ -75,7 +75,6 @@ function Segment({ value, label, icon: Icon, count, soon, sizing, flat, narrow, 
       {Icon && <Icon ref={ref} size={15} />}
       <span className={cn("truncate", narrow && "max-sm:[:not([data-checked])>&]:sr-only", icons && "sr-only")}>{label}</span>
       {soon && <Tag>{t("shell.soon")}</Tag>}
-      {count !== undefined && <span className="text-[11px] text-muted-foreground tabular-nums">{count}</span>}
     </Radio.Root>
   );
 }

@@ -85,8 +85,8 @@ export function SplitSheet({ side, title, description, className, children }: { 
 }
 
 /** What stands at the left of a dialog's foot, beside its buttons: where the thing goes, or what stays private. */
-export const FootNote = ({ className, children }: { className?: string; children: ReactNode }) => (
-  <div className={cn("mr-auto flex min-h-7 min-w-0 items-center gap-1.5 pl-2 text-xs text-muted-foreground max-sm:order-last", className)}>{children}</div>
+export const FootNote = ({ children }: { children: ReactNode }) => (
+  <div className="mr-auto flex min-h-7 min-w-0 items-center gap-1.5 pl-2 text-xs text-muted-foreground max-sm:order-last">{children}</div>
 );
 
 /** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. `note` stands at the left. */

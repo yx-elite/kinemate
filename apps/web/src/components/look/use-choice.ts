@@ -8,7 +8,7 @@ import type { History } from "@/components/model/use-history";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import { same, useOwnSaves } from "@/hooks/use-new-saved";
 import { useUnsent } from "@/hooks/use-unsent";
-import type { LookState } from "./look-panel";
+import type { LookState } from "./parts";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
 const SAVE_AFTER = 400;

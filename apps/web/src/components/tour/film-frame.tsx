@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CalloutWords, CaptionWords, CinemaWords } from "./tour-words";
 
 /** What the film says over a shot: its number in the tour, its title and words, and the look they show in. */
-export type FilmWords = { id: string; n: number; title: string; words?: string; look: TourLook };
+type FilmWords = { id: string; n: number; title: string; words?: string; look: TourLook };
 
 /** The place of the film's picture on the stage, as the style of `FilmFrame`: set straight on it as the frame glides. */
 export const frameStyle = ({ left, top, width, height }: Frame) => ({ "--film-left": `${left}px`, "--film-top": `${top}px`, "--film-width": `${width}px`, "--film-height": `${height}px` });

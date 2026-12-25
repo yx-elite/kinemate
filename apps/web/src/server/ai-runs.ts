@@ -832,7 +832,7 @@ export function createRuns({
     },
 
     /** Stops the module's run, if one goes on, such as when this computer stops building it. */
-    stopModule: (module: ModuleRef, end: "lock-lost" = "lock-lost") => stopCurrent(ofModule(module), end),
+    stopModule: (module: ModuleRef) => stopCurrent(ofModule(module), "lock-lost"),
 
     /** Stops the run that goes on, and waits until its usage line is written. For when the helper quits. */
     async stopAll(): Promise<void> {
