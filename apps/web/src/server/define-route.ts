@@ -49,7 +49,7 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
       // The page went on without the answer, such as after another choice: nobody reads this, and nothing broke.
       if (request.signal.aborted) return fail(499, "STOPPED", t("errors.stopped"));
       console.error(error);
-      return fail(500, "INTERNAL", t("errors.unexpected"));
+      return fail(500, "INTERNAL", t("errors.crashed"));
     }
   };
 }

@@ -423,7 +423,7 @@ describe("AI runs", () => {
     // A fault of the computer's names files of yours: that stays in the terminal.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const full = new Error("ENOSPC: no space left on device, mkdir '/Users/engineer-a/kinemate/runs/run-1/questions'");
-    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Something went wrong in Kinemate. Check the terminal for details.");
+    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Kinemate hit a problem it didn't expect. Try again, or restart Kinemate.");
     expect(logged).toHaveBeenCalledWith(full);
     logged.mockRestore();
   });

@@ -17,7 +17,10 @@ beforeEach(() => {
   vi.stubEnv("PORT", "3000");
   handler.mockClear();
 });
-afterEach(() => vi.unstubAllEnvs());
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.restoreAllMocks();
+});
 
 describe("defineRoute", () => {
   it("answers requests sent to its own address, as 127.0.0.1 or localhost", async () => {
@@ -47,6 +50,18 @@ describe("defineRoute", () => {
     vi.stubEnv("KINEMATE_ALLOWED_HOSTS", "mac.tailnet.ts.net, mac.local:3000");
     for (const host of ["mac.tailnet.ts.net", "mac.local:3000"]) expect((await send(host)).status).toBe(200);
     for (const host of ["other.tailnet.ts.net", "mac.local", ""]) expect((await send(host)).status).toBe(403);
+  });
+});
+
+describe("a helper route that fails for a reason nobody expected", () => {
+  it("says what to do next, in words that are true in a browser and in the desktop app, which has no terminal", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    handler.mockRejectedValueOnce(new Error("EIO: i/o error, read"));
+    const response = await send("127.0.0.1:3000");
+    expect(response.status).toBe(500);
+    const { message } = (await response.json()).error;
+    expect(message).toContain("Try again");
+    expect(message).not.toMatch(/terminal|EIO/);
   });
 });
 

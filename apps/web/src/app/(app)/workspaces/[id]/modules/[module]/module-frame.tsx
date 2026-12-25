@@ -7,12 +7,16 @@ import type { ModulePage } from "@/components/app-shell/nav";
 import { BuilderProvider } from "@/components/builder-state";
 import { OpenTab } from "@/components/desktop/use-tabs";
 import { Missing } from "@/components/page/missing";
+import { MissingCard } from "@/components/page/missing-card";
 import { ModulePanel } from "@/components/panels/module-panel";
 import type { Viewing } from "@/lib/hrefs";
 
 type Loaded = { workspace: OpenedWorkspace; module: ModuleSummary };
 
-/** What every module page shares: the module panel and the builder state, or a message when the module can't open. */
+/**
+ * What every module page shares: the module panel and the builder state, or a message when the module can't open. When only
+ * what one page reads can't be read, the message stands in that page's place, and the panel still leads to the others.
+ */
 export async function ModuleFrame({
   params,
   current,
@@ -40,6 +44,7 @@ export async function ModuleFrame({
   // The STEP file the module is on is the module as it is now, whatever the address names.
   const shown = viewing?.revision === found.revision ? { version: viewing?.version } : viewing;
 
+  const page = await catchKinemateError(Promise.resolve(children(loaded)));
   const settings = await loadSettings();
   const others = inUsualOrder(workspace.id, workspace.modules.filter((other) => other.id !== found.id), settings);
 
@@ -52,7 +57,7 @@ export async function ModuleFrame({
     >
       <OpenTab workspace={workspace.id} module={found.id} name={found.name} workspaceName={workspace.name} />
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
-        {children(loaded)}
+        {page instanceof KinemateError ? <MissingCard title={t("workspace.missing.module")} message={page.message} /> : page}
       </BuilderProvider>
     </Frame>
   );

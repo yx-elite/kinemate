@@ -28,8 +28,8 @@ test("? opens the shortcuts panel with Windows' words, never while you type, and
   // In a field "?" is only a sign. Search has its own way to the panel.
   await page.keyboard.press("Control+k");
   const search = page.getByRole("dialog", { name: "Quick search" });
-  await search.getByRole("textbox").press("?");
-  await expect(search.getByRole("textbox")).toHaveValue("?");
+  await search.getByRole("combobox").press("?");
+  await expect(search.getByRole("combobox")).toHaveValue("?");
   await expect(panel(page)).toBeHidden();
   await search.getByRole("button", { name: "Keyboard shortcuts" }).click();
   await expect(panel(page)).toBeVisible();

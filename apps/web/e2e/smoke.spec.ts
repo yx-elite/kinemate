@@ -1,7 +1,11 @@
+import { mkdir, rm } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
+import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { inDesktopApp } from "./desktop-app";
+import { testWorkspaces } from "../playwright.config";
+import { fakeApp, inDesktopApp } from "./desktop-app";
+import { makeLine } from "./helpers";
 
 test("home page opens", { tag: ["@home"] }, async ({ page }) => {
   await page.goto("/");
@@ -25,6 +29,35 @@ test("an address with no page says so inside the app, with the way back, and lea
   await page.goto("/nothing/here");
   const [bar, card] = [await page.getByRole("banner").boundingBox(), await page.getByRole("alert").filter({ hasText: "There is no page here" }).boundingBox()];
   expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
+});
+
+test("a page that fails while it is drawn says so in Kinemate's own words, keeps the window's buttons on Windows, and opens again with Try again", { tag: ["@home", "@desktop", "@model"] }, async ({ page, baseURL }) => {
+  const parent = path.join(testWorkspaces, "smoke");
+  const workspace = await makeLine(baseURL!, parent);
+  await inDesktopApp(page, { platform: "win32" });
+  // A folder where a file belongs: the page can't read it, for a reason Kinemate has no words for.
+  const look = path.join(workspace.path, "modules", "infeed", "look.json");
+  await mkdir(look);
+  for (const way of ["load", "link"] as const) {
+    if (way === "load") await page.goto(`/workspaces/${workspace.id}/modules/infeed`);
+    else {
+      await page.goto(`/workspaces/${workspace.id}`);
+      await page.getByRole("main").getByRole("link", { name: "Infeed", exact: true }).click();
+    }
+    const problem = page.getByRole("alert").filter({ hasText: "Kinemate hit a problem it didn't expect." });
+    await expect(problem, way).toBeVisible();
+    await page.getByRole("button", { name: "Minimise" }).click();
+    expect(await (await fakeApp(page)).evaluate((app) => app.asked), way).toEqual(["minimise"]);
+    const [row, card] = [await page.locator("[data-desktop-row]").boundingBox(), await problem.boundingBox()];
+    expect(card!.y, way).toBeGreaterThanOrEqual(row!.y + row!.height);
+
+    await rm(look, { recursive: true });
+    await problem.getByRole("button", { name: "Try again" }).click();
+    await expect(page.getByRole("heading", { name: "Infeed", exact: true }), way).toBeVisible();
+    await expect(page.locator("html"), way).toHaveAttribute("data-desktop", "win32");
+    await mkdir(look);
+  }
+  await rm(parent, { recursive: true, force: true });
 });
 
 // A web page can point its own name at 127.0.0.1 (DNS rebinding). Its requests reach this app, but

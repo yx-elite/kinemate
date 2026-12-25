@@ -1,8 +1,8 @@
-import { access, mkdir, rm } from "node:fs/promises";
+import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
-import { tile } from "./helpers";
+import { heldAnswer, tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
 
@@ -303,4 +303,110 @@ test("a workspace whose folder is gone says so instead of crashing", { tag: ["@h
   await page.goto(`/workspaces/${workspace.id}`);
   await expect(main(page).getByRole("alert")).toContainText("can't open this workspace");
   await expect(main(page).getByRole("alert")).toContainText("Gone job.kinemate");
+});
+
+/** Presses Cancel once the helper has done what the dialog asked, and only then lets its answer through. */
+async function cancelBeforeAnswer(page: Page, held: Awaited<ReturnType<typeof heldAnswer>>) {
+  await held.asked;
+  await dialog(page).getByRole("button", { name: "Cancel" }).click();
+  await expect(dialog(page)).toBeHidden();
+  held.answer();
+}
+
+test("Cancel while a workspace is still being made or opened leaves you where you are, with it on your list", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const shared = await makeWorkspace(request, baseURL!, "Shared job");
+  await send(request, baseURL!, "DELETE", "workspaces/recent");
+  await page.goto("/");
+
+  const making = await heldAnswer(page, "**/api/workspaces");
+  await main(page).getByRole("button", { name: "New workspace" }).click();
+  await dialog(page).getByLabel("Name").fill("Slow job");
+  await dialog(page).getByRole("button", { name: "Create workspace" }).click();
+  await cancelBeforeAnswer(page, making);
+  await expect(page.getByRole("link", { name: "Open Slow job" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+
+  const opening = await heldAnswer(page, "**/api/workspaces/open");
+  await main(page).getByRole("button", { name: "Open folder…" }).click();
+  await dialog(page).getByRole("button", { name: "Shared job Workspace" }).click();
+  await dialog(page).getByRole("button", { name: "Open workspace" }).click();
+  await cancelBeforeAnswer(page, opening);
+  await expect(page.getByRole("link", { name: "Open Shared job" })).toBeVisible();
+  await expect(page).toHaveURL("/");
+  expect(await onDisk(shared.path)).toBe(true);
+});
+
+const stepFile = (name: string) => ({ name, mimeType: "application/step", buffer: Buffer.from("ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nDATA;\r\n") });
+
+/** Adds a module from a STEP file, up to the click that makes it. */
+async function addInfeed(page: Page) {
+  await main(page).getByRole("button", { name: "Add module" }).click();
+  await dialog(page).getByLabel("STEP file").setInputFiles(stepFile("Infeed.step"));
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+}
+
+test("Cancel while a module is still being made sends no file, and leaves you where you are", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  const sent: string[] = [];
+  page.on("request", (asked) => void (asked.method() === "POST" && asked.url().includes("/revisions") && sent.push(asked.url())));
+  const making = await heldAnswer(page, "**/modules");
+  await addInfeed(page);
+  await cancelBeforeAnswer(page, making);
+  await expect(tile(page, "Infeed")).toBeVisible();
+  await expect(page).toHaveURL(`/workspaces/${workspace.id}`);
+  expect(sent).toEqual([]);
+});
+
+test("another file after one that failed goes into the module already made, under the name the dialog shows", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  let failing = true;
+  await page.route("**/revisions**", (route) => (failing && route.request().method() === "POST" ? route.fulfill({ status: 500, json: { error: { code: "TEST", message: "The disk is full." } } }) : route.fallback()));
+  await addInfeed(page);
+  await expect(dialog(page).getByRole("alert")).toContainText("The disk is full.");
+
+  failing = false;
+  await dialog(page).getByLabel("STEP file").setInputFiles(stepFile("Outfeed.step"));
+  await expect(dialog(page).getByRole("button", { name: /^Outfeed\.step/ })).toBeVisible();
+  await expect(dialog(page).getByText("modules/infeed")).toBeVisible();
+  await expect(dialog(page).getByLabel("Name")).toHaveValue("Infeed");
+  await dialog(page).getByRole("button", { name: "Add module" }).click();
+  await expect(page).toHaveURL(`/workspaces/${workspace.id}/modules/infeed`);
+  await expect(page.getByRole("region", { name: "Source files" })).toContainText("Outfeed.step");
+});
+
+test("why a workspace didn't open goes away once you pick another one or another folder", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const newer = await makeWorkspace(request, baseURL!, "Newer job");
+  await makeWorkspace(request, baseURL!, "Other job");
+  await writeFile(path.join(newer.path, "workspace.json"), JSON.stringify({ format: 999 }));
+  await page.goto("/");
+  await main(page).getByRole("button", { name: "Open folder…" }).click();
+  const refused = dialog(page).getByRole("alert");
+  const openNewer = async () => {
+    await dialog(page).getByRole("button", { name: "Newer job Workspace" }).click();
+    await dialog(page).getByRole("button", { name: "Open workspace" }).click();
+    await expect(refused).toContainText("format 999");
+  };
+  await openNewer();
+  await dialog(page).getByRole("button", { name: "Other job Workspace" }).click();
+  await expect(refused).toBeHidden();
+
+  await openNewer();
+  await dialog(page).getByRole("button", { name: "Up one folder" }).click();
+  await expect(dialog(page).getByLabel("Folder path")).not.toHaveValue(parent);
+  await expect(refused).toBeHidden();
+});
+
+test("a module whose look can't be read says which file and why, on its Overview and on its 3D pages, and its other pages stay a click away", { tag: ["@home", "@model", "@look"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
+  await writeFile(path.join(workspace.path, "modules", "infeed", "look.json"), JSON.stringify({ format: 999 }));
+  for (const address of ["/model", "/model?view=look", "/model?view=motion", ""]) {
+    await page.goto(`/workspaces/${workspace.id}/modules/infeed${address}`);
+    await expect(main(page).getByRole("alert"), address).toContainText("Kinemate can't open this module");
+    await expect(main(page).getByRole("alert"), address).toContainText(/look\.json uses format 999, but this Kinemate reads up to format \d+\. Update Kinemate\./);
+  }
+  await page.getByRole("link", { name: "Versions", exact: true }).click();
+  await expect(main(page).getByRole("heading", { name: "Versions", exact: true })).toBeVisible();
 });

@@ -10,6 +10,7 @@ import { SparklesIcon } from "@/components/icons/sparkles";
 import { DOTS, type DotState } from "@/components/status-dot";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
+import { useNewestAnswer } from "@/hooks/use-newest-answer";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api } from "@/lib/api";
 import { Reveal, Swap } from "@/components/reveal";
@@ -17,6 +18,7 @@ import { cn } from "cn";
 import { Spinner } from "./check-parts";
 import { CheckList, FixActions, useProviderChecks } from "./provider-checks";
 import { kindName } from "./providers";
+import { forgetModels } from "./use-providers";
 
 type StatusState = { status: ProviderStatus | null; refresh: () => Promise<void> };
 
@@ -27,15 +29,12 @@ const StatusContext = createContext<StatusState>({ status: null, refresh: async 
  * Settings always agree. It asks the helper when the page shows and after every test.
  */
 export function ProviderStatusProvider({ children }: { children: ReactNode }) {
-  const [status, setStatus] = useState<ProviderStatus | null>(null);
-  async function refresh() {
-    try {
-      setStatus(await api.get("provider", ProviderStatus));
-    } catch {
-      // Keep the last answer. The next look at the page asks again.
-    }
-  }
-  useReadWhileShown(refresh);
+  const [status = null, read] = useNewestAnswer<ProviderStatus>(() => api.get("provider", ProviderStatus));
+  useReadWhileShown(read);
+  const refresh = () => {
+    forgetModels();
+    return read();
+  };
   return <StatusContext value={{ status, refresh }}>{children}</StatusContext>;
 }
 

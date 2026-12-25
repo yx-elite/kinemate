@@ -64,7 +64,7 @@ Leaving out filler words, your **Heard as** words and numbers as digits apply to
 - **Toggle**: a tap starts, and another tap stops.
 
 When no speech model is ready, the microphone says so, with a link to Settings › Voice. When the
-browser blocks the microphone, the bar says how to allow it.
+microphone is blocked, by the computer or by the browser, the bar says where to allow it.
 
 ## Models on this computer
 

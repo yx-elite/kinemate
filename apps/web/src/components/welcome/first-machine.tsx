@@ -32,6 +32,8 @@ export function useFirstMachine() {
   const action = useAction();
   const made = useRef<{ workspace: string; of: string }>(null);
   const { make, sent, stop, forget } = useNewModule();
+  // Whether the file is still wanted, for a workspace that is made after a Cancel.
+  const wanted = useRef(false);
 
   function choose(next: File) {
     action.clearError();
@@ -45,6 +47,7 @@ export function useFirstMachine() {
   }
 
   function drop() {
+    wanted.current = false;
     stop();
     action.clearError();
     setFile(undefined);
@@ -53,11 +56,13 @@ export function useFirstMachine() {
   const open = (onOpen: (href: string) => void) =>
     action.run(async () => {
       if (!file || !parent) return;
+      wanted.current = true;
       const of = [parent, name.trim()].join("\n");
       if (made.current?.of !== of) {
         made.current = { workspace: (await api.post("workspaces", OpenedWorkspace, { parent, name })).id, of };
         forget();
       }
+      if (!wanted.current) return;
       const { workspace } = made.current;
       const added = await make(workspace, nameFromFile(file.name) || name, file);
       if (!added) return;

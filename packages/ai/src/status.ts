@@ -10,9 +10,17 @@ const REMEMBER_MS = 60_000;
 /** The last answer of each way to the AI, and the locale its words are in. Settings shows them all, so each is remembered by itself. */
 const remembered = new Map<ProviderKind, { at: number; locale: string; status: Promise<KnownStatus> }>();
 
+let changes = 0;
+/**
+ * Goes up with every tick, key and sign-in, after each of which an AI may run another way or on another account.
+ * Whatever was read from an AI before the last one may no longer hold.
+ */
+export const aiChanges = (): number => changes;
+
 /** Called after every tick, so the next quiet status shows what the tick found. */
 export function forgetQuietStatus(): void {
   remembered.clear();
+  changes++;
 }
 
 /**

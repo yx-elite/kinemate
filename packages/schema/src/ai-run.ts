@@ -891,8 +891,9 @@ export type UsageBucket = z.infer<typeof UsageBucket>;
 
 /**
  * The Usage page: the runs of the stretch that match what you keep, added up, split by provider and
- * by day or month, with one page of them, newest first. `choices` lists what you can keep: every
- * provider, workspace and model in the stretch.
+ * by day or month, with one page of them, newest first. `count` and `workspaces` say how many runs
+ * match, and in how many workspaces. `choices` lists what you can keep: every provider, workspace
+ * and model in the stretch.
  */
 export const UsageReport = z.object({
   range: UsageRange,
@@ -902,6 +903,7 @@ export const UsageReport = z.object({
   buckets: z.array(UsageBucket),
   runs: z.array(UsageLine),
   count: z.int().nonnegative(),
+  workspaces: z.int().nonnegative(),
   page: z.int().min(1),
   pages: z.int().min(1),
   choices: z.object({ providers: z.array(ProviderKind), workspaces: z.array(Named), models: z.array(z.string()) }),

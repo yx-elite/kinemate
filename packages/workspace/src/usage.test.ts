@@ -141,6 +141,18 @@ describe("usage", () => {
       expect(plan.choices).toEqual({ providers: ["api-key", "claude-code"], workspaces: [{ id: "w2", name: "Cell B" }, { id: "w1", name: "Line A" }], models: ["claude-opus-5-5", "claude-sonnet-5-5"] });
     });
 
+    it("counts the workspaces of the runs it keeps, though you can still pick any of them", async () => {
+      await addUsage(run("2026-12-16T09:00", 1));
+      await addUsage(run("2026-12-16T10:00", 0.5, { ended: "failed" }));
+      await addUsage(run("2026-12-16T11:00", 0.25, { workspace: { id: "w2", name: "Cell B" } }));
+
+      expect((await usageReport({}, now)).workspaces).toBe(2);
+      expect((await usageReport({ ended: "failed" }, now)).workspaces).toBe(1);
+      const cell = await usageReport({ workspace: "w2" }, now);
+      expect([cell.workspaces, cell.choices.workspaces.length]).toEqual([1, 2]);
+      expect((await usageReport({ provider: "codex" }, now)).workspaces).toBe(0);
+    });
+
     it("counts the runs whose cost is estimated or unknown, and leaves an unknown cost out of the sum", async () => {
       await addUsage(run("2026-12-16T09:00", 1));
       await addUsage(run("2026-12-16T10:00", 0.5, { adapter: "codex", model: "gpt-6.2-sol", usdExact: false }));

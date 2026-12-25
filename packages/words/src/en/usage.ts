@@ -15,6 +15,8 @@ export const usage = {
     result: "Result",
     anyResult: "Any result",
   },
+  // The numbers on the page don't belong to what you just chose. `why` is a whole sentence.
+  notRead: "These are still the numbers from before. {{why}}",
   totals: {
     name: "Totals",
     cost: "Cost",

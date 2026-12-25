@@ -68,6 +68,8 @@ const MAP: Record<string, Area[] | typeof ALL> = {
 
   // Pages.
   [`${app}not-found.tsx`]: ["@home"],
+  [`${app}error.tsx`]: ["@home"],
+  [`${app}(app)/error.tsx`]: ["@home"],
   [`${app}(app)/page.tsx`]: ["@home"],
   [`${app}(app)/settings/`]: ["@settings"],
   [`${app}(app)/workspaces/[id]/page.tsx`]: ["@home"],

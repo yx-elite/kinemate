@@ -4,6 +4,7 @@ import { type ProviderKind, type RunEnd, RunEnd as RunEnds, type UsageQuery, Usa
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { useEffect, useRef, useState } from "react";
+import { ErrorNote } from "@/components/error-note";
 import { kindName } from "@/components/provider/providers";
 import { SectionCard } from "@/components/section-card";
 import { Segmented } from "@/components/segmented";
@@ -24,6 +25,7 @@ type Keep = Pick<UsageQuery, "provider" | "workspace" | "model" | "ended">;
  */
 export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSize: number }) {
   const [report, setReport] = useState(initial);
+  const [problem, setProblem] = useState<string>();
   const [range, setRange] = useState<UsageRange>(initial.range);
   const [keep, setKeep] = useState<Keep>({});
   const [page, setPage] = useState(1);
@@ -37,7 +39,14 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
     }
     const abort = new AbortController();
     const query = new URLSearchParams(Object.entries({ range, page: String(page), ...keep }).filter((entry): entry is [string, string] => Boolean(entry[1])));
-    api.get(`usage/report?${query}`, UsageReport, abort.signal).then(setReport, () => undefined);
+    api.get(`usage/report?${query}`, UsageReport, abort.signal).then(
+      (read) => {
+        setReport(read);
+        setProblem(undefined);
+      },
+      // One a newer choice stopped is no failure.
+      (failure: Error) => !abort.signal.aborted && setProblem(failure.message),
+    );
     return () => abort.abort();
   }, [range, keep, page]);
 
@@ -67,10 +76,12 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
         </div>
       </div>
 
+      <ErrorNote>{problem && t("usage.notRead", { why: problem })}</ErrorNote>
+
       <SectionCard ariaLabel={t("usage.totals.name")}>
         <dl className="grid grid-cols-2 divide-border/50 md:grid-cols-4 md:divide-x">
           <Stat label={t("usage.totals.cost")} value={totalUsdText(report.total)} detail={costNote(report.total)} />
-          <Stat label={t("usage.totals.runs")} value={numberText(report.total.runs)} detail={t("usage.totals.inWorkspaces", { count: choices.workspaces.length })} />
+          <Stat label={t("usage.totals.runs")} value={numberText(report.total.runs)} detail={t("usage.totals.inWorkspaces", { count: report.workspaces })} />
           <Stat label={t("usage.totals.tokens")} value={countText(tokens(report.total))} detail={t("usage.totals.fromCache", { tokens: countText(report.total.tokens.cacheRead) })} />
           <Stat
             label={t("usage.totals.average")}

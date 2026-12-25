@@ -1,4 +1,4 @@
-import { adapterFor, capabilitiesOf, type Connection } from "@kinemate/ai";
+import { adapterFor, aiChanges, capabilitiesOf, type Connection } from "@kinemate/ai";
 import type { PlanUsage, ProviderKind, UsageAccount, UsageStart } from "@kinemate/schema";
 import { loadSettings, usageSummary } from "@kinemate/workspace";
 import { connectionOf } from "./ai-runs";
@@ -7,18 +7,20 @@ import { connectionOf } from "./ai-runs";
 const KEEP_MS = 60_000;
 
 /** The newest read of each AI's plan, by its way and program, so a read of one AI never takes the place of another's still on its way. */
-const kept = new Map<string, { at: number; plan: Promise<PlanUsage | null> }>();
+const kept = new Map<string, { at: number; changes: number; plan: Promise<PlanUsage | null> }>();
 
 /**
  * Your plan, its limits and the account it belongs to, read from the AI's program, such as your
- * Claude Code, at most once a minute. Null for a way with no plan, such as an API key, before the AI
+ * Claude Code, at most once a minute, and again once Settings may have changed the way it runs
+ * (`aiChanges`). Null for a way with no plan, such as an API key, before the AI
  * is set up, or when it can't answer: the screens then show the limits the newest run saw.
  */
 export async function usageAccount(): Promise<UsageAccount> {
+  const changes = aiChanges();
   const { provider } = await loadSettings();
   if (!provider) return { provider: null, planLimit: false, plan: null, withKey: false, exactCost: true };
   const { connection, ...way } = await wayOf(provider.kind);
-  return { provider: provider.kind, ...way, plan: way.planLimit && connection ? await planUsage(connection) : null };
+  return { provider: provider.kind, ...way, plan: way.planLimit && connection ? await planUsage(connection, changes) : null };
 }
 
 /**
@@ -39,18 +41,18 @@ async function wayOf(kind: ProviderKind) {
   return { connection, planLimit: can.planLimit, withKey: connection ? !!connection.apiKey : kind === "api-key", exactCost: can.exactCost };
 }
 
-async function planUsage(connection: Connection): Promise<PlanUsage | null> {
+async function planUsage(connection: Connection, changes: number): Promise<PlanUsage | null> {
   const adapter = adapterFor(connection.kind);
   if (!adapter.readPlan) return null;
   const key = `${connection.kind}\n${connection.program}`;
   const last = kept.get(key);
-  if (last && Date.now() - last.at <= KEEP_MS) return last.plan;
+  if (last?.changes === changes && Date.now() - last.at <= KEEP_MS) return last.plan;
   const plan = adapter.readPlan(connection).catch((error: unknown) => {
     console.error("Kinemate couldn't read your plan:", error);
     // Asked again next time: the program may only have been busy updating.
     if (kept.get(key)?.plan === plan) kept.delete(key);
     return null;
   });
-  kept.set(key, { at: Date.now(), plan });
+  kept.set(key, { at: Date.now(), changes, plan });
   return plan;
 }

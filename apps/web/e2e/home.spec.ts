@@ -82,3 +82,44 @@ test("a teammate sees the name and picture you chose in Settings on the module y
     await changeSettings({ profile: undefined });
   }
 });
+
+test("in Search the arrow keys keep the chosen row in sight and tell a screen reader which one it is, also with the pointer on the list", { tag: ["@home", "@settings"] }, async ({ page, baseURL }) => {
+  for (let i = 0; i < 5; i++) await makeLine(baseURL!, path.join(folder, `line-${i}`));
+  await page.goto("/");
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog");
+  const field = search.getByLabel("Search workspaces, modules and settings", { exact: true });
+  await expect(field).toBeFocused();
+  // Five workspaces, their modules, then the pages of Settings: more rows than the list shows at once.
+  const rows = search.getByRole("option");
+  await expect(rows).toHaveCount(17);
+  const chosen = async (at: number) => {
+    const row = rows.nth(at);
+    await expect(row).toHaveAttribute("aria-selected", "true");
+    await expect(search.getByRole("option", { selected: true })).toHaveCount(1);
+    await expect(row).toBeInViewport({ ratio: 0.99 });
+    await expect(field).toHaveAttribute("aria-activedescendant", /./);
+    expect(await field.getAttribute("aria-activedescendant")).toBe(await row.getAttribute("id"));
+  };
+  await rows.nth(1).hover();
+  await chosen(1);
+  for (let press = 0; press < 12; press++) await page.keyboard.press("ArrowDown");
+  await chosen(13);
+  for (let press = 0; press < 13; press++) await page.keyboard.press("ArrowUp");
+  await chosen(0);
+  // Up from the first row goes round to the last.
+  await page.keyboard.press("ArrowUp");
+  await chosen(16);
+  await page.keyboard.press("Enter");
+  await expect(page).toHaveURL("/settings/about");
+});
+
+test("when Search can't read your workspaces it says why, never that nothing matches", { tag: ["@home"] }, async ({ page }) => {
+  await page.route("**/api/search", (route) => route.fulfill({ status: 409, json: { error: { code: "TEST", message: "The list can't be read." } } }));
+  await page.goto("/");
+  await page.keyboard.press("ControlOrMeta+k");
+  const search = page.getByRole("dialog");
+  await search.getByLabel("Search workspaces, modules and settings", { exact: true }).fill("Infeed");
+  await expect(search.getByRole("alert")).toHaveText("The list can't be read.");
+  await expect(search.getByText("No matching")).toHaveCount(0);
+});

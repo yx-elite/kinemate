@@ -89,6 +89,8 @@ app's bridge (`window.kinemateDesktop`) is there.
 - **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand
   at the row's left (the row leaves them 80 px, except in full screen). On Windows the page draws
   minimise, maximise and close, and asks the app through the bridge (`apps/desktop/window.cjs`).
+  A page that fails for a reason nobody expected (`error.tsx`) keeps the row, so the window can still be moved
+  and closed.
 - A page keeps nothing alive when you switch tabs: the tab comes back to the same address, and the
   page loads again.
 

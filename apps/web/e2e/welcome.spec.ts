@@ -1,7 +1,7 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { freshLine } from "./helpers";
+import { freshLine, heldAnswer } from "./helpers";
 import { browserOpened, changeSettings, fakeFinishesSignIn, fakeSays, freshAi, readSettings, savedTestKey } from "./provider";
 
 freshAi({ firstStart: true });
@@ -347,6 +347,23 @@ test.describe("the first machine", () => {
     await open(page).click();
     await expect(page).toHaveURL(/\/modules\/[^/]+$/);
     expect((await readdir(line.parent)).filter((name) => name.startsWith("Line 4 palletizer"))).toEqual(["Line 4 palletizer.kinemate"]);
+  });
+
+  test("Cancel while the workspace is still being made sends nothing more, and gives the file back", { tag: ["@welcome"] }, async ({ page }) => {
+    const sent: string[] = [];
+    page.on("request", (asked) => void (asked.method() === "POST" && asked.url().includes("/modules") && sent.push(asked.url())));
+    const making = await heldAnswer(page, "**/api/workspaces");
+    await picker(page).setInputFiles(step);
+    await open(page).click();
+    await making.asked;
+    await page.getByRole("button", { name: "Cancel" }).click();
+    await expect(question(page, "Open your first machine")).toBeVisible();
+    making.answer();
+    // A file can be opened again only once the work before it has ended.
+    await picker(page).setInputFiles(step);
+    await expect(open(page)).toBeEnabled();
+    expect(sent).toEqual([]);
+    await expect(page).toHaveURL("/welcome");
   });
 
   test("a colleague's folder opens from here too", { tag: ["@welcome", "@home"] }, async ({ page }) => {

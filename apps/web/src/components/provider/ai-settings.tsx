@@ -152,7 +152,7 @@ function ProviderCard({ info, entry, kind, active, checks, onUse, settle, accoun
         {account && <PlanLimitsRow {...account} show={active && ready} />}
         {info.key &&
           (entry?.keySaved ? (
-            <SavedKey info={info} entry={entry} active={active} after={settle} use={other ? { label: t(other === info.key.mode ? "provider.key.use" : "provider.key.useSignIn"), run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
+            <SavedKey info={info} entry={entry} active={active} onRemoved={checks.reset} after={settle} use={other ? { label: t(other === info.key.mode ? "provider.key.use" : "provider.key.useSignIn"), run: () => void checks.run(other).then(settle) } : undefined} busy={checks.running} />
           ) : (
             <KeyRow keyOf={info.key} checks={checks} after={settle} />
           ))}
@@ -181,9 +181,10 @@ function KeyRow({ keyOf, checks, after }: { keyOf: NonNullable<ProviderInfo["key
  * A saved key, and Remove key, which asks first. Without its key, Claude Code's API key way can't reach
  * the AI, and another AI goes back to its own sign-in. Claude Code with your sign-in never used it, so
  * there `use` offers Use key: the ticks of its API key way, with the saved key. With the key, `use`
- * offers Use sign-in instead, and the key stays saved.
+ * offers Use sign-in instead, and the key stays saved. `onRemoved` takes away the ticks the key passed:
+ * they would hide the next step.
  */
-function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInfo; entry: ProviderEntry; active: boolean; after: () => void; use?: { label: string; run: () => void }; busy: boolean }) {
+function SavedKey({ info, entry, active, onRemoved, after, use, busy }: { info: ProviderInfo; entry: ProviderEntry; active: boolean; onRemoved: () => void; after: () => void; use?: { label: string; run: () => void }; busy: boolean }) {
   const { kind } = entry;
   const alone = kind === "api-key";
   return (
@@ -197,7 +198,7 @@ function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInf
               {use.label}
             </Button>
           )}
-          <AskFirst label={t("provider.key.remove")} title={t("provider.key.removeAsk")} description={t("provider.key.removeAbout")} done={t("provider.key.removed")} atEdge run={() => api.delete("provider/key", { kind })} after={after}>
+          <AskFirst label={t("provider.key.remove")} title={t("provider.key.removeAsk")} description={t("provider.key.removeAbout")} done={t("provider.key.removed")} atEdge run={() => api.delete("provider/key", { kind }).then(onRemoved)} after={after}>
             {alone && active ? t("provider.key.thenStops") : t(kind === "claude-code" ? "provider.key.thenKeeps" : "provider.key.thenGoesBack", { program: info.name })}
           </AskFirst>
         </div>

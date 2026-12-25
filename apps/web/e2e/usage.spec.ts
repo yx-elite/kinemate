@@ -121,6 +121,35 @@ test("Settings › Usage adds up the runs, splits them by provider, and keeps wh
   await expect(totals).toContainText("Runs3");
 });
 
+test("Settings › Usage counts only the workspaces of the runs it shows", { tag: ["@settings"] }, async ({ page }) => {
+  const lines = [usageLine(minutesAgo(2), 0.5), usageLine(minutesAgo(1), 0.25, { workspace: { id: "w2", name: "Cell B" } })];
+  await writeFile(usageFile, `${lines.map((line) => JSON.stringify(line)).join("\n")}\n`);
+  await page.goto("/settings/usage");
+  const totals = page.getByRole("region", { name: "Totals" });
+  await expect(totals).toContainText("In 2 workspaces");
+  await page.getByRole("button", { name: "Workspace: All workspaces" }).click();
+  await page.getByRole("menuitemradio", { name: "Cell B" }).click();
+  await expect(totals).toContainText("Runs1");
+  await expect(totals).toContainText("In 1 workspace");
+  await expect(totals).not.toContainText("In 1 workspaces");
+});
+
+test("Settings › Usage says so when it can't read the runs you asked for, until it can again", { tag: ["@settings"] }, async ({ page }) => {
+  await writeFile(usageFile, `${JSON.stringify(usageLine(minutesAgo(1), 0.25))}\n`);
+  await page.goto("/settings/usage");
+  const totals = page.getByRole("region", { name: "Totals" });
+  await expect(totals).toContainText("Runs1");
+
+  await page.route("**/api/usage/report**", (route) => route.fulfill({ status: 409, json: { error: { code: "TEST", message: "The usage file can't be read." } } }));
+  await page.getByRole("radio", { name: "12 months" }).click();
+  const problem = page.getByRole("main").getByRole("alert");
+  await expect(problem).toContainText("The usage file can't be read.");
+  await page.unroute("**/api/usage/report**");
+  await page.getByRole("radio", { name: "7 days" }).click();
+  await expect(problem).toBeHidden();
+  await expect(totals).toContainText("Runs1");
+});
+
 test("Settings › Usage shows a cost Kinemate estimated as estimated, and one it has no price for as unknown, for any AI", { tag: ["@settings"] }, async ({ page }) => {
   const tokens = { in: 400, out: 90, cacheRead: 800, cacheWrite: 0 };
   await writeFile(
