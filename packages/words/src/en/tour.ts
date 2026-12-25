@@ -129,8 +129,8 @@ export const tour = {
     setHints: { start: "Set the start to the view now", end: "Set the end to the view now" },
     // Opens the rest of the settings. Beside it stands what they are.
     more: "More",
-    moreHolds: "Words, length, see through",
-    moreHoldsWalk: "Starts, way in, words",
+    moreHolds: "Length, see through, view",
+    moreHoldsWalk: "Starts, way in, length",
     play: "Play shot",
     // The step of the motion that the shot starts together with.
     startsWith: "Starts with",
@@ -139,9 +139,10 @@ export const tour = {
     // How the film goes from the shot before into this one.
     wayIn: "Way in",
     wayInLabel: "How the film goes into the shot",
-    // What the film says under the title of the shot.
-    words: "Words of the shot",
-    wordsHint: "Words under the title",
+    // What the film says under the title of the shot: the small name over its box, the box for screen readers, and grey words in it while it is empty.
+    words: "Description",
+    wordsLabel: "Description of the shot",
+    wordsHint: "Shows under the title",
     // How long the shot lasts.
     length: "Length",
     // The view of the shot was set by hand. The button takes the one that Kinemate makes. "Framing" is what a picture shows and what it leaves out.
@@ -292,9 +293,9 @@ export const tour = {
     throughWay: "looks through what is in the way",
     throughParts_one: "looks through {{count}} part",
     throughParts_other: "looks through {{count}} parts",
-    // Its title, and the words under it.
+    // Its title, and the description under it.
     named: "named “{{title}}”",
-    newWords: "new words",
-    noWords: "no words",
+    newWords: "new description",
+    noWords: "no description",
   },
 } as const;

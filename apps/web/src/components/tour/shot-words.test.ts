@@ -41,7 +41,7 @@ describe("a change of one shot, in words", () => {
     [said({ seeThrough: "auto" }), "Shot 2: looks through what is in the way"],
     [said({ seeThrough: undefined }, { before: { seeThrough: ["/m/guard"] } }), "Shot 2: looks through nothing"],
     [said({ title: "Up" }), "Shot 2: named “Up”"],
-    [said({ words: "It goes up." }), "Shot 2: new words"],
+    [said({ words: "It goes up." }), "Shot 2: new description"],
     [said({ camera: { ...ends(3000), follow: "box" } }, { stood: ends(3000) }), "Shot 2: follows Carton"],
     // Its camera only went along with the carton.
     [said({ step: "up", at: undefined, camera: { ...ends(3000), follow: "box" } }, { before: { camera: { start: { position: [2000, 0, 0], target: [-1000, 0, 0] }, end: { position: [-1000, 3000, 0], target: [-1000, 0, 0] }, follow: "box" } } }), "Shot 2: starts with Lift to 100 mm"],
