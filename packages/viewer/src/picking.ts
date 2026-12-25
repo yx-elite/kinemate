@@ -1,8 +1,9 @@
 import { type Intersection, InstancedMesh, Matrix3, Matrix4, Mesh, type MeshStandardMaterial, type Object3D, type Plane, type Raycaster, Sphere, Triangle, Vector3 } from "three";
-import { acceleratedRaycast, MeshBVH } from "three-mesh-bvh";
+import { acceleratedRaycast } from "three-mesh-bvh";
 import { KEEP } from "./cut.ts";
 import { fillsCut } from "./finish-shaders.ts";
 import type { PartIndex, Piece } from "./part-index.ts";
+import { treeOf } from "./placed.ts";
 import type { Face } from "./placement.ts";
 
 // Every mesh asks its search tree first, when it has one. A copy of a mesh drawn many times is
@@ -26,7 +27,7 @@ function prepare(model: Object3D, raycaster: Raycaster) {
       if (!mesh.geometry.boundingSphere) mesh.geometry.computeBoundingSphere();
       sphere.copy(mesh.geometry.boundingSphere!);
     }
-    if (raycaster.ray.intersectsSphere(sphere.applyMatrix4(mesh.matrixWorld))) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
+    if (raycaster.ray.intersectsSphere(sphere.applyMatrix4(mesh.matrixWorld))) treeOf(mesh.geometry);
   });
 }
 
@@ -63,7 +64,7 @@ export function prepareSome(model: Object3D, more: () => boolean): boolean {
   });
   for (const mesh of meshes) {
     if (!more()) return false;
-    if (!mesh.geometry.boundsTree) mesh.geometry.boundsTree = new MeshBVH(mesh.geometry);
+    treeOf(mesh.geometry);
   }
   return true;
 }
