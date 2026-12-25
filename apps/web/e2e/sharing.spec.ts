@@ -272,6 +272,8 @@ test("the parts the main tour hides stay out of a shared file until you switch t
   /** Saves the file, and gives how many bytes it has. */
   const save = async (name: string) => {
     await share.getByRole("button", { name: "Save file" }).click();
+    // The name shows while the file is still being saved. Done says that it is there.
+    await expect(share.getByRole("button", { name: "Done" })).toBeFocused();
     await expect(share.getByText(name)).toBeVisible();
     await page.keyboard.press("Enter");
     await expect(share).toHaveCount(0);
