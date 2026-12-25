@@ -1,5 +1,6 @@
-import { type Again, againOf, boxMiddle, carriedThings, dollyOf, type DrawnBox, type Film, type FilmShot, filmOf, goInto, lineAt, movedPoint, moverOf, placesOf, playheadAt, type PlayedMotion, STILL, type ShotCamera, shotAt, type ShotWalk, type StepTime, type Timing, type TourShot, transitionTime, walkOf } from "@kinemate/schema";
+import { type Again, againOf, dollyOf, type Film, type FilmShot, filmOf, goInto, lineAt, playheadAt, type ShotCamera, shotAt, type ShotWalk, type StepTime, type Timing, type TourShot, transitionTime, walkOf } from "@kinemate/schema";
 import { type CameraPose, dollyPose, FILM_SHAPE, glidePose, type PreviewHandle, SHOT_ROOM, shotPose, walkCamera, type WalkWay, walkWay } from "@kinemate/viewer";
+import type { Follow } from "@/lib/tour-follow";
 
 /**
  * Where a shot's camera stands a share `u` (0 to 1) through its move, with the cycle at `playhead`
@@ -21,49 +22,6 @@ export function movedWith({ position, target }: CameraPose, from: readonly numbe
 }
 /** A pose of the 3D view, in metres, as a shot's own camera keeps it: in whole mm. */
 export const inMm = ({ position, target }: CameraPose): ShotCamera["start"] => ({ position: pointInMm(position), target: pointInMm(target) });
-
-/** What a camera follows or looks at: its middle as drawn, in mm, and the group that moves it, if one does. */
-type Anchor = { group?: string; middle: readonly [number, number, number] };
-
-/**
- * Where the middle of what a camera follows or looks at stands at `seconds` into the cycle, in metres in the
- * machine's own frame, or null when it is not known: a group or carried thing by its id, or a part
- * or sub-assembly by its path.
- */
-export type Follow = (id: string, seconds: number) => readonly number[] | null;
-
-/** The box as drawn, in mm, of the part or sub-assembly at a path, as the 3D view measures it. Null when the machine has none there. */
-export type Measure = (path: string) => DrawnBox | null;
-
-/**
- * Where each group of `motion` stands as the cycle plays, from its box as drawn (mm, by group id): a
- * copy of a carried thing goes by the box of the thing it copies. A part or sub-assembly inside a
- * group goes with that group, from its own box as `measure` gives it, or the group's without one. One
- * that no group moves stands where it is drawn.
- */
-export function followOf(motion: PlayedMotion, boxes: ReadonlyMap<string, DrawnBox>, measure?: Measure): Follow {
-  const places = placesOf(motion, boxes);
-  const moveOf = (group: string, seconds: number) => places.at(seconds).get(group)?.move ?? STILL;
-  const copies = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
-  /** Each part or sub-assembly followed or looked at, by its path, once measured. */
-  const measured = new Map<string, Anchor>();
-  const anchorOf = (id: string): Anchor | null => {
-    const box = boxes.get(id) ?? boxes.get(copies.get(id) ?? "");
-    if (box) return { group: id, middle: boxMiddle(box) };
-    const known = measured.get(id);
-    if (known) return known;
-    const group = moverOf(motion.groups, id)?.id;
-    const own = measure?.(id) ?? boxes.get(group ?? "");
-    if (!own) return null;
-    const found = { ...(group && { group }), middle: boxMiddle(own) };
-    measured.set(id, found);
-    return found;
-  };
-  return (id, seconds) => {
-    const anchor = anchorOf(id);
-    return anchor && pointInMetres(anchor.group ? movedPoint(moveOf(anchor.group, seconds), anchor.middle) : anchor.middle);
-  };
-}
 
 /**
  * The frame of a shot that sets its own camera: it dollies from its start to its end. With `follow`,

@@ -54,6 +54,19 @@ describe("a change of Kinora's to the tour", () => {
     expect(changed).toEqual([{ id: "lift", before: line[1], after: null }]);
   });
 
+  it("takes a camera that follows a thing along to where that stands as another step starts, unless it comes with a camera", () => {
+    // The lift stands 1 m up as the pusher starts, and down at 0 s.
+    const follow = (id: string, seconds: number) => (id === "lift" ? [0, 0, seconds === 14 ? 1 : 0] : null);
+    const follows = (z: number) => ({ start: { position: [4000, 0, z], target: [0, 0, z] }, end: { position: [3000, 0, z], target: [0, 0, z] }, follow: "lift" }) as TourShot["camera"];
+    const shown = onLine([shot("lift", 4, { step: "up", camera: follows(0) })], timing);
+    const cameraAfter = (edit: ShotEdits[number]["shot"], from = shown) => kinoraShots(from, [{ id: "lift", shot: edit }], timing, follow).shots[0]!.camera;
+    expect(cameraAfter({ step: "push" })).toEqual(follows(1000));
+    expect(cameraAfter({ step: null }, onLine([shot("lift", 4, { step: "push", camera: follows(1000) })], timing))).toEqual(follows(0));
+    expect(cameraAfter({ step: "push", camera: follows(500) })).toEqual(follows(500));
+    expect(cameraAfter({ step: "push", camera: null })).toBeUndefined();
+    expect(cameraAfter({ start: 14 })).toEqual(follows(0));
+  });
+
   it("changes nothing when the shot is like that already", () => {
     expect(make({ id: "lift", shot: { words: "It goes up.", start: 7.5 } }).changed).toEqual([]);
   });
@@ -111,6 +124,30 @@ describe("Undo of Kinora's changes", () => {
     const again = onLine(shots.filter(({ id }) => id !== "pusher"), short);
     expect(again.find(({ id }) => id === "k1")).toMatchObject({ at: 3, cycle: 2 });
     expect(undoShots(again, changed.filter(({ id }) => id === "k1"), short)).toMatchObject({ clashes: [], back: [{ id: "k1", after: null }] });
+  });
+
+  describe("for a shot whose camera went along with the thing it follows since, as the motion changed", () => {
+    const follows = (x: number, end = x): Partial<TourShot> => ({ camera: { start: pose(x), end: pose(end), follow: "lift" } as unknown as TourShot["camera"] });
+    const at = (x: number, more: Partial<TourShot> = {}) => shot("lift", 4, { step: "up", at: 7.5, ...follows(x), ...more });
+    const [renamed, spoken] = [{ title: "Up" }, { title: "Up", words: "Up it goes." }];
+    const pose = (x: number) => ({ position: [x, -4000, 1000], target: [x, 0, 1000] });
+
+    it("takes the change back and leaves the camera with its thing", () => {
+      expect(undoShots([at(300, renamed)], [{ id: "lift", before: at(0), after: at(0, renamed) }], timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(300, renamed), after: at(300) }] });
+      // It went along between two changes, and once more after them.
+      const made = [{ id: "lift", before: at(0), after: at(0, renamed) }, { id: "lift", before: at(300, renamed), after: at(300, spoken) }];
+      expect(undoShots([at(500, spoken)], made, timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(500, spoken), after: at(500) }] });
+    });
+
+    it("puts another camera back as it was", () => {
+      const before = shot("lift", 4, { step: "push", at: 7.5, camera });
+      expect(undoShots([at(300)], [{ id: "lift", before, after: at(0) }], timing)).toEqual({ clashes: [], back: [{ id: "lift", before: at(300), after: before }] });
+    });
+
+    it("still names it when its camera changed in any other way", () => {
+      const made = [{ id: "lift", before: at(0), after: at(0, renamed) }];
+      for (const now of [at(0, { ...renamed, ...follows(0, 300) }), at(300, { title: "Mine" }), shot("lift", 4, { step: "up", at: 7.5, ...renamed, camera })]) expect(undoShots([now], made, timing).clashes).toEqual([now.title]);
+    });
   });
 
   it("finds the automatic tour again whatever order you undo the changes in", () => {

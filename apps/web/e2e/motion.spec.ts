@@ -39,7 +39,7 @@ const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 /** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+const savedTour = async (): Promise<{ look?: string; shots?: { title: string; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
 
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
@@ -1615,6 +1615,31 @@ test("a part's menu and a group's row film it in a new shot: the camera follows 
   await expect(shots.last()).toHaveAccessibleName(/: Stopper Roller, Hold, /);
   // It keeps what it is about, so that stays solid while the shot looks through what stands in front.
   await expect.poll(async () => (await savedTour()).shots?.find(({ title, camera }) => title === "Stopper Roller" && !camera?.follow)).toMatchObject({ parts: [roller], seeThrough: "auto" });
+});
+
+test("a shot that follows a thing keeps it in sight as you delete the step it starts with, and one Undo brings both back", { tag: ["@motion"] }, async ({ page }) => {
+  // The stopper is up as the shot's step starts, and down at the start of the cycle.
+  const found = await proposal();
+  const [lift] = found.cycle;
+  const cycle = [{ id: "run", do: "run", belt: "top", start: { first: true }, time: 8, why: "The pallet comes in." }, { ...lift, start: { after: "run" }, time: 8 }, { ...lift, id: "drop", to: 0, start: { after: "lift" }, time: 8 }];
+  const dock = await proposedOnTimeline(page, { ...found, cycle });
+  await acceptAll(dock);
+  await card(page).getByRole("button", { name: "Close the chat" }).click();
+  await dock.getByText("Stopper 1", { exact: true }).last().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Follow in a new shot" }).click();
+  await page.getByRole("region", { name: /^Shot: / }).getByRole("button", { name: "The step the shot starts with" }).click();
+  await page.getByRole("menuitemradio", { name: /^Stopper 1 to 0 mm/ }).click();
+  const camera = async () => (await savedTour()).shots?.find((shot) => shot.camera?.follow === "stop1" && shot.step === "drop")?.camera?.start?.position;
+  await expect.poll(camera).toBeDefined();
+  const [x, y, z] = (await camera())!;
+
+  await stepBars(dock).and(page.getByRole("button", { name: /^Stopper 1 to 0 mm/ })).click();
+  await page.keyboard.press("Delete");
+  await savedMotion((motion) => motion.steps.length === 2);
+  await expect.poll(camera).toEqual([x, y! - 25, z]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await savedMotion((motion) => motion.steps.length === 3);
+  await expect.poll(camera).toEqual([x, y, z]);
 });
 
 test("Camera view shows the film on the stage beside the parts: your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {

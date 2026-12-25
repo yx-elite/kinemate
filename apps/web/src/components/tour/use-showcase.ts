@@ -1,6 +1,6 @@
 "use client";
 
-import { carriedThings, type DrawnBox, type MotionFile, moverOf, onLine, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
+import { carriedThings, dollyOf, type DrawnBox, type MotionFile, motionStamp, moverOf, onLine, sameContents, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Timing, type Tour, type TourLook, type TourShot, type Up } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
@@ -12,7 +12,8 @@ import type { TourAct } from "@/components/motion/kinora-act";
 import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
-import { sameShots } from "@/lib/tour-edits";
+import { sameShots, withSteps } from "@/lib/tour-edits";
+import { type Follow, followOf, takenAlong, type When } from "@/lib/tour-follow";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
@@ -26,6 +27,8 @@ type Input = {
   view: RefObject<PreviewHandle | null>;
   /** The motion the page shows, or null while there is none. */
   motion: MotionFile | null;
+  /** The saved motion, when `motion` may be a draft of Kinora's. */
+  savedMotion?: MotionFile | null;
   placement: { up: Up; front: Side };
   /** The module's name, the title of the tour's first shot. */
   name: string;
@@ -39,6 +42,12 @@ type Input = {
   /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group, or a part inside one, from its box. */
   boxes?: ReadonlyMap<string, DrawnBox>;
 };
+
+/**
+ * The way of a camera that follows a thing: how it was set, and by which motion, and where it `stood` with each motion
+ * since, by its fingerprint. A new motion takes it along from how it was set, so no rounding adds up.
+ */
+type Way = { set: { camera: ShotCamera; motion: MotionFile }; stood: Map<string, ShotCamera> };
 
 /** What the address says to play the tour with on the Motion page, as the tour's button on Model and Look does. */
 export const TOUR_PLAY = "tour=play";
@@ -61,8 +70,10 @@ function useAsked(): [boolean, () => void] {
  * The showcase tour of the Motion page: the builder's shots, or those made from the motion until
  * they change one, the look it shows in, and the player that shows it on the whole stage.
  */
-export function useShowcase({ view, motion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
+export function useShowcase({ view, motion, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
   const choice = useChoice<Tour>(lookApi, "tour", saved, canEdit, history);
+  /** Each camera's way, by its shot's step and where it stands: a shot changed in the chat comes as a new object. */
+  const [ways] = useState(() => new Map<string, Way>());
   const steps = motion?.steps;
   const times = useMemo(() => timing(steps ?? []), [steps]);
   const { up, front } = placement;
@@ -109,7 +120,8 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
   /** Keeps `next` as the tour's shots, or the ones made from the motion again for null. An `alone` change is one undo step of its own. */
   const changeShots = (next: readonly TourShot[] | null, alone = false) => {
     const { look } = choice.newest();
-    choice.change({ ...(look && { look }), ...(next && { shots: [...next] }) }, alone);
+    const shots = next && own && placed && savedMotion ? withSteps(next, own, placed, timing(savedMotion.steps)) : next;
+    choice.change({ ...(look && { look }), ...(shots && { shots: [...shots] }) }, alone);
   };
   const [asked, heard] = useAsked();
   const canPlay = on && shots.length > 0;
@@ -184,10 +196,9 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
       return stage && pose && poseFor(inMm(pose), follows, stage.playhead(), step);
     },
     /** The camera of a shot of the step `was`, for the step `now` in its place: one that follows something goes along to where that stands as the other step starts. */
-    cameraAt({ start, end, follow: follows }: ShotCamera, was: string | undefined, now: string | undefined): ShotCamera {
-      const at = (pose: ShotCamera["start"]) => poseFor(pose, follows, startOf(was), now);
-      return { start: at(start), end: at(end), ...(follows !== undefined && { follow: follows }) };
-    },
+    cameraAt: (camera: ShotCamera, was: string | undefined, now: string | undefined) => takenAlong(camera, { follow, seconds: startOf(was) }, { follow, seconds: startOf(now) }),
+    /** The camera of a shot of `step` as it stands `seconds` into the cycle: one that follows something went along with it by then. */
+    cameraThen: (camera: ShotCamera, step: string | undefined, seconds: number) => takenAlong(camera, { follow, seconds: startOf(step) }, { follow, seconds }),
     shotParts,
     play,
     changeShots,
@@ -217,6 +228,51 @@ export function useShowcase({ view, motion, placement, name, saved, lookApi, can
       }
       const line = kept?.some(({ at }) => at === undefined) ? onLine(kept, times) : (kept ?? wrote ?? settled());
       if (line.length > 0) changeShots(withShots(line, changed), true);
+    },
+    /**
+     * The saved motion `was` became `now`, by a change, an undo, a redo or a refused save: each shot whose camera
+     * follows a thing goes along to where that stands now. Back at a motion it stood with before, it stands as it did
+     * then. Also on the pages that show no motion, where Kinora may change it.
+     *
+     * With a draft of Kinora's before or after it (`drafted`), as when you accept one, it stays: you may have set it on
+     * the draft or on the saved motion, and its file can't say which. From then on it counts as set by `now`.
+     */
+    goAlong(was: MotionFile, now: MotionFile, drafted: boolean) {
+      const tour = choice.newest();
+      if (!canEdit || !tour.shots?.some((shot) => dollyOf(shot)?.follow !== undefined)) return;
+      const measure = (paths: readonly string[]) => view.current?.measure(paths) ?? null;
+      const known = new Map<MotionFile, { times: Timing["times"]; follow: Follow }>();
+      /** The moment the step `step` of `motion` starts, or its cycle with none. */
+      const startIn = (motion: MotionFile, step: string | undefined): When => {
+        const drawn = () => new Map(motion.groups.flatMap(({ id, parts }) => {
+          const box = boxes?.get(id) ?? measure(parts);
+          return box ? [[id, box] as const] : [];
+        }));
+        const { times, follow } = known.get(motion) ?? { times: timing(motion.steps).times, follow: followOf(motion, drawn(), (path) => measure([path])) };
+        known.set(motion, { times, follow });
+        return { follow, seconds: times.get(step ?? "")?.start ?? 0 };
+      };
+      const [before, after] = [was, now].map(motionStamp) as [string, string];
+      const shots = tour.shots.map((shot) => {
+        const camera = dollyOf(shot);
+        const thing = camera?.follow;
+        if (!camera || thing === undefined) return shot;
+        const nameOf = (one: ShotCamera) => JSON.stringify([shot.step, one]);
+        const way: Way = ways.get(nameOf(camera)) ?? { set: { camera, motion: was }, stood: new Map([[before, camera]]) };
+        ways.set(nameOf(camera), way);
+        let along = way.stood.get(after) ?? (drafted ? camera : undefined);
+        if (!along) {
+          const [from, to] = [startIn(way.set.motion, shot.step), startIn(now, shot.step)];
+          // With no place known for the thing, such as before the machine shows, the camera stays as it is.
+          if (![from, to].every(({ follow, seconds }) => follow?.(thing, seconds))) return shot;
+          along = takenAlong(way.set.camera, from, to);
+        }
+        if (drafted) way.set = { camera: along, motion: now };
+        way.stood.set(after, along);
+        ways.set(nameOf(along), way);
+        return sameContents(along, camera) ? shot : { ...shot, camera: along };
+      });
+      if (shots.some((shot, at) => shot !== tour.shots![at])) choice.changeAlong({ ...tour, shots });
     },
     changeLook: (next: TourLook) => (canEdit ? choice.change({ ...choice.newest(), look: next }) : setOwnLook(next)),
   };

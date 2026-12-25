@@ -1,5 +1,6 @@
-import { blocksOf, type ChangedShot, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
+import { blocksOf, type ChangedShot, dollyOf, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
 import { changeShot, placeShot, sameShots } from "./tour-edits";
+import { type Follow, movedAs, takenAlong, wentBy } from "./tour-follow";
 
 type Shots = readonly TourShot[];
 type Cycle = Pick<Timing, "times" | "cycle">;
@@ -25,8 +26,11 @@ type Place = { from: number; to?: number };
 /** The places a change gives its shots, by the shot's id. */
 type Asked = Map<string, Place>;
 
-/** `line` with one `edit` of Kinora's on the shot `id`. The time it gives the shot goes into `asked`. */
-function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycle, asked: Asked): TourShot[] {
+/**
+ * `line` with one `edit` of Kinora's on the shot `id`. The time it gives the shot goes into `asked`. `follow` says
+ * where things stand: with another step, a camera goes along with the thing it follows, unless the edit gives one.
+ */
+function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycle, asked: Asked, follow?: Follow): TourShot[] {
   asked.delete(id);
   const place = (shots: Shots, at: Place) => {
     asked.set(id, at);
@@ -47,7 +51,10 @@ function edited(line: Shots, { id, shot: edit }: ShotEdits[number], timing: Cycl
     const shot: TourShot = { from: sideOf(edit.camera ?? undefined), move: "hold", transition: "cut", ...fieldsOf(fields), id, title: edit.title, seconds };
     return place([...line, shot], { from, to: from + seconds });
   }
-  const next = changeShot(line, id, fieldsOf(fields), timing);
+  const own = dollyOf(was);
+  const at = (step: string | null | undefined) => ({ follow, seconds: timing.times.get(step ?? "")?.start ?? 0 });
+  const along = own && edit.step !== undefined && edit.camera === undefined && { camera: takenAlong(own, at(was.step), at(edit.step)) };
+  const next = changeShot(line, id, { ...fieldsOf(fields), ...along }, timing);
   if (start === undefined && cycle === undefined && seconds === undefined) return next;
   const { from: stands } = blocksOf(next, timing).find(({ shot }) => shot.id === id)!;
   // The loop as the camera line told Kinora.
@@ -66,13 +73,14 @@ export function changedShots(before: Shots, after: Shots): ChangedShot[] {
 
 /**
  * Kinora's `edits` made on the tour's `line`, which is on its places (`onLine`): the shots after them, and
- * each one that is different. Every other shot stays where it is. Throws, in words Kinora can act on, for a
- * shot or a step that isn't there, and for a change after which some shot no longer shows.
+ * each one that is different. Every other shot stays where it is. `follow` says where the things stand that a camera
+ * follows. Throws, in words Kinora can act on, for a shot or a step that isn't there, and for a change after which
+ * some shot no longer shows.
  */
-export function kinoraShots(line: Shots, edits: ShotEdits, timing: Cycle): { shots: TourShot[]; changed: ChangedShot[] } {
+export function kinoraShots(line: Shots, edits: ShotEdits, timing: Cycle, follow?: Follow): { shots: TourShot[]; changed: ChangedShot[] } {
   if (timing.cycle <= 0) throw new Error("There is no cycle yet, so the tour has no line to put a shot on.");
   const asked: Asked = new Map();
-  const made = edits.reduce<TourShot[]>((now, edit) => edited(now, edit, timing, asked), [...line]);
+  const made = edits.reduce<TourShot[]>((now, edit) => edited(now, edit, timing, asked, follow), [...line]);
   // A shot that grew before the one beside it made room gets the rest of its time now: the order of the edits is no matter.
   const shots = [...asked].reduce((now, [id, at]) => placeShot(now, id, at, timing), made);
   if (shots.length === 0) throw new Error("A tour keeps at least one shot.");
@@ -95,6 +103,19 @@ export function withShots(line: Shots, changed: readonly ChangedShot[]): TourSho
 const untouched = (a: TourShot | null, b: TourShot | null, timing: Cycle) => sameShot(a, b) || (a !== null && b !== null && sameShots(onLine([a], timing), onLine([b], timing)));
 
 /**
+ * What a shot goes back to as a change is undone that made it `after`: how it was `before`. Its camera may have
+ * gone along with the thing it follows since (`goAlong` in `use-showcase.ts`): then so does the one it gets back,
+ * when that follows the same thing from the same step. Undefined when the shot changed since in any other way, to `now`.
+ */
+function backTo({ before, after }: ChangedShot, now: TourShot | null, timing: Cycle): TourShot | null | undefined {
+  if (untouched(now, after, timing)) return before;
+  const [was, left] = [before, after].map((shot) => (shot ? dollyOf(shot) : undefined));
+  const by = now && wentBy(left, dollyOf(now));
+  if (!after || !by || !untouched(now, { ...after, camera: now.camera }, timing)) return undefined;
+  return before && was && was.follow === left!.follow && before.step === after.step ? { ...before, camera: movedAs(was, by) } : before;
+}
+
+/**
  * What takes back Kinora's changes `made`, oldest first, on the tour's shots `line` as they are kept now: each
  * shot goes back to how it was before the first of them. `clashes` are the titles of those that changed since,
  * or between two of the changes, by the engineer or anyone: those stay as they are, so no edit is lost.
@@ -104,14 +125,16 @@ export function undoShots(line: Shots, made: readonly ChangedShot[], timing: Cyc
   const whole = new Map<string, ChangedShot & { broken: boolean }>();
   for (const one of made) {
     const earlier = whole.get(one.id);
-    whole.set(one.id, { ...one, before: earlier ? earlier.before : one.before, broken: Boolean(earlier && (earlier.broken || !untouched(earlier.after, one.before, timing))) });
+    const before = earlier ? backTo(earlier, one.before, timing) : one.before;
+    whole.set(one.id, { ...one, before: before ?? null, broken: Boolean(earlier?.broken) || before === undefined });
   }
   const back: ChangedShot[] = [];
   const clashes: string[] = [];
-  for (const { id, before, after, broken } of whole.values()) {
-    const current = now.get(id) ?? null;
-    if (broken || !untouched(current, after, timing)) clashes.push((current ?? after ?? before)!.title);
-    else if (!sameShot(before, current)) back.push({ id, before: current, after: before });
+  for (const { broken, ...one } of whole.values()) {
+    const current = now.get(one.id) ?? null;
+    const was = broken ? undefined : backTo(one, current, timing);
+    if (was === undefined) clashes.push((current ?? one.after ?? one.before)!.title);
+    else if (!sameShot(was, current)) back.push({ id: one.id, before: current, after: was });
   }
   return { back, clashes };
 }

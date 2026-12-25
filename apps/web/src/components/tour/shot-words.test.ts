@@ -43,6 +43,8 @@ describe("a change of one shot, in words", () => {
     [said({ title: "Up" }), "Shot 2: named “Up”"],
     [said({ words: "It goes up." }), "Shot 2: new words"],
     [said({ camera: { ...ends(3000), follow: "box" } }, { stood: ends(3000) }), "Shot 2: follows Carton"],
+    // Its camera only went along with the carton.
+    [said({ step: "up", at: undefined, camera: { ...ends(3000), follow: "box" } }, { before: { camera: { start: { position: [2000, 0, 0], target: [-1000, 0, 0] }, end: { position: [-1000, 3000, 0], target: [-1000, 0, 0] }, follow: "box" } } }), "Shot 2: starts with Lift to 100 mm"],
     [said({ camera: walk(4.6) }), "Shot 2: walks now, 4.6 m"],
     [said({ camera: walk(6.2, 1200) }, { before: { camera: walk(4.6) } }), "Shot 2: lower (1.6 to 1.2 m), another way (4.6 to 6.2 m)"],
     [said({ camera: ends(1900), seconds: 3, transition: "cut" }, { stood: ends(3200) }), "Shot 2: closer (3.2 to 1.9 m away), shorter (5 to 3 s), cuts in"],

@@ -106,6 +106,12 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     put(next);
   }
 
+  /** Changes the choice to `next` as another one changed, such as the tour's cameras with the motion. It is no undo step: to undo the other changes it back the same way. */
+  function changeAlong(next: T) {
+    put(next);
+    history.found(name, next);
+  }
+
   // Undo and redo put a choice back the same way, without counting as a change.
   useEffect(() => history.follow(name, (value) => put(value as T)));
 
@@ -127,5 +133,5 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     goBack();
     setTrying(false);
   };
-  return { chosen, newest: () => newest.current, change, state, reset };
+  return { chosen, newest: () => newest.current, change, changeAlong, state, reset };
 }

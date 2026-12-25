@@ -63,6 +63,19 @@ export function changeShot(shots: Shots, id: string, change: Partial<TourShot>, 
 }
 
 /**
+ * `next`, a change made on `line`, with the step of each shot of `own` that `line` had to leave out though the saved
+ * motion still has it (`saved`), such as while a draft of Kinora's without it shows. The shot is then back in its place once
+ * the draft is gone. One that the change itself moved or gave another camera stays as that made it.
+ */
+export function withSteps(next: Shots, own: Shots, line: Shots, saved: Cycle): TourShot[] {
+  return next.map((shot) => {
+    const [was, stood] = [own, line].map((shots) => shots.find(({ id }) => id === shot.id));
+    const left = was?.step !== undefined && saved.times.has(was.step) && stood?.step === undefined && shot.step === undefined;
+    return left && shot.at === stood?.at && shot.cycle === stood?.cycle && shot.camera === stood?.camera ? { ...shot, step: was.step, at: was.at, cycle: was.cycle } : shot;
+  });
+}
+
+/**
  * Where a shot added at `line` goes: from there to where the camera sets off for the next one, or to the
  * end of the cycle, but no longer than `NEW`, or than the shot it lands in went on. That one keeps a
  * second. Null with less than a second of room.

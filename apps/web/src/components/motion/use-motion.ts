@@ -48,16 +48,24 @@ function withChanges(motion: MotionFile, changes: readonly MotionChange[]): Moti
  * as after another window of yours built here. The file is read again when the tab shows, when this
  * window starts or stops building, when the builder changed the module while you watch, and after a
  * save failed. With `version` it is that saved version's motion, read-only.
+ *
+ * `onChange` hears each change of the saved motion this window makes, so the tour's cameras go along: yours and
+ * Kinora's, every undo and redo, and a refused save, which goes back. `drafted` says that a draft of Kinora's shows
+ * before it or after it, as when you accept one, or undo that.
  */
-export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string) {
+export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string, onChange?: (was: MotionFile, now: MotionFile, drafted: boolean) => void) {
   const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
   const [accepting, setAccepting] = useState(false);
   const latest = useRef(saved);
+  const proposal = useRef(newest);
   useEffect(() => {
     latest.current = saved;
+    proposal.current = newest;
   });
   const draft = useMemo(() => (saved === undefined ? null : draftOf(saved, newest)), [saved, newest]);
+  /** The saved motion `was` became `now`. */
+  const changed = (was: MotionFile, now: MotionFile) => onChange?.(was, now, [was, now].some((motion) => draftOf(motion, proposal.current) !== null));
 
   /** Saves run one after another, in the order they were made. `unsent` counts those not answered yet. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
@@ -73,10 +81,12 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   /** Whether a save failed since the file was last shown as it is: the motion shown may hold that save's change. */
   const failed = useRef(false);
   const show = (found: MotionFile | null) => {
-    if (latest.current !== undefined && changesBetween(latest.current ?? EMPTY_MOTION, found ?? EMPTY_MOTION).length > 0) {
+    const [shown, now] = [latest.current ?? EMPTY_MOTION, found ?? EMPTY_MOTION];
+    if (latest.current !== undefined && changesBetween(shown, now).length > 0) {
       // With no save of yours refused, someone else changed it: your steps don't know their work.
       if (!failed.current) history.forget("motion");
-      history.found("motion", found ?? EMPTY_MOTION);
+      history.found("motion", now);
+      if (failed.current) changed(shown, now);
     }
     failed.current = false;
     latest.current = found;
@@ -128,6 +138,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       return false;
     }
     if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
+    changed(base, checked.data);
     setSaved(checked.data);
     post(base, { changes: made }).then(
       // Once a save failed, the last save's answer shows the file: it holds every save before it.
@@ -184,7 +195,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       const now = earlier ? base : (made && shown !== undefined && withChanges(base, changesOf(base, made.steps, made.groups))) || given || (await readSaved(route));
       if (!now) return;
       const before = earlier ?? base;
-      if (shown !== undefined && changesBetween(before, now).length > 0) history.record("motion", before, now, { alone: true });
+      if (shown !== undefined && changesBetween(before, now).length > 0) {
+        history.record("motion", before, now, { alone: true });
+        changed(before, now);
+      }
       latest.current = now;
       setSaved(now);
     });
@@ -201,6 +215,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       setSaved(after);
       // Undo takes it back, through the same path as any change.
       history.record("motion", before ?? EMPTY_MOTION, after, { alone: true });
+      changed(before ?? EMPTY_MOTION, after);
     } catch (failure) {
       toast.error((failure as Error).message, { id: SAVE_FAILED });
       readAgain();

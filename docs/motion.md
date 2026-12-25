@@ -507,10 +507,23 @@ thing or a moving group, or a part or sub-assembly inside one (`camera.follow`: 
 poses are then where the camera stands with the cycle at the step's start (0 s for a shot with no
 step), and the whole camera moves with the middle of what it follows as the cycle plays on, so a
 pallet filmed on the belt stays in the picture, and so does a gripper at the end of a turning arm,
-which swings far from the arm's middle (`cameraFrame` and `followOf` in
-`apps/web/src/components/tour/tour-path.ts`). A part goes with the group it is in: the 3D view measures
+which swings far from the arm's middle (`cameraFrame` in `apps/web/src/components/tour/tour-path.ts` and
+`followOf` in `apps/web/src/lib/tour-follow.ts`). A part goes with the group it is in: the 3D view measures
 it once as it is drawn (`measure`), hidden or not, and the group's move takes it from there. For a part
 that a new STEP file no longer has, the camera follows the group's middle.
+
+As the poses are kept for one moment, they are taken along when that moment changes (`takenAlong`): when the
+shot starts with another step, follows another thing or does another move. The picture it starts with stays
+the same.
+
+A change of the motion, yours or Kinora's, takes them along too (`goAlong` in `use-showcase.ts`), such as when you
+delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
+films the thing. It is no step of Undo of its own: an undo, a redo and a refused save change the motion too, and take
+the cameras along the same way (`changeAlong` in `use-choice.ts`). The page remembers how each camera was set, and
+where it stood with each motion since (`Way`). So every way back ends exactly where it was.
+
+While a draft of Kinora's shows, and when you accept it or undo that, the cameras stay as they are. You may have set a
+camera on the draft or on the saved motion, and the tour doesn't say which.
 
 **Walking.** A shot's camera may also walk over the floor, as a person who shows someone round
 (`camera.points`, 2 to 12, and `camera.eye`, `ShotWalk` in `@kinemate/schema`):
@@ -589,7 +602,9 @@ its length all use it (`packages/schema/src/tour.ts`):
   camera time to come. It joins a long move late while a second of it is still to come (`TOUR_SEEN`).
 - A shot with no step follows the one before it at once. So does every shot of a machine with no cycle,
   and a shot whose step is gone from the cycle, also when it has a place. It is of no step from then on,
-  so your next change to the tour leaves it there.
+  so your next change to the tour leaves it there. When only a draft of Kinora's lacks the step, a change to
+  another shot keeps the step and the place in `look.json`, so the shot is back in its place if you don't take the
+  draft (`withSteps` in `lib/tour-edits.ts`).
 - Shots with no step at the start end as the camera sets off for the first step. With too little time
   before that step, the first of them gets shorter, but never under 3 s. Else they open the first loop,
   and the step's shot comes when it can.
