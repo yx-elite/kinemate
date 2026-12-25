@@ -1,2 +1,3 @@
+export { pathsIn } from "./model.ts";
 export { sizeOf } from "./page.ts";
-export { filmPlayback, previewPlayback, shareMachine, whatIsLeft } from "./share.ts";
+export { filmPlayback, leavesNothing, previewPlayback, shareMachine } from "./share.ts";

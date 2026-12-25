@@ -10,7 +10,7 @@ import { Dialog } from "@/components/ui/dialog";
 import { usePhone } from "@/hooks/use-phone";
 import { ShareDialog } from "./share-dialog";
 
-type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean };
+type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** The parts you hid for yourself on the stage, by path. */ hid: readonly string[]; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean };
 
 /** The Share button of the stage's top row, for everyone, also someone who only views. On a phone it is its icon alone. */
 export function ShareButton({ onRead, small = false, ...machine }: Props) {

@@ -12,8 +12,6 @@ export const ShareChoices = z.object({
   views: z.boolean(),
   /** Off, the shapes of the fasteners stay out of the file. */
   fasteners: z.boolean(),
-  /** Off, the parts the main tour hides in the whole tour stay out of an HTML file. A video follows its tour instead. */
-  hiddenParts: z.boolean(),
   watermark: z.boolean(),
   /** The cycle plays by itself as the file opens. */
   plays: z.boolean(),
@@ -27,7 +25,7 @@ export const ShareChoices = z.object({
 export type ShareChoices = z.infer<typeof ShareChoices>;
 
 /** What you get until you choose something else. */
-export const USUAL_SHARE: ShareChoices = { motion: true, views: true, fasteners: false, hiddenParts: false, watermark: true, plays: true, colours: "own", background: "look", detail: "full" };
+export const USUAL_SHARE: ShareChoices = { motion: true, views: true, fasteners: false, watermark: true, plays: true, colours: "own", background: "look", detail: "full" };
 
 /** What you choose for a video alone. The fasteners, the watermark and the background are the same choice for both. Kept for next time, like `ShareChoices`. */
 export const VideoChoices = z.object({
@@ -48,8 +46,15 @@ export const VideoChoices = z.object({
 export type VideoChoices = z.infer<typeof VideoChoices>;
 export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", skips: true, cycles: "1", quality: "1080", frames: "60", colours: "own" };
 
-/** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, and how. */
-export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), opens: z.string().min(1).max(40).nullable(), choices: ShareChoices });
+/**
+ * The parts that stay out of an HTML file, beside the fasteners: "tour" for those the main tour hides in the whole
+ * tour, or these paths, none for every part. A sub-assembly stands for all in it. A video follows its own tour.
+ */
+export const LeaveOut = z.union([z.literal("tour"), z.array(z.string().min(1))]);
+export type LeaveOut = z.infer<typeof LeaveOut>;
+
+/** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, without the parts of `leaveOut`, and how. */
+export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), opens: z.string().min(1).max(40).nullable(), leaveOut: LeaveOut, choices: ShareChoices });
 export type ShareRequest = z.infer<typeof ShareRequest>;
 
 /** The last part of the name of every shared file, and of every video. */
@@ -71,8 +76,6 @@ export const SharePreview = z.object({
   machine: z.string().min(1),
   moves: z.boolean(),
   views: z.array(z.object({ id: z.string(), name: z.string() })),
-  /** Whether the main tour hides a part in the whole tour. */
-  hides: z.boolean(),
   /** Whether an HTML file would have no part left in it. */
   empty: z.boolean(),
   playback: Playback,

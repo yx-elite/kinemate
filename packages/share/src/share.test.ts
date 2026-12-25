@@ -2,17 +2,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { boxAround, type DrawnBox, EMPTY_MOTION, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, type PlayedMotion, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
+import { boxAround, type DrawnBox, EMPTY_MOTION, type LeaveOut, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, type PlayedMotion, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
 import { spokenLanguages } from "@kinemate/words";
 import { Document, type TypedArray, WebIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, type InstancedMesh, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { expect, onTestFinished, test } from "vitest";
-import { modelForSharing, openModel, partsOf } from "./model.ts";
+import { modelForSharing, openModel, partsOf, pathsIn } from "./model.ts";
 import { type Player, sizeOf, writePage } from "./page.ts";
 import { type Asked, type MachineToShare, playbackOf } from "./playback.ts";
 import { createRenamer } from "./renamer.ts";
-import { filmPlayback, previewPlayback, shareMachine, whatIsLeft } from "./share.ts";
+import { filmPlayback, leavesNothing, previewPlayback, shareMachine } from "./share.ts";
 
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../../schema/test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
 /** Words that must never reach a customer: each stands in one field of the machine below. */
@@ -53,8 +53,8 @@ const look: LookFile = {
   views: [{ id: "2026-12-22T09-00-00-secret", name: "Lift", position: [1, 1, 1], target: [0, 0, 0], parts: [saved.groups[0].parts[0]] }],
   tours: [{ id: "secret-film", name: "secret-name", shots: [{ id: "s1", title: "secret-tour", from: [1, 0, 0], move: "push", seconds: 5 }] }],
 };
-/** The usual choices, but for `change`. */
-const chosen = ({ opens = null, ...change }: Partial<ShareChoices> & { opens?: string | null } = {}): Asked => ({ opens, choices: { ...USUAL_SHARE, ...change } });
+/** The usual choices, without what the main tour hides, but for `change`. */
+const chosen = ({ opens = null, leaveOut = "tour", ...change }: Partial<ShareChoices> & { opens?: string | null; leaveOut?: LeaveOut } = {}): Asked => ({ opens, leaveOut, choices: { ...USUAL_SHARE, ...change } });
 const machine = (name = "Infeed"): MachineToShare => ({ name, machine: { motion, look }, placement: { up: "z", front: "-y" }, fasteners: ["Conveyor/secret-part:1"] });
 
 const io = async () => {
@@ -249,7 +249,11 @@ test("a preview holds every part and hides what you left out, so each choice can
   // In the file there is nothing left to hide, and nothing that says so.
   expect([file.drawings.length, file.playback.hidden]).toEqual([1, []]);
   expect(preview.drawings[1].paths).toEqual(preview.playback.hidden);
-  expect(preview.playback).toEqual(previewPlayback(shared, chosen()));
+  const paths = await pathsIn(model);
+  expect(preview.playback).toEqual(previewPlayback(shared, paths, chosen()));
+  // Also a part that nothing named when the page opened.
+  const later = previewPlayback(shared, paths, chosen({ leaveOut: ["Frame:1"], fasteners: true }));
+  expect(later.hidden).toEqual(preview.drawings[0].paths);
 });
 
 /** Every part of the line below, one shape to a list. A shape stands as many metres along the line as its number says. */
@@ -289,9 +293,9 @@ const line = (hides: string[] = [guard, cover, pusher]): MachineToShare => ({
   fasteners: ["Line/Pallet:1/Bolt:1"],
 });
 
-test("what the main tour hides is not in the file: no shape, no place, no copy and no code. With the switch on it is, and shows", async () => {
+test("what the main tour hides is not in the file: no shape, no place, no copy and no code. With nothing left out it is, and shows", async () => {
   const model = await modelOf(LINE);
-  const all = await written(line(), model, { hiddenParts: true, fasteners: true });
+  const all = await written(line(), model, { leaveOut: [], fasteners: true });
   expect(all.drawings.map(({ shape }) => shape)).toEqual([1, 2, 3, 4, 5, 6, 7]);
   expect(all.playback.hidden).toEqual([]);
   /** The code of each part, the same in every file of this line. */
@@ -309,9 +313,23 @@ test("what the main tour hides is not in the file: no shape, no place, no copy a
   expect(said).not.toContain(`"${codes.get(`${guard}/Door:1`)!.replace(/\/[^/]+$/, "")}"`);
   expect(file.playback.hidden).toEqual([]);
 
-  // Each switch is for its own parts.
+  // The fasteners and the rest are two choices.
   expect((await written(line(), model, { fasteners: true })).drawings.map(({ shape }) => shape)).toEqual([1, 2, 4, 6]);
-  expect((await written(line(), model, { hiddenParts: true })).drawings.map(({ shape }) => shape)).toEqual([1, 2, 3, 4, 5, 7]);
+  expect((await written(line(), model, { leaveOut: [] })).drawings.map(({ shape }) => shape)).toEqual([1, 2, 3, 4, 5, 7]);
+});
+
+test("the parts you name stay out in place of those of the tour, also of a machine that never had a motion", async () => {
+  const model = await modelOf(LINE);
+  const still: MachineToShare = { ...line(), machine: { motion: null, look: { format: 1 } } };
+  // A sub-assembly takes all in it along. A path the machine no longer has counts for nothing.
+  const leaveOut = ["Line/Pallet:1", "Line/Post:3", "Line/Gone:1"];
+  for (const machine of [line(), still]) {
+    const { drawings, playback } = await written(machine, model, { leaveOut, fasteners: true });
+    expect(drawings.map(({ shape, places }) => [shape, places])).toEqual([[1, undefined], [3, undefined], [4, [1, 2]], [7, undefined]]);
+    expect(playback.hidden).toEqual([]);
+  }
+  // Until you choose, a machine with no tour of its own goes out whole.
+  expect((await written(still, model, { fasteners: true })).drawings).toHaveLength(LINE.length);
 });
 
 test("everything moves and stops as it did, though the thing that rides is smaller in the file", async () => {
@@ -326,7 +344,7 @@ test("everything moves and stops as it did, though the thing that rides is small
   const real = await standing(playedOf(lineMotion), model);
   // The pallet's middle, 4 m along with its cover and its bolt, goes to the station at 9 m.
   expect(real.at(-1)![0]!.move[3]).toBe(5000);
-  for (const choices of [{}, { hiddenParts: true }]) {
+  for (const choices of [{}, { leaveOut: [] }]) {
     const { playback, bytes } = await written(line(), model, choices);
     expect(await standing(playback.motion!, bytes)).toEqual(real);
     // By what is in the file alone it would stop at another place.
@@ -352,14 +370,13 @@ test("views, colours and see-through parts name no part that stays out, and the 
   expect(playback.motion!.steps.map(({ glass }) => glass)).toEqual([undefined, undefined]);
 });
 
-test("says whether there is a part to leave out, and whether any is left", async () => {
-  const model = await modelOf(LINE);
-  const says = (hides: string[], change: Partial<ShareChoices> = {}) => whatIsLeft(line(hides), model, { ...USUAL_SHARE, ...change });
-  expect(await says([guard])).toEqual({ hides: true, empty: false });
-  // What a single shot hides is not what the tour hides, nor is a part the machine no longer has.
-  expect(await says(["Line/Gone:1"])).toEqual({ hides: false, empty: false });
-  expect(await says(["Line"])).toEqual({ hides: true, empty: true });
-  expect(await says(["Line"], { hiddenParts: true })).toEqual({ hides: true, empty: false });
+test("says when nothing would be left for a file", async () => {
+  const paths = await pathsIn(await modelOf(LINE));
+  expect(leavesNothing(line([guard]), paths, chosen())).toBe(false);
+  expect(leavesNothing(line(["Line"]), paths, chosen())).toBe(true);
+  expect(leavesNothing(line(["Line"]), paths, chosen({ leaveOut: [] }))).toBe(false);
+  // Everything but the bolt: the fasteners stay out by themselves.
+  expect(leavesNothing(line(), paths, chosen({ leaveOut: paths.filter((path) => !path.includes("Bolt")) }))).toBe(true);
 });
 
 test("the size is the size of the whole page, in bytes", async () => {

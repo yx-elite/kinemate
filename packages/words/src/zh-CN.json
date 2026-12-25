@@ -1946,8 +1946,14 @@
       "currentSameAs": "当前，与 {{version}} 相同"
     },
     "fasteners": "紧固件",
-    "hiddenParts": "隐藏的零件",
-    "hiddenPartsInfo": "默认导览在所有镜头中都隐藏的零件，不含只在某个镜头中隐藏的零件。关闭后，文件中不包含它们。",
+    "leaveOut": {
+      "name": "排除零件",
+      "nothing": "无",
+      "tour": "默认导览中隐藏的",
+      "mine": "3D 视图中隐藏的",
+      "none": "无",
+      "info": "文件中完全不包含这些零件。要隐藏零件，请先关闭此窗口，再选中零件并按 {{key}}。只在某个镜头中隐藏的零件，仅在视频中不出现。"
+    },
     "watermark": "水印",
     "background": {
       "name": "背景",

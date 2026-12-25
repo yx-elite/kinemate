@@ -35,15 +35,14 @@ export function VersionField({ share: { asked, chooseVersion }, versions }: { sh
   );
 }
 
-/** The switches every format has, as one choice for all of them. `children` stand between them, for one format alone. */
-export function Extras({ share: { asked, choose }, children }: { share: Share; children?: ReactNode }) {
+/** The switches every format has, as one choice for all of them. */
+export function Extras({ share: { asked, choose } }: { share: Share }) {
   const { fasteners, watermark } = asked.choices;
   return (
     <>
       <Field label={t("share.fasteners")}>
         <Switch label={t("share.fasteners")} checked={fasteners} onChange={(fasteners) => choose({ fasteners })} />
       </Field>
-      {children}
       <Field label={t("share.watermark")}>
         <Switch label={t("share.watermark")} checked={watermark} onChange={(watermark) => choose({ watermark })} />
       </Field>

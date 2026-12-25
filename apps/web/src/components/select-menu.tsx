@@ -6,13 +6,13 @@ import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-/** One choice, with a word or two at its right in the menu (`detail`), such as how long it is. */
-export type SelectOption<V extends string> = { value: V; label: string; detail?: string };
+/** One choice, with a word or two at its right in the menu (`detail`), such as how long it is. `disabled`, it shows but can't be chosen. */
+export type SelectOption<V extends string> = { value: V; label: string; detail?: string; disabled?: boolean };
 
 /**
  * One choice out of many: a button that shows the chosen one, and a menu to choose another. For a
  * few choices side by side, use `<Segmented>` instead. `wide` fills the place it stands in, with the
- * arrow at its right end and a menu as wide. `"line"` splits two groups of options.
+ * arrow at its right end and a menu as wide, or wider for long words. `"line"` splits two groups of options.
  */
 export function SelectMenu<V extends string>({ label, value, options, onChange, disabled, size = "sm", wide }: { label: string; value: V; options: readonly (SelectOption<V> | "line")[]; onChange: (value: V) => void; disabled?: boolean; size?: "sm" | "default"; wide?: boolean }) {
   const choices = options.filter((option) => option !== "line");
@@ -23,13 +23,13 @@ export function SelectMenu<V extends string>({ label, value, options, onChange, 
         <span className={cn("truncate", !wide && "max-w-48")}>{current}</span>
         <ChevronDown size={12} />
       </DropdownMenuTrigger>
-      <DropdownMenuContent align="end" className={cn("min-w-44", !wide && "w-auto")}>
+      <DropdownMenuContent align="end" className={cn("w-auto", wide ? "max-w-72 min-w-(--anchor-width)" : "min-w-44")}>
         <DropdownMenuRadioGroup aria-label={label} value={value} onValueChange={(next: string) => onChange(next as V)}>
           {options.map((option, at) =>
             option === "line" ? (
               <DropdownMenuSeparator key={`line-${at}`} />
             ) : (
-              <DropdownMenuCheckItem key={option.value} value={option.value} detail={option.detail}>
+              <DropdownMenuCheckItem key={option.value} value={option.value} detail={option.detail} disabled={option.disabled}>
                 <span title={option.label} className="min-w-0 flex-1 truncate">
                   {option.label}
                 </span>
