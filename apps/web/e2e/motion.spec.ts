@@ -1847,8 +1847,9 @@ test("Hide in film in a part's menu hides it in the film while you stay in Free 
   await expect(hidden.getByRole("button")).toHaveCount(0);
   await expect.poll(() => leftOutOn(teammate)).toBeGreaterThan(0);
   const leftOut = await leftOutOn(teammate);
-  await (await stopperRoller(teammate)).click();
-  await expect(teammate.getByRole("region", { name: "Selected part" })).toBeVisible();
+  const part = await stopperRoller(teammate);
+  await part.click();
+  await expect(part).toHaveAttribute("aria-pressed", "true");
   await teammate.keyboard.press("h");
   await teammate.keyboard.press("Shift+H");
   expect(await leftOutOn(teammate)).toBe(leftOut);
