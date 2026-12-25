@@ -2,7 +2,7 @@ import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
-import { CameraLine, ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourShot } from "./look.ts";
+import { ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourShot } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
 import type { PlayedGroup } from "./playback.ts";
@@ -14,7 +14,7 @@ export { turnsRound } from "./linkage.ts";
 
 // An AI run: Claude looks at a module's part list through Kinemate's tool box, asks the engineer
 // when it is unsure, and hands in a proposal of what moves. The tool box is in Python, so the
-// shapes it reads or writes get JSON Schema copies (see json-schemas.ts). See docs/ai-runs.md.
+// shapes it checks against get JSON Schema copies (see json-schemas.ts). See docs/ai-runs.md.
 
 /** A part's path, as tree.json and parts.json name it. */
 const PartPath = z.string().min(1);
