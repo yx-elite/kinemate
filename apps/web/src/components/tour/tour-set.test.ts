@@ -107,6 +107,22 @@ describe("a camera that holds still on a thing", () => {
     expect(pallet).toEqual(post);
   });
 
+  it("frames a part the film leaves out too, so a new shot of it aims at it", () => {
+    let out: readonly string[] = ["Line/Post"];
+    const hiding: PreviewHandle["hiddenAs"] = ({ hides }, run) => {
+      const before = out;
+      out = hides;
+      try {
+        return run();
+      } finally {
+        out = before;
+      }
+    };
+    const sees = { ...stage, hiddenAs: hiding, shotOf: (paths: readonly string[]) => (paths.every((path) => out.includes(path)) ? null : pose) } as unknown as PreviewHandle;
+    const set = tourSet({ view: { current: sees }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), hidden: { hides: ["Line/Post"], fasteners: ["Line/Bolt"] } });
+    expect(set.holdOn("Line/Post", [0, -1, 0])).not.toBeNull();
+  });
+
   it("frames a copy as the thing it copies, from where the copy stands", () => {
     framed.length = 0;
     const [original, copy] = [holdOn("pallet", [0, -1, 0])!, holdOn("next", [0, -1, 0])!];

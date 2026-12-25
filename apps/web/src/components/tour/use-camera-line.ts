@@ -128,6 +128,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     setClearsSeen(clears);
     choose(null);
     setMoved(false);
+    // With the note that you moved the view goes what the film hides: Free view is yours again.
+    if (mode === "free") setAsFilm(false);
   }
   // A tour made from the motion is looked along first, before you see much of it.
   const { made } = showcase;

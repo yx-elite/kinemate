@@ -828,7 +828,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return await change(content, "Done. It is on the engineer's camera row now.", after)
 
     @server.tool(annotations=LOOK)
-    def camera_line(shot: str = "") -> dict[str, Any]:
+    def camera_line(shot: str = "", hidden: bool = False) -> dict[str, Any]:
         """The showcase tour as the engineer sees it on the camera's row of the timeline. A machine
         can have several: this is the one that was open when they wrote, by its `name`, and the shot
         tools change only that one. Each shot has its `number`, as the engineer counts them, its
@@ -843,8 +843,10 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         first: once a step is gone it is made again. `hides` are the parts the film leaves out in
         every shot. Read it before you change shots. Long lists of parts end with "and 9 more": give
         the id of one `shot` to read that shot with all its parts, before you change its `parts`,
-        `seeThrough`, `hides` or `shows`."""
+        `seeThrough`, `hides` or `shows`. With `hidden` true you read all of the tour's `hides`."""
         line = read_line()
+        if hidden:
+            return {"hides": line.get("hides", [])}
         if shot:
             return short(named_shot(line, shot))
         shots = [few_parts(one) for one in line["shots"]]

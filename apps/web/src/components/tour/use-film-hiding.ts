@@ -54,12 +54,17 @@ const partsIn = (film: FilmHiding, nodes: TreeNode[]) => (film.hides.length > 0 
 /** The lists of a tour that hides `whole`: of the whole tour, and of each shot, found once, as a machine may have 10,000 parts and the timeline draws often. */
 function hiddenLists(index: TreeIndex, nodes: TreeNode[], whole: readonly string[] | undefined) {
   const found = new WeakMap<TourShot, ShotHidden>();
+  const hiding = new Set(whole);
+  /** The sub-assemblies with a part inside that the whole tour hides. */
+  const holding = new Set((whole ?? []).flatMap(above));
   const find = (shot: TourShot): ShotHidden => {
     const again = new Set(shot.shows);
     const stays = (whole ?? []).filter((path) => !isUnder(again, path));
+    // What the tour no longer hides shows in every shot, whatever this one says of it.
+    const shows = (shot.shows ?? []).filter((path) => isUnder(hiding, path) || holding.has(path));
     return {
       own: largest(hiddenRows(index, shot.hides ?? [])),
-      tour: largest([...hiddenRows(index, stays), ...hiddenRows(index, shot.shows ?? [], true)]),
+      tour: largest([...hiddenRows(index, stays), ...hiddenRows(index, shows, true)]),
       count: partsIn(filmHides({ hides: whole }, shot), nodes),
     };
   };
@@ -144,7 +149,9 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
   const withShot = (from: FilmLists, id: string | null, to: (shot: TourShot) => Pick<TourShot, "hides" | "shows">): FilmLists => {
     const line = from.shots ? onLine(from.shots, timing) : showcase.settled();
     const shot = line.find((one) => one.id === id);
-    return shot ? { hides: from.hides, shots: changeShot(line, shot.id, to(shot), timing) } : from;
+    const own = shot && to(shot);
+    const changes = own && !sameContents(own, { hides: shot.hides, shows: shot.shows });
+    return changes ? { hides: from.hides, shots: changeShot(line, shot.id, own, timing) } : from;
   };
   /** Makes a change, unless one of Kinora's waits, and gives what the tour hid before and hides after it. */
   const make = (to: (from: FilmLists) => FilmLists) => (locked ? null : showcase.changeHiding(to));
@@ -164,8 +171,9 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
   /** Whether all the parts at `paths` are hidden in the shot with the id `shot`, or in the whole tour with none. */
   const allHidden = (paths: readonly string[], shot?: string) => paths.every(hiddenBy(besides(shots.find(({ id }) => id === shot))));
 
-  /** The note stays only while the tour is as that change left it: an undo takes it away too. */
+  /** The note stays only while the film shows and the tour is as that change left it: an undo takes it away too. Once gone it never comes back. */
   const said = changed && on && !locked && changed.tourId === tour.id && sameContents(changed.after.hides, tour.hides) && sameContents(changed.after.shots, tour.shots) ? changed : null;
+  if (changed && !said) setChanged(null);
 
   return {
     /** Whether the stage hides what the film hides, so the parts tree, its keys and the menus are about the film. */

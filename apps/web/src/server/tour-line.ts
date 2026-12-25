@@ -78,7 +78,9 @@ export function editTour(tour: TourNow | undefined, { shots: edits, hiding }: To
   const hiddenBefore = new Set(was.hides);
   const shown = show.filter((path) => isUnder(hiddenBefore, path) || was.hides?.some((old) => above(old).includes(path)));
   const hides = { before: was.hides ?? null, after: lists.hides ?? null, ...(shown.length > 0 && { shown }) };
-  return { lists, changed: changedShots(was.shots ?? [], lists.shots ?? []), ...(!sameContents(hides.before, hides.after) && { hides }) };
+  const changed = changedShots(was.shots ?? [], lists.shots ?? []);
+  // The shots stand on the cycle that plays, which may be a draft of Kinora's: they are written down only once one changed.
+  return { lists: changed.length > 0 ? lists : { hides: lists.hides }, changed, ...(!sameContents(hides.before, hides.after) && { hides }) };
 }
 
 /** Keeps `lists` as the shots of the module's tour `id` and what it hides. */

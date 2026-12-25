@@ -79,6 +79,16 @@ def test_cuts_long_lists_of_parts_until_asked_for_one_shot(
     assert "whole, 2 is stop" in error(server, "camera_line", shot="gone")
 
 
+def test_cuts_what_the_whole_tour_hides_until_asked_for_all_of_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    hidden = [f"Machine/Part {n}" for n in range(12)]
+    server = _server(conveyor, tmp_path, LINE | {"hides": hidden})
+    assert answer(server, "camera_line")["hides"] == [*hidden[:3], "and 9 more"]
+    assert answer(server, "camera_line", hidden=True) == {"hides": hidden}
+    assert answer(_server(conveyor, tmp_path), "camera_line", hidden=True) == {"hides": []}
+
+
 def test_says_when_there_is_no_camera_line_yet(conveyor: tuple[Path, dict[str, Any]]) -> None:
     said = error(make_server_for(conveyor[0]), "camera_line")
     assert "no camera line yet" in said

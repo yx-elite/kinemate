@@ -158,7 +158,7 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes,
       const stage = view.current;
       if (!stage) return null;
       const copied = carried.find((thing) => thing.id === id)?.copyOf;
-      const pose = heldPose(stage, partsAt(copied ?? id), from, sky);
+      const pose = placing(() => heldPose(stage, partsAt(copied ?? id), from, sky)) ?? null;
       if (!pose || copied === undefined) return pose;
       // A copy looks as the thing it copies does, from where the copy stands.
       const [there, own] = [copied, id].map((thing) => follow?.(thing, stage.playhead()));

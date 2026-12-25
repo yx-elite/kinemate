@@ -58,14 +58,16 @@ export const showingAll = (whole: Paths = NONE): ShotLists => ({ hides: undefine
 
 /**
  * What a tour hides, `now`, once the `changes` of Kinora's to it are made there too, oldest first, or taken back with
- * `undone`. A part you hid or showed since stays as you left it.
+ * `undone`. A part you hid or showed since stays as you left it. What is left of a sub-assembly that such a change
+ * hid, once you showed a part of it, goes with it.
  */
 export function hidesAfter(now: Paths | undefined, changes: readonly ChangedHides[], undone = false): string[] | undefined {
   const steps = undone ? changes.toReversed().map(({ before, after }) => ({ before: after, after: before })) : changes;
   return kept(
     steps.reduce<Paths>((list, { before, after }) => {
       const [was, is] = [new Set(before), new Set(after)];
-      return hide(list.filter((path) => is.has(path) || !was.has(path)), [...is].filter((path) => !was.has(path)));
+      const gone = new Set([...was].filter((path) => !is.has(path)));
+      return hide(list.filter((path) => !isUnder(gone, path)), [...is].filter((path) => !was.has(path)));
     }, now ?? NONE),
   );
 }

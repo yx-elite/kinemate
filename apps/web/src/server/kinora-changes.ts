@@ -10,7 +10,7 @@ type Changed = { steps: ChangedStep[]; groups?: ChangedGroup[]; shots?: ChangedS
 /** A change Kinora hands in, worked out on its file as it is now. */
 export type KinoraChange = {
   shown: Changed;
-  /** Set when it would change nothing: what Kinora is told. */
+  /** Set when it would change nothing: why, as Kinora is told after "Nothing changed". */
   nothing?: string;
   /** Whether it waits for the engineer's Accept, with Ask before on. */
   asks: boolean;
@@ -44,7 +44,7 @@ export async function motionChange(held: HeldLock, change: ToolboxChange): Promi
   const withGroups = groups.length > 0 && { groups };
   return {
     shown: { steps, ...withGroups },
-    ...(steps.length === 0 && groups.length === 0 && { nothing: "Nothing changed: the steps are like that already." }),
+    ...(steps.length === 0 && groups.length === 0 && { nothing: "the steps are like that already." }),
     asks: !change.seeThrough && (groups.length > 0 || !steps.every((step) => allowed.has(step.id))),
     async write() {
       const made = kinoraChange(await motionOf(held), change);
@@ -55,6 +55,14 @@ export async function motionChange(held: HeldLock, change: ToolboxChange): Promi
     },
   };
 }
+
+/** What Kinora is told of an `edit` that changes nothing of a tour. */
+const alreadySo = ({ shots, hiding }: TourEdit) =>
+  shots
+    ? "the shots are like that already."
+    : hiding?.hide?.length
+      ? "the tour hides just those already."
+      : "the tour hides none of these. Fasteners hide all together, by a switch that is no tour's own: the engineer shows them at the foot of the parts list, and for a shared file in the Share window.";
 
 /**
  * A change to shots of the showcase tour that `tour` reads as it is then, and the page `sent` with your
@@ -72,7 +80,7 @@ export async function tourChange(held: HeldLock, edit: TourEdit, tour: () => Pro
   const shown = { steps: [], shots, ...(hides && { hides }), tourId: was!.id };
   return {
     shown,
-    ...(changed.length === 0 && !hides && { nothing: `Nothing changed: ${edit.shots ? "the shots are like that" : "the tour hides just those"} already.` }),
+    ...(changed.length === 0 && !hides && { nothing: alreadySo(edit) }),
     asks: true,
     async write() {
       const now = await tour();
