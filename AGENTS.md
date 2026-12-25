@@ -414,7 +414,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       20 px buttons (`tree-act`) show while you point at it. The buttons under the tree are 22 px (`btn-slim`).
     - `card-fresh`, `card-fields` and `card-row`, in the same file: what is in the details panel. New content fades in
       softly, a field takes the size of the words beside it, and a row you click fills like `item`. The panel's cards
-      are `DetailsCard` with a `PanelHead` as title, and the icons in them are in the text colour.
+      are `DetailsCard` with a `PanelHead` as title, and the icons in them are in the text colour. A text of
+      its own, such as a shot's **Description**, has its small name over it, as the facts have. Its box is one line high and
+      grows with the words to three, then it scrolls (`DescriptionField` in `components/tour/shot-card.tsx`).
     - `bar` and its parts, in `apps/web/src/app/timeline.css`: a step on the motion timeline, a tint of its row's colour
       with a hairline edge and a 6 px corner (`--radius-bar`), in rows of 24 px under headings of 19 px (`tl-band`). A row's colour is
       its `data-hue`, one of the `--km-row-*` tokens, and everything on the row is worked out from it: never write a second
@@ -489,7 +491,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
     - `tile`: the small square behind an icon of a list, such as in Search.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys. `tag-menu` is one you
-      click for a menu, such as "Whole tour" in the title of the parts: its words are in the full text colour.
+      click for a menu, such as "Whole tour" in the title of the parts: its words are in the full text colour. It
+      stands there in the place of the count while the stage shows the film, so the title never gets a second row. In
+      a slim side its eye goes first, then its arrow, never its words.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
     - `skel`: a grey shape that stands for something still loading, such as the rows of the parts
