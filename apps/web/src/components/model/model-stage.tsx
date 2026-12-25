@@ -1399,11 +1399,11 @@ function TreeSkeleton() {
         <span className="flex-1" />
       </PanelHead>
       <div aria-hidden className="relative flex flex-col px-1 pb-2">
-        <span className="absolute top-5.5 bottom-2 left-[15px] w-px bg-(--edge)" />
+        <span className="absolute top-6 bottom-2 left-[15px] w-px bg-(--edge)" />
         {SKELETON_ROWS.map(([depth, opens, length, amount], row) => {
           const arrow = 5 + depth * 11;
           return (
-            <div key={row} className="relative flex h-5.5 items-center gap-1.5 pr-2 pointer-coarse:h-8" style={{ paddingLeft: arrow }}>
+            <div key={row} className="relative flex h-6 items-center gap-1.5 pr-2 pointer-coarse:h-8" style={{ paddingLeft: arrow }}>
               {opens ? <Skel at={arrow + 4 + lag(row)} className="size-2.5" /> : <span className="size-2.5 shrink-0" />}
               <Skel at={arrow + 20 + lag(row)} className="h-2" style={{ width: length }} />
               {amount > 0 && <Skel at={240 + lag(row)} className="ml-auto h-2" style={{ width: amount }} />}

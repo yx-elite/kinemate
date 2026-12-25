@@ -94,7 +94,7 @@ export function HiddenList({ film, shot, locked, onMore }: { film: FilmHidingSta
       {list(t("tour.hidden.onlyShot"), own.slice(0, listed), (row) => film.change(row.paths, false, "shot", shot.id))}
       {list(t("tour.hidden.scopes.tour"), tour.slice(0, Math.max(0, listed - own.length)), (row) => film.change(row.paths, row.shown === true, "shot", shot.id))}
       {more > 0 && (
-        <Button variant="link" size="sm" onClick={onMore ?? (() => setAll(true))} className="h-5.5 self-start px-0 text-(length:--fs-row)">
+        <Button variant="link" size="sm" onClick={onMore ?? (() => setAll(true))} className="h-6 self-start px-0 text-(length:--fs-row)">
           {t("tour.hidden.more", { count: more })}
         </Button>
       )}
@@ -105,7 +105,7 @@ export function HiddenList({ film, shot, locked, onMore }: { film: FilmHidingSta
 /** One row of that list, as slim as a row of the parts tree. */
 function Row({ row: { label, amount, shown }, off, onChange }: { row: HiddenRow; off: boolean; onChange?: () => void }) {
   return (
-    <div role="listitem" title={label} className={cn("tree-row group/hidden relative -mx-1.5 flex h-5.5 items-center gap-1.5 pl-1.5 pointer-coarse:h-8", onChange ? "pr-1" : "pr-1.5")}>
+    <div role="listitem" title={label} className={cn("tree-row group/hidden relative -mx-1.5 flex h-6 items-center gap-1.5 pl-1.5 pointer-coarse:h-8", onChange ? "pr-1" : "pr-1.5")}>
       <span className={cn("min-w-0 flex-1 truncate", !shown && "text-muted-foreground")}>{label}</span>
       <span className="shrink-0 text-right text-(length:--fs-note) text-muted-foreground tabular-nums">{shown ? t("tour.hidden.shownHere") : amount}</span>
       {onChange && (

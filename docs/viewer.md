@@ -287,7 +287,7 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   look olive. For someone who asked for less motion, and without a
   graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
   inside it.
-- The tree is slim, 22 px a row (32 px for a finger). A row ends with how many parts are inside it, or
+- The tree is slim, 24 px a row (32 px for a finger). A row ends with how many parts are inside it, or
   "×4" for four copies of one design. The fasteners of one sub-assembly share one row at its end,
   **Fasteners**, which opens to show them. While you scroll, the levels above the first row stay on top.
   On Motion, a part that a belt or moving group names has a small sign of what moves it.

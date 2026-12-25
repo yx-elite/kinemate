@@ -20,7 +20,7 @@ import type { ShownHiding } from "./use-hidden-parts";
 import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeIndex, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view: slim for a pointer, taller for a finger. */
-const ROW = { fine: 22, coarse: 32 };
+const ROW = { fine: 24, coarse: 32 };
 /** Rows drawn above and below the view, so a quick scroll never shows a gap. */
 const EXTRA = 12;
 
