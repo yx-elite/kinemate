@@ -152,7 +152,7 @@ function YourMessage({ item, at, onEdit, unsent, onLeft }: { item: Extract<ChatI
         event.stopPropagation();
         leave();
       }
-      if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+      if (event.key === "Enter" && !event.shiftKey) {
         event.preventDefault();
         send();
       }

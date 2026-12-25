@@ -10,7 +10,7 @@ export type Language = { id: string; name: string; draft?: true };
 /** The languages Kinemate speaks, each by its own name. A draft isn't finished: only a helper that offers drafts shows it. */
 export const LANGUAGES: readonly Language[] = [
   { id: SOURCE_LANGUAGE, name: "English" },
-  { id: "zh-CN", name: "简体中文", draft: true },
+  { id: "zh-CN", name: "简体中文" },
   { id: TEST_LANGUAGE, name: "[Tëšt låñgüågé]", draft: true },
 ];
 

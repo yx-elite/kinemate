@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
-import { type Said, say, t, told } from "@kinemate/words";
+import { type Said, say, sentences, t, told } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { approvedQuestion } from "./approved-ask.ts";
 import { priceOf } from "./prices.ts";
@@ -198,7 +198,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       // Without its proposal, or with a program that may still run, the run didn't end as it should have.
       const wrong = [notSaved, stopped.status === "rejected" && t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean);
       if (wrong.length > 0) {
-        message = [end === "failed" && message, ...wrong].filter(Boolean).join(" ");
+        message = sentences([end === "failed" && message, ...wrong]);
         end = "failed";
       }
       const session = attempt?.session?.();

@@ -9,7 +9,8 @@
     ".": "./src/index.ts"
   },
   "scripts": {
-    "build": "tsc --noEmit"
+    "build": "tsc --noEmit",
+    "translated": "node scripts/translated.ts"
   },
   "dependencies": {
     "i18next": "^27.2.16"

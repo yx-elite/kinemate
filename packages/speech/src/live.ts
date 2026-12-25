@@ -1,6 +1,6 @@
 import type { LiveText } from "@kinemate/schema";
 import type { TranscribeModel } from "transcribe-cpp";
-import { say } from "@kinemate/words";
+import { say, sentences } from "@kinemate/words";
 import type { SpeechModel } from "./catalog.ts";
 import { type EngineOptions, loadModel, loadVad, onEngine, optionsFor, transcribeLocal } from "./engine.ts";
 import { SpeechError } from "./errors.ts";
@@ -153,7 +153,7 @@ function byPhrase(model: SpeechModel, vad: TranscribeModel, options: EngineOptio
     start = to;
     sound.dropBefore(start);
   };
-  const soFar = (): LiveText => ({ committed: phrases.join(" "), tentative: "" });
+  const soFar = (): LiveText => ({ committed: sentences(phrases), tentative: "" });
 
   return {
     feed: async (samples) => {
@@ -189,7 +189,7 @@ function byPhrase(model: SpeechModel, vad: TranscribeModel, options: EngineOptio
       try {
         await finder.streamFlush();
         await write({ to: sound.end(), speech: spoken });
-        return phrases.join(" ");
+        return sentences(phrases);
       } finally {
         finder.dispose();
       }

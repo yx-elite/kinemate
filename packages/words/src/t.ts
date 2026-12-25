@@ -12,13 +12,21 @@ import zhCN from "./zh-CN.json" with { type: "json" };
 /** Set for a text that no person reads in their own way: its numbers stay as the code has them. */
 const PLAIN = "plainNumbers";
 
+/** Stands beside what went into a blank of a Chinese text, until the text is whole. */
+const EDGE = "\u2060";
+/** No space stands between two Chinese letters: "张伟正在编辑", but "Alex 正在编辑". A name keeps the spaces it has itself. */
+const whole = (text: string) => text.replace(/(?<=\p{Script=Han})(?:\u2060 \u2060?| \u2060)(?=\p{Script=Han})/gu, "").replaceAll(EDGE, "");
+
 /** Writes the numbers in a text the way its reader does, a count too. */
 const blanks: FormatterModule = {
   type: "formatter",
   init() {},
   add() {},
   addCached() {},
-  format: (value: unknown, _format, _language, options) => (typeof value === "number" && !options?.[PLAIN] ? numberText(value, 3) : String(value)),
+  format: (value: unknown, _format, language, options) => {
+    const text = typeof value === "number" && !options?.[PLAIN] ? numberText(value, 3) : String(value);
+    return language === "zh-CN" ? EDGE + text + EDGE : text;
+  },
 };
 
 const i18n = createInstance();
@@ -44,17 +52,20 @@ function language(): string {
  * the language the app started in.
  */
 export function t<K extends Key>(key: K, ...[values]: ValuesFor<K>): string {
-  return i18n.t(key as string, { ...values, lng: language() } as TOptions);
+  return whole(i18n.t(key as string, { ...values, lng: language() } as TOptions));
 }
 
 /** Short facts in one line, such as "closer, cuts in". For names in a sentence, "a, b and c", take `listText`. */
 export const factsText = (facts: Iterable<string>): string => [...facts].join(t("common.comma"));
 
+/** Sentences one after the other, without the ones that aren't there. A Chinese one ends in a mark as wide as a letter, so no space stands after it. */
+export const sentences = (said: readonly (string | false | undefined)[]): string => said.filter(Boolean).join(" ").replace(/(?<=[。！？]) /g, "");
+
 function write(said: Said, options: { lng: string; [PLAIN]?: true }): string {
-  if (said instanceof Array) return said.map((one) => write(one, options)).join(" ");
+  if (said instanceof Array) return sentences(said.map((one) => write(one, options)));
   if ("asIs" in said) return said.asIs;
   const values = Object.entries(said.values ?? {}).map(([blank, value]) => [blank, typeof value === "object" ? write(value, options) : value]);
-  return i18n.t(said.key as string, { ...Object.fromEntries(values), ...options } as TOptions);
+  return whole(i18n.t(said.key as string, { ...Object.fromEntries(values), ...options } as TOptions));
 }
 
 /** What was said, in the language of the app: for the person. */

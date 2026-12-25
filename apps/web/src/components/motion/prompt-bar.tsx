@@ -308,7 +308,7 @@ export function PromptBar({ text, onText, busy, where, asks, error, onSend, onSt
       else if (event.key === "ArrowUp") setActive((at - 1 + count) % count);
       else if (event.key === "Escape") setHiddenAt(text);
       else if (found[at]) found[at].pick();
-    } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
+    } else if (event.key === "Enter" && !event.shiftKey) {
       event.preventDefault();
       if (!busy && !empty) submit();
     } else if (event.key === "Escape" && dock) {

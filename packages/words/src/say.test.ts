@@ -19,6 +19,8 @@ describe("a text that is written later", () => {
     const step = say("errors.notJson");
     expect(told(say("errors.invalidFile", { file: "motion.json", problem: step }))).toBe("motion.json: is not valid JSON");
     expect(told([asIs("Disk full."), say("errors.stopped")])).toBe("Disk full. Stopped.");
+    // A Chinese full stop is as wide as a letter: no space after it.
+    expect(told([asIs("磁盘已满。"), asIs("已停止。")])).toBe("磁盘已满。已停止。");
   });
 
   it("writes numbers for its reader, and as they are for Kinora and the logs", () => {

@@ -85,7 +85,7 @@ function Calendar({ buckets, metric, max }: { buckets: readonly UsageBucket[]; m
                 />
               }
             >
-              {dateText(dateOf(bucket.start), DAY_NUMBER)}
+              {dateOf(bucket.start).getDate()}
             </TooltipTrigger>
             <TooltipContent>{tip(bucket, false)}</TooltipContent>
           </Tooltip>

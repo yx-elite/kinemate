@@ -38,7 +38,7 @@ export const search = {
     voice: "voice settings",
     usage: "usage settings",
     workspaces: "workspaces default folder recent list settings",
-    appearance: "appearance theme dark light system mode settings",
+    appearance: "appearance theme dark light system mode language settings",
     about: "about version licence apache settings file",
   },
   // Never shown, the same for workspaces and modules: they find all of them, or those on this computer or on a network share.

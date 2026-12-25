@@ -200,6 +200,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   screen. `englishFiles` in `apps/web/eslint.config.mjs` is for words no person reads: never add a screen there.
   An error, or any sentence Kinora or a log reads too, is `say("errors.moduleExists", { name })`: `told` writes it in
   the person's language and `inEnglish` for the other. See `docs/languages.md`.
+- A new or changed English text gets its Chinese in the same change, with the fixed words of `docs/chinese-words.md`:
+  a test in `packages/words` fails until it is there.
 - Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
   helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
   native code.
