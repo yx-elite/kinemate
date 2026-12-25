@@ -19,14 +19,18 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    the app's log folder (`~/Library/Logs/Kinemate` on macOS, `%APPDATA%\Kinemate\logs` on Windows).
 3. When the helper answers, the app's window draws the first page out of sight, and then takes over
    from the start screen. When it stops or takes more than 3 minutes,
-   a box says why and where the log is.
+   a box says why and where the log is, and Kinemate quits. The same box comes when the helper stops
+   by itself later, while the app is open: no page works without it.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
    Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
-5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser.
+5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser. Kinemate
+   itself has one window: a ⌘-click, a Ctrl-click or the middle button on a link opens the page in it, a
+   module in its own tab.
 6. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
    Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
    once. A helper that hangs is ended after 8 seconds, with every program it started, also the
-   workers it starts in process groups of their own.
+   workers it starts in process groups of their own. When you open Kinemate again in that time, it opens
+   anew once it is gone, and in the new version when one waits.
 7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
 8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
@@ -139,6 +143,10 @@ Electron (`icons.cjs`), and the installer builder makes every other size from th
 
 ## Checks
 
+`main.test.ts` and `updates.test.ts` run the app's own files in `pnpm test`, in plain Node with a
+stand-in for Electron (`test/stand-in-electron.ts`): no window opens, and a small program plays the
+helper.
+
 `check-app.mjs` runs the bundle the way the app does, so a broken one stops the build instead of
 reaching someone's computer:
 
@@ -166,9 +174,10 @@ that fails for a new user.
 
 macOS opens an app from the internet only when it is signed with a Developer ID certificate and
 notarized: Apple checks it for harm and stamps it. Updates on macOS also need a signed app. The app
-runs with the hardened runtime, which notarizing needs, and `entitlements.mac.plist` lists the three
+runs with the hardened runtime, which notarizing needs, and `entitlements.mac.plist` lists the four
 things it may still do: build code while it runs (Electron's JavaScript engine), write code into
-memory (some Python packages, such as cffi), and load libraries signed by others (Python packages).
+memory (some Python packages, such as cffi), load libraries signed by others (Python packages), and
+use the microphone (voice). macOS still asks you before Kinemate hears anything.
 
 `.github/workflows/desktop.yml` signs and notarizes on pushes to `main`, version tags and runs by hand,
 once these repository secrets are set. Pull requests stay unsigned, so they stay quick.
@@ -193,7 +202,9 @@ first public release.
 `updates.cjs` uses electron-updater. It reads the newest release of this repository on GitHub,
 downloads it quietly, and installs it when the app quits. Once it is ready the page shows a notice,
 and Restart installs it at once: the app first stops the helper, so the installer finds none of the
-app's programs running. What the updater does goes to `updates.log`, beside `helper.log`.
+app's programs running. While a version waits, no newer one is downloaded: it would take the place of
+the file the notice names. The app finds it after the restart. What the updater does goes to
+`updates.log`, beside `helper.log`.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
 `onUpdateReady(listener)` and `restartToUpdate()`, and the system and the window's buttons for the

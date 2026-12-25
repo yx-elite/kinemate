@@ -102,6 +102,16 @@ describe("tabs", () => {
     expect(read(moveItem(both, "group:g", ["w1/a", "group:h", "w1/d", "group:g", "w1/e"]))).toBe("a h:d h:e g:b g:c");
   });
 
+  it("leaves a folded group's tabs in their order while you drag another one", () => {
+    const folded = changeGroup(grouped(), "g", { folded: true });
+    // You look at b, so the row still shows it.
+    const drag = (held: string, ...order: string[]) => read(moveItem(folded, held, order.map((key) => (key === "g" ? "group:g" : `w1/${key}`))));
+    expect(drag("w1/e", "a", "g", "b", "e", "d")).toBe("a g:b g:c e d");
+    expect(drag("w1/a", "g", "a", "b", "d", "e")).toBe("g:b g:c a d e");
+    // The one in your hand goes where you put it.
+    expect(drag("w1/b", "a", "g", "d", "b", "e")).toBe("a g:c d b e");
+  });
+
   it("groups loose tabs by workspace, and leaves your own groups and single tabs", () => {
     const state: Tabs = { tabs: [tab("a"), tab("x", "w2"), tab("b"), tab("y", "w3"), tab("z", "w2"), { ...tab("p", "w2"), pinned: true }], groups: [], home: "/" };
     const next = groupByWorkspace(state);

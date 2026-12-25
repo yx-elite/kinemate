@@ -7,6 +7,7 @@ import { defineConfig } from "vitest/config";
  * they run apart: after the others, one file at a time.
  */
 const PROGRAMS = [
+  "apps/desktop/main.test.ts",
   "apps/web/src/server/ai-runs.test.ts",
   "apps/web/src/server/ai-routes.test.ts",
   "packages/ai/src/acp/contract.test.ts",
@@ -28,7 +29,7 @@ export default defineConfig({
   test: {
     passWithNoTests: true,
     projects: [
-      { extends: true, test: { name: "unit", include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}", "apps/web/scripts/*.test.mts"], exclude: PROGRAMS } },
+      { extends: true, test: { name: "unit", include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}", "apps/web/scripts/*.test.mts", "apps/desktop/*.test.ts"], exclude: PROGRAMS } },
       { extends: true, test: { name: "programs", include: PROGRAMS, fileParallelism: false, sequence: { groupOrder: 1 } } },
     ],
   },

@@ -211,11 +211,13 @@ export function stripOf({ tabs, groups }: Tabs, active: string | null, held: str
  */
 export function moveItem(state: Tabs, held: string, order: readonly string[]): Tabs {
   const byKey = new Map(state.tabs.map((tab) => [tabKey(tab), tab]));
-  // The tabs a group hides stand right after its name.
+  // The tabs a group hides stand right after its name. So does the one a folded group still shows, among them as before, unless it is in your hand.
+  const folded = state.groups.filter((group) => group.folded).map((group) => group.id);
+  const alongName = (tab: ModuleTab) => !order.includes(tabKey(tab)) || (tabKey(tab) !== held && folded.includes(tab.group ?? ""));
   const tabs = order.flatMap((key) => {
     const id = groupOfKey(key);
     const tab = byKey.get(key);
-    return id !== undefined ? state.tabs.filter((other) => other.group === id && !order.includes(tabKey(other))) : tab ? [tab] : [];
+    return id !== undefined ? state.tabs.filter((other) => other.group === id && alongName(other)) : tab && !alongName(tab) ? [tab] : [];
   });
   const mine = byKey.get(held);
   if (!mine) return changed(state, { tabs });

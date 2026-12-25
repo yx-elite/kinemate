@@ -53,10 +53,14 @@ export const desktop = {
     zoom: "Zoom",
     front: "Bring All to Front",
   },
-  // The box that says why Kinemate could not start. The helper is the part of it that runs unseen.
+  // The box that says why Kinemate could not start, or can't go on. The helper is the part of it that runs unseen.
   failed: {
     title: "Kinemate could not start",
+    // The helper stopped while Kinemate was open. Kinemate quits after this box.
+    gone: "Kinemate has to close",
     stopped: "The helper stopped (exit code {{code}}).",
+    // The system ended it. The signal is a name such as SIGKILL.
+    signal: "The helper stopped ({{signal}}).",
     late: "The helper did not answer within 3 minutes.",
     // The place of a file stands on the next line.
     log: "What it said is in:",

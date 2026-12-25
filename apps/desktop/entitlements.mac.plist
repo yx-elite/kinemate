@@ -3,7 +3,8 @@
 <!--
   What the signed app may still do under the hardened runtime, which notarizing needs. Electron's
   JavaScript engine builds code while it runs. The private Python and its packages load native
-  libraries, and some of them, such as cffi, write code into memory.
+  libraries, and some of them, such as cffi, write code into memory. Voice uses the microphone:
+  without its line here macOS never asks the person for it, and gives none.
 -->
 <plist version="1.0">
   <dict>
@@ -12,6 +13,8 @@
     <key>com.apple.security.cs.allow-unsigned-executable-memory</key>
     <true/>
     <key>com.apple.security.cs.disable-library-validation</key>
+    <true/>
+    <key>com.apple.security.device.audio-input</key>
     <true/>
   </dict>
 </plist>

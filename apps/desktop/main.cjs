@@ -20,8 +20,16 @@ const START_WITHIN = 3 * 60 * 1000;
 // The helper frees its locks within 3 s of being asked to quit. Past this it is ended by force,
 // with every program it started.
 const QUIT_WITHIN = 8_000;
+// How long the box about a helper that stopped waits for the end of its log.
+const LOGGED_WITHIN = 1_000;
 let helper;
+// The app itself stops the helper, to quit or for an update.
+let stopping = false;
 let quitting = false;
+// You opened Kinemate again while it was still quitting.
+let openAgain = false;
+// Quits, installs the version that waits and opens it. False when none waits.
+let installUpdate = () => false;
 
 // The first free port from PORTS, else any free one.
 async function freePort() {
@@ -58,14 +66,20 @@ function startHelper(port) {
     stdio: ["ignore", "pipe", "pipe", "ipc"],
     windowsHide: true,
   });
-  child.stdout.pipe(log);
-  child.stderr.pipe(log);
-  return { child, logFile };
+  // The file ends with the helper: the first output to end would shut it for the other one too.
+  child.stdout.pipe(log, { end: false });
+  child.stderr.pipe(log, { end: false });
+  child.once("close", () => log.end());
+  return { child, logFile, logged: new Promise((resolve) => log.once("finish", resolve)) };
 }
+
+// A program ended by a signal has no exit code.
+const hasEnded = (child) => child.exitCode !== null || child.signalCode !== null;
 
 // Asks the helper to quit, and ends it with everything it started when it doesn't in time.
 async function stopHelper(child) {
-  if (!child || child.exitCode !== null || child.signalCode !== null) return;
+  stopping = true;
+  if (!child || hasEnded(child)) return;
   const exited = new Promise((resolve) => child.once("exit", resolve));
   if (child.connected) child.send("quit");
   const late = new Promise((resolve) => setTimeout(() => resolve("late"), QUIT_WITHIN));
@@ -91,11 +105,11 @@ function programsUnder(pid) {
   return children.flatMap((child) => [child, ...programsUnder(child)]);
 }
 
-// Knocks at the helper's port until it opens. Fails when the helper stops or takes too long.
+// Knocks at the helper's port until it opens, or until the helper has ended. Fails when it takes too long.
 async function waitFor(port, child) {
   const until = Date.now() + START_WITHIN;
   while (Date.now() < until) {
-    if (child.exitCode !== null) throw new Error(t("desktop.failed.stopped", { code: child.exitCode }));
+    if (hasEnded(child)) return;
     const knock = connect(port, "127.0.0.1");
     const open = await once(knock, "connect").then(
       () => true,
@@ -108,15 +122,19 @@ async function waitFor(port, child) {
   throw new Error(t("desktop.failed.late"));
 }
 
-// One Kinemate at a time: a second start brings the open window to the front instead.
+// One Kinemate at a time: a second start brings the open window to the front instead. One that is
+// quitting has no window left, so Kinemate opens anew once it is gone.
 if (!app.requestSingleInstanceLock()) app.quit();
 else {
   app.on("second-instance", () => {
+    openAgain = quitting;
     // While Kinemate starts, that is the start screen.
     const front = BrowserWindow.getAllWindows().find((one) => one.isVisible() || one.isMinimized());
     if (front?.isMinimized()) front.restore();
     front?.focus();
   });
+  // A Mac starts no second Kinemate: a click in the Dock or the Finder comes here.
+  app.on("activate", () => (openAgain = quitting));
   handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
   app.whenReady().then(open);
 }
@@ -139,30 +157,46 @@ async function open() {
   followWelcome(window);
   const port = await freePort();
   const url = `http://127.0.0.1:${port}`;
-  // A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser,
-  // where they are signed in, never in a Kinemate window.
+  // Kinemate has one window. A link of its own that asks for another one, such as with a ⌘-click, opens
+  // in this one, a module in its tab. A link that leaves Kinemate, such as "Report on GitHub", opens in
+  // the person's own browser, where they are signed in.
   window.webContents.setWindowOpenHandler(({ url: link }) => {
-    if (link.startsWith(url)) return { action: "allow" };
-    if (/^https?:\/\//.test(link)) shell.openExternal(link);
+    if (link.startsWith(`${url}/`)) window.loadURL(link);
+    else if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
-  const { child, logFile } = startHelper(port);
+  const { child, logFile, logged } = startHelper(port);
   helper = child;
+  const giveUp = (title, why) => {
+    dialog.showErrorBox(title, `${why}\n\n${t("desktop.failed.log")}\n${logFile}`);
+    app.quit();
+  };
+  let opened = false;
+  // Without the helper no page works. When it stops by itself, now or later, Kinemate says why and quits.
+  child.once("exit", async (code, signal) => {
+    // Its last words may still be on their way to the log, and nothing moves while the box shows. Not
+    // for long: a program it left behind can hold its outputs open.
+    await Promise.race([logged, sleep(LOGGED_WITHIN)]);
+    if (stopping) return;
+    // As text: a number gets commas, and Windows' long codes are looked up without them.
+    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));
+  });
   // The helper stops first, so the installer finds none of the app's programs running.
-  startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
+  installUpdate = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   try {
     await waitFor(port, child);
+    if (hasEnded(child)) return;
     start.step("workspaces");
     window.webContents.once("did-navigate", () => start.step("page"));
     const drawn = once(window, "ready-to-show");
     // A page that loaded shows, even when the system never says it was drawn.
     await Promise.race([drawn, window.loadURL(url).then(() => sleep(1000))]);
     start.handOver(window);
+    opened = true;
   } catch (error) {
     // You closed the start screen, or quit, while Kinemate started.
-    if (quitting) return;
-    dialog.showErrorBox(t("desktop.failed.title"), `${error.message}\n\n${t("desktop.failed.log")}\n${logFile}`);
-    app.quit();
+    if (quitting || hasEnded(child)) return;
+    giveUp(t("desktop.failed.title"), error.message);
   }
 }
 
@@ -176,6 +210,9 @@ app.on("before-quit", (event) => {
   event.preventDefault();
   stopHelper(helper).finally(() => {
     stopped = true;
+    // A version that waits takes this one's place as it quits, so then the new one opens.
+    if (openAgain && installUpdate()) return;
+    if (openAgain) app.relaunch();
     app.quit();
   });
 });
