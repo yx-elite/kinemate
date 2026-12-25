@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ask, choose, freshLine, openAndBuild, post, stopWithoutSaving } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, post, stillBox, stopWithoutSaving } from "./helpers";
 
 const line = freshLine("versions");
 
@@ -248,6 +248,12 @@ const stageSwitch = (page: Page) => page.getByRole("main").getByRole("button", {
 const switchMenu = (page: Page) => page.getByRole("menu", { name: "What the stage shows" });
 /** A row of the switch's menu, by how it starts: "Current", "v001", "STEP files". */
 const switchRow = (page: Page, start: string) => page.getByRole("menuitem", { name: new RegExp(`^${start}`) });
+/** Opens the smaller menu of the module's STEP files, once the switch's menu stands: a row that still moves leaves the pointer, and its smaller menu shuts. */
+const openStepFiles = async (page: Page) => {
+  await stageSwitch(page).click();
+  await stillBox(switchMenu(page));
+  await switchRow(page, "STEP files").click();
+};
 const modelUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model`;
 const moduleFile = async (...file: string[]) => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", ...file), "utf8"));
 const toVersions = async (page: Page) => {
@@ -474,8 +480,7 @@ test("the module's name is the switch that says what the stage shows, and leads 
   await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, same as v003");
 
   // The STEP files are one step further in: another one than the module's shows alone, with a note, until Back to current.
-  await stageSwitch(page).click();
-  await switchRow(page, "STEP files").click();
+  await openStepFiles(page);
   const files = page.getByRole("menu", { name: "STEP files" });
   await expect(files.getByRole("menuitem", { name: /^rev02/ })).toHaveAttribute("aria-current", "true");
   await files.getByRole("menuitem", { name: /^rev01/ }).click();
@@ -484,8 +489,7 @@ test("the module's name is the switch that says what the stage shows, and leads 
   const note = page.getByRole("status", { name: "Viewing STEP file rev01" });
   await expect(note).toContainText("Not the STEP file in use");
   // While another file shows, the module's own is marked "In use".
-  await stageSwitch(page).click();
-  await switchRow(page, "STEP files").click();
+  await openStepFiles(page);
   await expect(files.getByRole("menuitem", { name: /^rev02/ })).toContainText("In use");
   await page.keyboard.press("Escape");
   await page.keyboard.press("Escape");

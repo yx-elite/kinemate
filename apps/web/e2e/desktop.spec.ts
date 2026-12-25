@@ -25,6 +25,8 @@ const group = (page: Page, name: string) => row(page).getByRole("button", { name
 /** Right-clicks a tab or a group, and picks a row of the menu, then one of the smaller menu it opens. */
 async function pick(page: Page, what: Locator, ...names: string[]) {
   await what.click({ button: "right" });
+  // It grows as it opens, and its rows move down: a pointer on a row too early ends on the one above it, and the smaller menu shuts.
+  await stillBox(page.getByRole("menu").last());
   // A row's name ends with its keys, if it has any.
   for (const name of names) await page.getByRole("menuitem", { name: new RegExp(`^${name}\\b`) }).click();
 }

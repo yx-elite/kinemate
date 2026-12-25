@@ -617,14 +617,17 @@ type SavedMotion = {
   target?: number;
 };
 
-async function savedMotion(check: (motion: SavedMotion) => boolean) {
+async function savedMotion(check: (motion: SavedMotion) => boolean, timeout = 5_000) {
   const file = path.join(line.workspace.path, "modules", "infeed", "motion.json");
   let found: SavedMotion | undefined;
   await expect
-    .poll(async () => {
-      found = JSON.parse(await readFile(file, "utf8")) as SavedMotion;
-      return check(found);
-    })
+    .poll(
+      async () => {
+        found = JSON.parse(await readFile(file, "utf8")) as SavedMotion;
+        return check(found);
+      },
+      { timeout },
+    )
     .toBe(true);
   return found!;
 }
@@ -1110,8 +1113,8 @@ test("each of Kinora's changes is its own Undo, also two that land together: Und
   const motion = card(page);
   await hintBox(motion).fill("Make the cycle faster.");
   await sendButton(motion).click();
-  await expect(footer(motion)).toContainText("Done");
-  await savedMotion((saved) => saved.steps[0].time === 0.3 && saved.steps[1].time === 0.3);
+  // The turn before says "Done" already, so only the file tells when this one is over: an AI run may start slowly.
+  await savedMotion((saved) => saved.steps[0].time === 0.3 && saved.steps[1].time === 0.3, 20_000);
   await expect(cycleTime).toContainText("Cycle 0.6 s");
 
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -1491,7 +1494,8 @@ test("on Model the tour's button plays the tour on Motion, and the address forge
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
   await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
-  await page.waitForURL(/\/model(\?|$)/);
+  // Its whole address: Motion's starts the same, and its own tour button would be pressed.
+  await page.waitForURL(/\/model$/);
   await playTourOnce(page, page.getByRole("button", { name: "Play the tour" }));
   await expect(page).toHaveURL(/\/model\?view=motion(&|$)/);
   await expect(page).not.toHaveURL(/tour=/);
