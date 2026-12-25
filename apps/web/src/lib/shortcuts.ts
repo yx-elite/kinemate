@@ -2,6 +2,7 @@ import { t } from "@kinemate/words";
 import { useEffect, useEffectEvent, useSyncExternalStore } from "react";
 import type { ModulePage } from "@/components/app-shell/nav";
 import { modulePageOf } from "./hrefs";
+import { useStored, valueStore } from "./value-store";
 
 /** Where a shortcut works. The shortcuts panel groups by it, and lists the groups of the page you are on first. */
 export type Area = "everywhere" | "tabs" | "module" | "versions" | "view" | "parts" | "timeline" | "chat" | "tour";
@@ -198,19 +199,10 @@ export function useShortcut(id: ShortcutId, run: () => void, on = true) {
   }, [on]);
 }
 
-const watchers = new Set<() => void>();
-let panelOpen = false;
+const panelOpen = valueStore(false);
 
 /** Opens or shuts the shortcuts panel, from anywhere: the "?" key, your menu and Search. */
-export function showShortcuts(open: boolean) {
-  panelOpen = open;
-  watchers.forEach((watcher) => watcher());
-}
-
-const watch = (watcher: () => void) => {
-  watchers.add(watcher);
-  return () => void watchers.delete(watcher);
-};
+export const showShortcuts = panelOpen.put;
 
 /** Whether the shortcuts panel is open. */
-export const useShortcutsOpen = () => useSyncExternalStore(watch, () => panelOpen, () => false);
+export const useShortcutsOpen = () => useStored(panelOpen, (open) => open);

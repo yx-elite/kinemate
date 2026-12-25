@@ -8,6 +8,7 @@ import { type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactN
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useThumb } from "@/hooks/use-thumb";
 import { EASING_FLUID, lessMotion } from "@/lib/glide";
+import { useStored, type ValueStore, valueStore } from "@/lib/value-store";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { useIconHover } from "@/components/animated-icon";
 import { type PanelPlace, PanelProvider } from "./panel";
@@ -30,22 +31,8 @@ export type PanelNames = Record<PanelId, PanelName>;
 type Dragged = { id: PanelId; at: Point; hold: Point; docked: boolean; drop: Drop; box: Box | null };
 
 /** The panel being dragged, outside React's state: it changes with every move of the pointer, and only the layer that draws it listens. */
-function dragStore() {
-  let now: Dragged | null = null;
-  const watchers = new Set<() => void>();
-  return {
-    get: () => now,
-    set(next: Dragged | null) {
-      now = next;
-      for (const tell of watchers) tell();
-    },
-    watch(tell: () => void) {
-      watchers.add(tell);
-      return () => void watchers.delete(tell);
-    },
-  };
-}
-type DragStore = ReturnType<typeof dragStore>;
+const dragStore = () => valueStore<Dragged | null>(null);
+type DragStore = ValueStore<Dragged | null>;
 
 const within = (value: number, least: number, most: number) => Math.max(least, Math.min(most, value));
 
@@ -93,7 +80,7 @@ export function usePanelGrips(panels: Panels, stage: RefObject<HTMLElement | nul
       const at = pointOn(ground, next);
       const now = latest.current;
       const over = now.ground();
-      store.set({ id, at, hold, docked, ...(over ? dropAt(now.places, id, at, over) : { drop: { to: "float" }, box: null }) });
+      store.put({ id, at, hold, docked, ...(over ? dropAt(now.places, id, at, over) : { drop: { to: "float" }, box: null }) });
     };
     const end = (landed: boolean) => {
       window.removeEventListener("pointermove", move);
@@ -102,8 +89,8 @@ export function usePanelGrips(panels: Panels, stage: RefObject<HTMLElement | nul
       window.removeEventListener("keydown", key, { capture: true });
       stop.current = null;
       delete root.dataset.dragging;
-      const last = store.get();
-      store.set(null);
+      const last = store.now();
+      store.put(null);
       if (landed && lifted && last) {
         const size = ground.getBoundingClientRect();
         const width = docked ? SIDE_WIDTH.right.start : own.width;
@@ -178,7 +165,7 @@ function placesOf(id: PanelId, panels: Panels, names: PanelNames): MenuEntry[] {
 
 /** What shows while you drag a panel: the box where it would land, and, for a docked one, a small card with its name under the pointer. */
 function DragLayer({ store, names }: { store: DragStore; names: PanelNames }) {
-  const now = useSyncExternalStore(store.watch, store.get, () => null);
+  const now = useSyncExternalStore(store.watch, store.now, () => null);
   // The box keeps its last place while it fades out.
   const [last, setLast] = useState<{ box: Box; words: string } | null>(null);
   const words = now && wordsOf(now.drop, names);
@@ -374,7 +361,7 @@ function StripGroup({ grow, under, children }: { grow?: number; /** Whether it s
 /** One upright name: a click opens or folds its panel, and a pull drags the panel elsewhere. Its icon plays while you point at it. */
 function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, grip, dragged, onClick }: { id: PanelId; name: PanelName; on: boolean; flat: boolean; side: Side; disabled: boolean; grip: HTMLAttributes<HTMLElement>; dragged: DragStore; onClick: () => void }) {
   const { ref, hover } = useIconHover();
-  const lifted = useSyncExternalStore(dragged.watch, () => dragged.get()?.id === id, () => false);
+  const lifted = useStored(dragged, (now) => now?.id === id);
   return (
     <button
       type="button"

@@ -185,7 +185,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     placeWindow(parts.current, view.sight(), span, width);
     // The bar under the pointer went elsewhere: its card goes. A drawing in the same place leaves it.
     const at = `${scroll.current}|${perSecond}`;
-    if (stoodFor.current !== at) pointed.set(null);
+    if (stoodFor.current !== at) pointed.put(null);
     stoodFor.current = at;
     paint(seconds.current);
   };
@@ -327,7 +327,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const box = rowsBox;
     if (!box) return;
     const look = () => setRowsAt((was) => (Math.abs(was.top - box.scrollTop) < ROWS_STEP && was.tall === box.clientHeight ? was : { top: box.scrollTop, tall: box.clientHeight }));
-    const scrolled = () => (pointed.set(null), look());
+    const scrolled = () => (pointed.put(null), look());
     const watch = new ResizeObserver(look);
     watch.observe(box);
     box.addEventListener("scroll", scrolled, { passive: true });
@@ -442,7 +442,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const dx = event.clientX - grab.x;
     if (!grab.moved && Math.abs(dx) < DRAG_AFTER) return;
     grab.moved = true;
-    pointed.set(null);
+    pointed.put(null);
     const was = base.times.get(grab.step.id)!;
     const next: MotionStep = grab.edge
       ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
@@ -495,11 +495,11 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   const point = (event: PointerEvent<HTMLElement>) => {
     setOver(idFrom(event, "row"));
     const bar = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-step]") : null;
-    pointed.set(bar && !held.current?.moved && event.pointerType !== "touch" ? { step: bar.dataset.step!, box: bar.getBoundingClientRect() } : null);
+    pointed.put(bar && !held.current?.moved && event.pointerType !== "touch" ? { step: bar.dataset.step!, box: bar.getBoundingClientRect() } : null);
   };
   const leave = () => {
     setOver(undefined);
-    pointed.set(null);
+    pointed.put(null);
   };
   const clicked = (event: ReactMouseEvent) => {
     const row = rowById.get(idFrom(event, "row") ?? "");
@@ -507,7 +507,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const step = stepById.get(idFrom(event, "step") ?? "");
     if (!step) return;
     // Its card says it all from here on, so the small one goes.
-    pointed.set(null);
+    pointed.put(null);
     onSelect(step);
   };
   /** Opens the menu of the step or the row where you right-click. */
@@ -516,7 +516,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const row = !steps && rowById.get(idFrom(event, "row") ?? "");
     if (!onMenu || (!step && !row)) return;
     event.preventDefault();
-    pointed.set(null);
+    pointed.put(null);
     onMenu(step ? { step } : { row: row as Row }, { x: event.clientX, y: event.clientY });
   };
   const wordsOf = (id: string) => {
