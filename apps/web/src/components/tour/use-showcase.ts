@@ -14,6 +14,7 @@ import type { TourAct } from "@/components/motion/kinora-act";
 import { KIND_ICONS } from "@/components/motion/proposal-view";
 import { kindOf } from "@/components/motion/timeline/step-facts";
 import { round, wordsFor } from "@/components/motion/timeline/words";
+import { type FilmLists, hidesAfter } from "@/lib/film-hiding";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
 import { sameShots, withSteps } from "@/lib/tour-edits";
 import { type Follow, followOf, takenAlong, type When } from "@/lib/tour-follow";
@@ -23,6 +24,7 @@ import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
 import { useSettled } from "./use-settled";
 import { useTour } from "./use-tour";
+import { type TourSet, tourSet } from "./tour-set";
 import { useTourSet } from "./use-tour-set";
 
 const NO_SHOTS: readonly TourShot[] = [];
@@ -45,6 +47,8 @@ type Input = {
   ready: boolean;
   /** The groups' boxes as drawn, in mm, by group id: a shot's camera follows a group, or a part inside one, from its box. */
   boxes?: ReadonlyMap<string, DrawnBox>;
+  /** The fasteners while they hide as a group: the film hides them too. The same list until that changes. */
+  fasteners: readonly string[];
 };
 
 /**
@@ -75,7 +79,7 @@ function useAsked(): [boolean, () => void] {
  * those made from the motion until they change one, the look it shows in, and the player that shows it on
  * the whole stage.
  */
-export function useShowcase({ view, motion, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes }: Input) {
+export function useShowcase({ view, motion, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes, fasteners }: Input) {
   const tours = toursOf({ tours: saved });
   /** Which tour is open: the main one, until you open another. */
   const [openId, setOpenId] = useState(tours[0]!.id);
@@ -96,7 +100,11 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
   const [ownLook, setOwnLook] = useState<{ of: string; look: TourLook }>();
   const look: TourLook = (canEdit || ownLook?.of !== tour.id ? undefined : ownLook.look) ?? tour.look ?? "cinema";
   const still = useReducedMotion() ?? false;
-  const { shotParts, framesOf, settle, glassOf, walkIn, walksInto, holdOn, partsAt, sky, follow } = useTourSet(view, motion, placement, times, boxes);
+  // Each save brings the tour anew: the list is another one only once it holds other parts.
+  const listed = tour.hides && JSON.stringify(tour.hides);
+  const hides = useMemo(() => (listed ? (JSON.parse(listed) as string[]) : undefined), [listed]);
+  const filmed = useTourSet(view, motion, placement, times, { hides, fasteners }, boxes);
+  const { settle, follow, hidingOf, framesOf, glassOf } = filmed;
   const own = tour.shots;
   // The tour is known only once the 3D view measured the moving things, as it looks at them and follows them.
   const on = ready && motion !== null && boxes !== undefined;
@@ -109,7 +117,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
   const startOf = (step: string | undefined) => times.times.get(step ?? "")?.start ?? 0;
   /** The pose `at` of a camera, set for `seconds` into the cycle, as a shot of `step` keeps it: one that follows a thing is set back to where that stood as the step starts. */
   const poseFor = (at: ShotCamera["start"], follows: string | undefined, seconds: number, step: string | undefined) => (follows === undefined ? at : alongWith(at, follow, follows, seconds, startOf(step)));
-  const player = useTour({ view, timing: times, still, framesOf, glassOf });
+  const player = useTour({ view, timing: times, still, framesOf, glassOf, hidingOf });
   const words = useMemo(() => (motion ? wordsFor(motion, motion.steps) : null), [motion]);
   const stepList = useMemo(
     () =>
@@ -133,11 +141,11 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
   const play = (first?: string) => player.play(settled(), first);
   /** Changes the tour `id`. An `alone` change is one undo step of its own. */
   const change = (id: string, next: Partial<Tour>, alone = false) => choice.change(changeTour(choice.newest(), id, next), alone);
-  /** Keeps `next` as the shots of the tour `id`, or the ones made from the motion again for undefined. */
-  const keepShots = (id: string, next: readonly TourShot[] | undefined, alone: boolean) => {
+  /** Keeps `next` as the shots of the tour `id`, or the ones made from the motion again for undefined, and `more` of the tour with them. */
+  const keepShots = (id: string, next: readonly TourShot[] | undefined, alone: boolean, more: Pick<Tour, "hides"> = {}) => {
     const own = all.find((one) => one.id === id)?.shots;
     const shots = next && own && savedMotion ? withSteps(next, own, onLine(own, times), timing(savedMotion.steps)) : next;
-    change(id, { shots: shots && [...shots] }, alone);
+    change(id, { ...more, shots: shots && [...shots] }, alone);
   };
   /** The shots of the tour `id` on its line: none once it is gone. */
   const lineOf = (id: string): readonly TourShot[] => {
@@ -235,13 +243,11 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
       const parts = [...(selected ? [{ value: selected.path, label: selected.name }] : []), ...used.map((path) => ({ value: path, label: path.split("/").at(-1) ?? path }))];
       return [...parts.filter(({ value }) => !listed.has(value) && listed.add(value)), ...followable];
     },
-    framesOf,
-    glassOf,
-    walkIn,
-    walksInto,
-    holdOn,
-    partsAt,
-    sky,
+    /** What the open tour is filmed from. */
+    ...filmed,
+    /** What it is filmed from as it is now, and as it would be if the whole tour hid just `parts`. */
+    filmed,
+    filmedWith: useCallback((parts: readonly string[] | null): TourSet => tourSet({ view, motion, placement: { up, front }, timing: times, boxes, hidden: { hides: parts ?? undefined, fasteners } }), [view, motion, up, front, times, boxes, fasteners]),
     poseFor,
     /** Where a camera stands, now or at `pose`, as a shot of `step` whose own camera may follow a thing keeps it. Null while no model shows. */
     viewFor(step: string | undefined, follows?: string, pose: CameraPose | null = view.current?.pose() ?? null): ShotCamera["start"] | null {
@@ -252,10 +258,20 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
     cameraAt: (camera: ShotCamera, was: string | undefined, now: string | undefined) => takenAlong(camera, { follow, seconds: startOf(was) }, { follow, seconds: startOf(now) }),
     /** The camera of a shot of `step` as it stands `seconds` into the cycle: one that follows something went along with it by then. */
     cameraThen: (camera: ShotCamera, step: string | undefined, seconds: number) => takenAlong(camera, { follow, seconds: startOf(step) }, { follow, seconds }),
-    shotParts,
     play,
     /** Keeps `next` as the open tour's shots. */
     changeShots: (next: readonly TourShot[], alone = false) => keepShots(tour.id, next, alone),
+    /** Changes what the open tour hides, as one undo step: `to` gives its lists after it, from how they are kept now. Gives both, or null when nothing changed. */
+    changeHiding(to: (before: FilmLists) => FilmLists): { before: FilmLists; after: FilmLists } | null {
+      const kept = choice.newest().find(({ id }) => id === tour.id);
+      if (!kept) return null;
+      const before = { hides: kept.hides, shots: kept.shots };
+      const after = to(before);
+      if (sameContents(before, after)) return null;
+      if (after.shots) keepShots(tour.id, after.shots, true, { hides: after.hides });
+      else change(tour.id, after, true);
+      return { before, after };
+    },
     /** The open tour as it goes with your message to Kinora, with where the camera of each shot stands as the shot starts and ends. Without its shots while the 3D view can't frame them. */
     sent(): SentLine {
       const line = on ? settled() : [];
@@ -271,18 +287,20 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
      * shots here, as one undo step, so an edit of yours still on its way stays, and opens that tour. The shots
      * keep the places they come with: the motion here may still be the one from before Kinora added a step.
      */
-    took({ tour: id, shots: changed, made: wrote, undone }: Omit<TourAct, "kind" | "key">) {
+    took({ tour: id, shots: changed, hides: lists = [], made: wrote, undone }: Omit<TourAct, "kind" | "key">) {
       const found = choice.newest().find((one) => one.id === id);
       if (!canEdit || !found) return;
       setOpenId(id);
       const { shots: kept } = found;
+      const whole = lists.length > 0 ? { hides: hidesAfter(found.hides, lists, undone) } : undefined;
       if (undone) {
         const { shots: before } = shotsBefore(kept, changed, wrote, times);
-        if (kept && !(before && sameShots(before, kept))) keepShots(id, before, true);
+        if (whole || (kept && !(before && sameShots(before, kept)))) keepShots(id, before, true, whole);
         return;
       }
+      if (whole && changed.length === 0) return change(id, whole, true);
       const line = kept?.some(({ at }) => at === undefined) ? onLine(kept, times) : (kept ?? wrote ?? made.now());
-      if (kept || line.length > 0) keepShots(id, withShots(line, changed), true);
+      if (kept || line.length > 0) keepShots(id, withShots(line, changed), true, whole);
     },
     /**
      * The saved motion `was` became `now`, by a change, an undo, a redo or a refused save: in every tour, each shot whose camera

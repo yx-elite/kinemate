@@ -84,8 +84,8 @@ function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
 }
 
 /** What a row says at its right, in quiet words, such as how long something is. */
-function DropdownMenuDetail({ children }: { children: string }) {
-  return <span className="ml-auto shrink-0 pl-4 text-xs text-muted-foreground tabular-nums">{children}</span>
+function DropdownMenuDetail({ className, children }: { className?: string; children: string }) {
+  return <span className={cn("ml-auto shrink-0 pl-4 text-xs text-muted-foreground tabular-nums", className)}>{children}</span>
 }
 
 /** A row you choose one of: it closes the menu, and a check stands at its end while it is the chosen one. The `detail`s of all rows end in one line, so the check then has a place of its own. */

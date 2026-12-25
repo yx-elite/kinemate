@@ -9,12 +9,14 @@ import type { AnimatedIcon } from "@/components/still-icon";
 import { Tag } from "@/components/tag";
 import { useThumb } from "@/hooks/use-thumb";
 
-export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
+export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string; /** Greys this one out: there is nothing to choose it for now. */ off?: boolean };
 
 type Props<V extends string> = {
   label: string;
   value: V;
   onChange: (value: V) => void;
+  /** Hears a click on the part that is chosen already. */
+  onAgain?: () => void;
   choices: readonly Choice<V>[];
   className?: string;
   /** Greys the choice out, for a setting that does nothing now, so it stays in its place. */
@@ -47,13 +49,13 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, choices, className, disabled, size = "default", wide, floats, narrow, icons }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, onAgain, choices, className, disabled, size = "default", wide, floats, narrow, icons }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
     <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} sizing={cn(size === "sm" && SEGMENT_SM, floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
+        <Segment key={choice.value} {...choice} onAgain={choice.value === value ? onAgain : undefined} sizing={cn(size === "sm" && SEGMENT_SM, floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
       ))}
     </RadioGroup>
   );
@@ -62,12 +64,13 @@ export function Segmented<V extends string>({ label, value, onChange, choices, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, icon: Icon, soon, sizing, flat, narrow, icons }: Choice<string> & { sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
+function Segment({ value, label, icon: Icon, soon, off, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
   return (
     <Radio.Root
       value={value}
-      disabled={soon !== undefined}
+      disabled={off || soon !== undefined}
+      onClick={onAgain}
       title={soon ?? (icons ? label : undefined)}
       className={cn(segment, sizing, flat && "segment-flat", soon && "gap-1.5")}
       {...hover}

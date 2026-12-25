@@ -62,8 +62,8 @@ export function useSettled(made: Shots, settle: TourSet["settle"], on: boolean, 
     return () => stop();
   }, [on, done, step, wait]);
   return {
-    /** The tour, settled or not yet. */
-    shots: done ? settled.shots : made,
+    /** The tour, settled or not yet. While it is looked along again, such as with the fasteners shown, it stays as it was. */
+    shots: settled?.made === made ? settled.shots : made,
     done,
     /** Its shots, each as soon as it is looked along. */
     looked,

@@ -1,8 +1,8 @@
 "use client";
 
-import { type Film, filmOf, type Timing, type TourShot } from "@kinemate/schema";
+import { type Film, type FilmHiding, filmOf, type Timing, type TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
-import { type RefObject, useEffect, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useRef, useState } from "react";
 import { glassAt, momentOf, type Pass, passAgain, passFrom, type ShotFrame, type ShotView, shotViews } from "./tour-path";
 
 /** What the screen needs each frame of a tour: which shot shows, how far through it and the whole tour it is, and where the cycle stands. */
@@ -29,6 +29,8 @@ type Input = {
   framesOf: (shots: readonly TourShot[]) => ShotFrame[] | null;
   /** The parts `shot` draws see-through while it shows, or null for none: `views` are where its camera stands at a few moments, for what is in the way. */
   glassOf: (shot: TourShot, views: () => ShotView[]) => readonly string[] | null;
+  /** What the film leaves out while `shot` shows. */
+  hidingOf: (shot: TourShot) => FilmHiding;
 };
 
 /**
@@ -38,17 +40,17 @@ type Input = {
  * frames it when the tour starts. `still` is for someone who asked for less
  * motion: the camera cuts from shot to shot and holds still, though a fade still fades. While a shot
  * shows, and until the camera is gone from it, the parts `glassOf` gives for it are see-through, found
- * once for each shot.
+ * once for each shot. The parts `hidingOf` gives are hidden from when the camera sets off for it.
  */
-export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
+export function useTour({ view, timing, still, framesOf, glassOf, hidingOf }: Input) {
   const [state, setState] = useState<TourState | null>(null);
   const [shots, setShots] = useState<readonly TourShot[]>([]);
   const listeners = useRef(new Set<(frame: TourFrame) => void>());
   /** What a tour needs between frames: its film, each shot's frame and glass, and the pass under way with how far into it. */
   const live = useRef<{ film: Film<TourShot>; frames: ShotFrame[]; glass: (readonly string[] | null)[]; pass: Pass; t: number; paused: boolean; shown: number; leaves?: number; frame: number; before: number } | null>(null);
-  const setup = useRef({ timing, still, framesOf, glassOf });
+  const setup = useRef({ timing, still, framesOf, glassOf, hidingOf });
   useEffect(() => {
-    setup.current = { timing, still, framesOf, glassOf };
+    setup.current = { timing, still, framesOf, glassOf, hidingOf };
   });
 
   const here = (): CameraPose => view.current?.pose() ?? { position: [1, -1, 1], target: [0, 0, 0] };
@@ -58,7 +60,7 @@ export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
     const tour = live.current;
     const stage = view.current;
     if (!tour || !stage) return;
-    const { timing: now, still: calm } = setup.current;
+    const { timing: now, still: calm, hidingOf: hidingFor } = setup.current;
     // A frame's own time may lie before the moment the tour started.
     if (!tour.paused) tour.t += Math.min(Math.max(0, seconds), 0.1);
     if (tour.t >= tour.pass.length) {
@@ -72,6 +74,7 @@ export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
       if (moment.shot !== tour.shown) setState({ shot: moment.shot, paused: tour.paused });
       tour.shown = moment.shot;
       tour.leaves = moment.leaves;
+      stage.setFilmHiding(hidingFor(tour.film.shots[moment.shot]!.shot));
       stage.setGlass(glassAt(moment, (shot) => tour.glass[shot] ?? null), "tour");
     }
     for (const listener of listeners.current) listener({ shot: moment.shot, through: moment.through, at: tour.t, length: tour.pass.length, playhead: moment.playhead, dark: moment.dark });
@@ -106,14 +109,21 @@ export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
     step(0);
   }
 
+  /** Gives the 3D view back as it was before the tour. */
+  function giveBack() {
+    view.current?.steer(null);
+    view.current?.setGlass(null, "tour");
+    view.current?.setFilmHiding(null);
+  }
+  const handOver = useEffectEvent(giveBack);
+
   /** Ends the tour: the camera goes back to where it stood before, and the cycle waits where it is. */
   function stop() {
     const tour = live.current;
     if (!tour) return;
     cancelAnimationFrame(tour.frame);
     live.current = null;
-    view.current?.steer(null);
-    view.current?.setGlass(null, "tour");
+    giveBack();
     setState(null);
   }
 
@@ -122,10 +132,9 @@ export function useTour({ view, timing, still, framesOf, glassOf }: Input) {
       const tour = live.current;
       if (tour) cancelAnimationFrame(tour.frame);
       live.current = null;
-      view.current?.steer(null);
-      view.current?.setGlass(null, "tour");
+      handOver();
     },
-    [view],
+    [],
   );
 
   return {

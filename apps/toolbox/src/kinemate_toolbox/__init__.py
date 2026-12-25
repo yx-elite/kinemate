@@ -253,10 +253,14 @@ def short(value: Any) -> Any:
     return round(value, 2) if isinstance(value, float) else value
 
 
+PART_LISTS = ("parts", "seeThrough", "hides", "shows")
+"""The fields of a shot that may list many parts."""
+
+
 def few_parts(shot: dict[str, Any]) -> dict[str, Any]:
     """`shot` with only the first parts of each long list, and how many more there are: on a big
     machine the lists are nearly all of the camera line."""
-    lists = {key: shot[key] for key in ("parts", "seeThrough") if isinstance(shot.get(key), list)}
+    lists = {key: shot[key] for key in PART_LISTS if isinstance(shot.get(key), list)}
     cut = {
         key: [*parts[:FEW_PARTS], f"and {len(parts) - FEW_PARTS} more"]
         for key, parts in lists.items()
@@ -767,8 +771,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         what it `looks` at, and `eye`. `transition` is how the tour goes into a shot: it
         glides there when left out, or a `cut` or a `fade` through dark. `seeThrough` draws parts
         see-through while the shot shows: `auto` for the parts in the way of what it looks at, or
-        a list of paths. The engineer previews the tour and may add it to the tours they have.
-        Changes nothing until they do."""
+        a list of paths. `hides` leaves parts out of its picture. The engineer previews the tour
+        and may add it to the tours they have. Changes nothing until they do."""
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
             raise ToolError(f"Not suggested: {problem}")
@@ -836,14 +840,17 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         it `ends` later than its `seconds` say: to end it a little sooner, start the next one sooner
         too. `made` true means the tour is still the automatic one, made from the cycle; your first
         change makes it the engineer's own. To change such a tour and steps too, change its shots
-        first: once a step is gone it is made again. Read it before you change shots. Long lists of
-        parts end with "and 9 more": give the id of one `shot` to read that shot with all its parts,
-        before you change its `parts` or `seeThrough`."""
+        first: once a step is gone it is made again. `hides` are the parts the film leaves out in
+        every shot. Read it before you change shots. Long lists of parts end with "and 9 more": give
+        the id of one `shot` to read that shot with all its parts, before you change its `parts`,
+        `seeThrough`, `hides` or `shows`."""
         line = read_line()
         if shot:
             return short(named_shot(line, shot))
         shots = [few_parts(one) for one in line["shots"]]
-        return short({key: line[key] for key in line if key != "format"} | {"shots": shots})
+        return short(
+            few_parts({key: line[key] for key in line if key != "format"}) | {"shots": shots}
+        )
 
     @server.tool(annotations=SPEAK)
     async def change_shots(changes: ShotChanges) -> str:
@@ -852,11 +859,13 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         sentence, and sets only the fields that change, as for suggest_tour: `title`, `words`,
         `parts`, `from`, `move`, `step`, `camera` (from `start` to `end`, with `follow`, or a walk
         with `points` and `eye`), `transition`, `seeThrough` and `seconds`, and `start`, the second
-        of the cycle at which it starts, in loop number `cycle`. Null clears `words`, `parts`,
-        `step`, `seeThrough` or `camera`, which hands the camera back to Kinemate. A shot may not
-        cover another: shorten or move that one in the same call. To make a shot closer, move its
-        camera toward its target and keep the target. The engineer may be asked to accept each
-        change first: this waits for that."""
+        of the cycle at which it starts, in loop number `cycle`. `hides` is the whole list of parts
+        this shot alone leaves out of its picture, and `shows` of those that it shows though the
+        whole tour hides them: for every shot at once, use hide_in_tour. Null clears `words`,
+        `parts`, `step`, `seeThrough`, `hides`, `shows` or `camera`, which hands the camera back to
+        Kinemate. A shot may not cover another: shorten or move that one in the same call. To make a
+        shot closer, move its camera toward its target and keep the target. The engineer may be
+        asked to accept each change first: this waits for that."""
         line = read_line()
         edits, checks = [], []
         for one in changes:
@@ -886,6 +895,33 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         short sentence. The film skips the stretch it leaves."""
         gone = named_shot(read_line(), shot)
         return await film([{"id": gone["id"], "shot": None}], [], why)
+
+    @server.tool(annotations=SPEAK)
+    async def hide_in_tour(
+        why: str, hide: list[str] | None = None, show: list[str] | None = None
+    ) -> str:
+        """Leaves parts out of the film of the showcase tour, in every shot, or brings them back
+        into it: the paths to `hide` and those to `show` again, copied from the tools. The path of a
+        sub-assembly stands for all parts in it. The machine keeps them: only the film changes. For
+        one shot alone, set its `hides` or `shows` with change_shots. Say `why` in one short
+        sentence. The engineer may be asked to accept it first: this waits for that."""
+        read_line()
+        hiding = {key: list(paths) for key, paths in (("hide", hide), ("show", show)) if paths}
+        if not hiding:
+            raise ToolError("Nothing changed: name the parts to `hide`, or to `show` again.")
+        unknown = [one for paths in hiding.values() for one in paths if one not in machine().nodes]
+        if unknown:
+            raise ToolError(
+                f'Nothing changed: "{unknown[0]}" is no path in the part list. Copy paths from the '
+                "tools."
+            )
+
+        def after() -> str:
+            now = few_parts({"hides": read_line().get("hides", [])})
+            return json.dumps(now, ensure_ascii=False)
+
+        content = {"why": why.strip() or "No reason given.", "hiding": hiding}
+        return await change(content, "Done. The film of the engineer's tour shows it now.", after)
 
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:

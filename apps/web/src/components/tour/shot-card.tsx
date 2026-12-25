@@ -22,9 +22,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { GLIDE } from "@/lib/glide";
 import type { From } from "./auto-tour";
 import { MoveGrid, moveName, moveOf, MOVES, waysIn } from "./camera-moves";
+import { HiddenList } from "./film-hiding";
 import { usePicture } from "./shot-picture";
 import { Still } from "./still";
 import type { CameraLine } from "./use-camera-line";
+import type { FilmHidingState } from "./use-film-hiding";
 import type { PictureEnd } from "./use-shot-pictures";
 import type { Showcase } from "./use-showcase";
 import { WalkFields } from "./walk-fields";
@@ -66,6 +68,9 @@ type Props = {
   camera: CameraLine;
   showcase: Showcase;
   shot: TourShot;
+  /** What the tour's film hides, and the way to a list of all that this shot does. */
+  film: FilmHidingState;
+  onFindHidden?: () => void;
   /** The part chosen on the stage, which the camera can follow or look through. */
   selected: { path: string; name: string } | null;
   /** Why the shot can't be changed here. Undefined in the window that builds. */
@@ -80,11 +85,11 @@ type Props = {
  * The chosen shot's card, in the details panel in place of a step's: its title, which you type over, where it stands in the
  * tour and in the cycle, the description the film shows under its title, what its camera does, and its first and last pictures, each with **Set**, which
  * takes the view now, or for a walk its points and how high it is carried. Then the step it starts with and
- * how the film goes into it, which a walk has under More. The rest is folded there too: the side it looks from, how long it lasts, what it looks through, and the way back to
+ * how the film goes into it, which a walk has under More, and what the film hides in it. The rest is folded under More too: the side it looks from, how long it lasts, what it looks through, and the way back to
  * Kinemate's own framing. In a window that doesn't build it only shows the shot and plays it. While a change
  * of Kinora's waits, the fields stay in their places and can't be changed.
  */
-export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk, onPlay, onClose }: Props) {
+export function ShotCard({ camera, showcase, shot, film, onFindHidden, selected, readOnlyWhy, onAsk, onPlay, onClose }: Props) {
   const off = readOnlyWhy !== undefined;
   /** Whether a change of Kinora's waits. */
   const waits = camera.waiting !== null;
@@ -167,6 +172,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
                   <StartFields locked={waits} showcase={showcase} shot={shot} onChange={change} />
                 </Fields>
               )}
+              <HiddenList film={film} shot={shot} locked={waits} onMore={onFindHidden} />
               <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="focus-ring flex min-h-8 items-center gap-1 font-medium whitespace-nowrap">
                 {t("tour.card.more")}
                 <ChevronDown aria-hidden size={14} className={cn("text-muted-foreground transition-transform", GLIDE, more && "rotate-180")} />
@@ -180,6 +186,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
               )}
             </div>
           )}
+          {off && <HiddenList film={film} shot={shot} locked onMore={onFindHidden} />}
         </div>
       </ScrollArea>
       <div className={CARD_FOOT}>
@@ -219,7 +226,7 @@ function DescriptionField({ text, onChange }: { text: string; onChange: (text: s
   const lines = "px-2 py-[5px] leading-4.5 break-words whitespace-pre-wrap";
   return (
     <Described>
-      <ScrollArea className="field max-h-16 has-[textarea:focus-visible]:[box-shadow:var(--shadow-field-focus)]">
+      <ScrollArea fade viewportClassName="[--fade:12px]" className="field max-h-16 has-[textarea:focus-visible]:[box-shadow:var(--shadow-field-focus)]">
         <div className="relative">
           {/* The same words, unseen, give the box its height at any width of the panel. The space keeps a line that is still empty. */}
           <div aria-hidden className={cn("invisible", lines)}>
@@ -273,7 +280,8 @@ function StartFields({ locked, showcase, shot, onChange }: Pick<FieldsProps, "lo
 function MoreFields({ locked, camera, showcase, shot, selected, onChange }: FieldsProps) {
   const box = useRef<HTMLDivElement>(null);
   // They open under the card's fold: bring them in sight.
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
+  // A scroll gives back a promise in newer browsers, which React would call as the clean-up.
+  useEffect(() => void box.current?.scrollIntoView({ block: "nearest" }), []);
   const { sides } = showcase;
   const { cycle, from, to } = camera.spanOf(shot);
   const side = SIDES[sides.findIndex((one) => sameFrom(one, shot.from))]?.[0];

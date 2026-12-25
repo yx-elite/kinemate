@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type Graded, gradedBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -105,6 +105,8 @@ const DRAWN_CAMERA = { share: 0.06, least: 44, most: 104 };
 const DRAWN_CLEAR = 0.3;
 /** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
 const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
+const sameList = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((one, at) => one === b[at]));
+const sameHiding = (a: FilmHiding | null | undefined, b: FilmHiding | null | undefined) => a === b || (a != null && b != null && sameList(a.hides, b.hides) && sameList(a.shows, b.shows));
 /**
  * How much less of the view a fitted part fills than the whole model does: about half the free part
  * of the stage, so the machine around it shows where it is, and a card on the right leaves it clear.
@@ -331,6 +333,10 @@ export type Stage = {
    * shown, like the selection.
    */
   setHidden(paths: readonly string[]): void;
+  /** Leaves out what a film leaves out, in place of the parts of `setHidden`, until it is told null. */
+  setFilmHiding(hiding: FilmHiding | null): void;
+  /** Runs `run`, which looks along a film or draws a small picture of it, with only what `hiding` leaves out hidden. Nothing changes on screen. */
+  hiddenAs<T>(hiding: FilmHiding, run: () => T): T;
   /**
    * Draws the parts in the materials someone chose. What they leave out, the CAD colour decides.
    * The plain picture keeps every finish matt.
@@ -526,9 +532,10 @@ export type Stage = {
    * Say the pose again whenever it moves, such as in `eachFrame`. It is drawn once things rest, and
    * while they move at most four times a second, or not at all once the view lowered its quality because
    * it was slow, or on a computer without a graphics chip. Marks and handles don't show in it. A null
-   * pose keeps the last picture; a null canvas ends it.
+   * pose keeps the last picture; a null canvas ends it. It leaves out what the film's `hiding` leaves out,
+   * and what is hidden on the stage when you name none.
    */
-  monitor(canvas: HTMLCanvasElement | null, pose?: CameraPose | null): void;
+  monitor(canvas: HTMLCanvasElement | null, pose?: CameraPose | null, hiding?: FilmHiding): void;
   /** How to draw a camera that stands at `pose` over the view. Null when it stands behind your eye or right at it. */
   cameraOnScreen(pose: CameraPose): DrawnCamera | null;
   /** Where `points`, in metres in the machine's own frame, fall on the box, in CSS pixels from its top left: null for one behind the camera. */
@@ -689,7 +696,7 @@ type Point = { x: number; y: number };
 export type DrawnCamera = { at: Point; target: Point | null; corners: Point[]; clear: number };
 
 /** A second, small picture: where it is drawn, its camera, and when what it shows last changed and it was last drawn, in milliseconds. */
-type Mirror = { picture: CanvasRenderingContext2D; pose: CameraPose | null; changed: number; drawn: number };
+type Mirror = { picture: CanvasRenderingContext2D; pose: CameraPose | null; hiding?: FilmHiding; changed: number; drawn: number };
 
 /** What stands around the machine: see `Stage.setBackdrop`. */
 export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: FactoryLayout | null };
@@ -1111,8 +1118,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const copyOf = new Map(carriedThings(motion.groups).flatMap((thing) => (thing.copyOf === undefined ? [] : [[thing.id, thing.copyOf] as const])));
     return { ...cycleOf(motion, boxes), paths, middles, copyOf, beltBoxes };
   };
-  /** The paths of the parts someone hid. */
+  /** The paths of the parts that are hidden now: those someone hid, `ownHidden`, or while a film shows what that leaves out. */
   let hidden: readonly string[] = [];
+  let ownHidden: readonly string[] = [];
+  let filmHiding: FilmHiding | null = null;
+  /** While `hiddenAs` runs, the pieces it hides: nothing is drawn on screen then. */
+  let borrowed: ReadonlySet<string> | null = null;
   /** What the see-through parts are in front of, if anything. */
   let seeTarget: SeeTarget | null = null;
   /** The parts a playing step draws see-through, in place of what `seeTarget` looks at. */
@@ -1129,7 +1140,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let movedAt = 0;
   let tellSeeThrough: ((paths: readonly string[]) => void) | undefined;
   /** What doesn't show for framing: hidden parts, not see-through ones, which still belong to the picture. */
-  const shownHiding: Shown = { hides: (piece) => hiding.hides(piece) && !glass.has(piece), placeOf: hiding.placeOf };
+  const shownHiding: Shown = { hides: (piece) => hiding.hides(piece) && (!glass.has(piece) || borrowed?.has(pieceKey(piece)) === true), placeOf: hiding.placeOf };
   /** Hides the hidden parts, those see-through or on their way, and the things that fade. */
   const applyHidden = () => {
     if (!model || !parts) return;
@@ -1139,12 +1150,36 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     faded = [];
     pose();
     // A small picture shows other parts for a moment: the shades stay when it is all as it was.
-    if (hiddenNow() !== shadedFor) shade();
+    if (!borrowed && hiddenNow() !== shadedFor) shade();
     dirty = true;
+  };
+  /** The paths a film's `hiding` hides. A sub-assembly with a part in it that shows makes way for its other parts. */
+  const pathsOf = (film: FilmHiding): readonly string[] => {
+    if (film.shows.length === 0 || !parts) return film.hides;
+    const index = parts;
+    const hides = hiddenBy(film);
+    return film.hides.flatMap((path) => (film.shows.some((shown) => inside(shown, path)) ? [...new Set(index.piecesOf(path).flatMap((piece) => index.pathOf(piece) ?? []))].filter(hides) : [path]));
+  };
+  /** The keys of the pieces of the parts at `paths`. */
+  const keysOf = (paths: readonly string[]) => new Set(paths.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
+  /** Hides the parts that are to be hidden now, in place of those that were. */
+  const hideAnew = () => {
+    hidden = filmHiding ? pathsOf(filmHiding) : ownHidden;
+    if (!model || !parts) return;
+    // Hiding is at once: every see-through part turns solid with no fade, and it looks again.
+    const had = seeing.length > 0;
+    seeing = [];
+    seeAgain = looking();
+    glass.clear();
+    applyHidden();
+    if (had) tellSeeThrough?.(seeing);
+    if (shape) shape.fromStart = undefined;
+    facingSeen = undefined;
+    mark();
   };
   /** The pieces to draw as glass of each part at `paths`: a hidden part has none, and a sub-assembly not those that are hidden in it. */
   const glassOf = (paths: readonly string[]) => {
-    const gone = new Set(hidden.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
+    const gone = keysOf(hidden);
     const showing = paths.map((path) => [path, parts!.piecesOf(path).filter((piece) => !gone.has(pieceKey(piece)))] as const);
     return new Map(showing.filter(([, pieces]) => pieces.length > 0));
   };
@@ -2221,7 +2256,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Runs `run` with the cycle at `seconds` and only the parts at `paths` see-through, then puts all back as it was. */
   function withGlass<T>(seconds: number, paths: readonly string[], run: () => T): T {
     // A shade can't leave out a part, so each part casts its own shadow here.
-    if (paths.length > 0) unshade();
+    if (paths.length > 0 || borrowed) unshade();
     try {
       glass.group.visible = false;
       const drawn = () => {
@@ -2329,6 +2364,22 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (frame) letLow(away.normalize());
   }
 
+  function hiddenAs<T>(film: FilmHiding, run: () => T): T {
+    const next = pathsOf(film);
+    if (!model || !parts || sameList(next, hidden)) return run();
+    const [before, outer] = [hidden, borrowed];
+    try {
+      hidden = next;
+      borrowed = keysOf(next);
+      applyHidden();
+      return run();
+    } finally {
+      hidden = before;
+      borrowed = outer;
+      applyHidden();
+    }
+  }
+
   /** Draws the second picture once it is due: see `Stage.monitor`. The view itself must be drawn right after, over it. */
   function mirrorOn(small: Mirror, now: number) {
     if (dirty) small.changed = now;
@@ -2343,8 +2394,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (into.width !== width || into.height !== height) Object.assign(into, { width, height });
     // The last shadow may be of another moment, or of the machine cut, as the view then draws it again.
     dirty ||= cut.cut !== null;
-    renderer.shadowMap.needsUpdate = dirty;
-    drawFrom(small.pose, small.picture);
+    const { pose: at, picture, hiding: film } = small;
+    const redraw = dirty;
+    const drawn = () => {
+      renderer.shadowMap.needsUpdate = redraw;
+      drawFrom(at, picture);
+    };
+    if (film) hiddenAs(film, drawn);
+    else drawn();
+    // The view hides what it hid before: nothing of it changed.
+    dirty = redraw;
     small.drawn = now;
   }
 
@@ -2442,6 +2501,7 @@ async function show(src: string, sameMachine: boolean) {
     seeAgain = looking();
     trees = { built: false, building: false };
     if (seeTarget) buildTrees();
+    if (filmHiding) hidden = pathsOf(filmHiding);
     hiding.apply(parts, hidden);
     if (cycle) {
       cycle = cycleFor(cycle.motion);
@@ -2551,7 +2611,7 @@ async function show(src: string, sameMachine: boolean) {
       frameListeners.add(listener);
       return () => void frameListeners.delete(listener);
     },
-    monitor(into, pose = null) {
+    monitor(into, pose = null, hiding = undefined) {
       if (!into) {
         mirror = undefined;
         return;
@@ -2560,8 +2620,8 @@ async function show(src: string, sameMachine: boolean) {
         const picture = into.getContext("2d");
         mirror = picture ? { picture, pose: null, changed: 0, drawn: -1 } : undefined;
       }
-      if (!mirror || !pose || (mirror.pose && samePose(mirror.pose, pose))) return;
-      mirror.pose = pose;
+      if (!mirror || !pose || (mirror.pose && samePose(mirror.pose, pose) && sameHiding(mirror.hiding, hiding))) return;
+      Object.assign(mirror, { pose, hiding });
       mirror.changed = performance.now();
     },
     cameraOnScreen(pose) {
@@ -2795,19 +2855,15 @@ async function show(src: string, sameMachine: boolean) {
       mark();
     },
     setHidden(paths) {
-      hidden = paths;
-      if (!model || !parts) return;
-      // Hiding is at once: every see-through part turns solid with no fade, and it looks again.
-      const had = seeing.length > 0;
-      seeing = [];
-      seeAgain = looking();
-      glass.clear();
-      applyHidden();
-      if (had) tellSeeThrough?.(seeing);
-      if (shape) shape.fromStart = undefined;
-      facingSeen = undefined;
-      mark();
+      ownHidden = paths;
+      if (!filmHiding) hideAnew();
     },
+    setFilmHiding(next) {
+      if (sameHiding(next, filmHiding)) return;
+      filmHiding = next;
+      hideAnew();
+    },
+    hiddenAs,
     seeThrough(target) {
       seeTarget = target;
       if (target) buildTrees();

@@ -1,8 +1,11 @@
-import { inside, type TreeNode } from "@kinemate/schema";
+import { above, inside, isUnder, type TreeNode } from "@kinemate/schema";
 import { useEffect, useMemo, useState } from "react";
 import { useKept } from "@/hooks/use-kept";
+import { childrenIn } from "@/lib/hidden-paths";
 import type { History } from "./use-history";
-import { above, childrenIn, groupHidden, type Groups, type Hiding, hiddenParts, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, showIn } from "./hidden-parts";
+import { groupHidden, type Groups, type Hiding, hiddenParts, hideIn, NOTHING_HIDDEN, outside, parseHidden, showIn } from "./hidden-parts";
+
+const NO_PATHS: readonly string[] = [];
 
 /**
  * The parts this person hid in the 3D view of one revision, kept by this browser under `key`, and
@@ -28,7 +31,7 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
   /** Whether a part is hidden as you left it, before any Show only. */
   const asLeft = useMemo(() => {
     const own = new Set(hiding.hidden);
-    return (path: string) => grouped.has(path) || isHidden(own, path);
+    return (path: string) => grouped.has(path) || isUnder(own, path);
   }, [hiding, grouped]);
   const known = useMemo(() => new Set(nodes.map((node) => node.path)), [nodes]);
   const roots = useMemo(() => nodes.filter((node) => node.parent === null).map((node) => node.path), [nodes]);
@@ -80,6 +83,8 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     only,
     /** How many fasteners hide as a group. */
     fasteners: group.fasteners.length,
+    /** The fasteners while they hide as a group, with those you brought back one by one for yourself: a film hides them all. */
+    fastenerGroup: hiding.fasteners === "shown" ? NO_PATHS : groups.fasteners,
     /** How many parts hide for being small. */
     small: group.small.length,
     /** The size in mm below which parts hide, or 0. */
@@ -107,3 +112,15 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
 }
 
 export type HiddenParts = ReturnType<typeof useHiddenParts>;
+
+/**
+ * What the parts tree and its foot show as hidden, and how you change it: what you hid for yourself, or while the
+ * stage shows a tour's film what that leaves out (`useFilmHiding`), which someone who only watches can't change.
+ */
+export type ShownHiding = Pick<HiddenParts, "count" | "isHidden" | "only" | "showOnly" | "fasteners" | "showFasteners"> &
+  Partial<Pick<HiddenParts, "toggle" | "showAll">> & {
+    /** Whether a part or sub-assembly stands on the list of what is hidden itself, for the search with no words. As `isHidden` when left out. */
+    isListed?: (path: string) => boolean;
+    /** What Show all says it does, where that is not all there is to show. */
+    showAllName?: string;
+  };

@@ -199,6 +199,17 @@ export function useShortcut(id: ShortcutId, run: () => void, on = true) {
   }, [on]);
 }
 
+const film = valueStore(false);
+
+/** Says whether the stage shows a tour's film: the keys that hide parts then change the film. */
+export const keysForFilm = film.put;
+
+/** What each shortcut does now. */
+export function useShortcutNames() {
+  const inFilm = useStored(film, (on) => on);
+  return (id: ShortcutId) => (inFilm && (id === "hide" || id === "showAll" || id === "showOnly") ? t(`shortcuts.inFilm.${id}`) : t(`shortcuts.names.${id}`));
+}
+
 const panelOpen = valueStore(false);
 
 /** Opens or shuts the shortcuts panel, from anywhere: the "?" key, your menu and Search. */

@@ -352,7 +352,12 @@ def shot_problems(
         if not any(shot.get("from", [1])):
             problems.append(f'{_start(name)} looks from no side: give "from" a -1 or 1.')
         glass = shot.get("seeThrough")
-        listed = shot.get("parts", []) + (glass if isinstance(glass, list) else [])
+        listed = [
+            *shot.get("parts", []),
+            *(glass if isinstance(glass, list) else []),
+            *shot.get("hides", []),
+            *shot.get("shows", []),
+        ]
         unknown = next((path for path in listed if path not in machine.nodes), None)
         if unknown is not None:
             problems.append(

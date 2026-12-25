@@ -31,7 +31,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -67,7 +67,8 @@ export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" 
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
  * `onMenu`, a right-click says which part, or null beside the machine, and where the pointer is.
  * `hidden` are the paths of parts, or sub-assemblies, that are not drawn: a click goes through them,
- * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden. The handle's
+ * and Fit to screen leaves them out. `data-hidden` says how many paths are hidden. While a film
+ * shows, what that leaves out is hidden in their place, counted in `data-film-hides`. The handle's
  * `seeThrough` draws the parts in front of what is looked at see-through, counted in
  * `data-see-through`.
  *
@@ -254,7 +255,7 @@ export function ModelPreview({
     steer: (pose, frame) => stage.current?.steer(pose, frame),
     watchTaken: (listener) => stage.current?.watchTaken(listener),
     eachFrame: (listener) => stage.current?.eachFrame(listener) ?? (() => undefined),
-    monitor: (canvas, pose) => stage.current?.monitor(canvas, pose),
+    monitor: (canvas, pose, hiding) => stage.current?.monitor(canvas, pose, hiding),
     cameraOnScreen: (pose) => stage.current?.cameraOnScreen(pose) ?? null,
     onScreen: (points) => stage.current?.onScreen(points) ?? points.map(() => null),
     showPoints: (points, beside) => stage.current?.showPoints(points, beside),
@@ -269,6 +270,12 @@ export function ModelPreview({
     fitBox: (low, high, gentle, from) => stage.current?.fitBox(low, high, gentle, from),
     seeThrough: (target) => stage.current?.seeThrough(target),
     setGlass: (paths, from) => stage.current?.setGlass(paths, from),
+    setFilmHiding(hiding) {
+      stage.current?.setFilmHiding(hiding);
+      if (hiding) box.current?.setAttribute("data-film-hides", `${hiding.hides.length}`);
+      else box.current?.removeAttribute("data-film-hides");
+    },
+    hiddenAs: (hiding, run) => (stage.current ? stage.current.hiddenAs(hiding, run) : run()),
     inTheWayOf: (views) => stage.current?.inTheWayOf(views) ?? [],
     fliesPast: (poses, at) => stage.current?.fliesPast(poses, at) ?? false,
     walksInto: (places, tall, at, apart) => stage.current?.walksInto(places, tall, at, apart) ?? [],

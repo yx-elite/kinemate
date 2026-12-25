@@ -151,6 +151,8 @@ export const madeTour = (events: readonly RunEvent[], id: string): TourShot[] | 
  * helper undoes nothing. The page, which hears of an undo once it is done, keeps only those shots as they are.
  */
 export function shotsBefore(own: Shots | undefined, changed: readonly ChangedShot[], made: Shots | undefined, timing: Cycle): { shots?: TourShot[]; clashes: string[] } {
+  // A change of what the whole tour hides may touch no shot.
+  if (changed.length === 0) return { ...(own && { shots: [...own] }), clashes: [] };
   const { back, clashes } = undoShots(own ?? [], changed, timing);
   if (!own) return { clashes };
   const shots = withShots(own, back);

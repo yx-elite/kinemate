@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { useDark } from "@/hooks/use-dark";
 import { moduleApi } from "@/lib/hrefs";
 import { type FilmFormat, ratioOf } from "./film-format";
-import { createGlazier, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
+import { createDresser, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
 /** Records the film on show: what you see is what you get. */
@@ -106,7 +106,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing,
     at.current = 0;
   }, [camera.value]);
 
-  const from = useTourSet(view, motion, placement, timing, boxes);
+  const from = useTourSet(view, motion, placement, timing, { hides: camera.hides, fasteners: playback.hidden }, boxes);
   // The groups are measured as the machine opens: until then a camera has nothing to follow.
   const made = useSettled(shots, from.settle, ready && !own, { shape: video.shape });
   const going = own ? shots : made.shots;
@@ -122,19 +122,19 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing,
     plan.current = tour && calm ? tourFilm(from, motion, going, timing, { skips }) : film;
     if (tour && film) tellSeconds(film.seconds);
     if (!film || film.seconds === 0) return;
-    let glaze = createGlazier(stage);
+    let dress = createDresser(stage);
     let before = performance.now();
     const play = (now: number) => {
       next = requestAnimationFrame(play);
       if (recording.current) {
-        // The video turned other parts to glass: tell all of it again after.
-        glaze = createGlazier(stage);
+        // The video hid other parts and turned others to glass: tell all of it again after.
+        dress = createDresser(stage);
         return;
       }
       const moment = film.at(at.current % film.seconds);
       stage.setPlayhead(moment.playhead);
       if (moment.pose) stage.steer(moment.pose);
-      glaze(moment);
+      dress(moment);
       dim.current?.style.setProperty("opacity", String(moment.dark));
       at.current = (at.current % film.seconds) + Math.min((now - before) / 1000, 0.1);
       before = now;
@@ -142,7 +142,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing,
     let next = requestAnimationFrame(play);
     return () => {
       cancelAnimationFrame(next);
-      glaze({ glass: { step: null, tour: null } });
+      dress();
       stage.steer(null);
     };
   }, [ready, known, tour, from, motion, going, timing, calm, skips, video.cycles, ratio]);

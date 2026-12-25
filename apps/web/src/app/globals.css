@@ -628,17 +628,17 @@
 }
 
 /* A box that scrolls: words fade out at an edge while there is more past it (`data-fade-top`, `data-fade-bottom`),
-   instead of a hard cut. See `ScrollArea`'s `fade`. */
+   instead of a hard cut. A box of a few lines sets a shorter fade in `--fade`. See `ScrollArea`'s `fade`. */
 @utility scroll-fade {
   mask-image: linear-gradient(to bottom, transparent, currentColor var(--fade-top), currentColor calc(100% - var(--fade-bottom)), transparent);
   transition:
     --fade-top 0.25s ease,
     --fade-bottom 0.25s ease;
   &[data-fade-top] {
-    --fade-top: 28px;
+    --fade-top: var(--fade, 28px);
   }
   &[data-fade-bottom] {
-    --fade-bottom: 28px;
+    --fade-bottom: var(--fade, 28px);
   }
 }
 

@@ -276,6 +276,24 @@
               }
             ]
           },
+          "hides": {
+            "minItems": 1,
+            "maxItems": 20000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
+          "shows": {
+            "minItems": 1,
+            "maxItems": 20000,
+            "type": "array",
+            "items": {
+              "type": "string",
+              "minLength": 1
+            }
+          },
           "id": {
             "type": "string",
             "minLength": 1,
@@ -437,6 +455,15 @@
           "to"
         ],
         "additionalProperties": false
+      }
+    },
+    "hides": {
+      "minItems": 1,
+      "maxItems": 20000,
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
       }
     }
   },

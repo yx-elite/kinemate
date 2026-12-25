@@ -20,12 +20,15 @@ const shots: TourShot[] = [
   { id: "whole", title: "Line", from: [-1, -1, 1], move: "orbit", seconds: 6 },
   { id: "infeed", title: "Infeed", from: [0, -1, 1], move: "slide", step: "run", seconds: 6 },
 ];
+/** The tour hides nothing. */
+const hidden = { fasteners: [] };
+const hiddenAs: PreviewHandle["hiddenAs"] = (_, run) => run();
 const pose: CameraPose = { position: [0, -5, 1], target: [0, 0, 1] };
 
 /** What the made tour becomes, with a 3D view that sees everything from the first side it is asked for. */
 function settled(view: Partial<PreviewHandle> | null) {
-  const stage = view && ({ shotOf: () => pose, shotsOf: (_, sides) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, ...view } satisfies Partial<PreviewHandle>);
-  const { settle } = tourSet({ view: { current: stage as PreviewHandle | null }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps) });
+  const stage = view && ({ shotOf: () => pose, shotsOf: (_, sides) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, hiddenAs, ...view } satisfies Partial<PreviewHandle>);
+  const { settle } = tourSet({ view: { current: stage as PreviewHandle | null }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), hidden });
   const work = settle(shots);
   /** What each step gave: the shot it looked along, or nothing. */
   const steps: (TourShot | undefined)[] = [];
@@ -44,6 +47,7 @@ describe("what a shot that walks goes through", () => {
   function filmed(before = ["Line/Post"]) {
     const asked = { walks: [] as number[][], apart: [] as (readonly string[] | undefined)[], looks: [] as (readonly string[])[] };
     const stage = {
+      hiddenAs,
       floorUnder: (point: readonly number[]) => point,
       walksInto(places: readonly (readonly number[])[], tall: number, at: number, apart?: readonly string[]) {
         asked.walks.push([places[0]![1]!, places.at(-1)![1]!, tall, at]);
@@ -52,7 +56,7 @@ describe("what a shot that walks goes through", () => {
       },
       inTheWayOf: (views: readonly { paths: readonly string[] }[]) => (asked.looks.push(...views.map(({ paths }) => paths)), before),
     } as unknown as PreviewHandle;
-    return { asked, ...tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps) }) };
+    return { asked, ...tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), hidden }) };
   }
 
   it("is found a head over its eye height, with the machine as it stands when the walk is there", () => {
@@ -93,8 +97,8 @@ describe("what a shot that walks goes through", () => {
 describe("a camera that holds still on a thing", () => {
   const box: DrawnBox = [[0, 0, 0], [1000, 1000, 1000]];
   const framed: (readonly string[])[] = [];
-  const stage = { playhead: () => 0, shotOf: (paths: readonly string[]) => (framed.push(paths), pose) } as unknown as PreviewHandle;
-  const { holdOn } = tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), boxes: new Map([["pallet", box], ["carton", box], ["waiting", box]]) });
+  const stage = { hiddenAs, playhead: () => 0, shotOf: (paths: readonly string[]) => (framed.push(paths), pose) } as unknown as PreviewHandle;
+  const { holdOn } = tourSet({ view: { current: stage }, motion, placement: { up: "z", front: "-y" }, timing: timing(motion.steps), hidden, boxes: new Map([["pallet", box], ["carton", box], ["waiting", box]]) });
 
   it("frames the parts of a group or a carried thing, and a part by its path", () => {
     framed.length = 0;

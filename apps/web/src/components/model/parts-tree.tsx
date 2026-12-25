@@ -16,6 +16,7 @@ import { useLongPress } from "@/hooks/use-long-press";
 import { useMedia } from "@/hooks/use-media";
 import { EASING_FLUID, GLIDE as GLIDE_CLASS } from "@/lib/glide";
 import type { MenuAnchor } from "./part-menu";
+import type { ShownHiding } from "./use-hidden-parts";
 import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeIndex, type TreeRow, visibleRows } from "./tree-rows";
 
 /** Every row has the same height, so the list can draw only the rows in view: slim for a pointer, taller for a finger. */
@@ -66,9 +67,9 @@ type FindFilter = (typeof FILTERS)[number];
  * The rows above the selected part open as it is selected, so a part chosen in the 3D view is found
  * here. Closing one of them later stays closed. Nothing else ever closes by itself. The `fasteners`,
  * by their paths, share one row in each parent: when they come after the tree, or an answer moves the
- * selected part there, that row opens too.
+ * selected part there, that row opens too. With no words, the search for hidden parts finds those of `isListed`: a film's own list, with a sub-assembly as one row.
  */
-export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidden: (path: string) => boolean, fasteners: readonly string[] = NO_PATHS) {
+export function usePartsTree(nodes: TreeNode[], selected: string | null, { isHidden, isListed = isHidden }: Pick<ShownHiding, "isHidden" | "isListed">, fasteners: readonly string[] = NO_PATHS) {
   const index = useMemo(() => indexTree(nodes, new Set(fasteners)), [nodes, fasteners]);
   const first = useMemo(() => startOpen(index), [index]);
   const [open, setOpen] = useState(first);
@@ -89,8 +90,8 @@ export function usePartsTree(nodes: TreeNode[], selected: string | null, isHidde
   const typed = useDeferredValue(words.trim().toLowerCase());
   const found = useMemo(() => {
     if (!typed && filter === "all") return null;
-    return findRows(index, (node) => (!typed || node.name.toLowerCase().includes(typed)) && (filter === "all" || isHidden(node.path) === (filter === "hidden")));
-  }, [index, typed, filter, isHidden]);
+    return findRows(index, (node) => (!typed || node.name.toLowerCase().includes(typed)) && (filter === "all" || (filter === "visible" ? !isHidden(node.path) : (typed ? isHidden : isListed)(node.path))));
+  }, [index, typed, filter, isHidden, isListed]);
   const rows = useMemo(() => visibleRows(index, open, found?.keep), [index, open, found]);
   const ends = useMemo(() => rowEnds(rows), [rows]);
   /** Counts the times you opened or closed rows: only then the rows glide to their new places. */
@@ -202,7 +203,8 @@ export function PartsTree({
   selected: string | null;
   onSelect: (path: string) => void;
   isHidden: (path: string) => boolean;
-  onHide: (paths: string[]) => void;
+  /** Undefined where you can't change what is hidden: then no row has an eye to click. */
+  onHide?: (paths: string[]) => void;
   onMenu: (row: TreeRow, anchor: MenuAnchor) => void;
   menuFor: string | null;
   showingOnly: boolean;
@@ -281,7 +283,7 @@ export function PartsTree({
                   selected={row.path !== null && row.path === selected}
                   onSelect={onSelect}
                   hiddenHere={!showingOnly && !row.fasteners && row.paths.every(isHidden) && !hiddenAbove(row.paths[0], isHidden) && !hiddenWithFasteners(rows, first + at, isHidden)}
-                  onHide={() => onHide(row.paths)}
+                  onHide={onHide && (() => onHide(row.paths))}
                   onMenu={(anchor) => menu(row, anchor)}
                   menuOpen={menuFor === row.key}
                 />
@@ -444,7 +446,7 @@ function Row({
   onSelect: (path: string) => void;
   /** Hidden itself, not only by a row above it: its crossed eye stays in sight. */
   hiddenHere: boolean;
-  onHide: () => void;
+  onHide?: () => void;
   onMenu: (anchor: MenuAnchor) => void;
   menuOpen: boolean;
 }) {
@@ -499,12 +501,16 @@ function Row({
           <RowFace row={row} {...face} />
         </button>
       )}
-      <Button variant="quiet" size="icon-sm" aria-label={more} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn(small, inSight, "right-6 pointer-coarse:hidden")}>
+      <Button variant="quiet" size="icon-sm" aria-label={more} aria-haspopup="menu" aria-expanded={menuOpen} onClick={(event) => onMenu(event.currentTarget)} className={cn(small, inSight, onHide || hiddenHere ? "right-6" : "right-0.5", "pointer-coarse:hidden")}>
         <Ellipsis />
       </Button>
-      <Button variant="quiet" size="icon-sm" aria-label={hide} onClick={onHide} className={cn(small, "right-0.5", !hiddenHere && inSight)}>
-        {hidden ? <EyeOff /> : <Eye />}
-      </Button>
+      {onHide ? (
+        <Button variant="quiet" size="icon-sm" aria-label={hide} onClick={onHide} className={cn(small, "right-0.5", !hiddenHere && inSight)}>
+          {hidden ? <EyeOff /> : <Eye />}
+        </Button>
+      ) : (
+        hiddenHere && <EyeOff aria-label={t("model.tree.filters.hidden")} className="pointer-events-none absolute top-1/2 right-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
+      )}
     </div>
   );
 }

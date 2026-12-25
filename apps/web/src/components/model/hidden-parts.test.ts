@@ -1,6 +1,7 @@
-import type { TreeNode } from "@kinemate/schema";
+import { isUnder, type TreeNode } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { childrenIn, groupHidden, hiddenParts, hide, hideIn, isHidden, NOTHING_HIDDEN, outside, parseHidden, show, showIn } from "./hidden-parts";
+import { childrenIn, hide, show } from "@/lib/hidden-paths";
+import { groupHidden, hiddenParts, hideIn, NOTHING_HIDDEN, outside, parseHidden, showIn } from "./hidden-parts";
 
 const node = (path: string, kind: TreeNode["kind"] = "part"): TreeNode => {
   const at = path.lastIndexOf("/");
@@ -19,8 +20,8 @@ const nodes = [
   node("Line/Motor:10"),
 ];
 const children = childrenIn(nodes);
-const hides = (hidden: string[]) => (path: string) => isHidden(new Set(hidden), path);
-const hiddenOf = (hidden: string[]) => nodes.filter((part) => isHidden(new Set(hidden), part.path)).map((part) => part.path);
+const hides = (hidden: string[]) => (path: string) => isUnder(new Set(hidden), path);
+const hiddenOf = (hidden: string[]) => nodes.filter((part) => isUnder(new Set(hidden), part.path)).map((part) => part.path);
 
 test("a hidden sub-assembly hides every part inside it, and nothing beside it", () => {
   expect(hiddenOf(["Line/Frame:1"])).toEqual(["Line/Frame:1", "Line/Frame:1/Leg:1", "Line/Frame:1/Leg:2", "Line/Frame:1/Feet:1", "Line/Frame:1/Feet:1/Foot:1", "Line/Frame:1/Feet:1/Foot:2"]);

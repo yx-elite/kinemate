@@ -5,6 +5,7 @@ import {
   CHANGE_ACCEPTED,
   CHANGE_REJECTED,
   type ChangedGroup,
+  type ChangedHides,
   type ChangedShot,
   type ChangedStep,
   type Chat,
@@ -76,6 +77,7 @@ import { inKeychain } from "./in-keychain";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { lineOf, readTours, saveTours, tourNow } from "./tour-line";
+import { hidesAfter } from "@/lib/film-hiding";
 import { madeTour, shotsBefore, tourOfChange } from "@/lib/kinora-shots";
 import { changeTour } from "@/lib/tours";
 
@@ -622,7 +624,7 @@ export function createRuns({
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
       try {
-        const made = await (change.shots ? tourChange(held, change.shots, async () => tourNow(held, await playing(held), line, parts), line) : motionChange(held, change));
+        const made = await (change.shots || change.hiding ? tourChange(held, change, async () => tourNow(held, await playing(held), line, parts), line, parts?.map(({ path }) => path)) : motionChange(held, change));
         if (made.nothing) return made.nothing;
         const ask = made.asks && (await loadSettings()).askBeforeChange;
         // The run may have ended while this was worked out: nobody would close its card then.
@@ -770,7 +772,7 @@ export function createRuns({
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
       const [steps, groups] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups)];
       const { changes, clashes } = undoChanges(motion, steps, groups);
-      const filmed = made.filter(({ shots }) => shots.length > 0);
+      const filmed = made.filter(({ shots, hides }) => shots.length > 0 || hides);
       const back = filmed.length > 0 ? await toursBefore(held, filmed, current.events) : undefined;
       const names = [...clashes.map((step) => stepName(motion, steps, step)), ...(back?.clashes ?? [])];
       if (names.length > 0) throw new UndoClashError(names);
@@ -869,14 +871,14 @@ async function playing(held: HeldLock): Promise<MotionFile | null> {
 }
 
 /** A change of Kinora's that went in, with what it touched as it went in. */
-type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; tourId?: string };
+type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; hides?: ChangedHides; tourId?: string };
 
 /** Kinora's changes in a chat that are in the motion or the tour and not undone yet, oldest first. */
 export function madeChanges(events: readonly RunEvent[]): MadeChange[] {
   const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
   return events.flatMap((event) =>
     event.type === "change-end" && event.result === "applied" && !undone.has(event.id)
-      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [], tourId: event.tourId }]
+      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [], hides: event.hides, tourId: event.tourId }]
       : [],
   );
 }
@@ -892,9 +894,10 @@ async function toursBefore(held: HeldLock, made: readonly MadeChange[], events: 
   const tours = [...new Set(made.map(tourOfChange))].reduce((all, id) => {
     const tour = were.find((found) => found.id === id);
     if (!tour) throw new TourGoneError();
-    const before = shotsBefore(tour.shots, made.flatMap((found) => (tourOfChange(found) === id ? found.shots : [])), madeTour(events, id), times);
+    const own = made.filter((found) => tourOfChange(found) === id);
+    const before = shotsBefore(tour.shots, own.flatMap(({ shots }) => shots), madeTour(events, id), times);
     clashes.push(...before.clashes);
-    return changeTour(all, id, { shots: before.shots });
+    return changeTour(all, id, { shots: before.shots, hides: hidesAfter(tour.hides, own.flatMap(({ hides }) => hides ?? []), true) });
   }, were);
   return { were, tours, clashes };
 }

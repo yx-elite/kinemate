@@ -10,6 +10,8 @@ import { DeleteForm } from "@/components/delete-form";
 import { Entries, type MenuEntry } from "@/components/model/part-menu";
 import { Tag } from "@/components/tag";
 import { TOUR_LOOKS } from "@/components/tour/showcase";
+import { hiddenInTour } from "@/components/tour/film-hiding";
+import type { FilmHidingState } from "@/components/tour/use-film-hiding";
 import type { Showcase } from "@/components/tour/use-showcase";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -18,6 +20,9 @@ import { fixed } from "./words";
 
 type Props = {
   showcase: Showcase;
+  /** What its film hides, and the way to a list of all of it. */
+  film: FilmHidingState;
+  onFindHidden?: () => void;
   /** Whether this window builds, and whether you change the shots of the open tour in it now. */
   canEdit: boolean;
   edits: boolean;
@@ -34,10 +39,10 @@ type Asked = { id: string; name: string; shots: number; /** The one that is the 
 
 /**
  * The name of the open tour, and the menu it opens: all tours, to open another one, a way to add one, and
- * what you can do with the open one. Someone who only watches looks at the tours and plays them, and sees
+ * what you can do with the open one, such as have its film hide other parts. Someone who only watches looks at the tours and plays them, and sees
  * no menu while there is only one.
  */
-export function TourMenu({ showcase, canEdit, edits, onAddCycle, onAsk, onRename, button }: Props) {
+export function TourMenu({ showcase, film, onFindHidden, canEdit, edits, onAddCycle, onAsk, onRename, button }: Props) {
   const { all, tour, timing } = showcase;
   const [asked, setAsked] = useState<Asked>();
   const [asking, setAsking] = useState(false);
@@ -63,6 +68,7 @@ export function TourMenu({ showcase, canEdit, edits, onAddCycle, onAsk, onRename
     setAsked({ id: tour.id, name, shots: showcase.shots.length, ...(isMain && { nextMain: tourName(all[1]!) }) });
     setAsking(true);
   };
+  const hidden = hiddenInTour(film, edits, onFindHidden);
   const entries: MenuEntry[] = [
     ...(canEdit ? [{ label: t("timeline.camera.newTour"), icon: Plus, sub: newTour }] : []),
     "line",
@@ -71,6 +77,7 @@ export function TourMenu({ showcase, canEdit, edits, onAddCycle, onAsk, onRename
     ...(canEdit
       ? ([
           { label: t("timeline.camera.addCycle"), icon: Repeat, disabled: !edits, onClick: onAddCycle },
+          hidden,
           "line",
           { label: t("common.rename"), icon: Pencil, onClick: () => onRename(tour.id) },
           ...(all.length > 1
@@ -80,7 +87,7 @@ export function TourMenu({ showcase, canEdit, edits, onAddCycle, onAsk, onRename
               ] as const)
             : []),
         ] as const)
-      : []),
+      : [hidden]),
   ];
   return (
     <>

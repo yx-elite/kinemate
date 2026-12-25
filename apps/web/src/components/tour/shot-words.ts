@@ -1,4 +1,4 @@
-import { blocksOf, carriedThings, type ChangedShot, dollyOf, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
+import { blocksOf, carriedThings, type ChangedHides, type ChangedShot, dollyOf, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
 import { factsText, numberText, t } from "@kinemate/words";
 import { apart, wordsFor } from "@/components/motion/timeline/words";
 import { wentBy } from "@/lib/tour-follow";
@@ -71,6 +71,31 @@ function cameraSays({ before, after, stood }: Kept, names: ReturnType<typeof nam
   return follows.length > 0 ? [...follows, ...moves] : [{ now: t("tour.changes.anotherView") }, ...moves];
 }
 
+/** How many different parts a line names, before it only counts them. */
+const NAMED = 3;
+/** Which parts are out of the picture after a change, and which are in it again. A shot shows some of those the whole tour hides again (`shows`). */
+function hidingSays(before: Hides, after: Hides, { thing }: ReturnType<typeof namesIn>): Said[] {
+  const left = (from: readonly string[] = [], without: readonly string[] = []) => {
+    const gone = new Set(without);
+    return from.filter((path) => !gone.has(path));
+  };
+  const say = (paths: readonly string[], one: "tour.changes.hides" | "tour.changes.shows", many: "tour.changes.hidesParts" | "tour.changes.showsParts"): Said[] => {
+    const copies = new Map<string, number>();
+    for (const path of paths) copies.set(thing(path), (copies.get(thing(path)) ?? 0) + 1);
+    if (copies.size > NAMED) return [{ now: t(many, { count: paths.length }) }];
+    return [...copies].map(([part, count]) => ({ now: t(one, { part: count > 1 ? t("tour.changes.copies", { part, count }) : part }) }));
+  };
+  return [
+    ...say([...left(after.hides, before.hides), ...left(before.shows, after.shows)], "tour.changes.hides", "tour.changes.hidesParts"),
+    ...say([...left(before.hides, after.hides), ...left(after.shows, before.shows)], "tour.changes.shows", "tour.changes.showsParts"),
+  ];
+}
+type Hides = { hides?: readonly string[]; shows?: readonly string[] };
+
+/** What a change of Kinora's does to the whole tour: which parts its film hides from now on, or shows again, in one line. */
+export const wholeSays = ({ before, after }: ChangedHides, motion: MotionFile | null) =>
+  t("tour.changes.line", { shot: t("tour.changes.whole"), says: saysText(hidingSays({ hides: before ?? [] }, { hides: after ?? [] }, namesIn(motion))) });
+
 /** From how long to how long, or from one time in the cycle to another: "8 to 11 s". */
 const secondsTo = (from: number, to: number) => t("common.times.to", { from: text(from), to: text(to) });
 
@@ -103,6 +128,7 @@ function changeSays(change: Kept, motion: MotionFile | null): Said[] {
     const glass = after.seeThrough;
     says.push({ now: !glass ? t("tour.changes.throughNothing") : glass === "auto" ? t("tour.changes.throughWay") : t("tour.changes.throughParts", { count: glass.length }) });
   }
+  says.push(...hidingSays(before, after, names));
   if (before.title !== after.title) says.push({ now: t("tour.changes.named", { title: after.title }) });
   if ((before.words ?? "") !== (after.words ?? "")) says.push({ now: t(after.words ? "tour.changes.newWords" : "tour.changes.noWords") });
   return says.length > 0 ? says : [{ now: t("common.asItWas") }];

@@ -10,7 +10,7 @@ import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
 import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
-import { type CSSProperties, type ReactNode, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
 import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
 import { useBox } from "@/hooks/use-box";
@@ -31,7 +31,7 @@ import { useBuilder } from "@/components/builder-state";
 import { RefreshCWIcon } from "@/components/icons/refresh-cw";
 import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
-import { useShortcut } from "@/lib/shortcuts";
+import { keysForFilm, useShortcut } from "@/lib/shortcuts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
 import { useDark } from "@/hooks/use-dark";
@@ -51,7 +51,7 @@ import { type Fasteners, useFasteners } from "./fasteners";
 import { HiddenFoot } from "./hidden-foot";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
 import { designName, moverKinds, type TreeRow } from "./tree-rows";
-import { type HiddenParts, useHiddenParts } from "./use-hidden-parts";
+import { type ShownHiding, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
 import { OtherFileNote, ViewingBanner } from "./viewing-banner";
@@ -73,9 +73,12 @@ import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } 
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
 import { CameraStage } from "@/components/tour/camera-stage";
+import { filmRows, HideIn, hideInFilm } from "@/components/tour/film-hiding";
 import { Showcase } from "@/components/tour/showcase";
 import { TourProvider } from "@/components/tour/suggested-tour";
 import { useCameraLine } from "@/components/tour/use-camera-line";
+import { tourName } from "@/lib/tours";
+import { useFilmHiding } from "@/components/tour/use-film-hiding";
 import { TOUR_PLAY, type Showcase as ShowcaseState, useShowcase } from "@/components/tour/use-showcase";
 
 /** A tree not read yet. */
@@ -174,8 +177,8 @@ export function ModelStage({
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
   const [pending, setPending] = useState<PendingChange | null>(null);
-  /** The same, if it is one to a tour's shots: until you answer, nothing else changes them. */
-  const tourWaits = pending && pending.shots.length > 0 ? pending : null;
+  /** The same, if it is one to a tour, to its shots or to what it hides: until you answer, nothing else changes them. */
+  const tourWaits = pending && (pending.shots.length > 0 || pending.hides) ? pending : null;
   const history = useHistory(canEdit, tourWaits ? "tours" : undefined);
   /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
   const [versions, readVersions] = useVersions(workspaceId, moduleId);
@@ -218,7 +221,6 @@ export function ModelStage({
   const groups = useMemo(() => ({ fasteners: fasteners.paths, sizes }), [fasteners.paths, sizes]);
   /** The parts you hid, on this browser only, for this revision. */
   const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups, history);
-  useHideKeys(selected, hiding);
   const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
   const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
   /** What a right-click on the 3D view opened a menu for, a part or the empty stage (null), and where. */
@@ -298,8 +300,8 @@ export function ModelStage({
    * the first group, such as Open all inside on a tree row.
    */
   const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
-    const hidden = hiding.isHidden(path);
-    const only = hiding.only === path;
+    const hidden = stageHiding.isHidden(path);
+    const only = stageHiding.only === path;
     const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
     const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
     // The chat is there once the 3D view shows.
@@ -317,8 +319,8 @@ export function ModelStage({
     ];
     return [
       { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
-      { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, onClick: () => hiding.showOnly(only ? null : path) },
-      { label: t(hidden ? "model.show.show" : "model.show.hide"), icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) },
+      { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(only ? null : path) },
+      ...hideRows([path], { label: t(hidden ? "model.show.show" : "model.show.hide"), icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) }),
       ...more,
       ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
       "line",
@@ -326,6 +328,12 @@ export function ModelStage({
       ...(chatting && mover ? [{ label: t("model.menu.addMover", { mover: mover.name }), icon: MessageSquarePlus, onClick: () => addMoverToChat(mover) }] : []),
       copyNumber(nameOf(path)),
     ];
+  };
+  /** The rows of a menu that hide the parts at `paths`, or show them: in the film while the stage shows that, or for yourself (`own`), and then also in the film without going there. */
+  const hideRows = (paths: readonly string[], own: MenuEntry): MenuEntry[] => {
+    if (film.on) return filmRows(film, paths);
+    const films = page === "motion" && canEdit && Boolean(shown) && !phone && showcase.shots.length > 0;
+    return [own, ...(films ? [hideInFilm(film, paths, tourName(showcase.tour), (id) => cameraLine.shots.findIndex((shot) => shot.id === id) + 1)] : [])];
   };
   /** What a part's menu in 3D is about: the part, and on Motion what it moves with. */
   const titleOf = (path: string) => {
@@ -438,19 +446,6 @@ export function ModelStage({
   /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
   const [belowKept, keepBelow] = useKept("km-below-floor");
   const belowFloor = belowKept === "on";
-  /** The menu of the empty stage: the camera, and the way to bring back what you hid. */
-  const cameraMenu: MenuEntry[] = [
-    { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
-    { label: t("shortcuts.names.resetView"), icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
-    ...(hiding.only !== null
-      ? [{ label: t("model.show.rest"), icon: Eye, onClick: () => hiding.showOnly(null) }]
-      : hiding.count > hiding.fasteners
-        ? [{ label: t("model.show.allParts"), icon: Eye, shortcut: "showAll" as const, onClick: hiding.showAll }]
-        : []),
-    { label: t("model.menu.lookFrom"), icon: Axis3d, sub: lookFrom(), onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
-    "line",
-    { label: t("model.bar.belowFloor"), icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
-  ];
   const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
@@ -467,7 +462,7 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
-  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes });
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes, fasteners: hiding.fastenerGroup });
   useEffect(() => {
     tookShots.current = showcase.took;
     goesAlong.current = showcase.goAlong;
@@ -487,8 +482,36 @@ export function ModelStage({
     nameOf,
     asked: tourWaits,
     leads: canEdit,
-    look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]),
+    look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]),
   });
+  /** What the tour's film hides. While the stage shows that, the parts tree, the menus and the keys are about the film, else about what you hid for yourself. */
+  const film = useFilmHiding({ showcase, camera: cameraLine, nodes: tree?.nodes ?? NO_NODES, mine: hiding, canEdit: canEdit && !viewingWhy });
+  const stageHiding: ShownHiding = film.on ? film.shown : hiding;
+  useHideKeys(selected, stageHiding, film.on, !touring);
+  useEffect(() => {
+    keysForFilm(film.on);
+    return () => keysForFilm(false);
+  }, [film.on]);
+  /** The menu of the empty stage: the camera, and the way to bring back what is hidden. */
+  const cameraMenu: MenuEntry[] = [
+    { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, onClick: () => view.current?.fitView() },
+    { label: t("shortcuts.names.resetView"), icon: Scan, shortcut: "resetView" as const, onClick: () => view.current?.resetView() },
+    ...(stageHiding.only !== null
+      ? [{ label: t("model.show.rest"), icon: Eye, onClick: () => stageHiding.showOnly(null) }]
+      : stageHiding.showAll && stageHiding.count > stageHiding.fasteners
+        ? [{ label: stageHiding.showAllName ?? t("model.show.allParts"), icon: Eye, shortcut: "showAll" as const, onClick: stageHiding.showAll }]
+        : []),
+    { label: t("model.menu.lookFrom"), icon: Axis3d, sub: lookFrom(), onSub: (key) => view.current?.viewFrom(VIEW_KEYS[key]) },
+    "line",
+    { label: t("model.bar.belowFloor"), icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
+  ];
+  const treeHandle = useRef<TreeHandle>(null);
+  /** Lists every part the film hides in the parts tree: in the shot with the id `shot`, or in the shot at the playhead. The stage has to show the film for that. */
+  const findHidden = (shot?: string) => {
+    if (shot !== undefined && (!film.on || film.shotNow() !== shot)) cameraLine.open(shot);
+    cameraLine.setMode("camera");
+    treeHandle.current?.showHidden();
+  };
   /** Adds a shot of a part, and lets go of the part: the film shows it as it is, not marked. */
   const filmPart = (path: string, follows: boolean) => {
     if (cameraLine.filmThing({ id: path, name: nameOf(path) }, follows)) select(null);
@@ -590,7 +613,7 @@ export function ModelStage({
     />
   );
   const partsTree = tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={hiding} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} strip={<HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
@@ -665,7 +688,7 @@ export function ModelStage({
         </motion.div>
       )}
       {page === "motion" && shown && !phone && !touring && motionFile.motion && (
-        <CameraStage view={view} camera={cameraLine} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} asks={cameraLine.waiting && asks ? ASK_ROOM : 0} writing={engaged && !chatOpen} picture={picture} />
+        <CameraStage view={view} camera={cameraLine} said={film.said} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} asks={cameraLine.waiting && asks ? ASK_ROOM : 0} writing={engaged && !chatOpen} picture={picture} />
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
       <Away away={touring}>
@@ -880,6 +903,8 @@ export function ModelStage({
             onAskTour={() => chat.current?.write(tourWords())}
             showcase={showcase}
             camera={cameraLine}
+            film={film}
+            onFindHidden={partsTree && !panels.floats("parts") ? findHidden : undefined}
             part={chosenPart}
             kinora={{ ghost, pending: pending?.steps ?? null, acts }}
             clears={clears}
@@ -1116,14 +1141,16 @@ function useSelection(start: string | undefined) {
 /**
  * H hides the selected part, or shows it when it is hidden, and Shift+H shows every hidden part.
  * I shows only the selected part, or the rest again when it already shows alone or nothing is
- * selected. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys.
+ * selected: that is yours alone, so it does nothing while the stage shows the film (`film`), which H and Shift+H then
+ * change. Nothing of it while not `on`, nor while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
-function useHideKeys(selected: string | null, hiding: HiddenParts) {
+function useHideKeys(selected: string | null, hiding: ShownHiding, film: boolean, on: boolean) {
   useStageKey((key, event) => {
-    if (key === "i" && !event.shiftKey) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
+    if (!on) return;
+    if (key === "i" && !event.shiftKey && !film) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
     else if (key !== "h") return;
-    else if (event.shiftKey) hiding.showAll();
-    else if (selected !== null) hiding.toggle([selected]);
+    else if (event.shiftKey) hiding.showAll?.();
+    else if (selected !== null) hiding.toggle?.([selected]);
   });
 }
 
@@ -1173,6 +1200,9 @@ const lookFrom = (): MenuEntry[] => (["front", "back", "left", "right", "top", "
 /** How long an empty parts search waits after the pointer leaves the card, in ms. */
 const LEAVE_MS = 400;
 
+/** The way to the parts tree from beside it: lists every part that is hidden now. */
+type TreeHandle = { showHidden: () => void };
+
 /**
  * The parts tree in its panel, or in a drawer on a phone. Floating, its card folds down to its title,
  * and the browser remembers it. Its foot says what is hidden, also while folded (`HiddenFoot`). A right-click on a row, or its "...",
@@ -1189,6 +1219,9 @@ function TreePlace({
   onSelect,
   onShow,
   hiding,
+  strip,
+  hideRows,
+  handle,
   fasteners,
   canEdit,
   menuOf,
@@ -1206,7 +1239,12 @@ function TreePlace({
   onSelect: (path: string) => void;
   /** Brings the parts to the front of the side they are docked on, and unfolds that side. */
   onShow: () => void;
-  hiding: HiddenParts;
+  hiding: ShownHiding;
+  /** Stands between the title and the tree, such as where the film hides a part. */
+  strip: ReactNode;
+  /** The rows of a menu that hide parts: `own` does it for you alone. */
+  hideRows: (paths: readonly string[], own: MenuEntry) => MenuEntry[];
+  handle: Ref<TreeHandle>;
   fasteners: Fasteners;
   canEdit: boolean;
   menuOf: (path: string, more?: MenuEntry[]) => MenuEntry[];
@@ -1224,7 +1262,7 @@ function TreePlace({
       <Tag>{parts}</Tag>
     </>
   );
-  const state = usePartsTree(nodes, selected, hiding.isHidden, fasteners.paths);
+  const state = usePartsTree(nodes, selected, hiding, fasteners.paths);
   const { find } = state;
   const openFind = (shown: boolean) => {
     if (shown && shut) change({ shut: false });
@@ -1232,6 +1270,12 @@ function TreePlace({
     if (shown && side) onShow();
     find.show(shown);
   };
+  useImperativeHandle(handle, () => ({
+    showHidden() {
+      openFind(true);
+      find.setFilter("hidden");
+    },
+  }));
   const tools = (
     <>
       <Tool label={t("model.tree.collapse")} side="bottom" render={<Button variant="quiet" size="icon-sm" disabled={!state.canCollapse} onClick={state.collapse} />}>
@@ -1264,7 +1308,10 @@ function TreePlace({
     // A row of copies, or of fasteners, stands for no one part: it only opens, and hides them all at once.
     const hidden = row.paths.every(hiding.isHidden);
     const hideAll = row.fasteners ? (hidden ? "model.tree.showFasteners" : "model.tree.hideFasteners") : hidden ? "model.tree.showCopies" : "model.tree.hideCopies";
-    return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", { label: t(hideAll, { count: row.copies }), icon: hidden ? Eye : EyeOff, onClick: () => hiding.toggle(row.paths) }];
+    const own = { label: t(hideAll, { count: row.copies }), icon: hidden ? Eye : EyeOff, onClick: () => hiding.toggle?.(row.paths) };
+    // The fasteners hide as a group, in the film too, with their own button.
+    const hideAllRows = row.fasteners ? (hiding.toggle ? [own] : []) : hideRows(row.paths, own);
+    return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", ...hideAllRows];
   };
   const tree = <PartsTree tree={state} label={t("model.tree.of", { revision })} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
   const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
@@ -1286,7 +1333,10 @@ function TreePlace({
         </PanelHead>
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. Open, they are there at once, so the search can take focus. */}
         <div inert={shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
-          <div className={cn("flex min-h-0 flex-col overflow-hidden", shut && "invisible transition-[visibility] duration-300")}>{tree}</div>
+          <div className={cn("flex min-h-0 flex-col overflow-hidden", shut && "invisible transition-[visibility] duration-300")}>
+            {strip}
+            {tree}
+          </div>
         </div>
         {foot}
         {rowMenuShown}
