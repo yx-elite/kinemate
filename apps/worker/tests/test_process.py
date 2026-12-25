@@ -19,7 +19,7 @@ from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
 from OCP.TopoDS import TopoDS_Shape
 from schemas import check_shape
-from worker_runs import make_conveyor, make_line, process
+from worker_runs import make_conveyor, make_line, process, run_worker
 
 # Exact shapes, not triangles, so places match to a hundredth of a millimetre.
 NEAR_MM = 0.01
@@ -141,6 +141,42 @@ def test_the_raw_glb_leaves_out_loose_lines(tmp_path: Path) -> None:
         if "mesh" in node
     }
     assert drawn == {"Block:1": "Block"}
+
+
+def test_things_with_no_name_at_the_top_get_one_that_is_the_same_everywhere(tmp_path: Path) -> None:
+    # A machine and a loose part, both with no name in the file.
+    asm = Assembly()
+    machine = asm.group("TOP-A")
+    asm.add(machine, asm.part("Block", box(0, 0, 0, 10, 10, 10), (0.5, 0.5, 0.5)), placement())
+    asm.part("TOP-B", box(50, 0, 0, 20, 10, 10), (0.5, 0.5, 0.5))
+    step = tmp_path / "nameless.step"
+    asm.write_step(step)
+    text = step.read_text(encoding="ascii")
+    for name in ("TOP-A", "TOP-B"):
+        assert text.count(f"PRODUCT('{name}','{name}'") == 1
+        text = text.replace(f"PRODUCT('{name}','{name}'", "PRODUCT('',''")
+    step.write_text(text, encoding="ascii")
+
+    request = {"format": 1, "job": "scan", "step": str(step), "sha256": "0" * 64, "recipe": 1}
+    out = tmp_path / "scan" / "tree.json"
+    code, messages = run_worker(tmp_path / "scan", {**request, "out": str(out)})
+    assert code == 0, messages
+    tree = json.loads(out.read_text(encoding="utf-8"))
+    check_shape("TreeFile", tree)
+    assert [(node["path"], node["name"]) for node in tree["nodes"]] == [
+        ("Unnamed", "Unnamed"),
+        ("Unnamed/Block:1", "Block:1"),
+        ("Unnamed #2", "Unnamed"),
+    ]
+
+    code, messages, parts = process(step, tmp_path / "job")
+    assert code == 0 and parts is not None, messages
+    check_shape("PartsFile", parts)
+    assert [part["path"] for part in parts["parts"]] == ["Unnamed/Block:1", "Unnamed #2"]
+    assert sorted(shape["name"] for shape in parts["shapes"].values()) == ["Block", "Unnamed"]
+    nodes = _split((tmp_path / "job" / "raw.glb").read_bytes())[0]["nodes"]
+    drawn = [node["extras"]["part"] for node in nodes if "part" in node.get("extras", {})]
+    assert drawn == ["Unnamed/Block:1", "Unnamed #2"]
 
 
 def _linear(srgb: float) -> float:

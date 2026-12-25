@@ -159,6 +159,9 @@ def _cut_pieces(
     links = find_links(build_index(step, temp), records)
     pieces = plan(links, records, most)
     out = []
+    # A cut-out can hold more than its branches: with one third of a sub-assembly from station A and
+    # another from station B, it holds both thirds of both. The first piece with a part keeps it.
+    taken: set[str] = set()
     for done, piece in enumerate(pieces, start=1):
         definitions, usages = anchors(records, piece.branches)
         fingerprint = [CUT_RECIPE, sorted(definitions), sorted(usages)]
@@ -169,7 +172,9 @@ def _cut_pieces(
             if file.is_file()
             else write_cut(links, cut(links, definitions, usages), file)
         )
-        parts = piece_parts(records, whole, definitions, usages)
+        found = piece_parts(records, whole, definitions, usages)
+        parts = {own: path for own, path in found.items() if path not in taken}
+        taken.update(parts.values())
         out.append({"key": key[:20], "step": str(file), "bytes": size, "parts": parts})
         say({"type": "count", "done": done, "total": len(pieces)})
     return out

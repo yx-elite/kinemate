@@ -12,6 +12,7 @@ The text is read with numpy, a few megabytes at a time, so a 2 GB file takes sec
 from __future__ import annotations
 
 import mmap
+import re
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -27,6 +28,9 @@ BATCH = 1 << 18
 
 _QUOTE, _HASH, _SEMICOLON, _EQUALS, _ZERO = b"'#;=0"
 _SPACES = np.frombuffer(b" \t\r\n", dtype=np.uint8)
+# A string or a note, such as /* the builder's note */, up to its end or the end of the text. A
+# string is matched too, so a "/*" inside a name starts no note.
+_STRING_OR_NOTE = re.compile(rb"'[^']*(?:'|\Z)|/\*.*?(?:\*/|\Z)", re.DOTALL)
 
 
 @dataclass(frozen=True)
@@ -153,6 +157,14 @@ def build_index(path: Path, folder: Path) -> StepIndex:
     return replace(index, targets=_map(folder, "targets", np.int32))
 
 
+def without_notes(text: bytes) -> bytes:
+    """STEP text with spaces in place of its notes, so everything else stays where it is. `text`
+    starts outside a string and a note."""
+    if b"/*" not in text:
+        return text
+    return _STRING_OR_NOTE.sub(lambda m: m[0] if m[0][:1] == b"'" else b" " * len(m[0]), text)
+
+
 def _map(folder: Path, name: str, dtype: type) -> np.ndarray:
     file = folder / f"{name}.bin"
     if file.stat().st_size == 0:
@@ -165,7 +177,8 @@ def _read_piece(whole: np.ndarray, at: int, end: int, files: dict) -> int:
     one piece of text. Gives where the next piece starts."""
     size = PIECE
     while True:
-        text = whole[at : min(at + size, end)]
+        piece = without_notes(whole[at : min(at + size, end)].tobytes())
+        text = np.frombuffer(piece, dtype=np.uint8)
         last = at + size >= end
         # A quote opens or closes a string, and a doubled quote inside one adds two: inside a string
         # the count of quotes so far is odd. uint8 wraps around, which keeps odd and even.

@@ -15,8 +15,11 @@ import { Sha256 } from "./revision.ts";
  * 3: each shape says whether it is a fastener.
  * 4: a name written with old raw letters (CP1252) gets the same path in the scan and the full
  * read, so a part in a big file read piece by piece is no longer lost.
+ * 5: a top part or assembly with no name is called "Unnamed", so its path is never empty,
+ * a ball screw, a lead screw or a screw conveyor is no fastener, and a part in a big file read
+ * piece by piece is never listed twice.
  */
-export const CACHE_RECIPE = 4;
+export const CACHE_RECIPE = 5;
 
 /** A point or a direction, as X, Y and Z. */
 export const Vector = z.tuple([z.number(), z.number(), z.number()]);
@@ -30,7 +33,7 @@ export const madeFrom = { sha256: Sha256, recipe: z.int().positive() };
 export const TreeNode = z.object({
   /** The id, unique in the file: the names from the top down, such as "Line/Conveyor:1/Leg 870:3". A repeated path gets " #2". */
   path: z.string().min(1),
-  /** As the STEP writes it. */
+  /** As the STEP writes it. A top part or assembly with no name is "Unnamed". */
   name: z.string(),
   /** The parent's path. Null for a top assembly. */
   parent: z.string().nullable(),

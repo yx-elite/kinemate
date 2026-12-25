@@ -417,11 +417,14 @@ Screws, bolts, nuts and washers hide at first, because a machine can have thousa
 what matters. A note at the bottom of the stage says how many hide, with **Show**, and **Hide**
 once they show. On a phone it stands under the builder's chip, and steps aside while a part's card
 is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: they stay on screen.
+So do screws and nuts that drive an axis or carry goods, such as a ball screw, a lead screw or a
+screw conveyor.
 
 - The worker decides for each shape while it makes the part list (`fasteners.py`), and writes it in
   `parts.json` as `fastener`. A name with a standard word or number, such as "SHCS", "Washer M6",
   "Sechskantschraube" or "DIN 912", makes it **sure**. A name that says pin, circlip, spring and
-  the like makes it none. A name decides before the shape is looked at. Any other name is a
+  the like makes it none, and so does "Ball Screw", "Lead Screw Nut" or "Screw Conveyor". A "Ball
+  Screw Lock Nut" is still sure. A name decides before the shape is looked at. Any other name is a
   **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
   head on its line, a six-sided block with a hole, or a thin ring, and never bigger than 80 mm.
   Only the sure ones hide. A part whose box is longer than 120 mm is never measured face by face

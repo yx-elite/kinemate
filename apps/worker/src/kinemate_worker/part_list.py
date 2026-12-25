@@ -30,6 +30,7 @@ from OCP.XCAFPrs import XCAFPrs_Style
 from .fasteners import fastener
 from .mesh import triangle_count
 from .step_doc import TreeNode, label_name, walk
+from .tree_paths import UNNAMED
 
 # A shape with less volume than this, in mm³, is a surface or a sketch.
 NO_VOLUME = 1e-6
@@ -120,6 +121,8 @@ def part_list(
         measured[key] = None if shape.IsNull() else measure(shape, exact)
         if measured[key] is not None:
             name = label_name(first.node.RefLabel)
+            if not name and first.parent is None:
+                name = UNNAMED
             low, high = measured[key].box
             shapes[_key(key)] = {
                 **_shape(name, measured[key], first.node.Style),

@@ -1,7 +1,8 @@
 import { randomUUID } from "node:crypto";
-import { cp, mkdir, rename, rm } from "node:fs/promises";
+import { cp, mkdir, rename } from "node:fs/promises";
 import path from "node:path";
 import { exists } from "./exists.ts";
+import { removeScratch } from "./remove-scratch.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 /** A folder on its way into place starts with this. One that a crash left is safe to delete. */
@@ -27,6 +28,6 @@ export async function publishFolder(source: string, target: string): Promise<boo
     if (await exists(target)) return false;
     throw error;
   } finally {
-    await Promise.all([staging, source].map((folder) => rm(folder, { recursive: true, force: true })));
+    await Promise.all([staging, source].map(removeScratch));
   }
 }

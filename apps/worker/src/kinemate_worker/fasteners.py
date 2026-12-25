@@ -2,11 +2,12 @@
 
 A part's name decides first. A standard word or number ("SHCS", "Washer M6", "DIN 912") makes it
 a sure fastener, and a word for something else ("pin", "circlip", "spring") makes it none, however
-it looks. Pins, keys, springs and the like stay on screen. A part whose name says neither is a
-maybe when its shape looks like one: a round shank of a standard size with a wider head on the
-same centre line, a six-sided block with a hole, or a thin ring. A maybe stays on screen until the
-builder says. Tried on a real machine of 9,292 parts: no name was wrong, and half the maybes were
-fittings, a silencer and a shaft, which is why the shape alone never hides a part.
+it looks. Pins, keys, springs and the like stay on screen, and so do the screws and nuts that drive
+an axis, such as a ball screw. A part whose name says neither is a maybe when its shape looks like
+one: a round shank of a standard size with a wider head on the same centre line, a six-sided block
+with a hole, or a thin ring. A maybe stays on screen until the builder says. Tried on a real machine
+of 9,292 parts: no name was wrong, and half the maybes were fittings, a silencer and a shaft, which
+is why the shape alone never hides a part.
 """
 
 from __future__ import annotations
@@ -47,6 +48,16 @@ OTHER_WORDS = re.compile(
     r"|\bISO\s*(2338|8734|8735|2341|1234|8752)\b|\bDIN\s*(471|472|6885|7979|1481)\b",
     re.IGNORECASE,
 )
+# Screws and nuts that drive an axis or carry goods, such as a "Ball Screw SFU1605" or a "Screw
+# Conveyor DN150". They are often what moves, so they stay. These words are taken out before the
+# fastener words are read, so a "Ball Screw Lock Nut" is still one. "Drive screw" is not here: it
+# also names real screws, such as "Hex Drive Screw M5".
+DRIVE_WORDS = re.compile(
+    r"(?<![A-Z])((BALL|LEAD|FEED|TRAPEZOIDAL)[-_ ]?(SCREWS?([-_ ]?NUTS?)?|NUTS?)"
+    r"|ANTI[-_ ]?BACKLASH[-_ ]?NUTS?|SCREW[-_ ]?(CONVEYOR|FEEDER|JACK)S?)(?![A-Z])"
+    r"|KUGEL(GEWINDE|UMLAUF)[^\W_]*MUTTER|TRAPEZGEWINDEMUTTER|SPINDELMUTTER|SCHRAUBENF(Ö|OE)RDERER",
+    re.IGNORECASE,
+)
 # A part longer or wider than this, in mm, is never a fastener by its shape alone.
 LARGEST = 80
 # A box from the exact surfaces' control points can be this much bigger than the part.
@@ -66,8 +77,11 @@ def fastener(name: str, shape: TopoDS_Shape, size: float) -> Fastener | None:
     face by face, which keeps a big machine quick."""
     if OTHER_WORDS.search(name):
         return None
-    if FASTENER_WORDS.search(name):
+    rest = DRIVE_WORDS.sub(" ", name)
+    if FASTENER_WORDS.search(rest):
         return "sure"
+    if rest != name:
+        return None
     return "maybe" if size <= LOOSE_BOX * LARGEST and looks_like_fastener(shape) else None
 
 

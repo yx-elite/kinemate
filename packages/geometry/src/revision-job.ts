@@ -14,6 +14,7 @@ import {
   publishModel,
   readJson,
   readRevision,
+  removeScratch,
   removeUnfinishedSaves,
   RevisionNotFoundError,
   startJobBeat,
@@ -93,10 +94,10 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
       return await processRevision(held, revisionId, folder, run, plan, clock.seconds, read);
     } finally {
       await beat.stop();
-      await rm(shared, { recursive: true, force: true });
+      await removeScratch(shared);
     }
   } finally {
-    await rm(folder, { recursive: true, force: true });
+    await removeScratch(folder);
   }
 }
 

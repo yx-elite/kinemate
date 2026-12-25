@@ -14,7 +14,7 @@ first, with a quick scan of the text, and shows it before anything else.
 2. **Scan.** Right after the import, the builder's computer runs the `scan` job. It reads the file
    in 16 MB pieces and keeps only the records that make the tree. Memory stays small, even for a
    2 GB file.
-3. **Save.** The tree goes into `cache/rev01/r4/tree.json` in the workspace. Teammates read it
+3. **Save.** The tree goes into `cache/rev01/r5/tree.json` in the workspace. Teammates read it
    from there, so their computers never scan the same file again.
 4. **Show.** The Model page shows the tree as a card on the left of the 3D stage. On a phone it is
    a drawer. The stage says the 3D model is on its way, until processing has made it.
@@ -31,6 +31,7 @@ view and saved motion all agree on what a part is.
 - Names come out exactly as OpenCascade gives them, so a path is the same after the quick scan and
   after the full read. A test checks this, part for part, on the test machines.
 - When two siblings share a name, the second gets ` #2`, the third ` #3`, and so on.
+- A top part or assembly with no name in the file is called "Unnamed", in every language.
 - A `/` inside a name, such as "Bracket L/R", becomes `∕` (a division slash, which looks the
   same), so `/` only ever splits a path into its names.
 - Parts that are copies of one design, such as six pallets, share a `design`. The tree shows them
@@ -64,7 +65,7 @@ again on a computer that has the sample files.
 ## Processing: the part list and the 3D model
 
 Right after the scan, the builder's computer starts the `process` job. It reads the STEP file in
-full with OpenCascade and writes the part list, `cache/rev01/r4/parts.json`: every placed part
+full with OpenCascade and writes the part list, `cache/rev01/r5/parts.json`: every placed part
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
 file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
@@ -336,8 +337,9 @@ the first picture. People never use those, so the speed is checked with the Mac'
 
 **It fixes itself.** When you start building a module, Kinemate looks at the revision it is on, the
 newest unless a restore chose another. If
-its parts tree or its 3D model is missing, it processes it again, without a click. So a crash, a
-deleted `cache/` folder or a newer recipe all end the same way. Older revisions wait until you
+its parts tree, its part list or its 3D model is missing or can't be read, it processes it again,
+without a click. So a crash, a deleted `cache/` folder, a shared folder that copied only half or a
+newer recipe all end the same way. Older revisions wait until you
 press **Process** on their row. A failure that would only come back, because the file isn't STEP,
 OpenCascade can't read it or finds no solid in it, it needs more memory than this computer has, or
 the workspace's copy changed, stays on the row instead. It runs again only when you press **Try
@@ -347,14 +349,14 @@ again**.
 
 | What | Where |
 |---|---|
-| The parts tree | `<module>/cache/revNN/r4/tree.json` in the workspace |
-| The part list | `<module>/cache/revNN/r4/parts.json` in the workspace |
-| The 3D model | `<module>/cache/revNN/r4/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
-| A running job's `job.json`, for teammates | `<module>/cache/revNN/r4/.job-<id>/`, removed when the job ends |
+| The parts tree | `<module>/cache/revNN/r5/tree.json` in the workspace |
+| The part list | `<module>/cache/revNN/r5/parts.json` in the workspace |
+| The 3D model | `<module>/cache/revNN/r5/model/`: `model.glb`, `model-far.glb` and `model.json` with the counts, in the workspace |
+| A running job's `job.json`, for teammates | `<module>/cache/revNN/r5/.job-<id>/`, removed when the job ends |
 | A running job's request, log and result | The local cache's `jobs` folder on the builder's computer, removed when the job ends |
 | This computer's copy of each STEP file, and its fast reopen copy | The local cache, by the file's SHA-256 (see [Local copies](workspace-files.md#local-copies)) |
 
-`r4` is the recipe number. A newer Kinemate that makes the files differently writes into `r5`
+`r5` is the recipe number. A newer Kinemate that makes the files differently writes into `r6`
 beside it, so two Kinemate versions on one team never mix their files. Every cache file also names
 the STEP file's SHA-256, and a file that doesn't match its revision is ignored and made again.
 

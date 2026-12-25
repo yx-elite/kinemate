@@ -49,6 +49,57 @@ def test_a_name_for_something_else_is_never_a_fastener_even_shaped_as_one(name: 
     assert fastener(name, SCREW, 22) is None
 
 
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Ball Screw SFU1605-500",
+        "BALL_SCREW_1605",
+        "Ballscrew Nut SFU1605",
+        "Ball Nut Housing",
+        "BALL_NUT",
+        "Lead Screw T8x400",
+        "Lead-Screw Nut T8",
+        "Acme Lead Screws",
+        "Anti-Backlash Nut",
+        "Trapezoidal Screw Tr16x4",
+        "Feed Screw X",
+        "Screw Conveyor DN150",
+        "Screw Feeder",
+        "Screw Jack 5 kN",
+        "Kugelgewindemutter 16x5",
+        "Kugelumlaufmutter",
+        "Trapezgewindemutter Tr16x4",
+        "Leitspindelmutter",
+        "Schraubenförderer DN150",
+    ],
+)
+def test_a_screw_or_nut_that_drives_or_carries_is_never_a_fastener(name: str) -> None:
+    assert fastener(name, SCREW, 22) is None
+
+
+@pytest.mark.parametrize(
+    "name",
+    [
+        "Set Screw M5x8",
+        "Lead-In Screw M6x20",
+        "Leading Screw M6",
+        "Ball Head Screw M8",
+        "Ball End Set Screw M6",
+        "Button Head Hex Drive Screw M5x12",
+        "Drive Screw #4",
+        "Kugelkopfschraube M8",
+        "Ball Screw Lock Nut M12x1",
+        "Lead Screw Mounting Bolt M5",
+        "SHCS M5x16 Ball Nut",
+        "Screw Conveyor Flange Bolt M12",
+        "Screw - Conveyor Side Plate",
+        "Sicherungsmutter Kugelgewindetrieb",
+    ],
+)
+def test_a_real_fastener_stays_one_beside_a_word_for_a_drive(name: str) -> None:
+    assert fastener(name, BLOCK, 20) == "sure"
+
+
 @pytest.mark.parametrize("shape", [SCREW, WASHER, NUT], ids=["screw", "washer", "nut"])
 def test_a_part_shaped_as_a_screw_washer_or_nut_with_a_plain_name_is_a_maybe(shape) -> None:
     assert looks_like_fastener(shape)
