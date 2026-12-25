@@ -137,7 +137,9 @@ and grey, the saved version or other STEP file on the stage. Its menu lists the 
 one line each (number, note and day; who saved it and when shows when you point at it), with a
 check on what the stage shows. The version the module is just like leads to the module as it is
 now. Only while no version keeps the module as it is does a **Current** row, marked "Changed", stand
-on top. The STEP files are in a smaller menu, and the Versions page lists everything.
+on top. The STEP files are in a smaller menu, and the Versions page lists everything. A version whose
+`version.json` can't be read, because it is damaged or a newer Kinemate saved it, stands in its own place on the
+Overview and the Versions page, with the reason and no buttons. The others work as always.
 A saved version (`?version=v003`) shows its own STEP file, motion, look and placement. Another
 STEP file (`?revision=rev01`) shows with the module's own look and motion. Both are read-only, for
 the builder too, with a note on the stage and **Back to current**. The version that keeps the module

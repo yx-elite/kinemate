@@ -24,7 +24,7 @@ import { api } from "@/lib/api";
 import { modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
 import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
-import { deleteVersion, deleteVersionWords, SaveVersionButton, useVersions, VersionRow } from "./saved-versions";
+import { BrokenVersionRow, deleteVersion, deleteVersionWords, isBroken, SaveVersionButton, useVersions, VersionRow, versionsShown } from "./saved-versions";
 
 type Module = { workspaceId: string; moduleId: string };
 
@@ -36,7 +36,7 @@ type Module = { workspaceId: string; moduleId: string };
 export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
   const { canEdit } = useBuilder();
   const [list, read] = useVersions(workspaceId, moduleId);
-  const versions = list?.versions;
+  const versions = list && versionsShown(list);
   return (
     <>
       <SectionCard titleId="versions-title" title={t("versions.saved")} description={t("versions.savedAbout")} actions={<SaveVersionButton onSaved={read} />}>
@@ -45,9 +45,13 @@ export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
             <NoVersions canEdit={canEdit} />
           ) : (
             <ul aria-label={t("versions.saved")} className="divide-y divide-border/50">
-              {versions.map((version, index) => (
-                <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
-              ))}
+              {versions.map((version, index) =>
+                isBroken(version) ? (
+                  <BrokenVersionRow key={version.id} version={version} />
+                ) : (
+                  <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
+                ),
+              )}
             </ul>
           ))}
       </SectionCard>

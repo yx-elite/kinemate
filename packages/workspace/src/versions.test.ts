@@ -99,8 +99,31 @@ describe("saveVersion", () => {
     expect(await versionList(root, "infeed")).toMatchObject({ versions: [{ id: "v002" }, { id: "v001" }], live: "v002" });
   });
 
+  it("lists the others when one version can't be read, says why, and saves and restores beside it", async () => {
+    await saveNew("a");
+    await saveMotion(held, motion);
+    await saveVersion(held);
+    await saveNew("b");
+    await writeFile(path.join(versions(), "v001", "version.json"), "{ cut");
+    await writeFile(path.join(versions(), "v003", "version.json"), JSON.stringify({ format: 99 }));
+
+    const { versions: listed, broken, live } = await versionList(root, "infeed");
+    expect(listed.map(({ id }) => id)).toEqual(["v002"]);
+    expect(live).toBeNull();
+    expect(broken).toHaveLength(2);
+    expect(broken).toContainEqual({ id: "v001", problem: expect.stringContaining("version.json") });
+    expect(broken).toContainEqual({ id: "v003", problem: expect.stringContaining("Update Kinemate") });
+
+    // Restoring saves first. That save never takes the number of a version that can't be read.
+    expect(await restoreVersion(held, "v002")).toMatchObject({ before: { version: { id: "v004" } } });
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    // One that can't be read says so itself, and not that it doesn't exist.
+    await expect(readVersion(root, "infeed", "v001")).rejects.toMatchObject({ code: "INVALID_FILE" });
+    await expect(restoreVersion(held, "v003")).rejects.toMatchObject({ code: "NEWER_FORMAT" });
+  });
+
   it("says which version keeps the module just as it is now, if any", async () => {
-    expect(await versionList(root, "infeed")).toEqual({ versions: [], live: null });
+    expect(await versionList(root, "infeed")).toEqual({ versions: [], broken: [], live: null });
     await saveNew("a");
     await saveMotion(held, motion);
     await saveVersion(held);

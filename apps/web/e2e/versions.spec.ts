@@ -320,6 +320,23 @@ test("the Versions page lists every version with what you can do, and only View 
   await expect(versionsPage(page).getByRole("button", { name: /^(Restore|More actions for) v001$/ })).toHaveCount(0);
 });
 
+test("a version that can't be read hides only itself: it says why, and the others still work", { tag: ["@versions"] }, async ({ page }) => {
+  await twoVersions(page, "Before the gripper change");
+  await writeFile(path.join(versionsFolder(), "v001", "version.json"), "{ cut");
+  await page.reload();
+  await expect(rows(page)).toHaveCount(2);
+  await expect(rows(page).last()).toContainText("v001");
+  await expect(rows(page).last()).toContainText("Can't read this version");
+  await expect(rows(page).last().getByRole("button")).toHaveCount(0);
+
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
+  await expect(pageRows(page).last()).toContainText("Can't read this version");
+  await expect(pageRows(page).last()).toContainText("version.json");
+  await expect(pageRows(page).last().getByRole("button")).toHaveCount(0);
+  await expect(pageRows(page).first()).toContainText("Before the gripper change");
+  await expect(versionsPage(page).getByRole("link", { name: "View v002" })).toBeVisible();
+});
+
 test("the Versions page writes, changes and removes a version's note", { tag: ["@versions"] }, async ({ page }) => {
   await twoVersions(page);
   await toVersions(page);

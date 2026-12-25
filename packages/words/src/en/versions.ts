@@ -14,6 +14,8 @@ export const versions = {
   },
   // One version in a list.
   noNote: "No note",
+  // In the place of the note, when the version's file is damaged or a newer Kinemate saved it. Under it stands why.
+  broken: "Can't read this version",
   madeFrom: "Made from {{revision}}",
   current: "Current",
   currentHint: "The module is just like this version now.",

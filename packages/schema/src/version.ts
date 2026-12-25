@@ -42,8 +42,12 @@ export type NoteFile = z.infer<typeof NoteFile>;
 export const Version = VersionFile.omit({ format: true }).extend({ id: z.string(), note: VersionNote.optional() });
 export type Version = z.infer<typeof Version>;
 
-/** The module's versions, newest first, and the one that keeps the module just as it is now, if any. */
-export const VersionList = z.object({ versions: z.array(Version), live: z.string().nullable() });
+/** A version whose version.json can't be read: it is damaged, or a newer Kinemate saved it. It is listed, never fatal. */
+export const BrokenVersion = z.object({ id: z.string(), problem: z.string() });
+export type BrokenVersion = z.infer<typeof BrokenVersion>;
+
+/** The module's versions, newest first, the ones that can't be read, and the one that keeps the module just as it is now, if any. */
+export const VersionList = z.object({ versions: z.array(Version), broken: z.array(BrokenVersion), live: z.string().nullable() });
 export type VersionList = z.infer<typeof VersionList>;
 
 /** What a save did: saved a new version, or found nothing changed since the newest one. */

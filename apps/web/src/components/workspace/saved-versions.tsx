@@ -1,6 +1,6 @@
 "use client";
 
-import { shownName, type Version, VersionList } from "@kinemate/schema";
+import { type BrokenVersion, shownName, type Version, VersionList } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { Save } from "lucide-react";
 import { type ReactNode, useEffect, useEffectEvent, useState } from "react";
@@ -66,6 +66,17 @@ export function VersionRow({ version, latest, now, full, action }: { version: Ve
   return <RecordRow id={version.id} title={version.note ?? t("versions.noNote")} faint={!version.note} detail={full ? `${saved} · ${t("versions.madeFrom", { revision: version.revision })}` : saved} latest={latest} now={now} action={action} />;
 }
 
+/** What a list of versions shows, newest first: every version, and in its own place each one that can't be read. */
+export const versionsShown = ({ versions, broken }: VersionList): (Version | BrokenVersion)[] => [...versions, ...broken].sort((a, b) => b.id.localeCompare(a.id, undefined, { numeric: true }));
+
+/** Whether a row of `versionsShown` is a version that can't be read. */
+export const isBroken = (version: Version | BrokenVersion): version is BrokenVersion => "problem" in version;
+
+/** A version that can't be read, in its own place, and why. It has no buttons: its folder stays, so it can be mended, or read by a newer Kinemate. */
+export function BrokenVersionRow({ version }: { version: BrokenVersion }) {
+  return <RecordRow id={version.id} title={t("versions.broken")} bad detail={version.problem} latest={false} />;
+}
+
 /** What the dialog that asks before deleting a version says. */
 export const deleteVersionWords = (version: Version) => ({
   title: t("versions.delete.title", { version: version.id }),
@@ -84,21 +95,24 @@ export const deleteVersion = (workspaceId: string, moduleId: string, version: Ve
  */
 export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
   const [list, read] = useVersions(workspaceId, moduleId);
-  const versions = list?.versions;
   return (
     <SectionCard titleId="versions-title" title={t("versions.card.title")} description={t("versions.card.about")} actions={<SaveVersionButton onSaved={read} />}>
       <RecordList
         label={t("versions.saved")}
-        items={versions}
+        items={list && versionsShown(list)}
         empty={{ id: "v001", title: t("versions.card.none"), detail: t("versions.card.first", { version: "v001" }) }}
         page={{ href: versionsHref(workspaceId, moduleId), label: t("versions.card.more") }}
-        row={(version, latest) => (
-          <VersionRow
-            version={version}
-            latest={latest}
-            action={<DeleteButton label={t("versions.delete.one", { version: version.id })} className="-mr-1.5" {...deleteVersionWords(version)} onDelete={() => deleteVersion(workspaceId, moduleId, version)} done={t("versions.delete.done", { version: version.id })} onDone={read} />}
-          />
-        )}
+        row={(version, latest) =>
+          isBroken(version) ? (
+            <BrokenVersionRow version={version} />
+          ) : (
+            <VersionRow
+              version={version}
+              latest={latest}
+              action={<DeleteButton label={t("versions.delete.one", { version: version.id })} className="-mr-1.5" {...deleteVersionWords(version)} onDelete={() => deleteVersion(workspaceId, moduleId, version)} done={t("versions.delete.done", { version: version.id })} onDone={read} />}
+            />
+          )
+        }
       />
     </SectionCard>
   );
