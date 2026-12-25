@@ -21,7 +21,7 @@ from typing import Any
 
 from kinemate_worker.shapes import shape_problem
 
-from .proposal import timing
+from .proposal import number, timing
 
 ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
@@ -178,6 +178,16 @@ def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
     return kept | {key: step[key] for key in ("belt", "thing", "to", "at") if key in step}
 
 
+def _things(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
+    """Every belt and group of a motion or a draft, and every copy of a carried thing, by id. A copy
+    with no name of its own is named after its thing, as `carriedThings` in packages/schema does."""
+    things = {thing["id"]: thing for thing in (*found["belts"], *found["groups"])}
+    for group in found["groups"]:
+        for n, one in enumerate(group.get("copies", []), start=1):
+            things[one["id"]] = {"kind": "carried", "name": f"{group['name']} (copy {n})"} | one
+    return things
+
+
 @dataclass
 class Cycle:
     """The cycle as the engineer sees it now: the saved motion, if any, and the draft to edit."""
@@ -246,8 +256,7 @@ class Cycle:
         """What the cycle tool tells Kinora."""
         if self.draft is None:
             return {"cycle": "None yet. Find what moves and hand in a proposal first.", "steps": []}
-        things = [*self.draft["belts"], *self.draft["groups"]]
-        names = {thing["id"]: thing["name"] for thing in things}
+        names = {id: thing["name"] for id, thing in _things(self.draft).items()}
         times = timing(self.draft["cycle"])
         saved = {found["id"]: found for found in (self.saved["steps"] if self.saved else [])}
         steps = []
@@ -301,7 +310,9 @@ def _same(
     group: dict[str, Any] | None,
 ) -> bool:
     """Whether a proposal's step and the group it moves (`mine`) are `step` and `group`, beyond
-    the step's start."""
+    the step's start. A step that is gone from both counts on no group any more."""
+    if step is None:
+        return mine[0] is None
     return same_beyond_start(step, mine[0]) and not _group_fields(group, mine[1])
 
 
@@ -318,6 +329,28 @@ def _changed_group(group: dict[str, Any] | None, change: dict[str, Any]) -> dict
     if group is None:
         return None
     return group | {key: value for key, value in change.items() if key in SHAPE}
+
+
+def never_fits(
+    step: dict[str, Any], change: dict[str, Any], group: dict[str, Any] | None
+) -> str | None:
+    """Why the approved `step`, which moves `group`, can't have `change`, whatever else Kinora
+    changes with it, or None. An Allow fixes only the step and its group's `SHAPE`. Kinora may still
+    change when steps start, which turns spin, and which stations and holders there are, so what one
+    of those can mend is no reason."""
+    changed, moved = _changed(step, change), _changed_group(group, change)
+    if changed is None:
+        return None
+    alone = {"belts": [], "groups": [moved] if moved else [], "stations": []}
+    problem = shape_problem("Proposal", alone | {"cycle": [_cycle_step(changed)]})
+    if problem is not None:
+        return problem
+    if moved and moved["kind"] == "slide" and changed["to"] > moved["travel"]:
+        to, travel = number(changed["to"]), number(moved["travel"])
+        return f'it would move "{moved["id"]}" to {to}, past its travel of {travel}.'
+    if changed["do"] == "pass" and changed["to"] == changed["thing"]:
+        return f'it would pass "{changed["thing"]}" to itself.'
+    return None
 
 
 def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -> Cycle:
@@ -452,7 +485,7 @@ def approved_ask(
     """What a question to change an approved step asks, as the ApprovedAsk shape: the step by the
     names on the timeline, each thing that would change, from what to what, and why. No changes
     mean the step would go. The helper says it in the engineer's language."""
-    things = {thing["id"]: thing for thing in (*motion["belts"], *motion["groups"])}
+    things = _things(motion)
 
     def name(id: str) -> str:
         return things.get(id, {}).get("name", id)

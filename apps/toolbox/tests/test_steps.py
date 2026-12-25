@@ -281,6 +281,180 @@ def test_the_group_under_an_approved_step_changes_only_once_the_engineer_allows_
     assert _handed_in(tmp_path)["allowed"] == [{"id": "s2", "at": APPROVED["at"]}]
 
 
+def test_a_step_the_engineer_lets_go_may_take_its_group_along(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    whole = _proposal(conveyor[1])
+    without = whole | {"cycle": whole["cycle"][:1], "groups": []}
+    assert "can't remove it" in error(server, "submit_proposal", proposal=without)
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"remove": True}, why="No stopper.")
+    _text(call(server, "submit_proposal", proposal=without))
+    yes = [{"id": "s2", "at": APPROVED["at"]}]
+    assert _handed_in(tmp_path) == without | {"allowed": yes}
+    # A later draft may take the group along too, once an earlier one took out the step alone.
+    earlier = whole | {"cycle": whole["cycle"][:1], "allowed": yes}
+    assert Cycle(_motion(whole), earlier, True).allowed(without) == yes
+
+
+def test_a_group_stays_while_another_approved_step_moves_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    whole = _proposal(conveyor[1])
+    down = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s1"}}
+    whole["cycle"].append(down | {"time": 0.3, "why": "Lets the pallet go."})
+    whole["cycle"][1]["start"] = {"after": "s3"}
+    write_json(tmp_path / "motion.json", _motion(whole))
+    _answer_later(tmp_path / "questions", "Allow")
+    call(server, "ask_to_change_approved", step="s2", change={"remove": True}, why="It stays down.")
+    del whole["cycle"][1]
+    longer = whole["groups"][0] | {"travel": whole["groups"][0]["travel"] + 5}
+    refused = error(server, "submit_proposal", proposal=whole | {"groups": [longer]})
+    assert 'Step "s3" is approved' in refused and 'Step "s2"' not in refused
+    _text(call(server, "submit_proposal", proposal=whole))
+
+
+def _whole_cell(truth: dict[str, Any]) -> dict[str, Any]:
+    """The first stopper's proposal, with a turning arm, a pallet that has two copies and a carton,
+    and steps that move and pass them."""
+    whole = _proposal(truth)
+    [belt], [stopper] = whole["belts"], whole["groups"]
+    sure = {"evidence": "Seen", "sure": "high", "parts": belt["parts"]}
+    copies = [
+        {"id": "pallet-2", "name": "Second pallet", "at": "Station 1"},
+        {"id": "pallet-3", "at": "Station 1"},
+    ]
+    whole["groups"] = [
+        stopper | {"modelledAt": stopper["travel"]},
+        {"id": "arm", "name": "Arm", "kind": "turn", "axis": [0, 1, 0], "origin": [0, 0, 0]}
+        | {"travel": 90, "modelledAt": 0}
+        | sure,
+        {"id": "pallet", "name": "Pallet", "kind": "carried", "on": "top", "copies": copies} | sure,
+        {"id": "carton", "name": "Carton", "kind": "carried"} | sure,
+    ]
+    whole["cycle"] += [
+        {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s1", "wait": 0.5}}
+        | {"time": 0.3, "why": "Lets the pallet go."},
+        {"id": "s4", "do": "move", "group": "arm", "to": 90, "start": {"after": "s2"}}
+        | {"time": 1, "why": "Swings out."},
+        {"id": "s5", "do": "pass", "thing": "pallet-2", "to": "away", "start": {"after": "s4"}}
+        | {"time": 1, "why": "Leaves."},
+        {"id": "s6", "do": "pass", "thing": "carton", "to": "pallet-3", "start": {"after": "s4"}}
+        | {"time": 1, "why": "Is set on its pallet."},
+    ]
+    return whole
+
+
+def _cell_server(
+    conveyor: tuple[Path, dict[str, Any]], folder: Path, approved: str, **changes: Any
+) -> Any:
+    """A run on the cell of `_whole_cell`, saved, with only the step `approved` approved."""
+    server = _server(conveyor, folder, **changes)
+    motion = _motion(_whole_cell(conveyor[1]))
+    for step in motion["steps"]:
+        step.pop("approved", None)
+        if step["id"] == approved:
+            step["approved"] = APPROVED
+    assert shape_problem("MotionFile", motion) is None
+    write_json(folder / "motion.json", motion)
+    return server
+
+
+@pytest.mark.parametrize(
+    ("step", "said"),
+    [
+        ("s5", {"do": "pass", "name": "Second pallet", "to": "away", "onto": False}),
+        # A copy with no name of its own is called after its pallet, as on the timeline.
+        ("s6", {"do": "pass", "name": "Carton", "to": "Pallet (copy 2)", "onto": True}),
+    ],
+)
+def test_a_copy_goes_by_its_name_in_the_question_and_in_the_cycle(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, step: str, said: dict[str, Any]
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step)
+    asked = _answer_later(tmp_path / "questions", "Deny")
+    call(server, "ask_to_change_approved", step=step, change={"time": 2}, why="Slower.")
+    question = json.loads(asked[0].read_text(encoding="utf-8"))
+    assert question["approved"]["step"] == said
+    rows = call(server, "cycle").structured_content["steps"]
+    assert [row["name"] for row in rows if row["id"] == step] == [said["name"]]
+
+
+@pytest.mark.parametrize(
+    ("step", "change", "why_not"),
+    [
+        ("s2", {"to": 999}, 'move "stop1" to 999, past its travel of 25.'),
+        ("s2", {"travel": 20}, 'move "stop1" to 25, past its travel of 20.'),
+        ("s2", {"to": -5}, "less than the minimum of 0"),
+        ("s2", {"to": "Station 1"}, "is not of type 'number'"),
+        ("s4", {"travel": 0}, "less than or equal to the minimum of 0"),
+        ("s5", {"to": "pallet-2"}, 'pass "pallet-2" to itself.'),
+        ("s5", {"to": "The arm"}, "does not match"),
+    ],
+    ids=["past travel", "less travel", "below 0", "a station", "no travel", "itself", "no id"],
+)
+def test_the_engineer_is_never_asked_to_allow_a_change_that_cant_be_made(
+    conveyor: tuple[Path, dict[str, Any]],
+    tmp_path: Path,
+    step: str,
+    change: dict[str, Any],
+    why_not: str,
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step, answerWithin=0.5)
+    refused = error(server, "ask_to_change_approved", step=step, change=change, why="Better.")
+    assert "This change can't be asked for: " in refused and why_not in refused
+    assert not list((tmp_path / "questions").glob("*"))
+
+
+STATION_2 = {"name": "Station 2", "at": [0, 900, 0]}
+
+
+@pytest.mark.parametrize(
+    ("step", "change", "mend"),
+    [
+        # The arm waits for another step than the one that goes, or the stopper goes down later.
+        ("s2", {"remove": True}, lambda whole: whole["cycle"][-3].update(start={"after": "s1"})),
+        ("s2", {"time": 1}, lambda whole: whole["cycle"][2].update(start={"after": "s2"})),
+        ("s4", {"to": 180}, lambda whole: whole["groups"][1].update(spins=True)),
+        ("s2", {"to": 20, "travel": 20}, lambda whole: whole["groups"][0].update(modelledAt=20)),
+        # The draft brings the station or the gripper the change names.
+        ("s1", {"to": "Station 2"}, lambda whole: whole["stations"].append(STATION_2)),
+        ("s5", {"at": "Station 2"}, lambda whole: whole["stations"].append(STATION_2)),
+        (
+            "s5",
+            {"to": "gripper"},
+            lambda whole: whole["groups"].append(whole["groups"][0] | {"id": "gripper"}),
+        ),
+    ],
+    ids=["remove", "time", "spins", "travel", "station", "at", "holder"],
+)
+def test_the_engineer_is_asked_when_the_rest_of_the_cycle_can_change_to_fit(
+    conveyor: tuple[Path, dict[str, Any]],
+    tmp_path: Path,
+    step: str,
+    change: dict[str, Any],
+    mend: Callable[[dict[str, Any]], None],
+) -> None:
+    server = _cell_server(conveyor, tmp_path, step)
+    _answer_later(tmp_path / "questions", "Allow")
+    said = call(server, "ask_to_change_approved", step=step, change=change, why="Better.")
+    assert _text(said).startswith("The engineer allowed it.")
+    whole = _whole_cell(conveyor[1])
+    found = next(found for found in whole["cycle"] if found["id"] == step)
+    found.update({key: value for key, value in change.items() if key in ("to", "at", "time")})
+    if "travel" in change:
+        whole["groups"][0]["travel"] = change["travel"]
+    if "remove" in change:
+        whole["cycle"].remove(found)
+    # Alone the change doesn't fit yet, and with the rest it does.
+    assert "Not handed in." in error(server, "submit_proposal", proposal=whole)
+    mend(whole)
+    _text(call(server, "submit_proposal", proposal=whole))
+    assert _handed_in(tmp_path)["allowed"] == [{"id": step, "at": APPROVED["at"]}]
+
+
 def test_while_a_draft_waits_step_edits_go_into_it(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:

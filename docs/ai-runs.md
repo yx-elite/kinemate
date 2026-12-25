@@ -561,9 +561,10 @@ rides along with: the id of a carried thing or a moving group, or the path of a 
 inside one, such as the gripper at the end of a turning arm, and maybe its `transition`, how the
 tour goes into it: a `cut`, a `fade` through dark, or a glide when left out, and maybe `seeThrough`,
 the parts it draws see-through: `auto` for what is in the way, or a list of paths. The tool box checks the shape, that each
-path is in the part list (its parts and its see-through list), that each step is in the cycle, that no camera stands inside a part, looks
-away from the machine or stands far off it, and that the cycle moves what each `follow` names. It
-changes nothing.
+path is in the part list (its parts and its see-through list), that each step is in the cycle, that
+each shot looks from some side and has no blank words, that no camera stands on the point it looks
+at or inside a part, looks away from the machine or stands far off it, and that the cycle moves what
+each `follow` names. So a tour it calls suggested is one the chat shows. It changes nothing.
 
 **The tour guide.** The prompt tells Kinora to call `tour_guide()` before `suggest_tour`. It
 answers with a `playbook` (one story that follows the product, close-ups 3 to 6 times the size of
@@ -651,8 +652,14 @@ question like `ask_engineer`'s, with exactly the options **Allow** and **Deny** 
 `packages/schema`), so the chat and the dock show it as an Allow / Deny card, under "Kinora asks
 first", with the tag "Approved step". The tool box doesn't know your language, so its question file
 holds plain facts instead of a sentence: the step, each thing that would change, and why (`approved`,
-the `ApprovedAsk` shape). The helper writes the question from them (`approvedQuestion` in
-`packages/ai`). Then:
+the `ApprovedAsk` shape). It names everything as the timeline does, a copy of a carried thing too.
+The helper writes the question from them (`approvedQuestion` in `packages/ai`).
+
+You are never asked about a change that can't be made, such as a slide past its travel or a thing
+passed to itself: the tool box refuses it at once and says why (`never_fits`). It still asks about a
+change that fits once Kinora changes something else with it. A step that waits for the one it takes
+out can wait for another, a turn can be set to spin past its travel, and a new draft can bring the
+station or the gripper it names. Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
   make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
@@ -663,6 +670,8 @@ the `ApprovedAsk` shape). The helper writes the question from them (`approvedQue
   A plain step name, as older proposals have it, lets nothing through.
 - The change may be the step's `time`, `to`, `profile` or `at`, or the `axis`, `origin` (a turn's)
   or `travel` of the group it moves: "its group's travel 25 mm → 30 mm".
+- When you let it take a step out, the group that step moved may go too, unless another approved
+  step moves it.
 - **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
   own come back with it.
 

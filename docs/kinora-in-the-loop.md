@@ -287,7 +287,8 @@ only in Kinora's instructions:
 
 - Kinora may move its start. Anything else is refused in words, and nothing is written.
 - To change it anyway, Kinora calls `ask_to_change_approved`. It is a question with exactly
-  **Allow** and **Deny**, shown under "Kinora asks first" with the tag "Approved step".
+  **Allow** and **Deny**, shown under "Kinora asks first" with the tag "Approved step". A change
+  that can't be made, such as a slide past its travel, is refused before you are asked.
 - **Allow** lets that one change through, for this run. Only the tool box writes the step into
   `allowed`: Kinora can't write it itself.
 - **Deny**, or no answer, keeps the step as it is, and Kinora skips it.
