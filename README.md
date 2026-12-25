@@ -51,6 +51,7 @@
 - **Kinora beside the 3D view.** Type or talk. It asks when it is not sure.
 - **Looks:** backgrounds, light and materials, from a plain grid to a factory hall.
 - **Showcase tours:** the camera goes from shot to shot while the machine runs. Keep several, such as a long film and a short clip.
+- **Sharing:** save the machine as one HTML file that plays offline in a browser, or as a video.
 - **Versions** you can go back to.
 - **Teamwork on a shared drive,** with no server. One person builds a module at a time, and the others follow along.
 
@@ -121,9 +122,8 @@ Kinemate runs your own copy of the AI's program. API keys stay in the computer's
 
 Kinemate is still young, so expect rough edges. These are planned, and not built yet:
 
-- **Sharing** a machine as a file or a link.
 - **Design changes:** compare a new STEP file with the last one, and keep the motion.
-- **A Play page and video recording.**
+- **Share links,** so a customer opens the machine without getting a file.
 - **A local MCP server,** so your own AI agent can inspect, animate and export a machine without opening the app.
 
 ## For contributors
