@@ -1,12 +1,10 @@
 "use client";
 
-import { numberText, t } from "@kinemate/words";
+import { t } from "@kinemate/words";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { type Speed, SPEEDS } from "./use-player";
-
-const speedText = (speed: Speed) => `${numberText(Number(speed), 2)}×`;
+import { type Speed, SPEEDS, speedText } from "./use-player";
 
 /** How fast the cycle plays: a quiet button that says it, and a small menu to change it. */
 export function SpeedMenu({ speed, onChange }: { speed: Speed; onChange: (speed: Speed) => void }) {

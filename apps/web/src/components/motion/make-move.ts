@@ -1,4 +1,4 @@
-import { AWAY, type Belt, type DrawnBox, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
+import { AWAY, type Belt, boxMiddle, type DrawnBox, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
 import type { MoveArrow } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 
@@ -100,9 +100,6 @@ export function toggled(parts: readonly string[], path: string): string[] {
   return [...parts.filter((part) => !inside(part, path)), path];
 }
 
-/** The middle of a box, in mm. */
-const middleOf = ([low, high]: DrawnBox): Vec3 => [(low[0] + high[0]) / 2, (low[1] + high[1]) / 2, (low[2] + high[2]) / 2];
-
 /** How long `box` is along `direction`, of length 1, in mm. */
 const lengthAlong = ([low, high]: DrawnBox, direction: Vec3) => direction.reduce((sum, part, axis) => sum + Math.abs(part) * (high[axis]! - low[axis]!), 0);
 
@@ -117,7 +114,7 @@ export function madeOf(draft: MoveDraft, id: string, box: DrawnBox, up: Up): Bel
   const finding = { id, name: draft.name.trim() || t("chat.move.unnamed"), parts: [...draft.parts], evidence: "Made by hand on the Motion page.", sure: "high" as const };
   if (draft.kind === "belt") return { ...finding, direction: draft.axis, surface: round(box[1][up === "z" ? 2 : 1]), ...(draft.speed > 0 && { speed: draft.speed }) };
   const mover = { axis: draft.axis, travel: draft.travel, modelledAt: Math.min(draft.drawnAt, draft.travel) };
-  return draft.kind === "slide" ? { ...finding, kind: "slide", ...mover } : { ...finding, kind: "turn", ...mover, origin: (draft.pivot ?? middleOf(box)).map(round) as Vec3 };
+  return draft.kind === "slide" ? { ...finding, kind: "slide", ...mover } : { ...finding, kind: "turn", ...mover, origin: (draft.pivot ?? boxMiddle(box)).map(round) as Vec3 };
 }
 
 /** The change that adds `made` to `motion`, a belt or a group, after the ones there. */

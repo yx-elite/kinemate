@@ -1,25 +1,11 @@
 import { useSyncExternalStore } from "react";
+import { type ValueStore, valueStore } from "@/lib/value-store";
 
 /** The step whose bar is under the pointer, and where that bar stands in the window. */
 export type Pointed = { step: string; box: DOMRect };
 
-/** Keeps which bar the pointer is on, outside React: only the card and the lines that show it draw again, never the whole chart. */
-export function pointedStore() {
-  let now: Pointed | null = null;
-  const hearing = new Set<() => void>();
-  return {
-    get: () => now,
-    set(next: Pointed | null) {
-      if (next?.step === now?.step) return;
-      now = next;
-      for (const hear of hearing) hear();
-    },
-    hear(told: () => void) {
-      hearing.add(told);
-      return () => void hearing.delete(told);
-    },
-  };
-}
-export type PointedStore = ReturnType<typeof pointedStore>;
+/** Which bar the pointer is on, outside React: only the card and the lines that show it draw again, never the whole chart. */
+export const pointedStore = () => valueStore<Pointed | null>(null, (one, other) => one?.step === other?.step);
+export type PointedStore = ValueStore<Pointed | null>;
 
-export const usePointed = (store: PointedStore) => useSyncExternalStore(store.hear, store.get, () => null);
+export const usePointed = (store: PointedStore) => useSyncExternalStore(store.watch, store.now, () => null);

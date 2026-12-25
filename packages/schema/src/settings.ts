@@ -189,33 +189,8 @@ export const AppSettings = z.object({
 });
 export type AppSettings = z.infer<typeof AppSettings>;
 
-export const DEFAULT_SETTINGS: AppSettings = {
-  format: 1,
-  provider: null,
-  defaultFolder: null,
-  theme: "system",
-  language: "auto",
-  recentWorkspaces: [],
-  recentModules: [],
-  pinned: [],
-  welcomed: false,
-  skills: [],
-  spendingLimitUsd: 2,
-  spendingLimitOn: true,
-  models: {},
-  askBeforeChange: true,
-  seeThrough: true,
-  floorGrid: true,
-  counters: NO_COUNTERS,
-  motionArrows: true,
-  arrowSize: "medium",
-  motionLabels: false,
-  panels: USUAL_PANELS,
-  textSize: "small",
-  share: USUAL_SHARE,
-  video: USUAL_VIDEO,
-  voice: DEFAULT_VOICE,
-};
+/** The settings of a computer that saved none yet: those with no default of their own above, and the defaults of the rest. */
+export const DEFAULT_SETTINGS = AppSettings.parse({ format: 1, provider: null, defaultFolder: null, theme: "system", recentWorkspaces: [] });
 
 /**
  * The settings a screen may change. Only the fields sent: the defaults are taken off, so a change

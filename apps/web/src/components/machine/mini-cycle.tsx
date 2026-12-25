@@ -1,6 +1,6 @@
 "use client";
 
-import { type MotionFile, type MotionStep, timing } from "@kinemate/schema";
+import { type MotionFile, ownerOf, timing } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { Pause, Play } from "lucide-react";
 import { type RefObject, useImperativeHandle, useMemo, useRef } from "react";
@@ -60,8 +60,7 @@ export function MiniCycle({ motion, ref, words, short, runs = true, paused, onPa
   const said = useRef(-READ);
   const wordsOf = useMemo(() => {
     const named = new Map([...motion.belts, ...motion.groups].map(({ id, name }) => [id, name]));
-    const what = (step: MotionStep) => (step.do === "move" ? step.group : step.do === "run" ? step.belt : step.thing);
-    return new Map(motion.steps.map((step) => [step.id, shortWhy(step) ?? named.get(what(step)) ?? ""]));
+    return new Map(motion.steps.map((step) => [step.id, shortWhy(step) ?? named.get(ownerOf(step)) ?? ""]));
   }, [motion]);
   useImperativeHandle(ref, () => (seconds) => {
     if (head.current) head.current.style.transform = `translateX(${((seconds / cycle) * 100).toFixed(3)}%)`;

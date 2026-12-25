@@ -1,5 +1,6 @@
 import type { TourShot } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type ValueStore, valueStore } from "@/lib/value-store";
 import type { TourSet } from "./tour-set";
 
 type Shots = readonly TourShot[];
@@ -14,35 +15,13 @@ function next(run: () => void) {
 }
 
 /** The shots the 3D view looked along so far, by their id, for those who watch them: each one's picture can be drawn before the whole tour is known. */
-function lookedStore() {
-  const looked = new Map<string, TourShot>();
-  const watchers = new Set<() => void>();
-  const tell = () => {
-    for (const watcher of watchers) watcher();
-  };
-  return {
-    of: (id: string) => looked.get(id),
-    watch(watcher: () => void) {
-      watchers.add(watcher);
-      return () => void watchers.delete(watcher);
-    },
-    put(shot: TourShot) {
-      looked.set(shot.id, shot);
-      tell();
-    },
-    clear() {
-      looked.clear();
-      tell();
-    },
-  };
-}
-type Looked = ReturnType<typeof lookedStore>;
+type Looked = ValueStore<ReadonlyMap<string, TourShot>>;
 
 /** The shot `id` as the 3D view settled it so far, or undefined until it looked along it. */
-export const useLooked = ({ watch, of }: Looked, id: string): TourShot | undefined =>
+export const useLooked = ({ watch, now }: Looked, id: string): TourShot | undefined =>
   useSyncExternalStore(
     watch,
-    () => of(id),
+    () => now().get(id),
     () => undefined,
   );
 
@@ -60,16 +39,16 @@ export function useSettled(made: Shots, settle: TourSet["settle"], on: boolean, 
   /** Whether someone looks at the tour now, so its steps wait for nothing. */
   const [rushed, setRushed] = useState(false);
   const wait = rushed ? next : soon;
-  const [looked] = useState(lookedStore);
+  const [looked] = useState((): Looked => valueStore(new Map()));
   /** Takes one step of the work, and gives the tour with the last one. */
   const step = useCallback((): Shots | undefined => {
     const from = { made, settle, shape };
     if (!sameFrom(work.current, from)) {
       work.current = { ...from, steps: settle(made) };
-      looked.clear();
+      looked.put(new Map());
     }
     const next = work.current!.steps.next();
-    if (!next.done) return void (next.value && looked.put(next.value));
+    if (!next.done) return void (next.value && looked.put(new Map(looked.now()).set(next.value.id, next.value)));
     work.current = null;
     // Without a 3D view there is nothing to look along: the tour stays, and is settled once there is one.
     if (next.value) setSettled({ ...from, shots: next.value });

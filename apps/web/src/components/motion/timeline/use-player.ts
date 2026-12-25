@@ -2,11 +2,13 @@
 
 import type { Timing } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
+import { numberText } from "@kinemate/words";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
 import { nextEnd, phaseAt, stepBeside } from "./layout";
 
 export const SPEEDS = ["0.25", "0.5", "1", "2"] as const;
 export type Speed = (typeof SPEEDS)[number];
+export const speedText = (speed: Speed) => `${numberText(Number(speed), 2)}×`;
 
 /** Which steps run and which are done: the timeline draws again only when this changes, not each frame. */
 export type Phase = { running: ReadonlySet<string>; done: ReadonlySet<string> };

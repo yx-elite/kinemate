@@ -1,6 +1,6 @@
 "use client";
 
-import { GROUND, type Group, type MotionFile, type MotionStep, type ProposalListed } from "@kinemate/schema";
+import { GROUND, type Group, type ProposalListed } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { ArrowRightLeft, MapPin, MoveVertical, Package, RotateCw } from "lucide-react";
 import type { ReactNode } from "react";
@@ -14,9 +14,6 @@ export type Shown = { key: string; paths: string[] };
 
 /** The icon of each kind of moving thing, belts too. */
 export const KIND_ICONS = { slide: MoveVertical, turn: RotateCw, carried: Package, belt: ArrowRightLeft } as const;
-
-/** What a step moves, for its icon: a belt, a slide, a turn or a carried thing. */
-export const kindOfStep = (motion: MotionFile, step: MotionStep): keyof typeof KIND_ICONS => (step.do === "run" ? "belt" : step.do === "pass" ? "carried" : (motion.groups.find((group) => group.id === step.group)?.kind ?? "slide"));
 
 /** How far a group moves, in its own unit, or what holds it at first. */
 function reach(group: Group, holder: (id: string) => string): string {

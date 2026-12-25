@@ -3,7 +3,7 @@ import { t } from "@kinemate/words";
 import type { Ending } from "../adapter.ts";
 import { isObject } from "../program-lines.ts";
 import { estimatedCost } from "../prices.ts";
-import { sumTokens } from "../tokens.ts";
+import { count, sumTokens } from "../tokens.ts";
 import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { CODEX } from "./home.ts";
 import { codexLimits, RateLimits } from "./plan-usage.ts";
@@ -37,8 +37,6 @@ export function toolOfItem(item: Record<string, unknown>): { tool: Tool; input: 
 
 /** One count of tokens as Codex gives it. */
 type Breakdown = { inputTokens?: number; cachedInputTokens?: number; cacheWriteInputTokens?: number; outputTokens?: number };
-
-const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 
 /** Codex's tokens as Kinemate's. Codex counts read cache inside the input; Kinemate counts them apart. Thinking is inside the output. */
 export function tokensOf(breakdown: Breakdown): Tokens {

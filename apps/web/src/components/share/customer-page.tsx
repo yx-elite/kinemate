@@ -8,7 +8,7 @@ import { cn } from "cn";
 import { Bookmark, Fullscreen, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tool } from "@/components/model/stage-tools";
-import { type Speed, usePlayer } from "@/components/motion/timeline/use-player";
+import { type Speed, speedText, usePlayer } from "@/components/motion/timeline/use-player";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
@@ -160,7 +160,6 @@ function FullScreen({ big }: { big: boolean }) {
 /** Three are enough for someone who only looks. */
 const SPEEDS: Speed[] = ["0.5", "1", "2"];
 const inSeconds = (time: number) => numberText(time, 1, { minimumFractionDigits: 1 });
-const speedText = (speed: Speed) => `${numberText(Number(speed), 2)}×`;
 
 type PlayerProps = { view: View; steps: PlayedStep[]; timing: Timing; plays: boolean; phone: boolean };
 

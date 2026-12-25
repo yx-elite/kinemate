@@ -12,6 +12,7 @@ import { SearchField } from "@/components/search-field";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useBox } from "@/hooks/use-box";
+import { useDrag } from "@/hooks/use-drag";
 import { lessMotion } from "@/lib/glide";
 import { approvedOf } from "./approve-check";
 import { HoverCard } from "./hover-card";
@@ -105,8 +106,8 @@ type Props = {
 export type Ghost = { ids: ReadonlySet<string>; was: readonly { id: string; owner: string; start: number; end: number }[] };
 export type Cursor = { step: string; grip: "start" | "end"; held: boolean };
 
-/** How far, in pixels, the pointer goes before a press on a bar becomes a drag. */
-const DRAG_AFTER = 3;
+/** The bar you hold: its step, what the motion was then, whether you pull its edge, and its step as you dragged it last. */
+type Grab = { step: MotionStep; base: Timing; perSecond: number; edge: boolean; last?: MotionStep };
 
 /** One line of the timeline: a section's heading, or one row under it, and where it stands from the top. */
 type Line = { key: string; top: number; tall: number } & ({ kind: "section"; section: Section; folded: boolean } | { kind: "row"; row: Row });
@@ -185,7 +186,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     placeWindow(parts.current, view.sight(), span, width);
     // The bar under the pointer went elsewhere: its card goes. A drawing in the same place leaves it.
     const at = `${scroll.current}|${perSecond}`;
-    if (stoodFor.current !== at) pointed.set(null);
+    if (stoodFor.current !== at) pointed.put(null);
     stoodFor.current = at;
     paint(seconds.current);
   };
@@ -327,7 +328,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const box = rowsBox;
     if (!box) return;
     const look = () => setRowsAt((was) => (Math.abs(was.top - box.scrollTop) < ROWS_STEP && was.tall === box.clientHeight ? was : { top: box.scrollTop, tall: box.clientHeight }));
-    const scrolled = () => (pointed.set(null), look());
+    const scrolled = () => (pointed.put(null), look());
     const watch = new ResizeObserver(look);
     watch.observe(box);
     box.addEventListener("scroll", scrolled, { passive: true });
@@ -433,61 +434,36 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   const scrub = (event: PointerEvent<HTMLElement>) => player.seek(Math.min(span, Math.max(0, (event.clientX - rulerLeft.current + scroll.current - PAD) / (perSecond || 1))));
   const marks = useMemo(() => marksOf(scale, span), [scale, span]);
 
-  /** The bar you hold: where the pointer went down, and whether you pull its edge. */
-  const held = useRef<{ step: MotionStep; base: Timing; x: number; perSecond: number; edge: boolean; moved: boolean; last?: MotionStep }>(undefined);
-  const drag = (event: { clientX: number }) => {
-    const grab = held.current;
-    // A drag ends with the motion it began on: a new draft or Kinora's change under it stops it.
-    if (!grab || !onDrag || !grab.perSecond || grab.base !== base) return;
-    const dx = event.clientX - grab.x;
-    if (!grab.moved && Math.abs(dx) < DRAG_AFTER) return;
-    grab.moved = true;
-    pointed.set(null);
-    const was = base.times.get(grab.step.id)!;
-    const next: MotionStep = grab.edge
-      ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
-      : { ...grab.step, start: startAt(motion.steps, base.times, grab.step.id, was.start + dx / grab.perSecond, SNAP / grab.perSecond), by: "you" };
-    if (next.guess === undefined) delete next.guess;
-    grab.last = next;
-    onDrag(next, false);
-  };
-  const drop = () => {
-    const grab = held.current;
-    held.current = undefined;
-    if (grab?.moved && grab.last && grab.base === base) onDrag?.(grab.last, true);
-  };
-  // The window hears a drag to its end, wherever you let go: a bar whose row moves loses the pointer on the way.
-  const latest = useRef({ drag, drop });
-  useEffect(() => {
-    latest.current = { drag, drop };
-  });
-  const letGo = useRef<() => void>(undefined);
-  useEffect(() => () => letGo.current?.(), []);
+  const held = useRef<Grab>(undefined);
+  const drag = useDrag<Grab>(
+    (grab, dx) => {
+      // A drag ends with the motion it began on: a new draft or Kinora's change under it stops it.
+      if (!onDrag || !grab.perSecond || grab.base !== base) return;
+      pointed.put(null);
+      const was = base.times.get(grab.step.id)!;
+      const next: MotionStep = grab.edge
+        ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
+        : { ...grab.step, start: startAt(motion.steps, base.times, grab.step.id, was.start + dx / grab.perSecond, SNAP / grab.perSecond), by: "you" };
+      if (next.guess === undefined) delete next.guess;
+      grab.last = next;
+      onDrag(next, false);
+    },
+    (grab) => {
+      held.current = undefined;
+      if (grab.last && grab.base === base) onDrag?.(grab.last, true);
+    },
+    { sideways: true },
+  );
   const grab = (event: PointerEvent<HTMLElement>) => {
     const id = idFrom(event, "step");
     const step = id === undefined ? undefined : stepById.get(id);
     const bar = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-step]") : null;
     // A folded section's bars only open their step.
     if (!step || !bar || !onDrag || event.button !== 0 || idFrom(event, "row") === undefined) return;
+    held.current = { step, base, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined };
+    drag(event, held.current);
+    // The bar holds the pointer, not the chart, which hears every press: else the click after it would miss the bar.
     bar.setPointerCapture(event.pointerId);
-    held.current = { step, base, x: event.clientX, perSecond, edge: event.target instanceof HTMLElement && event.target.dataset.edge !== undefined, moved: false };
-    const { pointerId } = event;
-    const move = (moved: globalThis.PointerEvent) => moved.pointerId === pointerId && latest.current.drag(moved);
-    const end = (ended: globalThis.PointerEvent) => {
-      if (ended.pointerId !== pointerId) return;
-      letGo.current?.();
-      latest.current.drop();
-    };
-    letGo.current?.();
-    window.addEventListener("pointermove", move);
-    window.addEventListener("pointerup", end);
-    window.addEventListener("pointercancel", end);
-    letGo.current = () => {
-      window.removeEventListener("pointermove", move);
-      window.removeEventListener("pointerup", end);
-      window.removeEventListener("pointercancel", end);
-      letGo.current = undefined;
-    };
   };
 
   /** The row under the pointer, on either side: both light up, and its lane offers to add a step at the playhead. */
@@ -495,11 +471,11 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
   const point = (event: PointerEvent<HTMLElement>) => {
     setOver(idFrom(event, "row"));
     const bar = event.target instanceof Element ? event.target.closest<HTMLElement>("[data-step]") : null;
-    pointed.set(bar && !held.current?.moved && event.pointerType !== "touch" ? { step: bar.dataset.step!, box: bar.getBoundingClientRect() } : null);
+    pointed.put(bar && !held.current?.last && event.pointerType !== "touch" ? { step: bar.dataset.step!, box: bar.getBoundingClientRect() } : null);
   };
   const leave = () => {
     setOver(undefined);
-    pointed.set(null);
+    pointed.put(null);
   };
   const clicked = (event: ReactMouseEvent) => {
     const row = rowById.get(idFrom(event, "row") ?? "");
@@ -507,7 +483,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const step = stepById.get(idFrom(event, "step") ?? "");
     if (!step) return;
     // Its card says it all from here on, so the small one goes.
-    pointed.set(null);
+    pointed.put(null);
     onSelect(step);
   };
   /** Opens the menu of the step or the row where you right-click. */
@@ -516,7 +492,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
     const row = !steps && rowById.get(idFrom(event, "row") ?? "");
     if (!onMenu || (!step && !row)) return;
     event.preventDefault();
-    pointed.set(null);
+    pointed.put(null);
     onMenu(step ? { step } : { row: row as Row }, { x: event.clientX, y: event.clientY });
   };
   const wordsOf = (id: string) => {
