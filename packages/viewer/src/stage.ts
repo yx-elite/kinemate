@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -1158,7 +1158,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (film.shows.length === 0 || !parts) return film.hides;
     const index = parts;
     const hides = hiddenBy(film);
-    return film.hides.flatMap((path) => (film.shows.some((shown) => inside(shown, path)) ? [...new Set(index.piecesOf(path).flatMap((piece) => index.pathOf(piece) ?? []))].filter(hides) : [path]));
+    const holding = new Set(film.shows.flatMap((path) => [path, ...above(path)]));
+    return film.hides.flatMap((path) => (holding.has(path) ? [...new Set(index.piecesOf(path).flatMap((piece) => index.pathOf(piece) ?? []))].filter(hides) : [path]));
   };
   /** The keys of the pieces of the parts at `paths`. */
   const keysOf = (paths: readonly string[]) => new Set(paths.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
@@ -2258,14 +2259,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function withGlass<T>(seconds: number, paths: readonly string[], run: () => T): T {
     // A shade can't leave out a part, so each part casts its own shadow here.
     if (paths.length > 0 || borrowed) unshade();
+    // Those that fade are drawn by `fading`, as ever.
+    return solidAt(seconds, () => glassAs(paths, run), () => [...paths, ...fadedPaths]);
+  }
+
+  /** Runs `run` with glass on the parts at `paths` alone, in place of the view's own. Their own pieces must be hidden already. */
+  function glassAs<T>(paths: readonly string[], run: () => T): T {
     try {
       glass.group.visible = false;
-      const drawn = () => {
-        pictureGlass.set(glassOf(paths), hiding.placeOf);
-        return run();
-      };
-      // Those that fade are drawn by `fading`, as ever.
-      return solidAt(seconds, drawn, () => [...paths, ...fadedPaths]);
+      pictureGlass.set(glassOf(paths), hiding.placeOf);
+      return run();
     } finally {
       pictureGlass.clear();
       glass.group.visible = true;
@@ -2401,7 +2404,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       renderer.shadowMap.needsUpdate = dirty;
       drawFrom(at, picture);
     };
-    if (film) hiddenAs(film, drawn);
+    /** Whether the view draws glass where the film hides the part. */
+    const tooMuch = () => glass.held().some((path) => parts!.piecesOf(path).some((piece) => borrowed?.has(pieceKey(piece))));
+    if (film) hiddenAs(film, () => (tooMuch() ? glassAs(glass.held(), drawn) : drawn()));
     else drawn();
     small.drawn = now;
   }

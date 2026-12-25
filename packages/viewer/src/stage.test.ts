@@ -1312,6 +1312,26 @@ describe("playing a cycle", () => {
     expect(glass).toEqual([[1, 0]]);
   });
 
+  it("draws no glass in the small picture for a part its film hides, while the view shows it as glass", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setGlass(["Machine/Lift", "Machine/Crate"], "tour");
+    play(60);
+    const small = Object.assign(new pretend.Element(), { clientWidth: 80, clientHeight: 60, getContext: () => ({ ...paint, canvas: small }) }) as unknown as HTMLCanvasElement;
+    const render = pretend.renderer.render.bind(pretend.renderer);
+    /** The glass on the two parts in each picture. */
+    const glass: string[] = [];
+    vi.spyOn(pretend.renderer, "render").mockImplementation((scene, camera) => {
+      render(scene, camera);
+      glass.push(["Machine/Crate", "Machine/Lift"].map((path) => overlaid(path).length).join());
+    });
+    stage.monitor(small, { ...stage.pose()!, target: [0, 0, 1] }, { hides: ["Machine/Lift"], shows: [] });
+    clock += 1000;
+    play(1);
+    // The small picture is drawn first, and then the view over it.
+    expect(glass).toEqual(["1,0", "1,1"]);
+  });
+
   it("stays where you put the playhead while it plays one step, and plays on to the step's end from before it", async () => {
     lifted();
     const stage = await staged();
