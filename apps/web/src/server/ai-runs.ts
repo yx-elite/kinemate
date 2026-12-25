@@ -517,7 +517,10 @@ export function createRuns({
         const asked = questions.get(event.id);
         if (asked) asked.answer = event.answer;
       }
-      if (event.type === "end") current.ended = true;
+      if (event.type === "end") {
+        current.ended = true;
+        if (event.log) console.error(`A run of Kinora's failed: ${event.message}\n${event.log.join("\n")}`);
+      }
       wake();
     };
 

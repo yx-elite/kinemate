@@ -4,6 +4,7 @@ import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ALONE, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
+import { building } from "./same-code.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const cache = path.join(import.meta.dirname, ".cache");
@@ -15,6 +16,7 @@ const run = (program, args) => execFileSync(program, args, { cwd: repo, encoding
 const venvPython = path.join(repo, ".venv", windows ? "Scripts/python.exe" : "bin/python");
 const base = run(venvPython, ["-c", "import sys; print(sys.base_prefix)"]).trim();
 
+const done = building("python");
 rmSync(target, { recursive: true, force: true });
 cpSync(base, target, { recursive: true, verbatimSymlinks: true });
 
@@ -45,6 +47,7 @@ cpSync(path.join(repo, "packages", "schema", "json"), path.join(site, "kinemate_
 
 sealPython();
 checkWorks();
+done();
 
 /**
  * Keeps only the VTK libraries OpenCascade loads, and the ones those load in turn: about a quarter of

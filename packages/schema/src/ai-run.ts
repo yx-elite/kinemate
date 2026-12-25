@@ -629,7 +629,7 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("cost"), ...RunCost.shape }),
   // The limit that matters most now, and every window the event named, such as 5-hour and weekly.
   z.object({ ...when, type: z.literal("limit"), ...PlanLimit.shape, windows: z.array(PlanLimit).optional() }),
-  z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
+  z.object({ ...when, type: z.literal("end"), end: RunEnd, message: z.string().optional(), log: z.array(z.string()).optional(), seconds: z.number().nonnegative(), ...RunCost.shape }),
   /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
   z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
   /**

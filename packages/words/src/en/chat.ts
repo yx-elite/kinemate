@@ -61,6 +61,8 @@ export const chat = {
     // `time` is when the plan's limit starts again, such as "3:00 PM".
     goOn: "You can go on at {{time}}.",
     openUsage: "Open Usage",
+    // The title of a window with the technical lines of what went wrong.
+    details: "What went wrong",
     // How much of the plan's limit is used up.
     used: "{{percent}}% used",
   },

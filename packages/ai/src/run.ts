@@ -181,7 +181,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
 
   let resolveEnded: (event: EndEvent) => void = () => {};
   const endedPromise = new Promise<EndEvent>((resolve) => (resolveEnded = resolve));
-  function finish(end: RunEnd, message?: string) {
+  function finish(end: RunEnd, message?: string, log?: string[]) {
     if (ended) return;
     // A run that said nothing still tells its cost and its session.
     for (const event of held ?? []) settings.onEvent(event);
@@ -204,7 +204,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const session = attempt?.session?.();
       if (session) settings.onEvent({ type: "session", ...session });
       const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
-      const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...cost };
+      const event: EndEvent = { type: "end", end, ...(message && { message }), ...(log && { log }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);
       resolveEnded(event);
     });
@@ -332,7 +332,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       // From here the caller has the run, so a start that fails ends it as a failed run.
       ending = { end: "failed", message: errorText(error) };
     }
-    finish(ending.end, ending.message);
+    finish(ending.end, ending.message, ending.log);
   })();
 
   return {

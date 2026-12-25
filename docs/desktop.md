@@ -132,6 +132,10 @@ pnpm --filter @kinemate/desktop start          # open it, without an installer
 pnpm --filter @kinemate/desktop dist           # the icons, then the installer, in apps/desktop/.cache/dist
 ```
 
+The screens and the private Python must be from the same code, or Kinora's tools may not start. So
+each build notes a fingerprint of the Python code (`same-code.mjs`), and `start` first compares the
+two (`build-changed.mjs`). When they differ, it builds what is older than the code again.
+
 macOS builds a `.dmg` and a `.zip` (the zip is what updates download), Windows a one-click
 installer (`.exe`) that installs for one person in `%LOCALAPPDATA%\Programs\Kinemate`. Each system
 builds its own. A local build is signed only when your keychain holds a Developer ID certificate.
