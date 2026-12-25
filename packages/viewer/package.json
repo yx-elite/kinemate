@@ -15,15 +15,15 @@
   },
   "devDependencies": {
     "@types/react": "^19",
-    "@types/three": "0.187.0",
-    "typescript": "^5"
+    "@types/three": "0.188.0",
+    "typescript": "^6"
   },
   "dependencies": {
     "@kinemate/design": "workspace:*",
     "@kinemate/schema": "workspace:*",
     "@kinemate/words": "workspace:*",
     "@pmndrs/assets": "1.7.0",
-    "three": "0.187.0",
+    "three": "0.188.0",
     "three-mesh-bvh": "0.10.1"
   }
 }
