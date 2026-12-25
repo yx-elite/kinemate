@@ -10,6 +10,12 @@ export function above(path: string): string[] {
 /** Whether `path` is one of `paths`, or sits in a sub-assembly that is. */
 export const isUnder = (paths: ReadonlySet<string>, path: string) => paths.has(path) || above(path).some((parent) => paths.has(parent));
 
+/** Says of a path whether something of it is among `paths`: it is one of them, sits in one, or holds one. */
+export function touchedBy(paths: readonly string[] = []): (path: string) => boolean {
+  const [own, holding] = [new Set(paths), new Set(paths.flatMap(above))];
+  return (path) => isUnder(own, path) || holding.has(path);
+}
+
 /**
  * What a film leaves out at one moment: the parts at `hides`, but not those at `shows`. A sub-assembly among
  * them stands for every part inside it, and where one lies inside another the nearest to a part decides: so a

@@ -2102,9 +2102,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const pieces = glassOf(next);
     const before = seeing;
     seeing = [...pieces.keys()];
-    const changed = seeing.length !== before.length || seeing.some((path, at) => path !== before[at]);
     fadeToSeeing(pieces);
-    if (changed) tellSeeThrough?.(seeing);
+    if (!sameList(seeing, before)) tellSeeThrough?.(seeing);
   }
 
   /** The direction from what the camera looks at toward the camera, of length 1. */
@@ -2915,7 +2914,6 @@ async function show(src: string, sameMachine: boolean) {
     },
     clearWay(ways, at, { paths, open }, moving) {
       if (!model || !parts) return { way: 0, glass: [] };
-      const keysOf = (list: readonly string[]) => new Set(list.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
       const [own, goes] = [keysOf(paths), keysOf(moving)];
       return solidAt(at, () => {
         const pieces = placedIn(model!, hiding.hides);

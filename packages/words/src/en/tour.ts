@@ -174,7 +174,8 @@ export const tour = {
     scopes: { tour: "Whole tour", shot: "This shot" },
     // The name of the list of hidden parts, on the card of a shot and in the menu of a tour. With none, it says "Nothing".
     title: "Hidden",
-    info: "These parts are not in the picture. In Camera view, choose a part and press H to hide it.",
+    // `key` is the key on the keyboard that hides a part.
+    info: "These parts are not in the picture. In Camera view, choose a part and press {{key}} to hide it.",
     nothing: "Nothing",
     // Over the parts that this one shot hides, and beside a part that shows in this shot while the rest of the tour hides it.
     onlyShot: "Only this shot",

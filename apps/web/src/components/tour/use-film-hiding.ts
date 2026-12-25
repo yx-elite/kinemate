@@ -1,14 +1,13 @@
 "use client";
 
-import { above, type FilmHiding, filmHides, hiddenBy, isUnder, onLine, sameContents, type TourShot, type TreeNode } from "@kinemate/schema";
+import { above, type FilmHiding, filmHides, hiddenBy, isUnder, onLine, sameContents, touchedBy, type TourShot, type TreeNode } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
-import { useMemo, useState } from "react";
+import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { hiddenParts } from "@/components/model/hidden-parts";
 import { designName, indexTree, type TreeIndex } from "@/components/model/tree-rows";
 import type { HiddenParts, ShownHiding } from "@/components/model/use-hidden-parts";
 import { type FilmLists, hidingNothing, hidingOnly, shotHiding, showingAll, tourHiding } from "@/lib/film-hiding";
-import { childrenIn } from "@/lib/hidden-paths";
 import { changeShot } from "@/lib/tour-edits";
 import { type CameraLine, useSeen } from "./use-camera-line";
 import type { Showcase } from "./use-showcase";
@@ -54,14 +53,12 @@ const partsIn = (film: FilmHiding, nodes: TreeNode[]) => (film.hides.length > 0 
 /** The lists of a tour that hides `whole`: of the whole tour, and of each shot, found once, as a machine may have 10,000 parts and the timeline draws often. */
 function hiddenLists(index: TreeIndex, nodes: TreeNode[], whole: readonly string[] | undefined) {
   const found = new WeakMap<TourShot, ShotHidden>();
-  const hiding = new Set(whole);
-  /** The sub-assemblies with a part inside that the whole tour hides. */
-  const holding = new Set((whole ?? []).flatMap(above));
+  const inTour = touchedBy(whole);
   const find = (shot: TourShot): ShotHidden => {
     const again = new Set(shot.shows);
     const stays = (whole ?? []).filter((path) => !isUnder(again, path));
     // What the tour no longer hides shows in every shot, whatever this one says of it.
-    const shows = (shot.shows ?? []).filter((path) => isUnder(hiding, path) || holding.has(path));
+    const shows = (shot.shows ?? []).filter(inTour);
     return {
       own: largest(hiddenRows(index, shot.hides ?? [])),
       tour: largest([...hiddenRows(index, stays), ...hiddenRows(index, shows, true)]),
@@ -99,7 +96,7 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
   const { tour, timing } = showcase;
   const { asFilm: on, shots, hides: whole, hidingOf } = camera;
   const locked = !canEdit || camera.waiting !== null;
-  const { fastenerGroup } = mine;
+  const { fastenerGroup, childrenOf } = mine;
   const [picked, pick] = useState<FilmScope>("tour");
   if (!on && picked !== "tour") pick("tour");
   /** Whether no shot stands at the playhead. */
@@ -110,17 +107,18 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
   const ownShot = shots.find(({ id }) => id === ownId);
   const hiding = hidingOf(ownShot);
   const isHidden = useMemo(() => hiddenBy(hiding), [hiding]);
+  /** Whether a part is hidden by the film's own lists, whatever the fasteners do as a group: in `shot`, or in the whole tour with none. */
+  const besides = useCallback((shot?: TourShot) => hiddenBy(filmHides({ hides: whole }, shot)), [whole]);
   /** Whether a part or sub-assembly stands on the film's list itself. The parts inside one, and the fasteners, are only hidden with it. */
   const isListed = useMemo(() => {
-    const lists = hiddenBy(filmHides({ hides: whole }, ownShot));
+    const lists = besides(ownShot);
     return (path: string) => {
       const [parent] = above(path);
       return lists(path) && !(parent && lists(parent));
     };
-  }, [whole, ownShot]);
+  }, [besides, ownShot]);
   const count = useMemo(() => (on ? hiddenParts(isHidden, nodes) : 0), [on, isHidden, nodes]);
   const index = useMemo(() => indexTree(nodes), [nodes]);
-  const childrenOf = useMemo(() => childrenIn(nodes), [nodes]);
   const fasteners = useMemo(() => new Set(fastenerGroup), [fastenerGroup]);
   const [changed, setChanged] = useState<Changed | null>(null);
   const lists = useMemo(() => hiddenLists(index, nodes, whole), [index, nodes, whole]);
@@ -135,9 +133,6 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
     const { id, gap } = camera.seen.now();
     return gap ? null : id;
   };
-  /** What a film hides besides the fasteners. */
-  const besides = (shot?: TourShot): FilmHiding => filmHides({ hides: whole }, shot);
-
   const known = (paths: readonly string[]) => paths.filter((path) => index.nodes.has(path));
 
   /** The lists of `from` with the parts at `paths` hidden, or shown, in `where`. A tour made from the motion becomes your own once a shot of it does so. */
@@ -169,7 +164,7 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
     return true;
   };
   /** Whether all the parts at `paths` are hidden in the shot with the id `shot`, or in the whole tour with none. */
-  const allHidden = (paths: readonly string[], shot?: string) => paths.every(hiddenBy(besides(shots.find(({ id }) => id === shot))));
+  const allHidden = (paths: readonly string[], shot?: string) => paths.every(besides(shots.find(({ id }) => id === shot)));
 
   /** The note stays only while the film shows and the tour is as that change left it: an undo takes it away too. Once gone it never comes back. */
   const said = changed && on && !locked && changed.tourId === tour.id && sameContents(changed.after.hides, tour.hides) && sameContents(changed.after.shots, tour.shots) ? changed : null;

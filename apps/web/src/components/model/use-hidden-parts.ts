@@ -87,6 +87,8 @@ export function useHiddenParts(key: string, nodes: TreeNode[], groups: Groups, h
     fastenerGroup: hiding.fasteners === "shown" ? NO_PATHS : groups.fasteners,
     /** How many parts hide for being small. */
     small: group.small.length,
+    /** What lies right under a sub-assembly, by its path. */
+    childrenOf,
     /** The size in mm below which parts hide, or 0. */
     smaller: hiding.smaller,
     /** Hides the parts at `paths`, or shows them again when all of them are hidden. A path outside Show only ends it. */

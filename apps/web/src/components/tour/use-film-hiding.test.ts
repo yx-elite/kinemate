@@ -4,6 +4,7 @@ import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, expect, it, vi } from "vitest";
 import type { HiddenParts } from "@/components/model/use-hidden-parts";
 import { useHistory } from "@/components/model/use-history";
+import { childrenIn } from "@/lib/hidden-paths";
 import { openPage } from "@/testing/open-page";
 import { useCameraLine } from "./use-camera-line";
 import { useFilmHiding } from "./use-film-hiding";
@@ -32,7 +33,7 @@ const placement = { up: "z", front: "-y" } as const;
 const pose: CameraPose = { position: [0, -4, 1], target: [0, 0, 1] };
 const view = { current: { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, shotsOf: (_: unknown, sides: unknown[]) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, measure: () => null, setGlass: () => {}, setFilmHiding: () => {}, hiddenAs: (_: unknown, run: () => unknown) => run(), steer: () => {}, pause: () => {} } as unknown as PreviewHandle };
 /** Nothing hidden for yourself, and no fasteners. */
-const mine = { hidden: [], fastenerGroup: [], fasteners: 0, showOnly: () => {}, showFasteners: () => {} } as unknown as HiddenParts;
+const mine = { hidden: [], fastenerGroup: [], fasteners: 0, childrenOf: childrenIn(nodes), showOnly: () => {}, showFasteners: () => {} } as unknown as HiddenParts;
 const shot = (own: Partial<TourShot> = {}): TourShot => ({ id: "a", title: "Cell", from: [0, -1, 0], move: "hold", seconds: 10, at: 0, ...own });
 
 /** The Motion page with one tour, in the window that builds, in Camera view. */

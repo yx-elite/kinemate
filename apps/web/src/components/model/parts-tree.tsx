@@ -460,7 +460,7 @@ function Row({
   const hide = row.fasteners ? t(hidden ? "model.tree.showFasteners" : "model.tree.hideFasteners", { count: row.copies }) : t(hidden ? "model.tree.showPart" : "model.tree.hidePart", { part });
   const { path } = row;
   const { touching, ...press } = useLongPress(onMenu);
-  const small = "absolute top-1/2 size-5 -translate-y-1/2 active:not-aria-[haspopup]:-translate-y-1/2 pointer-coarse:size-8 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4";
+  const small = "absolute inset-y-0 my-auto size-5 active:not-aria-[haspopup]:translate-y-0 pointer-coarse:size-8 [&_svg:not([class*='size-'])]:size-3 pointer-coarse:[&_svg:not([class*='size-'])]:size-4";
   return (
     <div
       role="listitem"
@@ -509,7 +509,7 @@ function Row({
           {hidden ? <EyeOff /> : <Eye />}
         </Button>
       ) : (
-        hiddenHere && <EyeOff aria-label={t("model.tree.filters.hidden")} className="pointer-events-none absolute top-1/2 right-1.5 size-3 -translate-y-1/2 text-muted-foreground" />
+        hiddenHere && <EyeOff aria-label={t("model.tree.filters.hidden")} className="pointer-events-none absolute inset-y-0 right-1.5 my-auto size-3 text-muted-foreground" />
       )}
     </div>
   );

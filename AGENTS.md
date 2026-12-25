@@ -488,7 +488,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and in the Shot panel: a
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
     - `tile`: the small square behind an icon of a list, such as in Search.
-    - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys.
+    - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys. `tag-menu` is one you
+      click for a menu, such as "Whole tour" in the title of the parts: its words are in the full text colour.
     - `stage`: the grid behind a 3D preview. `stage-floor` is the same fill with no lines, for
       a 3D view that draws its own floor grid.
     - `skel`: a grey shape that stands for something still loading, such as the rows of the parts

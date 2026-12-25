@@ -12,6 +12,7 @@ import type { MenuEntry } from "@/components/model/part-menu";
 import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger, noteClass } from "@/components/ui/dropdown-menu";
+import { shortcutText, useMac } from "@/lib/shortcuts";
 import type { FilmHidingState, FilmScope, HiddenRow } from "./use-film-hiding";
 
 const SCOPES = ["tour", "shot"] as const satisfies readonly FilmScope[];
@@ -78,6 +79,7 @@ export function HidingNote({ said }: { said: NonNullable<FilmHidingState["said"]
  */
 export function HiddenList({ film, shot, locked, onMore }: { film: FilmHidingState; shot: TourShot; locked: boolean; onMore?: () => void }) {
   const [all, setAll] = useState(false);
+  const mac = useMac();
   const { own, tour, count } = film.of(shot);
   const rows = own.length + tour.length;
   const listed = all ? rows : LISTED;
@@ -98,7 +100,7 @@ export function HiddenList({ film, shot, locked, onMore }: { film: FilmHidingSta
     <section aria-label={t("tour.hidden.title")} className="flex flex-col">
       <div className="flex min-h-8 items-center gap-0.5">
         <span className="font-medium">{t("tour.hidden.title")}</span>
-        {eyes && <Info label={t("tour.hidden.title")}>{t("tour.hidden.info")}</Info>}
+        {eyes && <Info label={t("tour.hidden.title")}>{t("tour.hidden.info", { key: shortcutText("hide", mac) })}</Info>}
         {rows !== 1 && <span className="ml-auto text-right text-muted-foreground tabular-nums">{rows === 0 ? t("tour.hidden.nothing") : t("counts.parts", { count })}</span>}
       </div>
       {list(t("tour.hidden.onlyShot"), own.slice(0, listed), (row) => film.change(row.paths, false, "shot", shot.id))}

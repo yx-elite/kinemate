@@ -1,5 +1,5 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { above, boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, isUnder, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, type Tours, toursOf, type TourShot } from "@kinemate/schema";
+import { above, boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, toursOf, type TourShot } from "@kinemate/schema";
 import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
 import { type FilmLists, tourHiding } from "@/lib/film-hiding";
 import { childrenOver } from "@/lib/hidden-paths";
@@ -75,8 +75,7 @@ export function editTour(tour: TourNow | undefined, { shots: edits, hiding }: To
     throw new Error("The part list can't be read now, so one part of a hidden sub-assembly can't be shown by itself. Show the whole sub-assembly, or tell the engineer and try again later.");
   }
   const lists = show.length > 0 ? tourHiding(hidden, show, false, childrenOf) : hidden;
-  const hiddenBefore = new Set(was.hides);
-  const shown = show.filter((path) => isUnder(hiddenBefore, path) || was.hides?.some((old) => above(old).includes(path)));
+  const shown = show.filter(touchedBy(was.hides));
   const hides = { before: was.hides ?? null, after: lists.hides ?? null, ...(shown.length > 0 && { shown }) };
   const changed = changedShots(was.shots ?? [], lists.shots ?? []);
   // The shots stand on the cycle that plays, which may be a draft of Kinora's: they are written down only once one changed.
