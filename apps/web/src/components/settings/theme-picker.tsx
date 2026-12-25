@@ -1,16 +1,16 @@
 "use client";
 
-import { AppSettings, type Theme } from "@kinemate/schema";
+import type { Theme } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { Monitor } from "lucide-react";
-import { useState } from "react";
+import { useEffect } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { MoonIcon } from "@/components/icons/moon";
 import { SunIcon } from "@/components/icons/sun";
+import { useSavedChoices } from "@/components/saved-choices";
 import { type Choice, Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { resolvedAppearance } from "@/hooks/use-dark";
-import { api } from "@/lib/api";
 import { lessMotion } from "@/lib/glide";
 
 const SystemIcon = still(Monitor);
@@ -57,30 +57,21 @@ function applyTheme(next: Theme) {
   });
 }
 
-/** The theme you chose, and `choose`, which shows a new one at once and saves it. A failed save puts the old one back. */
-export function useThemeChoice(saved: Theme) {
-  const [theme, setTheme] = useState(saved);
-  const [error, setError] = useState<string>();
-
-  async function choose(next: Theme) {
-    const before = theme;
-    setTheme(next);
-    setError(undefined);
-    applyTheme(next);
-    try {
-      await api.post("settings", AppSettings, { theme: next });
-    } catch (failure) {
-      setTheme(before);
-      document.documentElement.dataset.theme = before;
-      setError(t("settings.appearance.theme.notSaved", { why: (failure as Error).message }));
-    }
-  }
-
-  return { theme, choose, error };
+/** Turns the page to the theme you chose, and back when a failed save puts it back. */
+export function ShownTheme() {
+  const { theme } = useSavedChoices().choices;
+  useEffect(() => applyTheme(theme), [theme]);
+  return null;
 }
 
-export function ThemePicker({ saved }: { saved: Theme }) {
-  const { theme, choose, error } = useThemeChoice(saved);
+/** The theme you chose, the same in your menu and in Settings, and `choose`, which shows a new one at once and saves it. A failed save puts the last saved one back. */
+export function useThemeChoice() {
+  const { choices, choose, errors } = useSavedChoices();
+  return { theme: choices.theme, choose: (theme: Theme) => void choose({ theme }), error: errors.theme && t("settings.appearance.theme.notSaved", { why: errors.theme }) };
+}
+
+export function ThemePicker() {
+  const { theme, choose, error } = useThemeChoice();
   return (
     <div className="flex flex-col items-start gap-2">
       <Segmented label={t("settings.appearance.theme.name")} value={theme} onChange={choose} choices={themes()} />

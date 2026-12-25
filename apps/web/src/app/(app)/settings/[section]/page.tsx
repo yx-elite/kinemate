@@ -54,7 +54,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       return (
         <SettingsCard title={t("settings.appearance.display.title")} description={t("settings.appearance.display.about")}>
           <SettingsRow label={t("settings.appearance.theme.name")} description={t("settings.appearance.theme.about")}>
-            <ThemePicker saved={settings.theme} />
+            <ThemePicker />
           </SettingsRow>
           <SettingsRow label={t("settings.appearance.seeThrough.name")} description={t("settings.appearance.seeThrough.about")} action={<SeeThroughSwitch />} />
           <SettingsRow label={t("settings.appearance.panels.name")} description={t("settings.appearance.panels.about")}>

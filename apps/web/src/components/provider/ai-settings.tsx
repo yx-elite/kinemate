@@ -6,7 +6,7 @@ import { useRouter } from "next/navigation";
 import { useEffect, useRef, useState } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { Turn } from "@/components/reveal";
-import { useSavedChoices } from "@/components/saved-choices";
+import { notSaved, useSavedChoices } from "@/components/saved-choices";
 import { SectionCard } from "@/components/section-card";
 import { SelectMenu } from "@/components/select-menu";
 import { type AccountProps, PlanLimitsRow } from "@/components/settings/account-limits";
@@ -213,12 +213,12 @@ function SavedKey({ info, entry, active, after, use, busy }: { info: ProviderInf
  * changes the same one. An AI that can't list its models runs on its own default, and the row says so.
  */
 function ModelRow({ kind, name }: { kind: ProviderKind; name: string }) {
-  const { choices, chooseModel, error } = useSavedChoices();
+  const { choices, chooseModel, errors } = useSavedChoices();
   const { models, asked } = useModelList(kind);
   return (
     <SettingsRow
       label={t("provider.model.name")}
-      description={error ?? (models.length > 0 || !asked ? t("provider.model.about") : t("provider.model.noList", { program: name }))}
+      description={notSaved(errors.models) ?? (models.length > 0 || !asked ? t("provider.model.about") : t("provider.model.noList", { program: name }))}
       action={
         models.length > 0 ? (
           <SelectMenu label={t("provider.model.name")} value={modelFor(choices.models[kind], models, kind) ?? ""} options={models.map((model) => ({ value: model.id, label: model.name }))} onChange={(model) => chooseModel(kind, model)} />

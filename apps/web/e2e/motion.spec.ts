@@ -2,7 +2,7 @@ import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
-import { ask, closeWindows, drift, makeLine, preview, stillBox, stillModel } from "./helpers";
+import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays, readSettings } from "./provider";
 
@@ -1376,6 +1376,26 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
   await page.getByRole("button", { name: "Make again" }).click();
   await expect.poll(savedTour).toEqual({ look: "caption" });
   await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Infeed, /);
+});
+
+test("after the browser's Back the tour shows as it is saved, and the next change keeps the ones before it", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, shot } = await onCameraRow(page);
+  const titles = async () => (await savedTour()).shots?.map(({ title }) => title);
+  const rename = async (at: number, title: string) => {
+    await shots.nth(at).click();
+    await shot.getByRole("textbox", { name: "Title of the shot" }).fill(title);
+    await shot.getByRole("textbox", { name: "Title of the shot" }).press("Enter");
+    await expect.poll(titles).toContain(title);
+  };
+  await rename(0, "Opening");
+
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Overview" }).click();
+  await expect(ready(page)).toBeVisible();
+  await page.goBack();
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening,/, { timeout: 30_000 });
+  await rename(1, "Middle");
+  expect((await titles())?.slice(0, 2)).toEqual(["Opening", "Middle"]);
 });
 
 test("a shot's card sets what the shot looks through, a camera of its own from the view now, and the part that camera follows", { tag: ["@motion", "@look"] }, async ({ page }) => {

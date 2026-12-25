@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import type { History } from "@/components/model/use-history";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
-import { same } from "@/hooks/use-new-saved";
+import { same, useOwnSaves } from "@/hooks/use-new-saved";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
@@ -32,6 +32,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
   /** Whether you tried a choice of your own while someone else builds. Only Reset ends it. */
   const [trying, setTrying] = useState(false);
+  const own = useOwnSaves<T>(canSave);
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
   /** The saved choice the page was sent last. */
@@ -42,7 +43,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     setSent(saved);
     const next = saved ?? ({} as T);
     // While you build, the same as last time was read before your own save.
-    if (!sameContents(next, kept) && !(canSave && same(sent, saved))) {
+    if (!own.isOld(next) && !sameContents(next, kept) && !(canSave && same(sent, saved))) {
       // A change of the builder's own still on its way stays too: the file isn't there yet.
       if (!trying && same(chosen, kept)) {
         setChosen(next);
@@ -72,7 +73,10 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
       sending.current = sending.current
         .then(() => api.post(path, z.unknown(), { window: windowId(), [name]: Object.keys(next).length ? next : null }))
         .then(
-          () => setKept(next),
+          () => {
+            setKept(next);
+            own.landed(kept, next);
+          },
           (failure: Error) => toast.error(failure.message),
         )
         .finally(() => setSaving((count) => count - 1));

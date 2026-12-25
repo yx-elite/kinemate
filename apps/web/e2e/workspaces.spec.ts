@@ -76,6 +76,12 @@ test("a module is added from its dialog, and the same name twice is refused", { 
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "module.json"))).toBe(true);
   expect(await onDisk(path.join(workspace.path, "modules", "infeed", "lock.json"))).toBe(true);
 
+  // The browser's Back leads to the workspace as it is now, with the new module in it.
+  await page.goBack();
+  await expect(tile(page, "Infeed")).toBeVisible();
+  await page.goForward();
+  await expect(main(page).getByRole("heading", { name: "Infeed" })).toBeVisible();
+
   // The workspace's own row in the sidebar leads back to it, and its menu adds a module too.
   const row = page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Current workspace: Packer" });
   await row.click();

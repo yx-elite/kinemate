@@ -1,17 +1,23 @@
-import { withPin } from "@kinemate/schema";
 import { useRouter } from "next/navigation";
-import { useSavedChoices } from "@/components/saved-choices";
+import { toast } from "sonner";
+import { notSaved, useSavedChoices } from "@/components/saved-choices";
 
-/** What you pinned (`pinOf`), and a way to pin and unpin. It shows at once; the lists the page was sent with follow once it is saved. */
+/**
+ * What you pinned (`pinOf`), and a way to pin and unpin. It shows at once; the lists the page was sent with follow once it
+ * is saved. A pin that wasn't saved goes back and says why.
+ */
 export function usePins() {
   const { choices, choose } = useSavedChoices();
   const router = useRouter();
-  const isPinned = (pin: string) => choices.pinned.includes(pin);
+  const isPinned = (pin: string) => Boolean(choices.pinned[pin]);
   return {
     isPinned,
     toggle: (id: string) => {
-      const pin = { id, on: !isPinned(id) };
-      void choose({ pinned: withPin(choices.pinned, pin) }, { pin }).then(() => router.refresh());
+      const on = !isPinned(id);
+      void choose({ pinned: { [id]: on } }, { pin: { id, on } }).then((why) => {
+        if (why !== undefined) toast.error(notSaved(why));
+        router.refresh();
+      });
     },
   };
 }

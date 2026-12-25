@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { SlidersHorizontal } from "lucide-react";
 import { ErrorNote } from "@/components/error-note";
 import { EVEN, Row, Setting } from "@/components/look/parts";
-import { useSavedChoices } from "@/components/saved-choices";
+import { type Choices, notSaved, useSavedChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { separatorClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
@@ -19,6 +19,9 @@ import { layoutChoices } from "./panels";
 
 /** The counters, in the order they show over the stage. */
 const COUNTERS = ["fps", "draws", "triangles"] as const satisfies readonly (keyof Counters)[];
+
+/** The choices this card changes, for why one was not saved. */
+const CHOICES = ["panels", "floorGrid", "seeThrough", "motionArrows", "arrowSize", "motionLabels", "counters"] as const satisfies readonly (keyof Choices)[];
 
 /** The sizes the motion arrows come in. */
 const arrowSizes = () => ArrowSize.options.map((value) => ({ value, label: t(`model.display.arrowSizes.${value}`) }));
@@ -50,7 +53,7 @@ type Props = {
 export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small, onSmaller, onMotion = false }: Props) {
   /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
   const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
-  const { choices, choose, error } = useSavedChoices();
+  const { choices, choose, errors } = useSavedChoices();
   const panels = usePanelLayout();
   const phone = usePhone();
   const roomy = useRoomy();
@@ -96,7 +99,7 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
               <Switch label={t(`model.counters.${key}`)} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
             </Row>
           ))}
-          <ErrorNote className="pb-1">{error}</ErrorNote>
+          <ErrorNote className="pb-1">{notSaved(CHOICES.map((name) => errors[name]).find(Boolean))}</ErrorNote>
         </div>
         <div aria-hidden className={separatorClass} />
         <div className="flex flex-col gap-1.5 p-2">
