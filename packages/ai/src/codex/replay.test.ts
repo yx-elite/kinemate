@@ -1,25 +1,22 @@
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { programOf } from "../acp/test-helpers.ts";
 import type { RunSettings } from "../adapter.ts";
 import { contractTranscripts } from "../testing/contract.ts";
 import { PYTHON, writeFakeProgram, writeRunFolder } from "../testing/index.ts";
+import { scratchFolder } from "../testing/scratch.ts";
 import { startCodexRun } from "./run.ts";
 
 // Turns recorded from a real Codex (test/codex/contract), changed a little and played back to the adapter.
 
 const recorded = await contractTranscripts(fileURLToPath(new URL("../../test/codex/contract/", import.meta.url)));
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
 
 /** Plays one turn of a Codex chat from the text of a transcript. */
 async function playTurn(transcript: string, more: Partial<RunSettings> = {}) {
-  const root = await mkdtemp(path.join(os.tmpdir(), "km-codex-turn-"));
-  scratch.push(root);
+  const root = await scratchFolder();
   const [chat, folder, yourHome] = ["chat", "run", "your-codex"].map((name) => path.join(root, name)) as [string, string, string];
   for (const made of [chat, folder, yourHome]) await mkdir(made);
   await writeRunFolder(folder);

@@ -1,20 +1,10 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { scratchFolder } from "../testing/scratch.ts";
 import { type Computer, fileNames, findAcpProgram, olderThan, pathVariable, versionIn } from "./find-program.ts";
 import { ANTIGRAVITY, GEMINI_CLI } from "./programs.ts";
 
-// Each test gets its own pretend home, inside one scratch folder.
-let scratch: string | undefined;
-let homes = 0;
-afterAll(async () => scratch && (await rm(scratch, { recursive: true, force: true })));
-async function folder(): Promise<string> {
-  scratch ??= await mkdtemp(path.join(os.tmpdir(), "km-find-acp-"));
-  const home = path.join(scratch, `home-${++homes}`);
-  await mkdir(home, { recursive: true });
-  return home;
-}
 async function put(file: string, text = ""): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, text);
@@ -29,7 +19,7 @@ describe("finding an ACP program", () => {
 
   it("searches the search path, then your terminal's, then the installers' folders", async () => {
     // As this computer, so the search path is split as it really is (Windows paths hold a ":").
-    const home = await folder();
+    const home = await scratchFolder();
     const here = (more: Partial<Computer> = {}) => computer(home, { platform: process.platform, ...more });
     const [name] = fileNames("agy", here());
     const installed = path.join(ANTIGRAVITY.installFolders(here())[0], name);
@@ -44,7 +34,7 @@ describe("finding an ACP program", () => {
   });
 
   it("takes its own variable first, for tests", async () => {
-    const home = await folder();
+    const home = await scratchFolder();
     const set = path.join(home, "elsewhere", "agy");
     await put(set);
     expect(await findAcpProgram(ANTIGRAVITY, computer(home, { env: { [pathVariable(ANTIGRAVITY)]: set } }))).toBe(set);
@@ -52,7 +42,7 @@ describe("finding an ACP program", () => {
   });
 
   it("starts the script behind an npm launcher on Windows, never the launcher", async () => {
-    const home = await folder();
+    const home = await scratchFolder();
     const npm = path.join(home, "npm");
     await put(path.join(npm, "gemini.cmd"), '@ECHO off\r\n"%dp0%\\node_modules\\@google\\gemini-cli\\dist\\index.js" %*\r\n');
     await put(path.join(npm, "node_modules", "@google", "gemini-cli", "dist", "index.js"));
@@ -62,7 +52,7 @@ describe("finding an ACP program", () => {
 
   it("gives null when it isn't installed", async () => {
     // As Windows, so every folder it searches is inside the pretend home.
-    const home = await folder();
+    const home = await scratchFolder();
     expect(await findAcpProgram(ANTIGRAVITY, computer(home, { platform: "win32", env: { APPDATA: home, LOCALAPPDATA: home, PNPM_HOME: home } }))).toBeNull();
   });
 });

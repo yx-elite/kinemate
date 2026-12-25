@@ -1,20 +1,15 @@
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import type { Computer } from "../search.ts";
+import { scratchFolder } from "../testing/scratch.ts";
 import { CODEX_PATH_VARIABLE, findCodex } from "./checks.ts";
 
-let scratch: string | undefined;
-afterAll(async () => scratch && (await rm(scratch, { recursive: true, force: true })));
 async function put(file: string, text = ""): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   await writeFile(file, text);
 }
-async function home(name: string): Promise<string> {
-  scratch ??= await mkdtemp(path.join(os.tmpdir(), "km-find-codex-"));
-  return path.join(scratch, name);
-}
+const home = async (name: string) => path.join(await scratchFolder(), name);
 const computer = (folder: string, more: Partial<Computer> = {}): Computer => ({ platform: "darwin", env: {}, home: folder, loginShellPath: async () => [], ...more });
 
 describe("finding Codex", () => {

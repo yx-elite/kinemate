@@ -1,25 +1,17 @@
 import { spawn } from "node:child_process";
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { createInterface } from "node:readline";
 import { commandFor, runProgram } from "@kinemate/programs";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { writeFakeProgram } from "./fake-program.ts";
-
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
-async function folder(): Promise<string> {
-  const made = await mkdtemp(path.join(os.tmpdir(), "km-fake-"));
-  scratch.push(made);
-  return made;
-}
+import { scratchFolder } from "./scratch.ts";
 
 const env = { PATH: process.env.PATH ?? "" };
 
 describe("a fake program", () => {
   it("answers each start by its arguments, and writes down every start", async () => {
-    const fake = await writeFakeProgram(await folder(), "codex", [
+    const fake = await writeFakeProgram(await scratchFolder(), "codex", [
       { args: ["--version"], stdout: "codex-cli 1.2.3\n" },
       { args: ["login", "status"], stderr: "Not logged in\n", exit: 1 },
       { args: ["exec", "<any>"], stdout: "ran\n" },
@@ -32,7 +24,7 @@ describe("a fake program", () => {
   });
 
   it("starts through its launcher, and takes its environment from the side file, not from who started it", async () => {
-    const fake = await writeFakeProgram(await folder(), "gemini", [{ stdout: "hello\n" }], { FAKE_MODE: "quiet" });
+    const fake = await writeFakeProgram(await scratchFolder(), "gemini", [{ stdout: "hello\n" }], { FAKE_MODE: "quiet" });
     if (process.platform === "win32") {
       // A .cmd launcher, with Windows line ends, that starts the stub beside it.
       const text = await readFile(fake.program, "utf8");
@@ -46,7 +38,7 @@ describe("a fake program", () => {
   });
 
   it("hangs when asked, so a test can check that Kinemate gives up", async () => {
-    const fake = await writeFakeProgram(await folder(), "slow", [{ hang: true }]);
+    const fake = await writeFakeProgram(await scratchFolder(), "slow", [{ hang: true }]);
     expect(await runProgram(fake.script, [], { env, timeoutMs: 500 })).toMatchObject({ timedOut: true });
   });
 
@@ -65,7 +57,7 @@ describe("a fake program", () => {
   }
 
   it("plays a transcript over its input and output, and says how much of it was used", async () => {
-    const place = await folder();
+    const place = await scratchFolder();
     const transcript = path.join(place, "turn.ndjson");
     const entries = [
       { type: "transcript", provider: "example", protocol: "json-rpc", version: "1.0.0", scenario: "one turn", note: "Written by hand." },
@@ -107,7 +99,7 @@ describe("a fake program", () => {
 
   it("writes a long last line out whole before it ends", async () => {
     const text = "x".repeat(256 * 1024);
-    const fake = await playing(await folder(), [
+    const fake = await playing(await scratchFolder(), [
       { type: "send", label: "prompt", frame: { id: 1, method: "prompt" } },
       { type: "receive", label: "long", frame: { id: 1, result: { text } } },
       { type: "exit", status: 0 },
@@ -119,7 +111,7 @@ describe("a fake program", () => {
   });
 
   it("fails a frame sent after the transcript ends, and ends well when the input just closes", async () => {
-    const fake = await playing(await folder(), [
+    const fake = await playing(await scratchFolder(), [
       { type: "send", label: "prompt", frame: { id: 1, method: "prompt" } },
       { type: "receive", label: "done", frame: { id: 1, result: {} } },
     ]);

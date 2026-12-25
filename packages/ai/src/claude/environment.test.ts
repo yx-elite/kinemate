@@ -1,12 +1,10 @@
-import { mkdtemp, rm, writeFile } from "node:fs/promises";
+import { writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { scratchFolder } from "../testing/scratch.ts";
 import { cleanEnvironment, gatewayHost, yourClaudeProvider } from "./environment.ts";
 import { claudeCapabilities } from "./run.ts";
-
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
 
 describe("cleanEnvironment", () => {
   const yours = { PATH: "/usr/bin", HOME: "/Users/someone", CLAUDE_CONFIG_DIR: "/Users/someone/.claude-work" };
@@ -96,8 +94,7 @@ describe("a model service with your own sign-in", () => {
 
 describe("your Claude Code settings", () => {
   async function settingsFolder(settings: unknown): Promise<string> {
-    const folder = await mkdtemp(path.join(os.tmpdir(), "km-claude-settings-"));
-    scratch.push(folder);
+    const folder = await scratchFolder();
     await writeFile(path.join(folder, "settings.json"), typeof settings === "string" ? settings : JSON.stringify(settings));
     return folder;
   }

@@ -1,19 +1,13 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it, vi } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import type { Ending, Run, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
 import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
+import { scratchFolder } from "./testing/scratch.ts";
 
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
-async function runFolder(): Promise<string> {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "km-run-"));
-  scratch.push(folder);
-  return writeRunFolder(folder);
-}
+const runFolder = async () => writeRunFolder(await scratchFolder());
 
 const CAPABILITIES = { permissionPrompts: true, planLimit: false, resume: true, webSearch: false, exactCost: false, paysPerRun: false };
 
