@@ -4,10 +4,11 @@ import path from "node:path";
 import type { InitializeResponse, NewSessionResponse, PromptResponse } from "@agentclientprotocol/sdk/unstable";
 import { runProgram, stopProgram } from "@kinemate/programs";
 import { t } from "@kinemate/words";
-import { type AcpPeer, initializeParams, isObject, openAcp } from "./connection.ts";
+import { isObject } from "../program-lines.ts";
+import { type AcpPeer, initializeParams, openAcp } from "./connection.ts";
 import type { AcpProgram } from "./programs.ts";
 import { acpEnvironment } from "./run.ts";
-import { KINEMATE_VERSION, launchArgs, placeSettings } from "./session.ts";
+import { launchArgs, placeSettings } from "./session.ts";
 
 /** A session the probe opened, with what the program said, and a way to ask it one question. */
 export type Probe = {
@@ -71,7 +72,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
         },
       });
       const { agent } = peer;
-      const initialized = await agent.request<InitializeResponse>("initialize", initializeParams(KINEMATE_VERSION));
+      const initialized = await agent.request<InitializeResponse>("initialize", initializeParams());
       const session = await agent.request<NewSessionResponse>("session/new", { cwd: folder, mcpServers: [] });
       sessionId = session.sessionId;
       const ask = async (text: string) => {

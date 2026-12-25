@@ -92,9 +92,6 @@ export type AcpProgram = {
   capabilities: Capabilities;
 };
 
-/** The tool box's name as an MCP server. Every program here takes it as it is: it is short and plain. */
-export const SERVER_NAME = TOOLBOX;
-
 /** Words in agy's and Google's errors that say the quota ran out. Disk quotas are not usage limits. */
 const GOOGLE_QUOTA =
   /(?:individual|third-party|weekly) quota reached|exhausted your (?:quota|capacity) on this model|RESOURCE_EXHAUSTED|exceeded your current quota|quota exceeded for|(?:(?:5-hour|weekly) (?:third-party )?|(?:usage|quota) )limit reached|prepaid balance is insufficient/i;
@@ -118,8 +115,8 @@ export const ANTIGRAVITY: AcpProgram = {
   instructions: { via: "session-meta", path: ["antigravity", "systemPrompt", "append"] },
   resumeWith: "resume",
   // agy 1.5.26 and newer start these servers with the session, so the tool box is there for the first step.
-  sessionMeta: { antigravity: { eagerMcpServers: [SERVER_NAME] } },
-  toolboxPrefixes: [`mcp_${SERVER_NAME}_`],
+  sessionMeta: { antigravity: { eagerMcpServers: [TOOLBOX] } },
+  toolboxPrefixes: [`mcp_${TOOLBOX}_`],
   webTools: { search_web: "web_search", read_url_content: "web_fetch" },
   // Its own sign is plain. An AI writes it as an emoji, with U+FE0F behind it: that is a warning of Kinora's.
   notice: /^\s*⚠(?!\uFE0F)\s*/,
@@ -147,7 +144,7 @@ export const ANTIGRAVITY: AcpProgram = {
  * pattern such as `mcp_kinemate_*` lets a tool be offered, but Gemini CLI 0.74 doesn't match it when
  * the tool is called, and then refuses the call.
  */
-const GEMINI_TOOLS = ["google_web_search", "web_fetch", ...TOOLBOX_TOOLS.map((tool) => `mcp_${SERVER_NAME}_${tool}`)];
+const GEMINI_TOOLS = ["google_web_search", "web_fetch", ...TOOLBOX_TOOLS.map((tool) => `mcp_${TOOLBOX}_${tool}`)];
 
 /**
  * Gemini CLI's settings in the folder it works in, which come after yours. `tools.core` lists the only
@@ -173,7 +170,7 @@ export const GEMINI_CLI: AcpProgram = {
   command: "gemini",
   // Default approval: it asks before each tool, and Kinemate answers. Only the tool box of all MCP
   // servers, and none of your extensions, which may bring servers and instructions of their own.
-  args: ["--acp", "--approval-mode", "default", "--allowed-mcp-server-names", SERVER_NAME, "--extensions", "none"],
+  args: ["--acp", "--approval-mode", "default", "--allowed-mcp-server-names", TOOLBOX, "--extensions", "none"],
   versionArgs: ["--version"],
   // Signed out, it must not open a browser on its own; the folder it works in is Kinemate's own. In
   // restricted mode of yours it would skip the settings in that folder, and with them the lockdown.
@@ -184,7 +181,7 @@ export const GEMINI_CLI: AcpProgram = {
   instructions: { via: "folder-file", file: "GEMINI.md" },
   folderSettings: { file: [".gemini", "settings.json"], settings: GEMINI_SETTINGS },
   resumeWith: "load",
-  toolboxPrefixes: [`mcp_${SERVER_NAME}_`, `${SERVER_NAME}__`, ""],
+  toolboxPrefixes: [`mcp_${TOOLBOX}_`, `${TOOLBOX}__`, ""],
   webTools: { google_web_search: "web_search", web_fetch: "web_fetch" },
   quotaWords: GOOGLE_QUOTA,
   signedOutLine: /accounts\.google\.com\/o\/oauth2/,
@@ -211,7 +208,7 @@ export const GEMINI_CLI: AcpProgram = {
  * your own would stay first, and your rules after it would win. "**" matches every tool too, but no
  * one writes it, so it comes after yours.
  */
-export const OPENCODE_RULES = { "*": "deny", "**": "deny", [`${SERVER_NAME}_*`]: "ask", websearch: "ask", webfetch: "ask" };
+export const OPENCODE_RULES = { "*": "deny", "**": "deny", [`${TOOLBOX}_*`]: "ask", websearch: "ask", webfetch: "ask" };
 
 /**
  * OpenCode's settings for a run, on top of yours. Your providers, models and sign-ins stay, so a run
@@ -247,7 +244,7 @@ export const OPENCODE: AcpProgram = {
   minimumVersion: "1.19.6",
   instructions: { via: "folder-file", file: "AGENTS.md" },
   resumeWith: "load",
-  toolboxPrefixes: [`${SERVER_NAME}_`],
+  toolboxPrefixes: [`${TOOLBOX}_`],
   webTools: { websearch: "web_search", webfetch: "web_fetch" },
   quotaWords: ANY_QUOTA,
   fixes: {

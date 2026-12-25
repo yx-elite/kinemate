@@ -1,9 +1,9 @@
 import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
 import { estimatedCost } from "../prices.ts";
+import { isObject } from "../program-lines.ts";
 import { sumTokens } from "../tokens.ts";
 import { TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
-import { isObject } from "./connection.ts";
 import type { AcpProgram } from "./programs.ts";
 
 /**

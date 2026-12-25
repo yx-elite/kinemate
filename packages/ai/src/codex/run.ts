@@ -5,11 +5,11 @@ import { type ProviderVia, SessionId, type ToolboxRequest } from "@kinemate/sche
 import { t } from "@kinemate/words";
 import { type Capabilities, type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
-import { isObject, stderrLine } from "../program-lines.ts";
+import { type Direction, isObject, stderrLine } from "../program-lines.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { type Tool, TOOLBOX } from "../tools.ts";
-import { CodexError, type CodexPeer, type Direction, initialize, openCodex } from "./connection.ts";
+import { CodexError, type CodexPeer, initialize, openCodex } from "./connection.ts";
 import { CODEX, HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { CodexReader, mcpTool } from "./reader.ts";
 

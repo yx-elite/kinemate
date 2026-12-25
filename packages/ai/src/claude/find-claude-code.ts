@@ -5,8 +5,6 @@ import { isFile, runProgram } from "@kinemate/programs";
 import { commonFolders, type Computer, searchFolders, thisComputer } from "../search.ts";
 import { resolveWindowsLauncher } from "../windows-launcher.ts";
 
-export { type Computer, loginShellPath } from "../search.ts";
-
 /**
  * Finds your own Claude Code, or gives null when it isn't installed. The order:
  * `KINEMATE_CLAUDE_PATH` (for tests), the helper's search path, your terminal's search path,

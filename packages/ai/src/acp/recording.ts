@@ -1,7 +1,7 @@
 import os from "node:os";
 import path from "node:path";
+import { isObject } from "../program-lines.ts";
 import type { TranscriptEntry, TranscriptHeader } from "../testing/transcript.ts";
-import { isObject } from "./connection.ts";
 import type { AcpProgram } from "./programs.ts";
 import { inputOf, toolOfCall } from "./reader.ts";
 
