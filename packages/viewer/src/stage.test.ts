@@ -1,5 +1,5 @@
 import { stageArrow } from "@kinemate/design/tokens";
-import { FACTORY_DEFAULTS, litBy, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
+import { type DrawnBox, FACTORY_DEFAULTS, litBy, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
 import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, type Scene, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
@@ -72,7 +72,9 @@ const pretend = vi.hoisted(() => {
   const size: [number, number, number] = [1, 1, 1];
   /** Small cubes on the machine besides its box: their paths, sides in metres, and centres. */
   const extras: { path: string; side: number; at: [number, number, number] }[] = [];
-  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras };
+  /** Small cubes that are all copies of one part, 0.1 m wide: their paths and centres. */
+  const copies: { path: string; at: [number, number, number] }[] = [];
+  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras, copies };
 });
 
 vi.mock("three", async (importOriginal) => {
@@ -80,14 +82,17 @@ vi.mock("three", async (importOriginal) => {
   return { ...three, WebGLRenderer: pretend.Renderer, PMREMGenerator: class { fromScene = () => ({ texture: new three.Texture() }); dispose() {} } };
 });
 vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
-  const { BoxGeometry, Group, Mesh, MeshStandardMaterial } = await import("three");
-  /** A machine of one grey box, `pretend.size` big, standing on the floor, and the small cubes in `pretend.extras`. */
+  const { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } = await import("three");
+  /** A machine of one grey box, `pretend.size` big, standing on the floor, and the small cubes in `pretend.extras` and `pretend.copies`. */
   const machine = () => {
     const [x, y, z] = pretend.size;
     const box = Object.assign(new Mesh(new BoxGeometry(x, y, z), new MeshStandardMaterial({ color: "#808080" })), { name: "box", userData: { part: "Machine/Box" } });
     box.position.z = z / 2;
     const extras = pretend.extras.map(({ path, side, at }) => Object.assign(new Mesh(new BoxGeometry(side, side, side), new MeshStandardMaterial()), { userData: { part: path } }).translateX(at[0]).translateY(at[1]).translateZ(at[2]));
-    return new Group().add(box, ...extras);
+    const { copies } = pretend;
+    const many = Object.assign(new InstancedMesh(new BoxGeometry(0.1, 0.1, 0.1), new MeshStandardMaterial(), copies.length), { userData: { paths: copies.map(({ path }) => path) } });
+    for (const [copy, { at }] of copies.entries()) many.setMatrixAt(copy, new Matrix4().makeTranslation(...at));
+    return new Group().add(box, ...extras, ...(copies.length > 0 ? [many] : []));
   };
   return {
     GLTFLoader: class {
@@ -146,6 +151,7 @@ afterEach(() => {
   pretend.building = Promise.resolve();
   pretend.size.splice(0, 3, 1, 1, 1);
   pretend.extras.length = 0;
+  pretend.copies.length = 0;
 });
 
 /** A stage on a page box of its own, until the test ends. */
@@ -1051,6 +1057,24 @@ describe("playing a cycle", () => {
     return found;
   };
   const lifted = () => pretend.extras.push({ path: "Machine/Lift", side: 0.2, at: [0.3, 0, 1.1] }, { path: "Machine/Crate", side: 0.2, at: [-0.3, 0, 1.1] });
+
+  it("takes a thing as big as it was drawn, also while copies of a part on it are hidden", async () => {
+    lifted();
+    pretend.copies.push({ path: "Machine/Bolt:1", at: [0.6, 0, 1.1] }, { path: "Machine/Bolt:2", at: [0, 0, 1.4] });
+    const bolted = lift();
+    const motion = { ...bolted, groups: bolted.groups.map((group) => ({ ...group, parts: [...group.parts, "Machine/Bolt:1", "Machine/Bolt:2"] })) };
+    const boxWhile = async (hidden: string[]) => {
+      const stage = await staged();
+      let lift: DrawnBox | undefined;
+      stage.watchMiddles((_, boxes) => (lift = boxes.get("lift")));
+      stage.setHidden(hidden);
+      stage.setMotion(motion);
+      return lift!.flat().map((mm) => Math.round(mm));
+    };
+    // Where a thing it carries stops hangs on this box.
+    expect(await boxWhile([])).toEqual([-50, -100, 1000, 650, 100, 1450]);
+    expect(await boxWhile(["Machine/Bolt:1", "Machine/Bolt:2"])).toEqual([-50, -100, 1000, 650, 100, 1450]);
+  });
 
   it("draws blue chevrons flowing along a belt and an arrow on a long move while it goes, only while the arrows are on", async () => {
     lifted();

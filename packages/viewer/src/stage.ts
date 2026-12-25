@@ -1087,6 +1087,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }
     dirty = true;
   };
+  /** Where `piece` was drawn, wherever the cycle has it now, also a hidden copy, which stands there shrunk to a point. */
+  const drawnAt = (piece: Piece) => moving.drawnAt(piece) ?? (piece.copy === undefined ? undefined : hiding.placeOf(piece.mesh as InstancedMesh, piece.copy, new Matrix4()));
   /** Works out the cycle of `motion` for the model on the stage: its groups' parts, and their boxes and middles as drawn. */
   const cycleFor = (motion: ShownMotion) => {
     const paths = movingParts(motion);
@@ -1104,12 +1106,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       }
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
-        const box = boxOf(model, parts, group.parts);
+        const box = boxOf(model, parts, group.parts, drawnAt);
         if (!box) continue;
         boxes.set(group.id, box);
         middles.set(group.id, middleOfBox(box));
       }
-      const beltBoxes = new Map(motion.belts.flatMap((belt) => [boxOf(model!, parts!, belt.parts)].flatMap((box) => (box ? [[belt.id, box] as const] : []))));
+      const beltBoxes = new Map(motion.belts.flatMap((belt) => [boxOf(model!, parts!, belt.parts, drawnAt)].flatMap((box) => (box ? [[belt.id, box] as const] : []))));
       measured = { model, parts: movingNow, middles, boxes, beltBoxes };
       marksMove = undefined;
       tellMiddles?.(middles, boxes);
@@ -3117,7 +3119,6 @@ async function show(src: string, sameMachine: boolean) {
     },
     measure(paths) {
       if (!model || !parts) return null;
-      const drawnAt = (piece: Piece) => moving.drawnAt(piece) ?? (piece.copy === undefined ? undefined : hiding.placeOf(piece.mesh as InstancedMesh, piece.copy, new Matrix4()));
       return boxOf(model, parts, paths, drawnAt) ?? null;
     },
     setArrowChoices(choices) {
