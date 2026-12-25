@@ -16,7 +16,7 @@ test.afterEach(({ baseURL }) => ask(baseURL!, "settings", { language: "auto" }))
 const html = (page: Page) => page.locator("html");
 const title = (page: Page) => page.getByRole("heading", { level: 1 });
 /** The language choice, in a language where its label is `label`. */
-const choice = (page: Page, label: string) => page.getByRole("button", { name: `${label}: ` });
+const choice = (page: Page, label: string) => page.getByRole("button", { name: new RegExp(`^${label}[:：]`) });
 
 async function pick(page: Page, label: string, language: string) {
   await choice(page, label).click();
@@ -48,6 +48,40 @@ test.describe("on a computer in Chinese", () => {
 
     await pick(page, "Language", "Same as this computer");
     await expect(title(page)).toHaveText("界面");
+  });
+
+  test("Enter ends a Chinese word that is still being typed, and does nothing else", { tag: ["@settings"] }, async ({ page }) => {
+    await page.goto("/settings/about");
+    await page.keyboard.press("ControlOrMeta+k");
+    const field = page.getByRole("combobox");
+    await expect(field).toBeFocused();
+    const keyboard = await page.context().newCDPSession(page);
+    // Letters of a word the input method is still putting together. They find a page already, and Enter must not open it.
+    await keyboard.send("Input.imeSetComposition", { text: "ai", selectionStart: 2, selectionEnd: 2 });
+    await expect(field).toHaveValue("ai");
+    await expect(page.getByRole("option").first()).toHaveText(/AI/);
+    await page.keyboard.press("Enter");
+    // Another page would open only a moment later, so a check at once would pass either way.
+    await page.waitForTimeout(500);
+    await expect(field).toBeVisible();
+    await expect(page).toHaveURL(/\/settings\/about$/);
+
+    await keyboard.send("Input.imeSetComposition", { text: "", selectionStart: 0, selectionEnd: 0 });
+    await keyboard.send("Input.insertText", { text: "语言" });
+    await expect(page.getByRole("option")).toHaveText(/界面/);
+    await page.keyboard.press("Enter");
+    await expect(page).toHaveURL(/\/settings\/appearance$/);
+  });
+
+  test("Chinese is written in the computer's own font for it", { tag: ["@settings"] }, async ({ page }) => {
+    await page.goto("/settings/appearance");
+    const devTools = await page.context().newCDPSession(page);
+    await devTools.send("DOM.enable");
+    await devTools.send("CSS.enable");
+    const { root } = await devTools.send("DOM.getDocument");
+    const { nodeId } = await devTools.send("DOM.querySelector", { nodeId: root.nodeId, selector: "h1" });
+    const { fonts } = await devTools.send("CSS.getPlatformFontsForNode", { nodeId });
+    expect(fonts.map(({ familyName }) => familyName).join()).toMatch(/^(\.?PingFang|苹方|蘋方|Microsoft YaHei|微软雅黑)[^,]*$/);
   });
 });
 

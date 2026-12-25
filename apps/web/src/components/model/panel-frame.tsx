@@ -374,7 +374,8 @@ function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, 
       {...hover}
     >
       <Icon ref={ref} size={14} />
-      <span className={cn("leading-4 [writing-mode:vertical-rl]", side === "left" && "rotate-180")}>{label}</span>
+      {/* Latin letters lie on their side, and read up on the left. Chinese ones stand upright, one under the other, on both sides. */}
+      <span className={cn("leading-4 [writing-mode:vertical-rl]", side === "left" && "[&:not(:lang(zh))]:rotate-180")}>{label}</span>
     </button>
   );
 }

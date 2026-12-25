@@ -26,6 +26,9 @@ describe("t", () => {
     setLocale("zh-CN");
     expect(text("parts.found", { count: 1, file: "cell.step" })).toBe("cell.step 中有 1 个零件");
     expect(text("parts.title")).toBe("Parts");
+    // Two Chinese letters have no space between them, but a name keeps its own.
+    expect(text("parts.named", { name: "Lifter" })).toBe("Lifter 会移动");
+    expect(text("parts.named", { name: "升降 平台" })).toBe("升降 平台会移动");
     setLocale("fr");
     expect(text("parts.named", { name: "Lifter" })).toBe("Lifter moves");
   });

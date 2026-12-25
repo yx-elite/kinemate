@@ -1,8 +1,8 @@
 # Languages
 
-Kinemate can show its buttons, menus and messages in more than one language. English is the first
-one, and every other language is made from it. Simplified Chinese comes next. It is a **draft**: only
-the people who make Kinemate see it, until every screen is translated and a person has checked it.
+Kinemate shows its buttons, menus and messages in English and in simplified Chinese. English is written
+first, and every other language is made from it. A new language starts as a **draft**: only the people who
+make Kinemate see it, until every screen is translated and a person has checked it.
 
 Part names, file names, Kinemate, Kinora, STEP and mm are the same in every language.
 
@@ -34,7 +34,7 @@ Two languages that are written differently are not the same one: a computer in t
 doesn't get simplified Chinese. A computer in `en-GB` reads the same English as one in `en-US`, but
 its numbers and dates are written its own way.
 
-The Language row shows only when there is more than one language to pick. To see the drafts, run
+The Language row shows only when there is more than one language to pick. To see drafts and the test language, run
 `pnpm dev`, or start the app with `KINEMATE_DRAFT_LANGUAGES=1`.
 
 ## Write a text
@@ -68,6 +68,9 @@ Numbers and dates come from the same package: `numberText(1234.5, 1)` is "1,234.
 number in a blank is written this way by itself. `listText(names)` is "Lift, Gripper and Belt".
 
 `{{agent}}` is a blank that fills itself with Kinora's name.
+
+Texts that stand one after the other, such as two reasons, are joined by `sentences`, never by a space of your own: a Chinese
+sentence has none after it.
 
 A sentence with a link, keys or bold words in it is still one text. `drawn` in `apps/web/src/lib/drawn.ts`
 puts the drawn thing in its blank, so each language can put it where it belongs:
@@ -113,6 +116,16 @@ answers are its own words, so nothing here changes them. Which language it write
 each turn also starts with its language and the names on it (`screenNow`), so Kinora sends you to the page
 you see.
 
+## Change or add a text: the Chinese too
+
+Every finished language is written in the same change as the English. A test in `packages/words` fails and names
+the texts that are new, or whose English changed since they were translated. Then:
+
+1. Write them in `packages/words/src/zh-CN.json`. The fixed words and the way to write are in the [Chinese word list](chinese-words.md).
+   If you don't read Chinese, let an AI write them with that list, and say so in your pull request.
+2. Run `pnpm --filter @kinemate/words translated`. It notes in `packages/words/made-from/` which English the texts are made
+   from. That is how the test knows.
+
 ## Find what was missed
 
 One of the drafts is a test language, `[Tëšt låñgüågé]`: English with accents, about 40% longer, in
@@ -133,7 +146,11 @@ over each other, so also look at your page yourself in the test language.
 3. Add its file to `resources` in `t.ts`.
 
 The tests in `packages/words` then check every text: it is one that English has, it isn't empty, and it
-has the same blanks. Take `draft` away once a person who speaks the language has checked it on screen.
+has the same blanks. Take `draft` away once a person who speaks the language has checked it on screen. From then
+on no text of it may be missing or old.
+
+While you type in some languages, such as Chinese, the letters of a word come first and the word after. `instrumentation-client.ts`
+keeps those keys away from the whole app, so a field needs no check of its own for Enter.
 
 ## How it works
 

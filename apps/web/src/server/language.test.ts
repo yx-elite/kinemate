@@ -29,11 +29,11 @@ async function shownTo(languages: string) {
 describe("offeredLanguages", () => {
   it("leaves out languages that aren't finished, but not for the people who make Kinemate", () => {
     const ids = () => offeredLanguages().map(({ id }) => id);
-    expect(ids()).toContain("zh-CN");
+    expect(ids()).toContain("en-XA");
     vi.stubEnv("KINEMATE_DRAFT_LANGUAGES", undefined);
-    expect(ids()).toEqual(["en"]);
+    expect(ids()).toEqual(["en", "zh-CN"]);
     vi.stubEnv("NODE_ENV", "development");
-    expect(ids()).toContain("zh-CN");
+    expect(ids()).toContain("en-XA");
   });
 });
 
@@ -47,9 +47,9 @@ describe("setLanguageOf", () => {
   });
 
   it("shows no unfinished language, not even one that was picked before", async () => {
-    await saveSettings({ language: "zh-CN" });
+    await saveSettings({ language: "en-XA" });
     vi.stubEnv("KINEMATE_DRAFT_LANGUAGES", undefined);
-    expect(await shownTo("zh-CN,en-US;q=0.8")).toBe("en-US");
+    expect(await shownTo("en-US")).toBe("en-US");
   });
 
   it("follows the computer when the settings file is broken, so the page that says so can still be read", async () => {

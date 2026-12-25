@@ -11,9 +11,11 @@ import { ShownTheme } from "@/components/settings/theme-picker";
 import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
 
+// Geist has no Chinese. The computer's own font for the page's language writes it, such as Microsoft YaHei.
 const geistSans = Geist({
   variable: "--font-sans",
   subsets: ["latin"],
+  fallback: ["system-ui", "sans-serif"],
 });
 
 const geistMono = Geist_Mono({

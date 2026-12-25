@@ -5,13 +5,12 @@ import { fileURLToPath } from "node:url";
 import { describe, expect, it } from "vitest";
 import { en } from "./en/index.ts";
 import { LANGUAGES, SOURCE_LANGUAGE, TEST_LANGUAGE } from "./languages.ts";
-import { asksFor, FORM, keyOf, type Texts, usedTexts } from "./used-texts.ts";
+import { flat, marksOf } from "./made-from.ts";
+import { asksFor, FORM, keyOf, usedTexts } from "./used-texts.ts";
 
 const here = fileURLToPath(new URL(".", import.meta.url));
 const root = path.join(here, "..", "..", "..");
 
-/** Every text by its whole key, such as "settings.title". */
-const flat = (texts: Texts, at = ""): [string, string][] => Object.entries(texts).flatMap(([key, value]) => (typeof value === "string" ? [[at + key, value]] : flat(value, `${at}${key}.`)));
 const blanksIn = (text: string) => [...new Set([...text.matchAll(/\{\{(.+?)\}\}/g)].map(([, name]) => name))].sort();
 const others = (names: string[]) => names.filter((name) => name !== "count");
 
@@ -63,6 +62,15 @@ describe("the translations", () => {
   it("are one file for each language Kinemate speaks", () => {
     const spoken = LANGUAGES.map(({ id }) => id).filter((id) => id !== SOURCE_LANGUAGE && id !== TEST_LANGUAGE);
     expect(files.sort()).toEqual(spoken.map((id) => `${id}.json`).sort());
+  });
+
+  it.each(files.filter((file) => LANGUAGES.some(({ id, draft }) => !draft && `${id}.json` === file)))("%s has every text, made from the English of today", (file) => {
+    const read = (folder: string) => JSON.parse(readFileSync(path.join(here, folder, file), "utf8"));
+    const written = new Set(flat(read(".")).map(([key]) => keyOf(key)));
+    const marks = Object.entries(marksOf(en));
+    expect(marks.filter(([key]) => !written.has(key)).map(([key]) => key), "not translated yet").toEqual([]);
+    const from = read("../made-from");
+    expect(marks.filter(([key, mark]) => from[key] !== mark).map(([key]) => key), "the English changed. Write these again, then run `pnpm --filter @kinemate/words translated`").toEqual([]);
   });
 
   it.each(files)("%s only has texts English has, none empty, each with the same blanks", (file) => {

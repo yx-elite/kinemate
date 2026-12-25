@@ -5,4 +5,4 @@ export { hasLocale, locale, setLocale } from "./locale.ts";
 export { dateText, listText, numberText, rangeText } from "./numbers.ts";
 export { profileText } from "./profile.ts";
 export { asIs, type Said, say } from "./say.ts";
-export { factsText, inEnglish, inEveryLanguage, t, told } from "./t.ts";
+export { factsText, inEnglish, inEveryLanguage, sentences, t, told } from "./t.ts";

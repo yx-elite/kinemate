@@ -78,8 +78,8 @@ const FACES = [
 ] as const satisfies { name: string; side: ViewSide; right: ViewSide; up: ViewSide }[];
 
 type Colours = (typeof viewCube)["light" | "dark"];
-/** How big a name on a face is, and the most of the face's width it takes: a longer one is written smaller. Both in face widths. */
-const NAME = { size: 0.2, most: 0.88 };
+/** How big a name on a face is, one of a single letter, such as the Chinese 前, and the most of the face's width it takes: a longer one is written smaller. All in face widths. */
+const NAME = { size: 0.2, letter: 0.5, most: 0.88 };
 /** How much of its colour a see-through face keeps, near and far. The names on it stay solid. */
 const GLASS = { light: { near: 0.5, far: 0.32 }, dark: { near: 0.52, far: 0.4 } };
 
@@ -129,8 +129,9 @@ function drawFace(context: CanvasRenderingContext2D, face: (typeof FACES)[number
   context.fillStyle = colours.text;
   const name = t(`cube.face.${face.name}`).toLocaleUpperCase(locale());
   const font = (tall: number) => `700 ${Math.round(size * tall)}px ${pageFont()}`;
-  context.font = font(NAME.size);
-  context.font = font(NAME.size * Math.min(1, (size * NAME.most) / context.measureText(name).width));
+  const tall = name.length === 1 ? NAME.letter : NAME.size;
+  context.font = font(tall);
+  context.font = font(tall * Math.min(1, (size * NAME.most) / context.measureText(name).width));
   context.textAlign = "center";
   context.textBaseline = "middle";
   context.fillText(name, 0, size * 0.01);

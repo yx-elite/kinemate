@@ -1,15 +1,1854 @@
 {
+  "ai": {
+    "problems": {
+      "missing": "Kinemate 在这台电脑上找不到 {{program}}。",
+      "signedOut": "{{program}} 已安装，但你尚未登录。",
+      "keyRejected": "此密钥被拒绝。",
+      "keyNotValid": "{{service}} 提示此 API 密钥无效。",
+      "notAnthropicKey": "这不是 Anthropic API 密钥。它应以 sk-ant- 开头。",
+      "usageLimit": "你的 {{program}} 额度已用完。",
+      "resetsAt": "重置时间：{{time}}。",
+      "resetsOn": "重置时间：{{time}}。",
+      "billing": "你的 API 账户没有余额。",
+      "tooOld": "你的 {{program}} 版本太旧，Kinemate 无法使用。",
+      "update": "将 {{program}} 更新到 {{version}} 或更高版本即可。",
+      "updateFrom": "将 {{program}} 更新到 {{version}} 或更高版本即可。当前版本是 {{found}}。",
+      "keychain": "系统钥匙串不允许 Kinemate 保存或读取你的密钥。",
+      "failed": "出错了。",
+      "noSavedKey": "系统钥匙串中没有保存 API 密钥。重新输入即可。",
+      "noKey": "还没有保存 API 密钥，可在设置中添加。",
+      "testKeyFirst": "先测试密钥，Kinemate 才会保存。",
+      "takesNoKey": "此 AI 不使用 API 密钥。",
+      "noCheck": "{{program}} 没有“{{check}}”检查。",
+      "notAsAsked": "{{program}} 有回答，但不符合要求：{{words}}",
+      "noAnswer": "{{program}} 无法回答。",
+      "noAnswerWithin": "{{program}} 在 {{seconds}} 秒内没有回答。",
+      "stoppedWithoutAnswer": "{{program}} 没有回答就停止了。",
+      "ended": "{{program}} 已结束。",
+      "programEnded": "程序已结束。",
+      "refusedRequest": "{{program}} 拒绝了请求。",
+      "unsure": "{{program}} 没有说明你是否已登录。",
+      "notSignedOutWithin": "{{program}} 在 {{seconds}} 秒内没有退出登录。",
+      "notSignedOut": "{{program}} 无法退出登录。",
+      "stillSignedOut": "{{program}} 已运行完毕，但你仍未登录。",
+      "stoppedBeforeSignIn": "{{program}} 在你登录前停止了。"
+    },
+    "passed": {
+      "signedIn": "已登录",
+      "signedInWith": "已通过 {{plan}} 登录",
+      "signedInWithKey": "已通过 {{service}} API 密钥登录",
+      "withYourKey": "使用你的 API 密钥",
+      "withYourServiceKey": "使用你的 {{service}} API 密钥",
+      "claudePlan": "Claude 订阅",
+      "keySaved": "已保存在系统钥匙串中",
+      "keyNowSaved": "密钥已保存到系统钥匙串",
+      "answered": "已回答，用时 {{seconds}} s",
+      "answeredFor": "已回答，用时 {{seconds}} s · ${{usd}}",
+      "answeredForAbout": "已回答，用时 {{seconds}} s · 约 ${{usd}}",
+      "answeredElsewhere": "已回答，用时 {{seconds}} s · {{where}}。该地址可能不支持联网搜索。"
+    },
+    "runsOn": "在 {{host}} 上运行（来自你的 {{program}} 设置）",
+    "runsOnVariable": "在 {{host}} 上运行（来自环境变量）",
+    "runsNotOn": "未在 {{host}} 上运行：缺少它的密钥",
+    "fixes": {
+      "install": "安装 {{program}}",
+      "signIn": "登录",
+      "newKey": "获取新密钥",
+      "addCredit": "充值",
+      "run": "打开终端并运行",
+      "runInside": "打开终端，运行 {{command}}，然后用以下命令登录"
+    },
+    "keychain": {
+      "save": "系统钥匙串不允许 Kinemate 保存你的 API 密钥。",
+      "read": "系统钥匙串不允许 Kinemate 读取你的 API 密钥。",
+      "delete": "系统钥匙串不允许 Kinemate 删除你的 API 密钥。"
+    },
+    "run": {
+      "installFirst": "Kinemate 在这台电脑上找不到 {{program}}。安装后重试。",
+      "signInFirst": "{{program}} 已安装，但你尚未登录。打开终端，运行 {{command}}，然后重试。",
+      "signInAgain": "{{program}} 提示你尚未登录。登录后重试。",
+      "noPrice": "Kinemate 没有 AI 模型 {{model}} 的价格，无法在达到费用上限时停止运行。换一个有价格的 AI 模型，或在“设置 › AI 设置”中关闭上限。",
+      "noPriceForDefault": "Kinemate 没有此 AI 默认模型的价格，无法在达到费用上限时停止运行。换一个有价格的 AI 模型，或在“设置 › AI 设置”中关闭上限。",
+      "proposalNotSaved": "Kinemate 无法保存方案：{{why}}",
+      "notStopped": "Kinemate 无法结束该程序：{{why}}",
+      "endedEarly": "{{program}} 中途结束：{{why}}",
+      "toolboxMissing": "工具箱未能启动（{{status}}）。",
+      "refused": "AI 模型拒绝了请求。",
+      "tooLong": "AI 模型的回答达到了单次长度上限。",
+      "tooManySteps": "{{agent}} 在一轮中执行了太多操作。",
+      "unknownEnd": "本轮结束，原因未知：{{reason}}。",
+      "noReason": "{{program}} 结束了本轮，但没有说明原因。",
+      "withError": "{{program}} 结束本轮时出错。",
+      "stoppedWithError": "{{program}} 因出错而停止。",
+      "noThread": "{{program}} 没有创建会话。",
+      "noResume": "{{program}} 无法继续之前的会话。",
+      "noInstructions": "此版本的 {{program}} 不支持 {{agent}} 的指令。更新 {{program}} 后重试。"
+    },
+    "chat": {
+      "setUpFirst": "先在设置中配置 AI。",
+      "writeFirst": "先给 {{agent}} 写点内容。",
+      "busy": "{{agent}} 正在 {{module}} 中工作。这台电脑一次只能运行一个。",
+      "stillWorking": "{{agent}} 仍在此对话中工作。先停止它，再删除对话。",
+      "runEnded": "此次运行已结束。",
+      "ended": "此对话已结束。",
+      "startNew": "此对话已结束。可以新建一个对话。",
+      "noSuchMessage": "此对话中没有该消息。",
+      "answeredAlready": "此更改已经答复过了。",
+      "answeredLate": "你的回答来晚了：{{agent}} 已自行继续。",
+      "nothingToUndo": "此对话中没有可撤销的 {{agent}} 更改。",
+      "undoClash_other": "没有撤销：{{names}} 在 {{agent}} 更改之后又被改动过，撤销会丢失那次改动。可以手动更改。",
+      "findWhatMoves": "识别运动部件"
+    },
+    "doing": {
+      "overview": "查看整台设备",
+      "lookingInside": "查看 {{part}} 内部",
+      "lookingAt": "查看 {{part}}",
+      "searching": "搜索“{{words}}”",
+      "onePlace": "查看某一处的零件",
+      "asking": "向你提问",
+      "handingIn": "提交识别结果",
+      "readingCycle": "读取循环",
+      "changingSteps_other": "更改 {{count}} 个步骤",
+      "addingStep": "添加步骤",
+      "removingStep": "删除步骤 {{step}}",
+      "changing": "更改 {{what}}",
+      "askingApproved": "请求更改你已批准的步骤",
+      "playingFrom": "从 {{from}} s 开始播放循环",
+      "playing": "播放循环的 {{from}}–{{to}} s",
+      "choosingStep": "在时间轴上选中步骤 {{step}}",
+      "choosingSteps_other": "在时间轴上选中 {{count}} 个步骤",
+      "namingHides": "找出遮挡步骤 {{step}} 的零件",
+      "suggestingViews_other": "建议 {{count}} 个视图",
+      "planningTour": "规划导览",
+      "suggestingTour_other": "建议包含 {{count}} 个镜头的导览",
+      "readingCamera": "读取相机轨道",
+      "changingShots_other": "更改 {{count}} 个镜头",
+      "addingShot": "添加镜头",
+      "removingShot": "删除镜头",
+      "searchingWeb": "联网搜索",
+      "searchingWebFor": "联网搜索 {{words}}",
+      "reading": "阅读 {{site}}",
+      "readingPage": "阅读网页",
+      "using": "使用 {{tool}}"
+    },
+    "approved": {
+      "question": "{{agent}} 请求更改你已批准的步骤“{{step}}”：{{change}}。{{why}}",
+      "remove": "删除该步骤",
+      "move": "目标位置 {{from}} → {{to}}",
+      "run": "目标工位 {{from}} → {{to}}",
+      "pass": "转移目标 {{from}} → {{to}}",
+      "at": "出现工位 {{from}} → {{to}}",
+      "time": "用时 {{from}} s → {{to}} s",
+      "profile": "速度曲线 {{from}} → {{to}}",
+      "axis": "所在组的轴向 {{from}} → {{to}}",
+      "origin": "所在组的原点 {{from}} → {{to}}",
+      "travel": "所在组的行程 {{from}} → {{to}}",
+      "nothing": "无",
+      "point": "({{x}}, {{y}}, {{z}})",
+      "ownProfile": "自定义（加速 {{up}}%，减速 {{down}}%）",
+      "ownSoftProfile": "自定义（加速 {{up}}%，减速 {{down}}%，圆滑 {{soft}}%）"
+    },
+    "group": {
+      "it": "它",
+      "on": "{{id}} 的安装对象",
+      "carries": "{{id}} 带动的物体",
+      "startsAt": "{{id}} 的起始位置",
+      "spins": "{{id}} 是否连续旋转",
+      "drivenBy": "{{id}} 的驱动来源",
+      "pinnedTo": "{{id}} 的铰接对象",
+      "speed": "{{id}} 的速度",
+      "copies": "{{id}} 的副本"
+    }
+  },
+  "builder": {
+    "checking": "正在检查编辑者…",
+    "viewing": "查看中 · {{who}}",
+    "free": {
+      "chip": "无人编辑",
+      "title": "目前无人编辑",
+      "detail": "开始编辑后即可更改。其他人仍可查看。",
+      "reason": "目前无人编辑此模块。"
+    },
+    "you": {
+      "chip": "编辑者：你",
+      "title": "你正在编辑",
+      "detail": "从 {{time}} 开始。其他人可以查看，但不能更改。"
+    },
+    "otherWindow": {
+      "chip": "编辑者：你，在另一个窗口",
+      "title": "你正在另一个窗口中编辑",
+      "detail": "只有一个窗口可以更改。要在此窗口中更改，先将编辑转到这里。",
+      "reason": "你正在另一个窗口中编辑。"
+    },
+    "yourLast": {
+      "chip": "编辑者：你，正在检查",
+      "title": "正在检查你上次的会话",
+      "detail": "此模块由你在 {{computer}} 上锁定，但锁不属于当前的 Kinemate。Kinemate 正在确认你没有在别处继续编辑。",
+      "reason": "Kinemate 正在检查你上次的会话。"
+    },
+    "yourLastStopped": {
+      "chip": "编辑者：你，已中断",
+      "title": "你上次的会话已中断",
+      "detail": "{{computer}} 上的 Kinemate 在你停止编辑前就关闭了。恢复编辑即可继续。否则，在它关闭约 2 分钟后，其他人就可以接管。",
+      "reason": "你上次的会话在编辑过程中中断了。"
+    },
+    "other": {
+      "chip": "编辑者：{{person}}",
+      "title": "{{person}} 正在编辑",
+      "detail": "在 {{computer}} 上，从 {{time}} 开始。",
+      "detailQuiet": "在 {{computer}} 上。Kinemate 正在确认对方的 Kinemate 是否仍在运行。如果一直没有响应，计时结束后你可以接管。",
+      "reason": "{{person}} 正在编辑此模块。"
+    },
+    "otherStopped": {
+      "title": "{{person}} 没有响应",
+      "detail": "在 {{computer}} 上。对方的 Kinemate 已停止响应，你可以接管。",
+      "reason": "{{person}} 没有响应。你可以接管。"
+    },
+    "unknown": {
+      "chip": "编辑者：未知",
+      "title": "有人正在编辑",
+      "detail": "锁文件已损坏，Kinemate 无法读取编辑者是谁。如果一直如此，计时结束后你可以接管。",
+      "reason": "有人正在编辑此模块。"
+    },
+    "unknownStopped": {
+      "title": "无法确定编辑者",
+      "detail": "锁文件一直处于损坏状态，你可以接管。",
+      "reason": "无法确定编辑者。你可以接管。"
+    },
+    "steps": {
+      "start": "开始编辑",
+      "stop": "停止编辑",
+      "here": "在此窗口中编辑",
+      "resume": "恢复编辑",
+      "resumeIn": "{{time}} 后恢复编辑",
+      "takeOver": "接管",
+      "takeOverIn": "{{time}} 后可接管"
+    },
+    "banner": {
+      "look": "你可以查看，但不能更改。",
+      "checking": "Kinemate 正在检查此模块的编辑者。"
+    },
+    "saveVersion": {
+      "title": "保存版本",
+      "row": "保存版本…"
+    },
+    "stop": {
+      "title": "停止前要保存版本吗？",
+      "about": "你有更改尚未存入任何版本。",
+      "hint": "版本是可以随时返回的保存点。",
+      "dontSave": "不保存"
+    }
+  },
+  "chat": {
+    "title": "对话",
+    "open": "打开对话",
+    "openWithPast": "打开对话，包括以往的对话",
+    "close": "关闭对话",
+    "new": "新建对话",
+    "reading": "正在读取…",
+    "follow": "跟随 {{agent}} 的视线",
+    "seeThrough": "将遮挡物变为半透明",
+    "toNewest": "滚动到最新",
+    "rows": "{{agent}} 做了什么",
+    "find": {
+      "name": "识别运动部件",
+      "withHint": "识别运动部件：{{hint}}"
+    },
+    "start": {
+      "name": "认识 {{agent}}",
+      "title": "这台设备哪里会动？",
+      "about": "{{agent}} 会查看零件，找出输送带、滑动和转动的部分，以及托盘停在哪里。不确定时它会问你，相机会跟随它查看的位置。你也可以向它询问这台设备。",
+      "hint": "你在下方写的内容会作为提示一起发送",
+      "runsOn": "由 {{engine}} 运行",
+      "onlyBuilder": "只有编辑者可以与 {{agent}} 对话。你可以查看它的识别结果。",
+      "cantStart": "Kinemate 无法启动 {{agent}}。"
+    },
+    "status": {
+      "working": "工作中",
+      "thinking": "思考中",
+      "starting": "正在启动 {{agent}}",
+      "stopped": "已停止"
+    },
+    "news": {
+      "working": "{{agent}} 正在工作",
+      "foundMoves": "{{agent}} 已识别运动部件",
+      "done": "{{agent}} 已完成",
+      "seeFound": "查看 {{agent}} 的识别结果"
+    },
+    "ended": {
+      "name": "停止原因",
+      "kept": "{{agent}} 在这里停止了。已识别的内容会保留。",
+      "goOn": "可继续的时间：{{time}}。",
+      "openUsage": "打开用量",
+      "used": "已用 {{percent}}%"
+    },
+    "box": {
+      "hint": {
+        "first": "向 {{agent}} 询问这台设备的情况",
+        "followUp": "继续提问"
+      },
+      "hintOpen": {
+        "first": "向 {{agent}} 询问这台设备的情况，输入 / 使用命令，输入 @ 引用零件",
+        "followUp": "继续提问，输入 / 使用命令，输入 @ 引用零件"
+      },
+      "working": "{{agent}} 正在工作…",
+      "message": "给 {{agent}} 发消息",
+      "ask": "询问 {{agent}}",
+      "send": "发送",
+      "stop": "停止",
+      "stopAgent": "停止 {{agent}}",
+      "things": {
+        "name": "零件和组",
+        "none": "没有该名称的零件或组。",
+        "movingGroup": "运动组",
+        "belt": "输送带",
+        "part": "零件",
+        "assembly": "子装配体"
+      },
+      "chosen": {
+        "name": "消息引用的内容",
+        "remove": "移除 {{thing}}"
+      }
+    },
+    "voice": {
+      "speak": "说话",
+      "speakKeys": "说话（{{keys}}）",
+      "pickModel": "先在“{{page}}”中选择一个语音模型。",
+      "page": "设置 › 语音",
+      "writing": "正在转写你说的话…",
+      "recording": "正在录音",
+      "cancel": "丢弃",
+      "use": "使用这段话"
+    },
+    "commands": {
+      "name": "命令",
+      "none": "没有该名称的命令或技能。",
+      "noSkills": "还没有技能。如果你多次用相同的话让 {{agent}} 识别运动部件，它会提议将其保存为技能。",
+      "about": {
+        "real": "让它像真实设备一样运动",
+        "check": "检查循环能否首尾衔接",
+        "fill": "让设备中布满托盘或工件",
+        "views": "建议展示设备工作的视图",
+        "tour": "建议一段展示导览"
+      },
+      "message": {
+        "real": "让它像真实设备一样运动，采用真实的速度和时间。需要了解什么就问我。",
+        "check": "检查循环能否首尾衔接，并修正每一条标为 Wrong 的问题。",
+        "fill": "问我设备中同时有多少个托盘或工件，并在其他托盘或工件等待的位置添加副本。",
+        "views": "建议一些能展示这台设备工作过程的视图，例如每个工位和整台设备。",
+        "tour": "建议一段能展示这台设备工作过程的导览，从整台设备到每个工位，再回到整台设备。"
+      }
+    },
+    "skill": {
+      "name": "技能",
+      "offer": "将它保存为技能？",
+      "asked_other": "本周你已提出 {{count}} 次：“{{hint}}”",
+      "saving": "正在保存技能",
+      "saved": "已保存。输入 {{key}} 即可使用。",
+      "notNow": "暂不",
+      "yes": "保存"
+    },
+    "model": {
+      "name": "AI 模型",
+      "chosen": "AI 模型和思考强度：{{model}}，{{effort}}",
+      "both": "AI 模型和思考强度",
+      "search": "搜索 AI 模型",
+      "default": "默认 AI 模型",
+      "usesDefault": "使用自带的默认 AI 模型。",
+      "asking": "正在向 {{ai}} 查询 AI 模型…",
+      "none": "没有名为“{{words}}”的 AI 模型。",
+      "effort": "思考强度",
+      "efforts": {
+        "low": "低",
+        "medium": "中",
+        "high": "高",
+        "xhigh": "超高",
+        "max": "最高"
+      }
+    },
+    "tools": {
+      "name": "工具使用",
+      "now": "工具使用：{{choice}}",
+      "choices": {
+        "no": "自动",
+        "yes": "先询问"
+      },
+      "about": {
+        "no": "{{agent}} 会连续查看零件并提交结果，中途不停。它的工具只会读取和提问。",
+        "yes": "每次使用工具前，由你允许或拒绝。"
+      }
+    },
+    "yours": {
+      "edit": "编辑",
+      "editName": "编辑你的消息",
+      "editAbout": "{{agent}} 会从这里重新回答，之后的消息将被移除。",
+      "sendEdited": "发送编辑后的消息"
+    },
+    "tool": {
+      "done": "完成",
+      "failed": "失败",
+      "show": "{{what}}：在 3D 中显示"
+    },
+    "ask": {
+      "asks": "{{agent}} 提问",
+      "asksFirst": "{{agent}} 先征求你的同意",
+      "asksFirstWhat": "{{agent}} 先征求你的同意：{{what}}",
+      "needsAnswer": "{{agent}} 需要你的回答",
+      "kinds": {
+        "change": "更改",
+        "questions": "问题",
+        "question": "问题",
+        "approvedStep": "已批准的步骤",
+        "toolRequest": "工具请求"
+      },
+      "place": "{{place}} / {{all}}",
+      "allow": "允许",
+      "deny": "拒绝",
+      "allowed": "你已允许。",
+      "denied": "你已拒绝。",
+      "you": "你：{{answer}}",
+      "noAnswer": "未回答：{{agent}} 将按现有依据判断。",
+      "runEnded": "未回答：运行已先结束。",
+      "waiting": "正在等待编辑者。",
+      "waitingAnswer": "正在等待编辑者回答。",
+      "recommended": "推荐",
+      "options": "选项",
+      "several": "可多选。",
+      "own": "你自己的回答",
+      "ownHint": {
+        "alone": "你的回答",
+        "beside": "或用自己的话回答",
+        "add": "补充说明"
+      },
+      "sendOwn": "发送你的回答",
+      "send_other": "发送 {{count}} 个回答",
+      "sendAll": "发送回答",
+      "next": "下一个",
+      "skip": "跳过",
+      "skipGuess": "跳过，由你判断",
+      "skipped": "已跳过：由 {{agent}} 自行判断。",
+      "notSent": "Kinemate 无法发送你的回答。"
+    },
+    "change": {
+      "name": "{{agent}} 的更改",
+      "wants": "{{agent}} 想更改运动",
+      "asks": {
+        "motion": "{{agent}} 请求更改运动",
+        "tour": "{{agent}} 请求更改导览"
+      },
+      "because": "原因：{{why}}",
+      "accept": "采纳",
+      "reject": "拒绝",
+      "undoOne": "撤销此更改",
+      "undoAll": "全部撤销（{{changes}}）",
+      "undoAllName": "撤销 {{agent}} 的所有更改",
+      "notUndone": "Kinemate 无法撤销。",
+      "undone": "已撤销。",
+      "rejected": "你已拒绝。",
+      "noAnswer": "未及时答复，因此没有更改。",
+      "notMade": "未更改：{{why}}",
+      "runEnded": "运行已先结束。",
+      "noFit": "不适用于当前循环。"
+    },
+    "changed": {
+      "line": "{{name}}：{{facts}}",
+      "newStep": "{{name}}：新步骤，{{what}}，{{time}}，{{start}}",
+      "removed": "{{name}}：步骤已删除（{{what}}）",
+      "starts": "开始时机 {{from}} → {{to}}",
+      "time": "用时 {{from}} → {{to}} s",
+      "to": "目标位置 {{from}} → {{to}}",
+      "runsTo": "运行到 {{station}}",
+      "runsToNone": "运行时不停靠工位",
+      "passes": "转移目标 {{from}} → {{to}}",
+      "showsUp": "出现在 {{station}}",
+      "stays": "留在原处",
+      "profile": "速度曲线 {{from}} → {{to}}",
+      "profiles": {
+        "air": "气动",
+        "smooth": "平滑",
+        "even": "匀速",
+        "own": "自定义"
+      },
+      "seeThrough_other": "播放时 {{count}} 个零件半透明",
+      "startsOn": "起始时位于 {{holder}}",
+      "mountedOn": "改为安装在 {{name}} 上",
+      "mountedOnNothing": "不再安装在其他组上",
+      "carriesFrom": "接触位置 {{from}} → {{to}}",
+      "liftsFrom": "从 {{from}} 处开始托起",
+      "pushesFrom": "从 {{from}} 处开始推送",
+      "carriesNothing": "不再带动物体",
+      "startsAt": "起始位置 {{from}} → {{to}}",
+      "spins": "改为连续旋转",
+      "turns": "改为来回转动",
+      "turnsWith": "随 {{belt}} 转动（带轮直径 {{diameter}} mm）",
+      "ownSteps": "改为有自己的步骤",
+      "pinned": "与 {{name}} 铰接于 {{point}} mm",
+      "pinMoved": "与 {{name}} 的铰接点 {{from}} → {{to}} mm",
+      "pinnedToNothing": "不再铰接",
+      "point": "[{{x}}, {{y}}, {{z}}]",
+      "speed": "运行速度 {{speed}} mm/s",
+      "noSpeed": "不再设定速度",
+      "adds": "增加 {{copies}}",
+      "copyAt": "{{name}}（{{station}}）",
+      "copyOn": "{{name}}（{{station}}，位于 {{holder}}）",
+      "takesAway": "移除 {{copies}}",
+      "copyStartsAt": "{{name}} 的起始工位 {{from}} → {{to}}",
+      "copyStartsOn": "{{name}} 起始时位于 {{holder}}",
+      "copyNamed": "{{name}} 改名为 {{now}}"
+    },
+    "found": {
+      "name": "运动部件",
+      "newest": "最新方案",
+      "by": "{{person}} 识别于 {{when}}",
+      "savedAs": "已保存为 {{proposal}}。",
+      "belts": "输送带",
+      "movingGroups": "运动组",
+      "stations": "工位",
+      "cycle": "循环草稿",
+      "unsure": "不确定",
+      "fairlySure": "较为确定",
+      "on": "位于 {{holder}}"
+    },
+    "views": {
+      "name": "{{agent}} 建议的视图",
+      "title": "建议的视图",
+      "add": "添加",
+      "addAll": "全部添加",
+      "added": "已添加",
+      "show": "在 3D 中显示“{{view}}”",
+      "addOne": "将“{{view}}”添加到已保存的视图",
+      "takeOut": "将“{{view}}”从已保存的视图中移除",
+      "nothingShows": "“{{view}}”中的零件目前都未显示。",
+      "cantFrame": "其中的零件目前都未显示，无法取景。",
+      "leftOut": "部分视图中没有显示的零件，已略过。",
+      "tooMany": "一个模块最多保存 {{most}} 个视图。先删除一些，再添加。"
+    },
+    "past": {
+      "title": "以往的对话",
+      "here": "这台电脑上以往的对话",
+      "history": "历史记录",
+      "search": "搜索对话",
+      "none": "这台电脑上还没有对话。",
+      "noMatch": "没有提到“{{words}}”的对话。",
+      "count_other": "{{count}} 个对话",
+      "didntEnd": "未正常结束",
+      "cantRead": "Kinemate 无法读取此对话。",
+      "replay": "回放",
+      "stopReplay": "停止",
+      "continue": "继续",
+      "continueAbout": "继续此对话",
+      "busyElsewhere": "{{agent}} 正在另一个对话中工作",
+      "clear": {
+        "name": "清除历史记录",
+        "title": "清除历史记录？",
+        "count_other": "这台电脑上的 {{count}} 个对话",
+        "about": "Kinemate 会从这台电脑上删除关于此模块的所有对话，包括 {{agent}} 的每一步操作。它提交的内容会保留在模块中，所有人都能看到。",
+        "aboutWorking": "Kinemate 会从这台电脑上删除关于此模块的所有对话，包括 {{agent}} 的每一步操作，仍在进行的对话除外。它提交的内容会保留在模块中，所有人都能看到。",
+        "submit": "删除对话",
+        "done": "历史记录已清除"
+      },
+      "delete": {
+        "name": "删除对话：{{chat}}",
+        "title": "删除此对话？",
+        "about": "Kinemate 会从这台电脑上删除“{{chat}}”，包括 {{agent}} 的每一步操作。它提交的内容会保留在模块中，所有人都能看到。",
+        "submit": "删除对话",
+        "done": "对话已删除"
+      }
+    },
+    "move": {
+      "title": "新建运动",
+      "info": "新建运动",
+      "about": "在 3D 视图或列表中点击零件，将其加入或移出。然后在时间轴上为它添加步骤。",
+      "close": "取消新建运动",
+      "name": "运动名称",
+      "unnamed": "运动",
+      "kind": "类型",
+      "kinds": {
+        "slide": "滑动",
+        "turn": "转动",
+        "belt": "输送带"
+      },
+      "way": {
+        "name": "方向",
+        "about": "运动的方向：沿 X、Y 或 Z 轴，或垂直于你选取的面。",
+        "axis": "运动所沿的轴"
+      },
+      "turnsAbout": {
+        "name": "转动轴",
+        "about": "转动所绕的轴：沿 X、Y 或 Z 轴，或垂直于你选取的面。",
+        "axis": "转动所绕的轴"
+      },
+      "sign": "方向的正负",
+      "face": "面",
+      "pickFace": "选取面",
+      "flip": "反向",
+      "pivot": {
+        "at": "转动中心：{{point}}",
+        "point": "{{x}}, {{y}}, {{z}} mm",
+        "middle": "零件的中心",
+        "info": "转动中心",
+        "about": "转动所绕的点。选取销或轴的端面，转动中心会移到该面的中心。",
+        "reset": "还原为零件的中心"
+      },
+      "speed": {
+        "name": "速度",
+        "about": "输送的速度。设为 0 时，每个物体用整段运行时间到达各自的工位。"
+      },
+      "stroke": {
+        "name": "行程",
+        "about": "从一端到另一端的距离。"
+      },
+      "angle": {
+        "name": "角度",
+        "about": "从一端到另一端的转角。"
+      },
+      "drawnAt": {
+        "name": "建模位置",
+        "about": "它在 STEP 模型中所处的位置：一端为 0，另一端为整个行程。拖动滑条来设置。"
+      },
+      "degrees": "{{angle}}°",
+      "parts": "零件",
+      "partsName": "参与运动的零件",
+      "addParts": "在 3D 视图或列表中点击零件来添加。",
+      "takeOut": "移除 {{part}}",
+      "make": "创建运动",
+      "makeName": "创建此运动",
+      "cantJoin": {
+        "moves": "{{part}} 已经随 {{mover}} 运动。",
+        "holds": "{{part}} 包含 {{mover}} 的零件，而 {{mover}} 有自己的运动。",
+        "inside": "{{part}} 在 {{holder}} 中，而 {{holder}} 已在此运动中。"
+      }
+    }
+  },
+  "common": {
+    "cancel": "取消",
+    "close": "关闭",
+    "done": "完成",
+    "back": "返回",
+    "save": "保存",
+    "rename": "重命名",
+    "open": "打开",
+    "copy": "复制",
+    "copied": "已复制",
+    "undo": "撤销",
+    "play": "播放",
+    "pause": "暂停",
+    "chat": "与 {{agent}} 对话",
+    "change": "更改",
+    "tryAgain": "重试",
+    "details": "详细信息",
+    "notSaved": "未保存。{{why}}",
+    "comma": "，",
+    "percent": "{{value}}%",
+    "degrees": "{{value}}°",
+    "metres": "{{value}} m",
+    "mm": "{{value}} mm",
+    "unit": {
+      "metres": "m",
+      "mm": "mm",
+      "degrees": "°",
+      "seconds": "s",
+      "speed": "mm/s",
+      "turnSpeed": "°/s"
+    },
+    "times": {
+      "to": "{{from}} → {{to}} s",
+      "arrow": "{{from}} → {{to}} s",
+      "exact": "{{from}} s → {{to}} s（{{long}} s）"
+    },
+    "asItWas": "重新设置，与原来相同",
+    "resizeEdge": "拖动调整大小 · 双击还原"
+  },
+  "counts": {
+    "parts_other": "{{count}} 个零件",
+    "modules_other": "{{count}} 个模块",
+    "steps_other": "{{count}} 个步骤",
+    "shots_other": "{{count}} 个镜头",
+    "movingGroups_other": "{{count}} 个运动组",
+    "groups_other": "{{count}} 组",
+    "runs_other": "{{count}} 次运行",
+    "tokens_other": "{{tokens}} token"
+  },
+  "cube": {
+    "name": "视图立方体",
+    "face": {
+      "front": "前",
+      "back": "后",
+      "left": "左",
+      "right": "右",
+      "top": "上",
+      "bottom": "下"
+    },
+    "view": {
+      "front": "前视图",
+      "back": "后视图",
+      "left": "左视图",
+      "right": "右视图",
+      "top": "俯视图",
+      "bottom": "仰视图"
+    },
+    "compass": {
+      "north": "北",
+      "east": "东",
+      "south": "南",
+      "west": "西"
+    }
+  },
+  "desktop": {
+    "start": {
+      "licence": "开源软件，Apache 2.0 许可证",
+      "news": "新功能",
+      "more_other": "还有 {{count}} 项",
+      "engine": "正在启动引擎",
+      "workspaces": "正在打开你的工作区",
+      "page": "正在绘制首个页面",
+      "slow": "这次启动需要稍长时间"
+    },
+    "news": {
+      "share": "把设备**分享**成一个文件",
+      "video": "**录制**循环的视频",
+      "tabs": "**分组**和固定标签页",
+      "panels": "按习惯**摆放**面板",
+      "versions": "**保存**版本，随时回退",
+      "voice": "**说话**代替打字",
+      "programs": "五种 AI 程序，任你**选择**"
+    },
+    "menu": {
+      "about": "关于 Kinemate",
+      "hide": "隐藏 Kinemate",
+      "hideOthers": "隐藏其他",
+      "showAll": "全部显示",
+      "quit": "退出 Kinemate",
+      "edit": "编辑",
+      "undo": "撤销",
+      "redo": "重做",
+      "cut": "剪切",
+      "copy": "拷贝",
+      "paste": "粘贴",
+      "pasteAsText": "粘贴并匹配样式",
+      "delete": "删除",
+      "selectAll": "全选",
+      "substitutions": "替换",
+      "showSubstitutions": "显示替换",
+      "smartQuotes": "智能引号",
+      "smartDashes": "智能破折号",
+      "textReplacement": "文本替换",
+      "speech": "语音",
+      "startSpeaking": "开始朗读",
+      "stopSpeaking": "停止朗读",
+      "window": "窗口",
+      "minimise": "最小化",
+      "zoom": "缩放",
+      "front": "前置全部窗口"
+    },
+    "failed": {
+      "title": "Kinemate 无法启动",
+      "gone": "Kinemate 需要关闭",
+      "stopped": "后台程序已停止（退出代码 {{code}}）。",
+      "signal": "后台程序已停止（{{signal}}）。",
+      "late": "后台程序在 3 分钟内没有响应。",
+      "log": "它的输出保存在："
+    }
+  },
+  "errors": {
+    "invalidFile": "{{file}}：{{problem}}",
+    "invalidField": "{{file}} 中的“{{field}}”：{{problem}}",
+    "fileTooBig": "大小为 {{size}} MB，超出了 Kinemate 文件的正常大小",
+    "notJson": "不是有效的 JSON",
+    "newerFormat": "{{file}} 的格式版本为 {{found}}，而当前 Kinemate 最高支持 {{known}}。更新 Kinemate 后即可打开。",
+    "fileBusy": "另一个程序仍在使用此文件。关闭该程序后重试。",
+    "notAllowed": "你没有此文件夹的读写权限。请联系文件夹的所有者，然后重试。",
+    "notAllowedOrBusy": "可能有其他程序正在使用这里的文件，或者你没有此文件夹的读写权限。关闭该程序，或联系文件夹的所有者，然后重试。",
+    "workspaceExists": "此文件夹中已有“{{name}}”。换一个名称或文件夹。",
+    "moduleExists": "此工作区中已有名为“{{name}}”的模块。名称不区分大小写。",
+    "moduleRenamed": "有人已将此模块重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
+    "notAWorkspace": "{{folder}} 不是 Kinemate 工作区：其中没有 workspace.json。",
+    "notAModule": "其中没有 module.json。",
+    "workspaceNotFound": "此工作区不在最近列表中。重新打开它的文件夹即可查看。",
+    "moduleNotFound": "此工作区中没有该模块，它的文件夹可能已被移动或删除。",
+    "folderNotFound": "{{folder}} 不存在，或者不是文件夹。",
+    "folderNotReadable": "Kinemate 没有读取 {{folder}} 的权限。",
+    "lockHeld": "此模块正在编辑中，编辑者：{{who}}。",
+    "workspaceInUse": "{{module}} 正在编辑中，编辑者：{{who}}。请先让对方停止编辑，再删除工作区。没有删除任何内容。",
+    "builder": {
+      "known": "{{person}}（电脑 {{computer}}）",
+      "unknown": "未知用户"
+    },
+    "lockLost": "此模块已被他人接管，你的更改没有保存。",
+    "workspaceAway": "Kinemate 目前无法访问此工作区的文件夹，因此没有做任何更改。请等驱动器恢复连接后重试。",
+    "notBuilding": "要更改此模块，先在此窗口中开始编辑。",
+    "notDeletable": "Kinemate 只会删除自己记录的工作区文件夹，而 {{folder}} 已经不是原来的那个。没有删除任何内容。",
+    "deleteUnfinished": "部分文件无法删除。关闭正在使用它们的程序，然后手动删除 {{folder}}。",
+    "notAStepFile": "“{{file}}”不是 STEP 文件。先从设计软件中将模型导出为 STEP（.step 或 .stp）。",
+    "importCancelled": "导入已取消，没有保存任何内容。",
+    "versionNotFound": "没有版本 {{version}}，它可能已被删除。",
+    "proposalNotFound": "没有方案 {{proposal}}。可以重新识别运动部件。",
+    "motionChanged": "运动已在另一个窗口中更改，因此你的更改没有保存。现在显示的是最新内容。",
+    "chatNotFound": "此对话不在这台电脑上。对话只保存在运行它的电脑上。",
+    "partListMissing": "Kinemate 仍在读取 STEP 文件。等零件清单生成后，再识别运动部件。",
+    "modelNotReady": "此 STEP 文件的 3D 模型尚未生成。请等 3D 视图显示后重试。",
+    "exportNotFound": "此文件已不在导出文件夹中。",
+    "stillChanging": "此模块正在更改中。请稍后重试。",
+    "noSourceRevision": "先导入 STEP 文件，才能保存版本。",
+    "revisionNotFound": "此模块中没有该 STEP 文件。",
+    "stepChanged": "工作区中缺少此 STEP 文件，或者它在导入后被改动过。重新导入此文件即可。",
+    "partNotFound": "此修订版中没有该零件。先处理 STEP 文件。",
+    "modelFileNotFound": "此 STEP 文件还没有该 3D 文件。",
+    "processing": "这台电脑正在处理文件。请等处理结束后再清除本地副本。",
+    "noFileManager": "Kinemate 无法打开文件夹。文件已保存在其中。",
+    "wrongAddress": "Kinemate 只在自己的地址上响应。",
+    "otherWebsite": "只有 Kinemate 自己才能进行更改。",
+    "stopped": "已停止。",
+    "crashed": "Kinemate 遇到了意外问题。请重试，或重新启动 Kinemate。",
+    "noAnswer": "Kinemate 没有响应。",
+    "uploadCut": "上传过程中 Kinemate 停止了响应。",
+    "uploadCancelled": "上传已取消。"
+  },
+  "home": {
+    "description": "用 AI 为 STEP 文件制作设备动画。",
+    "title": "主页",
+    "workspaces": "工作区",
+    "openFolder": "打开文件夹…",
+    "newWorkspace": "新建工作区",
+    "empty": {
+      "about": "从你的第一台设备开始。",
+      "title": "还没有工作区",
+      "detail": "一个工作区就是一个文件夹，对应一台设备，存放设备的各个模块、STEP 文件和已保存的版本。你可以新建一个，也可以打开同事共享的文件夹。"
+    },
+    "folder": {
+      "open": "打开 {{name}}",
+      "cantRead": "无法读取 workspace.json",
+      "empty": "空",
+      "pinned": "已置顶"
+    }
+  },
+  "jobs": {
+    "notStep": "这不是 STEP 文件。",
+    "noParts": "此 STEP 文件中没有零件。",
+    "cannotRead": "OpenCascade 无法读取此 STEP 文件。",
+    "noSolids": "此 STEP 文件中没有 Kinemate 能显示的实体零件。",
+    "tooBig": "仅零件“{{part}}”所需的内存就超过了这台电脑的内存。",
+    "crashed": "处理意外中止。请重试，或将详细信息发给 Kinemate 团队。",
+    "stoppedElsewhere": "处理在 {{person}} 的电脑上中止了。",
+    "workerMissing": "未安装 Kinemate 的几何处理程序。在 Kinemate 文件夹中运行 `uv sync` 即可安装。",
+    "packerMissing": "Kinemate 文件夹中缺少打包程序。重新获取 Kinemate 即可。",
+    "workerWroteNothing": "几何处理程序报告已完成，但没有写出 {{file}}。",
+    "packerWroteNothing": "打包程序报告已完成，但没有写出 {{file}}。",
+    "leftOut_other": "{{count}} 个零件没有实体形状，已略过。"
+  },
+  "look": {
+    "close": "关闭外观设置",
+    "tabs": "设置",
+    "advanced": "高级",
+    "about": "关于{{setting}}",
+    "saved": "已保存",
+    "saving": "正在保存…",
+    "onlyBuilder": "只有编辑者可以保存",
+    "scene": {
+      "title": "场景",
+      "reset": "还原场景",
+      "background": "背景",
+      "backgroundInfo": "设备后方的环境。",
+      "backdrops": {
+        "page": "默认",
+        "studio": "影棚",
+        "studio-soft": "柔光影棚",
+        "studio-dark": "深色影棚",
+        "studio-dark-soft": "深色柔光",
+        "factory": "工厂",
+        "scene": "实景",
+        "colour": "自定义"
+      },
+      "backgroundColour": "颜色",
+      "factory": "工厂设置",
+      "lighting": "光照",
+      "lightingInfo": "照亮设备的环境。",
+      "rooms": {
+        "studio": "工作室",
+        "workshop": "车间",
+        "warehouse": "仓库",
+        "lab": "实验室",
+        "hall": "场馆",
+        "photo-studio": "摄影棚"
+      },
+      "mainLight": "主光",
+      "suns": {
+        "overhead": "顶光",
+        "morning": "低角度",
+        "side": "侧光",
+        "backlit": "逆光"
+      },
+      "brightness": "亮度",
+      "lightDirection": "光照方向",
+      "lightHeight": "光源高度",
+      "lightStrength": "光照强度",
+      "lightColour": "光照颜色",
+      "shadowSoftness": "阴影柔和度",
+      "reflections": "反射",
+      "fillLight": "补光",
+      "colours": "色彩",
+      "coloursInfo": "“鲜明”的对比度更高。",
+      "tones": {
+        "punchy": "鲜明",
+        "natural": "自然"
+      }
+    },
+    "factory": {
+      "reset": "还原工厂",
+      "space": "设备周围空间",
+      "spaceInfo": "也可以拖动地面上的圆形手柄。",
+      "floor": "地面",
+      "floors": {
+        "concrete": "混凝土",
+        "epoxy": "环氧"
+      },
+      "crane": "行车",
+      "layout": "布局",
+      "layoutInfo": "设备各侧摆放的内容。它会随设备的正面转动。",
+      "sides": {
+        "back": "后侧",
+        "left": "左侧",
+        "right": "右侧",
+        "front": "前侧"
+      },
+      "machine": "设备",
+      "machineFront": "设备正面",
+      "zones": {
+        "racks": "货架",
+        "benches": "工作台",
+        "dock": "装卸门",
+        "gate": "大门",
+        "open": "空地"
+      },
+      "zonesShort": {
+        "racks": "货架",
+        "benches": "工作台",
+        "dock": "装卸门",
+        "gate": "大门",
+        "open": "空地"
+      },
+      "presets": "预设",
+      "halls": {
+        "warehouse": "仓库",
+        "assembly": "装配车间",
+        "dock": "装卸区",
+        "empty": "空厂房"
+      },
+      "levels": "货架层数",
+      "fill": "装载量",
+      "fills": {
+        "empty": "空",
+        "half": "半满",
+        "full": "满"
+      },
+      "racksOnly": "用于平面图上的货架。先在某一侧放置货架，才能使用。"
+    },
+    "materials": {
+      "title": "材质",
+      "info": "根据各颜色推测。点击零件，只更改该零件及其相同件。",
+      "reset": "还原材质",
+      "resetPart": "还原此零件",
+      "finding": "正在读取材质",
+      "finish": "材质类型",
+      "finishes": {
+        "aluminium": "铝",
+        "steel": "钢",
+        "polished": "抛光金属",
+        "paint": "喷漆",
+        "plastic": "塑料",
+        "rubber": "橡胶",
+        "glass": "玻璃",
+        "checker-plate": "花纹板",
+        "light-beam": "光束"
+      },
+      "named": {
+        "aluminium": "{{colour}}铝",
+        "steel": "{{colour}}钢",
+        "polished": "{{colour}}抛光金属",
+        "paint": "{{colour}}喷漆",
+        "plastic": "{{colour}}塑料",
+        "rubber": "{{colour}}橡胶",
+        "glass": "{{colour}}玻璃",
+        "checker-plate": "{{colour}}花纹板",
+        "light-beam": "{{colour}}光束"
+      },
+      "changed": "已更改",
+      "guessed": "根据颜色推测",
+      "byHand": "手动选择",
+      "clear": "清除我的选择",
+      "selected": "所选零件",
+      "selectedInfo": "在此选择的材质适用于该零件及其所有相同件。按 Esc 或点击空白处可查看所有材质。",
+      "from": {
+        "colour": "跟随颜色设定",
+        "colours": "跟随各颜色设定",
+        "chosen": "已为此零件单独设定",
+        "copies_other": "已为全部 {{count}} 个相同件设定",
+        "assembly": "与所属子装配体一致",
+        "named": "与 {{assembly}} 一致"
+      },
+      "several": "使用各颜色对应的材质",
+      "colour": "颜色"
+    },
+    "quality": {
+      "title": "画质",
+      "reset": "还原画质",
+      "levels": {
+        "automatic": "自动",
+        "standard": "标准",
+        "high": "高",
+        "ultra": "超高"
+      },
+      "drawnAt": "当前画质",
+      "noChip": "没有显卡：不显示阴影和反射。",
+      "lowers": "视图变慢时自动降低。",
+      "now": "当前：{{level}}。",
+      "nowLowers": "当前：{{level}}。视图变慢时自动降低。",
+      "nowLowered": "当前：{{level}}。视图变慢，已自动降低。",
+      "floorShadow": "地面阴影",
+      "sharpness": "清晰度",
+      "shadowDetail": "阴影精细度"
+    },
+    "picker": {
+      "title": "颜色",
+      "by": "选取方式",
+      "tabs": {
+        "grid": "网格",
+        "spectrum": "光谱",
+        "sliders": "滑块"
+      },
+      "grid": "颜色",
+      "machine": "设备上的颜色",
+      "machineLabel": "设备上的颜色",
+      "parts": {
+        "red": "红",
+        "green": "绿",
+        "blue": "蓝"
+      },
+      "range": "{{part}}，0 到 255",
+      "hex": "{{colour}}的十六进制值",
+      "fromScreen": "从屏幕上取色"
+    },
+    "colours": {
+      "black": "黑色",
+      "white": "白色",
+      "grey": "灰色",
+      "darkGrey": "深灰色",
+      "lightGrey": "浅灰色",
+      "plain": {
+        "red": "红色",
+        "orange": "橙色",
+        "yellow": "黄色",
+        "green": "绿色",
+        "teal": "青色",
+        "blue": "蓝色",
+        "purple": "紫色",
+        "pink": "粉色"
+      },
+      "dark": {
+        "red": "深红色",
+        "orange": "棕色",
+        "yellow": "深黄色",
+        "green": "深绿色",
+        "teal": "深青色",
+        "blue": "深蓝色",
+        "purple": "深紫色",
+        "pink": "深粉色"
+      },
+      "light": {
+        "red": "浅红色",
+        "orange": "浅橙色",
+        "yellow": "浅黄色",
+        "green": "浅绿色",
+        "teal": "浅青色",
+        "blue": "浅蓝色",
+        "purple": "浅紫色",
+        "pink": "浅粉色"
+      }
+    }
+  },
+  "machine": {
+    "noStepFile": "还没有 STEP 文件",
+    "notProcessed": "{{revision}} 尚未处理",
+    "noMotion": "还没有运动",
+    "notStep": "这不是 STEP 文件，只能选择 .step 或 .stp 文件。",
+    "sending": "正在添加文件，{{percent}}%",
+    "opening": "正在打开…",
+    "running": "{{module}}，运行中",
+    "runningUnnamed": "设备，运行中",
+    "takingPictures": "正在生成设备图片",
+    "facts": {
+      "parts": "零件",
+      "different_other": "{{count}} 种",
+      "differentHint": "相同件只算一种",
+      "leftOut_other": "{{count}} 个已略过",
+      "size": "尺寸",
+      "sizeHint": "长 × 宽 × 高",
+      "drawnIn": "设计软件",
+      "drawnInHint": "STEP 文件中记录的设计软件",
+      "cycle": "循环",
+      "anHour": "每小时 {{times}} 次",
+      "anHourHint": "不停机时每小时的循环次数",
+      "movingGroups": "运动组",
+      "movingGroupsHint": "输送带、滑动组和转动组",
+      "steps": "步骤",
+      "tour": "导览",
+      "tourHint": "你制作的展示导览"
+    },
+    "cycle": {
+      "at": "{{now}} / {{cycle}}",
+      "long": "循环，{{cycle}}",
+      "picture": "循环，时长 {{cycle}}"
+    },
+    "builder": {
+      "you": "你",
+      "unknown": "未知用户",
+      "youBuild": "你正在编辑",
+      "youStopped": "你正在编辑，无响应",
+      "builds": "{{person}} 正在编辑",
+      "stopped": "{{person}} 正在编辑，无响应"
+    }
+  },
+  "model": {
+    "preview": "{{revision}} 的 3D 预览：拖动旋转，右键拖动平移，滚动或双指捏合缩放",
+    "waiting": {
+      "noFileDetail": "在概览页面导入一个，几秒后这里就会显示它的零件树。",
+      "toOverview": "前往概览",
+      "versionGone": "此版本的 STEP 文件已不存在",
+      "versionGoneDetail": "有人从模块文件夹中删除了它。此版本无法显示，也无法恢复。",
+      "treeFailed": "Kinemate 无法读取零件树",
+      "stopped": "处理已中止",
+      "onItsWay": "正在生成 3D 模型",
+      "treeNotRead": "尚未读取 {{revision}} 的零件树。",
+      "readTree": "读取零件树",
+      "treeByBuilder": "编辑者的 Kinemate 读取后，这里会显示 {{revision}} 的零件树。",
+      "noModel": "还没有 3D 模型",
+      "notProcessed": "{{revision}} 尚未处理。",
+      "modelByBuilder": "编辑者的 Kinemate 处理完 {{revision}} 后，这里会显示模型。",
+      "opening": "正在打开 3D 模型",
+      "cannotOpen": "Kinemate 无法打开 3D 模型",
+      "cannotOpenDetail": "此浏览器无法显示它。重新加载后重试。",
+      "reload": "重新加载"
+    },
+    "nav": {
+      "back": "返回 {{workspace}}",
+      "pages": "模块页面"
+    },
+    "bar": {
+      "name": "视图",
+      "fitPart": "聚焦所选零件",
+      "belowFloor": "允许转到地面以下",
+      "playTour": "播放导览"
+    },
+    "readouts": {
+      "name": "画面信息",
+      "square": "1 格 = {{length}}",
+      "squareHint": "地面网格的一格",
+      "fps": "{{rate}} 帧/秒",
+      "still": "静止",
+      "draws_other": "{{draws}} 次绘制",
+      "triangles_other": "{{triangles}} 个三角面"
+    },
+    "counters": {
+      "fps": "帧率",
+      "draws": "绘制次数",
+      "triangles": "三角面"
+    },
+    "display": {
+      "name": "显示设置",
+      "panels": "面板",
+      "panelsAbout": "面板的位置。拖动某个面板的标题，只移动该面板。",
+      "panelsOwn": "自定义",
+      "grid": "地面网格",
+      "seeThrough": "透明效果",
+      "seeThroughAbout": "毛玻璃卡片。电脑较慢时，关闭后更流畅。",
+      "arrows": "运动箭头",
+      "arrowsAbout": "指示输送带和长行程运动的方向。",
+      "arrowSize": "箭头大小",
+      "arrowSizes": {
+        "small": "小",
+        "medium": "中",
+        "large": "大"
+      },
+      "labels": "标签",
+      "labelsAbout": "输送带、运动组和工位的名称。",
+      "smallParts": "隐藏小零件",
+      "smallPartsAbout": "隐藏小于此尺寸的零件。仅对此浏览器生效。",
+      "under": "小于 {{size}} mm",
+      "off": "关闭",
+      "hidden_other": "已隐藏 {{count}} 个零件"
+    },
+    "views": {
+      "name": "视图",
+      "title": "已保存的视图",
+      "about": "由编辑者保存，所有人可用。按 Shift 加视图编号即可转到该视图。",
+      "none": "还没有已保存的视图。",
+      "find": "查找视图",
+      "noneFound": "没有该名称的视图。",
+      "nameField": "视图名称",
+      "newName": "视图 {{number}}",
+      "save": "保存视图",
+      "notReady": "模型显示后才能保存视图。",
+      "withSection": "带剖切",
+      "rename": "重命名 {{view}}",
+      "newNameFor": "{{view}} 的新名称",
+      "delete": {
+        "one": "删除 {{view}}",
+        "action": "删除视图",
+        "title": "删除 {{view}}？",
+        "about": "此模块中已保存的一个视图。",
+        "what": "所有打开此模块的人都将看不到它。撤销即可恢复。",
+        "done": "已删除 {{view}}"
+      }
+    },
+    "grip": {
+      "move": "移动 {{name}}",
+      "how": "拖动，或使用方向键"
+    },
+    "placement": {
+      "name": "摆放",
+      "onlyYou": "只有你能看到此更改。编辑者可以为所有人保存。",
+      "up": "哪个方向朝上",
+      "upAbout": "STEP 模型中竖直向上的坐标轴。",
+      "upFromFile": "来自文件",
+      "upAxis": "朝上的轴",
+      "axes": {
+        "z": "Z 轴朝上",
+        "y": "Y 轴朝上"
+      },
+      "front": "哪一侧是正面",
+      "frontAbout": "操作人员所在的一侧。",
+      "frontSide": "正面",
+      "useView": "使用当前视图",
+      "turnCamera": "先将相机转到设备的侧面，不要从上方或下方看。",
+      "clickFace": "点击一个面",
+      "floor": "地面在哪里",
+      "floorAbout": "设备落地的平面，例如地脚的底面。",
+      "floorAt": "{{height}} mm",
+      "lowest": "最低点"
+    },
+    "pick": {
+      "label": {
+        "floor": "地面高度",
+        "front": "正面",
+        "cut": "剖切",
+        "move": "运动方向"
+      },
+      "ask": {
+        "floor": "点击设备落地的平面。",
+        "front": "点击设备正面的一个面。",
+        "cut": "点击一个面，沿它剖切。",
+        "move": "点击一个面，运动方向将与它垂直。"
+      },
+      "missed": {
+        "floor": "这个面不是水平面。换一个朝上或朝下的平面。",
+        "front": "这个面是水平的。换一个位于设备侧面的面。",
+        "cut": "没有点到面。点击设备上的一个面。",
+        "move": "没有点到面。点击设备上的一个面。"
+      }
+    },
+    "section": {
+      "name": "剖切",
+      "none": "不剖切",
+      "flip": "翻转",
+      "pick": "选取面",
+      "pickAnother": "选取另一个面",
+      "remove": "移除剖切",
+      "along": "法向",
+      "at": "{{axis}} 向剖切位置",
+      "atSlant": "法向剖切位置"
+    },
+    "viewing": {
+      "version": "正在查看 {{version}}",
+      "file": "正在查看 STEP 文件 {{revision}}",
+      "readOnly": "只读",
+      "versionAbout": "已保存的版本不会改变。",
+      "versionSame": "模块当前的内容与它完全相同。",
+      "fileAbout": "不是正在使用的 STEP 文件。",
+      "back": "回到当前状态",
+      "backToChange": "回到“当前”才能更改。",
+      "backToSave": "回到“当前”才能保存版本。"
+    },
+    "trying": {
+      "note": "正在试用外观。{{why}}",
+      "onlyBuilder": "只有编辑者可以保存。",
+      "reset": "还原"
+    },
+    "switch": {
+      "menu": "3D 视图显示的内容",
+      "label": "{{module}}。正在显示：{{shown}}",
+      "version": "正在查看 {{version}}，只读",
+      "current": "当前",
+      "currentSameAs": "当前，与 {{version}} 相同",
+      "currentChanged": "当前，有未存入版本的更改",
+      "currentHint": "模块当前的内容，包含尚未存入版本的更改",
+      "changed": "有更改",
+      "none": "还没有版本。保存一个，以后就能回到这里。",
+      "all": "所有版本",
+      "save": "保存版本…",
+      "files": "STEP 文件",
+      "inUse": "使用中"
+    },
+    "panels": {
+      "parts": "零件",
+      "part": "详情",
+      "step": "步骤",
+      "shot": "镜头",
+      "chat": "对话",
+      "open": "展开{{panel}}",
+      "fold": "收起{{panel}}",
+      "foldThis": "收起面板",
+      "leftNames": "左侧面板",
+      "rightNames": "右侧面板",
+      "left": "左侧",
+      "right": "右侧",
+      "floating": "浮动",
+      "topHalf": "上半部分",
+      "bottomHalf": "下半部分",
+      "beside": "作为标签放在{{panel}}旁边",
+      "split": "将此侧分成两半",
+      "share": "与{{panel}}共用一个位置",
+      "resize": "调整面板大小",
+      "resizeLeft": "调整左侧大小",
+      "resizeRight": "调整右侧大小",
+      "resizeHalves": "调整上下两半的大小",
+      "resizeTree": "调整零件树大小",
+      "resizeLook": "调整外观设置大小",
+      "resizeChat": "调整对话大小",
+      "closeTree": "关闭零件树",
+      "closeLook": "关闭外观",
+      "closeChat": "关闭对话"
+    },
+    "empty": {
+      "parts": "还没有零件",
+      "partsDetail": "读取 STEP 文件后会显示在这里。",
+      "part": "未选择零件",
+      "partDetail": "点击设备上的零件，或零件列表中的一行。",
+      "step": "未选择步骤",
+      "stepDetail": "点击时间轴上的步骤或镜头，即可查看和更改。",
+      "motionDetail": "让 {{agent}} 识别运动部件，步骤会显示在时间轴上。"
+    },
+    "show": {
+      "show": "显示",
+      "hide": "隐藏",
+      "only": "只显示此项",
+      "rest": "显示其余零件",
+      "all": "全部显示",
+      "allParts": "显示所有零件"
+    },
+    "tree": {
+      "name": "零件树",
+      "of": "{{revision}} 的零件",
+      "collapse": "全部收起",
+      "search": "搜索零件",
+      "found_other": "找到 {{count}} 个",
+      "keep": "筛选",
+      "filters": {
+        "all": "全部",
+        "visible": "已显示",
+        "hidden": "已隐藏"
+      },
+      "noneNamed": "没有名为“{{words}}”的零件。",
+      "noneHere": "这里没有零件。",
+      "fasteners": "紧固件",
+      "openPart": "展开 {{part}}",
+      "closePart": "收起 {{part}}",
+      "showPart": "显示 {{part}}",
+      "hidePart": "隐藏 {{part}}",
+      "more": "{{part}} 的更多操作",
+      "moreFasteners_other": "{{count}} 个紧固件的更多操作",
+      "showFasteners_other": "显示 {{count}} 个紧固件",
+      "hideFasteners_other": "隐藏 {{count}} 个紧固件",
+      "showCopies_other": "显示 {{count}} 个相同件",
+      "hideCopies_other": "隐藏 {{count}} 个相同件",
+      "open": "展开",
+      "close": "收起",
+      "openInside": "展开所有下级",
+      "fold": "收起零件列表",
+      "unfold": "展开零件列表"
+    },
+    "hidden": {
+      "name": "已隐藏的零件",
+      "only": "只显示 {{part}}",
+      "parts_other": "已隐藏 {{parts}}",
+      "fasteners_other": "已隐藏 {{number}} 个紧固件",
+      "ofThem_other": "其中 {{number}} 个是紧固件",
+      "shown": "已显示紧固件",
+      "maybe_other": "{{number}} 个可能是紧固件"
+    },
+    "fasteners": {
+      "yes": "是",
+      "no": "否",
+      "check": "确认",
+      "title": "确认紧固件",
+      "about": "Kinemate 认为这些可能是紧固件。每个回答适用于该零件的所有相同件。",
+      "list": "待确认的零件",
+      "copies_other": "{{count}} 个相同件",
+      "ask": "{{part}} 是紧固件吗",
+      "askThis": "它是紧固件吗"
+    },
+    "part": {
+      "name": "所选零件",
+      "unselect": "取消选择",
+      "notHere": "不在此修订版中",
+      "notHereDetail": "{{revision}} 中没有此路径的零件。它可能来自其他修订版。",
+      "path": "路径",
+      "type": "类型",
+      "typePart": "零件",
+      "typeAssembly_other": "子装配体，含 {{count}} 个零件",
+      "copies": "相同件",
+      "onlyOne": "仅此一个",
+      "oneOf": "共 {{all}} 个",
+      "fastener": "紧固件",
+      "yesBuilder": "是，由编辑者确认",
+      "noBuilder": "否，由编辑者确认",
+      "maybe": "可能是，尚未确认",
+      "yesByName": "是，根据名称判断",
+      "parent": "上级",
+      "material": "材质",
+      "openInLook": "在外观中打开",
+      "fit": "聚焦"
+    },
+    "menu": {
+      "of": "{{part}} 的菜单",
+      "name": "零件菜单",
+      "partIn": "{{part}} · 属于 {{mover}}",
+      "material": "在外观中打开材质",
+      "changeMaterial": "更改材质",
+      "markFastener": "标记为紧固件",
+      "notFastener": "不是紧固件",
+      "showMover": "突出显示 {{mover}}",
+      "makeMove": "让它运动",
+      "followShot": "用新镜头跟随",
+      "showShot": "用新镜头展示",
+      "addToChat": "添加到对话",
+      "addMover": "将 {{mover}} 添加到对话",
+      "copyNumber": "复制零件号",
+      "copiedNumber": "已复制 {{number}}",
+      "notCopied": "Kinemate 无法复制零件号。",
+      "lookFrom": "查看方向"
+    },
+    "sides": {
+      "front": "前",
+      "back": "后",
+      "left": "左",
+      "right": "右",
+      "top": "上",
+      "bottom": "下"
+    }
+  },
+  "motion": {
+    "step": {
+      "slide": "{{name}} 到 {{to}} mm",
+      "turn": "{{name}} 转到 {{to}}°",
+      "runs": "{{name}} 运行",
+      "runsTo": "{{name}} 运行到 {{station}}",
+      "leaves": "{{name}} 离开设备",
+      "setDown": "{{name}} 放到地面",
+      "setDownAt": "{{name}} 在 {{station}} 放到地面",
+      "passes": "{{name}} 转移到 {{to}}",
+      "passesAt": "{{name}} 在 {{station}} 转移到 {{to}}",
+      "onto": "{{name}} 放到 {{to}} 上",
+      "ontoAt": "{{name}} 在 {{station}} 放到 {{to}} 上"
+    },
+    "holder": {
+      "ground": "地面",
+      "away": "设备外"
+    },
+    "problems": {
+      "nameTwice": "名称“{{name}}”使用了两次。",
+      "nameKept": "名称“{{name}}”已保留，用来表示物料的位置。换一个名称。",
+      "holdsItself": "“{{thing}}”不能由自己承载。",
+      "ridesOnNothing": "“{{thing}}”由“{{on}}”承载，但“{{on}}”不是输送带、滑动组、转动组或物料。",
+      "drawnPastTravel": "“{{group}}”的建模位置是 {{at}}，超出了它的行程 {{travel}}。",
+      "startsPastTravel": "“{{group}}”的起始位置是 {{at}}，超出了它的行程 {{travel}}。",
+      "carriesPastTravel": "“{{group}}”的接触位置是 {{at}}，超出了它的行程 {{travel}}。",
+      "mountedOnNothing": "“{{group}}”安装在“{{on}}”上，但“{{on}}”不是滑动组或转动组。",
+      "turnsWithNoBelt": "“{{group}}”随“{{belt}}”转动，但“{{belt}}”不是输送带。",
+      "beltHasNoSpeed": "“{{group}}”随“{{belt}}”转动，但“{{belt}}”没有速度。先为输送带设定速度（mm/s）。",
+      "copyAtNoStation": "“{{of}}”的副本“{{copy}}”位于“{{station}}”，但“{{station}}”不是工位。",
+      "mountLoop": "这些组的安装关系形成了环路：{{loop}}。",
+      "holdLoop": "这些物料的承载关系形成了环路：{{loop}}。",
+      "runsNoBelt": "步骤“{{step}}”运行“{{belt}}”，但“{{belt}}”不是输送带。",
+      "runsToNoStation": "步骤“{{step}}”运行到“{{station}}”，但“{{station}}”不是工位。",
+      "movesNothing": "步骤“{{step}}”移动“{{group}}”，但“{{group}}”不是滑动组或转动组。",
+      "movesDriven": "步骤“{{step}}”移动“{{group}}”，但“{{group}}”随输送带转动，不能有自己的步骤。",
+      "movesPastTravel": "步骤“{{step}}”将“{{group}}”移动到 {{to}}，超出了它的行程 {{travel}}。",
+      "passesNothing": "步骤“{{step}}”转移“{{thing}}”，但“{{thing}}”不是物料。",
+      "passesToItself": "步骤“{{step}}”将“{{thing}}”转移给了它自己。",
+      "passesToNothing": "步骤“{{step}}”将“{{thing}}”转移到“{{to}}”，但“{{to}}”不是输送带、滑动组、转动组或物料，也不是“{{ground}}”或“{{away}}”。",
+      "putsAtNoStation": "步骤“{{step}}”将“{{thing}}”放到“{{station}}”，但“{{station}}”不是工位。",
+      "waitsForNothing": "步骤“{{step}}”等待“{{before}}”，但“{{before}}”不是步骤。",
+      "waitLoop": "这些步骤互相等待，形成了环路：{{loop}}。",
+      "movesAtOnce": "步骤“{{one}}”和“{{other}}”同时移动“{{group}}”。让其中一个在另一个结束后开始。",
+      "pinnedToItself": "“{{group}}”铰接到了它自己。",
+      "pinnedToNothing": "“{{group}}”铰接到“{{to}}”，但“{{to}}”不是滑动组或转动组。",
+      "pinNeedsThree": "“{{group}}”经由 {{joints}} 个滑动组和转动组（{{names}}）铰接到“{{to}}”。铰接须由三个组构成闭环，例如气缸的活塞杆、缸体和它推动的摆杆。",
+      "pinNeedsTurn": "在“{{group}}”处铰接的闭环中没有转动组。至少需要一个，例如摆杆。",
+      "pinNotFlat": "在“{{group}}”处铰接的闭环不在同一平面内运动：各转动组的轴向须一致，滑动组须垂直于该轴向运动。",
+      "pinTwoDrivers": "在“{{group}}”处铰接的闭环中，只能有一个组带有自己的步骤或起始位置，但 {{names}} 都有。其余的组由铰接带动。",
+      "pinTwoLoops": "“{{group}}”处于两个铰接闭环中。一个滑动组或转动组只能属于一个闭环。"
+    }
+  },
+  "names": {
+    "empty": "输入一个名称。",
+    "tooLong": "名称最多 {{most}} 个字符。",
+    "characters": "名称不能包含这些字符：< > : \" / \\ | ? *",
+    "control": "名称不能包含控制字符。",
+    "startsWithDot": "名称不能以点开头。",
+    "endsWithDot": "名称不能以点结尾，Windows 不允许这样命名。",
+    "keptByWindows": "“{{name}}”是 Windows 的保留名称。换一个名称。",
+    "needsLetter": "模块名称至少要有一个文字或数字。",
+    "noteEmpty": "备注不能为空。",
+    "noteTooLong": "备注最多 {{most}} 个字符。",
+    "noteOneLine": "备注只能有一行。"
+  },
+  "pages": {
+    "overview": "概览",
+    "model": "模型",
+    "look": "外观",
+    "motion": "运动",
+    "versions": "版本"
+  },
+  "places": {
+    "home": "个人文件夹",
+    "documents": "文档",
+    "desktop": "桌面"
+  },
+  "provider": {
+    "name": "AI 服务商",
+    "runsOn": "{{agent}} 使用这台电脑上你自己的 {{program}} 运行。",
+    "notSetUp": "尚未设置。选择用来运行 {{agent}} 的 AI。",
+    "line": {
+      "checking": "正在检查 AI…",
+      "setUp": "接入 AI",
+      "ready": "{{program}} · 就绪",
+      "problem": "{{program}} · 需要修复"
+    },
+    "menu": {
+      "title": "AI",
+      "notSetUp": "AI 未设置",
+      "choose": "选择 Kinemate 连接 AI 的方式。"
+    },
+    "apiKey": "API 密钥",
+    "state": {
+      "name": "状态",
+      "active": "使用中",
+      "checking": "正在检查…",
+      "ready": "就绪",
+      "signedIn": "已登录",
+      "withKey": "API 密钥",
+      "missing": "未安装",
+      "signed-out": "未登录",
+      "too-old": "需要更新",
+      "problem": "需要修复"
+    },
+    "detail": {
+      "withKey": "使用系统钥匙串中的 API 密钥运行。",
+      "signedInAs": "已登录：{{account}}。",
+      "signedIn": "已登录。可以随时进行完整测试。"
+    },
+    "testAgain": "重新测试",
+    "testing": "正在测试…",
+    "testingRing": "正在测试",
+    "use": "使用 {{program}}",
+    "checkAgain": "重新检查",
+    "copyCommand": "复制 {{command}}",
+    "key": {
+      "name": "{{service}} API 密钥",
+      "paste": "粘贴你的 {{service}} API 密钥",
+      "field": "你的 API 密钥",
+      "check": "检查密钥",
+      "about": "测试通过后，会保存到系统钥匙串。",
+      "kept": "只保存在系统钥匙串中，不会写入文件。",
+      "saved": "已保存在系统钥匙串中",
+      "use": "使用密钥",
+      "useSignIn": "使用登录账号",
+      "useInstead": "改用 API 密钥",
+      "remove": "移除密钥",
+      "removeAsk": "移除你的 API 密钥？",
+      "removeAbout": "Kinemate 会将它从系统钥匙串中删除。",
+      "removed": "API 密钥已移除",
+      "thenStops": "重新设置之前，AI 将无法工作。",
+      "thenKeeps": "{{program}} 自己的登录状态不变。",
+      "thenGoesBack": "{{program}} 会改回使用自己的登录。"
+    },
+    "model": {
+      "name": "AI 模型",
+      "about": "{{agent}} 使用的 AI 模型。也可以在对话栏中更改。",
+      "noList": "{{program}} 无法列出 AI 模型，因此由它自行选择。",
+      "ownDefault": "自带默认",
+      "asking": "正在询问 {{program}}…"
+    },
+    "notes": {
+      "webSearch": {
+        "name": "联网搜索",
+        "about": "“先询问”不包括 {{program}} 的联网搜索。"
+      },
+      "services": {
+        "name": "服务",
+        "about": "用 {{command}} 添加服务"
+      }
+    },
+    "signIn": {
+      "browser": "在浏览器中完成登录。",
+      "waiting": "正在等待",
+      "timedOut": "Kinemate 已等待 5 分钟，现已停止。准备好后可以重新登录。",
+      "orRun": "或打开终端并运行 {{command}}"
+    },
+    "signOut": {
+      "name": "退出登录",
+      "ask": "退出 {{program}} 的登录？",
+      "about": "Kinemate 会在你自己的 {{program}} 中运行 {{command}}。",
+      "warning": "这会让 {{program}} 在这台电脑上退出登录，包括终端和其他应用。你可以随时重新登录。",
+      "done": "已退出 {{program}} 的登录"
+    },
+    "checks": {
+      "name": "检查",
+      "done": {
+        "installed": "{{program}} 已安装",
+        "signed-in": "你已登录",
+        "test-question": "测试问题已回答",
+        "key-works": "密钥可用",
+        "key-saved": "密钥已保存到系统钥匙串"
+      },
+      "running": {
+        "installed": "正在查找 {{program}}…",
+        "signed-in": "正在检查登录状态…",
+        "test-question": "正在发送测试问题…",
+        "key-works": "正在验证密钥…",
+        "key-saved": "正在保存密钥…"
+      },
+      "allPassed_other": "{{count}} 项检查通过",
+      "state": {
+        "passed": "通过",
+        "failed": "失败",
+        "running": "进行中",
+        "waiting": "未开始"
+      }
+    },
+    "nextStep": "下一步",
+    "howToInstall": "如何安装"
+  },
+  "runs": {
+    "end": {
+      "done": "已完成",
+      "stopped": "你已停止",
+      "spending-limit": "达到费用上限，已停止",
+      "time-limit": "已停止：{{agent}} 10 分钟没有动作",
+      "plan-limit": "套餐额度已用完",
+      "lock-lost": "已停止：此窗口不再编辑该模块",
+      "failed": "出错了",
+      "app-closed": "Kinemate 关闭时已停止"
+    },
+    "endShort": {
+      "done": "已完成",
+      "stopped": "手动停止",
+      "spending-limit": "费用上限",
+      "time-limit": "长时间无响应",
+      "plan-limit": "套餐额度用完",
+      "lock-lost": "编辑权丢失",
+      "failed": "失败",
+      "app-closed": "Kinemate 已关闭"
+    },
+    "cost": {
+      "about": "约 {{usd}}",
+      "unknown": "费用未知",
+      "unpriced_other": "{{count}} 次运行没有价格，未计入",
+      "asSaid": "由各 AI 给出，按 API 价格计",
+      "none": "还没有运行",
+      "estimated": "按 token 估算",
+      "partly": "部分按 token 估算"
+    }
+  },
+  "search": {
+    "title": "快速搜索",
+    "about": "搜索工作区、模块和设置。",
+    "label": "搜索工作区、模块和设置",
+    "placeholder": "搜索工作区、模块、设置…",
+    "noMatch": "没有匹配的工作区、模块或设置。",
+    "newTab": {
+      "title": "新建标签页",
+      "about": "选择要在新标签页中打开的模块。",
+      "label": "搜索模块",
+      "placeholder": "在新标签页中打开模块…",
+      "noMatch": "没有匹配的模块。"
+    },
+    "results": "搜索结果",
+    "loading": "正在加载…",
+    "move": "选择",
+    "groups": {
+      "workspaces": "工作区",
+      "modules": "模块",
+      "settings": "设置"
+    },
+    "settingAbout": {
+      "profile": "设置",
+      "ai": "服务商 · 账号 · 状态",
+      "voice": "设置",
+      "usage": "设置",
+      "workspaces": "默认文件夹 · 最近列表",
+      "appearance": "主题 · 浅色或深色",
+      "about": "版本 · 许可证 · 设置文件"
+    },
+    "settingWords": {
+      "profile": "个人资料 设置 姓名 名字 名称 昵称 头像 用户",
+      "ai": "AI 设置 人工智能 服务商 提供商 模型 密钥 钥匙串 账号 账户 邮箱 登录 退出登录 测试 套餐 额度 费用",
+      "voice": "语音 设置 麦克风 说话 录音 听写 识别 词汇表",
+      "usage": "用量 设置 费用 花费 运行 统计 token",
+      "workspaces": "工作区 默认文件夹 目录 最近 列表 副本 缓存 设置",
+      "appearance": "界面 外观 主题 深色 浅色 暗色 夜间 模式 跟随系统 面板 透明 字体 文字大小 语言 中文 英文 设置",
+      "about": "关于 版本 许可证 协议 开源 源代码 反馈 设置文件"
+    },
+    "words": {
+      "workspace": "电脑 本机 本地 工作区",
+      "sharedWorkspace": "网络 共享 局域网 工作区",
+      "module": "模块"
+    }
+  },
   "settings": {
     "title": "设置",
-    "profile": { "name": "个人资料" },
-    "ai": { "name": "AI 设置" },
-    "voice": { "name": "语音" },
-    "usage": { "name": "用量" },
-    "workspaces": { "name": "工作区" },
+    "broken": {
+      "title": "Kinemate 无法读取你的设置文件。",
+      "help": "修复该文件，或将它删除以恢复默认设置。"
+    },
+    "profile": {
+      "name": "个人资料",
+      "about": "同事在共享工作区中看到的你。",
+      "title": "名称和头像",
+      "seen": "同事会在你编辑的模块和保存的文件上看到它们，从你下次编辑起生效。",
+      "saved": "个人资料已保存"
+    },
+    "ai": {
+      "name": "AI 设置",
+      "about": "由哪个 AI 运行 {{agent}}、能否正常工作，以及费用多少。",
+      "account": {
+        "title": "账号和额度",
+        "aboutPlan": "从 {{program}} 读取。读取不消耗套餐额度。",
+        "aboutKey": "你的 API 密钥在这台电脑上支付的运行费用。",
+        "aboutProgram": "{{program}} 在这台电脑上的运行费用。",
+        "signedInAs": "登录账号",
+        "paidBy": "付费方式",
+        "plan": "套餐",
+        "payAsYouGo": "按量付费",
+        "programPlan": "{{program}} 套餐",
+        "readingPlan": "正在读取你的套餐…",
+        "key": "API 密钥",
+        "keyKept": "保存在系统钥匙串中",
+        "paidThrough": "通过你自己的 {{program}} 配置付费",
+        "allRuns": "所有运行",
+        "usage": "用量 ›"
+      },
+      "spent": {
+        "name": "已花费",
+        "estimated": "估算",
+        "noPrice": "{{program}} 不提供价格，由 Kinemate 按 token 推算。",
+        "today": "今天",
+        "week": "本周",
+        "month": "本月"
+      },
+      "spendingLimit": {
+        "name": "每次运行的费用上限",
+        "aboutPlan": "仅用于按量付费的运行。使用套餐时，由套餐额度来限制。",
+        "aboutExact": "费用达到此金额时，运行会停止。一般运行约 $0.30，大型设备最多 $1。",
+        "aboutEstimated": "Kinemate 估算的费用达到此金额时，运行会停止。",
+        "switch": "达到费用上限时停止运行",
+        "amount": "费用上限",
+        "offOnPlan": "使用套餐时关闭",
+        "stopAt": "停止运行的金额",
+        "none": "无上限"
+      },
+      "planLimits": {
+        "name": "套餐额度",
+        "all": "套餐中的所有额度。任何一项用完后，要等它重置才能继续运行。",
+        "lastRun": "上次运行后的额度，{{time}}。{{program}} 刚才无法读取你的套餐。",
+        "notYet": "在 {{program}} 能读取你的套餐后，或首次运行后显示。",
+        "reading": "正在读取…",
+        "readAt": "读取于 {{time}}",
+        "readNow": "立即读取",
+        "extra": "额外用量",
+        "extraOn": "开启",
+        "extraOff": "关闭",
+        "resets": "重置时间：{{time}}",
+        "fiveHour": "5 小时",
+        "weekly": "每周",
+        "weeklyAll": "每周，所有 AI 模型",
+        "weeklyOf": "每周，{{model}}",
+        "weeklyOfShort": "每周 {{model}}"
+      },
+      "changes": {
+        "title": "{{agent}} 的更改",
+        "about": "{{agent}} 更改循环中的步骤时如何处理。",
+        "ask": "{{agent}} 更改运动前先询问",
+        "asks": "每项更改都会在时间轴上预览，等你采纳。",
+        "atOnce": "更改立即生效。每一项都可以在对话中撤销。"
+      },
+      "skills": {
+        "title": "技能",
+        "about": "你保存的提示，可以再次发给 {{agent}}。在对话中输入 / 即可使用。",
+        "none": "还没有技能",
+        "noneAbout": "如果一周内向 {{agent}} 提出三次相同的要求，它会提议保存为技能。",
+        "delete": "删除 /{{skill}}",
+        "ask": "删除 /{{skill}}？",
+        "deleteAbout": "它会从 / 列表中移除。你的对话保持不变。",
+        "deleted": "技能已删除"
+      }
+    },
+    "voice": {
+      "name": "语音",
+      "about": "用说话代替打字与 {{agent}} 交流：语音模型、麦克风和词汇表。"
+    },
+    "usage": {
+      "name": "用量",
+      "about": "这台电脑上的每次 AI 运行，按日期和服务商列出，并注明费用。同事看不到。"
+    },
+    "workspaces": {
+      "name": "工作区",
+      "about": "新工作区的位置、你打开过的工作区，以及这台电脑上的副本。",
+      "folders": {
+        "title": "文件夹和最近记录",
+        "about": "新工作区的存放位置，以及最近打开过的工作区。"
+      },
+      "folder": {
+        "name": "默认文件夹",
+        "about": "新工作区的存放位置。",
+        "change": "更改…",
+        "pickAbout": "新工作区默认存放在此文件夹。每次新建时仍可选择其他文件夹。",
+        "use": "使用此文件夹",
+        "saved": "默认文件夹已保存",
+        "picked": "这是 Kinemate 选择的位置，你可以随时更改。"
+      },
+      "recent": {
+        "name": "最近列表",
+        "about": "清除列表不会删除任何文件夹。",
+        "clear": "清除最近列表",
+        "ask": "清除最近列表？",
+        "warning": "主页将不再显示列表中的工作区。文件夹仍在原处，可以重新打开。",
+        "cleared": "最近列表已清除",
+        "empty": "空",
+        "count_other": "{{count}} 个工作区"
+      },
+      "computer": {
+        "title": "这台电脑",
+        "about": "只有这台电脑使用的文件。同事看不到。"
+      },
+      "copies": {
+        "name": "本地副本",
+        "about": "保存在本机磁盘上，加快处理速度。可以放心清除，Kinemate 会重新生成。",
+        "clear": "清除本地副本",
+        "ask": "清除本地副本？",
+        "warning": "Kinemate 会删除这台电脑上的 STEP 文件副本，以及用于快速重新打开的副本。工作区中的文件不受影响。下次处理时会重新复制并从头读取 STEP 文件，因此那一次会慢一些。",
+        "cleared": "本地副本已清除",
+        "empty": "空",
+        "files_other": "{{count}} 个 STEP 文件"
+      }
+    },
     "appearance": {
       "name": "界面",
       "about": "Kinemate 在这台电脑上的界面。",
-      "display": { "title": "显示", "about": "主题、面板和文字大小。" },
+      "display": {
+        "title": "显示设置",
+        "about": "主题、面板和文字大小。"
+      },
       "theme": {
         "name": "主题",
         "about": "在这台电脑上立即生效。",
@@ -18,7 +1857,10 @@
         "system": "跟随系统",
         "notSaved": "主题未保存。{{why}}"
       },
-      "seeThrough": { "name": "透明效果", "about": "3D 视图上的磨砂卡片。关闭后更流畅。" },
+      "seeThrough": {
+        "name": "透明效果",
+        "about": "3D 视图上的毛玻璃卡片。关闭后更流畅。"
+      },
       "panels": {
         "name": "面板",
         "about": "面板在 3D 页面上的位置。拖动标题或名称即可移动。",
@@ -26,7 +1868,12 @@
         "float": "浮动",
         "right": "全部靠右"
       },
-      "textSize": { "name": "文字大小", "about": "3D 视图旁面板中的文字。", "small": "小", "larger": "较大" },
+      "textSize": {
+        "name": "文字大小",
+        "about": "3D 视图旁面板中的文字。",
+        "small": "小",
+        "larger": "较大"
+      },
       "language": {
         "name": "语言",
         "about": "按钮、菜单和消息。零件名称保持不变。",
@@ -34,6 +1881,1465 @@
         "notSaved": "语言未保存。{{why}}"
       }
     },
-    "about": { "name": "关于" }
+    "about": {
+      "name": "关于",
+      "about": "你正在使用的 Kinemate。",
+      "app": {
+        "title": "应用程序",
+        "about": "版本、许可证和设置文件的位置。"
+      },
+      "version": "版本",
+      "licence": "许可证",
+      "source": "源代码",
+      "report": "反馈问题",
+      "openIssue": "在 GitHub 上提交 issue",
+      "file": "设置文件"
+    }
+  },
+  "share": {
+    "button": "分享",
+    "window": {
+      "title": "分享",
+      "fileSaved": "文件已保存",
+      "videoSaved": "视频已保存",
+      "saveFile": "保存文件",
+      "saveVideo": "保存视频",
+      "saving": "正在保存…",
+      "recording": "正在录制…",
+      "noPicture": "还没有画面"
+    },
+    "format": {
+      "name": "分享形式",
+      "html": "HTML 文件",
+      "video": "视频",
+      "bucket": "你的存储桶",
+      "bucketAbout": "来自你自己的 S3 或 R2 存储的链接"
+    },
+    "advanced": {
+      "name": "高级",
+      "changed_other": "已更改 {{count}} 项",
+      "reset": "还原"
+    },
+    "private": {
+      "html": "STEP 文件、对话和零件名称不会随文件发出",
+      "video": "STEP 文件、3D 形状和零件名称不会随视频发出",
+      "info": "文件内容",
+      "htmlInfo": "收到文件的人可以从中提取 3D 形状。",
+      "videoInfo": "视频中只有画面。"
+    },
+    "file": {
+      "name": "文件名",
+      "tooBig": "超出多数邮箱的附件限制",
+      "writing": "正在写入文件",
+      "saved": "已保存"
+    },
+    "version": {
+      "name": "版本",
+      "current": "当前",
+      "currentSameAs": "当前，与 {{version}} 相同"
+    },
+    "fasteners": "紧固件",
+    "watermark": "水印",
+    "background": {
+      "name": "背景",
+      "look": "与外观页面一致",
+      "plain": "纯色"
+    },
+    "html": {
+      "firstView": {
+        "name": "初始视图",
+        "whole": "整台设备"
+      },
+      "motion": "运动",
+      "views": "已保存的视图",
+      "plays": "自动播放",
+      "detail": {
+        "name": "精细度",
+        "full": "完整",
+        "smaller": "较小的文件"
+      },
+      "colours": {
+        "name": "配色",
+        "own": "跟随客户的系统",
+        "light": "始终浅色",
+        "dark": "始终深色"
+      },
+      "preview": "客户看到的效果"
+    },
+    "video": {
+      "shape": "画面比例",
+      "camera": {
+        "name": "相机",
+        "tour": "展示导览",
+        "start": "初始视图"
+      },
+      "speed": {
+        "name": "导览速度",
+        "slow": "慢",
+        "normal": "正常",
+        "fast": "快"
+      },
+      "skips": {
+        "name": "跳过空白",
+        "whole": "跳过没有镜头的时段",
+        "about": "略去没有镜头的时段"
+      },
+      "length": {
+        "name": "时长",
+        "cycles_other": "{{count}} 个循环"
+      },
+      "quality": "画质",
+      "frameRate": "帧率",
+      "colours": {
+        "name": "配色",
+        "light": "浅色",
+        "dark": "深色"
+      },
+      "upTo": "最大 {{size}}",
+      "film": "视频",
+      "filmToFrame": "视频：拖动旋转，右键拖动平移，滚动缩放",
+      "toFrame": "拖动取景，滚动缩放",
+      "resetFraming": "还原取景",
+      "madeWith": "由 Kinemate 制作",
+      "opening": "正在打开设备",
+      "no3d": "此浏览器无法显示 3D 内容。",
+      "cannotShow": "无法显示此设备。",
+      "brokeOff": "录制中断，请重试",
+      "tooMuch": "这台电脑无法录制 {{quality}} {{frames}} 帧/秒的视频",
+      "noVideo": "此浏览器无法制作视频，可改用 Chrome 或 Edge",
+      "recording": "正在录制视频",
+      "gettingReady": "正在准备",
+      "frame": "第 {{made}} 帧，共 {{all}} 帧",
+      "safari": "使用 Safari 时，此页面必须保持可见才能录制。"
+    },
+    "page": {
+      "machine": "{{name}} 的 3D 视图：拖动旋转，右键拖动平移，滚动或双指捏合缩放",
+      "opening": "正在打开设备",
+      "no3d": "此浏览器无法显示 3D 内容，换一个试试。",
+      "noProgram": "在浏览器中打开此文件，即可观看设备运动。",
+      "newer": "此文件由更新版本的 Kinemate 制作，请向发送者重新索取。",
+      "view": "视图",
+      "fit": "适合屏幕",
+      "fullScreen": "全屏",
+      "leaveFullScreen": "退出全屏",
+      "views": "视图",
+      "startView": "初始视图",
+      "madeWith": "由 Kinemate 制作",
+      "player": "播放器",
+      "play": "播放",
+      "pause": "暂停",
+      "time": "循环中的时间",
+      "timeOf": "{{time}} / {{cycle}} 秒",
+      "speed": "速度"
+    }
+  },
+  "shell": {
+    "sidePanel": {
+      "name": "侧面板",
+      "show": "显示侧面板",
+      "hide": "隐藏侧面板",
+      "resize": "调整侧面板大小",
+      "open": "打开面板",
+      "close": "关闭面板"
+    },
+    "main": "主菜单",
+    "logo": "Kinemate 主页",
+    "home": "主页",
+    "search": "搜索",
+    "searchBox": "搜索…",
+    "currentWorkspace": "当前工作区：{{name}}",
+    "notifications": "通知",
+    "otherModules": "其他模块",
+    "modules": "模块",
+    "recent": "最近",
+    "pinned": "已置顶",
+    "addModuleButton": "添加模块",
+    "buildingNow": "正在编辑",
+    "notResponding": "无响应",
+    "moduleIn": "{{workspace}} 中的 {{module}}",
+    "ai": {
+      "label": "AI：{{status}}",
+      "usage": "AI 用量",
+      "payAsYouGo": "按量付费",
+      "plan": "{{program}} 套餐",
+      "used": "{{limit}} {{used}}%",
+      "spentToday": "今天 {{usd}}",
+      "today": "今天",
+      "month": "本月"
+    },
+    "profile": {
+      "label": "你的个人资料和设置",
+      "labelUpdate": "你的个人资料和设置：更新已就绪",
+      "who": "{{user}}（电脑 {{computer}}）",
+      "restart": "重启以更新",
+      "edit": "编辑个人资料",
+      "help": "帮助和文档",
+      "report": "反馈问题",
+      "about": "关于 Kinemate",
+      "theme": "主题",
+      "themes": {
+        "light": "浅色",
+        "dark": "深色",
+        "system": "自动"
+      }
+    },
+    "update": {
+      "title": "更新已就绪",
+      "restart": "重启"
+    },
+    "face": {
+      "another": "换一张头像",
+      "yours": "你的头像",
+      "shuffle": "随机",
+      "name": "显示名称",
+      "nameHint": "保存在共享的工作区文件中，同事能看到你的名称和头像。",
+      "background": "背景",
+      "colours": {
+        "rose": "玫瑰",
+        "peach": "蜜桃",
+        "lemon": "柠檬",
+        "mint": "薄荷",
+        "aqua": "水蓝",
+        "sky": "天蓝",
+        "lilac": "丁香",
+        "pink": "粉红"
+      }
+    },
+    "addModule": {
+      "title": "添加模块",
+      "about": "设备的一个组成部分。它的 STEP 文件也可以稍后添加。",
+      "name": "名称",
+      "nameExample": "例如：进料段",
+      "drop": "将它的 STEP 文件拖到这里",
+      "orClick": "或点击选择文件",
+      "chosen": "{{size}} · 点击更换",
+      "folder": "所在文件夹：{{folder}}",
+      "submit": "添加模块"
+    },
+    "stepFile": "STEP 文件",
+    "newWorkspace": {
+      "title": "新建工作区",
+      "about": "一个客户项目对应一个文件夹，包含它的所有模块。",
+      "name": "名称",
+      "nameExample": "例如：4 号线输送机",
+      "submit": "创建工作区",
+      "savedIn": "保存在 {{folder}}",
+      "findingFolder": "正在查找你的默认文件夹…",
+      "noFolder": "还没有文件夹",
+      "folder": {
+        "title": "选择文件夹",
+        "about": "选择用来存放新工作区的文件夹。",
+        "submit": "使用此文件夹"
+      }
+    },
+    "openWorkspace": {
+      "title": "打开工作区",
+      "about": "选择以 .kinemate 结尾的文件夹，或粘贴它的路径，例如网络共享中的文件夹。",
+      "submit": "打开工作区"
+    },
+    "folders": {
+      "places": "位置",
+      "computer": "这台电脑",
+      "drives": "驱动器",
+      "up": "上一级文件夹",
+      "path": "文件夹路径",
+      "go": "前往",
+      "list": "文件夹",
+      "empty": "这里没有文件夹。",
+      "workspace": "工作区"
+    },
+    "workspaceMenu": {
+      "label": "{{name}} 的更多操作",
+      "addModule": "添加模块…",
+      "pin": "置顶",
+      "unpin": "取消置顶",
+      "copyPath": "复制路径",
+      "pathCopied": "路径已复制",
+      "pathNotCopied": "Kinemate 无法复制路径。",
+      "showInFinder": "在访达中显示",
+      "showInExplorer": "在文件资源管理器中显示",
+      "remove": "从列表中移除",
+      "removed": "{{name}} 已从列表中移除。它的文件夹仍在原处。",
+      "delete": "删除工作区"
+    },
+    "deleteWorkspace": {
+      "title": "删除 {{name}}？",
+      "about": "这会删除工作区文件夹，以及其中的所有模块、STEP 文件和版本，对所有使用者都生效。这台电脑上与这些模块有关的对话也会删除。此操作无法撤销。",
+      "submit": "删除工作区",
+      "done": "已删除 {{name}}"
+    },
+    "typeToConfirm": "输入 {{name}} 以确认",
+    "errorDetails": {
+      "about": "Kinemate 停止前的最后几行日志。其中不含你的用户名。",
+      "report": "在 GitHub 上反馈"
+    },
+    "clearSearch": "清除搜索",
+    "soon": "即将推出",
+    "chosen": "{{label}}：{{choice}}"
+  },
+  "shortcuts": {
+    "names": {
+      "shortcuts": "键盘快捷键",
+      "search": "搜索",
+      "settings": "设置",
+      "sidePanel": "显示或隐藏侧面板",
+      "newTab": "新建标签页",
+      "closeTab": "关闭标签页",
+      "reopenTab": "重新打开关闭的标签页",
+      "reloadTab": "重新加载标签页",
+      "nextTab": "下一个标签页",
+      "previousTab": "上一个标签页",
+      "pickTab": "切换到指定标签页",
+      "undo": "撤销",
+      "redo": "重做",
+      "saveVersion": "保存版本",
+      "fit": "适合屏幕",
+      "resetView": "还原视图",
+      "lookFrom": "从某一侧查看",
+      "savedView": "转到已保存的视图",
+      "findPart": "查找零件",
+      "hide": "隐藏或显示零件",
+      "showAll": "显示所有零件",
+      "showOnly": "只显示该零件",
+      "unselect": "取消选择",
+      "play": "播放或暂停",
+      "cycleStart": "回到开头",
+      "stepBeside": "上一个或下一个步骤",
+      "nudgeStep": "微调步骤或镜头的时间",
+      "deleteStep": "删除步骤或镜头",
+      "splitShot": "在播放头处拆分镜头",
+      "ask": "给 {{agent}} 发消息",
+      "addToChat": "将零件添加到对话",
+      "talk": "与 {{agent}} 语音对话",
+      "send": "发送",
+      "newLine": "换行",
+      "tour": "开始或停止导览"
+    },
+    "areas": {
+      "everywhere": "所有页面",
+      "tabs": "标签页",
+      "module": "模块",
+      "versions": "版本",
+      "view": "3D 视图",
+      "parts": "零件",
+      "timeline": "时间轴",
+      "chat": "与 {{agent}} 对话",
+      "tour": "展示导览"
+    },
+    "keys": {
+      "space": "空格",
+      "click": "点击"
+    },
+    "panel": {
+      "title": "键盘快捷键",
+      "everyPage": "这些快捷键在所有页面都可用。",
+      "thisPage": "{{page}}页面和所有页面的快捷键。"
+    }
+  },
+  "speech": {
+    "models": {
+      "parakeetV3": "速度快。支持 25 种欧洲语言。",
+      "parakeetUnified": "仅支持英语。英语效果最好。",
+      "parakeetV2": "速度快。仅支持英语。",
+      "whisperTiny": "文件最小。适合先试用语音。",
+      "whisperLarge": "支持语言最多，约 100 种。没有 GPU 时较慢。",
+      "senseVoice": "速度快。适合中文、日语和韩语。",
+      "nemotron": "支持 27 种语言，包括阿拉伯语、印地语和日语。"
+    },
+    "quality": {
+      "fair": "一般",
+      "good": "较好",
+      "veryGood": "很好",
+      "excellent": "极佳"
+    },
+    "errors": {
+      "off": "语音输入已关闭，可在“设置 › 语音”中开启。",
+      "pickModel": "先在“设置 › 语音”中选择一个语音模型。",
+      "unknownModel": "Kinemate 无法识别此语音模型。",
+      "ended": "这段录音已结束。可以重新说话。",
+      "tooLong": "录音已达到 10 分钟并停止。剩下的内容可以再录一段。",
+      "notWhole": "音频数据不完整。",
+      "cannotLoad": "Kinemate 无法加载 {{model}}。",
+      "windowsNeeds": "在 Windows 上，需要安装最新的 Microsoft Visual C++ Redistributable（2015–2022，x64），然后重新启动 Kinemate。",
+      "cannotStart": "{{model}} 无法开始听写，请重试。",
+      "cannotWrite": "{{model}} 无法转写你说的话。录短一些再试。",
+      "addKey": "先在“设置 › 语音”中添加你的 OpenAI API 密钥。",
+      "setUpService": "先在“设置 › 语音”中设置语音服务。",
+      "wholeAddress": "要填写完整地址，以 https:// 开头。",
+      "addressStart": "地址必须以 https:// 或 http:// 开头。",
+      "addressHoldsKey": "地址中不要包含用户名和密码。密钥应填在 API 密钥框中。",
+      "cannotReach": "Kinemate 无法连接 {{host}}。检查网络连接，然后重试。",
+      "keyRefused": "语音服务拒绝了 API 密钥，可在“设置 › 语音”中检查。",
+      "serviceAnswered": "语音服务返回了 {{status}}。",
+      "serviceSaid": "返回内容：{{words}}",
+      "noText": "语音服务有响应，但没有返回文字。"
+    },
+    "download": {
+      "cannotReach": "Kinemate 无法连接下载服务器。检查网络连接，然后重试。",
+      "serverAnswered": "下载服务器返回了 {{status}}。请稍后重试。",
+      "stoppedShort": "下载提前中断：只收到 {{done}} / {{size}} 字节。请重试。",
+      "wrongFile": "下载的文件与预期不符，已删除。请重试。",
+      "failed": "下载失败，请重试。"
+    }
+  },
+  "tabs": {
+    "row": "打开的标签页",
+    "new": "新建标签页",
+    "all": "所有标签页",
+    "close": "关闭 {{name}}",
+    "menu": {
+      "newRight": "在右侧新建标签页",
+      "reload": "重新加载",
+      "pin": "固定",
+      "unpin": "取消固定",
+      "addToNewGroup": "添加到新分组",
+      "addToGroup": "添加到分组",
+      "newGroup": "新建分组",
+      "leaveGroup": "移出分组",
+      "arrange": "整理标签页",
+      "groupByWorkspace": "按工作区分组",
+      "sort": "按名称排序",
+      "undoGroups": "取消所有分组",
+      "closeOthers": "关闭其他标签页",
+      "closeRight": "关闭右侧标签页",
+      "reopen": "重新打开关闭的标签页"
+    },
+    "group": {
+      "label_other": "分组 {{name}}，{{count}} 个标签页",
+      "name": "分组名称",
+      "newTab": "在分组中新建标签页",
+      "open": "展开",
+      "fold": "收起",
+      "undo": "取消分组",
+      "close": "关闭分组"
+    },
+    "window": {
+      "minimise": "最小化",
+      "maximise": "最大化",
+      "restore": "还原"
+    }
+  },
+  "timeline": {
+    "about": "{{name}}：{{says}}",
+    "does": {
+      "extends": "伸出 {{from}} → {{to}} mm",
+      "retracts": "缩回 {{from}} → {{to}} mm",
+      "staysAt": "保持在 {{at}} mm",
+      "turns": "转动 {{from}}° → {{to}}°",
+      "runs": "正向运行",
+      "runsTo": "正向运行到 {{station}}",
+      "leaves": "离开设备",
+      "setDown": "放到地面",
+      "setDownAt": "在 {{station}} 放到地面",
+      "passes": "转移到 {{to}}",
+      "passesAt": "在 {{station}} 转移到 {{to}}",
+      "onto": "放到 {{to}} 上",
+      "ontoAt": "在 {{station}} 放到 {{to}} 上"
+    },
+    "fact": {
+      "extends": "伸出",
+      "retracts": "缩回",
+      "staysAt": "保持在",
+      "turns": "转动",
+      "mm": "{{from}} → {{to}} mm",
+      "degrees": "{{from}}° → {{to}}°",
+      "runsTo": "运行到",
+      "runs": "运行",
+      "forward": "正向",
+      "leaves": "离开",
+      "machine": "设备",
+      "setDown": "放下位置",
+      "onGround": "地面",
+      "passes": "转移到",
+      "onto": "放到",
+      "when": "时段"
+    },
+    "label": {
+      "runsTo": "到 {{station}}",
+      "runs": "运行",
+      "leaves": "离开"
+    },
+    "start": {
+      "first": "最先开始",
+      "firstWait": "最先开始，等待 {{seconds}} s",
+      "after": "在 {{name}} 之后",
+      "afterWait": "在 {{name}} 之后，等待 {{seconds}} s",
+      "with": "与 {{name}} 同时",
+      "withWait": "与 {{name}} 同时，等待 {{seconds}} s"
+    },
+    "sections": {
+      "belts": "输送带",
+      "movingGroups": "运动组",
+      "noStation": "不在工位旁",
+      "pulleys": "联动带轮",
+      "carried": "物料"
+    },
+    "row": {
+      "turnsWith": "随 {{belt}} 转动",
+      "follows": "随 {{belt}}",
+      "round": "第 {{n}} 轮",
+      "addStep": "在此为 {{name}} 添加步骤",
+      "approve": "批准 {{name}}",
+      "approveAll": "批准此行的所有步骤",
+      "someApproved": "部分步骤已批准。点击可全部批准。"
+    },
+    "bar": {
+      "approved": "已批准",
+      "waiting": "{{agent}} 建议的更改"
+    },
+    "approved": "已批准。点击可取消批准。",
+    "approvedBy": "由 {{name}} 批准。点击可取消批准。",
+    "chart": {
+      "rows": "行",
+      "steps": "时间轴上的步骤",
+      "find": "查找零件",
+      "found": "{{found}} / {{all}}",
+      "ok": "OK",
+      "okHint": "已批准",
+      "ruler": "标尺",
+      "rulerHint": "点击或拖动来移动播放头",
+      "target": "目标 {{time}}",
+      "inSight": "当前可见的循环区段",
+      "zoomOut": "缩小",
+      "zoomIn": "放大",
+      "fit": "显示整个循环"
+    },
+    "list": {
+      "name": "步骤",
+      "done": "已完成",
+      "running": "运行中"
+    },
+    "dock": {
+      "name": "时间轴",
+      "resize": "调整时间轴大小",
+      "fold": "收起时间轴",
+      "unfold": "展开时间轴",
+      "toStart": "回到开头",
+      "nextStep": "下一个步骤",
+      "loop": "循环播放",
+      "pauseEach": "每个步骤后暂停",
+      "speed": "速度",
+      "speedNow": "速度：{{speed}}",
+      "speedHint": "播放速度",
+      "time": "循环中的时间",
+      "clock": "{{now}} / {{cycle}} s",
+      "view": "3D 视图显示的内容",
+      "freeView": "自由视图",
+      "moving_other": "{{count}} 个运动中",
+      "waiting": "等待中",
+      "hint": "点击步骤即可打开。",
+      "hintZoom": "点击步骤即可打开。双指捏合，或按住 Ctrl 滚动，可以缩放。",
+      "draft": "{{agent}} 的草稿",
+      "change": "{{agent}} 的更改",
+      "acceptAll": "全部采纳",
+      "acceptAllHint": "保存 {{agent}} 识别的全部内容",
+      "criticalPath": "关键路径",
+      "criticalPathHint": "显示决定循环时间的步骤",
+      "decide_other": "{{count}} 个步骤决定循环时间",
+      "lines": "显示步骤之间的所有连线",
+      "showAs": "循环的显示方式",
+      "timeline": "时间轴",
+      "steps": "步骤"
+    },
+    "cycle": {
+      "now": "循环 {{time}}",
+      "name": "循环时间",
+      "overTarget": "超出目标 {{seconds}} s",
+      "underTarget": "比目标短 {{seconds}} s",
+      "targetTitle": "目标循环时间",
+      "targetInfo": "你希望达到的循环时间，会标在时间轴上。",
+      "target": "目标",
+      "over": "超出 {{seconds}} s",
+      "under": "富余 {{seconds}} s",
+      "onTarget": "符合目标",
+      "noTarget": "还没有目标",
+      "clear": "清除"
+    },
+    "menu": {
+      "openStep": "打开步骤",
+      "approve": "批准",
+      "unapprove": "取消批准",
+      "showParts": "突出显示相关零件",
+      "addStep": "在此添加步骤",
+      "followInShot": "用新镜头跟随",
+      "chatAboutRow": "与 {{agent}} 讨论",
+      "approveRow": "批准所有步骤",
+      "unapproveRow": "取消全部批准",
+      "arrow": "箭头",
+      "arrows": {
+        "belt": {
+          "always": "始终",
+          "stops": "随输送带",
+          "never": "从不"
+        },
+        "move": {
+          "auto": "自动",
+          "always": "始终",
+          "never": "从不"
+        }
+      }
+    },
+    "locked": {
+      "answerFirst": "先在对话中采纳或拒绝 {{agent}} 的更改。",
+      "acceptFirst": "全部采纳后才能更改此步骤。",
+      "builderAccepts": "只有编辑者可以采纳 {{agent}} 的草稿。",
+      "motion": "只有编辑者可以更改运动。",
+      "camera": "只有编辑者可以更改相机。"
+    },
+    "step": {
+      "name": "步骤：{{step}}",
+      "close": "关闭步骤",
+      "delete": "删除步骤",
+      "help": "此步骤",
+      "helpInfo": "拖动色条可移动步骤，拉动右边缘可调整用时，按 Shift 加方向键可微调。",
+      "starts": {
+        "name": "开始",
+        "first": "最先",
+        "after": "之后",
+        "with": "同时"
+      },
+      "follows": "参照的步骤",
+      "wait": "等待",
+      "time": "用时",
+      "guess": "估计",
+      "confirmGuess": "确认 {{agent}} 的估计",
+      "angle": "角度",
+      "stroke": "行程",
+      "topSpeed": "最高速度",
+      "topSpeedInfo": "输入速度，用时会随之改变。",
+      "profile": {
+        "name": "速度曲线",
+        "info": "运动如何加速和减速。拖动拐点可自定义。",
+        "air": "气动",
+        "smooth": "平滑",
+        "even": "匀速",
+        "own": "自定义",
+        "speedsUp": "加速度 {{speed}} mm/s²",
+        "speedsUpTurn": "加速度 {{speed}} °/s²",
+        "oneSpeed": "速度恒定"
+      },
+      "passesTo": "转移到",
+      "passesToInfo": "从此步骤开始，由谁承载它。转移时它的位置不变。放到另一个物料上（例如托盘），它会随之移动。放到地面，它会留在原处。选择“设备外”，它会离开设备并淡出。",
+      "ground": "地面",
+      "away": "设备外",
+      "showsUpAt": "出现在",
+      "showsUpAtInfo": "用于重新进入设备的物体：它淡入出现的工位。如果只是转移，保持“原处”即可。",
+      "whereItIs": "原处",
+      "whatItStarts": "由它触发的步骤",
+      "allStepsGroup": "此组（适用于所有步骤）",
+      "allStepsBelt": "此输送带（适用于所有步骤）",
+      "mountedOn": "安装在",
+      "mountedGroupInfo": "安装在另一个组上的组会随之移动，例如升降机上的夹爪。适用于该组的所有步骤。",
+      "mountedBeltInfo": "安装在滑动组或转动组上的输送带会随之移动，带上的物体也一样，例如升降机上的一段输送机。适用于该输送带的所有步骤。",
+      "nothing": "无",
+      "carries": {
+        "name": "带动",
+        "info": "它从接触位置起带动的物体。托起：升降机构将物体抬起，返回时在接触位置将它放回原来的承载处。推送：推送机构带着物体前进，开始返回时将它留在推到的位置。适用于该组的所有步骤。",
+        "choice": "带动上面的物体",
+        "no": "无",
+        "lifts": "托起",
+        "pushes": "推送"
+      },
+      "meetsAt": "接触位置",
+      "meetsAtInfo": "它接触到物体时已走过的行程。例如顶升机构上升 10 mm 后碰到托盘，接触位置就是 10。",
+      "startsAt": "起始位置",
+      "startsAtInfo": "循环开始时它所处的位置，可以与 STEP 模型中的位置不同。例如挡停器在模型中是落下的，而循环开始时是升起的。适用于该组的所有步骤。",
+      "speed": "速度",
+      "speedInfo": "输送带的输送速度。每个物体以此速度移动，到达工位后等待。设为 0 时，每个物体用整段运行时间到达各自的工位。适用于该输送带的所有运行。",
+      "approve": "批准步骤",
+      "approved": "已批准",
+      "approveHint": "批准此步骤",
+      "why": "{{name}}{{why}}",
+      "whyName": "{{agent}}：",
+      "seeThrough": {
+        "name": "播放时半透明",
+        "proposed": "建议",
+        "accepted": "已采纳",
+        "accept": "采纳",
+        "remove": "移除"
+      }
+    },
+    "graph": {
+      "name": "运动过程的速度",
+      "speedUp": "加速时长",
+      "slowDown": "减速时长",
+      "ofMove": "占运动的 {{percent}}%",
+      "held": "{{seconds}} s · {{percent}}%",
+      "speed": "{{speed}} mm/s",
+      "speedTurn": "{{speed}} °/s",
+      "soft": "圆滑拐点",
+      "softInfo": "将加减速段变为 S 形曲线，让运动平缓启停。"
+    },
+    "camera": {
+      "name": "相机",
+      "fold": "收起相机轨道",
+      "unfold": "展开相机轨道",
+      "shots": "时间轴上的镜头",
+      "automatic": "自动",
+      "automaticHint": "这些镜头由 Kinemate 生成",
+      "cycle": "循环",
+      "cycleHint": "影片跨越设备的多个循环。选择在这里显示哪一个。",
+      "cycles": "导览的循环",
+      "nextCycle": "导览的下一个循环",
+      "cycleOf": "{{cycle}} / {{cycles}}",
+      "menu": "相机菜单",
+      "add": "在此添加镜头",
+      "gap": "这里没有镜头：影片会跳过这一段",
+      "shot": "镜头 {{n}}：{{title}}",
+      "covered": "被后面的镜头覆盖",
+      "wayInNow": "转场：{{way}}",
+      "wayNext": "以{{way}}进入下一个镜头",
+      "waySkips": "{{way}}：影片跳到下一个镜头",
+      "newShotAt": "用当前视图新建镜头，位于 {{seconds}} s",
+      "splitHere": "在此拆分镜头",
+      "newShotRuns": "新镜头从 {{from}} s 到 {{to}} s。",
+      "made": "这些镜头由 Kinemate 根据运动生成。",
+      "madeChange": "这些镜头由 Kinemate 根据运动生成。更改任意一个后，它们就成为你自己的镜头。",
+      "playHere": "从此处播放",
+      "split": "在播放头处拆分",
+      "duplicate": "创建副本",
+      "delete": "删除",
+      "playTour": "播放导览",
+      "words": "文字",
+      "addCycle": "添加一个循环",
+      "ask": "让 {{agent}} 制作导览",
+      "remake": "根据运动重新生成",
+      "remakeTitle": "根据运动重新生成导览？",
+      "remakeAbout": "每个运动对象一个镜头，按循环顺序排列。",
+      "remakeWarning": "你的镜头会被替换。撤销即可恢复。",
+      "remakeButton": "重新生成",
+      "remade": "已根据运动重新生成导览"
+    }
+  },
+  "tour": {
+    "name": "展示导览",
+    "role": "导览",
+    "shots": "镜头",
+    "newShot": "新镜头",
+    "noShot": "这里没有镜头",
+    "addShot": "添加镜头",
+    "cameraView": "相机视图",
+    "ends": {
+      "start": "起点",
+      "end": "终点"
+    },
+    "move": "运镜方式",
+    "moves": {
+      "hold": "固定",
+      "push": "推近",
+      "pull": "拉远",
+      "orbit": "环绕",
+      "slide": "平移",
+      "crane": "升高",
+      "follow": "跟随",
+      "walk": "漫游",
+      "way": "起点到终点"
+    },
+    "waysIn": {
+      "glide": "平滑过渡",
+      "cut": "硬切",
+      "fade": "淡入淡出"
+    },
+    "looks": {
+      "cinema": "影院",
+      "caption": "字幕",
+      "callout": "标注"
+    },
+    "player": {
+      "whole": "整台设备",
+      "now": "当前 · {{step}}",
+      "before": "上一个镜头",
+      "next": "下一个镜头",
+      "look": "导览样式",
+      "fullScreen": "全屏",
+      "leaveFullScreen": "退出全屏"
+    },
+    "camera": {
+      "now": "当前机位",
+      "title": "相机",
+      "lookThrough": "从相机视角查看",
+      "film": "要查看的影片",
+      "films": {
+        "now": "当前",
+        "kinora": "{{agent}} 的"
+      },
+      "moved": "你移动了视图。",
+      "movedShot": "镜头没有改变。",
+      "setStart": "设为起点",
+      "setEnd": "设为终点",
+      "back": "回到相机视图"
+    },
+    "card": {
+      "label": "镜头：{{title}}",
+      "close": "关闭镜头",
+      "delete": "删除镜头",
+      "title": "镜头标题",
+      "waits": "先采纳或拒绝 {{agent}} 的更改。",
+      "shot": "镜头",
+      "place": "{{number}} / {{all}}",
+      "cycle": "循环 {{cycle}}",
+      "when": "时段",
+      "covered": "被下一个镜头覆盖",
+      "follows": "跟随",
+      "followsLabel": "相机跟随的对象",
+      "followsThing": "跟随 {{thing}}",
+      "followsPart": "跟随零件",
+      "set": "设置",
+      "setHints": {
+        "start": "将当前视图设为起点",
+        "end": "将当前视图设为终点"
+      },
+      "more": "更多",
+      "moreHolds": "文字、时长、半透明",
+      "moreHoldsWalk": "开始、转场、文字",
+      "play": "播放镜头",
+      "startsWith": "随步骤开始",
+      "startsWithLabel": "与镜头同时开始的步骤",
+      "noStep": "无步骤",
+      "wayIn": "转场",
+      "wayInLabel": "进入此镜头的转场方式",
+      "words": "镜头文字",
+      "wordsHint": "标题下方的文字",
+      "length": "时长",
+      "view": "视图",
+      "framing": "Kinemate 的取景",
+      "seenFrom": "拍摄方位",
+      "seenFromLabel": "相机所在的一侧",
+      "ownSide": "自定义方位",
+      "seeThrough": "半透明",
+      "seeThroughInfo": "“自动”会将遮挡物变为半透明。",
+      "seeThroughLabel": "镜头中半透明的零件",
+      "seeThroughChoices": {
+        "off": "关闭",
+        "auto": "自动",
+        "selected": "所选"
+      },
+      "addPart": "添加 {{part}}"
+    },
+    "sides": {
+      "backLeft": "左后方",
+      "back": "后方",
+      "backRight": "右后方",
+      "left": "左侧",
+      "top": "上方",
+      "right": "右侧",
+      "frontLeft": "左前方",
+      "front": "前方",
+      "frontRight": "右前方"
+    },
+    "walk": {
+      "points": "路径点",
+      "looksAt": "看向",
+      "looksAtLabel": "相机在路径点 {{number}} 看向的对象",
+      "ahead": "正前方",
+      "add": "添加路径点",
+      "show": "在设备上显示路径点 {{number}}",
+      "remove": "移除路径点 {{number}}",
+      "eyeHeight": "视线高度",
+      "goesThrough": "穿过了 {{thing}}",
+      "goesThroughMore_other": "穿过了 {{thing}} 和另外 {{count}} 个零件",
+      "seeThrough": "设为半透明",
+      "point": "漫游路径点 {{number}}",
+      "movePoint": "拖动以移动路径点",
+      "addBetween": "在 {{before}} 和 {{after}} 之间添加路径点",
+      "dragToAdd": "拖动以添加路径点"
+    },
+    "noRoom": {
+      "title": "这里放不下镜头",
+      "about": "将播放头移到离下一个镜头更远的位置。"
+    },
+    "full": {
+      "title": "导览已满",
+      "about_other": "最多容纳 {{count}} 个镜头。先删除一个。"
+    },
+    "suggested": {
+      "label": "{{agent}} 建议的导览",
+      "title": "建议的导览",
+      "use": "使用导览",
+      "used": "使用中",
+      "undoLabel": "恢复之前的导览",
+      "playFrom": "从“{{title}}”开始播放",
+      "shot": "{{title}}：{{words}}"
+    },
+    "made": {
+      "moves_other": "一个循环 {{cycle}} 秒，{{count}} 处运动。",
+      "still": "整台设备。",
+      "cycle": "一个完整循环",
+      "cycleWords": "每 {{cycle}} 秒重复一次。"
+    },
+    "changes": {
+      "line": "{{shot}}：{{says}}",
+      "withNumbers": "{{says}}（{{numbers}}）",
+      "shot": "镜头 {{number}}",
+      "titled": "“{{title}}”",
+      "newWalk": "新漫游镜头",
+      "several_other": "更改 {{count}} 个镜头",
+      "same_other": "{{count}} 个镜头：{{says}}",
+      "removed": "已删除",
+      "closer": "更近",
+      "further": "更远",
+      "distance": "距离 {{from}} → {{to}} m",
+      "anotherView": "更换视图",
+      "follows": "跟随 {{thing}}",
+      "moves": {
+        "hold": "固定",
+        "push": "推近",
+        "pull": "拉远",
+        "orbit": "环绕",
+        "slide": "平移",
+        "crane": "升高",
+        "follow": "跟随",
+        "walk": "漫游",
+        "way": "起点到终点"
+      },
+      "movesBefore": "原为{{move}}",
+      "walks": "改为漫游",
+      "higher": "视线更高",
+      "lower": "视线更低",
+      "anotherWay": "更换路径",
+      "metres": "{{from}} → {{to}} m",
+      "high": "高 {{height}} m",
+      "longer": "时长增加",
+      "shorter": "时长缩短",
+      "startsWith": "与 {{step}} 同时开始",
+      "startsWithOther": "与另一个步骤同时开始",
+      "startsWithNone": "不再随步骤开始",
+      "inCycle": "在循环 {{cycle}} 中",
+      "at": "位于 {{time}} s",
+      "later": "推后",
+      "earlier": "提前",
+      "waysIn": {
+        "glide": "平滑过渡进入",
+        "cut": "硬切进入",
+        "fade": "淡入"
+      },
+      "throughNothing": "取消半透明",
+      "throughWay": "遮挡物半透明",
+      "throughParts_other": "{{count}} 个零件半透明",
+      "named": "命名为“{{title}}”",
+      "newWords": "更换文字",
+      "noWords": "移除文字"
+    }
+  },
+  "usage": {
+    "range": {
+      "name": "时间",
+      "7d": "7 天",
+      "30d": "30 天",
+      "12m": "12 个月"
+    },
+    "filters": {
+      "provider": "服务商",
+      "allProviders": "所有服务商",
+      "workspace": "工作区",
+      "allWorkspaces": "所有工作区",
+      "model": "AI 模型",
+      "allModels": "所有 AI 模型",
+      "result": "结果",
+      "anyResult": "所有结果"
+    },
+    "notRead": "显示的仍是之前的数据。{{why}}",
+    "totals": {
+      "name": "合计",
+      "cost": "费用",
+      "runs": "运行次数",
+      "inWorkspaces_other": "涉及 {{count}} 个工作区",
+      "tokens": "Token",
+      "fromCache": "缓存读取 {{tokens}}",
+      "average": "平均每次运行",
+      "perRun": "每次用时 {{time}}",
+      "noRuns": "还没有运行",
+      "byProvider": "按服务商",
+      "share": "{{provider}}，费用占比"
+    },
+    "chart": {
+      "title": "活跃度",
+      "about": {
+        "7d": "最近 7 天。",
+        "30d": "最近 30 天。颜色越深，当天越活跃。",
+        "12m": "最近 12 个月。"
+      },
+      "count": "统计项",
+      "metrics": {
+        "runs": "运行次数",
+        "usd": "费用",
+        "tokens": "Token"
+      },
+      "byDay": "每日运行",
+      "byMonth": "每月运行",
+      "noRuns": "没有运行",
+      "busiest": "最活跃的一天",
+      "noneYet": "暂无",
+      "activeDays": "有运行的天数",
+      "activeOf": "{{active}} / {{days}}",
+      "less": "少",
+      "more": "多",
+      "weekday": "{{weekday}} {{day}}"
+    },
+    "runs": {
+      "title": "运行记录",
+      "about": "最新的在前。套餐内的运行按 API 价格显示其价值。≈ 表示费用由 token 估算。",
+      "none": "这段时间没有运行。",
+      "columns": {
+        "when": "时间",
+        "where": "位置和你的问题",
+        "model": "服务商和 AI 模型",
+        "in": "输入",
+        "out": "输出",
+        "cacheRead": "缓存读取",
+        "cost": "费用",
+        "took": "用时",
+        "result": "结果"
+      },
+      "shown": "{{first}}–{{last}}，共 {{all}}",
+      "noneShown": "没有运行",
+      "newer": "较新的运行",
+      "older": "较早的运行",
+      "defaultModel": "默认 AI 模型",
+      "costUnknown": "未知"
+    }
+  },
+  "versions": {
+    "about": "{{module}} 的保存点，可以随时返回。",
+    "saved": "已保存的版本",
+    "savedAbout": "查看或恢复某个版本。恢复前会先保存当前内容。",
+    "none": {
+      "title": "还没有版本",
+      "builder": "版本会保留设备当前的状态：STEP 文件、运动和外观。在重大更改前保存一个，就可以随时返回。",
+      "viewer": "版本会保留设备当前的状态：STEP 文件、运动和外观。开始编辑后即可保存第一个版本。"
+    },
+    "noNote": "无备注",
+    "broken": "无法读取此版本",
+    "madeFrom": "基于 {{revision}}",
+    "current": "当前",
+    "currentHint": "模块当前的内容与此版本完全相同。",
+    "savedBy": "由 {{person}} 保存，{{date}}",
+    "card": {
+      "title": "版本",
+      "about": "每个版本都是可以随时返回的保存点。",
+      "none": "还没有已保存的版本",
+      "first": "你的第一次保存将成为 {{version}}。",
+      "more": "查看或恢复"
+    },
+    "save": {
+      "action": "保存版本",
+      "saved": "已保存为 {{version}}",
+      "same": "当前内容已保存为 {{version}}，没有新增版本。",
+      "failed": "Kinemate 无法保存版本。",
+      "byItself": "Kinemate 会自动保存每次更改。要留下可以返回的保存点，就保存一个版本（{{keys}}）。",
+      "startFirst": "开始编辑后才能保存版本。"
+    },
+    "note": {
+      "name": "备注",
+      "optional": "可选",
+      "example": "更换夹爪之前",
+      "enterSaves": "按 Enter 保存，备注可留空。",
+      "edit": "编辑备注…",
+      "add": "添加备注…",
+      "title": "{{version}} 的备注",
+      "about": "用一行文字说明此版本。",
+      "emptyRemoves": "留空可移除备注。",
+      "suchAs": "例如你接下来要更改的内容。",
+      "save": "保存备注",
+      "saved": "{{version}} 的备注已保存",
+      "removed": "{{version}} 的备注已移除"
+    },
+    "view": "查看",
+    "viewOne": "查看 {{version}}",
+    "restore": {
+      "action": "恢复",
+      "menu": "恢复…",
+      "one": "恢复 {{version}}",
+      "title": "恢复 {{version}}？",
+      "savesFirst": "会先保存当前内容，可以随时返回。",
+      "draft": "{{agent}} 的草稿不会保留。",
+      "doneSaved": "已恢复 {{version}}。恢复前的内容已保存为 {{before}}。",
+      "doneKept": "已恢复 {{version}}。恢复前的内容在 {{before}} 中。"
+    },
+    "more": "{{version}} 的更多操作",
+    "delete": {
+      "menu": "删除版本…",
+      "action": "删除版本",
+      "one": "删除 {{version}}",
+      "title": "删除 {{version}}？",
+      "about": "基于 {{revision}}，由 {{person}} 保存。",
+      "what": "所有打开此工作区的人都将看不到它，它的编号也不会再使用。",
+      "done": "已删除 {{version}}"
+    },
+    "history": {
+      "title": "历史记录",
+      "about": "谁编辑、保存和恢复过，最新的在前。",
+      "day": "历史记录，{{day}}",
+      "none": "还没有记录",
+      "noneAbout": "有人编辑模块、保存或恢复版本后，这里会显示其姓名和时间。",
+      "started": "{{person}} 开始编辑",
+      "built": "{{person}} 编辑了 {{time}}",
+      "stopped": "{{person}} 停止编辑",
+      "tookOverFrom": "{{person}} 从 {{from}} 接管",
+      "tookOver": "{{person}} 接管了编辑",
+      "saved": "{{person}} 保存了 {{version}}",
+      "deleted": "{{person}} 删除了 {{version}}",
+      "restored": "{{person}} 恢复了 {{version}}",
+      "restoredKept": "{{person}} 恢复了 {{version}}（恢复前的内容在 {{before}} 中）",
+      "unknownVersion": "某个版本",
+      "onComputer": "在 {{computer}} 上",
+      "more": "显示更多",
+      "shown": "{{shown}} / {{total}}"
+    }
+  },
+  "voice": {
+    "talk": {
+      "title": "语音",
+      "about": "说出你想让 {{agent}} 做的事。",
+      "on": {
+        "name": "语音输入",
+        "about": "用说话代替打字，与 {{agent}} 交流。"
+      },
+      "shortcut": {
+        "name": "快捷键",
+        "about": "屏幕上显示对话栏时可用。"
+      }
+    },
+    "mode": {
+      "name": "模式",
+      "auto": "自动",
+      "hold": "按住",
+      "toggle": "点按",
+      "about": {
+        "auto": "按一下开始，再按一下停止；也可以按住说话。",
+        "hold": "按住快捷键或按钮时录音。",
+        "toggle": "按一下开始，再按一下停止。"
+      }
+    },
+    "model": {
+      "title": "语音模型",
+      "about": "将你说的话转写成文字。在这台电脑上运行的模型不会把你的声音发送到任何地方。每个模型有各自的许可证。",
+      "where": {
+        "name": "模型的运行位置",
+        "here": "这台电脑",
+        "cloud": "云端"
+      },
+      "columns": {
+        "model": "模型",
+        "quality": "质量",
+        "size": "大小",
+        "action": "操作"
+      },
+      "inUse": "使用中",
+      "use": "使用",
+      "useNamed": "使用 {{model}}",
+      "download": "下载",
+      "downloadNamed": "下载 {{model}}",
+      "downloading": "正在下载 {{model}}",
+      "cancel": "取消下载",
+      "cancelNamed": "取消下载 {{model}}",
+      "licence": "许可证：{{licence}}",
+      "delete": {
+        "name": "删除 {{model}}",
+        "title": "删除 {{model}}？",
+        "about": "可在这台电脑上释放 {{size}} 空间。",
+        "again": "你可以随时重新下载。",
+        "done": "模型已删除"
+      }
+    },
+    "tables": {
+      "here": "这台电脑上的语音模型",
+      "cloud": "云端语音服务"
+    },
+    "cloud": {
+      "notMeasured": "未测评",
+      "noSize": "无",
+      "keyKept": "只保存在系统钥匙串中，不会写入文件。",
+      "openAi": {
+        "about": "将你的录音发送给 OpenAI，并附上你的词汇和名称作为提示。",
+        "add": "添加 API 密钥",
+        "title": "OpenAI API 密钥",
+        "cost": "GPT Transcribe 会将每段录音发送给 OpenAI，并附上你的词汇和名称作为提示。费用由 OpenAI 从你的账户中收取。",
+        "key": "API 密钥",
+        "remove": {
+          "name": "移除 OpenAI 密钥",
+          "title": "移除 OpenAI 密钥？",
+          "about": "它将从系统钥匙串中删除。",
+          "after": "之后需要选择其他语音模型才能使用语音。",
+          "done": "密钥已移除"
+        }
+      },
+      "service": {
+        "name": "OpenAI 兼容",
+        "about": "将你的录音发送给你设置的服务，并附上你的词汇和名称作为提示。",
+        "at": "{{model}}，位于 {{address}}",
+        "setUp": "设置",
+        "title": "OpenAI 兼容服务",
+        "titleAbout": "任何与 OpenAI 接口兼容的语音服务。每段录音都会发送给它，并附上你的词汇和名称作为提示。",
+        "address": "地址",
+        "addressAbout": "Kinemate 会在后面加上 /audio/transcriptions。",
+        "model": "模型",
+        "modelExample": "例如：{{model}}",
+        "key": "API 密钥（可选）",
+        "keepKey": "留空则保留已保存的密钥",
+        "noKey": "如果不需要，可留空",
+        "dropsKey": "已保存的密钥属于旧地址。保存后会将其移除。",
+        "remove": {
+          "name": "移除服务",
+          "title": "移除语音服务？",
+          "about": "它的地址、模型和密钥将从这台电脑上删除。",
+          "after": "你可以随时重新设置。",
+          "done": "服务已移除"
+        }
+      }
+    },
+    "language": {
+      "name": "语言",
+      "about": "自动检测适合大多数情况。如果识别错误，可手动选择语言。",
+      "englishOnly": "{{model}} 只能识别英语。",
+      "auto": "自动检测"
+    },
+    "microphone": {
+      "title": "麦克风",
+      "about": "用来录制你的声音。回声和背景噪声会被去除。",
+      "input": {
+        "name": "输入",
+        "choice": "麦克风",
+        "system": "系统默认",
+        "unknown": "点击“测试”，让 Kinemate 找到你的麦克风。"
+      },
+      "unnamed": "麦克风 {{number}}",
+      "test": {
+        "name": "测试",
+        "button": "测试",
+        "about": "说几秒钟话，看音量条是否移动。",
+        "listening": "正在听…说点什么。",
+        "level": "麦克风音量"
+      },
+      "silence": {
+        "name": "停止说话后自动结束",
+        "about": "安静这么久后，录音自动结束。",
+        "off": "关闭"
+      },
+      "nothingHeard": "没有听到声音，可在“设置 › 语音”中检查麦克风。",
+      "blocked": "麦克风被禁用。在电脑的隐私设置中开启；如果使用浏览器，点击地址左侧的图标开启。然后重试。",
+      "notFound": "没有找到麦克风。接入一个，或在“设置 › 语音”中选择其他麦克风。",
+      "busy": "其他应用正在使用麦克风。关闭该应用，然后重试。",
+      "cannotStart": "Kinemate 无法启动麦克风，请重试。"
+    },
+    "words": {
+      "title": "用词",
+      "about": "让你说的话在对话中更易读。",
+      "fillers": {
+        "name": "去除语气词",
+        "about": "去掉 uh 和 hmm。语言设为英语时，也去掉 um。"
+      },
+      "vocabulary": {
+        "name": "词汇表",
+        "about": "模型应当认识的名称和词语，例如零件名称。如果某个词总是写错，把错误写法也填上，以后会自动改正。",
+        "word": "词语",
+        "heard": "误写为（可选）",
+        "add": "添加",
+        "yours": "你的词汇",
+        "heardAs": "误写为“{{words}}”",
+        "remove": "移除 {{word}}"
+      },
+      "namesHint": {
+        "name": "用工作区和模块名称作为提示",
+        "about": "帮助模型正确写出这些名称。云端服务也会收到它们。"
+      }
+    }
+  },
+  "welcome": {
+    "title": "欢迎 · Kinemate",
+    "progress": "第 {{step}} 步，共 {{steps}} 步",
+    "next": "继续",
+    "picture": {
+      "you": "让你的 STEP 文件动起来。",
+      "ai": "{{agent}} 找出哪里会动。",
+      "machine": "文件只留在这台电脑上。"
+    },
+    "you": {
+      "title": "怎么称呼你？",
+      "text": "同事会看到这个名称和头像。",
+      "name": "显示名称",
+      "skip": "跳过"
+    },
+    "ai": {
+      "title": "用哪个 AI 运行 {{agent}}？",
+      "text": "选一个你已经在用的。",
+      "later": "稍后设置"
+    },
+    "machine": {
+      "title": "打开你的第一台设备",
+      "text": "任何设计软件导出的 STEP 文件都可以。",
+      "drop": "将文件拖到这里",
+      "choose": "或点击选择文件",
+      "shared": "打开共享文件夹",
+      "lookAround": "先随便看看"
+    },
+    "workspace": {
+      "title": "为工作区命名",
+      "name": "工作区",
+      "example": "例如：4 号线",
+      "open": "打开设备"
+    }
+  },
+  "when": {
+    "justNow": "刚刚",
+    "minutesAgo": "{{minutes}} 分钟前",
+    "hoursAgo": "{{hours}} 小时前",
+    "today": "今天",
+    "yesterday": "昨天",
+    "lessThanMinute": "不到 1 分钟",
+    "minutes": "{{minutes}} 分钟",
+    "hours": "{{hours}} 小时",
+    "hoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
+    "seconds": "{{seconds}} s",
+    "left": {
+      "almostDone": "即将完成",
+      "seconds": "约剩 {{seconds}} 秒",
+      "minutes": "约剩 {{minutes}} 分钟"
+    }
+  },
+  "workspace": {
+    "missing": {
+      "title": "无法打开",
+      "workspace": "Kinemate 无法打开此工作区",
+      "module": "Kinemate 无法打开此模块",
+      "page": "Kinemate 无法显示此页面",
+      "noPage": "这里没有页面",
+      "noPageAbout": "地址可能有误，或来自其他版本的 Kinemate。",
+      "back": "返回所有工作区"
+    },
+    "modules": "模块",
+    "addModule": "添加模块",
+    "empty": {
+      "title": "还没有模块",
+      "detail": "模块是设备的一个组成部分，例如进料段或夹爪。先添加一个，再在它的页面导入 STEP 文件。"
+    },
+    "views": {
+      "label": "模块的显示方式",
+      "grid": "网格",
+      "showroom": "展厅",
+      "list": "列表"
+    },
+    "moduleBefore": "上一个模块",
+    "moduleAfter": "下一个模块",
+    "columns": {
+      "module": "模块",
+      "parts": "零件",
+      "cycle": "循环",
+      "version": "版本",
+      "changed": "更改时间"
+    },
+    "pinned": "已置顶",
+    "broken": {
+      "file": "无法读取 module.json",
+      "modules_other": "无法读取 {{count}} 个模块",
+      "why": "{{folder}}：{{problem}}"
+    },
+    "openIn3d": "在 3D 中打开",
+    "copyPath": "复制文件夹路径",
+    "menu": {
+      "more": "{{module}} 的更多操作",
+      "rename": "重命名…",
+      "delete": "删除模块…"
+    },
+    "rename": {
+      "title": "重命名模块",
+      "about": "它的文件夹仍为 modules/{{folder}}。",
+      "name": "名称",
+      "done": "已重命名为 {{module}}"
+    },
+    "delete": {
+      "title": "删除 {{module}}？",
+      "about": "它的文件夹是 modules/{{folder}}。",
+      "what": "这会删除该模块及其所有 STEP 文件和版本，对所有打开此工作区的人都生效。这台电脑上与它有关的对话也会删除。此操作无法撤销。",
+      "action": "删除模块",
+      "done": "已删除 {{module}}"
+    },
+    "details": {
+      "name": "详情",
+      "of": "{{module}} 的详情",
+      "hide": "隐藏详情",
+      "resize": "调整详情大小",
+      "open": "打开 {{module}}",
+      "openModule": "打开模块",
+      "cycle": "循环",
+      "location": "位置",
+      "versions": "版本",
+      "newestVersions": "最新版本",
+      "stepFiles": "STEP 文件",
+      "newestStepFiles": "最新 STEP 文件",
+      "all": "全部 {{all}} 个",
+      "pin": "置顶",
+      "pinOne": "置顶 {{module}}",
+      "unpin": "取消置顶",
+      "unpinOne": "取消置顶 {{module}}"
+    },
+    "overview": {
+      "about": "{{workspace}} 中的模块。它的文件夹是 modules/{{folder}}。",
+      "notReady": "{{revision}} 处理完成后，这里会显示 3D 预览。",
+      "dropTitle": "将 STEP 文件拖到这里",
+      "dropDetail": "或点击选择文件。处理完成后，这里会显示设备。",
+      "dropLabel": "导入 STEP 文件",
+      "noMachine": "还没有设备",
+      "noMachineDetail": "导入并处理 STEP 文件后，这里会显示设备。",
+      "openOne": "在 3D 中打开 {{revision}}",
+      "preview": "{{revision}} 的 3D 预览",
+      "previewFailed": "此浏览器无法显示 3D 预览。",
+      "modelFacts": "模型信息",
+      "motionFacts": "运动信息",
+      "addMotion": "添加运动"
+    },
+    "records": {
+      "latest": "最新",
+      "all": "显示全部 {{all}} 个",
+      "fewer": "收起"
+    },
+    "files": {
+      "title": "源文件",
+      "about": "你导入的每个 STEP 文件都会保留为一个修订版。",
+      "import": "导入 STEP",
+      "list": "修订版",
+      "first": "你的第一次导入将成为 {{revision}}。",
+      "uploading": "正在上传，{{percent}}%",
+      "saving": "正在保存…",
+      "importing": "正在导入 {{file}}",
+      "imported": "已导入为 {{revision}}",
+      "same": "与 {{revision}} 是同一个文件，没有保存新内容。",
+      "cancelled": "导入已取消，没有保存任何内容。",
+      "failed": "Kinemate 无法导入此文件。"
+    },
+    "processing": {
+      "title": "处理",
+      "steps": {
+        "scan": "读取零件树",
+        "cut": "切分文件",
+        "read": "读取文件",
+        "shapes": "构建形状",
+        "parts": "生成零件清单",
+        "triangles": "生成三角面",
+        "model": "生成 3D 模型",
+        "far": "生成远景模型"
+      },
+      "stepList": "步骤",
+      "contents": "目录",
+      "stepDone": "完成",
+      "waiting": "排队中",
+      "reading": "正在读取 {{revision}} 的零件树",
+      "working": "正在处理 {{revision}}",
+      "readingElsewhere": "{{person}} 的电脑正在读取 {{revision}} 的零件树",
+      "workingElsewhere": "{{person}} 的电脑正在处理 {{revision}}",
+      "pieces_other": "{{done}} / {{count}} 块",
+      "shapes_other": "{{done}} / {{count}} 个形状",
+      "pieceByPiece": "分块读取",
+      "pieceNow": "分块读取 · {{piece}} / {{all}}",
+      "memory": "此文件约需 {{needs}} 内存，而这台电脑有 {{has}}。",
+      "time": "{{minutes}} 分 {{seconds}} 秒"
+    },
+    "status": {
+      "processing": "正在处理",
+      "starting": "正在启动",
+      "notProcessed": "未处理",
+      "process": "处理",
+      "details": "{{revision}} 的详细信息"
+    }
   }
 }
