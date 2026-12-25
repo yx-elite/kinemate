@@ -20,18 +20,18 @@ function NumberChip({ id, tone }: { id: string; tone: "latest" | "older" | "wait
  * One revision or version in a list: its number chip, a title, a detail line, a tinted tag on the
  * newest, and an optional button after it. `below` is a line under it all, such as how far processing is.
  * A `faint` title stands for one that isn't there, such as "No note". `now` adds the accent tag of
- * the record the module is just like now.
+ * the record the module is just like now. A `bad` one can't be read: its detail says why, in full.
  */
-export function RecordRow({ id, title, faint, detail, latest, now, action, below }: { id: string; title: string; faint?: boolean; detail: string; latest: boolean; now?: boolean; action?: ReactNode; below?: ReactNode }) {
+export function RecordRow({ id, title, faint, bad, detail, latest, now, action, below }: { id: string; title: string; faint?: boolean; bad?: boolean; detail: string; latest: boolean; now?: boolean; action?: ReactNode; below?: ReactNode }) {
   return (
     <li className="flex flex-col gap-1.5 px-4 py-3">
       <div className="flex items-center gap-3.5">
         <NumberChip id={id} tone={latest ? "latest" : "older"} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn("truncate text-sm", faint ? "text-muted-foreground" : "font-medium")} title={faint ? undefined : title}>
+          <span className={cn("truncate text-sm", faint ? "text-muted-foreground" : "font-medium", bad && "text-bad")} title={faint ? undefined : title}>
             {title}
           </span>
-          <span className="truncate text-xs text-muted-foreground" title={detail}>
+          <span className={cn("text-xs text-muted-foreground", bad ? "break-words" : "truncate")} title={detail}>
             {detail}
           </span>
         </span>

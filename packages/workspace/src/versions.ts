@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
+import { type BrokenVersion, NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
 import { NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { makeModuleFolder } from "./fs/create-new.ts";
 import { exists } from "./fs/exists.ts";
@@ -127,25 +127,29 @@ export async function deleteVersion(held: HeldLock, id: string): Promise<void> {
   await recordEvent(held.root, held.moduleId, { kind: "delete-version", by: held.lock.builder, version: id });
 }
 
-/** Every version of a module, newest first, and which one keeps the module just as it is now (`live`), if any. Anyone can look. */
+/** Every version of a module, newest first, the ones that can't be read (`broken`), and which one keeps the module just as it is now (`live`), if any. Anyone can look. */
 export async function versionList(root: string, moduleId: string): Promise<VersionList> {
   const paths = modulePaths(root, moduleId);
-  const [versions, revision, machine] = await Promise.all([listVersions(root, moduleId), currentRevision(root, moduleId), readMachine(paths)]);
+  const broken: BrokenVersion[] = [];
+  const [versions, revision, machine] = await Promise.all([listVersions(root, moduleId, broken), currentRevision(root, moduleId), readMachine(paths)]);
   const live = revision ? await versionLike(paths, versions, revision, machine) : undefined;
-  return { versions, live: live?.id ?? null };
+  return { versions, broken, live: live?.id ?? null };
 }
 
-/** Every version of a module, newest first, each with its note. A folder without version.json is an unfinished save, so it is left out. */
-export async function listVersions(root: string, moduleId: string): Promise<Version[]> {
+/**
+ * Every version of a module, newest first, each with its note. A folder without version.json is an unfinished save, so
+ * it is left out. One that can't be read never hides the others: it is left out too, and added to `broken`.
+ */
+export async function listVersions(root: string, moduleId: string, broken: BrokenVersion[] = []): Promise<Version[]> {
   const paths = modulePaths(root, moduleId);
-  const versions = await listRecords(versionsIn(paths), VersionFile);
-  return Promise.all(
-    versions.map(async (version) => {
-      // A note that can't be read is no reason to hide its version.
-      const note = (await readJson(paths.version(version.id).note, NoteFile).catch(() => undefined))?.note;
-      return note ? { ...version, note } : version;
-    }),
-  );
+  const versions = await listRecords(versionsIn(paths), VersionFile, (id, error) => broken.push({ id, problem: error.message }));
+  return Promise.all(versions.map((version) => withNote(paths, version)));
+}
+
+/** `version` with its note, if it has one. A note that can't be read is no reason to hide its version. */
+async function withNote(paths: ModulePaths, version: Version): Promise<Version> {
+  const note = (await readJson(paths.version(version.id).note, NoteFile).catch(() => undefined))?.note;
+  return note ? { ...version, note } : version;
 }
 
 /**
@@ -158,13 +162,13 @@ export async function readVersion(root: string, moduleId: string, id: string): P
   return { version, machine: await readMachine(modulePaths(root, moduleId).version(id)) };
 }
 
-/** Version `id` of the module. Fails with `VersionNotFoundError` when there is none, or it was deleted. */
+/** Version `id` of the module. Fails with `VersionNotFoundError` when there is none, or it was deleted, and says why when it can't be read. */
 async function findVersion(root: string, moduleId: string, id: string): Promise<Version> {
   const paths = modulePaths(root, moduleId);
   checkId(paths, id);
-  const found = (await exists(paths.version(id).file)) && (await listVersions(root, moduleId)).find((version) => version.id === id);
+  const found = await readJson(paths.version(id).file, VersionFile);
   if (!found) throw new VersionNotFoundError(id);
-  return found;
+  return withNote(paths, withId(id, found));
 }
 
 /** The id comes from a web address: only a version's own folder name may reach the disk. */

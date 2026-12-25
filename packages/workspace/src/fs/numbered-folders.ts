@@ -1,6 +1,7 @@
 import { readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
+import { KinemateError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 import { readFolder } from "./read-folder.ts";
 import { type FileSchema, readJson } from "./read-json.ts";
@@ -54,12 +55,21 @@ export async function moveToNextNumberedFolder(source: string, { parent, ...numb
   }
 }
 
-/** Every finished record, newest first. A missing `parent` counts as empty. */
-export async function listRecords<S extends FileSchema>(records: NumberedRecords, schema: S): Promise<Listed<S>[]> {
+/**
+ * Every finished record, newest first. A missing `parent` counts as empty. A record that can't be read fails the
+ * list, unless `broken` takes it: then the others are listed. A disk that fails is no broken record, so it always fails.
+ */
+export async function listRecords<S extends FileSchema>(records: NumberedRecords, schema: S, broken?: (id: string, error: KinemateError) => void): Promise<Listed<S>[]> {
   const listed = await Promise.all(
     numbered(await namesIn(records.parent), records).map(async ({ name }) => {
-      const saved = await readJson(records.record(name), schema);
-      return saved ? [withId(name, saved)] : [];
+      try {
+        const saved = await readJson(records.record(name), schema);
+        return saved ? [withId(name, saved)] : [];
+      } catch (error) {
+        if (!broken || !(error instanceof KinemateError)) throw error;
+        broken(name, error);
+        return [];
+      }
     }),
   );
   return listed.flat();
