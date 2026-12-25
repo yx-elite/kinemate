@@ -1,4 +1,4 @@
-import { boxMiddle, carriedThings, dollyOf, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, type ShotCamera, STILL, type Timing, type TourShot } from "@kinemate/schema";
+import { boxMiddle, carriedThings, type DrawnBox, movedPoint, moverOf, placesOf, type PlayedMotion, type ShotCamera, STILL } from "@kinemate/schema";
 
 /** What a camera follows or looks at: its middle as drawn, in mm, and the group that moves it, if one does. */
 type Anchor = { group?: string; middle: readonly [number, number, number] };
@@ -51,7 +51,7 @@ export function movedAs(camera: ShotCamera, by: readonly number[]): ShotCamera {
 }
 
 /** A moment of a cycle, which says where a thing stands then. */
-type When = { follow: Follow | undefined; seconds: number };
+export type When = { follow: Follow | undefined; seconds: number };
 
 /**
  * A shot's own camera, kept for the moment `was`, for the moment `now`: one that follows a thing goes along
@@ -70,20 +70,4 @@ export function wentBy(was: ShotCamera | undefined, now: ShotCamera | undefined)
   const by = now.start.target.map((at, axis) => at - was.start.target[axis]!);
   const numbers = ({ start, end }: ShotCamera) => [start.position, start.target, end.position, end.target].join();
   return numbers(movedAs(was, by)) === numbers(now) ? by : undefined;
-}
-
-/** A motion as a camera that follows a thing sees it: when each step starts, and where things stand. */
-type Followed = { times: Timing["times"]; follow: Follow };
-
-/**
- * `shots` once the motion `was` became `now`: a camera that follows a thing goes along to where that stands now
- * as the shot's step starts, or at 0 s with none, so it still films the thing. Every other shot is the same object.
- */
-export function shotsAlong(shots: readonly TourShot[], was: Followed, now: Followed): TourShot[] {
-  return shots.map((shot) => {
-    const camera = dollyOf(shot);
-    const [before, after] = [was, now].map(({ follow, times }): When => ({ follow, seconds: times.get(shot.step ?? "")?.start ?? 0 }));
-    const along = camera && takenAlong(camera, before!, after!);
-    return along === camera ? shot : { ...shot, camera: along };
-  });
 }

@@ -516,10 +516,14 @@ As the poses are kept for one moment, they are taken along when that moment chan
 shot starts with another step, follows another thing or does another move. The picture it starts with stays
 the same.
 
-A change of the motion, yours or Kinora's, takes them along too (`shotsAlong`, `goAlong` in
-`use-showcase.ts`), such as when you delete the step a shot starts with, or an earlier move of what it follows
-ends somewhere else. So the camera still films the thing. It is part of the motion's own step of Undo (`along` in
-`use-history.ts`). While a draft of Kinora's shows, the shots stay as they are.
+A change of the motion, yours or Kinora's, takes them along too (`goAlong` in `use-showcase.ts`), such as when you
+delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
+films the thing. It is no step of Undo of its own: an undo, a redo and a refused save change the motion too, and take
+the cameras along the same way (`changeAlong` in `use-choice.ts`). The page remembers how each camera was set, and
+where it stood with each motion since (`Way`). So every way back ends exactly where it was.
+
+While a draft of Kinora's shows, and when you accept it or undo that, the cameras stay as they are. You may have set a
+camera on the draft or on the saved motion, and the tour doesn't say which.
 
 **Walking.** A shot's camera may also walk over the floor, as a person who shows someone round
 (`camera.points`, 2 to 12, and `camera.eye`, `ShotWalk` in `@kinemate/schema`):

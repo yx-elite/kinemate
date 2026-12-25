@@ -100,13 +100,16 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     waiting.current = { timer: setTimeout(send, SAVE_AFTER), send };
   }
 
-  /**
-   * Changes the choice to `next`. An `alone` change, such as a shot you add, is one undo step of its own, however
-   * quick the next one. One made `along` with the change before it, of any choice, undoes together with that.
-   */
-  function change(next: T, alone = false, along = false) {
-    history.record(name, newest.current, next, { alone, along, personal: !canSave });
+  /** Changes the choice to `next`. An `alone` change, such as a shot you add, is one undo step of its own, however quick the next one. */
+  function change(next: T, alone = false) {
+    history.record(name, newest.current, next, { alone, personal: !canSave });
     put(next);
+  }
+
+  /** Changes the choice to `next` as another one changed, such as the tour's cameras with the motion. It is no undo step: to undo the other changes it back the same way. */
+  function changeAlong(next: T) {
+    put(next);
+    history.found(name, next);
   }
 
   // Undo and redo put a choice back the same way, without counting as a change.
@@ -130,5 +133,5 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     goBack();
     setTrying(false);
   };
-  return { chosen, newest: () => newest.current, change, state, reset };
+  return { chosen, newest: () => newest.current, change, changeAlong, state, reset };
 }

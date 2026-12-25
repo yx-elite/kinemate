@@ -45,24 +45,23 @@ export function useHistory(canEdit: boolean, held?: string) {
 
   /**
    * Tells one change. An `alone` change, such as a step you add, is always a step of its own, however
-   * quick. A `personal` one changes only what you see, and never joins one that changes the module. One made
-   * `along` with the change before it, such as the tour's cameras with the motion, is always part of its step.
+   * quick. A `personal` one changes only what you see, and never joins one that changes the module.
    */
-  function record(name: string, before: unknown, after: unknown, { alone = false, personal = false, along = false } = {}) {
+  function record(name: string, before: unknown, after: unknown, { alone = false, personal = false } = {}) {
     const at = Date.now();
     const changes = { [name]: { before, after } };
     setSteps(({ done, made, now }) => {
       const last = done.at(-1);
       const near = last && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
-      const joins = last && (along || (near && !alone && !last.alone && Boolean(last.personal) === personal && stands(last, "after", now)));
+      const joins = near && !alone && !last.alone && Boolean(last.personal) === personal && stands(last, "after", now);
       const next = { undone: [], made: made + 1, now: moved(now, changes, "after") };
       if (!joins) return { ...next, done: [...done.slice(1 - MOST_STEPS), { changes, at, alone, personal }] };
       const kept = last.changes[name]?.before ?? before;
-      return { ...next, done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, alone: last.alone, personal }] };
+      return { ...next, done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }] };
     });
   }
 
-  /** Tells what `name` holds when it came to that by no step, such as after a refused save: the steps that don't fit it wait until it holds again what they left. */
+  /** Tells what `name` holds when it came to that by no step, such as after a refused save or along with another group: the steps that don't fit it wait until it holds again what they left. */
   function found(name: string, value: unknown) {
     setSteps((steps) => {
       const { done, undone } = steps;
@@ -93,14 +92,15 @@ export function useHistory(canEdit: boolean, held?: string) {
 
   function undo() {
     if (!allowed(back)) return;
-    put(back, "before");
+    // The steps first: a choice put back may tell what else it changed (see `found`).
     setSteps({ done: done.filter((step) => step !== back), undone: [...undone, { ...back, at: 0 }], made: made + 1, now: moved(now, back.changes, "before") });
+    put(back, "before");
   }
 
   function redo() {
     if (!allowed(forth)) return;
-    put(forth, "after");
     setSteps({ done: [...done, forth], undone: undone.filter((step) => step !== forth), made: made + 1, now: moved(now, forth.changes, "after") });
+    put(forth, "after");
   }
 
   return {

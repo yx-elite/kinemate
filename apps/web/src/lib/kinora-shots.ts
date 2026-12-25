@@ -104,8 +104,8 @@ const untouched = (a: TourShot | null, b: TourShot | null, timing: Cycle) => sam
 
 /**
  * What a shot goes back to as a change is undone that made it `after`: how it was `before`. Its camera may have
- * gone along with the thing it follows since (`shotsAlong`): then so does the one it gets back, when that follows
- * the same thing from the same step. Undefined when the shot changed since in any other way, to `now`.
+ * gone along with the thing it follows since (`goAlong` in `use-showcase.ts`): then so does the one it gets back,
+ * when that follows the same thing from the same step. Undefined when the shot changed since in any other way, to `now`.
  */
 function backTo({ before, after }: ChangedShot, now: TourShot | null, timing: Cycle): TourShot | null | undefined {
   if (untouched(now, after, timing)) return before;

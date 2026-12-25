@@ -245,7 +245,7 @@ export function ModelStage({
   const [newest, setNewest] = useState<ProposalListed>();
   /** Takes the tour's cameras along with a change of the motion. */
   const goesAlong = useRef<ShowcaseState["goAlong"]>(undefined);
-  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id, (was, now) => goesAlong.current?.(was, now));
+  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id, (...change) => goesAlong.current?.(...change));
   /** A move you make by hand, from a part's menu on the Motion page: never while Kinora's draft shows, which you accept first. */
   const makeMove = useMakeMove({ view, motion: motionFile.saved ?? null, change: motionFile.change, up: placement.placed.up, nameOf });
   const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
