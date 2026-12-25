@@ -2,6 +2,7 @@ import { stat } from "node:fs/promises";
 import { CheckResult, type ProblemKind } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import { runCheck } from "../checks.ts";
+import { gone } from "../testing/index.ts";
 import { askTestQuestion } from "./test-question.ts";
 import { FAKE_CLAUDE, type FakeCase, useFakeClaude } from "./test-helpers.ts";
 
@@ -56,7 +57,7 @@ describe("reading Claude Code's answer to the test question", () => {
     const outcome = await askTestQuestion(FAKE_CLAUDE, "claude-code", undefined, 1500);
     expect(outcome).toMatchObject({ ok: false, problem: "failed", message: "Claude Code didn't answer within 2 seconds." });
     const [start] = await fake.starts();
-    await expect.poll(() => isRunning(start.pid), { timeout: 5000 }).toBe(false);
+    await expect.poll(() => gone(start.pid), { timeout: 5000 }).toBe(true);
   });
 
   it("leaves no temporary folder behind, whether it answers, fails or hangs", async () => {
@@ -81,12 +82,3 @@ describe("reading Claude Code's answer to the test question", () => {
     }
   });
 });
-
-function isRunning(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
-}
