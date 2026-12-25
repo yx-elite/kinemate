@@ -229,7 +229,11 @@ def checked_question(asked: dict[str, Any]) -> dict[str, Any]:
     if not isinstance(question, str) or not question.strip():
         raise ToolError('Every question needs its "question" in words.')
     options = asked.get("options") or []
+    if not isinstance(options, list) or not all(isinstance(option, str) for option in options):
+        raise ToolError('Give the options in words, such as ["200 mm/s", "100 mm/s"].')
     several, recommended = bool(asked.get("several")), asked.get("recommended") or []
+    if not isinstance(recommended, list):
+        raise ToolError('Give "recommended" as a list, such as ["200 mm/s"].')
     if several and len(options) < 2:
         raise ToolError('"several" needs at least two options to tick.')
     unknown = [pick for pick in recommended if pick not in options]

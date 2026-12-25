@@ -18,6 +18,7 @@ import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { shortcutText, useMac } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
+import { sayWhyNotSent } from "./answers";
 import { RefBadge } from "./ref-mark";
 import type { Thing } from "./refs";
 import { skillsFor } from "./skill-words";
@@ -295,7 +296,7 @@ export function PromptBar({ text, onText, busy, where, asks, error, onSend, onSt
     event?.preventDefault();
     if (busy) {
       setStopping(true);
-      onStop().finally(() => setStopping(false));
+      onStop().catch(sayWhyNotSent).finally(() => setStopping(false));
     } else onSend();
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {

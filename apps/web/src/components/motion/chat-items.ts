@@ -7,7 +7,8 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * One row of the chat, made from its events. `you` is what you sent: your words, and whether you
  * asked to find what moves. A tool use is one row from its start to its
  * end. A question waits while `answer` is undefined, and null means "use your best guess". A
- * permission waits while `allow` is undefined. A change is one Kinora made to the motion or to the tour's shots: it waits
+ * permission waits while `allow` is undefined. `over` is one of these two that its turn ended on: nobody
+ * waits for its answer any more. A change is one Kinora made to the motion or to the tour's shots: it waits
  * for your Accept while `ask` is set and `result` undefined, and `undone` once you took it back.
  */
 export type ChatItem =
@@ -15,8 +16,9 @@ export type ChatItem =
   | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] }
   | { kind: "text"; key: string; at?: number; text: string }
   | { kind: "tool"; key: string; at?: number; id: string; tool?: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; tour?: Event<"tool">["tour"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
-  | { kind: "question"; key: string; at?: number; id: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null }
-  | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean }
+  /** `id` counts from q1 again in each turn, and so does its set's. `keptAs` and the id of `set` here are its own among all chats and turns. */
+  | { kind: "question"; key: string; at?: number; id: string; keptAs: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null; over?: true }
+  | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean; over?: true }
   | { kind: "proposal"; key: string; at?: number; proposal: string }
   | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
 
@@ -30,11 +32,20 @@ export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; cos
 /** A change its run ended on, such as when Kinora's program stopped: it asks no more, and nothing changed. */
 const left = () => ({ result: "failed", failed: t("chat.change.runEnded") }) as const;
 
+/** Closes the rows a turn ended on: no tool runs any more, and nothing waits for you. */
+function close(items: readonly ChatItem[]) {
+  for (const item of items) {
+    if (item.kind === "tool" && item.state === "running") item.state = "failed";
+    if (item.kind === "change" && item.result === undefined) Object.assign(item, left());
+    if ((item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined)) item.over = true;
+  }
+}
+
 /**
- * Reads a chat's events, in order, into its rows. Events for a row that isn't there are left out.
+ * Reads the events of chat `id`, in order, into its rows. Events for a row that isn't there are left out.
  * A chat from before turns has no `turn` event: `first` is what its one turn asked.
  */
-export function chatOf(events: readonly RunEvent[], first?: { message: string; find: boolean }): ChatState {
+export function chatOf(events: readonly RunEvent[], first?: { message: string; find: boolean }, id = ""): ChatState {
   const items: ChatItem[] = [];
   const byId = new Map<string, ChatItem>();
   const state: ChatState = { items, turns: 0 };
@@ -50,6 +61,8 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
     const key = String(number);
     switch (event.type) {
       case "turn":
+        // A turn that Kinemate closed in the middle of has no end.
+        close(items);
         add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }), ...(event.shots && { shots: event.shots }), ...(event.refs && { refs: event.refs }) });
         state.turns += 1;
         state.turnAt = event.at;
@@ -70,16 +83,18 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         if (tool.at !== undefined && event.at !== undefined) tool.seconds = Math.max(0, Math.round((event.at - tool.at) * 10) / 10);
         break;
       }
-      case "question":
-        add({ kind: "question", key, at: event.at, id: event.id, question: event.question, options: event.options, several: event.several, recommended: event.recommended, set: event.set });
+      case "question": {
+        const turn = `${id}:${state.turns}`;
+        add({ kind: "question", key, at: event.at, id: event.id, keptAs: `${turn}:${event.id}`, question: event.question, options: event.options, several: event.several, recommended: event.recommended, ...(event.set && { set: { ...event.set, id: `${turn}:${event.set.id}` } }), ...(state.end && { over: true }) });
         break;
+      }
       case "answer": {
         const question = byId.get(`question:${event.id}`);
         if (question?.kind === "question") question.answer = event.answer;
         break;
       }
       case "permission":
-        add({ kind: "permission", key, at: event.at, id: event.id, words: event.words });
+        add({ kind: "permission", key, at: event.at, id: event.id, words: event.words, ...(state.end && { over: true }) });
         break;
       case "permitted": {
         const permission = byId.get(`permission:${event.id}`);
@@ -118,11 +133,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
       case "end":
         state.end = event;
         state.cost = costOf(event);
-        // Once a run ends, nothing in it runs any more.
-        for (const item of items) {
-          if (item.kind === "tool" && item.state === "running") item.state = "failed";
-          if (item.kind === "change" && item.result === undefined) Object.assign(item, left());
-        }
+        close(items);
         break;
     }
   });
@@ -140,7 +151,7 @@ export function askedText(message: string, find: boolean): string {
 export type Asked = Extract<ChatItem, { kind: "question" | "permission" | "change" }>;
 
 const asks = (item: ChatItem): item is Asked =>
-  (item.kind === "question" && item.answer === undefined) || (item.kind === "permission" && item.allow === undefined) || (item.kind === "change" && item.ask && item.result === undefined);
+  (item.kind === "question" && item.answer === undefined && !item.over) || (item.kind === "permission" && item.allow === undefined && !item.over) || (item.kind === "change" && item.ask && item.result === undefined);
 
 /** Every question, permission and change the newest turn waits on now, oldest first: none once it ended. */
 export function allAsked({ items, end }: ChatState): Asked[] {

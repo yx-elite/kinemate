@@ -391,6 +391,8 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
   shows as a card, "Stopper 1: time 0.5 → 0.3 s", with Kinora's reason, **Accept** and **Reject**.
   A change to what a group carries, or to what a group or belt is mounted on (`change_group`),
   shows the same way, such as "Pusher: pushes from 20 mm" or "Gripper: now mounted on Lift".
+  The card says everything that would change, small changes too: a number gets as many decimals as it
+  takes to read as a new one, such as "wait 0.2 s → 0.15 s", and a profile of your own says its corners.
   While it waits, the timeline and the 3D view play the motion as it would be: each changed step
   see-through in the live colour where it would be (`bar-ghost`), its old place as a dashed outline
   (`bar-was`), and the cycle time as it would be. You can't edit the cycle meanwhile. Accept makes

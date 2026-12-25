@@ -46,6 +46,11 @@ describe("a change of one shot, in words", () => {
     [said({ camera: walk(4.6) }), "Shot 2: walks now, 4.6 m"],
     [said({ camera: walk(6.2, 1200) }, { before: { camera: walk(4.6) } }), "Shot 2: lower (1.6 to 1.2 m), another way (4.6 to 6.2 m)"],
     [said({ camera: ends(1900), seconds: 3, transition: "cut" }, { stood: ends(3200) }), "Shot 2: closer (3.2 to 1.9 m away), shorter (5 to 3 s), cuts in"],
+    // No longer a walk.
+    [said({ camera: ends(3200, 1900) }, { before: { camera: walk(4.6) } }), "Shot 2: another view"],
+    // Numbers that lie close together don't read as the same.
+    [said({ camera: walk(4.6, 1640) }, { before: { camera: walk(4.6) } }), "Shot 2: higher, 1.6 to 1.64 m"],
+    [said({ camera: ends(1120) }, { stood: ends(1060) }), "Shot 2: further away, 1.06 to 1.12 m away"],
     [said({}), "Shot 2: set again, as it was"],
   ])("%s", (words, expected) => {
     expect(words).toBe(expected);

@@ -43,6 +43,11 @@ const savedTour = async (): Promise<{ look?: string; shots?: { title: string; se
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
 
+/** An answer of the helper's that refuses what the page asked, and says why. */
+const refused = (message: string) => ({ status: 409, json: { error: { code: "REFUSED", message } } });
+/** The short notes at the edge of the window that say what went wrong. */
+const toastOf = (page: Page) => page.locator("[data-sonner-toast]");
+
 /** Asks Kinora to find what moves with `/find` and the hint, and sends, wherever the bar is. */
 async function startRun(place: Page | Locator, hint: string) {
   await hintBox(place).fill(`/find ${hint}`);
@@ -302,6 +307,10 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
 
     await ask("The belts run right to left.");
     for (let time = 0; time < 2; time++) await ask("The belts run right to left.");
+    // A skill that can't be saved says why, and the note asks again.
+    await page.route("**/api/skills", (route) => route.fulfill(refused("The disk is full.")), { times: 1 });
+    await note.getByRole("button", { name: "Yes" }).click();
+    await expect(toastOf(page)).toContainText("The disk is full.");
     await note.getByRole("button", { name: "Yes" }).click();
     await expect(note).toContainText("/belts-run-right");
     await expect(note).toContainText("Saved. Type / to use it.");
@@ -1016,6 +1025,12 @@ test("@ adds a moving group and a part to the message with numbers, pins stand o
   // A number of the chat written by hand is that thing, not the start of a name: no list.
   await hintBox(motion).pressSequentially("or @2?");
   await expect(list).toHaveCount(0);
+
+  // As a past chat, its numbers still show their things: the group's two parts.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Find what moves/ }).click();
+  await steps(motion).getByRole("button", { name: "1: Stopper 1" }).last().click();
+  await expect(preview(page)).toHaveAttribute("data-marked", "2");
 });
 
 /** The upright names of the panels that share the right side: a click brings one to the front. */
@@ -1074,6 +1089,34 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await expect(changes.nth(1)).toContainText("Undone.");
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   await savedMotion((saved) => saved.steps[1].time === 0.5);
+});
+
+test("a message you edit is still about the step and the numbered group you chose for it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await stepBars(dock).nth(1).click();
+  await page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("button", { name: "Chat with Kinora" }).click();
+  await hintBox(page).pressSequentially("Make @sto");
+  await expect(page.getByRole("listbox", { name: "Parts and groups" }).getByRole("option").first()).toContainText("Stopper 1");
+  await page.keyboard.press("Enter");
+  await hintBox(page).pressSequentially("faster.");
+  await script([{ say: "It is quick already." }]);
+  await sendButton(page).click();
+  const motion = card(page);
+  await expect(footer(motion)).toContainText("Done");
+
+  await script([{ say: "Now it takes half the time." }]);
+  const yours = steps(motion).getByRole("listitem").filter({ hasText: "faster." }).first();
+  await yours.hover();
+  await yours.getByRole("button", { name: "Edit" }).click();
+  await motion.getByRole("textbox", { name: "Edit your message" }).fill("Make @1 twice as fast.");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(steps(motion)).toContainText("Now it takes half the time.");
+  await expect(steps(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["Stopper 1: Extends 0 \u2192 25 mm", "1Stopper 1"]);
+  await expect(steps(motion).getByRole("button", { name: "1: Stopper 1" })).toBeVisible();
+  const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
+  expect(started.prompt).toContain('"id": "lift"');
+  expect(started.prompt).toContain("- @1: Stopper 1 (stop1), a moving group");
+  expect(started.prompt).toContain("Now: The engineer says: Make @1 twice as fast.");
 });
 
 test("Kinora changes how a group carries with change_group: the card names it, Accept saves it in motion.json, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
@@ -2006,6 +2049,40 @@ test("questions asked in one go are one card: you tick several, go back, and sen
   await expect(steps(motion)).toContainText("Thank you, I go on.");
 });
 
+test("a question you left when you stopped Kinora is closed, and the next one, also in a new chat, has none of its ticks", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await script([{ call: "ask_engineer", args: { question: "Which stations stop a pallet?", options: ["Station 1", "Station 2"], several: true } }, { say: "Thank you, I go on." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const asks = motion.getByRole("region", { name: "Kinora asks", exact: true });
+  /** Ticks an answer to the newest question, then stops Kinora before it is sent. */
+  const leave = async () => {
+    await asks.last().getByRole("button", { name: "Station 1" }).click();
+    await expect(asks.last().getByRole("button", { name: "Send answer" })).toBeEnabled();
+    await motion.getByRole("button", { name: "Stop", exact: true }).click();
+    await expect(footer(motion)).toContainText("You stopped it");
+  };
+  await startRun(page, "");
+  await expect(asks).toHaveCount(1, { timeout: 20_000 });
+  await leave();
+
+  await hintBox(motion).fill("Ask me again.");
+  await sendButton(motion).click();
+  await expect(asks).toHaveCount(2);
+  await expect.soft(asks.first()).toContainText("No answer: the run ended first.");
+  await expect.soft(asks.first().getByRole("button")).toHaveCount(0);
+  await expect.soft(asks.last().getByRole("button", { name: "Station 1" })).toHaveAttribute("aria-pressed", "false");
+  await leave();
+
+  await motion.getByRole("button", { name: "New chat" }).click();
+  await startRun(motion, "");
+  await expect(asks).toHaveCount(1);
+  await expect.soft(asks.getByRole("button", { name: "Station 1" })).toHaveAttribute("aria-pressed", "false");
+  await asks.getByRole("button", { name: "Station 2" }).click();
+  await asks.getByRole("button", { name: "Send answer" }).click();
+  await expect(asks).toContainText("You: Station 2");
+  await expect(steps(motion)).toContainText("Thank you, I go on.");
+});
+
 test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
@@ -2049,6 +2126,11 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   const motion = card(page);
   await startRun(page, "");
   await expect(steps(motion)).toContainText("I look around.");
+  // A Stop that didn't reach Kinora says so, and you can press it again.
+  await page.route("**/ai/runs/*", (route) => (route.request().method() === "DELETE" ? route.fulfill(refused("Kinemate doesn't answer.")) : route.fallback()));
+  await motion.getByRole("button", { name: "Stop", exact: true }).click();
+  await expect(toastOf(page)).toContainText("Kinemate doesn't answer.");
+  await page.unroute("**/ai/runs/*");
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(footer(motion)).toContainText("You stopped it");
 
@@ -2060,6 +2142,48 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   await motion.getByRole("button", { name: "Close the chat" }).click();
   await expect(hintBox(page)).toBeVisible();
   await expect(page.getByRole("button", { name: /Kinora/ })).toHaveCount(0);
+});
+
+test("a message that can't be sent comes back with what you wrote meanwhile, an edited one stays in its box, and New chat waits until it is sent", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await script([{ say: "A short look." }]);
+  await onMotion(page);
+  const motion = card(page);
+  const box = hintBox(motion);
+  const problem = motion.getByRole("alert");
+  await startRun(page, "Belt");
+  await expect(footer(motion)).toContainText("Done");
+
+  let answer!: () => void;
+  const held = new Promise<void>((resolve) => (answer = resolve));
+  await page.route("**/ai/runs", (route) => held.then(() => route.fulfill(refused("Kinora works in Outfeed."))), { times: 1 });
+  await box.pressSequentially("Is @Pallet (SUB):6");
+  await page.keyboard.press("Enter");
+  await box.pressSequentially("heavy?");
+  await sendButton(motion).click();
+  await expect(box).toHaveValue("");
+  await expect.soft(motion.getByRole("button", { name: "New chat" })).toHaveCount(0);
+  await box.pressSequentially("Or @Pallet (SUB):5");
+  await page.keyboard.press("Enter");
+  answer();
+  await expect(problem).toContainText("Kinora works in Outfeed.");
+  await expect.soft(box).toHaveValue("Is @1 heavy?\nOr @2 ");
+  await expect.soft(bar(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["1Pallet (SUB):6", "2Pallet (SUB):5"]);
+
+  // The chat is as it was, and so are the words you gave an old message.
+  await page.route("**/ai/runs", (route) => route.fulfill(refused("Kinora works in Infeed.")), { times: 1 });
+  const yours = steps(motion).getByRole("listitem").filter({ hasText: "Find what moves: Belt" });
+  await yours.hover();
+  await yours.getByRole("button", { name: "Edit" }).click();
+  const edit = motion.getByRole("textbox", { name: "Edit your message" });
+  await edit.fill("Only the top belt");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(problem).toContainText("Kinora works in Infeed.");
+  await expect(steps(motion)).toContainText("A short look.");
+  await expect(edit).toHaveValue("Only the top belt");
+  await motion.getByRole("button", { name: "Send the edited message" }).click();
+  await expect(steps(motion)).toContainText("Find what moves: Only the top belt");
+  await expect(footer(motion)).toContainText("Done");
+  await expect(edit).toHaveCount(0);
 });
 
 test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"] }, async ({ page }) => {

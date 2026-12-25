@@ -200,6 +200,11 @@ With no answer in 30 minutes, Kinora gets "No answer. Go with your best evidence
 you are." While a question waits, the run's 10-minute quiet clock stands still: it only
 counts time in which Kinora itself does nothing.
 
+When the run ends before you answered, such as when you press **Stop**, the card says "No answer:
+the run ended first." and has no buttons any more. The same goes for a request to use a tool. Each
+turn counts its questions from `q1` again, so the page keeps your ticks and words by the chat and
+the turn too: what you left on one question never shows on another.
+
 ## When Kinora asks to use a tool (Ask first)
 
 <picture>

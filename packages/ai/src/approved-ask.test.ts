@@ -25,6 +25,11 @@ describe("the question to change an approved step", () => {
     expect(asks({ do: "move", name: "Arm", turns: true, to: 90 }, [{ what: "to", from: 90, to: 45 }])).toContain('"Arm to 90°": move to 90° → 45°.');
   });
 
+  it("says how soft the corners of your own profile get", () => {
+    const own = { speedUp: 0.3, slowDown: 0.2 };
+    expect(asks(STOPPER, [{ what: "profile", from: own, to: { ...own, soft: 0.5 } }])).toContain(": profile own (30% speeding up, 20% slowing down) → own (30% speeding up, 20% slowing down, 50% soft). ");
+  });
+
   it("says what a belt's run and a carried thing's pass would do, and that a step would go", () => {
     expect(asks({ do: "run", name: "Top belt" }, [{ what: "to", from: null, to: "Station 1" }])).toContain('"Top belt runs": go to nothing → Station 1.');
     expect(asks({ do: "pass", name: "Pallet 1", to: "ground", onto: false, at: "Station 1" }, [{ what: "to", from: "ground", to: "Lift" }])).toContain('"Pallet 1 is set down at Station 1": who holds it the ground → Lift.');

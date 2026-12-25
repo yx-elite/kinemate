@@ -192,6 +192,8 @@ export const chat = {
     // `answer` is what the person answered.
     you: "You: {{answer}}",
     noAnswer: "No answer: {{agent}} goes with its best evidence.",
+    // On a question or a request that nobody answered before {{agent}} stopped: it can't be answered any more.
+    runEnded: "No answer: the run ended first.",
     // For everyone who watches while the builder has the choice.
     waiting: "Waiting for the builder.",
     waitingAnswer: "Waiting for the builder to answer.",
@@ -288,10 +290,15 @@ export const chat = {
     point: "[{{x}}, {{y}}, {{z}}]",
     speed: "runs at {{speed}} mm/s",
     noSpeed: "no speed now",
-    // Copies of a carried thing, such as more pallets. `copies` is a list, each written as `copyAt`.
+    // Copies of a carried thing, such as more pallets. `copies` is a list, each written as `copyAt`, or as `copyOn` when it has a holder of its own.
     adds: "adds {{copies}}",
     copyAt: "{{name}} at {{station}}",
+    copyOn: "{{name}} at {{station}} on {{holder}}",
     takesAway: "takes away {{copies}}",
+    // What is different about one copy when the cycle starts: its station, what holds it, or its name.
+    copyStartsAt: "{{name}} starts at {{from}} → {{to}}",
+    copyStartsOn: "{{name}} starts on {{holder}}",
+    copyNamed: "{{name}} has the name {{now}} now",
   },
   // What {{agent}} found on the machine and hands in, as a list.
   found: {

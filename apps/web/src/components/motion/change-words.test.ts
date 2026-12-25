@@ -121,4 +121,44 @@ describe("changeLines", () => {
     ]);
     expect(lines).toEqual(["Rod: pinned to Lever at [52.4, -73, 0] mm", "Rod: pinned to Lever at [0.2, 0, 0] → [0.3, 0, 0] mm", "Rod: pinned to nothing now"]);
   });
+
+  describe("says every change you are asked to accept", () => {
+    const own = { speedUp: 0.1, slowDown: 0.1 };
+    const of = (before: Partial<MotionStep>, after: Partial<MotionStep>, steps: MotionStep[] = []) => changeLines({ ...motion, steps } as never, [{ id: "s1", before: { ...step, ...before } as MotionStep, after: { ...step, ...after } as MotionStep }])[0];
+
+    it("a profile's own corners, and how soft they are", () => {
+      expect(of({ profile: own }, { profile: { speedUp: 0.4, slowDown: 0.4 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (40% speeding up, 40% slowing down) profile");
+      expect(of({ profile: own }, { profile: { ...own, soft: 0.5 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (10% speeding up, 10% slowing down, 50% soft) profile");
+      expect(of({ profile: own }, { profile: { ...own, slowDown: 0.104 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (10% speeding up, 10.4% slowing down) profile");
+      expect(of({}, { profile: { speedUp: 0.3, slowDown: 0.2 } })).toBe("Stopper: air → own (30% speeding up, 20% slowing down) profile");
+    });
+
+    it("a wait to 0.01 s, and which step of the same group it starts after", () => {
+      expect(of({ start: { first: true, wait: 0.2 } }, { start: { first: true, wait: 0.15 } })).toBe("Stopper: starts first, wait 0.2\u00a0s → first, wait 0.15\u00a0s");
+      const before = (id: string, to: number): MotionStep => ({ ...step, id, to });
+      expect(of({ start: { after: "up" } }, { start: { after: "down" } }, [before("up", 25), before("down", 0)])).toBe("Stopper: starts after Stopper to 25 mm → after Stopper to 0 mm");
+    });
+
+    it("a small step from one number to another", () => {
+      expect(of({ time: 0.201 }, { time: 0.204, to: 25.04 })).toBe("Stopper: time 0.201 → 0.204 s, to 25 → 25.04 mm");
+      const line = { belts: [], groups: [...motion.groups, { id: "lever", name: "Lever", kind: "turn" as const }], steps: [] as MotionStep[] };
+      expect(
+        changeLines(line as never, [], [
+          { id: "stop1", before: { carries: { from: 10 }, startsAt: 5 }, after: { carries: { from: 10.04 }, startsAt: 5.01 } },
+          { id: "stop1", before: { pinnedTo: { group: "lever", at: [0.2, 0, 0] } }, after: { pinnedTo: { group: "lever", at: [0.24, 0, 0] } } },
+        ]),
+      ).toEqual(["Stopper: carries from 10 → 10.04 mm, starts at 5 → 5.01 mm", "Stopper: pinned to Lever at [0.2, 0, 0] → [0.24, 0, 0] mm"]);
+    });
+
+    it("a copy that starts at another station, on something else or with another name", () => {
+      const line = { belts: [], groups: [...motion.groups, { id: "pallet-1", name: "Pallet 1", kind: "carried" as const, on: "stop1" }], steps: [] as MotionStep[] };
+      const copy = { id: "pallet-2", at: "Station 1" };
+      const copies = (before: object[], after: object[]) => changeLines(line as never, [], [{ id: "pallet-1", before: { on: "stop1", copies: before }, after: { on: "stop1", copies: after } } as never])[0];
+      expect(copies([copy], [{ ...copy, at: "Station 5" }])).toBe("Pallet 1: pallet-2 starts at Station 1 → Station 5");
+      expect(copies([copy], [{ ...copy, on: "ground" }])).toBe("Pallet 1: pallet-2 starts on the ground");
+      expect(copies([{ ...copy, on: "ground" }], [copy])).toBe("Pallet 1: pallet-2 starts on Stopper");
+      expect(copies([copy], [{ ...copy, name: "Spare" }])).toBe("Pallet 1: pallet-2 has the name Spare now");
+      expect(copies([], [{ ...copy, on: "ground" }])).toBe("Pallet 1: adds pallet-2 at Station 1 on the ground");
+    });
+  });
 });

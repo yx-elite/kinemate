@@ -177,6 +177,8 @@ export const ai = {
     point: "({{x}}, {{y}}, {{z}})",
     // How a move speeds up and slows down, as the person drew it.
     ownProfile: "own ({{up}}% speeding up, {{down}}% slowing down)",
+    // With soft corners: each change of speed is an S-curve and not a straight ramp.
+    ownSoftProfile: "own ({{up}}% speeding up, {{down}}% slowing down, {{soft}}% soft)",
   },
   // What changes of a belt or a moving group. `id` is its name, or the word `it`.
   group: {
