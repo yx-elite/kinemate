@@ -38,8 +38,10 @@ while IFS=$'\t' read -r id name; do
   echo "No computer for \"$name\"."
 done <<<"$jobs"
 
-# Re-running an old commit would cancel the run of the newer one on the same branch.
-newest=$(gh api "repos/$head_repo/git/ref/heads/$branch" --jq .object.sha 2>/dev/null || true)
+# Re-running an old commit would cancel the run of the newer one on the same branch. The run of a
+# release has its tag in the branch's place.
+newest=$(gh api "repos/$head_repo/git/ref/heads/$branch" --jq .object.sha 2>/dev/null) ||
+  newest=$(gh api "repos/$head_repo/commits/refs/tags/$branch" --jq .sha 2>/dev/null) || true
 if [[ $newest != "$sha" ]]; then
   echo "Left alone: $branch has a newer commit, or is gone."
   exit 0
