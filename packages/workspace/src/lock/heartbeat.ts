@@ -3,7 +3,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { HeartbeatFile } from "@kinemate/schema";
 import { writeJsonSafely } from "../fs/write-json-safely.ts";
 import { modulePaths } from "../paths.ts";
-import { type HeldLock, isStillMine, LOCK_TIMING, type LockTiming } from "./lock.ts";
+import { type HeldLock, LOCK_TIMING, lockStanding, type LockTiming } from "./lock.ts";
 
 export type Heartbeat = { stop(): Promise<void> };
 
@@ -13,7 +13,8 @@ export type Heartbeat = { stop(): Promise<void> };
  */
 export function startHeartbeat(held: HeldLock, { beatEvery }: LockTiming = LOCK_TIMING): Heartbeat {
   const file = modulePaths(held.root, held.moduleId).lockBeat(held.lock.token);
-  return beatWhileMine(held, beatEvery, (beat) => writeJsonSafely(file, HeartbeatFile, { format: 1, beat }), () => rm(file, { force: true }));
+  // lock-beats/ is there as long as the module is, so a beat never makes it: a deleted module must not come back.
+  return beatWhileMine(held, beatEvery, (beat) => writeJsonSafely(file, HeartbeatFile, { format: 1, beat }, { makeFolder: false }), () => rm(file, { force: true }));
 }
 
 /** A beat in the background. `now` beats at once instead of at the next beat. */
@@ -21,8 +22,9 @@ export type Beat = Heartbeat & { now(): void };
 
 /**
  * Calls `write` with the beat's number now and every `every` ms, in the background, and checks
- * before each one that the lock is still yours. Once it isn't, it calls `lost` and stops by itself,
- * so a beat never writes into a module after a takeover.
+ * before each one that the lock is still yours. Once it is lost, it calls `lost` and stops by itself,
+ * so a beat never writes into a module after a takeover. While the workspace is away it skips beats,
+ * and goes on once it is back.
  */
 export function beatWhileMine(held: HeldLock, every: number, write: (beat: number) => Promise<void>, lost = async () => {}): Beat {
   const stopped = new AbortController();
@@ -30,11 +32,12 @@ export function beatWhileMine(held: HeldLock, every: number, write: (beat: numbe
   const running = (async () => {
     for (let beat = 0; ; beat++) {
       try {
-        if (!(await isStillMine(held))) {
+        const standing = await lockStanding(held);
+        if (standing === "lost") {
           await lost();
           return;
         }
-        await write(beat);
+        if (standing === "mine") await write(beat);
       } catch {
         // A missed beat is fine: others wait the whole stale limit, and the next beat comes soon.
       }

@@ -13,8 +13,9 @@ export const POST = defineRoute({
   input: z.object({ window: WindowId, id: z.string().min(1), answer: z.string().max(2000).nullable().optional(), allow: z.boolean().optional(), accept: z.boolean().optional() }),
   handler: async ({ window, id, answer, allow, accept }, params: ModuleParams & { run: string }) => {
     const runs = helperRuns();
-    return helperBuilders().asBuilder(await moduleOf(params), window, (held) =>
-      accept !== undefined ? runs.decide(held, params.run, id, accept) : allow === undefined ? runs.answer(held, params.run, id, answer ?? null) : runs.permit(held, params.run, id, allow),
+    const found = await moduleOf(params);
+    return helperBuilders().asBuilderEvenAway(found, window, () =>
+      accept !== undefined ? runs.decide(found, params.run, id, accept) : allow === undefined ? runs.answer(found, params.run, id, answer ?? null) : runs.permit(found, params.run, id, allow),
     );
   },
 });

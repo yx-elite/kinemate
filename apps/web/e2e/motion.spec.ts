@@ -30,7 +30,8 @@ test.afterEach(async ({ page, browser, baseURL }) => {
   // This computer runs one run at a time, so a run a failed test left going is stopped here.
   await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
   await closeWindows(browser);
-  await rm(line.parent, { recursive: true, force: true });
+  // The helper may still finish writing a file there, and Windows then refuses for a moment.
+  await rm(line.parent, { recursive: true, force: true, maxRetries: 5 });
   await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined });
 });
 

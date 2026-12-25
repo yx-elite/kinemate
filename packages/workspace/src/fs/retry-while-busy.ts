@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { BusyError } from "../errors.ts";
+import { BusyError, NotAllowedError } from "../errors.ts";
 
-// Windows briefly locks files that a virus scanner, the search indexer or Explorer is reading.
+// Windows briefly locks files that a virus scanner, the search indexer or Explorer is reading, and says "not
+// allowed" meanwhile. A Mac hears the same from a Windows server, so every system waits for it to pass.
 const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
 
 type RetryOptions = { tries?: number; delayMs?: number };
@@ -12,8 +13,9 @@ export async function retryWhileBusy<T>(action: () => Promise<T>, { tries = 5, d
     try {
       return await action();
     } catch (error) {
-      if (!BUSY_CODES.has((error as NodeJS.ErrnoException).code ?? "")) throw error;
-      if (attempt >= tries) throw new BusyError(error);
+      const code = (error as NodeJS.ErrnoException).code ?? "";
+      if (!BUSY_CODES.has(code)) throw error;
+      if (attempt >= tries) throw code === "EBUSY" ? new BusyError(error) : new NotAllowedError(error);
       await sleep(delayMs * attempt);
     }
   }

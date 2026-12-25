@@ -46,12 +46,12 @@ import {
   continueChat,
   deleteChat,
   type HeldLock,
-  isStillMine,
   KinemateError,
   listChats,
   listProposals,
   loadSettings,
   LockLostError,
+  lockStanding,
   makeChatFolder,
   makeRunFolder,
   noteRun,
@@ -631,7 +631,11 @@ export function createRuns({
     }
 
     const lockCheck = setInterval(() => {
-      void isStillMine(held).then((mine) => mine || stopCurrent(current, "lock-lost"));
+      // Only a lock that is surely lost ends the run. While the drive is away or gives an error, the next check asks again.
+      void lockStanding(held).then(
+        (standing) => standing === "lost" && stopCurrent(current, "lock-lost"),
+        () => undefined,
+      );
     }, lockCheckEvery);
     lockCheck.unref();
     if (current.stopWith) current.run.stop(current.stopWith);

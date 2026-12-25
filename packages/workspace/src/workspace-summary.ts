@@ -82,7 +82,8 @@ export async function listRecentBuilders(lockOf: LockOf): Promise<CardBuilders> 
     // Only the modules: the card title and folder come with the page, so workspace.json isn't read every few seconds.
     const listed = await catchKinemateError(listModules(entry.path));
     const modules = listed instanceof KinemateError ? [] : listed.modules;
-    const each = await Promise.all(modules.map(async (module) => cardBuilder(module, await lockOf({ root: entry.path, moduleId: module.id }), profile)));
+    // A lock that can't be read, such as one of a newer Kinemate, leaves out its module alone.
+    const each = await Promise.all(modules.map((module) => lockOf({ root: entry.path, moduleId: module.id }).then((lock) => cardBuilder(module, lock, profile), () => [])));
     return [entry.id, each.flat()] as const;
   });
   return Object.fromEntries(await Promise.all(builders));

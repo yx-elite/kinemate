@@ -52,7 +52,8 @@ module. Someone whose heartbeat stopped is listed first, with a red name and dot
 "stopped" judgement the module page makes before it offers **Take over**.
 
 The home page asks the helper every 3 seconds (`GET /api/workspaces`). The helper reads every
-module's `lock.json` through the same watcher the module page uses, so both pages always agree.
+module's `lock.json` through the same watcher the module page uses, so both pages always agree. A
+module whose lock can't be read, such as one a newer Kinemate wrote, is left out alone.
 
 Each person can choose a display name and a picture, on the first-start page or in Settings →
 Profile. Both are saved in your own `settings.json`, and copied into every file that names you,
@@ -106,6 +107,8 @@ other computer's clock never counts.
 | The builder opens the app again after a crash | "you, checking" for 20 s, then **Resume building** | The countdown goes away once they resume |
 | The builder resumes as someone else takes over | Exactly one of them builds. The other is told who. | "Building: *winner*" |
 | The builder's network drive is slow, and one beat is late | "Building: you" | Still "Building: *name*". One late beat is not a stop. |
+| The builder's network drive drops, and comes back before 2 minutes | "Building: you". A change made meanwhile is not saved, and says so. | At most a countdown, which goes away when the heartbeat moves |
+| The builder's network drive stays away past 2 minutes, and someone took over | "Building: *new builder*" once the drive is back. Nothing was saved meanwhile. | "Building: *new builder*" |
 | A crash leaves `lock.json` empty | (app gone) | "Building: unknown", then **Take over** at 2 min |
 | A crash leaves a claim behind, halfway through a takeover | (app gone) | A countdown again, and **Take over** 2 min after the claim stopped changing |
 
@@ -146,7 +149,8 @@ The builder's app:
    two people can never both start.
 2. Every 10 seconds, checks that `lock.json` still holds its own token, then rewrites its
    heartbeat with the next number. It writes a temporary file and swaps it in, so nobody reads a
-   half-written file.
+   half-written file. While its network drive is away it skips the beat (see
+   [When the network drive drops](#when-the-network-drive-drops)).
 3. On **Stop building**, removes `lock.json` and its heartbeat.
 4. If `lock.json` holds another token, someone took over. The app stops beating and removes its
    old heartbeat file.
@@ -196,10 +200,34 @@ To take over, an app:
 3. Removes the old claims and the old heartbeat.
 
 The old builder's next write fails with `LockLostError`, because every write checks that
-`lock.json` still holds its token (`assertStillMine`). A file is written beside the old one first,
-and the lock is checked again right before the new one takes its place (`writeAsBuilder`), so an
-old builder whose computer stalled for minutes never saves over the new builder's file. Only the
-instant of the rename itself is left open.
+`lock.json` still holds its token (`assertStillMine`). The check comes before anything is made, so
+a module someone deleted meanwhile never comes back as an empty folder. A file is written beside the
+old one first, and the lock is checked again right before the new one takes its place
+(`writeAsBuilder`), so an old builder whose computer stalled for minutes never saves over the new
+builder's file. Only the instant of the rename itself is left open.
+
+## When the network drive drops
+
+While the builder's drive is away, their app can't find `lock.json`. That doesn't mean someone took
+over. So an app that holds a lock asks one function how it stands, `lockStanding` in `lock.ts`. Every
+save, the heartbeat, the page's read of the lock and the check during an AI run all use it:
+
+| What the app finds | What it means | What the app does |
+|---|---|---|
+| `lock.json` with its own token | **Mine** | Goes on. |
+| `lock.json` with another token, or one that can't be read | **Lost**: someone took over. | Stops building, with its jobs and Kinora's run, and saves nothing. |
+| No `lock.json`, but the workspace's `modules/` folder is there | **Lost**: the lock ended, or someone deleted the module. | The same |
+| No `lock.json` and no `modules/` folder | **Away**: nobody can tell who builds. | Skips this beat or check, and asks again. A save fails and says that the folder can't be reached. |
+
+Away is never the end of a turn, however long it lasts, and never a reason to save. Once the drive is
+back, `lock.json` tells whether someone took over meanwhile. If nobody did, the builder goes on with
+the same lock.
+
+**Stop building** needs the drive too, to free the lock, so it fails the same way. Stopping a job or
+Kinora's run, and answering Kinora, write nothing into the module, so they still work.
+
+A workspace that someone moved, renamed or deleted looks the same as one that is away. Kinemate saves
+nothing there, and keeps asking until you close it.
 
 ## Closing the app, or a crash
 
@@ -267,7 +295,11 @@ same for 2 minutes counts as gone.
   stood still for 2 minutes and the heartbeat is quiet, the next app uses the next claim number.
 - **An empty or broken `lock.json`.** It counts as a lock held by an unknown person. The screen
   shows "Building: unknown" with the same countdown and **Take over**. Every broken `lock.json`
-  looks the same inside, so others tell one from the next by when the file last changed.
+  looks the same inside, so others tell one from the next by when the file last changed. An app that
+  makes `lock.json` and can't fill it, such as on a full disk, deletes it again, so the module stays free.
+- **An empty or broken heartbeat.** It counts as no heartbeat. The screen still shows who builds, and
+  others may take over once it has stood still for 2 minutes. A heartbeat of a newer Kinemate is not
+  broken: that builder may be at work, so nobody can take over with an older one.
 - **A STEP import that was cancelled or crashed.** An import makes the whole revision, the STEP
   file and `revision.json`, in a temporary folder, `source/.importing-<id>/`, and renames it to
   `source/revNN/` as its last step. A cancel or a failure only ever deletes that folder, never a
@@ -279,6 +311,9 @@ same for 2 minutes counts as gone.
   building too, and any `vNNN/` folder without `version.json` from older Kinemates. A
   deleted version is different: deleting renames its `version.json` to `deleted.json` in one step,
   and the folder stays, so its number is never used again. Cleanup leaves it alone.
+- **A proposal save that crashed.** Kinora's proposal is made and moved into place the same way, in
+  `proposals/.saving-<id>/` and then `proposals/pNNN/`. The lock is checked right before the move, so
+  a builder whose computer slept through a takeover never saves over the new builder's proposal.
 - **An import while someone takes over.** The import checks the lock right before it moves its
   folder into place, like every write. It fails with `LockLostError` and saves nothing.
 

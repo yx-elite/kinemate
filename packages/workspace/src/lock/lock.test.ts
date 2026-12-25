@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, readdir, readFile, rm, utimes, writeFile } from "node:fs/promises";
+import { chmod, mkdir, readdir, readFile, rename, rm, symlink, utimes, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { HeartbeatFile, type LeftLock, PlacementFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { LockHeldError, LockLostError, ModuleNotFoundError } from "../errors.ts";
 import { exists } from "../fs/exists.ts";
 import { readJson } from "../fs/read-json.ts";
@@ -104,6 +105,19 @@ describe("takeLock and releaseLock", () => {
     await expect(assertStillMine(gripper)).resolves.toBeUndefined();
   });
 
+  // Windows ignores a folder's read-only mark, and root ignores it everywhere.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0).each([
+    ["built before", true],
+    ["never built", false],
+  ])("says you may not write when you start building in a folder you may only read, on a module %s", async (_, before) => {
+    const { root: folder } = modulePaths(root, "infeed");
+    if (before) await releaseLock(await takeLock(root, "infeed"));
+    await chmod(folder, 0o555);
+    const failure = await takeLock(root, "infeed").catch((error: Error) => error.message);
+    await chmod(folder, 0o755);
+    expect(failure).toMatch(/^You don't have the right to read and write/);
+  });
+
   it("refuses a module that is gone, and makes no folder for it", async () => {
     await expect(takeLock(root, "labeller")).rejects.toBeInstanceOf(ModuleNotFoundError);
     expect(await exists(modulePaths(root, "labeller").root)).toBe(false);
@@ -155,6 +169,72 @@ describe("watchLock", () => {
     }
     await heartbeat.stop();
     expect(kinds).toEqual(Array(16).fill("theirs-alive"));
+  });
+});
+
+describe("a network drive that drops while you build", () => {
+  /** Your way to the workspace: a link, as a drive letter is one. Teammates still reach it at `root` while it is gone. */
+  let drive: string;
+  beforeEach(async () => {
+    drive = path.join(await tempFolder("drive"), "Z");
+    await symlink(root, drive, "junction");
+  });
+  const drop = () => rename(drive, `${drive}-away`);
+  const comeBack = () => rename(`${drive}-away`, drive);
+
+  it("beats again once the drive is back, so no teammate may take over while you work", async () => {
+    const you = await takeLock(drive, "infeed");
+    const heartbeat = startHeartbeat(you, FAST_BEATS);
+    await nextBeat(you);
+    await drop();
+    await sleep(50);
+    await comeBack();
+
+    const teammate = fakeWatch();
+    await teammate.check();
+    teammate.wait(TWO_MINUTES);
+    // They may take over by now, unless they see a new beat.
+    await vi.waitFor(async () => expect((await teammate.check()).kind).toBe("theirs-alive"));
+    await heartbeat.stop();
+  });
+
+  it("saves nothing while the drive is away, says so, and saves again once it is back", async () => {
+    const you = await takeLock(drive, "infeed");
+    const file = modulePaths(drive, "infeed").placement;
+    await drop();
+    await expect(writeAsBuilder(you, file, PlacementFile, { format: 1, up: "z" })).rejects.toMatchObject({ code: "WORKSPACE_AWAY" });
+    await expect(watchLock(drive, "infeed").check(you)).rejects.toMatchObject({ code: "WORKSPACE_AWAY" });
+    expect(await exists(drive)).toBe(false);
+
+    await comeBack();
+    expect((await watchLock(drive, "infeed").check(you)).kind).toBe("mine");
+    await writeAsBuilder(you, file, PlacementFile, { format: 1, up: "z" });
+    expect(await readJson(file, PlacementFile)).toEqual({ format: 1, up: "z" });
+  });
+
+  it("never saves again when a teammate took over while the drive was away, and leaves their lock alone", async () => {
+    const you = await takeLock(drive, "infeed");
+    const heartbeat = startHeartbeat(you, FAST_BEATS);
+    await nextBeat(you);
+    await drop();
+    // The beat it had started may still land.
+    await sleep(50);
+    const teammates = await takeOver(root, "infeed", await watchUntilStale(), SOMEONE_ELSE);
+    await comeBack();
+
+    await expect(writeAsBuilder(you, modulePaths(drive, "infeed").placement, PlacementFile, { format: 1, up: "z" })).rejects.toBeInstanceOf(LockLostError);
+    await expect(assertStillMine(teammates)).resolves.toBeUndefined();
+    await heartbeat.stop();
+    // Your beats never keep their lock alive.
+    expect(await watchUntilStale(fakeWatch(Date.now(), { user: "Engineer C", computer: "Computer C" }))).toEqual(staleState(teammates.lock));
+    expect(await exists(modulePaths(root, "infeed").placement)).toBe(false);
+  });
+
+  it("counts a module someone deleted as lost, not as away", async () => {
+    const you = await takeLock(drive, "infeed");
+    await rm(modulePaths(root, "infeed").root, { recursive: true });
+    await expect(assertStillMine(you)).rejects.toBeInstanceOf(LockLostError);
+    expect((await watchLock(drive, "infeed").check(you)).kind).toBe("free");
   });
 });
 
@@ -352,6 +432,28 @@ describe("a claim left by a taker that died", () => {
 
     const taken = await takeOver(root, "infeed", await watchUntilStale());
     await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+});
+
+describe("a broken heartbeat", () => {
+  it.each([
+    ["an empty", ""],
+    ["a garbled", '{ "format": 1, "be'],
+  ])("counts %s heartbeat as none, so it shows who builds and lets others take over after the stale limit", async (_, text) => {
+    // The builder's computer lost power while it beat.
+    const old = await takeLock(root, "infeed");
+    await writeFile(modulePaths(root, "infeed").lockBeat(old.lock.token), text);
+    const watch = fakeWatch();
+    expect(await watch.check()).toEqual({ kind: "theirs-alive", lock: old.lock });
+    watch.wait(TWO_MINUTES);
+    const taken = await takeOver(root, "infeed", left(await watch.check()));
+    await expect(assertStillMine(taken)).resolves.toBeUndefined();
+  });
+
+  it("never calls a builder stopped because their newer Kinemate beats in another shape", async () => {
+    const newer = await takeLock(root, "infeed");
+    await writeFile(modulePaths(root, "infeed").lockBeat(newer.lock.token), JSON.stringify({ format: 2, beat: 7 }));
+    await expect(watchUntilStale()).rejects.toMatchObject({ code: "NEWER_FORMAT" });
   });
 });
 

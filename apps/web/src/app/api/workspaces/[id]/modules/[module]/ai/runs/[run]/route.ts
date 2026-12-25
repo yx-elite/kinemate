@@ -4,5 +4,5 @@ import { builderDeleteRoute, type ModuleParams } from "@/server/module-ref";
 
 /** Stops the run at once, for the window that builds. */
 export const DELETE = builderDeleteRoute<ModuleParams & { run: string }>((module, window, { run }) =>
-  helperBuilders().asBuilder(module, window, () => helperRuns().stop(module, run)),
+  helperBuilders().asBuilderEvenAway(module, window, () => helperRuns().stop(module, run)),
 );

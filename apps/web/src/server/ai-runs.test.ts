@@ -1,8 +1,9 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
+import { setTimeout as sleep } from "node:timers/promises";
 import { type RunSettings, startRun } from "@kinemate/ai";
 import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai/testing";
 import type { CameraLine, RunEvent, SentLine, TourShot, UsageLine } from "@kinemate/schema";
@@ -15,6 +16,7 @@ import {
   importStep,
   listChats,
   listProposals,
+  modulePaths,
   PartListMissingError,
   readChat,
   readLook,
@@ -320,6 +322,49 @@ describe("AI runs", () => {
     expect(events.at(-1)).toMatchObject({ type: "end", end: "lock-lost" });
     expect(await listProposals(root, "infeed")).toEqual([]);
     expect((await usageLines()).map((line) => line.ended)).toEqual(["lock-lost"]);
+  });
+
+  it("goes on while the network drive is away for a moment, and saves the proposal once it is back", async () => {
+    // Your way to the workspace is a link, as a drive letter is one.
+    const drive = path.join(scratch, "Z");
+    await symlink(root, drive, "junction");
+    root = drive;
+    held = { ...held, root };
+    await start([{ call: "ask_engineer", args: { question: "Which way?" } }, { call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    const events = await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      await rename(drive, `${drive}-away`);
+      // Long enough for a few checks of the lock.
+      await sleep(250);
+      await rename(`${drive}-away`, drive);
+      runs.answer(infeed(), run, event.id, "Left");
+    });
+    await settled();
+
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "done" });
+    expect((await listProposals(root, "infeed")).map(({ id }) => id)).toEqual(["p001"]);
+  });
+
+  it("goes on when a check of the lock fails, such as on a disk that gives an error", async () => {
+    const unhandled = vi.fn();
+    process.on("unhandledRejection", unhandled);
+    const { lock } = modulePaths(root, "infeed");
+    await start([{ call: "ask_engineer", args: { question: "Which way?" } }]);
+    const events = await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      // Reading a folder as a file gives an error on every system.
+      await rename(lock, `${lock}-aside`);
+      await mkdir(lock);
+      await sleep(250);
+      await rm(lock, { recursive: true });
+      await rename(`${lock}-aside`, lock);
+      runs.answer(infeed(), run, event.id, "Left");
+    });
+    await settled();
+    process.off("unhandledRejection", unhandled);
+
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "done" });
+    expect(unhandled).not.toHaveBeenCalled();
   });
 
   it("starts nothing before the newest STEP file's part list is made", async () => {

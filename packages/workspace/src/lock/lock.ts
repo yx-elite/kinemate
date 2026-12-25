@@ -2,12 +2,13 @@ import { rm } from "node:fs/promises";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type BrokenLock, LockFile } from "@kinemate/schema";
 import type { z } from "zod";
-import { InvalidFileError, LockLostError } from "../errors.ts";
+import { InvalidFileError, LockLostError, WorkspaceAwayError } from "../errors.ts";
+import { exists } from "../fs/exists.ts";
 import { readFolder } from "../fs/read-folder.ts";
 import { type FileSchema, readJson } from "../fs/read-json.ts";
 import { writeJsonSafely } from "../fs/write-json-safely.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
-import { modulePaths } from "../paths.ts";
+import { modulePaths, workspacePaths } from "../paths.ts";
 
 /** How often the builder beats, and how long a heartbeat must stand still before others may take over. */
 export type LockTiming = { beatEvery: number; staleAfter: number };
@@ -40,13 +41,33 @@ export async function claimsOn(paths: ReturnType<typeof modulePaths>, token: str
   return entries.flatMap((entry) => paths.lockEndingClaim(token, entry.name) ?? []);
 }
 
-export async function isStillMine(held: HeldLock): Promise<boolean> {
-  return (await readLock(modulePaths(held.root, held.moduleId).lock))?.token === held.lock.token;
+/**
+ * How a lock you hold stands now:
+ *
+ * - `mine`: lock.json still holds your token. Go on.
+ * - `lost`: someone took over, the lock ended, or the module was deleted. Your turn is over for good, as a token never comes back.
+ * - `away`: nothing of the workspace can be found, such as while its network drive drops. Nobody can say
+ *   who builds, so save nothing, forget nothing, and ask again. Once it is back, lock.json tells whether someone took over meanwhile.
+ *
+ * A workspace that was moved, renamed or deleted looks the same as one that is away. Fails when the disk gives an error, which says no more than `away`.
+ */
+export async function lockStanding(held: HeldLock): Promise<"mine" | "lost" | "away"> {
+  const { lock } = modulePaths(held.root, held.moduleId);
+  let found = await readLock(lock);
+  if (!found) {
+    // A drive that is away hides lock.json too. The modules folder stays when a lock ends or a module is deleted.
+    if (!(await exists(workspacePaths(held.root).modules))) return "away";
+    // The drive may have come back between the two looks.
+    found = await readLock(lock);
+  }
+  return found?.token === held.lock.token ? "mine" : "lost";
 }
 
-/** Call before every write into the module. Throws `LockLostError` when someone took over. */
+/** Call before every write into the module. Throws `LockLostError` when someone took over, and `WorkspaceAwayError` while the workspace can't be found. */
 export async function assertStillMine(held: HeldLock): Promise<void> {
-  if (!(await isStillMine(held))) throw new LockLostError();
+  const standing = await lockStanding(held);
+  if (standing === "away") throw new WorkspaceAwayError();
+  if (standing === "lost") throw new LockLostError();
 }
 
 /** Removes the module's file `target`, if it is there, for its builder. Fails with `LockLostError` when someone took over, and then it stays. */
@@ -58,11 +79,13 @@ export async function removeAsBuilder(held: HeldLock, target: string): Promise<v
 }
 
 /**
- * Writes `data` over the module's file `target`, for its builder. The lock is checked once the new
+ * Writes `data` over the module's file `target`, for its builder. The lock is checked before anything
+ * is made, so a deleted module never comes back as an empty folder. It is checked again once the new
  * file is written, right before it takes the old one's place: a builder whose computer stalled past
- * a takeover finds out then, and never saves over the new builder's file. Fails with
- * `LockLostError`, and then nothing changes. Only the moment of the rename itself is left open.
+ * a takeover finds out then, and never saves over the new builder's file. Fails as `assertStillMine`
+ * does, and then nothing changes. Only the moment of the rename itself is left open.
  */
-export function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
-  return writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
+export async function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
+  await assertStillMine(held);
+  await writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
 }

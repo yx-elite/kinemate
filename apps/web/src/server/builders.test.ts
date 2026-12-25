@@ -1,4 +1,4 @@
-import { chmod, mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -223,6 +223,71 @@ describe("two computers", () => {
     const other = startHelper();
     expect((await other.act(infeed, "window-b", "take")).kind).toBe("mine");
     expect((await other.act(gripper, "window-b", "take")).kind).toBe("mine");
+  });
+});
+
+describe("a network drive that drops while you build", () => {
+  /** You build the Infeed over `drive`, a link as a drive letter is one. Teammates still reach the workspace at `root`. */
+  async function buildOverDrive() {
+    const drive = path.join(root, "Z");
+    await symlink(root, drive, "junction");
+    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`) };
+    const helper = createBuilders({ timing: FAST_BEATS, you: { user: "Ada", computer: "Computer A" }, jobs, runs });
+    helpers.push(helper);
+    const line = { root: drive, moduleId: "infeed" };
+    await helper.act(line, "window-a", "take");
+    return { helper, line, drop: () => rename(drive, `${drive}-away`), comeBack: () => rename(`${drive}-away`, drive) };
+  }
+
+  it("keeps you building, with your jobs and Kinora's run, once the drive is back", async () => {
+    const { helper, line, drop, comeBack } = await buildOverDrive();
+    await drop();
+    // The page asks every 3 s, and keeps what it shows when the answer is an error.
+    await expect(helper.state(line, "window-a")).rejects.toMatchObject({ code: "WORKSPACE_AWAY" });
+    await expect(helper.savePlacement(line, "window-a", { format: 1, up: "y" })).rejects.toMatchObject({ code: "WORKSPACE_AWAY" });
+    // The lock can't be freed now, so Stop building says so and changes nothing.
+    await expect(helper.act(line, "window-a", "stop")).rejects.toMatchObject({ code: "WORKSPACE_AWAY" });
+    await comeBack();
+
+    expect((await helper.state(line, "window-a")).kind).toBe("mine");
+    await helper.savePlacement(line, "window-a", { format: 1, up: "y" });
+    expect(asked).toEqual([]);
+  });
+
+  it("still lets the window that builds stop a job and Kinora's run while the drive is away, and no other window", async () => {
+    const { helper, line, drop, comeBack } = await buildOverDrive();
+    await drop();
+    const stopRun = (window: string) => helper.asBuilderEvenAway(line, window, () => "stopped");
+    await expect(stopRun("window-a")).resolves.toBe("stopped");
+    await expect(stopRun("window-b")).rejects.toBeInstanceOf(NotBuildingError);
+    await expect(helper.cancelJob(line, "window-a", "some job")).resolves.toBeUndefined();
+    await expect(helper.cancelJob(line, "window-b", "some job")).rejects.toBeInstanceOf(NotBuildingError);
+    await comeBack();
+  });
+
+  it("ends your turn once the drive is back when a teammate took over meanwhile", async () => {
+    const { helper, line, drop, comeBack } = await buildOverDrive();
+    await drop();
+    await nextBeats();
+    const time = fakeClock();
+    const teammate = startHelper({ clock: time.clock });
+    await teammate.state(infeed, "window-b");
+    time.wait(TWO_MINUTES);
+    expect((await teammate.act(infeed, "window-b", "take-over")).kind).toBe("mine");
+    await comeBack();
+
+    await expect(helper.savePlacement(line, "window-a", { format: 1, up: "y" })).rejects.toBeInstanceOf(NotBuildingError);
+    expect((await helper.state(line, "window-a")).kind).toMatch(/^theirs-/);
+    expect(asked).toEqual(["stop the run of infeed", "cancel infeed"]);
+  });
+
+  it("ends your turn when someone deleted the module", async () => {
+    const { helper, line } = await buildOverDrive();
+    // On Windows a beat can hold a file open for a moment.
+    await rm(path.join(root, "modules", "infeed"), { recursive: true, maxRetries: 5 });
+
+    expect((await helper.state(line, "window-a")).kind).toBe("free");
+    expect(asked).toEqual(["stop the run of infeed", "cancel infeed"]);
   });
 });
 

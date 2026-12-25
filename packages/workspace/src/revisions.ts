@@ -8,7 +8,6 @@ import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionN
 import { exists } from "./fs/exists.ts";
 import { readJson } from "./fs/read-json.ts";
 import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished, withId } from "./fs/numbered-folders.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
@@ -60,7 +59,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     }
 
     const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program };
-    await writeJsonSafely(path.join(temp, "revision.json"), RevisionFile, saved);
+    await writeAsBuilder(held, path.join(temp, "revision.json"), RevisionFile, saved);
     signal?.throwIfAborted();
     await assertStillMine(held);
     const made = await moveToNextNumberedFolder(temp, revisionsIn(paths));

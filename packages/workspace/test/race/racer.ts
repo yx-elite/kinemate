@@ -1,11 +1,13 @@
 // One program in the lock race. race.ts starts several of these, sends each one jobs, and reads
 // back what it saw. Each program stands for another person on another computer.
-import { mkdir } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { mkdir, writeFile } from "node:fs/promises";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { LockFile } from "@kinemate/schema";
 import { LockHeldError } from "../../src/errors.ts";
 import { createNewFile } from "../../src/fs/create-new.ts";
-import { createNextNumberedFolder } from "../../src/fs/numbered-folders.ts";
+import { moveToNextNumberedFolder } from "../../src/fs/numbered-folders.ts";
 import { startHeartbeat } from "../../src/lock/heartbeat.ts";
 import { assertStillMine, type HeldLock, type LockTiming } from "../../src/lock/lock.ts";
 import { releaseLock, takeLock, takeOver } from "../../src/lock/take-lock.ts";
@@ -28,7 +30,7 @@ export type Job =
   | (Target & { kind: "crash-mid-end" })
   /** Exit right after making lock.json, before filling it in, like a crash halfway through takeLock. */
   | (Target & { kind: "crash-mid-take" })
-  /** Make `count` version folders at once, starting at `startAt`, and say which numbers they got. */
+  /** Make `count` versions, then move them into place at once, starting at `startAt`, as saving does, and say which numbers they got. */
   | (Target & { kind: "number"; count: number; startAt: number });
 
 /** `holds` are the [from, to) times, in `steadyNow` milliseconds, when this program was the builder. */
@@ -74,8 +76,17 @@ async function run(job: Job): Promise<Tally | TakeOverReport | "holding" | strin
       return process.exit(1);
     }
     case "number": {
+      const versions = versionsIn(modulePaths(job.root, job.moduleId));
+      const made = await Promise.all(
+        Array.from({ length: job.count }, async () => {
+          const folder = path.join(versions.parent, `.saving-${randomUUID()}`);
+          await mkdir(folder);
+          await writeFile(path.join(folder, "version.json"), "{}");
+          return folder;
+        }),
+      );
       await sleepUntil(job.startAt);
-      return Promise.all(Array.from({ length: job.count }, () => createNextNumberedFolder(versionsIn(modulePaths(job.root, job.moduleId)))));
+      return Promise.all(made.map((folder) => moveToNextNumberedFolder(folder, versions)));
     }
     case "crash-mid-take": {
       const paths = modulePaths(job.root, job.moduleId);

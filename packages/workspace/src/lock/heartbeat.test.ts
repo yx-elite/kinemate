@@ -1,15 +1,27 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, rm } from "node:fs/promises";
+import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A slow disk for heartbeats only: each beat waits this long before it is written.
-const disk = vi.hoisted(() => ({ beatDelayMs: 0 }));
+// A slow disk for heartbeats only: each beat waits this long before it is written. `before` runs once, right before a beat first touches the disk.
+const disk = vi.hoisted(() => ({ beatDelayMs: 0, before: undefined as undefined | (() => Promise<void>) }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
+  const touched = async (target: string) => {
+    if (!target.includes("lock-beats")) return;
+    const { before } = disk;
+    disk.before = undefined;
+    await before?.();
+  };
   return {
     ...real,
+    mkdir: async (...args: Parameters<typeof real.mkdir>) => {
+      await touched(String(args[0]));
+      return real.mkdir(...args);
+    },
     writeFile: async (...args: Parameters<typeof real.writeFile>) => {
       const file = String(args[0]);
+      await touched(file);
       if (file.includes("lock-beats") && file.endsWith(".tmp")) await sleep(disk.beatDelayMs);
       return real.writeFile(...args);
     },
@@ -17,7 +29,7 @@ vi.mock("node:fs/promises", async (original) => {
 });
 
 const { modulePaths } = await import("../paths.ts");
-const { tempFolder } = await import("../test-helpers.ts");
+const { tempFolder, tree } = await import("../test-helpers.ts");
 const { startHeartbeat } = await import("./heartbeat.ts");
 const { assertStillMine } = await import("./lock.ts");
 const { takeLock, takeOver } = await import("./take-lock.ts");
@@ -30,6 +42,7 @@ beforeEach(async () => {
 });
 afterEach(() => {
   disk.beatDelayMs = 0;
+  disk.before = undefined;
 });
 
 describe("startHeartbeat on a slow disk", () => {
@@ -62,5 +75,14 @@ describe("startHeartbeat on a slow disk", () => {
     await heartbeat.stop();
     now += 120_000;
     expect(await watch.check()).toEqual({ kind: "theirs-stale", lock: taken.lock, claim: 0 });
+  });
+
+  it("never brings back a part of a module that is deleted while a beat waits on the disk", async () => {
+    const held = await takeLock(root, "infeed");
+    disk.before = () => rm(modulePaths(root, "infeed").root, { recursive: true });
+    const heartbeat = startHeartbeat(held);
+    // Stopping waits for the beat it has started.
+    await heartbeat.stop();
+    expect(await tree(path.join(root, "modules"))).toEqual([]);
   });
 });

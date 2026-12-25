@@ -55,10 +55,10 @@ describe("startJobBeat", () => {
     expect((await readJob(folder)).beat).toBe(job.beat);
   });
 
-  /** A job beating every 5 ms, once its job.json is written. */
+  /** A job beating every 20 ms, once its job.json is written. Any faster, and a slow Windows computer has lock.json open nearly all the time, so nobody can take over. */
   async function beating() {
     const folder = await makeJobFolder(held, "rev01");
-    const beat = startJobBeat(held, folder, "process", 5);
+    const beat = startJobBeat(held, folder, "process", 20);
     await expect.poll(() => exists(path.join(folder, "job.json"))).toBe(true);
     return { folder, beat };
   }
@@ -68,9 +68,9 @@ describe("startJobBeat", () => {
     const { folder, beat } = await beating();
     await takenOver();
     // A beat already on its way may still land.
-    await sleep(30);
+    await sleep(60);
     const last = (await readJob(folder)).beat;
-    await sleep(40);
+    await sleep(80);
     expect((await readJob(folder)).beat).toBe(last);
     await beat.stop();
   });
@@ -79,7 +79,7 @@ describe("startJobBeat", () => {
     const { folder, beat } = await beating();
     await cleanLeftovers(await takenOver());
     beat.step("shapes");
-    await sleep(40);
+    await sleep(80);
     await beat.stop();
     expect(await exists(folder)).toBe(false);
   });

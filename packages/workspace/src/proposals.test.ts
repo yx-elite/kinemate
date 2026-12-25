@@ -1,14 +1,32 @@
-import { mkdir, readFile } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { ProposalFile } from "@kinemate/schema";
-import { beforeEach, describe, expect, it } from "vitest";
-import { LockLostError } from "./errors.ts";
-import { cleanLeftovers } from "./leftovers.ts";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { HeldLock } from "./lock/lock.ts";
-import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { modulePaths } from "./paths.ts";
-import { listProposals, saveProposal } from "./proposals.ts";
-import { tempFolder, tree, useTempHome } from "./test-helpers.ts";
+
+/** Runs once, just before a proposal's file is written, like a computer that falls asleep there and wakes up after it. */
+const asleep = vi.hoisted(() => ({ during: undefined as undefined | (() => Promise<void>) }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  return {
+    ...real,
+    writeFile: async (...args: Parameters<typeof real.writeFile>) => {
+      const { during } = asleep;
+      if (during && String(args[0]).includes("proposal.json")) {
+        asleep.during = undefined;
+        await during();
+      }
+      return real.writeFile(...args);
+    },
+  };
+});
+
+const { LockLostError } = await import("./errors.ts");
+const { cleanLeftovers } = await import("./leftovers.ts");
+const { releaseLock, takeLock, takeOver } = await import("./lock/take-lock.ts");
+const { modulePaths } = await import("./paths.ts");
+const { listProposals, saveProposal } = await import("./proposals.ts");
+const { tempFolder, tree, useTempHome } = await import("./test-helpers.ts");
 
 let root: string;
 let held: HeldLock;
@@ -65,6 +83,18 @@ describe("saveProposal", () => {
     expect(await listProposals(root, "infeed")).toEqual([]);
   });
 
+  it("never writes over the new builder's proposal when your computer slept through their takeover", async () => {
+    asleep.during = async () => {
+      const theirs = await takeOver(root, "infeed", { kind: "theirs-stale", lock: held.lock, claim: 0 }, { user: "Engineer B", computer: "Computer B" });
+      await cleanLeftovers(theirs);
+      expect(await saveProposal(theirs, { ...file(), hint: "theirs" })).toBe("p001");
+    };
+
+    await expect(saveProposal(held, { ...file(), hint: "yours, from before" })).rejects.toBeInstanceOf(LockLostError);
+    expect((await listProposals(root, "infeed")).map(({ id, hint }) => [id, hint])).toEqual([["p001", "theirs"]]);
+    expect(await tree(proposals())).toEqual(["p001/", "p001/proposal.json"]);
+  });
+
   it("refuses a proposal that doesn't fit together, and saves nothing", async () => {
     const wrong = { ...file(), proposal: { ...PROPOSAL, groups: [{ id: "pallets", name: "Pallets", parts: ["Unit/Pallet:1"], kind: "carried", on: "nowhere", evidence: "On the belt", sure: "high" }] } } as ProposalFile;
 
@@ -78,8 +108,11 @@ describe("listProposals", () => {
     expect(await listProposals(root, "infeed")).toEqual([]);
   });
 
-  it("leaves out a folder a crash left without proposal.json, and the next builder deletes it", async () => {
+  it("leaves out what a crash left halfway through a save, and the next builder deletes it", async () => {
     await saveProposal(held, file());
+    await mkdir(path.join(proposals(), ".saving-1"));
+    await writeFile(path.join(proposals(), ".saving-1", "proposal.json"), JSON.stringify(file()));
+    // An older Kinemate made the numbered folder first.
     await mkdir(path.join(proposals(), "p002"));
 
     expect((await listProposals(root, "infeed")).map((proposal) => proposal.id)).toEqual(["p001"]);
