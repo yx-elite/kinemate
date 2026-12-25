@@ -1,10 +1,36 @@
-import type { Timing, TourShot } from "@kinemate/schema";
+import { filmHides, hiddenBy, type Timing, type TourShot } from "@kinemate/schema";
 import { expect, it } from "vitest";
 import { tourChange } from "@/server/kinora-changes";
 import { editTour, type TourNow } from "@/server/tour-line";
-import { hidesAfter } from "./film-hiding";
+import { type FilmLists, hidesAfter, shotHiding, tourHiding } from "./film-hiding";
 
 const [guard, door, post, cabinet] = ["/m/Guard:1", "/m/Guard:1/Door:1", "/m/Guard:1/Post:1", "/m/Cabinet:1"];
+
+const insideOf = (path: string) => (path === guard ? [door, post] : []);
+const only: TourShot = { id: "a", title: "A", from: [1, 0, 0], move: "hold", seconds: 5 };
+/** Which of the parts are out of the picture of the first shot of `tour`. */
+const outOf = ({ hides, shots }: FilmLists) => [door, post, cabinet].filter(hiddenBy(filmHides({ hides }, shots?.[0])));
+/** Hides `path`, or shows it with `hides` false, in the first shot alone. */
+const inShot = (tour: FilmLists, path: string, hides: boolean): FilmLists => ({ ...tour, shots: tour.shots?.map((shot) => ({ ...shot, ...shotHiding(shot, tour.hides ?? [], [path], hides) })) });
+
+it("keeps in a shot only what differs from the whole tour, whichever way you got there", () => {
+  const guarded: FilmLists = { hides: [guard], shots: [only] };
+  const shown = inShot(guarded, door, false);
+  expect([outOf(shown), shown.shots]).toEqual([[post], [{ ...only, hides: undefined, shows: [door] }]]);
+  // Hidden again it is as the whole tour has it, and so is a part the shot hides that the tour hides anyway.
+  expect(inShot(shown, door, true).shots).toEqual(guarded.shots);
+  expect(inShot(guarded, post, true).shots).toEqual(guarded.shots);
+  // The whole guard shown takes the door along, and the cabinet hides only here.
+  const more = inShot(inShot(shown, guard, false), cabinet, true);
+  expect([outOf(more), more.shots]).toEqual([[cabinet], [{ ...only, hides: [cabinet], shows: [guard] }]]);
+});
+
+it("hides a part in every shot, also in one that showed it, and shows it in every shot, also in one that hid it", () => {
+  const tour: FilmLists = { hides: [guard], shots: [{ ...only, hides: [cabinet], shows: [door] }] };
+  expect(outOf(tourHiding(tour, [door], true, insideOf))).toEqual([door, post, cabinet]);
+  const shown = tourHiding(tour, [cabinet, post], false, insideOf);
+  expect([outOf(shown), shown.hides]).toEqual([[], [door]]);
+});
 
 it("takes a change of Kinora's back, and leaves what you hid or showed since", () => {
   const changes = [{ before: null, after: [guard, cabinet] }];

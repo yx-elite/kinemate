@@ -32,19 +32,20 @@ const boxes = new Map([["gate", box]]);
 const placement = { up: "z", front: "-y" } as const;
 const pose: CameraPose = { position: [0, -4, 1], target: [0, 0, 1] };
 const view = { current: { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, shotsOf: (_: unknown, sides: unknown[]) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, measure: () => null, setGlass: () => {}, setFilmHiding: () => {}, hiddenAs: (_: unknown, run: () => unknown) => run(), steer: () => {}, pause: () => {} } as unknown as PreviewHandle };
-/** Nothing hidden for yourself, and no fasteners. */
-const mine = { hidden: [], fastenerGroup: [], fasteners: 0, childrenOf: childrenIn(nodes), showOnly: () => {}, showFasteners: () => {} } as unknown as HiddenParts;
+/** Nothing hidden for yourself, but for the `fasteners`. */
+const hiding = (fasteners: readonly string[]) => ({ hidden: fasteners, fastenerGroup: fasteners, fasteners: fasteners.length, childrenOf: childrenIn(nodes), showOnly: () => {}, showFasteners: () => {} }) as unknown as HiddenParts;
 const shot = (own: Partial<TourShot> = {}): TourShot => ({ id: "a", title: "Cell", from: [0, -1, 0], move: "hold", seconds: 10, at: 0, ...own });
 
-/** The Motion page with one tour, in the window that builds, in Camera view. */
-async function filmPage(tour: Partial<Tour>) {
+/** The Motion page with one tour, in Camera view, in the window that builds unless it says otherwise. */
+async function filmPage(tour: Partial<Tour>, { canEdit = true, fasteners = [] as readonly string[] } = {}) {
+  const mine = hiding(fasteners);
   const saved = [{ id: "film", ...tour }];
   let clears = 0;
   const page = await openPage(() => {
     const history = useHistory(true);
-    const showcase = useShowcase({ view, motion, placement, name: "Cell", saved, lookApi: "look", canEdit: true, history, ready: true, boxes, fasteners: mine.fastenerGroup });
+    const showcase = useShowcase({ view, motion, placement, name: "Cell", saved, lookApi: "look", canEdit, history, ready: true, boxes, fasteners });
     const camera = useCameraLine({ view, showcase, on: true, selected: null, clears, look: "", nameOf: (path) => path, asked: null, leads: false });
-    return { history, showcase, camera, film: useFilmHiding({ showcase, camera, nodes, mine, canEdit: true }) };
+    return { history, showcase, camera, film: useFilmHiding({ showcase, camera, nodes, mine, canEdit }) };
   });
   const does = (what: (now: typeof page.now) => unknown) => page.does(() => what(page.now));
   await does(({ camera }) => camera.setMode("camera"));
@@ -100,6 +101,40 @@ it("keeps the film's hiding after your hand moved the camera, until the note abo
   expect(page.film().on).toBe(true);
   await page.clicksBeside();
   expect(page.film().on).toBe(false);
+});
+
+it("keeps what a shot hides in both halves of a split, in a copy of it and in a copy of the tour, which then goes its own way", async () => {
+  const page = await filmPage({ hides: [guard], shots: [shot({ hides: [cabinet], shows: [door] })] });
+  const lists = () => page.tour().shots?.map(({ hides, shows }) => [hides, shows]);
+  const own = [[cabinet], [door]];
+  await page.does(({ camera }) => camera.clock.seek(5));
+  await page.does(({ camera }) => camera.split());
+  expect(lists()).toEqual([own, own]);
+  await page.does(({ camera }) => camera.copy(page.tour().shots![1]!.id));
+  expect(lists()).toEqual([own, own, own]);
+
+  await page.does(({ showcase }) => showcase.addCopy());
+  expect([page.tour().id === "film", page.tour().hides, lists()]).toEqual([false, [guard], [own, own, own]]);
+  await page.does(({ film }) => film.showAll());
+  expect([page.tour().hides, lists()]).toEqual([undefined, [[undefined, undefined], [undefined, undefined], [undefined, undefined]]]);
+  // One Undo brings all of it back, and the tour it was copied from never changed.
+  await page.does(({ history }) => history.undo());
+  expect([page.tour().hides, lists()]).toEqual([[guard], [own, own, own]]);
+  await page.does(({ showcase }) => showcase.remove(page.tour().id));
+  expect([page.tour().id, page.tour().hides, lists()]).toEqual(["film", [guard], [own, own, own]]);
+});
+
+it("changes nothing for someone who only watches, or of the fasteners, which hide as a group", async () => {
+  const page = await filmPage({ hides: [guard], shots: [shot()] }, { canEdit: false });
+  expect([page.film().shown.isHidden(door), page.film().ofTour.rows.map(({ label }) => label)]).toEqual([true, ["Guard"]]);
+  expect(page.film().shown).not.toHaveProperty("toggle");
+  await page.does(({ film }) => film.change([cabinet], true, "tour"));
+  await page.does(({ film }) => film.showAll());
+  expect(page.tour().hides).toEqual([guard]);
+
+  const builds = await filmPage({ shots: [shot()] }, { fasteners: [post] });
+  await builds.does(({ film }) => film.change([post, cabinet], true, "tour"));
+  expect([builds.film().shown.isHidden(post), builds.tour().hides]).toEqual([true, [cabinet]]);
 });
 
 it("says a part shows here only while the whole tour hides it", async () => {

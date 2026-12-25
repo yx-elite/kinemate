@@ -130,6 +130,25 @@ def test_adds_a_shot_under_a_new_id_and_takes_one_away(
     assert gone == {"id": "whole", "shot": None}
 
 
+def test_hides_parts_in_the_whole_tour_but_only_ones_the_machine_has(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    part = "Test Conveyor TC-3000/Cable Tray 100:1"
+    after = LINE | {"hides": [part]}
+    taken = _takes_changes(tmp_path / "questions", then=lambda: _write_line(tmp_path, after))
+    said = _text(call(server, "hide_in_tour", why="It stands in front.", hide=[part]))
+    # It says what the tour hides now.
+    assert json.loads(said.split("\n\n")[1]) == {"hides": [part]}
+    hiding = {"format": 1, "why": "It stands in front.", "hiding": {"hide": [part]}}
+    assert taken == [hiding]
+    assert shape_problem("ToolboxChange", hiding) is None
+    gone = error(server, "hide_in_tour", why="Test.", show=[part, "Nowhere:1"])
+    assert '"Nowhere:1" is no path' in gone
+    assert "name the parts" in error(server, "hide_in_tour", why="Test.", hide=[])
+    assert len(taken) == 1
+
+
 def test_a_rejected_change_says_so(conveyor: tuple[Path, dict[str, Any]], tmp_path: Path) -> None:
     server = _server(conveyor, tmp_path)
     _takes_changes(tmp_path / "questions", "Reject")
