@@ -1,5 +1,5 @@
 name: Set up
-description: Node, pnpm, uv and every package, the same for each job of the checks
+description: Node, pnpm, uv and every package, the same for each job of the checks and the desktop app
 
 runs:
   using: composite

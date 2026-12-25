@@ -12,6 +12,7 @@ on:
     paths:
       - apps/desktop/**
       - .github/workflows/desktop.yml
+      - .github/actions/setup/**
       - apps/web/next.config.ts
       - packages/geometry/src/find-worker.ts
       - packages/geometry/src/pack/**
@@ -41,22 +42,7 @@ jobs:
     steps:
       - uses: actions/checkout@v7
 
-      - uses: pnpm/action-setup@v6
-
-      - uses: actions/setup-node@v7
-        with:
-          node-version-file: .node-version
-          cache: pnpm
-
-      - uses: astral-sh/setup-uv@v10.4.2
-        with:
-          enable-cache: true
-
-      - name: Install JavaScript packages
-        run: pnpm install --frozen-lockfile
-
-      - name: Install Python packages
-        run: uv sync --locked
+      - uses: ./.github/actions/setup
 
       - name: Build the web app
         run: pnpm --filter @kinemate/desktop build:web
