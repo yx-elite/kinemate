@@ -17,6 +17,8 @@ each file uses is in [formats.md](formats.md).
   for them.
 - The Model page shows `model-far.glb` first, the simpler copy. Then `model.glb` takes its place
   with the camera where you left it. The preview's `data-detail` says which one is on the stage.
+- The browser can take the graphics chip away, such as when its driver starts again. Once it gives the chip
+  back, the machine and the view cube are drawn again, and the light of the room is made again.
 - On a computer without a graphics chip the picture is the plain one: no shadow, no smoothing of
   edges and no reflections of the room. A model of more than 250,000 triangles also stays on its
   simpler copy there. Why is under "Without a graphics chip" below.
@@ -383,7 +385,7 @@ chat's title turns it off, on this browser. It is on at first.
 - **A step's glass.** The handle's `setGlass(paths)` draws the parts a playing step names
   see-through, in place of what is looked at. A click on the stage leaves them. `setGlass(null)`
   brings back what is looked at. The dock sets it while the step plays and clears it after, or when
-  it goes.
+  it goes. A part you hid stays hidden: it gets no glass, here and in a tour shot.
 - **A tour shot's glass.** `setGlass(paths, "tour")` sets glass from the tour, kept apart from the
   step's, and the stage draws both. `inTheWayOf(views)` finds what is in the way for a list of
   views, each a camera pose, the cycle's time and the paths looked at: it poses the machine at that
@@ -678,6 +680,10 @@ The cut is only on this page, like the camera: a reload shows the whole machine.
 it for everyone (see Saved views), and Kinora can suggest a view with a cut (`cut: true`, see
 `docs/ai-runs.md`).
 
+What you see is what you click. A click, the part menu and picking a face go through what the cut took
+away, to what shows behind it. Where the cut opens a part, that is the part, and its face there is the cut.
+What is cut away is never in the way of what Kinora looks at. A tour shows no cut, so it leaves this out.
+
 The stage's notes and the Section card stand in one column at the top middle (`STAGE_TOP` in
 `stage-card.ts`), one under another, so "Trying a look" never hides under the card.
 
@@ -685,10 +691,11 @@ How it works (`cut.ts`): a cut is `SectionCut` in `@kinemate/schema`, a `normal`
 a place `at` along it, in metres in the machine's own frame, as a pose is. It keeps the points
 where the point times the normal is at most `at`. The stage turns it into one three.js clipping
 plane, which every part's material gets as its own `clippingPlanes` (`clip` in
-`part-materials.ts`). The renderer turns on local clipping only, so the floor, the grid, the
-factory and the marks are never cut. While the machine is cut, the materials are drawn on both
-sides, and a back face, which you only see through a cut, is drawn in the cut's grey
-(`stageCut.cap` in `@kinemate/design`). That is cheaper than building a cap shape for each cut part.
+`part-materials.ts`). What fades is drawn in copies of those materials, which share the plane
+(`cutLike` in `see-through.ts`), so it is cut in the same place. The renderer turns on local clipping
+only, so the floor, the grid, the factory and the marks are never cut. While the machine is cut, the
+materials are drawn on both sides, and a back face, which you only see through a cut, is drawn in the
+cut's grey (`stageCut.cap` in `@kinemate/design`). That is cheaper than building a cap shape for each cut part.
 The shadows are clipped too, so light falls into the cut. The handle is one more stage handle beside
 the factory's (`Handle` in `stage.ts`): a press on it starts a drag that moves the cut, not the
 camera. The preview takes `cut`, shows its handle only with `cutHandle`, and tells the page through
@@ -775,10 +782,10 @@ side that already faces the workspace's front.
 ### Floor
 
 The floor, the machine's shadow, the grid, the studio floor and the factory all stand at the
-machine's lowest point. A bolt or a wall plug that sticks out below the feet then lifts the whole
-machine. **Click a face** under "Where the floor is" fixes that: click the flat face the machine
-stands on, such as the bottom of a foot, and the floor moves to its height. The bottom view (key 6)
-shows the feet from below.
+machine's lowest point, as it was drawn: the cycle never moves the floor. A bolt or a wall plug that
+sticks out below the feet then lifts the whole machine. **Click a face** under "Where the floor is"
+fixes that: click the flat face the machine stands on, such as the bottom of a foot, and the floor
+moves to its height. The bottom view (key 6) shows the feet from below.
 
 - The face must be flat: it faces straight up or down, within 5 degrees. A click on any other face
   says so, and you can click again.
@@ -828,16 +835,17 @@ click beside the machine does nothing.
 
 ## Playing motion
 
-`<ModelPreview motion={file}>` plays a `MotionFile` (see `docs/motion.md`). Without one, every
-part stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop, until?)`
-(which stops at `until`, such as the end of a step), `pause()` and `watchPlayhead(listener)`, which
-hears the time, whether it plays, how many groups have left their drawn place, and how many things
-fade. The clock runs in the stage's draw loop. `onMiddles` hears the middle and the box of each group
-as drawn, in mm: the middles put each group under its nearest station on the timeline, and the boxes
-place what the machine carries. It hears them again only when the model or the parts of the groups
-and belts change, not on each edit of the steps. The preview box carries `data-moved` while any group is out of
-its drawn place, for tests. A carried thing on its way out of the machine, or back in, fades where it
-stands, at full size: `data-fading` counts the things drawn part see-through.
+`<ModelPreview motion={file}>` plays a `MotionFile` (see `docs/motion.md`). Without one, every part
+stays where it was drawn. Its handle adds `setPlayhead(seconds)`, `play(speed, loop, until?)` (which
+stops at `until`, such as the end of a step, or at once when you put the playhead at or past it),
+`pause()` and `watchPlayhead(listener)`, which hears the time, whether it plays, how many groups have
+left their drawn place, and how many things fade. The clock runs in the stage's draw loop. `onMiddles`
+hears the middle and the box of each group as drawn, in mm: the middles put each group under its
+nearest station on the timeline, and the boxes place what the machine carries. It hears them again
+only when the model or the parts of the groups and belts change, not on each edit of the steps. The
+preview box carries `data-moved` while any group is out of its drawn place, for tests. A carried thing
+on its way out of the machine, or back in, fades where it stands, at full size: `data-fading` counts
+the things drawn part see-through.
 
 `motionOf` names whose cycle it is: the Motion page gives the module and its revision. A new file of
 the same one and the same proposal, such as an edit, keeps the playhead where it was, and keeps
@@ -845,7 +853,8 @@ playing if it played. Anything else starts again at 0, stopped: another proposal
 or revision, also when neither file came from a proposal.
 
 The selected and marked parts keep their mark while they move. The mark is drawn once and then only
-moved, and only while a marked part belongs to a group or belt of the cycle.
+moved, and only while a marked part belongs to a group or belt of the cycle. A part has no mark while it
+fades, and gets it back once it is solid again.
 
 ### Motion arrows and labels
 

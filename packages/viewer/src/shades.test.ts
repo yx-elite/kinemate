@@ -59,7 +59,7 @@ describe("createShades", () => {
     expect(shades.group.children.map((shade) => ((shade as Mesh).material as MeshStandardMaterial).side)).toEqual([DoubleSide, grey.side, grey.side]);
   });
 
-  it("leaves out the hidden parts, moves a group's shade with it, and none while the group fades", () => {
+  it("leaves out the hidden parts, moves a group's shade with it and back home, and casts none while the group fades", () => {
     const { parts, standing } = machine();
     const shades = createShades();
     Array.from(shades.make(standing, parts, lift, ["Line/Pallet:1"], own));
@@ -70,5 +70,8 @@ describe("createShades", () => {
     expect([still.matrix.equals(new Matrix4()), moving.matrix.equals(up), moving.visible]).toEqual([true, true, true]);
     shades.place(new Map([["lift", { matrix: up, shown: 0.4 }]]));
     expect([still.visible, moving.visible]).toEqual([true, false]);
+    // A group with no pose stands where it was drawn, in full, such as when the cycle starts again.
+    shades.place(new Map());
+    expect([moving.matrix.equals(new Matrix4()), moving.visible]).toEqual([true, true]);
   });
 });

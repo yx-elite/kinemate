@@ -1,6 +1,6 @@
 import { stageArrow } from "@kinemate/design/tokens";
-import { FACTORY_DEFAULTS, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
-import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, ShadowMaterial, Vector3 } from "three";
+import { FACTORY_DEFAULTS, litBy, mergeProposal, Proposal, type SectionCut } from "@kinemate/schema";
+import { Box3, DoubleSide, type Mesh, MeshMatcapMaterial, type MeshStandardMaterial, type Object3D, type Scene, ShadowMaterial, Vector3 } from "three";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { CameraPose } from "./camera-pose.ts";
 import { createStage, type Stage } from "./stage.ts";
@@ -75,7 +75,10 @@ const pretend = vi.hoisted(() => {
   return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras };
 });
 
-vi.mock("three", async (importOriginal) => ({ ...(await importOriginal<object>()), WebGLRenderer: pretend.Renderer, PMREMGenerator: class { dispose() {} } }));
+vi.mock("three", async (importOriginal) => {
+  const three = await importOriginal<typeof import("three")>();
+  return { ...three, WebGLRenderer: pretend.Renderer, PMREMGenerator: class { fromScene = () => ({ texture: new three.Texture() }); dispose() {} } };
+});
 vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
   const { BoxGeometry, Group, Mesh, MeshStandardMaterial } = await import("three");
   /** A machine of one grey box, `pretend.size` big, standing on the floor, and the small cubes in `pretend.extras`. */
@@ -105,8 +108,8 @@ vi.mock("./factory/textures.ts", async (importOriginal) => {
   return { ...(await importOriginal<object>()), createPatterns: () => plain };
 });
 
-const paint = { createRadialGradient: () => ({ addColorStop() {} }), fillRect() {} };
-// A canvas for the overlays, or the layer of the pins and its pins.
+const paint = { canvas: { toDataURL: () => "" }, createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, clearRect() {}, drawImage() {} };
+// A canvas for the overlays or a small picture, or the layer of the pins and its pins.
 vi.stubGlobal("document", { createElement: () => ({ getContext: (kind: string) => (kind === "2d" ? paint : null), style: {}, setAttribute() {}, append() {}, replaceChildren() {}, remove() {} }) });
 vi.stubGlobal("getComputedStyle", () => ({ position: "relative" }));
 vi.stubGlobal("matchMedia", () => ({ matches: false }));
@@ -172,6 +175,26 @@ function drawn(is: (mesh: Mesh) => boolean): Mesh {
 /** How high the top of the first mesh in the last picture that `is` is stands. */
 function topOf(is: (mesh: Mesh) => boolean): number {
   return new Box3().setFromObject(drawn(is)).max.z;
+}
+
+/** The meshes the last picture shows that `is` is, with every parent showing. */
+function shown(is: (mesh: Mesh) => boolean): Mesh[] {
+  const found: Mesh[] = [];
+  pretend.renderer.pictures.at(-1)!.scene.traverseVisible((object) => {
+    if ((object as Mesh).isMesh && is(object as Mesh)) found.push(object as Mesh);
+  });
+  return found;
+}
+/** The marks, or the glass, the last picture shows on the part at `path`. */
+const overlaid = (path: string) => {
+  const { geometry } = drawn((mesh) => mesh.userData.part === path);
+  return shown((mesh) => mesh.material instanceof MeshMatcapMaterial && mesh.geometry === geometry);
+};
+
+/** Presses and lets go of a mouse button in the middle of the 3D view: the main one, or the right one for 2. */
+function click(button = 0) {
+  const pointer = (type: string) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button, clientX: 400, clientY: 300 });
+  for (const type of ["pointerdown", "pointerup"]) pretend.renderer.domElement.dispatchEvent(pointer(type));
 }
 
 /** The box of the machine in the last picture. */
@@ -293,6 +316,23 @@ describe("createStage", () => {
     stage.setGrid(false);
     play(1);
     expect(told).toHaveBeenLastCalledWith(null);
+  });
+
+  it("draws the machine again, and the room that metal reflects, once the browser gives a lost graphics chip back", async () => {
+    const stage = await staged();
+    stage.setLight(litBy());
+    play(60);
+    const { pictures, domElement } = pretend.renderer;
+    const room = () => (pictures.at(-1)!.scene as Scene).environment;
+    const [before, lost] = [pictures.length, room()];
+    expect(lost).not.toBeNull();
+    for (const event of ["webglcontextlost", "webglcontextrestored"]) domElement.dispatchEvent(new Event(event));
+    play(2);
+    expect(pictures.length).toBeGreaterThan(before);
+    expect(pictures.at(-1)!.shadow).toBe(true);
+    // The old one was a picture on the graphics chip alone: it went with it.
+    expect(room()).not.toBeNull();
+    expect(room()).not.toBe(lost);
   });
 });
 
@@ -607,6 +647,57 @@ describe("camera poses and fitting a part", () => {
     expect(cut!.at).toBeCloseTo(0.52, 3);
   });
 
+  it("picks what shows in a cut, by a click, the menu or a face, and never what the cut took away", async () => {
+    // A cover in front of the machine's box, seen from the front.
+    pretend.extras.push({ path: "Machine/Cover", side: 0.4, at: [0, -1.1, 0.5] });
+    const stage = await staged();
+    stage.viewFrom(VIEWS.front);
+    play(60);
+    const [picked, menu, face] = [vi.fn(), vi.fn(), vi.fn()];
+    stage.watchPick(picked);
+    stage.watchMenu(menu);
+    const clicks = () => {
+      stage.watchFacePick();
+      click();
+      click(2);
+      stage.watchFacePick({ pick: face, fits: () => true });
+      click();
+      return [picked.mock.lastCall![0], menu.mock.lastCall![0], face.mock.lastCall![0].at.y];
+    };
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.3)]);
+    // Only what stands behind y = -0.7 stays: the whole cover is cut away.
+    stage.setCut({ normal: [0, -1, 0], at: 0.7 });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Box", "Machine/Box", expect.closeTo(-0.5)]);
+    // Through the cover: what the cut opened is the cover's own, and its face there is the cut.
+    stage.setCut({ normal: [0, -1, 0], at: 1.1 });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.1)]);
+    expect(stage.cutAlong(face.mock.lastCall![0])).toEqual({ normal: [0, -1, 0], at: 1.1 });
+    // Glass is hollow where it is cut: you see its far wall there, so you pick that.
+    stage.setMaterials({ byColour: { "#ffffff": { finish: "glass" } } });
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-0.9)]);
+    stage.setCut(null);
+    play(1);
+    expect(clicks()).toEqual(["Machine/Cover", "Machine/Cover", expect.closeTo(-1.3)]);
+  });
+
+  it("draws no glass for a cover the cut took away until the cut is gone, but does for one that stands in the way of a tour, which shows no cut", async () => {
+    pretend.extras.push({ path: "Machine/Wall", side: 0.4, at: [0.8, -1.1, 0.56] });
+    const stage = await staged();
+    const told = vi.fn();
+    stage.watchSeeThrough(told);
+    stage.setCut({ normal: [0, -1, 0], at: 0.6 });
+    stage.seeThrough({ paths: ["Machine/Box"] });
+    play(40);
+    expect(told).toHaveBeenLastCalledWith([]);
+    expect(stage.inTheWayOf([{ pose: stage.pose()!, at: 0, paths: ["Machine/Box"] }])).toEqual(["Machine/Wall"]);
+    stage.setCut(null);
+    play(40);
+    expect(told).toHaveBeenLastCalledWith(["Machine/Wall"]);
+  });
+
   it("has no pose before a model shows", () => {
     expect(newStage().pose()).toBeNull();
   });
@@ -881,6 +972,56 @@ describe("a carried thing that leaves the machine", () => {
     expect(drawnMeshes().filter((mesh) => mesh.geometry === pallet.geometry)).toEqual([pallet]);
     expect(pallet.material).toBe(own);
   });
+
+  const withPallet = async () => {
+    pretend.extras.push({ path: "Machine/Pallet", side: 0.2, at: [0.3, 0, 1.1] });
+    const stage = await staged();
+    stage.setMotion(leaving);
+    return stage;
+  };
+
+  it("is cut where the machine is, also while the cut is dragged, and whole again once the cut is gone", async () => {
+    const stage = await withPallet();
+    stage.setPlayhead(0.5);
+    play(1);
+    const { geometry } = drawn((mesh) => mesh.userData.part === "Machine/Pallet");
+    /** How far the middle of the machine stands from what cuts each mesh that draws the pallet, and the sides each shows. */
+    const cuts = () =>
+      shown((mesh) => mesh.geometry === geometry).map(({ material }) => {
+        const { clippingPlanes, side } = material as MeshStandardMaterial;
+        return [(clippingPlanes ?? []).map((plane) => plane.distanceToPoint(new Vector3())), side];
+      });
+    const whole = cuts();
+    expect(whole.length).toBeGreaterThan(0);
+    for (const at of [0, 0.05]) {
+      stage.setCut({ normal: [0, -1, 0], at });
+      play(1);
+      for (const cut of cuts()) expect(cut).toEqual([[expect.closeTo(at, 3)], DoubleSide]);
+    }
+    stage.setCut(null);
+    play(1);
+    expect(cuts()).toEqual(whole);
+  });
+
+  it("is marked again once it is back, when it is the selected part", async () => {
+    const stage = await withPallet();
+    stage.setSelected("Machine/Pallet");
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+    stage.setPlayhead(0.5);
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(0);
+    stage.setPlayhead(0);
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+
+    // The same when it is back because it leaves no more.
+    stage.setPlayhead(0.5);
+    play(1);
+    stage.setMotion({ ...leaving, groups: [], steps: [] });
+    play(1);
+    expect(overlaid("Machine/Pallet")).toHaveLength(1);
+  });
 });
 
 describe("playing a cycle", () => {
@@ -1115,6 +1256,102 @@ describe("playing a cycle", () => {
     stage.setGlass(null);
     play(30);
     expect(seen).toHaveBeenLastCalledWith(["Machine/Wall"]);
+  });
+
+  it.each([{ motion: "ease", fades: true }, { motion: "less motion", fades: false }])("marks the selected part once a step's glass is solid again, with $motion", async ({ fades }) => {
+    lifted();
+    vi.stubGlobal("matchMedia", () => ({ matches: !fades }));
+    const stage = await staged();
+    vi.stubGlobal("matchMedia", () => ({ matches: false }));
+    stage.setGlass(["Machine/Lift"]);
+    play(40);
+    // Picked in the parts list while the step sees through it.
+    stage.setSelected("Machine/Lift");
+    play(2);
+    stage.setGlass(null);
+    play(40);
+    expect(shown((mesh) => mesh.userData.part === "Machine/Lift")).toHaveLength(1);
+    expect(overlaid("Machine/Lift")).toHaveLength(1);
+  });
+
+  it("cuts a part on its way to see-through where the machine is cut", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setGlass(["Machine/Crate"]);
+    play(3);
+    stage.setCut({ normal: [0, -1, 0], at: 0 });
+    play(1);
+    const { geometry } = drawn((mesh) => mesh.userData.part === "Machine/Crate");
+    const [own, ...more] = shown((mesh) => mesh.geometry === geometry && !(mesh.material instanceof MeshMatcapMaterial));
+    expect(more).toHaveLength(0);
+    expect((own!.material as MeshStandardMaterial).clippingPlanes).toHaveLength(1);
+  });
+
+  it("draws no glass for a hidden part that a step sees through", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setHidden(["Machine/Lift"]);
+    stage.setGlass(["Machine/Lift", "Machine/Crate"]);
+    play(40);
+    expect(overlaid("Machine/Crate")).toHaveLength(1);
+    expect(overlaid("Machine/Lift")).toHaveLength(0);
+  });
+
+  it("draws no glass for a hidden part in the picture of a shot that sees through it", async () => {
+    lifted();
+    const stage = await staged();
+    stage.setHidden(["Machine/Lift"]);
+    play(2);
+    const glass: number[][] = [];
+    const render = pretend.renderer.render.bind(pretend.renderer);
+    vi.spyOn(pretend.renderer, "render").mockImplementation((scene, camera) => {
+      render(scene, camera);
+      glass.push(["Machine/Crate", "Machine/Lift"].map((path) => overlaid(path).length));
+    });
+    stage.shotPicture({ pose: stage.pose()!, at: 0, glass: ["Machine/Lift", "Machine/Crate"] }, 160);
+    expect(glass).toEqual([[1, 0]]);
+  });
+
+  it("stays where you put the playhead while it plays one step, and plays on to the step's end from before it", async () => {
+    lifted();
+    const stage = await staged();
+    const heard = vi.fn();
+    stage.watchPlayhead(heard);
+    stage.setMotion(slower);
+    stage.play(1, true, 1);
+    play(10);
+    stage.setPlayhead(1.5);
+    play(10);
+    expect(heard).toHaveBeenLastCalledWith(1.5, false, 1, 0);
+
+    stage.setPlayhead(0);
+    stage.play(1, true, 1);
+    play(10);
+    stage.setPlayhead(0.5);
+    play(10);
+    expect(heard.mock.lastCall!.slice(0, 2)).toEqual([expect.closeTo(0.5 + 10 / 60), true]);
+    play(60);
+    expect(heard).toHaveBeenLastCalledWith(1, false, 1, 0);
+  });
+
+  it.each([
+    { what: "the full model comes", again: (stage: Stage) => stage.load("machine.glb", true) },
+    { what: "its front changes", again: (stage: Stage) => stage.setPlacement("z", "+y") },
+  ])("lays the floor for the machine as drawn, wherever the cycle has it as $what", async ({ again }) => {
+    lifted();
+    const stage = newStage();
+    const footprint = vi.fn();
+    stage.watchFootprint(footprint);
+    await stage.load("machine.glb");
+    const asDrawn = footprint.mock.lastCall![0];
+    // The lift slides 5 m out to the side.
+    stage.setMotion(lift(5000, [1, 0, 0]));
+    stage.setPlayhead(1);
+    play(1);
+    await again(stage);
+    stage.resetView();
+    play(60);
+    expect(footprint.mock.lastCall![0]).toEqual(asDrawn.map((side: number) => expect.closeTo(side)));
   });
 
   it("films only the pictures asked for, each at its own moment, and is the same stage again after", async () => {

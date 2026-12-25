@@ -6,6 +6,8 @@ import type { PartIndex } from "./part-index.ts";
 export const SUN_ONLY = 1;
 /** The name of the shade of everything that stands still. */
 const STILL = "";
+/** Where a group with no pose stands: where the drawing shows it, in full. */
+const HOME = { matrix: new Matrix4(), shown: 1 };
 
 /** One copy of a shape in the model's frame, as drawn. */
 type Copy = { shape: BufferGeometry; frame: Matrix4 };
@@ -113,11 +115,10 @@ export function createShades() {
       replaced = meshes.map(({ mesh }) => mesh);
       for (const mesh of replaced) mesh.castShadow = false;
     },
-    /** Stands each group's shade where `poses` has the group. One that fades has a shadow of its own then, and its shade casts none. */
+    /** Stands each group's shade where `poses` has the group, or where it was drawn without a pose. One that fades has a shadow of its own then, and its shade casts none. */
     place(poses: ReadonlyMap<string, { matrix: Matrix4; shown: number }>) {
       for (const { holder, shade } of shades) {
-        const pose = poses.get(holder);
-        if (!pose) continue;
+        const pose = poses.get(holder) ?? HOME;
         shade.visible = pose.shown === 1;
         shade.matrix.copy(pose.matrix);
         shade.matrixWorldNeedsUpdate = true;

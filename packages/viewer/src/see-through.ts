@@ -1,5 +1,5 @@
 import { stageMark } from "@kinemate/design/tokens";
-import { type Box3, Group, type Material, MeshMatcapMaterial, type Object3D, Raycaster, Vector3 } from "three";
+import { type Box3, Group, type Material, MeshMatcapMaterial, type Object3D, type Plane, Raycaster, Vector3 } from "three";
 import { createOverlay, type PlaceOf, shadingBall } from "./overlay.ts";
 import type { PartIndex, Piece } from "./part-index.ts";
 import { type Hides, meets } from "./picking.ts";
@@ -17,11 +17,11 @@ const AIM = [0.1, 0.5, 0.9];
 /**
  * The parts in the way of what is looked at: every part a ray from the camera at `from` meets
  * before it enters the box `target`, in the scene. Rays aim at points spread through the box. The
- * pieces `skip` says (hidden ones, and what is looked at itself) let the rays through and never
- * count. At most `MOST_SEE_THROUGH` paths, the ones closest to the box first. None when the camera
- * stands inside the box. The model's places must be up to date.
+ * pieces `skip` says (hidden ones, and what is looked at itself) and what `cut` takes away let the
+ * rays through and never count. At most `MOST_SEE_THROUGH` paths, the ones closest to the box
+ * first. None when the camera stands inside the box. The model's places must be up to date.
  */
-export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, target: Box3, skip: Hides): string[] {
+export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, target: Box3, skip: Hides, cut: readonly Plane[] = []): string[] {
   if (target.isEmpty() || target.containsPoint(from)) return [];
   const raycaster = new Raycaster();
   const size = target.getSize(new Vector3());
@@ -40,7 +40,7 @@ export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, targe
         // a part that only touches it) is never in the way.
         const reach = from.distanceTo(entry) - edge;
         raycaster.far = reach;
-        for (const hit of meets(model, raycaster, skip)) {
+        for (const hit of meets(model, raycaster, skip, cut)) {
           const path = parts.pathOf({ mesh: hit.object, copy: hit.instanceId });
           if (path === undefined) continue;
           const gap = reach - hit.distance;
@@ -58,11 +58,24 @@ export function inTheWay(model: Object3D, parts: PartIndex, from: Vector3, targe
 /** How long a part takes to turn see-through, or solid again, in milliseconds. */
 export const FADE_MS = 350;
 
+/** Cuts `copy` where its `source` is cut now, and shows the same sides of it. They share the planes, so a cut you drag moves in both. */
+export function cutLike(copy: Material, source: Pick<Material, "clippingPlanes" | "clipShadows" | "side" | "transparent">) {
+  copy.clippingPlanes = source.clippingPlanes;
+  copy.clipShadows = source.clipShadows;
+  // See-through things are drawn in two goes, the far sides first. There a solid's inside would not show in the cut's grey.
+  copy.forceSinglePass = source.clippingPlanes !== null && !source.transparent;
+  if (copy.side === source.side) return;
+  copy.side = source.side;
+  copy.needsUpdate = true;
+}
+
 /** A part's own material, drawn see-through by `fade`: 1 shows it whole, 0 not at all. */
 export function fadingCopy(source: Material, fade: { value: number }): Material {
   const copy = source.clone();
   // A clone keeps neither the finish's shader lines nor its switches: they come over by hand.
   copy.defines = source.defines && { ...source.defines };
+  // A clone has planes of its own, which no cut would move.
+  cutLike(copy, source);
   copy.onBeforeCompile = (shader, renderer) => {
     source.onBeforeCompile(shader, renderer);
     shader.uniforms.kmFade = fade;
@@ -86,6 +99,8 @@ type Layer = {
   /** How much of the glass shows, and how much of the parts' own look. */
   fades: { glass: { value: number }; own: { value: number } };
   materials: Material[];
+  /** The copy of each of the parts' own materials. */
+  copies: ReadonlyMap<Material, Material>;
   overlays: ReturnType<typeof createOverlay>[];
 };
 type Step = { at: number; to: 0 | 1 };
@@ -144,7 +159,7 @@ export function createSeeThrough(fadeMs = FADE_MS) {
       const key = `${step.to}:${step.at}`;
       let layer = byStep.get(key);
       if (!layer) {
-        layer = { paths: new Set(), ...step, fades: { glass: { value: 0 }, own: { value: 1 } }, materials: [], overlays: [] };
+        layer = { paths: new Set(), ...step, fades: { glass: { value: 0 }, own: { value: 1 } }, materials: [], copies: new Map(), overlays: [] };
         byStep.set(key, layer);
       }
       layer.paths.add(path);
@@ -161,6 +176,7 @@ export function createSeeThrough(fadeMs = FADE_MS) {
       glass.show(shown, placeOf);
       solid.show(shown, placeOf);
       layer.materials = [glassMaterial, ...copies.values()];
+      layer.copies = copies;
       layer.overlays = [glass, solid];
       group.add(solid.group, glass.group);
       paintAt(layer);
@@ -217,6 +233,10 @@ export function createSeeThrough(fadeMs = FADE_MS) {
       if (solid) keep(steps());
       if (!fading) before = undefined;
       return { fading, solid };
+    },
+    /** Cuts the parts that fade as the model's own materials are cut by now: a cut came or went. */
+    recut() {
+      for (const { copies } of layers) for (const [source, copy] of copies) cutLike(copy, source);
     },
     /** Makes every part solid at once, with no fade. */
     clear() {

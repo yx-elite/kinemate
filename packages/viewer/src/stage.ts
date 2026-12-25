@@ -46,7 +46,7 @@ import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
 import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
-import { boxOf, createMoving, middleOfBox, placeOnce } from "./moving.ts";
+import { boxOf, createMoving, middleOfBox, type Moving, placeOnce } from "./moving.ts";
 import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
@@ -171,8 +171,9 @@ type Shown = Pick<Hiding, "hides" | "placeOf">;
  * The corners of every part's own box, each copy of a shared part too, in the scene. They hug the
  * model far closer than one box around it all, which leaves its corners empty on a long machine
  * seen at an angle. Only the parts that show, unless `all`: a hidden part counts where it stands.
+ * With `drawnAt`, each part counts where it was drawn, wherever the cycle has it now.
  */
-function partCorners(object: Object3D, hiding: Shown, all = false): Vector3[] {
+function partCorners(object: Object3D, hiding: Shown, all = false, drawnAt?: Moving["drawnAt"]): Vector3[] {
   object.updateWorldMatrix(true, true);
   const pieces: Piece[] = [];
   object.traverse((mesh) => {
@@ -180,17 +181,20 @@ function partCorners(object: Object3D, hiding: Shown, all = false): Vector3[] {
     if (!(mesh instanceof InstancedMesh)) pieces.push({ mesh });
     else for (let copy = 0; copy < mesh.count; copy++) pieces.push({ mesh, copy });
   });
-  return pieceCorners(all ? pieces : pieces.filter((piece) => !hiding.hides(piece)), hiding);
+  return pieceCorners(all ? pieces : pieces.filter((piece) => !hiding.hides(piece)), hiding, drawnAt);
 }
 
-/** The corners of each piece's own box in the scene, a hidden copy's where it stands. Its model's places must be up to date. */
-function pieceCorners(pieces: Piece[], hiding: Shown): Vector3[] {
+/** The corners of each piece's own box in the scene, a hidden copy's where it stands, or where `drawnAt` says it was drawn. Its model's places must be up to date. */
+function pieceCorners(pieces: Piece[], hiding: Shown, drawnAt?: Moving["drawnAt"]): Vector3[] {
   const corners: Vector3[] = [];
   const place = new Matrix4();
-  for (const { mesh, copy } of pieces) {
+  for (const piece of pieces) {
+    const { mesh, copy } = piece;
     if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
     const { min, max } = mesh.geometry.boundingBox!;
-    if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
+    const drawn = drawnAt?.(piece);
+    if (drawn) place.multiplyMatrices(copy === undefined ? mesh.parent!.matrixWorld : mesh.matrixWorld, drawn);
+    else if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
     else place.copy(mesh.matrixWorld);
     for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
   }
@@ -650,7 +654,7 @@ export type Stage = {
    * another one starts from the beginning, stopped.
    */
   setMotion(motion: ShownMotion | null, of?: string): void;
-  /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played. */
+  /** Puts the cycle at `seconds` from its start, and the machine where it is then. It keeps playing if it played, unless that is at or past where `play` was to stop. */
   setPlayhead(seconds: number): void;
   /**
    * Plays the cycle from the playhead, `speed` times as fast as real time. At the end it starts
@@ -998,7 +1002,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (told) tellCut?.(next);
     if (sameCut(next, cut.cut)) return;
     cut.show(next);
-    looks.clip(model ?? null, next ? cut.planes : null);
+    const planes = next ? cut.planes : null;
+    looks.clip(model ?? null, planes);
+    // What fades is drawn in copies of the model's materials.
+    fading.clip(planes);
+    glass.recut();
+    if (looking()) {
+      // Other parts are in the way now. It looks once the cut rests, not at each step of a drag.
+      movedAt = performance.now();
+      seeAgain = true;
+    }
     shade();
     placeCut();
     dirty = true;
@@ -1029,8 +1042,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         }),
       );
       hideAll();
-      // What is marked of the things that fade now hides: the mark leaves those.
-      if (marks.shown) mark();
+      // The mark leaves what is marked of the things that fade now, and comes back on those that don't any more.
+      remark();
     } else moving.apply(model, parts, moves, hiding.hides);
     fading.place(model, poses);
     shades.place(poses);
@@ -1082,6 +1095,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         faded = fadedPaths = [];
         fading.show(model, []);
         hideAll();
+        remark();
       }
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
@@ -1130,12 +1144,22 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (hiddenNow() !== shadedFor) shade();
     dirty = true;
   };
-  /** Fades the parts in `seeing` to glass, and every other one back to solid. */
-  const fadeToSeeing = () => {
+  /** The pieces to draw as glass of each part at `paths`: a hidden part has none, and a sub-assembly not those that are hidden in it. */
+  const glassOf = (paths: readonly string[]) => {
+    const gone = new Set(hidden.flatMap((path) => parts!.piecesOf(path)).map(pieceKey));
+    const showing = paths.map((path) => [path, parts!.piecesOf(path).filter((piece) => !gone.has(pieceKey(piece)))] as const);
+    return new Map(showing.filter(([, pieces]) => pieces.length > 0));
+  };
+  /** Fades the parts of `next`, as `glassOf` gives them, to glass, and every other one back to solid. */
+  const fadeToSeeing = (next: ReadonlyMap<string, readonly Piece[]> = new Map()) => {
     if (!model || !parts) return;
     model.updateWorldMatrix(true, true);
-    glass.set(new Map(seeing.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
+    const before = glass.held();
+    glass.set(next, hiding.placeOf);
     applyHidden();
+    // With no fade between, a part is solid at once.
+    const held = new Set(glass.held());
+    if (before.some((path) => !held.has(path))) remark();
   };
   /** Whether every shape of the model has its search tree, or they are being built. */
   let trees = { built: false, building: false };
@@ -1197,6 +1221,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     placePins();
     dirty = true;
   };
+  /** Marks what is marked again, if anything: other parts show now. */
+  const remark = () => {
+    if (markedPaths().length > 0) mark();
+  };
   let tellPick: ((path: string | null) => void) | undefined;
   let tellMenu: ((path: string | null, at: { x: number; y: number }) => void) | undefined;
   /** Where the right button went down, until it comes up. */
@@ -1231,6 +1259,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const farFrom = (from: { x: number; y: number }, event: PointerEvent) => Math.hypot(event.clientX - from.x, event.clientY - from.y) > CLICK_WITHIN;
   const raycaster = new Raycaster();
   const canvas = renderer.domElement;
+  // The browser took the graphics chip away, such as when its driver started again, and gives it back empty.
+  // three.js fills it with the machine again for the next picture, but asks for none itself. It has no copy of
+  // the scenes, which were made on the chip: they are made again.
+  canvas.addEventListener("webglcontextrestored", () => {
+    scenes.clear();
+    if (wanted) void showScene(wanted).catch(() => undefined);
+    dirty = true;
+  });
   /** Points `raycaster` from the camera through the pointer. */
   const aimAt = (event: { clientX: number; clientY: number }) => {
     const box = canvas.getBoundingClientRect();
@@ -1326,7 +1362,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     rightPressed = undefined;
     if (!tellMenu || tellFace || !model || !parts || from.dragged || farFrom(from, event)) return;
     aimAt(event);
-    tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, { x: event.clientX, y: event.clientY });
+    tellMenu(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null, { x: event.clientX, y: event.clientY });
   });
   // On a touch screen a long press opens the menu, as the right button does with a mouse. Moving
   // the finger, lifting it or a second finger for a pinch cancels it.
@@ -1359,7 +1395,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       kinds.forEach((kind) => window.addEventListener(kind, stop, true));
       window.setTimeout(done, 2000);
       aimAt({ clientX: at.x, clientY: at.y });
-      tellMenu(pick(model, parts, raycaster, hiding.hides) ?? null, at);
+      tellMenu(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null, at);
     }, LONG_PRESS);
     holding = { timer, ...at };
   });
@@ -1400,13 +1436,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       solidAgain();
     }
     if (tellFace) {
-      const face = faceAt(model, raycaster, hiding.hides);
+      const face = faceAt(model, raycaster, hiding.hides, cut.planes);
       if (!face) return;
       faceUnder(face);
       // Before it is told, so a pick that ends the picking still pulses.
       if (tellFace.fits(face) && !still) faceMarker.pulse(performance.now());
       tellFace.pick(face);
-    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides) ?? null);
+    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null);
   });
   /**
    * The whole model's box, its centre and its radius, found once per model, and what the camera
@@ -1517,7 +1553,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const fade = (now: number) => {
     const { fading, solid } = glass.step(now);
     if (fading) dirty = true;
-    if (solid) applyHidden();
+    if (!solid) return;
+    applyHidden();
+    remark();
   };
   /** Stands what goes with the machine or the camera where it belongs now. */
   const placeAround = () => {
@@ -1622,7 +1660,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (hovered && model) {
       aimAt(hovered);
       hovered = undefined;
-      faceUnder(faceAt(model, raycaster, hiding.hides) ?? null);
+      faceUnder(faceAt(model, raycaster, hiding.hides, cut.planes) ?? null);
     }
     if (faceMarker.shown) marked = faceMarker.step(camera.position, now) || marked;
     placeAround();
@@ -1967,13 +2005,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   }
 
   /**
-   * Measures the model as it stands now: after its upright turn and its turn to the front, which
-   * the box must see. The box holds the hidden parts too, so the floor never moves when a part hides.
+   * Measures the model as it was drawn, wherever the cycle has its parts now, after its upright turn and
+   * its turn to the front, which the box must see. The box holds the hidden parts too, so the floor never
+   * moves when a part hides.
    */
   function measure() {
     if (!model) return;
     facingSeen = undefined;
-    const box = new Box3().setFromPoints(partCorners(model, hiding, true));
+    const box = new Box3().setFromPoints(partCorners(model, hiding, true, moving.drawnAt));
     shape = { box, centre: box.getCenter(new Vector3()), radius: box.getSize(new Vector3()).length() / 2 || 1 };
     placeCut();
   }
@@ -2004,31 +2043,33 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function lookThrough() {
     seeAgain = false;
     if (!model || !parts) return;
-    if (stepGlass) return showSeeing([...stepGlass]);
+    if (stepGlass) return showSeeing(stepGlass);
     if (!seeTarget) return;
     hiding.apply(parts, hidden);
     model.updateWorldMatrix(true, true);
     const around = "paths" in seeTarget ? new Box3() : new Box3().setFromPoints(spaceCorners(seeTarget.low, seeTarget.high));
-    showSeeing(blocking(camera.position, "paths" in seeTarget ? seeTarget.paths : [], around));
+    showSeeing(blocking(camera.position, "paths" in seeTarget ? seeTarget.paths : [], around, cut.planes));
   }
 
   /**
    * The parts in the way, seen from `from`, of the parts at `paths`, or of the box `around` when none
    * of them shows. What is looked at, the marked parts and the hidden ones stay solid: the rays go
-   * through them. Every other part must be solid, and the model's places up to date.
+   * through them, and through what `planes` cut away. Every other part must be solid, and the model's places up to date.
    */
-  function blocking(from: Vector3, paths: readonly string[], around: Box3): string[] {
+  function blocking(from: Vector3, paths: readonly string[], around: Box3, planes: readonly Plane[] = []): string[] {
     const looked = paths.flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece));
     const box = looked.length > 0 ? new Box3().setFromPoints(pieceCorners(looked, hiding)) : around;
     const kept = new Set([...looked, ...markedPaths().flatMap((path) => parts!.piecesOf(path))].map(pieceKey));
-    return inTheWay(model!, parts!, from, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece)));
+    return inTheWay(model!, parts!, from, box, (piece) => hiding.hides(piece) || kept.has(pieceKey(piece)), planes);
   }
 
   /** Draws the parts `next` see-through, and tells who listens when they changed. */
-  function showSeeing(next: string[]) {
-    const changed = next.length !== seeing.length || next.some((path, at) => path !== seeing[at]);
-    seeing = next;
-    fadeToSeeing();
+  function showSeeing(next: readonly string[]) {
+    const pieces = glassOf(next);
+    const before = seeing;
+    seeing = [...pieces.keys()];
+    const changed = seeing.length !== before.length || seeing.some((path, at) => path !== before[at]);
+    fadeToSeeing(pieces);
     if (changed) tellSeeThrough?.(seeing);
   }
 
@@ -2187,7 +2228,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     try {
       glass.group.visible = false;
       const drawn = () => {
-        pictureGlass.set(new Map(paths.map((path) => [path, parts!.piecesOf(path)])), hiding.placeOf);
+        pictureGlass.set(glassOf(paths), hiding.placeOf);
         return run();
       };
       // Those that fade are drawn by `fading`, as ever.
@@ -2871,6 +2912,8 @@ async function show(src: string, sameMachine: boolean) {
     },
     setPlayhead(seconds) {
       const next = Math.min(Math.max(seconds, 0), cycle?.places.cycle ?? 0);
+      // Put past where it would stop, it stops there: it never goes back.
+      if (playing?.until !== undefined && next >= playing.until) playing = null;
       // A tour that waits asks for the same moment each frame: the machine stands there already.
       if (next !== playhead) {
         playhead = next;

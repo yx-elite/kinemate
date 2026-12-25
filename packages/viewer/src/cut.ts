@@ -16,7 +16,7 @@ const STEP = 1e-4;
  * the cut, and the model file stores its points a few hundredths of a millimetre off, so without
  * this the face would flicker, half cut away.
  */
-const KEEP = STEP / 2;
+export const KEEP = STEP / 2;
 
 const round = (metres: number) => Math.round(metres / STEP) * STEP;
 
