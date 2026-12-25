@@ -1,6 +1,6 @@
 "use client";
 
-import { blocksOf, carriedThings, type ChangedShot, dollyOf, filmOf, loopOf, moverOf, onLine, ownerOf, playheadAt, SAME_PLACE, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
+import { blocksOf, carriedThings, type ChangedShot, dollyOf, type FilmHiding, filmOf, loopOf, moverOf, onLine, ownerOf, playheadAt, SAME_PLACE, SHOTS_MAX, shotAt, type ShotCamera, type ShotWalk, TOUR_TITLE_MAX, type TourShot, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle, type WalkWay } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
@@ -9,6 +9,7 @@ import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
 import type { PendingChange } from "@/components/motion/kinora-act";
 import { cyclesOf } from "@/components/motion/timeline/camera-layout";
+import { shotHiding } from "@/lib/film-hiding";
 import { withShots } from "@/lib/kinora-shots";
 import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "@/lib/tour-edits";
 import { useStored, valueStore } from "@/lib/value-store";
@@ -60,7 +61,7 @@ type Input = {
   /** A part's name, by its path. */
   nameOf: (path: string) => string;
   /** What a change of Kinora's that waits for an answer does to the shots of which tour, or null while none waits. */
-  asked: Pick<PendingChange, "tour" | "shots"> | null;
+  asked: Pick<PendingChange, "tour" | "shots" | "hides"> | null;
   /** Whether such a change opens by itself on the stage, with its tour: in the window that answers it. */
   leads: boolean;
 };
@@ -68,8 +69,8 @@ type Input = {
 /** The chosen shot's walk: its camera, the way that goes on the floor, and where it goes through things that the shot doesn't look through. */
 export type ChosenWalk = { camera: ShotWalk; way: WalkWay; spots: readonly Spot[] };
 
-/** What a shot's framing hangs on, and nothing of when it plays. */
-const framingOf = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify({ parts, step, from, move, camera });
+/** What a shot's framing hangs on, with the parts it hides, and nothing of when it plays. */
+const framingOf = ({ parts, step, from, move, camera, hides, shows }: TourShot) => JSON.stringify({ parts, step, from, move, camera, hides, shows });
 /** Whether a change of a shot has its camera walk another way than before. */
 const walksAnew = ({ before, after }: ChangedShot) => {
   const now = after && walkOf(after);
@@ -87,7 +88,7 @@ const walksAnew = ({ before, after }: ChangedShot) => {
 export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf, asked, leads }: Input) {
   const tourId = showcase.tour.id;
   const waiting = asked?.tour === tourId ? asked.shots : null;
-  const { timing, framesOf, glassOf, walkIn, walksInto, motion, hurry } = showcase;
+  const { timing, motion, hurry, filmed: filmedNow, filmedWith } = showcase;
   const still = useReducedMotion() ?? false;
   /** The shots as you drag one, before they are kept. A change from elsewhere ends the drag. */
   const [trying, setTrying] = useState<{ shots: Shots; of: Shots } | null>(null);
@@ -100,6 +101,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   /** The change you went back from in Camera view, to see the tour as it is now. Free view has no way to say so, and shows Kinora's. */
   const [putAside, setPutAside] = useState<readonly ChangedShot[] | null>(null);
   const version: LineVersion = offered && !(putAside === waiting && mode === "camera") ? "kinora" : "now";
+  /** What the whole tour hides, when the change that shows is about that. */
+  const offeredHides = version === "kinora" ? asked?.hides : undefined;
+  const { framesOf, glassOf, hidingOf, walkIn, walksInto } = useMemo(() => (offeredHides ? filmedWith(offeredHides.after) : filmedNow), [offeredHides, filmedWith, filmedNow]);
   // What you drag as the change comes in goes on to where you let go of it.
   const shots = dragging ? trying.shots : version === "kinora" ? offered! : showcase.shots;
   /** The shots Kinora changes, by id, while the line shows them so. */
@@ -108,10 +112,13 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const clock = useFilmClock(view, film, timing);
 
   const [chosenId, choose] = useState<string | null>(null);
+  /** Whether the stage hides what the film hides, in place of the parts you hid for yourself: from Camera view on, also once your hand took the camera, until you ask for Free view. */
+  const [asFilm, setAsFilm] = useState(false);
   const [wasOn, setWasOn] = useState(on);
   if (wasOn !== on) {
     setWasOn(on);
     setMode("free");
+    setAsFilm(false);
     choose(null);
   }
   /** Whether Free view shows because you moved the view by hand in Camera view. */
@@ -121,6 +128,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     setClearsSeen(clears);
     choose(null);
     setMoved(false);
+    // With the note that you moved the view goes what the film hides: Free view is yours again.
+    if (mode === "free") setAsFilm(false);
   }
   // A tour made from the motion is looked along first, before you see much of it.
   const { made } = showcase;
@@ -129,6 +138,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const show = (next: CameraMode) => {
     setMoved(false);
     setMode(next);
+    setAsFilm(next === "camera");
   };
   /** Whether the tour plays on the whole stage: it holds the camera and the playhead then. */
   const away = showcase.player.state !== null;
@@ -194,6 +204,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     return momentOf(pass, t, frames, timing, still);
   };
 
+  /** What the film leaves out at a moment. Where no shot shows, or none can be framed yet, it is what the whole tour hides. */
+  const hidingAt = (moment: Moment | null) => hidingOf(moment && !clock.place()?.gap ? film.shots[moment.shot]?.shot : undefined);
+
   const [seen] = useState(seenStore);
   /** Whether the stage looks through what the film looks through now: in Camera view, and while the tour's camera is drawn on the machine. */
   const glassy = !away && (mode === "camera" || chosenShot !== null || moved);
@@ -211,15 +224,14 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     const id = place ? film.shots[place.pass.shots[at]!.index]!.shot.id : null;
     const gap = place ? place.gap : true;
     seen.put({ id, gap });
-    if (glassy) {
-      const moment = momentNow();
-      glaze(moment && glassAt(moment, glassFor));
-    }
+    const moment = glassy || asFilm ? momentNow() : null;
+    if (asFilm) view.current?.setFilmHiding(hidingAt(moment));
+    if (glassy) glaze(moment && glassAt(moment, glassFor));
   });
   const { onFrame, tell } = clock;
   useEffect(() => onFrame(follow), [onFrame]);
   // A change of the shots, of the mode or of the machine shows at once, and so does the end of the tour on the whole stage.
-  useEffect(() => tell(), [tell, film, dress, mode, away, glassy]);
+  useEffect(() => tell(), [tell, film, dress, mode, away, glassy, asFilm, hidingOf]);
   const unglaze = useEffectEvent(() => {
     // The tour on the whole stage has the glass by now.
     if (away) glazed.current = null;
@@ -228,6 +240,12 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   useEffect(() => {
     if (glassy) return () => unglaze();
   }, [glassy]);
+  const hideOwn = useEffectEvent(() => {
+    if (!away) view.current?.setFilmHiding(null);
+  });
+  useEffect(() => {
+    if (asFilm) return () => hideOwn();
+  }, [asFilm]);
   const { pause, leaveShot } = clock;
   const [unseen] = useState(unseenStore);
   const leaveTour = useEffectEvent(() => {
@@ -370,7 +388,9 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     // The shot is about these parts: they stay solid while it looks through what is in their way.
     const parts = showcase.partsAt(id);
     const about = parts.length > 0 && parts.length <= VIEW_PARTS_MAX && { parts: [...parts] };
-    insert({ ...newShot(name, stretch), ...about, camera: { start, end: start, ...(follow && { follow }) }, seeThrough: "auto" }, stretch);
+    // One the whole tour hides shows in the shot that is about it.
+    const shown = shotHiding({}, showcase.tour.hides ?? NO_PARTS, parts, false);
+    insert({ ...newShot(name, stretch), ...about, ...shown, camera: { start, end: start, ...(follow && { follow }) }, seeThrough: "auto" }, stretch);
     return true;
   };
 
@@ -451,6 +471,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
    * machine. Of several shots the row shows the first, and the stage stays as it is, unless the film has it.
    */
   const openWaiting = useEffectEvent((changed: readonly ChangedShot[]) => {
+    // Of what the whole tour hides: that shows in Camera view.
+    if (asked?.hides) return show("camera");
     const first = changed.find(({ after }) => after);
     if (!first) {
       // One that goes: the film shows what comes in its place.
@@ -501,13 +523,21 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     /** Shows what the tour's camera sees, or gives the stage back, with the camera where it is. */
     setMode: show,
     moved,
+    asFilm,
+    /** What the whole tour hides, as the line shows the tour. */
+    hides: offeredHides ? (offeredHides.after ?? undefined) : showcase.tour.hides,
+    /** What the film leaves out while a shot is on screen, or with none, as the line shows the tour. */
+    hidingOf,
     /** Goes on in Free view from where your hand took the camera. */
     leave() {
       setMode("free");
       setMoved(true);
     },
-    /** What the tour's camera sees at the playhead: where it stands, and how dark a fade is. Null while there is nothing to see. Read it as often as you like. */
-    now: (): { pose: CameraPose; dark: number } | null => (away ? null : momentNow()),
+    /** What the tour's camera sees at the playhead: where it stands, how dark a fade is, and what the film leaves out. Null while there is nothing to see. Read it as often as you like. */
+    now(): { pose: CameraPose; dark: number; hiding: FilmHiding } | null {
+      const moment = away ? null : momentNow();
+      return moment && { pose: moment.pose, dark: moment.dark, hiding: hidingAt(moment) };
+    },
     /** What the film shows now, as `useSeen` reads it. */
     seen,
     /** The camera's way through the chosen shot, or null with none chosen. */
@@ -518,6 +548,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     open,
     /** Kinora's change that waits: until it is answered, nothing else changes the shots. */
     waiting: offered && waiting,
+    /** Whether that change is about what the whole tour hides. */
+    wholeWaits: offered !== null && asked?.hides !== undefined,
     version,
     setVersion,
     ghosts,
@@ -657,12 +689,12 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
       if (!stage || !frame || !block || away) return undefined;
       const seconds = playheadAt(end === "start" ? block.from : block.to, timing.cycle);
       const glass = framed.seeThrough !== "auto" ? framed.seeThrough : at >= 0 ? glassFor(at) : null;
-      return stage.shotPicture({ pose: frame(end === "start" ? 0 : 1, seconds), at: seconds, glass }, PICTURE_WIDTH);
+      return stage.hiddenAs(hidingOf(framed), () => stage.shotPicture({ pose: frame(end === "start" ? 0 : 1, seconds), at: seconds, glass }, PICTURE_WIDTH));
     },
     /** A picture of the stage as it is now, for the shot you are about to add. */
     drawView(): string | undefined {
       const [stage, pose] = [view.current, view.current?.pose()];
-      return stage && pose ? stage.shotPicture({ pose, at: stage.playhead() }, PICTURE_WIDTH) : undefined;
+      return stage && pose ? stage.hiddenAs(hidingOf(), () => stage.shotPicture({ pose, at: stage.playhead() }, PICTURE_WIDTH)) : undefined;
     },
   };
 }

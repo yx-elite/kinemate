@@ -232,6 +232,13 @@ export class ModelNotReadyError extends KinemateError {
   }
 }
 
+/** Every part stays out of the file to share, so there would be nothing in it. */
+export class NothingToShareError extends KinemateError {
+  constructor() {
+    super("NOTHING_TO_SHARE", say("errors.nothingToShare"));
+  }
+}
+
 /** The shared file isn't in the workspace's exports folder any more, so there is nothing to show. */
 export class ExportNotFoundError extends KinemateError {
   constructor() {

@@ -1,12 +1,14 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { boxAround, type CameraLine, cameraLineOf, type ChangedShot, type MotionFile, onLine, type SentLine, timing, type Timing, type Tours, toursOf, type TourShot } from "@kinemate/schema";
+import { above, boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, toursOf, type TourShot } from "@kinemate/schema";
 import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
-import { kinoraShots, type ShotEdits } from "@/lib/kinora-shots";
+import { type FilmLists, tourHiding } from "@/lib/film-hiding";
+import { childrenOver } from "@/lib/hidden-paths";
+import { changedShots, kinoraShots } from "@/lib/kinora-shots";
 import { type Follow, followOf } from "@/lib/tour-follow";
 import { changeTour, keptTours } from "@/lib/tours";
 
-/** A showcase tour of a module now: its id, the name it goes by, its shots on the line of the cycle that plays, whether they are only the ones made from the motion, and where the things stand that a camera follows. */
-export type TourNow = { id: string; name?: string; shots: TourShot[]; made: boolean; timing: Timing; follow?: Follow };
+/** A showcase tour of a module now: its id, the name it goes by, its shots on the line of the cycle that plays, whether they are only the ones made from the motion, what the whole tour hides, and where the things stand that a camera follows. */
+export type TourNow = { id: string; name?: string; shots: TourShot[]; made: boolean; hides?: string[]; timing: Timing; follow?: Follow };
 
 /** The module's showcase tours as look.json keeps them, the main one first. */
 export const readTours = async (held: HeldLock): Promise<Tours> => toursOf(await readLook(held.root, held.moduleId));
@@ -32,7 +34,7 @@ export async function tourNow(held: HeldLock, motion: MotionFile | null, sent: S
     throw new Error("The steps this tour was made from changed since the engineer's message, so Kinemate makes the automatic tour again. Tell the engineer, and ask them to send you the message about the shots once more.");
   }
   if (!shots || !motion || times.cycle <= 0) return undefined;
-  return { id: tour.id, name: tour.name ?? sent?.tour.name, shots: onLine(shots, times), made: own === undefined, timing: times, ...(parts && { follow: followIn(motion, parts) }) };
+  return { id: tour.id, name: tour.name ?? sent?.tour.name, shots: onLine(shots, times), made: own === undefined, hides: tour.hides, timing: times, ...(parts && { follow: followIn(motion, parts) }) };
 }
 
 /** Where each thing `motion` moves stands as the cycle plays, from the part list's boxes. */
@@ -45,13 +47,40 @@ function followIn(motion: MotionFile, parts: PartBoxes): Follow {
 }
 
 /** The camera line of `tour`, as Kinora reads it. */
-export const lineOf = (tour: TourNow, sent: SentLine | undefined): CameraLine => cameraLineOf(tour.shots, tour.timing, { name: tour.name, made: tour.made, sent });
+export const lineOf = (tour: TourNow, sent: SentLine | undefined): CameraLine => cameraLineOf(tour.shots, tour.timing, { name: tour.name, made: tour.made, sent, hides: tour.hides });
 
-/** Kinora's `edits` made on `tour`. Throws in words Kinora can act on, also when there is no tour to change. */
-export function editTour(tour: TourNow | undefined, edits: ShotEdits): { shots: TourShot[]; changed: ChangedShot[] } {
+/** What Kinora changes in a tour: its shots, or what the whole tour hides. */
+export type TourEdit = Pick<ToolboxChange, "shots" | "hiding">;
+
+/** A tour once an edit of Kinora's is made on it: the shots and the hidden parts to keep, and what of it changed. */
+export type EditedTour = { lists: FilmLists; changed: ChangedShot[]; hides?: ChangedHides };
+
+/**
+ * Kinora's edit made on `tour`. Throws in words Kinora can act on, also when there is no tour to change. A change of
+ * what the whole tour hides leaves a tour made from the motion so. `parts` are the paths of the machine's parts, or
+ * undefined while the part list can't be read.
+ */
+export function editTour(tour: TourNow | undefined, { shots: edits, hiding }: TourEdit, parts: readonly string[] | undefined): EditedTour {
   if (!tour) throw new Error("There is no camera line to change yet. It shows on the Motion page, once the machine has a cycle: ask the engineer to open it and send the message from there.");
-  return kinoraShots(tour.shots, edits, tour.timing, tour.follow);
+  if (edits) {
+    const { shots, changed } = kinoraShots(tour.shots, edits, tour.timing, tour.follow);
+    return { lists: { hides: tour.hides, shots }, changed };
+  }
+  const { hide = [], show = [] } = hiding ?? {};
+  const was: FilmLists = { hides: tour.hides, shots: tour.made ? undefined : tour.shots };
+  const childrenOf = childrenOver(parts ?? []);
+  const hidden = hide.length > 0 ? tourHiding(was, hide, true, childrenOf) : was;
+  const hiddenNow = new Set(hidden.hides);
+  if (!parts && show.some((path) => above(path).some((parent) => hiddenNow.has(parent)))) {
+    throw new Error("The part list can't be read now, so one part of a hidden sub-assembly can't be shown by itself. Show the whole sub-assembly, or tell the engineer and try again later.");
+  }
+  const lists = show.length > 0 ? tourHiding(hidden, show, false, childrenOf) : hidden;
+  const shown = show.filter(touchedBy(was.hides));
+  const hides = { before: was.hides ?? null, after: lists.hides ?? null, ...(shown.length > 0 && { shown }) };
+  const changed = changedShots(was.shots ?? [], lists.shots ?? []);
+  // The shots stand on the cycle that plays, which may be a draft of Kinora's: they are written down only once one changed.
+  return { lists: changed.length > 0 ? lists : { hides: lists.hides }, changed, ...(!sameContents(hides.before, hides.after) && { hides }) };
 }
 
-/** Keeps `shots` as the own ones of the module's tour `id`. */
-export const saveShots = async (held: HeldLock, id: string, shots: TourShot[]) => saveTours(held, changeTour(await readTours(held), id, { shots }));
+/** Keeps `lists` as the shots of the module's tour `id` and what it hides. */
+export const saveLists = async (held: HeldLock, id: string, lists: FilmLists) => saveTours(held, changeTour(await readTours(held), id, lists));

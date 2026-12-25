@@ -51,6 +51,17 @@ describe("createShades", () => {
     expect([shades.group.children.length, frame.castShadow, pallets.castShadow]).toEqual([0, true, true]);
   });
 
+  it("steps aside for a picture that hides other parts, also when it fails", () => {
+    const { frame, parts, standing } = machine();
+    const shades = createShades();
+    Array.from(shades.make(standing, parts, lift, [], own));
+    const casting = () => [frame.castShadow, shades.group.visible];
+    expect(shades.aside(casting)).toEqual([true, false]);
+    expect(casting()).toEqual([false, true]);
+    expect(() => shades.aside(() => { throw new Error("no picture"); })).toThrow("no picture");
+    expect(casting()).toEqual([false, true]);
+  });
+
   it("casts from the faces each part casts from", () => {
     const { frame, parts, standing } = machine();
     frame.material = new MeshStandardMaterial({ side: DoubleSide });

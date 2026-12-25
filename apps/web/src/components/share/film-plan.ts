@@ -1,4 +1,4 @@
-import { type FilmSet, filmOf, paced, type PlayedMotion, type SavedView, type Timing, toursOf, type TourShot, type VideoChoices } from "@kinemate/schema";
+import { type FilmHiding, type FilmSet, filmOf, paced, type PlayedMotion, type SavedView, type Timing, toursOf, type TourShot, type VideoChoices } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { phaseAt } from "@/components/motion/timeline/layout";
@@ -15,6 +15,8 @@ export type FilmMoment = {
   pose: CameraPose | null;
   /** The parts the running steps draw see-through, and those the shot does. */
   glass: { step: readonly string[] | null; tour: readonly string[] | null };
+  /** What a tour leaves out. Null for a camera that stands still: that one shows what the file has. */
+  hiding: FilmHiding | null;
   /** How dark the picture is, from 0 to 1, in a fade between two shots. */
   dark: number;
 };
@@ -33,9 +35,9 @@ function shotsOf({ playback: { motion, placement, name } }: FilmSet, shots: read
 
 /**
  * What films the machine: a tour, by its shots, or a camera that stands still, at a saved view or before the whole
- * machine. `made` says that Kinemate makes the shots from the motion. Tours and views have ids of their own, so `value` says which of the two it is too.
+ * machine. `made` says that Kinemate makes the shots from the motion, and `hides` what the whole tour hides. Tours and views have ids of their own, so `value` says which of the two it is too.
  */
-export type FilmCamera = { value: string; label: string } & ({ shots: readonly TourShot[]; made: boolean } | { shots?: undefined; view?: SavedView });
+export type FilmCamera = { value: string; label: string } & ({ shots: readonly TourShot[]; made: boolean; hides?: readonly string[] } | { shots?: undefined; hides?: undefined; view?: SavedView });
 
 /** The cameras a film can be made with: each tour at `speed`, the main one first, and for a machine that `moves` those that stand still. */
 export function camerasOf(set: FilmSet, timing: Timing, speed: VideoChoices["speed"], moves: boolean): FilmCamera[] {
@@ -43,7 +45,7 @@ export function camerasOf(set: FilmSet, timing: Timing, speed: VideoChoices["spe
   const filled = set.tours.filter(({ shots }) => shots?.length !== 0);
   const tours = filled.length > 0 || moves ? filled : toursOf({});
   return [
-    ...tours.map((tour) => ({ value: `tour:${tour.id}`, label: tourName(tour), shots: shotsOf(set, tour.shots, timing, speed), made: !tour.shots })),
+    ...tours.map((tour) => ({ value: `tour:${tour.id}`, label: tourName(tour), shots: shotsOf(set, tour.shots, timing, speed), made: !tour.shots, hides: tour.hides })),
     ...(moves ? [{ value: "start", label: t("share.video.camera.start") }, ...set.playback.views.map((view) => ({ value: `view:${view.id}`, label: view.name, view }))] : []),
   ];
 }
@@ -68,7 +70,7 @@ export function stillFilm(motion: PlayedMotion | null, timing: Timing, cycles: n
     seconds: timing.cycle * cycles,
     at(seconds) {
       const playhead = timing.cycle > 0 ? seconds % timing.cycle : 0;
-      return { playhead, pose: null, glass: { step: stepGlassAt(playhead), tour: null }, dark: 0 };
+      return { playhead, pose: null, glass: { step: stepGlassAt(playhead), tour: null }, hiding: null, dark: 0 };
     },
   };
 }
@@ -79,7 +81,7 @@ export function stillFilm(motion: PlayedMotion | null, timing: Timing, cycles: n
  * first shot, with no way there. `calm` is for a preview for someone who asked for less motion: the
  * camera cuts from shot to shot. Null while no model shows.
  */
-export function tourFilm({ framesOf, glassOf }: Pick<TourSet, "framesOf" | "glassOf">, motion: PlayedMotion | null, shots: readonly TourShot[], timing: Timing, { skips, calm = false }: { skips: boolean; calm?: boolean }): FilmPlan | null {
+export function tourFilm({ framesOf, glassOf, hidingOf }: Pick<TourSet, "framesOf" | "glassOf" | "hidingOf">, motion: PlayedMotion | null, shots: readonly TourShot[], timing: Timing, { skips, calm = false }: { skips: boolean; calm?: boolean }): FilmPlan | null {
   const film = filmOf(shots, timing, { skips });
   const shown = film.shots.map(({ shot }) => shot);
   const frames: ShotFrame[] | null = framesOf(shown);
@@ -96,15 +98,18 @@ export function tourFilm({ framesOf, glassOf }: Pick<TourSet, "framesOf" | "glas
     at(seconds) {
       const moment = momentOf(pass, seconds, frames, timing, calm);
       const { playhead, pose, dark } = moment;
-      return { playhead, pose, dark, glass: { step: stepGlassAt(playhead), tour: glassAt(moment, shotGlass) } };
+      return { playhead, pose, dark, glass: { step: stepGlassAt(playhead), tour: glassAt(moment, shotGlass) }, hiding: hidingOf(shown[moment.shot]) };
     },
   };
 }
 
-/** Draws see-through in `stage` what a moment says, and only when that changed since the last one told. The first one always counts: something may be see-through from before. */
-export function createGlazier(stage: Pick<PreviewHandle, "setGlass">) {
-  const shown: { step?: string; tour?: string } = {};
-  return ({ glass }: Pick<FilmMoment, "glass">) => {
+/** Hides in `stage` what a moment hides and draws see-through what it looks through, and only when that changed since the last one told. The first one always counts: something may be so from before. With no moment, all shows again. */
+export function createDresser(stage: Pick<PreviewHandle, "setGlass" | "setFilmHiding">) {
+  const shown: { step?: string; tour?: string; hiding?: FilmHiding | null } = {};
+  return (moment?: Pick<FilmMoment, "glass" | "hiding">) => {
+    const { glass, hiding } = moment ?? { glass: { step: null, tour: null }, hiding: null };
+    if (hiding !== shown.hiding) stage.setFilmHiding(hiding);
+    shown.hiding = hiding;
     for (const from of ["step", "tour"] as const) {
       const key = glass[from]?.join("\n") ?? "";
       if (key === shown[from]) continue;

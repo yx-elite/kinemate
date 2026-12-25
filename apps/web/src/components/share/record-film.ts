@@ -3,7 +3,7 @@ import type { Film, PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { canEncodeVideo, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, type StreamTargetChunk } from "mediabunny";
 import { codecOf, type FilmFormat } from "./film-format";
-import { createGlazier, type FilmPlan } from "./film-plan";
+import { createDresser, type FilmPlan } from "./film-plan";
 import { isSafari } from "./is-safari";
 
 const encoding = (format: FilmFormat) => ({ fullCodecString: codecOf(format, isSafari()), quality: new Quality({ bitrate: format.bitrate }) });
@@ -131,7 +131,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
   const source = new CanvasSource(picture.canvas, { codec: "avc", ...encoding(format) });
   output.addVideoTrack(source, { frameRate: fps, maximumPacketCount: count });
   const still = stage.pose();
-  const glaze = createGlazier(stage);
+  const dress = createDresser(stage);
   let film: Film | null = null;
   try {
     await output.start();
@@ -153,7 +153,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
         began += performance.now() - left;
       }
       const moment = plan.at(made / fps);
-      glaze(moment);
+      dress(moment);
       // What is see-through in the first picture is so from the start: its fade is over before it.
       film.draw({ after: made === 0 ? 1 : 1 / fps, playhead: moment.playhead, pose: moment.pose ?? still });
       // Without this the video would go on with no machine in it.
@@ -186,7 +186,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
     // A browser says it in words of its own, such as "Encoding task did not complete".
     throw signal.aborted || !film ? error : new Error(t("share.video.brokeOff"), { cause: error });
   } finally {
-    glaze({ glass: { step: null, tour: null } });
+    dress();
     film?.end();
   }
 }

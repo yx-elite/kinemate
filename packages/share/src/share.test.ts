@@ -2,17 +2,17 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { type DrawnBox, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
+import { boxAround, type DrawnBox, EMPTY_MOTION, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, type PlayedMotion, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
 import { spokenLanguages } from "@kinemate/words";
 import { Document, type TypedArray, WebIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, type InstancedMesh, KHRMeshQuantization } from "@gltf-transform/extensions";
 import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { expect, onTestFinished, test } from "vitest";
-import { modelForSharing } from "./model.ts";
+import { modelForSharing, openModel, partsOf } from "./model.ts";
 import { type Player, sizeOf, writePage } from "./page.ts";
-import { type Asked, leftOut, type MachineToShare, playbackOf } from "./playback.ts";
+import { type Asked, type MachineToShare, playbackOf } from "./playback.ts";
 import { createRenamer } from "./renamer.ts";
-import { filmPlayback, previewPlayback, shareMachine } from "./share.ts";
+import { filmPlayback, previewPlayback, shareMachine, whatIsLeft } from "./share.ts";
 
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../../schema/test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
 /** Words that must never reach a customer: each stands in one field of the machine below. */
@@ -102,6 +102,9 @@ async function read(model: Uint8Array) {
   return { drawings, shapes: root.listMeshes().length, lists: root.listAccessors().length, paints: root.listMaterials().length };
 }
 
+/** The model file `bytes` as it stands in a shared one. */
+const sharedModel = async (bytes: Uint8Array, ...how: Parameters<typeof modelForSharing> extends [unknown, ...infer Rest] ? Rest : never) => modelForSharing(await openModel(bytes), ...how);
+
 const player: Player = { script: 'document.title = "played";', style: "body { margin: 0 }" };
 const whole = async (pieces: AsyncIterable<string>) => {
   let all = "";
@@ -110,7 +113,7 @@ const whole = async (pieces: AsyncIterable<string>) => {
 };
 const pageOf = async (shared: MachineToShare, room?: string) => {
   const rename = createRenamer();
-  return whole(writePage({ playback: playbackOf(shared, chosen(), rename), model: await modelForSharing(MODEL, rename), player: { ...player, ...(room && { room }) } }));
+  return whole(writePage({ playback: playbackOf(shared, chosen(), rename), model: await sharedModel(MODEL, rename), player: { ...player, ...(room && { room }) } }));
 };
 /** What stands in the script tag `id`, as the player reads it. */
 const tag = (page: string, id: string) => new RegExp(`<script[^>]* id="${id}">([^]*?)</script>`).exec(page)?.[1];
@@ -132,7 +135,7 @@ test("the player finds the same parts in the model as in the motion, the look an
   expect(played.views[0].parts).toEqual([rename(stopper.parts[0])]);
   // Only what the engineer accepted turns see-through.
   expect(played.motion!.steps.map((step) => step.glass)).toEqual([[rename(belt.parts[0])], ...motion.steps.slice(1).map(() => undefined)]);
-  const model = await read(await modelForSharing(MODEL, rename));
+  const model = await read(await sharedModel(MODEL, rename));
   expect(model.drawings[0].paths[0]).toBe(played.hidden[0]);
 });
 
@@ -195,7 +198,7 @@ test("a renamed part stays inside its sub-assembly, and two parts never get one 
 });
 
 test("the model stays whole, its shapes untouched", async () => {
-  const [before, after] = [await read(MODEL), await read(await modelForSharing(MODEL, (path) => path))];
+  const [before, after] = [await read(MODEL), await read(await sharedModel(MODEL, (path) => path))];
   expect(after).toEqual(before);
 });
 
@@ -203,7 +206,7 @@ test("the fasteners you leave out are gone from the file, shape, paint and place
   const rename = createRenamer();
   const model = await modelOf([["Frame:1"], ["Bolt:1"], ["Washer:1", "Pallet:1/Washer:2", "Washer:3"], ["Nut:1", "Nut:2"]]);
   const gone = ["Bolt:1", "Washer:1", "Washer:3", "Nut:1", "Nut:2"];
-  const left = await read(await modelForSharing(model, rename, (path) => gone.includes(path)));
+  const left = await read(await sharedModel(model, rename, (path) => gone.includes(path)));
   expect(left.drawings).toEqual([
     { paths: [rename("Frame:1")], shape: 1, places: undefined, turns: undefined },
     // Two of its three copies went, with where they stood. The other stands where it was.
@@ -215,12 +218,12 @@ test("the fasteners you leave out are gone from the file, shape, paint and place
 
 test("a drawing keeps its copies when another one loses some, though both are turned by one list", async () => {
   const model = await modelOf([["Bolt:1", "Bolt:2", "Bolt:3"], ["Leg:1", "Leg:2", "Leg:3"]]);
-  const { drawings } = await read(await modelForSharing(model, (path) => path, (path) => path === "Bolt:2"));
+  const { drawings } = await read(await sharedModel(model, (path) => path, (path) => path === "Bolt:2"));
   expect(drawings).toMatchObject([{ places: [1, 3], turns: 2 }, { places: [1, 2, 3], turns: 3 }]);
 });
 
 test("a model that is something else fails", async () => {
-  await expect(modelForSharing(Buffer.alloc(40), createRenamer())).rejects.toThrow();
+  await expect(openModel(Buffer.alloc(40))).rejects.toThrow();
 });
 
 /** A folder with a player in it, as `share-player/build.mjs` fills one. */
@@ -232,33 +235,136 @@ function playerFolder(): string {
   return folder;
 }
 
+/** The page of a machine as it is written, read back: what the player gets, and what is in its model. */
+async function written(machine: MachineToShare, model: Uint8Array, change: Parameters<typeof chosen>[0] = {}, preview = false) {
+  const page = await whole(await shareMachine({ machine, model, asked: chosen(change), player: playerFolder(), preview }));
+  const bytes = gunzipSync(Buffer.from(tag(page, "model")!, "base64"));
+  return { playback: Playback.parse(JSON.parse(tag(page, "playback")!)), bytes, ...(await read(bytes)) };
+}
+
 test("a preview holds every part and hides what you left out, so each choice can show without a new page", async () => {
   const model = await modelOf([["Frame:1"], ["Bolt:1"]]);
   const shared: MachineToShare = { name: "Frame", machine: { motion: null, look: { format: 1, light: { scene: "studio" } } }, placement: { up: "z", front: "-y" }, fasteners: ["Bolt:1"] };
-  const make = async (preview: boolean) => {
-    const page = await whole(await shareMachine({ machine: shared, model, asked: chosen(), player: playerFolder(), preview }));
-    return { playback: Playback.parse(JSON.parse(tag(page, "playback")!)), model: await read(gunzipSync(Buffer.from(tag(page, "model")!, "base64"))) };
-  };
-  const [file, preview] = [await make(false), await make(true)];
+  const [file, preview] = [await written(shared, model), await written(shared, model, {}, true)];
   // In the file there is nothing left to hide, and nothing that says so.
-  expect([file.model.drawings.length, file.playback.hidden]).toEqual([1, []]);
-  expect(preview.model.drawings[1].paths).toEqual(preview.playback.hidden);
+  expect([file.drawings.length, file.playback.hidden]).toEqual([1, []]);
+  expect(preview.drawings[1].paths).toEqual(preview.playback.hidden);
   expect(preview.playback).toEqual(previewPlayback(shared, chosen()));
 });
 
-test("a fastener on something that moves stays in, hidden: where the thing stops is read from its size", () => {
-  const onPallet = `${pallets.parts[0]}/Bolt:1`;
-  const shared = { ...machine(), fasteners: ["Conveyor/Bolt:1", onPallet] };
-  const gone = (choices: Partial<ShareChoices>) => shared.fasteners.filter(leftOut(shared, { ...USUAL_SHARE, ...choices }));
-  expect(gone({})).toEqual(["Conveyor/Bolt:1"]);
-  expect(gone({ motion: false })).toEqual(shared.fasteners);
-  expect(gone({ fasteners: true })).toEqual([]);
-  expect(playbackOf(shared, chosen(), createRenamer()).hidden).toHaveLength(2);
+/** Every part of the line below, one shape to a list. A shape stands as many metres along the line as its number says. */
+const LINE = [["Line/Belt:1"], ["Line/Pallet:1/Plate:1"], ["Line/Guard:1/Door:1"], ["Line/Guard:1/Post:1", "Line/Guard:1/Post:2", "Line/Post:3"], ["Line/Pallet:1/Cover:1"], ["Line/Pallet:1/Bolt:1"], ["Line/Pusher:1"]];
+/** A belt that carries a pallet to a station, and a pusher beside it. */
+const lineMotion: MotionFile = {
+  ...EMPTY_MOTION,
+  belts: [{ id: "belt", name: "Belt", parts: ["Line/Belt:1"], direction: [1, 0, 0], surface: 0, evidence: "Seen", sure: "high" }],
+  groups: [
+    { id: "pallet", name: "Pallet", kind: "carried", parts: ["Line/Pallet:1"], on: "belt", evidence: "Seen", sure: "high" },
+    { id: "pusher", name: "Pusher", kind: "slide", parts: ["Line/Pusher:1"], axis: [0, 1, 0], travel: 50, modelledAt: 0, evidence: "Seen", sure: "high" },
+  ],
+  stations: [{ name: "Stop", at: [9000, 500, 500] }],
+  steps: [
+    { id: "run", do: "run", belt: "belt", start: { first: true }, time: 2, by: "you", seeThrough: { parts: ["Line/Pallet:1/Cover:1"], why: "Seen", accepted: true } },
+    { id: "push", do: "move", group: "pusher", to: 50, profile: "smooth", start: { after: "run" }, time: 1, by: "you" },
+  ],
+};
+const [guard, cover, pusher] = ["Line/Guard:1", "Line/Pallet:1/Cover:1", "Line/Pusher:1"];
+const view = (name: string, parts: string[]) => ({ id: name, name, position: [1, 1, 1], target: [0, 0, 0], parts }) satisfies NonNullable<LookFile["views"]>[number];
+/** That line, whose main tour hides `hides`. One shot of it hides and shows other parts, and so does another tour: none of that counts for a file. */
+const line = (hides: string[] = [guard, cover, pusher]): MachineToShare => ({
+  name: "Line",
+  machine: {
+    motion: lineMotion,
+    look: {
+      format: 1,
+      materials: { byPart: { [`${guard}/Door:1`]: { finish: "steel" }, "Line/Belt:1": { finish: "rubber" } } },
+      views: [view("Pallet", [cover, "Line/Pallet:1/Plate:1"]), view("Guard", [guard])],
+      tours: [
+        { id: "main", hides, shots: [{ id: "s1", title: "Door", from: [1, 0, 0], move: "push", seconds: 5, hides: ["Line/Belt:1"], shows: [`${guard}/Door:1`] }] },
+        { id: "other", hides: ["Line/Post:3"] },
+      ],
+    },
+  },
+  placement: { up: "z", front: "-y" },
+  fasteners: ["Line/Pallet:1/Bolt:1"],
+});
+
+test("what the main tour hides is not in the file: no shape, no place, no copy and no code. With the switch on it is, and shows", async () => {
+  const model = await modelOf(LINE);
+  const all = await written(line(), model, { hiddenParts: true, fasteners: true });
+  expect(all.drawings.map(({ shape }) => shape)).toEqual([1, 2, 3, 4, 5, 6, 7]);
+  expect(all.playback.hidden).toEqual([]);
+  /** The code of each part, the same in every file of this line. */
+  const codes = new Map(all.drawings.flatMap(({ paths }, at) => paths.map((code, copy) => [LINE[at][copy], code] as const)));
+
+  const file = await written(line(), model);
+  // Of the three posts, the one outside the guard stays where it stood.
+  expect(file.drawings.map(({ shape, places }) => [shape, places])).toEqual([[1, undefined], [2, undefined], [4, [3]]]);
+  // Each shape with its two lists, and the two lists of the copy that is left.
+  expect(file).toMatchObject({ shapes: 3, lists: 8 });
+  const left = ["Line/Belt:1", "Line/Pallet:1/Plate:1", "Line/Post:3"];
+  expect(file.drawings.flatMap(({ paths }) => paths)).toEqual(left.map((path) => codes.get(path)));
+  const said = JSON.stringify(file.playback);
+  for (const [path, code] of codes) if (!left.includes(path)) expect(said, path).not.toContain(`"${code}"`);
+  expect(said).not.toContain(`"${codes.get(`${guard}/Door:1`)!.replace(/\/[^/]+$/, "")}"`);
+  expect(file.playback.hidden).toEqual([]);
+
+  // Each switch is for its own parts.
+  expect((await written(line(), model, { fasteners: true })).drawings.map(({ shape }) => shape)).toEqual([1, 2, 4, 6]);
+  expect((await written(line(), model, { hiddenParts: true })).drawings.map(({ shape }) => shape)).toEqual([1, 2, 3, 4, 5, 7]);
+});
+
+test("everything moves and stops as it did, though the thing that rides is smaller in the file", async () => {
+  const model = await modelOf(LINE);
+  /** Where the things of `motion` stand as its cycle plays, by the sizes of the parts the file `bytes` holds. */
+  const standing = async (motion: PlayedMotion, bytes: Uint8Array, sizes = true) => {
+    const parts = partsOf(await openModel(bytes));
+    const boxes = new Map(motion.groups.flatMap((group) => [(sizes && group.box) || boxAround(group.parts, parts)].flatMap((box) => (box ? [[group.id, box] as const] : []))));
+    const places = placesOf(motion, boxes);
+    return [0, 0.5, 1, 1.5, 2, 2.5, 3].map((t) => motion.groups.map(({ id }) => places.at(t).get(id)));
+  };
+  const real = await standing(playedOf(lineMotion), model);
+  // The pallet's middle, 4 m along with its cover and its bolt, goes to the station at 9 m.
+  expect(real.at(-1)![0]!.move[3]).toBe(5000);
+  for (const choices of [{}, { hiddenParts: true }]) {
+    const { playback, bytes } = await written(line(), model, choices);
+    expect(await standing(playback.motion!, bytes)).toEqual(real);
+    // By what is in the file alone it would stop at another place.
+    expect(await standing(playback.motion!, bytes, false)).not.toEqual(real);
+  }
+  // The cover sits within the size of the rest once the bolt is there: then the file needs to say nothing of it.
+  const bolted = await written(line(), model, { fasteners: true });
+  expect(bolted.playback.motion!.groups[0].box).toBeUndefined();
+  expect(await standing(bolted.playback.motion!, bolted.bytes)).toEqual(real);
+  // Nor of the pusher, though none of it is there: its size moves nothing.
+  const { groups, belts } = (await written(line(), model)).playback.motion!;
+  expect(groups.map(({ parts, box }) => [parts.length, box])).toEqual([[1, [[2000, 0, 0], [6000, 1000, 1000]]], [0, undefined]]);
+  expect(belts[0].parts).toHaveLength(1);
+});
+
+test("views, colours and see-through parts name no part that stays out, and the file still opens on its view", async () => {
+  const { playback, drawings } = await written(line(), await modelOf(LINE), { opens: "Guard" });
+  const [[belt], [plate]] = drawings.map(({ paths }) => paths);
+  expect(playback.views).toMatchObject([{ name: "Pallet", parts: [plate] }, { name: "Guard", position: [1, 1, 1] }]);
+  expect([playback.views[1].parts, playback.opens!.parts]).toEqual([undefined, undefined]);
+  expect(playback.opens).toMatchObject({ position: [1, 1, 1], target: [0, 0, 0] });
+  expect(playback.materials).toEqual({ byPart: { [belt]: { finish: "rubber" } } });
+  expect(playback.motion!.steps.map(({ glass }) => glass)).toEqual([undefined, undefined]);
+});
+
+test("says whether there is a part to leave out, and whether any is left", async () => {
+  const model = await modelOf(LINE);
+  const says = (hides: string[], change: Partial<ShareChoices> = {}) => whatIsLeft(line(hides), model, { ...USUAL_SHARE, ...change });
+  expect(await says([guard])).toEqual({ hides: true, empty: false });
+  // What a single shot hides is not what the tour hides, nor is a part the machine no longer has.
+  expect(await says(["Line/Gone:1"])).toEqual({ hides: false, empty: false });
+  expect(await says(["Line"])).toEqual({ hides: true, empty: true });
+  expect(await says(["Line"], { hiddenParts: true })).toEqual({ hides: true, empty: false });
 });
 
 test("the size is the size of the whole page, in bytes", async () => {
   const rename = createRenamer();
-  const model = await modelForSharing(MODEL, rename);
+  const model = await sharedModel(MODEL, rename);
   const make = () => writePage({ playback: playbackOf(machine("Förderer"), chosen(), rename), model, player });
   expect(await sizeOf(make())).toBe(Buffer.byteLength(await whole(make())));
 });

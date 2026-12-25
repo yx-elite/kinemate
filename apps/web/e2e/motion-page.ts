@@ -65,6 +65,8 @@ export const findButton = (place: Page | Locator) => place.getByRole("button", {
 export const welcome = (place: Locator) => place.getByRole("region", { name: "Meet Kinora" });
 /** The line under the chat: what it cost so far, or how the run ended. */
 export const footer = (place: Locator) => place.getByRole("status");
+/** Waits until the line under the chat says that the run is done. A run first starts two programs, which takes a slow computer some seconds. */
+export const runDone = (place: Locator) => expect(footer(place)).toContainText("Done", { timeout: 20_000 });
 export const steps = (place: Locator) => place.getByRole("list", { name: "What Kinora did" });
 /** The step bars on the timeline, without each row's "Add a step" button. */
 export const stepBars = (dock: Locator) => dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^(?!Add a step)/ });
@@ -120,7 +122,7 @@ export async function untilDone(page: Page, watch: () => Promise<void> = async (
     await watch();
     await page.waitForTimeout(1_000);
   }
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 }
 
 /**

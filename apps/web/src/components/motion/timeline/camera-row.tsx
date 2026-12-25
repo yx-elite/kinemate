@@ -14,6 +14,7 @@ import { seeThroughOf } from "@/components/tour/shot-card";
 import { usePicture } from "@/components/tour/shot-picture";
 import { snapsOf, snapTo } from "@/lib/tour-edits";
 import { type CameraLine, useSeen } from "@/components/tour/use-camera-line";
+import type { FilmHidingState } from "@/components/tour/use-film-hiding";
 import type { Showcase } from "@/components/tour/use-showcase";
 import { Button } from "@/components/ui/button";
 import { itemClass, separatorClass } from "@/components/ui/dropdown-menu";
@@ -49,6 +50,9 @@ const WAY_ICONS: Record<TourTransition, LucideIcon> = { glide: Spline, cut: Scis
 type Input = {
   camera: CameraLine;
   showcase: Showcase;
+  /** What the tour's film hides, and the way to a list of all of it. */
+  film: FilmHidingState;
+  onFindHidden?: () => void;
   canEdit: boolean;
   /** The part chosen on the stage. */
   selected: { path: string; name: string } | null;
@@ -81,7 +85,7 @@ type Menu = { of: "shot"; id: string; at: MenuAnchor; /** Whether the playhead s
  * It gives the timeline what it draws there: the row at the ruler's scale, what the foot says in a few pieces, and the
  * chosen shot's step, which a line ties it to.
  */
-export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPlay, onPause, onAsk }: Input): { row: (scale: RowScale) => ReactNode; foot?: string[]; tie: { from: number; step: string } | null; add: () => void } {
+export function useCameraRow({ camera, showcase, film, onFindHidden, canEdit, selected, onOpen, onPlay, onPause, onAsk }: Input): { row: (scale: RowScale) => ReactNode; foot?: string[]; tie: { from: number; step: string } | null; add: () => void } {
   /** Where the shot you are about to add goes, with a picture of the view it starts from. */
   const [adding, setAdding] = useState<Adding | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
@@ -136,7 +140,7 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
   const span = about && camera.spanOf(about);
 
   const row = (scale: RowScale) => (
-    <CameraRow scale={scale} camera={camera} showcase={showcase} canEdit={canEdit} edits={edits} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu} onAsk={onAsk}>
+    <CameraRow scale={scale} camera={camera} showcase={showcase} film={film} onFindHidden={onFindHidden} canEdit={canEdit} edits={edits} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu} onAsk={onAsk}>
       <Popover open={adding !== null} onOpenChange={(open) => !open && setAdding(null)}>
         <PopoverContent anchor={() => document.querySelector("[data-new-shot]")} side="top" sideOffset={16} collisionPadding={12} aria-label={t("tour.newShot")} className="w-76">
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground tabular-nums">{t("timeline.camera.newShotAt", { seconds: adding ? fixed(adding.from, 1) : "" })}</p>
@@ -182,6 +186,8 @@ type RowProps = {
   scale: RowScale;
   camera: CameraLine;
   showcase: Showcase;
+  film: FilmHidingState;
+  onFindHidden?: () => void;
   /** Whether this window builds, and whether you change the shots in it now. */
   canEdit: boolean;
   edits: boolean;
@@ -199,7 +205,7 @@ type RowProps = {
 /** A shot you hold: where it stood on the line, which end you pull, and where it is now, with what is kept once you let go. */
 type Held = { id: string; from: number; to: number; edge: "start" | "end" | null; perSecond: number; last?: { from: number; to?: number } };
 
-function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, adding, onAdd, onOpen, menu, onMenu, onAsk, children }: RowProps) {
+function CameraRow({ scale, camera, showcase, film, onFindHidden, canEdit, edits, folded, onFold, adding, onAdd, onOpen, menu, onMenu, onAsk, children }: RowProps) {
   const { px, perSecond, wide, zoomed, names } = scale;
   const { timing } = showcase;
   const { cycle, cycles } = camera;
@@ -276,7 +282,7 @@ function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, ad
                 <ChevronRight size={12} className={cn("text-muted-foreground opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100", !folded && "rotate-90")} />
               </span>
             </button>
-            <TourMenu showcase={showcase} canEdit={canEdit} edits={edits} onAddCycle={camera.addCycle} onAsk={onAsk} onRename={setRenaming} button={nameButton} />
+            <TourMenu showcase={showcase} film={film} onFindHidden={onFindHidden} canEdit={canEdit} edits={edits} onAddCycle={camera.addCycle} onAsk={onAsk} onRename={setRenaming} button={nameButton} />
             {cycles > 1 &&
               (cycles <= MOST_CYCLES ? (
                 // What the numbers are stands before them, where it has the room: else it wraps out of sight, before the name is cut. Slim, so it fits the folded row too and nothing moves as the row folds.

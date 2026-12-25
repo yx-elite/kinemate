@@ -22,9 +22,11 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { GLIDE } from "@/lib/glide";
 import type { From } from "./auto-tour";
 import { MoveGrid, moveName, moveOf, MOVES, waysIn } from "./camera-moves";
+import { HiddenList } from "./film-hiding";
 import { usePicture } from "./shot-picture";
 import { Still } from "./still";
 import type { CameraLine } from "./use-camera-line";
+import type { FilmHidingState } from "./use-film-hiding";
 import type { PictureEnd } from "./use-shot-pictures";
 import type { Showcase } from "./use-showcase";
 import { WalkFields } from "./walk-fields";
@@ -66,6 +68,9 @@ type Props = {
   camera: CameraLine;
   showcase: Showcase;
   shot: TourShot;
+  /** What the tour's film hides, and the way to a list of all that this shot does. */
+  film: FilmHidingState;
+  onFindHidden?: () => void;
   /** The part chosen on the stage, which the camera can follow or look through. */
   selected: { path: string; name: string } | null;
   /** Why the shot can't be changed here. Undefined in the window that builds. */
@@ -78,13 +83,13 @@ type Props = {
 
 /**
  * The chosen shot's card, in the details panel in place of a step's: its title, which you type over, where it stands in the
- * tour and in the cycle, what its camera does, and its first and last pictures, each with **Set**, which
+ * tour and in the cycle, the description the film shows under its title, what its camera does, and its first and last pictures, each with **Set**, which
  * takes the view now, or for a walk its points and how high it is carried. Then the step it starts with and
- * how the film goes into it, which a walk has under More. The rest is folded there too: its words, the side it looks from, how long it lasts, what it looks through, and the way back to
+ * how the film goes into it, which a walk has under More, and what the film hides in it. The rest is folded under More too: the side it looks from, how long it lasts, what it looks through, and the way back to
  * Kinemate's own framing. In a window that doesn't build it only shows the shot and plays it. While a change
  * of Kinora's waits, the fields stay in their places and can't be changed.
  */
-export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk, onPlay, onClose }: Props) {
+export function ShotCard({ camera, showcase, shot, film, onFindHidden, selected, readOnlyWhy, onAsk, onPlay, onClose }: Props) {
   const off = readOnlyWhy !== undefined;
   /** Whether a change of Kinora's waits. */
   const waits = camera.waiting !== null;
@@ -122,6 +127,12 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
             <Fact name={t("tour.card.when")}>{bar.covered ? t("tour.card.covered") : t("common.times.arrow", { from: round(bar.from), to: round(bar.to) })}</Fact>
           </dl>
           <Fields locked={waits} className="gap-3">
+            {!off && <DescriptionField text={shot.words ?? ""} onChange={(words) => change({ words })} />}
+            {off && shot.words && (
+              <Described>
+                <p className="leading-4.5 break-words whitespace-pre-wrap">{shot.words}</p>
+              </Described>
+            )}
             {off ? (
               <p className="flex items-center gap-2 font-medium">
                 <Icon size={14} className="shrink-0" />
@@ -161,6 +172,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
                   <StartFields locked={waits} showcase={showcase} shot={shot} onChange={change} />
                 </Fields>
               )}
+              <HiddenList film={film} shot={shot} locked={waits} onMore={onFindHidden} />
               <button type="button" aria-expanded={more} onClick={() => setMore(!more)} className="focus-ring flex min-h-8 items-center gap-1 font-medium whitespace-nowrap">
                 {t("tour.card.more")}
                 <ChevronDown aria-hidden size={14} className={cn("text-muted-foreground transition-transform", GLIDE, more && "rotate-180")} />
@@ -174,6 +186,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
               )}
             </div>
           )}
+          {off && <HiddenList film={film} shot={shot} locked onMore={onFindHidden} />}
         </div>
       </ScrollArea>
       <div className={CARD_FOOT}>
@@ -195,6 +208,35 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
 function TitleField({ title, readOnly, onChange }: { title: string; readOnly: boolean; onChange: (title: string) => void }) {
   const typed = useTyped(title, (text) => text && onChange(text));
   return <input aria-label={t("tour.card.title")} readOnly={readOnly} {...typed} maxLength={TOUR_TITLE_MAX} spellCheck={false} className="item -ml-1.5 h-7 min-w-0 flex-1 cursor-text truncate bg-transparent px-1.5 text-(length:--fs-name) font-semibold focus:cursor-auto" />;
+}
+
+/** The shot's description under its small name, which looks as the names of the facts over it do. */
+function Described({ children }: { children: ReactNode }) {
+  return (
+    <div className="flex min-w-0 flex-col gap-0.5">
+      <span className="text-(length:--fs-note) leading-4 text-muted-foreground">{t("tour.card.words")}</span>
+      {children}
+    </div>
+  );
+}
+
+/** The description the film shows under the shot's title. Its box is one line high and grows with the words to three lines, then it scrolls. */
+function DescriptionField({ text, onChange }: { text: string; onChange: (text: string) => void }) {
+  const typed = useTyped(text, onChange);
+  const lines = "px-2 py-[5px] leading-4.5 break-words whitespace-pre-wrap";
+  return (
+    <Described>
+      <ScrollArea fade viewportClassName="[--fade:12px]" className="field max-h-16 has-[textarea:focus-visible]:[box-shadow:var(--shadow-field-focus)]">
+        <div className="relative">
+          {/* The same words, unseen, give the box its height at any width of the panel. The space keeps a line that is still empty. */}
+          <div aria-hidden className={cn("invisible", lines)}>
+            {typed.value}{" "}
+          </div>
+          <textarea aria-label={t("tour.card.wordsLabel")} {...typed} rows={1} maxLength={TOUR_WORDS_MAX} placeholder={t("tour.card.wordsHint")} className={cn("absolute inset-0 size-full resize-none overflow-hidden bg-transparent outline-none placeholder:text-muted-foreground", lines)} />
+        </div>
+      </ScrollArea>
+    </Described>
+  );
 }
 
 /** Fields of the card under each other, all greyed at once while they are `locked`. A `<Segmented>` in them takes `locked` itself: its parts are no form buttons, so a locked fieldset doesn't stop them. */
@@ -234,18 +276,17 @@ function StartFields({ locked, showcase, shot, onChange }: Pick<FieldsProps, "lo
   );
 }
 
-/** What a shot rarely needs: its words, the side it looks from while Kinemate frames it, its length, and what it looks through. */
+/** What a shot rarely needs: the side it looks from while Kinemate frames it, its length, and what it looks through. */
 function MoreFields({ locked, camera, showcase, shot, selected, onChange }: FieldsProps) {
   const box = useRef<HTMLDivElement>(null);
   // They open under the card's fold: bring them in sight.
-  useEffect(() => box.current?.scrollIntoView({ block: "nearest" }), []);
-  const words = useTyped(shot.words ?? "", (text) => onChange({ words: text }));
+  // A scroll gives back a promise in newer browsers, which React would call as the clean-up.
+  useEffect(() => void box.current?.scrollIntoView({ block: "nearest" }), []);
   const { sides } = showcase;
   const { cycle, from, to } = camera.spanOf(shot);
   const side = SIDES[sides.findIndex((one) => sameFrom(one, shot.from))]?.[0];
   return (
     <div ref={box} className="flex flex-col">
-      <textarea aria-label={t("tour.card.words")} {...words} maxLength={TOUR_WORDS_MAX} rows={2} placeholder={t("tour.card.wordsHint")} className="field mb-1 min-h-13 w-full resize-none px-2 py-1.5 leading-snug placeholder:text-muted-foreground" />
       <Field label={t("tour.card.length")}>
         <NumberField label={t("tour.card.length")} value={Math.round((to - from) * 100) / 100} unit={t("common.unit.seconds")} least={SHOT_SECONDS.least} most={SHOT_SECONDS.most} onCommit={(seconds) => camera.put(shot.id, cycle, from, seconds)} className="w-full" />
       </Field>

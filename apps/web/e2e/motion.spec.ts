@@ -3,7 +3,7 @@ import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
+import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
@@ -38,9 +38,9 @@ test.afterEach(async ({ page, browser, baseURL }) => {
 const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
-type SavedTour = { name?: string; look?: string; shots?: { title: string; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
+type SavedTour = { name?: string; look?: string; hides?: string[]; shots?: { title: string; hides?: string[]; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
 /** The module's tours as look.json keeps them, the main one first, without the ids: none while there is only the one made from the motion. */
-const savedTours = async (): Promise<SavedTour[]> => (JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tours ?? []).map(({ name, look, shots }: SavedTour) => ({ ...(name && { name }), ...(look && { look }), ...(shots && { shots }) }));
+const savedTours = async (): Promise<SavedTour[]> => (JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tours ?? []).map(({ name, look, hides, shots }: SavedTour) => ({ ...(name && { name }), ...(look && { look }), ...(hides && { hides }), ...(shots && { shots }) }));
 /** The main one: empty while it is made from the motion. */
 const savedTour = async () => (await savedTours())[0] ?? {};
 
@@ -100,7 +100,7 @@ test("Kinora looks at a stopper, the camera follows, it asks you, and the group 
   await expect(asks).toContainText("You: Yes, it rises");
 
   for (const section of ["Belts", "Moving groups", "Stations", "First draft of the cycle"]) await expect(motion.getByRole("region", { name: section })).toBeVisible();
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(motion.getByRole("button", { name: "Stop", exact: true })).toHaveCount(0);
 
   // The group's row marks its two parts.
@@ -154,7 +154,7 @@ test("the bar waits small on the dock, opens wide over the tools while you use i
   await expect(bar(page)).toHaveCount(1);
   await expect(motion).toContainText("The two belts run right to left on top");
   await expect(steps(motion)).toContainText("I heard you.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(motion.getByRole("button", { name: "New chat" })).toBeVisible();
   // The chat has its own side, so the parts stay. Closed, the bar flows back to the foot of the free part.
   await expect(parts).toBeVisible();
@@ -235,7 +235,7 @@ test("you choose the model, effort and tool use of the next run from your Claude
   const sent = page.waitForRequest((request) => request.method() === "POST" && request.url().endsWith("/ai/runs"));
   await startRun(page, "");
   expect((await sent).postDataJSON()).toMatchObject({ model: "claude-sonnet-5-5", effort: "low", ask: true });
-  await expect(footer(card(page))).toContainText("Done");
+  await runDone(card(page));
 
   // The model is saved for the AI you use, where Settings › AI shows it too.
   expect((await readSettings()).models).toEqual({ "claude-code": "claude-sonnet-5-5" });
@@ -294,7 +294,7 @@ test("a hint you ask three times this week is offered as a skill: Not now puts i
     const fresh = motion.getByRole("button", { name: "New chat" });
     if (await fresh.isVisible()) await fresh.click();
     await startRun(motion, hint);
-    await expect(footer(motion)).toContainText("Done");
+    await runDone(motion);
   };
   try {
     await ask("Only the stoppers move.");
@@ -346,7 +346,7 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(sendButton(motion)).toBeDisabled();
   await findButton(welcome(motion)).click();
   await expect(steps(motion)).toContainText("Find what moves");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 
   await script([{ say: "**The top belt** is the only one: part `Belt:1`, at $v = 0.2$ m/s." }]);
   await expect(hintBox(motion)).toHaveAttribute("placeholder", "Ask a follow-up, or type / for commands and @ for parts");
@@ -359,7 +359,7 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await expect(steps(motion).locator(".katex")).toBeVisible();
   await expect(steps(motion)).not.toContainText("**");
   await expect(steps(motion)).toContainText("First I look at the stopper.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   // The second run resumed the first one's Claude Code session, in the same folder, so Claude Code
   // remembers the chat itself: only the timeline now and the new words went.
   const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined);
@@ -383,7 +383,7 @@ test("Find what moves starts a chat, a follow-up resumes its Claude Code session
   await motion.getByRole("textbox", { name: "Edit your message" }).fill("how fast is the top belt?");
   await motion.getByRole("button", { name: "Send the edited message" }).click();
   await expect(steps(motion)).toContainText("The top belt runs at 0.2 m/s.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(steps(motion)).toContainText("First I look at the stopper.");
   await expect(steps(motion)).not.toContainText("which belt is faster?");
   await expect(steps(motion)).not.toContainText("is the only one");
@@ -1049,7 +1049,7 @@ test("you approve the cycle row by row, an edit of a step's time takes its appro
   await expect(asks).toContainText('Kinora asks to change a step you approved, "Stopper 1 to 25 mm": time 1 s \u2192 0.3 s.');
   await asks.getByRole("button", { name: "Allow" }).click();
   await expect(asks).toContainText("You allowed it.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(motion.getByRole("region", { name: "Kinora\u2019s change" })).toContainText("Stopper 1: time 1 \u2192 0.3 s");
   await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
   await expect(bars.nth(1)).toHaveAccessibleName(/^Stopper 1 to 25 mm, 0\.3 s/);
@@ -1163,7 +1163,7 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await asks.getByRole("button", { name: "Accept" }).click();
   await expect(page.locator("[data-sonner-toast]").filter({ hasText: "The builder didn't get it." })).toBeVisible();
   await asks.getByRole("button", { name: "Accept" }).click();
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(cycleTime).toContainText("Cycle 0.6 s");
   await expect(dock.locator("[data-ghost]")).toHaveCount(0);
   await savedMotion((saved) => saved.steps[1].time === 0.2);
@@ -1186,7 +1186,7 @@ test("a message you edit is still about the step and the numbered group you chos
   await script([{ say: "It is quick already." }]);
   await sendButton(page).click();
   const motion = card(page);
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 
   await script([{ say: "Now it takes half the time." }]);
   const yours = steps(motion).getByRole("listitem").filter({ hasText: "faster." }).first();
@@ -1214,7 +1214,7 @@ test("Kinora changes how a group carries with change_group: the card names it, A
   await expect(asks).toContainText("Stopper 1: pushes from 10 mm");
   await expect(asks).toContainText("Because the stopper pushes the pallet off.");
   await asks.getByRole("button", { name: "Accept" }).click();
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await savedMotion((saved) => JSON.stringify(saved.groups.find((group) => group.id === "stop1")?.carries) === JSON.stringify({ from: 10, way: "pushes" }));
   // The stopper's card says so too.
   await stepBars(dock).nth(1).click();
@@ -1255,7 +1255,7 @@ test("Kinora gives a belt its speed, starts a stopper up and adds a pallet the d
     await expect(asks).toContainText(words, { timeout: 20_000 });
     await asks.getByRole("button", { name: "Accept" }).click();
   }
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await savedMotion((saved) => saved.belts[0].speed === 200 && saved.groups.find((group) => group.id === "stop1")?.startsAt === 25 && saved.groups.find((group) => group.id === "pallet-1")?.copies?.[0].id === "pallet-9");
 
   // The copy has its own row under Carried, and is drawn beside the machine: the model is wider now.
@@ -1283,7 +1283,7 @@ test("with Ask before off Kinora's changes go in at once, its cursor acts them o
   await expect(cursor).toHaveCount(0);
   // Escape skipped the cursor, not the chat.
   await expect(motion).toBeVisible();
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
   await expect(changes).toHaveCount(2);
   await expect(changes.first()).toContainText("Stopper 1: time 0.5 \u2192 0.3 s");
@@ -1779,6 +1779,83 @@ test("Camera view shows the film on the stage beside the parts: your hand on the
   await expect(film).toBeVisible();
 });
 
+/** What the main tour hides in every shot, and what single shots hide, by their places in it. */
+const hiddenInFilm = async () => {
+  const { hides, shots = [] } = await savedTour();
+  return { tour: hides ?? [], shots: Object.fromEntries(shots.flatMap((shot, at) => (shot.hides ? [[at + 1, shot.hides]] : []))) };
+};
+/** How many parts and sub-assemblies the film on the stage leaves out, the fasteners too. None while the stage shows what you hid for yourself. */
+const leftOutOn = async (page: Page) => Number((await preview(page).getAttribute("data-film-hides")) ?? Number.NaN);
+
+test("in Camera view H hides a part in the whole tour, or after a click only in the shot on screen; a reload keeps it, and Free view has hidden parts of its own", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, view } = await onCameraRow(page);
+  const [, roller] = await truthGroup("stop1");
+  const part = await stopperRoller(page);
+  const own = Number((await preview(page).getAttribute("data-hidden")) ?? 0);
+
+  await shots.nth(1).click();
+  const before = await leftOutOn(page);
+  await part.click();
+  await page.keyboard.press("h");
+  const note = page.getByRole("status").filter({ hasText: "Hidden in the whole tour." });
+  await expect(note).toBeVisible();
+  await expect.poll(hiddenInFilm).toEqual({ tour: [roller], shots: {} });
+  await expect.poll(() => leftOutOn(page)).toBe(before + 1);
+
+  await note.getByRole("button", { name: "Only this shot" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Hidden in this shot." })).toBeVisible();
+  await expect.poll(hiddenInFilm).toEqual({ tour: [], shots: { 2: [roller] } });
+  await shots.first().click();
+  await expect.poll(() => leftOutOn(page)).toBe(before);
+
+  // Free view never had it hidden. What you hide there for yourself stays out of the film.
+  await view("Free view").click();
+  await expect.poll(() => leftOutOn(page)).toBeNaN();
+  expect(Number((await preview(page).getAttribute("data-hidden")) ?? 0)).toBe(own);
+  await part.click();
+  await page.keyboard.press("h");
+  await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
+
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
+  await shots.first().click();
+  await expect.poll(() => leftOutOn(page)).toBe(before);
+  await shots.nth(1).click();
+  await expect.poll(() => leftOutOn(page)).toBe(before + 1);
+  expect(await hiddenInFilm()).toEqual({ tour: [], shots: { 2: [roller] } });
+});
+
+test("Hide in film in a part's menu hides it in the film while you stay in Free view, and a teammate sees which parts are hidden and can't change them", { tag: ["@motion", "@teamwork"] }, async ({ page, browser }) => {
+  const { view } = await onCameraRow(page);
+  const [, roller] = await truthGroup("stop1");
+  await (await stopperRoller(page)).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Hide in film" }).click();
+  await page.getByRole("menuitem", { name: /^Whole tour/ }).click();
+  await expect(toastOf(page)).toContainText("Hidden in the whole tour.");
+  await expect.poll(hiddenInFilm).toEqual({ tour: [roller], shots: {} });
+  await expect(view("Free view")).toBeChecked();
+  expect(await leftOutOn(page)).toBeNaN();
+
+  // One 3D view at a time: without a graphics chip, each open one slows down the others.
+  await page.goto("about:blank");
+  const teammate = await teammateOnMotion(browser);
+  await teammate.getByRole("button", { name: /^Shot 1: / }).click({ timeout: 30_000 });
+  const hidden = teammate.getByRole("region", { name: /^Shot: / }).getByRole("region", { name: "Hidden" });
+  await expect(hidden.getByRole("list", { name: "Whole tour" }).getByRole("listitem")).toHaveText("Stopper Roller:1");
+  await expect(hidden.getByRole("button")).toHaveCount(0);
+  await expect.poll(() => leftOutOn(teammate)).toBeGreaterThan(0);
+  const leftOut = await leftOutOn(teammate);
+  const part = await stopperRoller(teammate);
+  await part.click();
+  await expect(part).toHaveAttribute("aria-pressed", "true");
+  await teammate.keyboard.press("h");
+  await teammate.keyboard.press("Shift+H");
+  expect(await leftOutOn(teammate)).toBe(leftOut);
+  expect(await hiddenInFilm()).toEqual({ tour: [roller], shots: {} });
+});
+
 test("on Model the tour's button plays the tour on Motion, and the address forgets it asked", { tag: ["@motion", "@model"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await acceptedOnTimeline(page);
@@ -1826,7 +1903,7 @@ const kinoraChanges = (page: Page) => card(page).getByRole("region", { name: "Ki
 /** Opens the chat, if another panel stands in its place, and waits until Kinora is done. */
 async function chatWhenDone(page: Page) {
   if (!(await card(page).isVisible())) await page.getByRole("button", { name: "Chat", exact: true }).click();
-  await expect(footer(card(page))).toContainText("Done");
+  await runDone(card(page));
 }
 
 test("a quick look into Free view and back stays in Camera view: the camera drawn on the machine doesn't move the view any more as it goes", { tag: ["@motion"] }, async ({ page }) => {
@@ -2158,7 +2235,7 @@ test("Allow and Deny answer what Kinora asks to do", { tag: ["@motion", "@chat"]
   await requests.nth(1).getByRole("button", { name: "Deny" }).click();
   await expect(requests.nth(1)).toContainText("You denied it.");
   await expect(steps(motion)).toContainText("I go on without it.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 
   // The stand-in heard both answers.
   const heard = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record));
@@ -2318,7 +2395,7 @@ test("a message that can't be sent comes back with what you wrote meanwhile, an 
   const box = hintBox(motion);
   const problem = motion.getByRole("alert");
   await startRun(page, "Belt");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 
   let answer!: () => void;
   const held = new Promise<void>((resolve) => (answer = resolve));
@@ -2349,7 +2426,7 @@ test("a message that can't be sent comes back with what you wrote meanwhile, an 
   await expect(edit).toHaveValue("Only the top belt");
   await motion.getByRole("button", { name: "Send the edited message" }).click();
   await expect(steps(motion)).toContainText("Find what moves: Only the top belt");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(edit).toHaveCount(0);
 });
 
@@ -2444,7 +2521,7 @@ test("a past chat opens again read-only, and Replay shows what Kinora looked at"
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "Only the stopper");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
 
   await motion.getByRole("button", { name: "Past chats" }).click();
   await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Find what moves: Only the stopper/ }).click();
@@ -2463,10 +2540,10 @@ async function twoChats(page: Page) {
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "Belt");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await motion.getByRole("button", { name: "New chat" }).click();
   await startRun(page, "Gripper");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   return motion;
 }
 
@@ -2485,7 +2562,7 @@ test("Continue makes a past chat the chat here again, and the next message goes 
   await hintBox(motion).fill("And the gripper?");
   await page.keyboard.press("Enter");
   await expect(steps(motion)).toContainText("And the gripper?");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   await expect(steps(motion)).toContainText("Find what moves: Belt");
   // Still two chats: the message went on in the old one.
   await motion.getByRole("button", { name: "Past chats" }).click();
@@ -2546,7 +2623,7 @@ test("a teammate's window sees the newest proposal, but no Find what moves and n
   await script([{ call: "submit_proposal", args: { proposal: await proposal() } }]);
   await onMotion(page);
   await startRun(page, "For the team");
-  await expect(footer(card(page))).toContainText("Done");
+  await runDone(card(page));
 
   const teammate = await teammateOnMotion(browser);
   const motion = card(teammate);
@@ -2569,7 +2646,7 @@ test("on a phone the chat opens as a drawer", { tag: ["@motion", "@chat"] }, asy
   const drawer = page.getByRole("dialog", { name: "Chat" });
   await startRun(page, "");
   await expect(steps(drawer)).toContainText("Hello on a small screen.");
-  await expect(footer(drawer)).toContainText("Done");
+  await runDone(drawer);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
 });
@@ -2619,7 +2696,7 @@ test("the keyboard alone reaches the message box and sends, and Escape shuts a c
   await expect(hint).toHaveValue("Typed hint\non two lines");
   await page.keyboard.press("Enter");
   await expect(steps(motion)).toContainText("Started from the keyboard.");
-  await expect(footer(motion)).toContainText("Done");
+  await runDone(motion);
   // At a side the chat stays when you press Escape, like the parts beside it. In a window too narrow for that it floats
   // over the machine, and Escape shuts it, wherever the focus is.
   await page.keyboard.press("Escape");

@@ -45,7 +45,7 @@ def test_offers_its_tools_and_those_that_look_only_read(server: MCPServer) -> No
     found = {tool.name: tool for tool in anyio.run(tools)}
     speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
-    speak |= {"change_shots", "add_shot", "remove_shot"}
+    speak |= {"change_shots", "add_shot", "remove_shot", "hide_in_tour"}
     shows = {"cycle", "play", "select_steps", "suggest_views", "tour_guide", "suggest_tour"}
     shows |= {"camera_line"}
     assert set(found) == LOOK_TOOLS | shows | speak

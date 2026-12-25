@@ -1,7 +1,7 @@
-import { type FilmSet, type PlayedMotion, timing, type TourShot } from "@kinemate/schema";
+import { filmHides, type FilmSet, type PlayedMotion, timing, type TourShot } from "@kinemate/schema";
 import { expect, test, vi } from "vitest";
 import type { ShotFrame } from "@/components/tour/tour-path";
-import { camerasOf, createGlazier, stillFilm, tourFilm, tourSeconds } from "./film-plan";
+import { camerasOf, createDresser, stillFilm, tourFilm, tourSeconds } from "./film-plan";
 
 const motion = {
   belts: [],
@@ -13,6 +13,7 @@ const motion = {
 } as unknown as PlayedMotion;
 const times = timing(motion.steps);
 const set: FilmSet = { revision: "rev01", tours: [{ id: "film" }], playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" }, views: [{ id: "film", name: "Drive end" }] } as unknown as FilmSet["playback"] };
+const hidingOf = (shot?: TourShot) => filmHides({ hides: ["Line/Fence"] }, shot);
 const own: TourShot[] = [
   { id: "a", title: "All", from: [0, -1, 1], move: "orbit", seconds: 3.5, at: 0 },
   { id: "b", title: "Lift", from: [0, -1, 1], move: "push", seconds: 2, step: "up", at: -0.5, cycle: 3, transition: "cut" },
@@ -49,7 +50,7 @@ test("every tour films its own shots, but one with none yet is no choice, and a 
 
 test("a tour opens on its first shot and plays every shot, and the cycle plays on through them", () => {
   const frames: ShotFrame[] = [0, 10].map((x) => () => ({ position: [x, -5, 3], target: [x, 0, 0] }) as ReturnType<ShotFrame>);
-  const film = tourFilm({ framesOf: () => frames, glassOf: (shot) => (shot.id === "b" ? ["Line/Guard"] : null) }, motion, own, times, { skips: true })!;
+  const film = tourFilm({ hidingOf, framesOf: () => frames, glassOf: (shot) => (shot.id === "b" ? ["Line/Guard"] : null) }, motion, own, times, { skips: true })!;
   expect(film.seconds).toBeCloseTo(tourSeconds(own, times, true));
   expect(film.at(0).pose!.position[0]).toBeCloseTo(0);
   expect(film.at(0).glass.tour).toBeNull();
@@ -63,7 +64,7 @@ test("a tour opens on its first shot and plays every shot, and the cycle plays o
 });
 
 test("a tour leaves out what no shot shows: the cycle jumps there with the picture", () => {
-  const film = tourFilm({ framesOf: (shots) => shots.map(() => () => ({ position: [0, -5, 3], target: [0, 0, 0] })), glassOf: () => null }, motion, [own[0]!, { ...own[1]!, cycle: 9 }], times, { skips: true })!;
+  const film = tourFilm({ hidingOf, framesOf: (shots) => shots.map(() => () => ({ position: [0, -5, 3], target: [0, 0, 0] })), glassOf: () => null }, motion, [own[0]!, { ...own[1]!, cycle: 9 }], times, { skips: true })!;
   expect(film.seconds).toBe(5.5);
   expect(film.at(3.4).playhead).toBeCloseTo(1.4);
   expect(film.at(3.5).playhead).toBeCloseTo(1.5);
@@ -73,22 +74,25 @@ test("a tour leaves out what no shot shows: the cycle jumps there with the pictu
 test("with nothing left out, the whole cycles play and the shot before holds", () => {
   const frames: ShotFrame[] = [0, 10].map((x) => (u) => ({ position: [x + u, -5, 3], target: [x, 0, 0] }) as ReturnType<ShotFrame>);
   const late = [own[0]!, { ...own[1]!, cycle: 9 }];
-  const film = tourFilm({ framesOf: () => frames, glassOf: () => null }, motion, late, times, { skips: false })!;
+  const film = tourFilm({ hidingOf, framesOf: () => frames, glassOf: () => null }, motion, late, times, { skips: false })!;
   expect(film.seconds).toBe(tourSeconds(late, times, false));
   expect(film.seconds % times.cycle).toBeCloseTo(0);
   expect(film.at(9.5)).toMatchObject({ playhead: 9.5 % times.cycle, pose: { position: [1, -5, 3] } });
 });
 
 test("a tour of a machine that doesn't show yet is no film", () => {
-  expect(tourFilm({ framesOf: () => null, glassOf: () => null }, motion, own, times, { skips: true })).toBeNull();
+  expect(tourFilm({ hidingOf, framesOf: () => null, glassOf: () => null }, motion, own, times, { skips: true })).toBeNull();
 });
 
-test("parts turn to glass only when that changes, as each telling starts a fade", () => {
+test("parts turn to glass and hide only when that changes, as each telling starts a fade", () => {
   const setGlass = vi.fn();
-  const glaze = createGlazier({ setGlass });
-  glaze({ glass: { step: ["a"], tour: null } });
-  glaze({ glass: { step: ["a"], tour: null } });
-  glaze({ glass: { step: null, tour: null } });
+  const setFilmHiding = vi.fn();
+  const dress = createDresser({ setGlass, setFilmHiding });
+  const hiding = hidingOf();
+  dress({ glass: { step: ["a"], tour: null }, hiding });
+  dress({ glass: { step: ["a"], tour: null }, hiding });
+  dress({ glass: { step: null, tour: null }, hiding });
+  expect(setFilmHiding.mock.calls).toEqual([[hiding]]);
   expect(setGlass.mock.calls).toEqual([
     [["a"], "step"],
     // Glass from before the first telling goes.

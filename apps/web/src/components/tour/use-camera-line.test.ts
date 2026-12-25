@@ -50,8 +50,10 @@ const boxAt = (x: number): DrawnBox => [[x - 100, -100, 900], [x + 100, 100, 110
 const boxes = new Map([["gripper", boxAt(0)], ["door", boxAt(5000)]]);
 const placement = { up: "z", front: "-y" } as const;
 const pose: CameraPose = { position: [0, -4, 1], target: [0, 0, 1] };
-const stage = { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, measure: () => null, setGlass: () => {}, steer: () => {} } as unknown as PreviewHandle;
+const stage = { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, measure: () => null, setGlass: () => {}, setFilmHiding: () => {}, hiddenAs: (_: unknown, run: () => unknown) => run(), steer: () => {} } as unknown as PreviewHandle;
 const view = { current: stage };
+/** No parts hide as a group. */
+const fasteners: readonly string[] = [];
 
 /** The Motion page with the tour `shots`, and the tours `others` after it, in the window that builds. It shows Kinora's draft `newest`, if there is one. */
 async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tours = []) {
@@ -61,7 +63,7 @@ async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tour
   const page = await openPage(() => {
     const history = useHistory(true);
     const motion = useMotion("w", "m", helper.draft, true, history, "Ben", undefined, (...change) => goesAlong.current?.(...change));
-    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tours, lookApi: "look", canEdit: true, history, ready: true, boxes });
+    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tours, lookApi: "look", canEdit: true, history, ready: true, boxes, fasteners });
     goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, asked: null, leads: false });
     return { history, motion, showcase, line };
@@ -81,7 +83,7 @@ async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tour
       const timing = timingOf(motion.steps);
       const line = onLine(own, timing);
       const shot = filmOf(line, timing).shots.find((one) => one.shot.id === id)!;
-      const { framesOf } = tourSet({ view, motion, placement, timing, boxes });
+      const { framesOf } = tourSet({ view, motion, placement, timing, boxes, hidden: { fasteners } });
       const playhead = playheadAt(shot.line + into, timing.cycle);
       return framesOf([shot.shot])![0]!(into / (shot.end - shot.arrive), playhead).target[0]! - (thing ? followOf(motion, boxes)(thing, playhead)![0]! : 0);
     },
@@ -316,7 +318,7 @@ describe("a shot that follows a thing, and a draft of Kinora's that ends an earl
     await page.does(({ motion: now }) => now.change([near(800)]));
     await page.does(isSaved);
     const [before] = structuredClone(page.shots().filter(({ id }) => id === "f")) as [TourShot];
-    await page.does(({ showcase }) => showcase.took({ tour: "film", shots: [{ id: "f", before, after: { ...before, title: "Renamed" } }] }));
+    await page.does(({ showcase }) => showcase.took({ tour: "film", shots: [{ id: "f", before, after: { ...before, title: "Renamed" } }], hides: [] }));
     await page.getsDraft(nearer);
     await page.does(({ motion: now }) => now.took({ after: motion }));
     expect(page.motion().steps).toEqual(motion.steps);

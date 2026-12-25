@@ -14,7 +14,7 @@ import { Button } from "@/components/ui/button";
 import { drawn } from "@/lib/drawn";
 import { secondsText } from "@/lib/run-text";
 import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
-import { asksText, askText, linesOf, whyText } from "./change-words";
+import { asksText, askText, isOfTour, linesOf, whyText } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
@@ -221,6 +221,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   suggest_tour: Clapperboard,
   camera_line: Clapperboard,
   change_shots: Clapperboard,
+  hide_in_tour: Clapperboard,
   add_shot: Clapperboard,
   remove_shot: Clapperboard,
   web_search: Globe,
@@ -493,7 +494,7 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
       </section>
     );
   const ended = changeEnd(change);
-  const Icon = change.shots.length > 0 ? Clapperboard : SlidersHorizontal;
+  const Icon = isOfTour(change) ? Clapperboard : SlidersHorizontal;
   return (
     <section aria-label={t("chat.change.name")} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-(length:--fs-name)">
       <div className="flex items-start gap-2">

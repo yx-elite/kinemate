@@ -222,7 +222,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   }, [followed, onAct]);
   /** The change that waits for your Accept, whose preview the timeline shows. */
   const pending = current && chat ? changeWaiting(chat) : undefined;
-  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, tour: pending.tour } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, hides: pending.hides, tour: pending.tour } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPending?.(null), [onPending]);
   /** What Kinora waits on you for. While the chat is shut, a card with it stands over the bar at the foot of the stage. */
   const waiting = going && canEdit && chat ? allAsked(chat) : [];

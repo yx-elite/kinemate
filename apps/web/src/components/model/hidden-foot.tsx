@@ -8,7 +8,7 @@ import { Button } from "@/components/ui/button";
 import { drawn } from "@/lib/drawn";
 import { CheckList, type Fasteners } from "./fasteners";
 import { Tool } from "./stage-tools";
-import type { HiddenParts } from "./use-hidden-parts";
+import type { ShownHiding } from "./use-hidden-parts";
 
 /** The small button at the end of a line. */
 const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coarse:h-7";
@@ -17,7 +17,7 @@ const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coar
 const strong = (words: string) => <span className="text-foreground tabular-nums">{words}</span>;
 
 /** One line of the foot, 27 px: an icon, the words, and the button that undoes it. `sub` lines up under the line above it. */
-function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons: ReactNode }) {
+function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons?: ReactNode }) {
   return (
     <div className={cn("flex min-h-6.75 items-center gap-2 pointer-coarse:min-h-9", sub && "pl-5")}>
       {icon}
@@ -32,10 +32,11 @@ function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?
  * undoes it. While one part shows alone, only that: its name and **Show the rest**. Otherwise how
  * many parts you hid, with **Show all**, and the fasteners, which hide as a group at first, with
  * **Show** or **Hide**. In the builder's window a last line counts the parts that may be fasteners,
- * and **Check** lists them to answer.
+ * and **Check** lists them to answer. While the stage shows a tour's film, `hiding` is what that leaves out,
+ * and someone who only watches has no Show all.
  * Nothing hidden and no fasteners: no foot. It stays while the list scrolls, so it has a line on top.
  */
-export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSelect }: { hiding: HiddenParts; fasteners: Fasteners; canEdit: boolean; selected: string | null; nameOf: (path: string) => string; onSelect: (path: string) => void }) {
+export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSelect }: { hiding: ShownHiding; fasteners: Fasteners; canEdit: boolean; selected: string | null; nameOf: (path: string) => string; onSelect: (path: string) => void }) {
   const foot = useRef<HTMLDivElement>(null);
   const check = canEdit ? fasteners.check : [];
   const hasFasteners = fasteners.paths.length > 0;
@@ -73,9 +74,11 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           key="yours"
           icon={icon(EyeOff)}
           buttons={
-            <Tool label={t("model.show.all")} shortcut="showAll" render={<Button variant="raised" size="sm" className={SLIM} onClick={hiding.showAll} />}>
-              {t("model.show.all")}
-            </Tool>
+            hiding.showAll && (
+              <Tool label={hiding.showAllName ?? t("model.show.all")} shortcut="showAll" render={<Button variant="raised" size="sm" className={SLIM} onClick={hiding.showAll} />}>
+                {t("model.show.all")}
+              </Tool>
+            )
           }
         >
           {drawn("model.hidden.parts", { count: hiding.count, parts: strong(t("counts.parts", { count: hiding.count })) })}

@@ -24,7 +24,7 @@ export const CACHE_RECIPE = 5;
 /** A point or a direction, as X, Y and Z. */
 export const Vector = z.tuple([z.number(), z.number(), z.number()]);
 /** The smallest and the largest corner, in mm. */
-const Box = z.tuple([Vector, Vector]);
+export const Box = z.tuple([Vector, Vector]);
 
 /** Every cache file names the STEP it came from and the recipe that made it. A file that doesn't match its revision is ignored. */
 export const madeFrom = { sha256: Sha256, recipe: z.int().positive() };

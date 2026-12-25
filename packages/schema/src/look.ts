@@ -411,6 +411,11 @@ export type ShotWalk = z.infer<typeof ShotWalk>;
 /** A shot's own camera: from one view to another, or a walk. */
 const OwnCamera = z.union([ShotCamera, ShotWalk]);
 
+/** The most parts a tour, or one of its shots, hides: every copy of a row counts, and a big machine has 16,000 parts. */
+const HIDDEN_MAX = 20_000;
+/** Parts a film hides or shows again, by path. A sub-assembly stands for every part inside it. */
+export const HiddenParts = z.array(z.string().min(1)).min(1).max(HIDDEN_MAX);
+
 /** What a shot of the tour is, without the id the tour keeps it by: the shape Kinora suggests. */
 const ShotFields = z.object({
   title: z.string().trim().min(1).max(TOUR_TITLE_MAX),
@@ -423,6 +428,8 @@ const ShotFields = z.object({
   camera: OwnCamera.optional(),
   transition: TourTransition.optional(),
   seeThrough: ShotSeeThrough.optional(),
+  hides: HiddenParts.optional(),
+  shows: HiddenParts.optional(),
 });
 
 /** What the tour keeps a shot by. */
@@ -434,7 +441,8 @@ export const ShotId = z.string().min(1).max(40);
  * lasts once the camera got there. With `camera`, the shot's own camera goes from its start to its
  * end instead, or walks. With `step`, the shot is that step's, and shows its parts. `transition` is how the tour
  * goes into it from the shot before, or from where the camera stands as the tour starts: it glides there
- * when left out. With `seeThrough`, parts in the way turn see-through while it shows.
+ * when left out. With `seeThrough`, parts in the way turn see-through while it shows. `hides` are the parts
+ * it hides beside those the whole tour hides, and `shows` the ones of those it shows again: see `filmHides`.
  *
  * `at` is where it stands on the tour's line: the seconds from its step's start to the moment the camera
  * is there, below 0 when it is there before, or from the start of the cycle for a shot of no step.
@@ -462,6 +470,10 @@ export type ShotEnds = z.infer<typeof ShotEnds>;
 export const ChangedShot = z.object({ id: ShotId, before: TourShot.nullable(), after: TourShot.nullable(), stood: ShotEnds.optional(), lasts: z.object({ before: z.number(), after: z.number() }).partial().optional() });
 export type ChangedShot = z.infer<typeof ChangedShot>;
 
+/** What the whole tour hides, before and after a change of Kinora's. Null for nothing. `shown` are the parts it brought back: one out of a hidden sub-assembly leaves all the others of it in `after`, by themselves. */
+export const ChangedHides = z.object({ before: HiddenParts.nullable(), after: HiddenParts.nullable(), shown: HiddenParts.optional() });
+export type ChangedHides = z.infer<typeof ChangedHides>;
+
 /** What a module keeps a tour by. */
 export const TourId = z.string().min(1).max(40);
 const TourName = z.string().trim().min(1).max(TOUR_NAME_MAX);
@@ -480,7 +492,7 @@ export type SentLine = z.infer<typeof SentLine>;
  * as the screens count them, and when it shows, in seconds of the cycle in the loop `cycle`: it `ends` as the
  * film leaves it, which is up to a second later than its own `seconds` say. `hidden` is one
  * that a later shot covers whole. `gaps` are the stretches no shot shows, which the film skips. `made` says
- * the tour is still the one made from the motion.
+ * the tour is still the one made from the motion, and `hides` which parts the whole tour hides.
  */
 export const CameraLine = z.object({
   format: z.literal(1),
@@ -491,6 +503,7 @@ export const CameraLine = z.object({
   cycle: z.number().positive(),
   shots: z.array(TourShot.omit({ at: true }).extend({ number: z.number().int().min(1), cycle: z.number().int().min(1), starts: z.number(), ends: z.number(), hidden: z.literal(true).optional(), shown: ShotEnds.optional() })),
   gaps: z.array(z.object({ cycle: z.number().int().min(1), from: z.number(), to: z.number() })),
+  hides: HiddenParts.optional(),
 });
 export type CameraLine = z.infer<typeof CameraLine>;
 
@@ -508,6 +521,8 @@ export const ShotEdit = z
     step: ShotFields.shape.step.unwrap().nullable(),
     camera: OwnCamera.nullable(),
     seeThrough: ShotSeeThrough.nullable(),
+    hides: HiddenParts.nullable(),
+    shows: HiddenParts.nullable(),
     seconds: z.number().min(SHOT_SECONDS.least).max(SHOT_SECONDS.most),
     start: z.number().min(0),
     cycle: z.number().int().min(1),
@@ -523,7 +538,8 @@ export const dollyOf = ({ camera }: Pick<TourShot, "camera">): ShotCamera | unde
 /**
  * A showcase tour of the module, as the builder keeps it: an id that stays when it is renamed or moved, its
  * name, how it shows its words, and its shots in order. Without `shots`, the tour is made from the motion
- * each time it plays. With an empty list it has none yet.
+ * each time it plays. With an empty list it has none yet. `hides` are the parts its film hides in every
+ * shot that doesn't show them again: a part hidden here never leaves the motion, only the picture.
  */
 export const Tour = z.object({
   id: TourId,
@@ -531,6 +547,7 @@ export const Tour = z.object({
   name: TourName.optional(),
   look: TourLook.optional(),
   shots: z.array(TourShot).max(SHOTS_MAX).optional(),
+  hides: HiddenParts.optional(),
 });
 export type Tour = z.infer<typeof Tour>;
 
@@ -545,8 +562,8 @@ export type Tours = z.infer<typeof Tours>;
 /** The id of the tour a module starts with. The one tour of a look.json or a chat from before there were several has it too. */
 export const FIRST_TOUR = "showcase";
 
-/** What `suggest_tour` takes: the shots of a tour, in order, two at least. */
-export const SuggestedTour = z.array(ShotFields).min(2).max(TOUR_SHOTS_MAX);
+/** What `suggest_tour` takes: the shots of a tour, in order, two at least. A new tour hides nothing in every shot, so none of them shows a part again. */
+export const SuggestedTour = z.array(ShotFields.omit({ shows: true })).min(2).max(TOUR_SHOTS_MAX);
 export type SuggestedTour = z.infer<typeof SuggestedTour>;
 
 /**

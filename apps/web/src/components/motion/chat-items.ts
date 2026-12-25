@@ -1,4 +1,4 @@
-import { type ChangedGroup, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RunCost, type RunEvent } from "@kinemate/schema";
+import { type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RunCost, type RunEvent } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { tourOfChange } from "@/lib/kinora-shots";
 
@@ -9,7 +9,7 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * asked to find what moves. A tool use is one row from its start to its
  * end. A question waits while `answer` is undefined, and null means "use your best guess". A
  * permission waits while `allow` is undefined. `over` is one of these two that its turn ended on: nobody
- * waits for its answer any more. A change is one Kinora made to the motion or to the shots of the tour `tour`: it waits
+ * waits for its answer any more. A change is one Kinora made to the motion or to the tour `tour`, to its shots or to what all of it `hides`: it waits
  * for your Accept while `ask` is set and `result` undefined, and `undone` once you took it back.
  */
 export type ChatItem =
@@ -21,7 +21,7 @@ export type ChatItem =
   | { kind: "question"; key: string; at?: number; id: string; keptAs: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null; over?: true }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean; over?: true }
   | { kind: "proposal"; key: string; at?: number; proposal: string }
-  | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; tour: string; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
+  | { kind: "change"; key: string; at?: number; id: string; why: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; hides?: ChangedHides; tour: string; ask: boolean; result?: Event<"change-end">["result"]; failed?: string; undone?: boolean };
 
 /**
  * A chat as the page shows it: its rows, how many turns it has, and of its newest turn when it
@@ -110,7 +110,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         add({ kind: "proposal", key, at: event.at, proposal: event.proposal });
         break;
       case "change":
-        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, groups: event.groups ?? [], shots: event.shots ?? [], tour: tourOfChange(event), ask: event.ask, ...(state.end && left()) });
+        add({ kind: "change", key, at: event.at, id: event.id, why: event.why, steps: event.steps, groups: event.groups ?? [], shots: event.shots ?? [], ...(event.hides && { hides: event.hides }), tour: tourOfChange(event), ask: event.ask, ...(state.end && left()) });
         break;
       case "change-end": {
         const change = byId.get(`change:${event.id}`);
@@ -120,6 +120,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         if (event.steps) change.steps = event.steps;
         if (event.groups) change.groups = event.groups;
         if (event.shots) change.shots = event.shots;
+        if (event.hides) change.hides = event.hides;
         if (event.why) change.failed = event.why;
         break;
       }

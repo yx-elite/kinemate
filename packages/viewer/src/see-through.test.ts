@@ -112,6 +112,21 @@ describe("createSeeThrough", () => {
     glass.dispose();
   });
 
+  it("drops a part that hides at once, and leaves the others at their step", () => {
+    const { parts } = machine();
+    const glass = createSeeThrough(100);
+    const both = new Map(["Line/Belt:1", "Line/Roller:1"].map((path) => [path, parts.piecesOf(path)]));
+    glass.set(both, createHiding().placeOf);
+    glass.step(0);
+    glass.step(100);
+    glass.only(new Map([["Line/Belt:1", both.get("Line/Belt:1")!]]));
+    expect(glass.held()).toEqual(["Line/Belt:1"]);
+    // Still glass alone: it fades no second time.
+    expect([drawn(glass).glass.length, drawn(glass).own.length]).toEqual([1, 0]);
+    expect(glass.step(150)).toEqual({ fading: false, solid: false });
+    glass.dispose();
+  });
+
   it("fades a part left out back to solid, and lets its pieces show once it is", () => {
     const { parts } = machine();
     const glass = createSeeThrough(100);

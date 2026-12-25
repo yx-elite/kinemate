@@ -32,6 +32,7 @@ export const TOOLBOX_TOOLS = [
   "change_shots",
   "add_shot",
   "remove_shot",
+  "hide_in_tour",
 ];
 
 /** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */
@@ -78,6 +79,9 @@ function suggestedTour(shots: unknown): { tour?: SuggestedTour } {
 
 /** How many things a list names. One that can't be read counts as one. */
 const lengthOf = (list: unknown, unread = 1) => (Array.isArray(list) ? list.length : unread);
+
+/** The paths in a list, without what can't be one. */
+const pathsIn = (list: unknown): string[] => (Array.isArray(list) ? list.filter((path): path is string => typeof path === "string" && path.length > 0) : []);
 
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
 const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
@@ -135,7 +139,7 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: steps.length === 1 ? t("ai.doing.choosingStep", { step: steps[0]! }) : t("ai.doing.choosingSteps", { count: steps.length }), paths: [], ...onTimeline({ steps }) };
     }
     case "propose_see_through": {
-      const parts = Array.isArray(input.parts) ? input.parts.filter((part): part is string => typeof part === "string" && part.length > 0) : [];
+      const parts = pathsIn(input.parts);
       return { words: t("ai.doing.namingHides", { step: String(input.step) }), paths: parts };
     }
     case "suggest_views": {
@@ -154,6 +158,9 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
       return { words: t("ai.doing.addingShot"), paths: [] };
     case "remove_shot":
       return { words: t("ai.doing.removingShot"), paths: [] };
+    case "hide_in_tour":
+      // No paths: the view would go to those parts, away from the film you are asked about.
+      return { words: t("ai.doing.hidingParts"), paths: [] };
     case "web_search":
       return { words: typeof input.query === "string" && input.query.trim() ? t("ai.doing.searchingWebFor", { words: input.query.trim() }) : t("ai.doing.searchingWeb"), paths: [] };
     case "web_fetch": {

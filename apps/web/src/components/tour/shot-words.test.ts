@@ -1,6 +1,6 @@
 import type { ChangedShot, MotionFile, ShotEnds, TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { numbersOf, rowText, shotRows, shotsAsk } from "./shot-words";
+import { numbersOf, rowText, shotRows, shotsAsk, wholeSays } from "./shot-words";
 
 /** The lift goes up from 8 to 9 s, and the pusher pushes to 20 s. */
 const motion = {
@@ -41,7 +41,7 @@ describe("a change of one shot, in words", () => {
     [said({ seeThrough: "auto" }), "Shot 2: looks through what is in the way"],
     [said({ seeThrough: undefined }, { before: { seeThrough: ["/m/guard"] } }), "Shot 2: looks through nothing"],
     [said({ title: "Up" }), "Shot 2: named “Up”"],
-    [said({ words: "It goes up." }), "Shot 2: new words"],
+    [said({ words: "It goes up." }), "Shot 2: new description"],
     [said({ camera: { ...ends(3000), follow: "box" } }, { stood: ends(3000) }), "Shot 2: follows Carton"],
     // Its camera only went along with the carton.
     [said({ step: "up", at: undefined, camera: { ...ends(3000), follow: "box" } }, { before: { camera: { start: { position: [2000, 0, 0], target: [-1000, 0, 0] }, end: { position: [-1000, 3000, 0], target: [-1000, 0, 0] }, follow: "box" } } }), "Shot 2: starts with Lift to 100 mm"],
@@ -96,4 +96,19 @@ describe("a change of several shots, in words", () => {
   it("has a row for each", () => {
     expect(shotRows([change("whole", { seconds: 3 }), { id: "lift", before: shot, after: null }], names).map(rowText)).toEqual(["Shot 1: shorter, 5 to 3 s", "Shot 2: removed"]);
   });
+});
+
+describe("which parts a change hides or shows, in words", () => {
+  const [guard, door, post] = ["/m/Guard:1", "/m/Guard:1/Door:1", "/m/Guard:1/Post:1"];
+  it.each<[string, string]>([
+    [wholeSays({ before: null, after: [guard] }, null), "Whole tour: hides Guard"],
+    // The guard makes way for its other parts, which were hidden all along.
+    [wholeSays({ before: [guard], after: [post], shown: [door] }, null), "Whole tour: shows Door again"],
+    // The whole guard takes in the door that was hidden by itself.
+    [wholeSays({ before: [door], after: [guard] }, null), "Whole tour: hides Guard"],
+    [said({ hides: [guard] }, { before: { hides: [door] } }), "Shot 2: hides Guard"],
+    [said({ shows: [door] }, { before: { hides: [guard] } }), "Shot 2: shows Door again"],
+    [said({ hides: undefined, shows: undefined }, { before: { hides: [guard], shows: [door] } }), "Shot 2: shows Guard again"],
+    [said({ shows: undefined }, { before: { shows: [door] } }), "Shot 2: hides Door"],
+  ])("%s", (says, expected) => expect(says).toBe(expected));
 });

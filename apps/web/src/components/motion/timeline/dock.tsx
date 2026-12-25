@@ -24,6 +24,7 @@ import { drawn } from "@/lib/drawn";
 import { without } from "@/lib/without";
 import { ShotCard } from "@/components/tour/shot-card";
 import type { CameraLine } from "@/components/tour/use-camera-line";
+import type { FilmHidingState } from "@/components/tour/use-film-hiding";
 import type { Showcase } from "@/components/tour/use-showcase";
 import { pressShot, useCameraRow } from "./camera-row";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
@@ -81,6 +82,9 @@ type Props = {
   /** The showcase tour, and its line on the timeline: the camera's row, and what the stage shows of it. */
   showcase: Showcase;
   camera: CameraLine;
+  /** What the tour's film hides. `onFindHidden` lists all of it in the parts tree, for a shot or the whole tour with none: undefined where the tree can't show then. */
+  film: FilmHidingState;
+  onFindHidden?: (shot?: string) => void;
   /** The part chosen on the stage, and its name. */
   part: { path: string; name: string } | null;
   /** Counts the clicks beside the machine: each one leaves no step chosen. */
@@ -179,7 +183,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * the arrow keys go to the step before or after, anywhere on the page but in a text field. Escape
  * closes the chosen step.
  */
-export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, film, onFindHidden, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -216,7 +220,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     return { ids: new Set(pending.flatMap((step) => (step.after ? [step.id] : []))), was };
   }, [pending, realTiming]);
   /** What Kinora's waiting change touches, in words, such as "1 shot". */
-  const changing = camera.waiting ? t("counts.shots", { count: camera.waiting.length }) : pending ? t("counts.steps", { count: pending.length }) : null;
+  const changing = camera.wholeWaits ? t("tour.changes.whole") : camera.waiting ? t("counts.shots", { count: camera.waiting.length }) : pending ? t("counts.steps", { count: pending.length }) : null;
   const order = useMemo(() => stepOrder(saved.steps, base.times), [saved, base]);
   const words = useMemo(() => wordsFor(saved, saved.steps), [saved]);
   const player = useFilmPlayer(usePlayer(view, base, order), camera);
@@ -282,7 +286,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     camera.open(id);
     onOpenCard?.();
   };
-  const cameraRow = useCameraRow({ camera, showcase, canEdit: canEdit && !viewingWhy, selected: part, onOpen: openShot, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
+  const cameraRow = useCameraRow({ camera, showcase, film, onFindHidden: onFindHidden && (() => onFindHidden()), canEdit: canEdit && !viewingWhy, selected: part, onOpen: openShot, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
     const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
@@ -558,7 +562,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           })}
         </span>
         {!phone && <Split />}
-        {!phone && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
+        {!phone && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} onAgain={() => camera.setMode(camera.mode)} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
         <div className="@container/note min-w-0 flex-1 px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
           {/* Gone where only its first letters would fit. */}
           <p className="truncate @max-[72px]/note:invisible">
@@ -702,6 +706,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
                   camera={camera}
                   showcase={showcase}
                   shot={chosenShot}
+                  film={film}
+                  onFindHidden={onFindHidden && (() => onFindHidden(chosenShot.id))}
                   selected={part}
                   readOnlyWhy={canEdit ? viewingWhy : (viewingWhy ?? t("timeline.locked.camera"))}
                   onAsk={canEdit && !viewingWhy ? () => onAsk([{ shot: chosenShot.id, words: t("timeline.camera.shot", { n: camera.chosenAt + 1, title: chosenShot.title }) }]) : undefined}

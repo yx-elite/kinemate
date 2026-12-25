@@ -12,6 +12,8 @@ export const ShareChoices = z.object({
   views: z.boolean(),
   /** Off, the shapes of the fasteners stay out of the file. */
   fasteners: z.boolean(),
+  /** Off, the parts the main tour hides in the whole tour stay out of an HTML file. A video follows its tour instead. */
+  hiddenParts: z.boolean(),
   watermark: z.boolean(),
   /** The cycle plays by itself as the file opens. */
   plays: z.boolean(),
@@ -25,7 +27,7 @@ export const ShareChoices = z.object({
 export type ShareChoices = z.infer<typeof ShareChoices>;
 
 /** What you get until you choose something else. */
-export const USUAL_SHARE: ShareChoices = { motion: true, views: true, fasteners: false, watermark: true, plays: true, colours: "own", background: "look", detail: "full" };
+export const USUAL_SHARE: ShareChoices = { motion: true, views: true, fasteners: false, hiddenParts: false, watermark: true, plays: true, colours: "own", background: "look", detail: "full" };
 
 /** What you choose for a video alone. The fasteners, the watermark and the background are the same choice for both. Kept for next time, like `ShareChoices`. */
 export const VideoChoices = z.object({
@@ -69,6 +71,10 @@ export const SharePreview = z.object({
   machine: z.string().min(1),
   moves: z.boolean(),
   views: z.array(z.object({ id: z.string(), name: z.string() })),
+  /** Whether the main tour hides a part in the whole tour. */
+  hides: z.boolean(),
+  /** Whether an HTML file would have no part left in it. */
+  empty: z.boolean(),
   playback: Playback,
   film: FilmSet,
 });

@@ -1,6 +1,7 @@
 import type { VersionList } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { EVEN } from "@/components/look/parts";
+import { Reveal } from "@/components/reveal";
 import { Segmented } from "@/components/segmented";
 import { SelectMenu } from "@/components/select-menu";
 import { Switch } from "@/components/ui/switch";
@@ -12,7 +13,7 @@ const WHOLE = "";
 
 /** What goes into the HTML file. A machine without motion or saved views has nothing to switch on. */
 export function HtmlChoices({ share, versions }: { share: Share; versions: VersionList | undefined }) {
-  const { asked, moves, views, choose, chooseOpens } = share;
+  const { asked, moves, views, hides, choose, chooseOpens } = share;
   const { choices } = asked;
   /** Until the helper answered, the switch counts as useful. */
   const viewed = views === undefined || views.length > 0;
@@ -28,7 +29,13 @@ export function HtmlChoices({ share, versions }: { share: Share; versions: Versi
       <Field label={t("share.html.views")}>
         <Switch label={t("share.html.views")} checked={choices.views && viewed} disabled={!viewed} onChange={(views) => choose({ views })} />
       </Field>
-      <Extras share={share} />
+      <Extras share={share}>
+        <Reveal show={hides}>
+          <Field label={t("share.hiddenParts")} info={t("share.hiddenPartsInfo")}>
+            <Switch label={t("share.hiddenParts")} checked={choices.hiddenParts} onChange={(hiddenParts) => choose({ hiddenParts })} />
+          </Field>
+        </Reveal>
+      </Extras>
     </>
   );
 }

@@ -129,8 +129,8 @@ export const tour = {
     setHints: { start: "Set the start to the view now", end: "Set the end to the view now" },
     // Opens the rest of the settings. Beside it stands what they are.
     more: "More",
-    moreHolds: "Words, length, see through",
-    moreHoldsWalk: "Starts, way in, words",
+    moreHolds: "Length, see through, view",
+    moreHoldsWalk: "Starts, way in, length",
     play: "Play shot",
     // The step of the motion that the shot starts together with.
     startsWith: "Starts with",
@@ -139,9 +139,10 @@ export const tour = {
     // How the film goes from the shot before into this one.
     wayIn: "Way in",
     wayInLabel: "How the film goes into the shot",
-    // What the film says under the title of the shot.
-    words: "Words of the shot",
-    wordsHint: "Words under the title",
+    // What the film says under the title of the shot: the small name over its box, the box for screen readers, and grey words in it while it is empty.
+    words: "Description",
+    wordsLabel: "Description of the shot",
+    wordsHint: "Shows under the title",
     // How long the shot lasts.
     length: "Length",
     // The view of the shot was set by hand. The button takes the one that Kinemate makes. "Framing" is what a picture shows and what it leaves out.
@@ -164,6 +165,53 @@ export const tour = {
     },
     // Has one more part drawn like glass.
     addPart: "Add {{part}}",
+  },
+  // Parts of the machine that the film leaves out: they are gone from the picture, and stay in the machine. You hide a part in all shots
+  // of the tour, or only in the shot that shows now. A shot can also show a part again that the rest of the tour hides.
+  hidden: {
+    // The heading of a small menu with two choices: the next part you hide is hidden there. The button that opens it shows the one you chose, in a narrow place, so both are short.
+    in: "Hide in",
+    scopes: { tour: "Whole tour", shot: "This shot" },
+    // The name of the list of hidden parts, on the card of a shot and in the menu of a tour. With none, it says "Nothing".
+    title: "Hidden",
+    // `key` is the key on the keyboard that hides a part.
+    info: "These parts are not in the picture. In Camera view, choose a part and press {{key}} to hide it.",
+    nothing: "Nothing",
+    // Over the parts that this one shot hides, and beside a part that shows in this shot while the rest of the tour hides it.
+    onlyShot: "Only this shot",
+    shownHere: "Shown here",
+    // A button under a list that is too long: shows all of it. `count` is how many more there are.
+    more_one: "{{count}} more",
+    more_other: "{{count}} more",
+    // What the eye beside a part does, for screen readers.
+    showHere: "Show {{part}} in this shot",
+    hideHere: "Hide {{part}} in this shot",
+    // A note over the film after you hid or showed a part. A button beside it does the same in the other place instead.
+    notes: {
+      hidden: { tour: "Hidden in the whole tour.", shot: "Hidden in this shot." },
+      shown: { tour: "Shown in the whole tour.", shot: "Shown in this shot." },
+    },
+    instead: { tour: "Only this shot", shot: "Whole tour" },
+    // In the menu of a part, while you look at the film.
+    hide: { tour: "Hide in whole tour", shot: "Hide in this shot" },
+    show: { tour: "Show in whole tour", shot: "Show in this shot" },
+    // The same for several copies of a part at once.
+    hideAll: { tour: "Hide all {{count}} in whole tour", shot: "Hide all {{count}} in this shot" },
+    showAll: { tour: "Show all {{count}} in whole tour", shot: "Show all {{count}} in this shot" },
+    // Shows every part again, in one of the two scopes.
+    showEvery: { tour: "Show all in whole tour", shot: "Show all in this shot" },
+    // In the menu of a part, while you look at the machine and not at the film. It opens a smaller menu with the two scopes. `number` is that of a shot.
+    film: "Hide in film",
+    shotNumber: "Shot {{number}}",
+    // In the menu of a tour. The first takes the parts that you hid for yourself in Free view, in place of the tour's list. "None" stands beside it while there are none, and the last line says what to do then.
+    useMine: "Use my hidden parts",
+    showEverything: "Show all",
+    showOne: "Show",
+    none: "None",
+    noneYet: "Hide parts in Free view first",
+    // Screws, nuts and the like hide all together, with a button of their own.
+    fasteners: "Fasteners hide all together",
+    fastenersAbout: "Show them at the foot of the parts list.",
   },
   // The sides of the machine, as you stand before it. "Back" is the side behind it, and "Top" is from above.
   sides: {
@@ -292,9 +340,19 @@ export const tour = {
     throughWay: "looks through what is in the way",
     throughParts_one: "looks through {{count}} part",
     throughParts_other: "looks through {{count}} parts",
-    // Its title, and the words under it.
+    // Which parts are out of the picture from now on, and which are in it again. `part` is the name of a part, or of several copies of one: "Roof panel ×4".
+    hides: "hides {{part}}",
+    hidesParts_one: "hides {{count}} part",
+    hidesParts_other: "hides {{count}} parts",
+    shows: "shows {{part}} again",
+    showsParts_one: "shows {{count}} part again",
+    showsParts_other: "shows {{count}} parts again",
+    copies: "{{part}} ×{{count}}",
+    // The name of a change to all shots of the tour at once, in place of the name of a shot: "Whole tour: hides Safety fence".
+    whole: "Whole tour",
+    // Its title, and the description under it.
     named: "named “{{title}}”",
-    newWords: "new words",
-    noWords: "no words",
+    newWords: "new description",
+    noWords: "no description",
   },
 } as const;

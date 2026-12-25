@@ -116,6 +116,8 @@ describe("the run reader", () => {
     expect(toolWords("select_steps", { steps: ["lift"] }).words).toBe("Choosing step lift on the timeline");
     expect(toolWords("play", {}).show).toEqual({ from: 0 });
     expect(toolWords("propose_see_through", { step: "lift", parts: ["Line/Guard:1"] })).toEqual({ words: "Naming what hides step lift", paths: ["Line/Guard:1"] });
+    // To hide a part in the film is no look at it: the view stays on the film you are asked about.
+    expect(toolWords("hide_in_tour", { hide: ["Line/Guard:1"], show: ["Line/Door:1"] }).paths).toEqual([]);
     // What doesn't fit the timeline, such as a start before the cycle or a step name with spaces, shows nothing there.
     const [early] = reader.read(turn("m4", [{ type: "tool_use", id: "t4", name: "mcp__kinemate__play", input: { start: -1 } }]));
     expect(early).toMatchObject({ type: "tool", words: "Playing the cycle from -1 s" });

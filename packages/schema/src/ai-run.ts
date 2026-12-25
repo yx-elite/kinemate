@@ -2,7 +2,7 @@ import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
-import { ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourId, TourShot } from "./look.ts";
+import { ChangedHides, ChangedShot, HiddenParts, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourId, TourShot } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
 import type { PlayedGroup } from "./playback.ts";
@@ -637,9 +637,10 @@ export const RunEvent = z.discriminatedUnion("type", [
    * group, or each shot, before and after, and why. With `ask` it waits for the engineer's Accept or
    * Reject; without, it goes in at once. A `change-end` follows. Chats from before group changes have no
    * `groups`, those from before shot changes no `shots`, and those from before several tours no `tourId`:
-   * a change of shots is then of `FIRST_TOUR`.
+   * a change of shots is then of `FIRST_TOUR`. `hides` is what the whole tour hides, when the change is about
+   * that too: its `shots` may be an empty list then.
    */
-  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), tourId: TourId.optional(), ask: z.boolean() }),
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), hides: ChangedHides.optional(), tourId: TourId.optional(), ask: z.boolean() }),
   /**
    * How a change ended: in the motion or the tour, rejected by the engineer, not made (`why` says why),
    * or no answer in time. An applied one has its steps or shots as they went in, which Undo puts back: the
@@ -647,7 +648,7 @@ export const RunEvent = z.discriminatedUnion("type", [
    * change of shots wrote down, as an edit by hand does: with that change undone, the tour is made from the
    * motion again.
    */
-  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), tourId: TourId.optional(), made: z.array(TourShot).optional() }),
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), hides: ChangedHides.optional(), tourId: TourId.optional(), made: z.array(TourShot).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
@@ -795,7 +796,8 @@ export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
  * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
  * own, written by a step tool, `change_group` or `propose_see_through`, or to the showcase tour, written by
  * a shot tool. A change has `shots` alone: each shot it changes, adds (a new id) or takes away (null), with
- * only the fields it sets. `steps` names each step it
+ * only the fields it sets. One of what the whole tour hides has `hiding` alone: the parts to `hide` in every
+ * shot, and those to `show` again. `steps` names each step it
  * changes, adds (a new id) or takes away (null), as a draft has it; `groups` each group whose mount
  * or carrying it changes, with both as they are after (left out for none); `allowed` the approved
  * steps the engineer let it change in this run, which only the tool box writes. The helper shows it, asks the engineer first
@@ -810,6 +812,7 @@ export const ToolboxChange = z.object({
   allowed: Allowed.optional(),
   seeThrough: z.object({ step: Id, parts: z.array(PartPath).min(1) }).optional(),
   shots: z.array(z.object({ id: ShotId, shot: ShotEdit.nullable() })).min(1).max(SHOTS_MAX).optional(),
+  hiding: z.object({ hide: HiddenParts, show: HiddenParts }).partial().optional(),
 });
 export type ToolboxChange = z.infer<typeof ToolboxChange>;
 

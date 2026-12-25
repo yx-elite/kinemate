@@ -1,5 +1,7 @@
-import { describe, expect, it } from "vitest";
-import { ariaKeys, isAppleAgent, keysOf, keyText, pressed, shortcutPage, SHORTCUTS, shortcutsOf, shortcutText } from "./shortcuts";
+import { setLocale } from "@kinemate/words";
+import { describe, expect, it, vi } from "vitest";
+import { openPage } from "@/testing/open-page";
+import { ariaKeys, isAppleAgent, keysForFilm, keysOf, keyText, pressed, shortcutPage, SHORTCUTS, shortcutsOf, shortcutText, useShortcutNames } from "./shortcuts";
 
 const MAC_SAFARI = "Mozilla/5.0 (Macintosh; Intel Mac OS X 10_15_7) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/18.0 Safari/605.1.15";
 const IPAD = "Mozilla/5.0 (iPad; CPU OS 17_0 like Mac OS X) AppleWebKit/605.1.15 (KHTML, like Gecko) Version/17.0 Mobile/15E148 Safari/604.1";
@@ -52,6 +54,19 @@ describe("shortcuts", () => {
     expect(shortcutPage("/workspaces/a/modules/infeed/versions", "")).toMatchObject({ page: "versions", areas: ["versions"] });
     expect(shortcutPage("/workspaces/a/modules/infeed/model", "")?.page).toBe("model");
     expect(shortcutPage("/settings", "")).toBeNull();
+  });
+
+  it("says what the keys that hide parts do now: for you, or in the film while the stage shows that", async () => {
+    setLocale("en");
+    const page = await openPage(useShortcutNames);
+    const names = () => (["hide", "showAll", "showOnly", "fit"] as const).map((id) => page.now(id));
+    const own = names();
+    expect(own).toEqual(["Hide or show the part", "Show every part", "Show only the part", "Fit to screen"]);
+    await page.does(() => keysForFilm(true));
+    expect(names()).toEqual(["Hide or show the part in the film", "Show every part in the film", "Show only the part, in Free view", "Fit to screen"]);
+    await page.does(() => keysForFilm(false));
+    expect(names()).toEqual(own);
+    vi.unstubAllGlobals();
   });
 
   it("lists the tabs' shortcuts only in the desktop app", () => {

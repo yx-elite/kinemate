@@ -38,6 +38,12 @@ export const shortcuts = {
     newLine: "New line",
     tour: "Start or stop the tour",
   },
+  // The same three while the Motion page shows the film of a tour, in Camera view: there a part you hide is out of the film. "Show only" works in Free view alone, where you look round the machine yourself.
+  inFilm: {
+    hide: "Hide or show the part in the film",
+    showAll: "Show every part in the film",
+    showOnly: "Show only the part, in Free view",
+  },
   // The groups in the shortcuts panel: where the shortcuts work.
   areas: {
     everywhere: "Everywhere",

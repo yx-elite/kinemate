@@ -38,6 +38,8 @@ export const errors = {
   chatNotFound: "This chat isn't on this computer. Chats stay on the computer that ran them.",
   partListMissing: "Kinemate is still reading the STEP file. Find what moves once it has listed its parts.",
   modelNotReady: "Kinemate hasn't finished this STEP file's 3D model. Try again once the 3D view shows it.",
+  // Someone hid every part of the machine and leaves the hidden ones out.
+  nothingToShare: "Every part is left out, so the file would be empty.",
   exportNotFound: "This file isn't in the exports folder any more.",
   stillChanging: "This module is being changed right now. Try again in a moment.",
   noSourceRevision: "Import a STEP file before you save a version.",

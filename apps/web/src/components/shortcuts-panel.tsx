@@ -7,7 +7,7 @@ import { DialogHeading } from "@/components/app-dialog";
 import { Keys } from "@/components/keys";
 import { Dialog, DialogBody, DialogContent, DialogSheet } from "@/components/ui/dialog";
 import { useDesktop } from "@/lib/desktop";
-import { type Area, shortcutPage, shortcutsOf, showShortcuts, useShortcut, useShortcutsOpen } from "@/lib/shortcuts";
+import { type Area, shortcutPage, shortcutsOf, showShortcuts, useShortcut, useShortcutNames, useShortcutsOpen } from "@/lib/shortcuts";
 
 /** The groups of the page you are on stand first, then those that work on every page. */
 function groupsOf(page: { areas: readonly Area[] } | null, desktop: boolean) {
@@ -30,6 +30,7 @@ function columnsOf<G extends { ids: unknown[] }>(groups: G[]): G[][] {
 export function ShortcutsPanel() {
   const open = useShortcutsOpen();
   const desktop = useDesktop() !== null;
+  const nameOf = useShortcutNames();
   // The page is read when the panel opens: it never changes while the panel is up.
   const [page, setPage] = useState<ReturnType<typeof shortcutPage>>(null);
   const [wasOpen, setWasOpen] = useState(false);
@@ -56,7 +57,7 @@ export function ShortcutsPanel() {
                     <dl>
                       {ids.map((id) => (
                         <div key={id} className="flex h-8 items-center justify-between gap-4 text-[13px]">
-                          <dt className="truncate">{t(`shortcuts.names.${id}`)}</dt>
+                          <dt className="truncate">{nameOf(id)}</dt>
                           <dd>
                             <Keys id={id} />
                           </dd>

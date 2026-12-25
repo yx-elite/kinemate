@@ -42,7 +42,7 @@ export function CameraOnMachine({ view, now, chosen, way, shot, fit, walks, open
     const [stage, root] = [view.current, svg.current];
     if (!stage || !root) return;
     const at = now();
-    stage.monitor(small.current, at?.pose);
+    stage.monitor(small.current, at?.pose, at?.hiding);
     if (dim.current) put(dim.current, "style", `opacity: ${at?.dark ?? 0}`);
 
     const shown = new Map<CameraId, DrawnCamera>();

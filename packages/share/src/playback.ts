@@ -1,4 +1,6 @@
-import { AWAY, GROUND, inside, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareChoices, type ShareRequest, type Start } from "@kinemate/schema";
+import { isDeepStrictEqual } from "node:util";
+import { above, AWAY, boxesOf, filmHides, GROUND, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareChoices, type ShareRequest, type Start, toursOf } from "@kinemate/schema";
+import type { DrawnPart } from "./model.ts";
 import { createRenamer, type Rename } from "./renamer.ts";
 
 /**
@@ -15,14 +17,15 @@ export type Asked = Pick<ShareRequest, "opens" | "choices">;
  * approvals, no names of people and, through `rename`, no names of parts, belts or groups. The names
  * of the saved views go along, because the customer picks one by it.
  */
-export function playbackOf({ name, version, machine: { motion, look }, placement, fasteners }: MachineToShare, { opens, choices }: Asked, rename: Rename): Playback {
+export function playbackOf(machine: MachineToShare, { opens, choices }: Asked, rename: Rename): Playback {
+  const { name, version, machine: { motion, look }, placement } = machine;
   // Every path is renamed, whatever was chosen, so a machine's stand-ins stay the same from choice to choice.
   const moves = motion && withoutNames(playedOf(motion), rename);
   const { byColour, byPart } = look.materials ?? {};
   const materials = look.materials && { byColour, byPart: byPart && Object.fromEntries(Object.entries(byPart).map(([path, choice]) => [rename(path), choice])) };
   // The id of a view says when it was saved, so each gets a number instead.
   const views = (look.views ?? []).map(({ parts, ...view }, at): SavedView => ({ ...view, id: `v${at + 1}`, ...(parts && { parts: parts.map(rename) }) }));
-  const hidden = fasteners.map(rename);
+  leftOut(machine, { fasteners: false, hiddenParts: false }).forEach(rename);
   // Only what shows: the look also keeps the colour and the factory you chose before.
   const { backdrop, colour, factory } = look.background ?? {};
   const background = look.background && { backdrop, ...(backdrop === "colour" && { colour }), ...(backdrop === "factory" && { factory }) };
@@ -43,21 +46,47 @@ export function playbackOf({ name, version, machine: { motion, look }, placement
     materials,
     views: choices.views ? views : [],
     opens: opens === null ? undefined : views[(look.views ?? []).findIndex((view) => view.id === opens)],
-    hidden: choices.fasteners ? [] : hidden,
+    hidden: leftOut(machine, choices).map(rename),
     watermark: choices.watermark,
   });
 }
 
 /**
- * Which parts stay out of the file altogether, by their path: the fasteners, unless you want them.
- * One on something that moves stays in, hidden, because where a carried thing stops is worked out
- * from the size of everything on it.
+ * What stays out of the file, by its path: the fasteners, and what the main tour hides in the whole tour,
+ * unless you want them. A sub-assembly among them stands for everything in it, also a fastener you want.
  */
-export function leftOut({ machine: { motion }, fasteners }: MachineToShare, choices: Pick<ShareChoices, "fasteners" | "motion">): (path: string) => boolean {
-  if (choices.fasteners) return () => false;
-  const moving = choices.motion && motion ? [...motion.belts, ...motion.groups].flatMap((found) => found.parts) : [];
-  const gone = new Set(fasteners.filter((path) => !moving.some((part) => inside(path, part))));
-  return (path) => gone.has(path);
+export const leftOut = ({ machine: { look }, fasteners }: MachineToShare, choices: Pick<ShareChoices, "fasteners" | "hiddenParts">): readonly string[] =>
+  filmHides(choices.hiddenParts ? {} : toursOf(look)[0]!, undefined, choices.fasteners ? [] : fasteners).hides;
+
+/**
+ * `playback` for a file with only the parts `left` of `all` in its model: it names no other one. Where a
+ * carried thing stops is worked out from the size of everything on it, so a group that is smaller without the
+ * parts that stay out says how big it was. The motion stays the same, and of those parts nothing goes out.
+ */
+export function withOnly(playback: Playback, all: readonly DrawnPart[], left: readonly DrawnPart[]): Playback {
+  const { motion, materials, views, opens } = playback;
+  const there = new Set(left.flatMap(({ path }) => [path, ...above(path)]));
+  const staying = (paths: readonly string[]) => paths.filter((path) => there.has(path));
+  /** The same for a list that is left out when nothing is in it. */
+  const some = (paths: readonly string[] = []) => (staying(paths).length > 0 ? staying(paths) : undefined);
+  const groups = motion?.groups ?? [];
+  const [whole, smaller] = [boxesOf(groups, all), boxesOf(groups, left)];
+  const boxFor = ({ id }: PlayedGroup) => (isDeepStrictEqual(whole.get(id), smaller.get(id)) ? undefined : whole.get(id));
+  const byPart = materials?.byPart && Object.fromEntries(Object.entries(materials.byPart).filter(([path]) => there.has(path)));
+  return Playback.parse({
+    ...playback,
+    motion: motion && {
+      ...motion,
+      belts: motion.belts.map((belt) => ({ ...belt, parts: staying(belt.parts) })),
+      groups: groups.map((group) => ({ ...group, parts: staying(group.parts), box: boxFor(group) })),
+      steps: motion.steps.map((step) => ({ ...step, glass: some(step.glass) })),
+    },
+    materials: materials && { ...materials, byPart },
+    views: views.map((view) => ({ ...view, parts: some(view.parts) })),
+    opens: opens && { ...opens, parts: some(opens.parts) },
+    // What is not in the file needs no hiding.
+    hidden: [],
+  });
 }
 
 /**

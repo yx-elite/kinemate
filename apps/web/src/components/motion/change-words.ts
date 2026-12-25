@@ -1,6 +1,6 @@
-import { type CarriedCopy, type Carries, type ChangedGroup, type ChangedShot, type ChangedStep, GROUND, type MotionFile, type MotionStep, ownerOf, type PinnedTo } from "@kinemate/schema";
+import { type CarriedCopy, type Carries, type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, GROUND, type MotionFile, type MotionStep, ownerOf, type PinnedTo } from "@kinemate/schema";
 import { factsText, locale, numberText, profileText, t } from "@kinemate/words";
-import { rowText, type ShotNames, type ShotRow, shotRows, shotsAsk } from "@/components/tour/shot-words";
+import { rowText, type ShotNames, type ShotRow, shotRows, shotsAsk, wholeSays } from "@/components/tour/shot-words";
 import { apart, round, wordsFor } from "./timeline/words";
 
 /** Seconds to 0.01 s. */
@@ -21,22 +21,26 @@ const farTo = (before: number, after: number, turns: boolean) => {
  */
 export const becauseText = (why: string) => t("chat.change.because", { why: locale().startsWith("en") && /^[A-Z][a-z]/.test(why) ? why.charAt(0).toLowerCase() + why.slice(1) : why });
 
-type Change = { steps: readonly ChangedStep[]; groups: readonly ChangedGroup[]; shots: readonly ChangedShot[] };
+type Change = { steps: readonly ChangedStep[]; groups: readonly ChangedGroup[]; shots: readonly ChangedShot[]; hides?: ChangedHides };
 
-/** What a change of Kinora's that waits for you says: its headline, and a line for each step or group under it, or a row for each of several shots. */
-export function askText({ steps, groups, shots }: Change, names: ShotNames): { headline: string; facts?: string; lines: string[]; rows: ShotRow[] } {
+/** Whether a change is to a tour: to its shots, or to what all of it hides. Shots that change along with that are not told apart. */
+export const isOfTour = ({ shots, hides }: Pick<Change, "shots" | "hides">) => shots.length > 0 || hides !== undefined;
+
+/** What a change of Kinora's that waits for you says: its headline, and a line for each step or group under it, or a row for each of several shots. One of the whole tour says it all in its headline. */
+export function askText({ steps, groups, shots, hides }: Change, names: ShotNames): { headline: string; facts?: string; lines: string[]; rows: ShotRow[] } {
+  if (hides) return { headline: wholeSays(hides, names.motion), lines: [], rows: [] };
   if (shots.length === 0) return { headline: t("chat.change.wants"), lines: changeLines(names.motion, steps, groups), rows: [] };
   return { ...shotsAsk(shots, names), lines: [] };
 }
 
 /** Each thing a change of Kinora's touched, in one short line. */
-export const linesOf = ({ steps, groups, shots }: Change, names: ShotNames): string[] => (shots.length > 0 ? shotRows(shots, names).map(rowText) : changeLines(names.motion, steps, groups));
+export const linesOf = ({ steps, groups, shots, hides }: Change, names: ShotNames): string[] => (hides ? [wholeSays(hides, names.motion)] : shots.length > 0 ? shotRows(shots, names).map(rowText) : changeLines(names.motion, steps, groups));
 
 /** Why, in Kinora's words: a reason for a change to the motion, and what the change of a shot does for the film. */
-export const whyText = ({ shots, why }: Pick<Change, "shots"> & { why: string }) => (shots.length > 0 ? why : becauseText(why));
+export const whyText = (change: Pick<Change, "shots" | "hides"> & { why: string }) => (isOfTour(change) ? change.why : becauseText(change.why));
 
 /** That Kinora asks to change the motion, or the tour. */
-export const asksText = ({ shots }: Pick<Change, "shots">) => t(shots.length > 0 ? "chat.change.asks.tour" : "chat.change.asks.motion");
+export const asksText = (change: Pick<Change, "shots" | "hides">) => t(isOfTour(change) ? "chat.change.asks.tour" : "chat.change.asks.motion");
 
 /**
  * Each step and each group a change of Kinora's touched, in one short line, for its card and its

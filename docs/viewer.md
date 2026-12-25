@@ -287,7 +287,7 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   look olive. For someone who asked for less motion, and without a
   graphics chip, where each picture costs a lot, it holds still. A sub-assembly marks every part
   inside it.
-- The tree is slim, 22 px a row (32 px for a finger). A row ends with how many parts are inside it, or
+- The tree is slim, 24 px a row (32 px for a finger). A row ends with how many parts are inside it, or
   "×4" for four copies of one design. The fasteners of one sub-assembly share one row at its end,
   **Fasteners**, which opens to show them. While you scroll, the levels above the first row stay on top.
   On Motion, a part that a belt or moving group names has a small sign of what moves it.
@@ -335,6 +335,9 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 | Parts tree | The eye at the end of the row you point at, in the place of its amount. On a touch screen every row has it |
 | Selected part's panel | **Hide**, under the facts. It says **Show** while the part is hidden |
 | Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
+
+In Camera view on the Motion page the same buttons and keys change the film instead: see "Hidden parts" in
+`docs/motion.md`.
 
 - Hiding a sub-assembly hides every part inside it. A row that stands for several copies hides
   them all.
@@ -615,8 +618,11 @@ middle of some parts stands now. `measure(paths)` gives the box round some parts
 wherever the cycle has them now, and hidden or not: a camera that follows a part goes by its middle.
 `shotPicture(shot, width)` draws a small picture of a shot's pose, in the film's shape, with the cycle at its
 time, its own see-through parts and no section cut, as a PNG data address, for the camera's row and the Shot panel; the
-view on screen stays as it was. `monitor(canvas, pose)` keeps in a canvas what a camera sees now, drawn at most four times
-a second, and not at all where the view is slow.
+view on screen stays as it was. `monitor(canvas, pose, hiding)` keeps in a canvas what a camera sees now, drawn at most
+four times a second, and not at all where the view is slow.
+`setFilmHiding(hiding)` hides what the film hides (`FilmHiding` in `@kinemate/schema`), in place of the parts you hid for
+yourself, until `setFilmHiding(null)`. `hiddenAs(hiding, run)` does it only while `run` works something out or draws
+a picture beside the screen: `monitor`, `shotPicture`, `shotOf` and `inTheWayOf` see the film's parts that way.
 `fliesPast(poses, seconds)` says whether a camera that goes through `poses` flies past a part so close
 that it sweeps across the picture, or through one (`fly-past.ts`): a part that reaches into a box right
 in front of the camera, as deep as 30% of the way to what it looks at and 8% to each side. It takes

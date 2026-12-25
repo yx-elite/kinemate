@@ -111,6 +111,19 @@ export function createShades() {
       replaced = meshes.map(({ mesh }) => mesh);
       for (const mesh of replaced) mesh.castShadow = false;
     },
+    /** Runs `run` with each part casting a shadow of its own again: for a picture that leaves out other parts than the shades do. */
+    aside<T>(run: () => T): T {
+      const own = (casts: boolean) => {
+        for (const mesh of replaced) mesh.castShadow = casts;
+        group.visible = !casts;
+      };
+      own(true);
+      try {
+        return run();
+      } finally {
+        own(false);
+      }
+    },
     /** Stands each group's shade where `poses` has the group, or where it was drawn without a pose. One that fades has a shadow of its own then, and its shade casts none. */
     place(poses: ReadonlyMap<string, { matrix: Matrix4; shown: number }>) {
       for (const { holder, shade } of shades) {

@@ -277,9 +277,9 @@ const framed = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify
 /**
  * The camera line of the tour of `shots` called `name`, as Kinora reads it. `sent` is the line as the page showed it, which
  * says where each camera stood: only shots framed as they were then still stand there. `made` says the tour
- * is the one made from the motion.
+ * is the one made from the motion, and `hides` what the whole tour hides.
  */
-export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { name, made, sent }: { name?: string; made: boolean; sent?: SentLine }): CameraLine {
+export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { name, made, sent, hides }: { name?: string; made: boolean; sent?: SentLine; hides?: string[] }): CameraLine {
   const { cycle } = timing;
   const then = new Map(sent?.shots.map((shot) => [shot.id, framed(shot)]));
   const blocks = blocksOf(shots, timing);
@@ -306,5 +306,5 @@ export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { name, 
     return (next ? follows(block, next) : to - block.to <= TOUR_BRIDGE) ? [] : [gapAt(block.to, to)];
   });
   // The film starts at the first shot, so what the cycle does before it is skipped too: all of it in a tour with no shot yet.
-  return { format: 1, ...(name && { name }), made, cycle, shots: line, gaps: [...(opens > TOUR_BRIDGE ? [gapAt(0, opens)] : []), ...gaps] };
+  return { format: 1, ...(name && { name }), made, cycle, shots: line, gaps: [...(opens > TOUR_BRIDGE ? [gapAt(0, opens)] : []), ...gaps], ...(hides && { hides }) };
 }

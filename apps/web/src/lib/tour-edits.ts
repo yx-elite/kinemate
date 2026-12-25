@@ -11,8 +11,8 @@ const NEW = 10;
 
 /** A shot without the fields that have nothing in them, as the file keeps it. */
 function tidy(shot: TourShot): TourShot {
-  const { words, parts, step, camera, transition, seeThrough, ...rest } = shot;
-  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }), ...(transition && transition !== "glide" && { transition }), ...(seeThrough && { seeThrough }) };
+  const { words, parts, step, camera, transition, seeThrough, hides, shows, ...rest } = shot;
+  return { ...rest, ...(words?.trim() && { words }), ...(parts?.length && { parts }), ...(step && { step }), ...(camera && { camera }), ...(transition && transition !== "glide" && { transition }), ...(seeThrough && { seeThrough }), ...(hides?.length && { hides }), ...(shows?.length && { shows }) };
 }
 
 /** Whether two tours hold the same shots, whatever order their fields are in. */

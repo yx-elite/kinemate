@@ -158,6 +158,8 @@ export const ai = {
     changingShots_other: "Changing {{count}} shots",
     addingShot: "Adding a shot",
     removingShot: "Removing a shot",
+    // Out of the film of the tour, or in it again.
+    hidingParts: "Changing what the film hides",
     searchingWeb: "Searching the web",
     searchingWebFor: "Searching the web for {{words}}",
     // `site` is a website, such as "example.com".

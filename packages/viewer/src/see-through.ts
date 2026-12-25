@@ -238,6 +238,11 @@ export function createSeeThrough(fadeMs = FADE_MS) {
     recut() {
       for (const { copies } of layers) for (const [source, copy] of copies) cutLike(copy, source);
     },
+    /** Drops the see-through parts that are not among `still` at once, with no fade: they are hidden now. The others stay at their step, drawn by the pieces of theirs that still show. */
+    only(still: ReadonlyMap<string, readonly Piece[]>) {
+      pieces = new Map(still);
+      build(new Map([...steps()].filter(([path]) => still.has(path))));
+    },
     /** Makes every part solid at once, with no fade. */
     clear() {
       pieces.clear();

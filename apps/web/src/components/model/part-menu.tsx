@@ -4,21 +4,22 @@ import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { useState } from "react";
+import { Fragment, useState } from "react";
 import { at } from "@/components/action-menu";
 import { Keys } from "@/components/keys";
 import { steadyRows } from "./menu-rows";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, noteClass } from "@/components/ui/dropdown-menu";
 
 /**
  * One row of a menu on the stage: its icon and words, the key that does the same, and what it does, the page
  * it opens, or the smaller menu it opens beside it (`sub`, one level only). The rows of a smaller
  * menu can share one `onSub`, which hears the chosen row's `id`. A switch shows a tick while it is
- * on (`on`). `detail` is a word or two at its right, such as what is chosen now. `"line"` splits two groups.
+ * on (`on`). `detail` is a word or two at its right, such as what is chosen now. `pointed` is what stands in the
+ * place of its icon and detail while you point at it: what a click does. `note` is a quiet line over it, such as why it is off. `"line"` splits two groups.
  */
 export type MenuEntry =
-  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; disabled?: boolean }
+  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; pointed?: { icon: LucideIcon; detail: string }; note?: string; disabled?: boolean }
   | "line";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
@@ -50,7 +51,7 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
         aria-label={shown?.title ? t("model.menu.of", { part: shown.title }) : t("model.menu.name")}
         className="w-auto max-w-72 min-w-44"
       >
-        {shown?.title && <p className="truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground">{shown.title}</p>}
+        {shown?.title && <p className={noteClass}>{shown.title}</p>}
         <Entries entries={shown?.entries ?? []} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -62,9 +63,12 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
   return entries.map((entry, index) => {
     if (entry === "line") return <DropdownMenuSeparator key={`line-${index}`} />;
     const Icon = entry.icon;
+    const Pointed = entry.pointed?.icon;
+    const rests = Pointed && "group-data-highlighted/row:hidden";
     const name = (
       <>
-        {Icon && <Icon aria-hidden />}
+        {Icon && <Icon aria-hidden className={rests} />}
+        {Pointed && <Pointed aria-hidden className="hidden group-data-highlighted/row:block" />}
         <span className="truncate">{entry.label}</span>
       </>
     );
@@ -72,14 +76,15 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
       <>
         {name}
         {(entry.shortcut || entry.keys) && <Keys id={entry.shortcut} keys={entry.keys} className="ml-auto pl-4 pointer-coarse:hidden" />}
-        {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
+        {entry.detail && <DropdownMenuDetail className={rests}>{entry.detail}</DropdownMenuDetail>}
+        {entry.pointed && <DropdownMenuDetail className="hidden group-data-highlighted/row:block">{entry.pointed.detail}</DropdownMenuDetail>}
         {entry.on && <Check className={entry.detail ? undefined : entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
       </>
     );
     if (entry.sub)
       return (
         <DropdownMenuSub key={entry.id ?? entry.label}>
-          <DropdownMenuSubTrigger>
+          <DropdownMenuSubTrigger disabled={entry.disabled}>
             {name}
             {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
             <ChevronRight className={cn("text-muted-foreground", !entry.detail && "ml-auto")} />
@@ -94,9 +99,12 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
         {words}
       </DropdownMenuLinkItem>
     ) : (
-      <DropdownMenuItem key={entry.id ?? entry.label} disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))}>
-        {words}
-      </DropdownMenuItem>
+      <Fragment key={entry.id ?? entry.label}>
+        {entry.note && <p className={noteClass}>{entry.note}</p>}
+        <DropdownMenuItem disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))} className="group/row">
+          {words}
+        </DropdownMenuItem>
+      </Fragment>
     );
   });
 }

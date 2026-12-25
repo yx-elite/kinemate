@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { filmHides } from "./film-hiding.ts";
 import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS, toursOf, walkOf } from "./look.ts";
 
 describe("litBy", () => {
@@ -56,6 +57,16 @@ describe("the showcase tours", () => {
     const tours = [{ id: "a", name: "Customer film", shots }, { id: "b", name: "Tour 2", shots: [] }, { id: "c" }];
     expect(LookFile.parse({ format: 1, tours })).toEqual({ format: 1, tours });
     for (const refused of [[], [{ id: "a" }, { id: "a", shots }]]) expect(LookFile.safeParse({ format: 1, tours: refused }).success).toBe(false);
+  });
+
+  it("hide nothing in a file from before a tour could, and keep what the whole tour and a single shot hide", () => {
+    const film = (look: object) => {
+      const [tour] = toursOf(LookFile.parse({ format: 1, ...look }));
+      return filmHides(tour!, tour!.shots?.[0]);
+    };
+    for (const old of [{}, { tour: { shots } }, { tours: [{ id: "a", shots }] }]) expect(film(old)).toEqual({ hides: [], shows: [] });
+    const own = [{ ...shots[0]!, hides: ["Cell/Post:1"], shows: ["Cell/Guard:1/Gate:1"] }];
+    expect(film({ tours: [{ id: "a", hides: ["Cell/Guard:1"], shots: own }] })).toEqual({ hides: ["Cell/Guard:1", "Cell/Post:1"], shows: ["Cell/Guard:1/Gate:1"] });
   });
 });
 

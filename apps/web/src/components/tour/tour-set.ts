@@ -1,4 +1,4 @@
-import { carriedThings, dollyOf, type DrawnBox, inside, ownerOf, type Places, type PlayedMotion, placesOf, type ShotWalk, type Side, type StepTime, type Timing, type TourShot, type Up, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
+import { carriedThings, dollyOf, type DrawnBox, type FilmHiding, filmHides, inside, ownerOf, type Places, type PlayedMotion, placesOf, type ShotWalk, type Side, type StepTime, type Timing, type TourShot, type Up, VIEW_PARTS_MAX, walkOf } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import type { RefObject } from "react";
 import { type Follow, followOf } from "@/lib/tour-follow";
@@ -12,9 +12,11 @@ type View = RefObject<PreviewHandle | null>;
 type Views = readonly ShotView[];
 
 export type TourSet = {
+  /** What the film leaves out while `shot` is on screen: the one sum that every film and every picture of a shot goes by. */
+  hidingOf: (shot?: TourShot) => FilmHiding;
   /** The parts a shot frames: its own, or its step's, or none for the whole machine. */
   shotParts: (shot: TourShot) => readonly string[];
-  /** The frame of each of `shots`, as the 3D view frames it now, for its own box or for a picture of the shape `picture`: null while no model shows. */
+  /** The frame of each of `shots`, as the 3D view frames it now, for its own box or for a picture of the shape `picture`: null while no model shows. What the tour hides moves no camera. */
   framesOf: (shots: readonly TourShot[], picture?: number) => ShotFrame[] | null;
   /**
    * Has the 3D view look along the tour `shots` Kinemate made, in small steps, so the page can draw in
@@ -50,8 +52,24 @@ function ridersOf(motion: PlayedMotion, places: Places, holder: string, t: numbe
   });
 }
 
-/** What a tour of the machine in `view` is filmed from: which parts each shot shows, where its camera stands, and what it looks through. */
-export function tourSet({ view, motion, placement: { up, front }, timing, boxes }: { view: View; motion: PlayedMotion | null; placement: { up: Up; front: Side }; timing: Timing; boxes?: ReadonlyMap<string, DrawnBox> }): TourSet {
+/** The machine a tour is filmed from: where it shows, its cycle, how it stands and the groups' boxes, once the 3D view measured them. */
+export type FilmedFrom = { view: View; motion: PlayedMotion | null; placement: { up: Up; front: Side }; timing: Timing; boxes?: ReadonlyMap<string, DrawnBox> };
+
+/** What a tour hides in every shot, and the `fasteners` that hide as a group, by a switch that is no tour's own. */
+export type TourHides = { hides?: readonly string[]; fasteners: readonly string[] };
+
+/** What a tour of the machine in `view` is filmed from: which parts each shot shows, where its camera stands, what it looks through and what it leaves out. */
+export function tourSet({ view, motion, placement: { up, front }, timing, boxes, hidden: { hides, fasteners } }: FilmedFrom & { hidden: TourHides }): TourSet {
+  const known = new WeakMap<TourShot, FilmHiding>();
+  const whole = filmHides({ hides }, undefined, fasteners);
+  const hidingOf: TourSet["hidingOf"] = (shot) => {
+    if (!shot?.hides && !shot?.shows) return whole;
+    const found = known.get(shot) ?? filmHides({ hides }, shot, fasteners);
+    known.set(shot, found);
+    return found;
+  };
+  /** Runs `run` with the machine as the film shows it in `shot`. */
+  const inShot = <T,>(shot: TourShot, run: () => T): T => (view.current ? view.current.hiddenAs(hidingOf(shot), run) : run());
   const follow = motion && boxes ? followOf(motion, boxes, (path) => view.current?.measure([path]) ?? null) : undefined;
   /** The parts of the thing a step moves. */
   const partsOf = (id: string): readonly string[] => {
@@ -82,11 +100,17 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
     const [stage, walk] = [view.current, walkIn(shot)];
     if (!stage || !walk) return [];
     const [first, half, last] = views.map(({ at }) => at);
-    return bumpsOf(wayOf(walk), [first!, half!, last!], (places, at) => stage.walksInto(places, tallOf(walk.eye), at, lookedAt(walk)));
+    return inShot(shot, () => bumpsOf(wayOf(walk), [first!, half!, last!], (places, at) => stage.walksInto(places, tallOf(walk.eye), at, lookedAt(walk))));
   };
   const sky = up === "z" ? [0, 0, 1] : [0, 1, 0];
-  const framesOf: TourSet["framesOf"] = (shots, picture) => view.current && shotFrames(view.current, shots, timing, partsOf, sky, follow, picture);
+  /** Runs `run` with only the fasteners hidden. Cameras are placed so: none of them moves as the film hides another part, also one that its shot is about. */
+  const placing = <T,>(run: (stage: PreviewHandle) => T): T | undefined => {
+    const stage = view.current;
+    return stage?.hiddenAs({ hides: fasteners, shows: [] }, () => run(stage));
+  };
+  const framesOf: TourSet["framesOf"] = (shots, picture) => placing((stage) => shotFrames(stage, shots, timing, partsOf, sky, follow, picture)) ?? null;
   return {
+    hidingOf,
     shotParts,
     framesOf,
     *settle(shots) {
@@ -101,10 +125,10 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
       };
       const clear: TourShot[] = [];
       for (const shot of shots) {
-        const [stage, time] = [view.current, timing.times.get(shot.step ?? "")];
+        const time = timing.times.get(shot.step ?? "");
         const sides = [shot.from, ...sidesFromFront(up, front).filter((side) => side.join() !== shot.from.join())];
         const full = time ? loaded(shot, time) : shot;
-        const looked = stage && time ? clearShot(stage, full, sides, { paths: shotParts(full), time, moving, sky }) : shot;
+        const looked = (time && placing((stage) => clearShot(stage, full, sides, { paths: shotParts(full), time, moving, sky }))) ?? shot;
         clear.push(looked);
         yield looked;
       }
@@ -115,7 +139,7 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
         frames.push(frame);
         yield;
       }
-      return yield* withCuts(clear, frames, timing, (way, seconds) => view.current?.fliesPast(way, seconds) ?? false);
+      return yield* withCuts(clear, frames, timing, (way, seconds) => placing((stage) => stage.fliesPast(way, seconds)) ?? false);
     },
     glassOf(shot, views) {
       const wanted = shot.seeThrough;
@@ -124,7 +148,8 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
       const [from, walk] = [views(), walkOf(shot)];
       // What it looks at anywhere on its way stays solid, also where it walks through it.
       const solid = walk ? lookedAt(walk) : [];
-      const met = [...view.current.inTheWayOf(looking(shot, from)), ...walksInto(shot, from).map(({ path }) => path)];
+      const { current: stage } = view;
+      const met = [...inShot(shot, () => stage.inTheWayOf(looking(shot, from))), ...walksInto(shot, from).map(({ path }) => path)];
       return [...new Set(met)].filter((path) => !solid.some((part) => inside(path, part)));
     },
     walkIn,
@@ -133,7 +158,7 @@ export function tourSet({ view, motion, placement: { up, front }, timing, boxes 
       const stage = view.current;
       if (!stage) return null;
       const copied = carried.find((thing) => thing.id === id)?.copyOf;
-      const pose = heldPose(stage, partsAt(copied ?? id), from, sky);
+      const pose = placing(() => heldPose(stage, partsAt(copied ?? id), from, sky)) ?? null;
       if (!pose || copied === undefined) return pose;
       // A copy looks as the thing it copies does, from where the copy stands.
       const [there, own] = [copied, id].map((thing) => follow?.(thing, stage.playhead()));

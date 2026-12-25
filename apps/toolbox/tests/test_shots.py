@@ -79,6 +79,16 @@ def test_cuts_long_lists_of_parts_until_asked_for_one_shot(
     assert "whole, 2 is stop" in error(server, "camera_line", shot="gone")
 
 
+def test_cuts_what_the_whole_tour_hides_until_asked_for_all_of_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    hidden = [f"Machine/Part {n}" for n in range(12)]
+    server = _server(conveyor, tmp_path, LINE | {"hides": hidden})
+    assert answer(server, "camera_line")["hides"] == [*hidden[:3], "and 9 more"]
+    assert answer(server, "camera_line", hidden=True) == {"hides": hidden}
+    assert answer(_server(conveyor, tmp_path), "camera_line", hidden=True) == {"hides": []}
+
+
 def test_says_when_there_is_no_camera_line_yet(conveyor: tuple[Path, dict[str, Any]]) -> None:
     said = error(make_server_for(conveyor[0]), "camera_line")
     assert "no camera line yet" in said
@@ -118,6 +128,25 @@ def test_adds_a_shot_under_a_new_id_and_takes_one_away(
     assert added["shot"] == shot
     assert added["id"] not in ("whole", "stop")
     assert gone == {"id": "whole", "shot": None}
+
+
+def test_hides_parts_in_the_whole_tour_but_only_ones_the_machine_has(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    part = "Test Conveyor TC-3000/Cable Tray 100:1"
+    after = LINE | {"hides": [part]}
+    taken = _takes_changes(tmp_path / "questions", then=lambda: _write_line(tmp_path, after))
+    said = _text(call(server, "hide_in_tour", why="It stands in front.", hide=[part]))
+    # It says what the tour hides now.
+    assert json.loads(said.split("\n\n")[1]) == {"hides": [part]}
+    hiding = {"format": 1, "why": "It stands in front.", "hiding": {"hide": [part]}}
+    assert taken == [hiding]
+    assert shape_problem("ToolboxChange", hiding) is None
+    gone = error(server, "hide_in_tour", why="Test.", show=[part, "Nowhere:1"])
+    assert '"Nowhere:1" is no path' in gone
+    assert "name the parts" in error(server, "hide_in_tour", why="Test.", hide=[])
+    assert len(taken) == 1
 
 
 def test_a_rejected_change_says_so(conveyor: tuple[Path, dict[str, Any]], tmp_path: Path) -> None:
