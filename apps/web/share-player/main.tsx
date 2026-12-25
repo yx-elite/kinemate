@@ -1,6 +1,6 @@
 import "./no-eval";
 import { CSPProvider } from "@base-ui/react/csp-provider";
-import { Playback, PlayerSays } from "@kinemate/schema";
+import { Playback, PlayerSays, PREVIEW_MARK } from "@kinemate/schema";
 import type { PreviewState } from "@kinemate/viewer";
 import { localeFor, SAME_AS_COMPUTER, setLocale, spokenLanguages, t } from "@kinemate/words";
 import { useEffect, useState } from "react";
@@ -8,8 +8,8 @@ import { createRoot } from "react-dom/client";
 import { CustomerPage } from "@/components/share/customer-page";
 import { embeddedModel, embeddedPlayback } from "./embedded";
 
-/** The Share window of Kinemate shows this page as a preview, from the same address. A file someone opens never has such a window. */
-const shareWindow = window.parent !== window && location.protocol.startsWith("http") ? window.parent : null;
+/** The Share window of Kinemate, when it shows this page as a preview. Any other page around it is not asked for anything: a browser refuses that between two websites. */
+const shareWindow = window.parent !== window && location.hash === PREVIEW_MARK ? window.parent : null;
 
 /** The page of a shared file, with the machine it holds. In the Share window it follows your choices, without opening again. */
 function SharedFile({ first }: { first: Playback }) {

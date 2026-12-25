@@ -1,6 +1,6 @@
 "use client";
 
-import { nameEnding, nameProblem, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
+import { nameEnding, nameProblem, PREVIEW_MARK, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
 import { told } from "@kinemate/words";
 import { useEffect, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
@@ -118,4 +118,4 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
 export type Share = ReturnType<typeof useShare>;
 
 /** The page a preview opens, as it is with these choices. */
-export const previewSrc = ({ route, asked }: Pick<Share, "route" | "asked">) => `/api/${asking(`${route}/page`, asked)}`;
+export const previewSrc = ({ route, asked }: Pick<Share, "route" | "asked">) => `/api/${asking(`${route}/page`, asked)}${PREVIEW_MARK}`;

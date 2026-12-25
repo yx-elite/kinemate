@@ -121,6 +121,23 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     await customer.context().close();
   });
 
+  await test.step("a page of another website shows it in a frame, where it plays in the customer's language", async () => {
+    const customer = await (await browser.newContext({ locale: "en-GB" })).newPage();
+    const trouble: string[] = [];
+    customer.on("pageerror", (error) => trouble.push(error.message));
+    await customer.route("http://files.example/Infeed.html", (route) => route.fulfill({ path: file }));
+    await customer.route("http://intranet.example/", (route) => route.fulfill({ contentType: "text/html", body: '<!doctype html><html lang="de"><iframe src="http://files.example/Infeed.html" width="900" height="600"></iframe></html>' }));
+    await customer.goto("http://intranet.example/");
+    const framed = customer.frameLocator("iframe");
+    await expect(framed.getByRole("toolbar", { name: "View" })).toBeVisible({ timeout: 30_000 });
+    await expect(framed.locator("html")).toHaveAttribute("lang", "en-GB");
+    const time = framed.getByRole("slider", { name: "Time in the cycle" });
+    const before = await time.inputValue();
+    await expect.poll(() => time.inputValue()).not.toBe(before);
+    expect(trouble).toEqual([]);
+    await customer.context().close();
+  });
+
   await test.step("a file from a newer Kinemate says so, and shows nothing half", async () => {
     const newer = path.join(line.parent, "newer.html");
     await writeFile(newer, (await readFile(file, "utf8")).replace('"format":1', '"format":2'));
