@@ -1,6 +1,6 @@
 export { addModule } from "./add-module.ts";
 export { nameTaken, RenamedMeanwhileError, renameModule } from "./rename-module.ts";
-export { chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
+export { aboutModuleNow, chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";

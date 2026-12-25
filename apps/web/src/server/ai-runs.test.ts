@@ -9,9 +9,11 @@ import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai
 import type { CameraLine, RunEvent, SentLine, TourShot, UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
+  addModule,
   changeLook,
   changeMotion,
   ChatNotFoundError,
+  clearLocalCopies,
   type HeldLock,
   importStep,
   listChats,
@@ -298,6 +300,22 @@ describe("AI runs", () => {
     expect(await listProposals(root, "infeed")).toEqual([]);
   });
 
+  it("goes on to its end when you clear the local copies meanwhile", async () => {
+    const { id } = await start([{ call: "ask_engineer", args: { question: "How far?" } }, { call: "submit_proposal", args: { proposal: PROPOSAL } }]);
+    const events = await follow(async (event, run) => {
+      if (event.type !== "question") return;
+      await clearLocalCopies(runs.goesOn);
+      // The tool box looks for its run folder four times a second, and ends the run once it is gone.
+      await sleep(1_000);
+      await runs.answer(infeed(), run, event.id, "25 mm");
+    });
+    expect(events.at(-1)).toMatchObject({ type: "end", end: "done" });
+    expect(await readdir(chatsFolder())).toEqual([id]);
+    await settled();
+    expect(await listProposals(root, "infeed")).toHaveLength(1);
+    expect(runs.goesOn(id)).toBe(false);
+  });
+
   it("asks you before a tool that isn't the tool box's", async () => {
     await start([{ permission: "Bash" }]);
     const events = await follow((event, run) => event.type === "permission" && runs.permit(infeed(), run, event.id, false));
@@ -532,6 +550,26 @@ describe("chats with more than one turn", () => {
     expect((await runs.news(infeed())).run).toBeNull();
     await rename(`${root} away`, root);
     expect((await runs.news(infeed())).run?.id).toBe(id);
+  });
+
+  it("starts with no chat in a workspace made anew in the folder of one that was deleted by hand", async () => {
+    const { id } = await firstTurn();
+    expect((await runs.news(infeed())).run).toMatchObject({ id });
+    await rm(root, { recursive: true, maxRetries: 5 });
+    ({ root, workspace, held } = await makeLine(scratch));
+    expect((await runs.news(infeed())).run).toBeNull();
+  });
+
+  it("starts with no chat on a module made anew in the folder of a deleted one, now and after the helper started again", async () => {
+    const { id: old } = await firstTurn();
+    await rm(modulePaths(root, "infeed").root, { recursive: true, maxRetries: 5 });
+    await addModule(root, "Infeed");
+    expect((await runs.news(infeed())).run).toBeNull();
+    // Kinemate starts again, as on a teammate's computer, where only the files say what is what.
+    runs = helper();
+    expect((await runs.news(infeed())).run).toBeNull();
+    expect(await listChats(workspace, "infeed")).toEqual([]);
+    await expect(runs.openChat(infeed(), old)).rejects.toThrow(ChatNotFoundError);
   });
 
   it("opens a past chat again as the chat here, wakes a page that waits, and the next message goes on in it", async () => {
@@ -775,8 +813,7 @@ describe("Kinora's changes to the motion", () => {
 
     await runs.undo(held, workspace, id);
     expect(await timeOf("s1")).toBe(0.3);
-    const chat = await readChat(workspace, "infeed", id);
-    expect(chat.events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] });
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)).toMatchObject({ type: "undone", ids: ["1.c1"] }), { timeout: 10_000 });
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
   });
 

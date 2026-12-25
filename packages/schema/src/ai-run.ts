@@ -662,6 +662,8 @@ export const ChatHead = z.object({
   startedAt: z.iso.datetime(),
   workspace: Named,
   module: Named,
+  /** The module's `createdAt`, which tells it from one made later in the same folder. Older chats leave it out. */
+  moduleMadeAt: z.iso.datetime().optional(),
   revision: RevisionId,
   hint: z.string(),
   find: z.boolean().default(true),

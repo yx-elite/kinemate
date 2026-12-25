@@ -1,13 +1,16 @@
+import { randomUUID } from "node:crypto";
 import { mkdir, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { afterEach, beforeEach, expect, test } from "vitest";
+import { makeChatFolder } from "./chats.ts";
 import { importStep } from "./revisions.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { clearLocalCopies, localCopies } from "./local-copies.ts";
 import { makeLocalJobFolder } from "./local-jobs.ts";
 import { localCacheFolder, localPaths, modulePaths } from "./paths.ts";
+import { makeRunFolder } from "./run-folders.ts";
 
 let root: string;
 beforeEach(async () => {
@@ -44,4 +47,15 @@ test("leaves the folder of a job that starts while it clears", async () => {
   const job = await makeLocalJobFolder();
   await clearLocalCopies();
   expect(await readdir(job)).toEqual([]);
+});
+
+test("leaves an AI run that goes on, with the folder of its chat, and clears the folders of the other chats", async () => {
+  const { folder } = await makeRunFolder({ tree: "/t", parts: "/p", up: "z", answerWithin: 60 });
+  const [going, ended] = [randomUUID(), randomUUID()];
+  for (const chat of [going, ended]) await writeFile(path.join(await makeChatFolder(chat), "settings.json"), "{}");
+
+  await clearLocalCopies((chat) => chat === going);
+  expect(await readdir(folder)).toEqual(["request.json"]);
+  expect(await readdir(path.join(localCacheFolder(), "chats"))).toEqual([going]);
+  expect(await readdir(await makeChatFolder(going))).toEqual(["settings.json"]);
 });

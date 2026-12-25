@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createWriteStream } from "node:fs";
-import { mkdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
 import { pipeline } from "node:stream/promises";
@@ -33,6 +33,21 @@ export async function deleteModelFiles(model: ModelFile): Promise<void> {
   await rm(path.join(speechModelsFolder(), model.id), { recursive: true, force: true });
 }
 
+/** A download on its way ends in this. */
+const PART = ".part";
+
+/**
+ * Deletes what downloads left that never ended, such as when Kinemate was closed in the middle of one. Call
+ * it when the helper starts, before any download.
+ */
+export async function removeUnfinishedDownloads(): Promise<void> {
+  const files = await readdir(speechModelsFolder(), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
+    if (error.code === "ENOENT") return [];
+    throw error;
+  });
+  await Promise.all(files.filter((file) => file.endsWith(PART)).map((file) => rm(path.join(speechModelsFolder(), file), { force: true })));
+}
+
 type DownloadOptions = {
   /** Hears how many bytes came so far, and how many there are in all. */
   onProgress?: (done: number, total: number) => void;
@@ -44,11 +59,12 @@ type DownloadOptions = {
 /**
  * Downloads a model to `<file>.part`, checking its sha256 as it comes in, then checks its size and
  * hash and only then names it as the real file. So a model file is always whole: a failed or
- * cancelled download deletes its `.part`, and the old file, if any, stays as it was.
+ * cancelled download deletes its `.part`, and the old file, if any, stays as it was. One the app was
+ * closed in the middle of leaves it, for `removeUnfinishedDownloads`.
  */
 export async function downloadModel(model: ModelFile, { onProgress, signal, host }: DownloadOptions = {}): Promise<void> {
   const target = modelPath(model);
-  const part = `${target}.part`;
+  const part = `${target}${PART}`;
   await mkdir(path.dirname(target), { recursive: true });
   try {
     const response = await fetch(modelUrl(model, host), { signal, redirect: "follow" }).catch((error: unknown) => {

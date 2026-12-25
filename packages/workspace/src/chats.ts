@@ -1,14 +1,14 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
+import { type Chat, ChatHead, type ChatListed, ModuleFile, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError, NotAWorkspaceError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { appendJsonLine, readJsonLines } from "./fs/json-lines.ts";
-import { localChatsFolder, workspacePaths } from "./paths.ts";
-import { idOnList } from "./recent.ts";
+import { localChatsFolder, modulePaths, workspacePaths } from "./paths.ts";
+import { findWorkspacePath, idOnList } from "./recent.ts";
 import { settingsFolder } from "./settings-store.ts";
 
 /** A chat's id, which names its file. */
@@ -63,6 +63,16 @@ function writer(file: string): ChatWriter {
   };
 }
 
+/**
+ * Reads which module is in the folder now, and gives what tells whether a chat is about it. A chat isn't when its
+ * module was deleted, by anyone or by hand, and another was made in the same folder. It counts as about it when
+ * nobody can tell: an older chat doesn't say when its module was made, nor does a folder that is away.
+ */
+export async function aboutModuleNow(root: string, moduleId: string): Promise<(chat: Pick<ChatHead, "moduleMadeAt">) => boolean> {
+  const module = await readJson(modulePaths(root, moduleId).file, ModuleFile).catch(() => undefined);
+  return ({ moduleMadeAt }) => !module || !moduleMadeAt || moduleMadeAt === module.createdAt;
+}
+
 /** The module's chats on this computer, newest first, by their first lines. */
 export async function listChats(workspaceId: string, moduleId: string): Promise<ChatListed[]> {
   if (nameProblem(workspaceId) || nameProblem(moduleId)) return [];
@@ -78,7 +88,9 @@ export async function listChats(workspaceId: string, moduleId: string): Promise<
       return [{ ...listedHead(id, parsed.data), ...(ended && { ended }) }];
     }),
   );
-  return listed.flat().sort((a, b) => b.startedAt.localeCompare(a.startedAt));
+  const root = await findWorkspacePath(workspaceId).catch(() => undefined);
+  const about = root === undefined ? () => true : await aboutModuleNow(root, moduleId);
+  return listed.flat().filter(about).sort((a, b) => b.startedAt.localeCompare(a.startedAt));
 }
 
 /** One chat on this computer: its first line and its events. Fails with `ChatNotFoundError` when there is none. */
@@ -112,7 +124,8 @@ export async function readModuleChat(root: string, moduleId: string, runId?: str
   if (!workspace) throw new NotAWorkspaceError(root);
   const workspaceId = await idOnList(root, workspace.id);
   const id = runId ?? (await listChats(workspaceId, moduleId))[0]?.id;
-  return id === undefined ? undefined : readChat(workspaceId, moduleId, id).catch(() => undefined);
+  const chat = id === undefined ? undefined : await readChat(workspaceId, moduleId, id).catch(() => undefined);
+  return chat && (await aboutModuleNow(root, moduleId))(chat.head) ? chat : undefined;
 }
 
 /**

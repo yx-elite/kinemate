@@ -86,8 +86,9 @@ while the graphics chip gets ready; after that it takes a moment.
 Each model is one GGUF file on Hugging Face, pinned to one revision in
 `packages/speech/src/catalog.ts`, with its size and SHA-256. A download goes to `<file>.part`, is
 hashed while it comes in, and is checked for size and hash before it gets its real name. A failed
-or cancelled download deletes its `.part`, so a model file is always whole. **Delete** lets go of
-the model if it is loaded, then deletes its folder.
+or cancelled download deletes its `.part`, so a model file is always whole. When Kinemate is closed in
+the middle of a download, the next start deletes the `.part`. **Delete** lets go of the model if it is
+loaded, then deletes its folder.
 
 The first model you download, or the first cloud service you set up, is used at once. Each model
 has its own licence, shown under its name on the Voice page.

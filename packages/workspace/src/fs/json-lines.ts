@@ -1,14 +1,24 @@
-import { appendFile, mkdir, readFile } from "node:fs/promises";
+import { mkdir, open, readFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
 
 /**
  * Adds `value` as one line at the end of `file`, making its folder first. A crash can cut only the
- * last line short, which `readJsonLines` skips.
+ * last line short, which `readJsonLines` skips. The next line then starts on a line of its own, so it
+ * isn't lost with the cut one.
  */
 export async function appendJsonLine(file: string, value: unknown): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
-  await appendFile(file, `${JSON.stringify(value)}\n`);
+  const lines = await open(file, "a+");
+  try {
+    const { size } = await lines.stat();
+    const last = Buffer.alloc(1);
+    if (size > 0) await lines.read(last, 0, 1, size - 1);
+    const cut = size > 0 && last.toString() !== "\n";
+    await lines.appendFile(`${cut ? "\n" : ""}${JSON.stringify(value)}\n`);
+  } finally {
+    await lines.close();
+  }
 }
 
 /**

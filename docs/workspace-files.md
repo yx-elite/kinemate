@@ -92,7 +92,8 @@ network drive.
 Only the builder writes into `cache/`, and only while still holding the lock. Teammates read the
 results. A job runs in a folder on the builder's own disk (see [Local copies](#local-copies)):
 only its `job.json` and its checked result reach `cache/`. When you start building, Kinemate
-deletes job and `.publishing-` folders left by a crash, and recipe folders older than its own. A
+deletes job and `.publishing-` folders left by a crash, half-written files (`<name>.<id>.tmp`) anywhere
+in the module, and recipe folders older than its own. A
 newer recipe's folder stays, for a newer Kinemate on your team. Then, if the revision the module is on has no
 finished results, it processes it again by itself. A cache file that can't be read, such as one cut
 short, counts as missing: it is made again, and the helper's log says which file it was.
@@ -238,9 +239,10 @@ Everything here can be made again, so it is safe to delete:
 - Without `pieces/`, the next processing cuts the file again.
 
 **Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
-It deletes everything in the folder but `jobs/`, including what a crashed import left. While
-processing runs on this computer it deletes nothing, because the worker may be reading the files,
-and says "Processing is running on this computer. Clear the local copies when it ends."
+It deletes everything in the folder but `jobs/`, `runs/` and the folder of a chat Kinora is working in,
+so an AI run goes on undisturbed. What a crashed import left goes too. While processing runs on this
+computer it deletes nothing, because the worker may be reading the files, and says "Processing is
+running on this computer. Clear the local copies when it ends."
 
 **Always in step with the revision.** A revision's STEP file never changes, and these files are
 found by its SHA-256, a fingerprint of every byte. So a copy can only ever be opened for the file
@@ -300,13 +302,15 @@ Next to it, two more things stay on this computer only, never in a workspace:
   whether they are the program's own number or Kinemate's estimate from the price table, or
   `unpriced` when Kinemate has no price for the model, so the cost is unknown), how long, how it ended, and the plan's
   limit as the run left it, and
-  `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped.
+  `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped, and the next one starts on a line of its own.
 - `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The workspace's id is
   the one on your recent list, so a copy has its own chats. The first line
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only
   that. Each other line is one event, added the moment it happens: each turn starts with what you
-  sent, and a `session` event names the AI program's session the next turn resumes.
+  sent, and a `session` event names the AI program's session the next turn resumes. The first line also
+  says when the module was made (`moduleMadeAt`). Delete a module, here, on another computer or by hand, and
+  make one with the same name, and the new one starts with no chat: the old chats say another time.
   Teammates see the saved proposal, never your chat.
 
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,

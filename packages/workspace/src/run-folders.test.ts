@@ -51,6 +51,7 @@ describe("runInputs", () => {
     expect(await runInputs(root, "infeed")).toEqual({
       workspace: { id: workspace, name: "Line A" },
       module: { id: "infeed", name: "Infeed" },
+      moduleMadeAt: expect.any(String),
       revision: revision.id,
       sha256: revision.sha256,
       recipe: expect.any(Number),

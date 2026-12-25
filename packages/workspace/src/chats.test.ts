@@ -3,7 +3,7 @@ import { appendFile, readdir } from "node:fs/promises";
 import path from "node:path";
 import type { ChatHead, RunEvent } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { deleteChat, listChats, readChat, startChat } from "./chats.ts";
+import { continueChat, deleteChat, listChats, readChat, startChat } from "./chats.ts";
 import { ChatNotFoundError } from "./errors.ts";
 import { useTempHome } from "./test-helpers.ts";
 
@@ -90,13 +90,15 @@ describe("chats", () => {
     expect((await readChat(WORKSPACE, "lifter", id)).head.find).toBe(true);
   });
 
-  it("keeps the chat up to a crash: a line cut short is skipped", async () => {
+  it("keeps the chat up to a crash and goes on after it: only the line cut short is skipped", async () => {
     const id = randomUUID();
     const chat = await startChat(WORKSPACE, "infeed", id, head("2026-12-16T10:00:00.000Z"));
     await chat.add(EVENTS[0]);
     await appendFile(path.join(process.env.KINEMATE_HOME!, "chats", WORKSPACE, "infeed", `${id}.jsonl`), '{"type":"text","te');
 
     expect((await readChat(WORKSPACE, "infeed", id)).events).toEqual([EVENTS[0]]);
+    await continueChat(WORKSPACE, "infeed", id).add(EVENTS[1]);
+    expect((await readChat(WORKSPACE, "infeed", id)).events).toEqual([EVENTS[0], EVENTS[1]]);
   });
 
   it("fails with ChatNotFoundError for a chat that isn't here, or an id that could reach outside", async () => {
