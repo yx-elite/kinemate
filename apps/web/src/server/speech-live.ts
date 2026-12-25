@@ -73,11 +73,9 @@ export async function startLiveSession(names: readonly string[]): Promise<{ id: 
 export function feedLive(id: string, samples: Float32Array): Promise<LiveText> {
   const { session } = store();
   if (session?.id !== id) throw ended();
+  // The dictation stays, so its words can still be had.
+  if (session.bytes >= MOST_BYTES) throw new KinemateError("TOO_LONG", say("speech.errors.tooLong"));
   session.bytes += samples.byteLength;
-  if (session.bytes > MOST_BYTES) {
-    void drop(take(id));
-    throw new KinemateError("TOO_LONG", say("speech.errors.tooLong"));
-  }
   wait(session);
   const heard = session.line.then(() => session.live.feed(samples));
   session.line = heard.catch(() => undefined);

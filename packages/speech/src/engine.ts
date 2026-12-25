@@ -89,15 +89,18 @@ export function optionsFor(engine: TranscribeModel, { language, words, clean }: 
 /** Less sound than this holds no words: models refuse it, so it is nothing heard. */
 const SHORTEST = 0.25;
 
-/** Writes down what was said, with the model on this computer. `cleaned` tells whether the model left out um and uh itself. */
-export function transcribeLocal(model: SpeechModel, samples: Float32Array, options: EngineOptions): Promise<{ text: string; cleaned: boolean }> {
+/**
+ * Writes down what was said, with the model on this computer. `cleaned` tells whether the model left
+ * out um and uh itself, and `heardIn` which language it heard, empty when it doesn't say.
+ */
+export function transcribeLocal(model: SpeechModel, samples: Float32Array, options: EngineOptions): Promise<{ text: string; cleaned: boolean; heardIn: string }> {
   return onEngine(async () => {
-    if (samples.length < SHORTEST * SAMPLE_RATE) return { text: "", cleaned: true };
+    if (samples.length < SHORTEST * SAMPLE_RATE) return { text: "", cleaned: true, heardIn: "" };
     const engine = await loadModel(model);
     const chosen = optionsFor(engine, options);
     try {
       const result = await engine.transcribe(samples, chosen);
-      return { text: result.text.trim(), cleaned: chosen.transcriptStyle === "clean" };
+      return { text: result.text.trim(), cleaned: chosen.transcriptStyle === "clean", heardIn: model.englishOnly ? "en" : result.language };
     } catch (error) {
       throw new SpeechError(say("speech.errors.cannotWrite", { model: model.name }), { cause: error });
     }

@@ -16,6 +16,8 @@ import { type Dictation, startDictation } from "./dictation";
 /** A press longer than this is a hold, and letting go ends the recording. A shorter one is a tap, which leaves it going. */
 const HOLD_MS = 400;
 
+const NOTHING_YET: LiveText = { committed: "", tentative: "" };
+
 /** The bars on screen that may hear the shortcut. Only the newest one does, so two bars never record at once. */
 const bars: object[] = [];
 
@@ -31,6 +33,8 @@ export type Voice = {
   /** How loud the newest tenth of a second was, from 0 to 1, for the wave. */
   level: RefObject<number>;
   error?: string;
+  /** Sends the recording again, when nothing of it could be written down. */
+  tryAgain?: () => void;
   /** The note that says to pick a speech model first. */
   note: boolean;
   closeNote: () => void;
@@ -55,6 +59,8 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
   const [writing, setWriting] = useState(false);
   const [live, setLive] = useState<LiveText | null>(null);
   const [error, setError] = useState<string>();
+  /** The sound of the last recording, when nothing of it could be written down. */
+  const [unwritten, setUnwritten] = useState<readonly Float32Array[]>();
   const [note, setNote] = useState(false);
   const capture = useRef<Capture | null>(null);
   const dictation = useRef<Dictation | null>(null);
@@ -93,6 +99,18 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     };
   }, []);
 
+  /** Ends `said`, and puts its words in the box, also when something went wrong on the way. */
+  const writeDown = async (said: Dictation) => {
+    setWriting(true);
+    const { text, failure } = await said.end();
+    if (text) heard.current(text);
+    else if (failure) setUnwritten(said.sound());
+    if (failure) setError(failure.message);
+    else if (!text) setError(t("voice.microphone.nothingHeard"));
+    setLive(null);
+    setWriting(false);
+  };
+
   const finish = async (use: boolean) => {
     const going = capture.current;
     const said = dictation.current;
@@ -101,27 +119,23 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     dictation.current = null;
     going.stop();
     setRecording(null);
-    if (!use) {
-      said.cancel();
-      setLive(null);
-      return;
-    }
-    setWriting(true);
-    try {
-      const text = (await said.end()).trim();
-      if (text) heard.current(text);
-      else setError(t("voice.microphone.nothingHeard"));
-    } catch (failure) {
-      setError((failure as Error).message);
-    } finally {
-      setLive(null);
-      setWriting(false);
-    }
+    if (use) return writeDown(said);
+    said.cancel();
+    setLive(null);
+  };
+
+  const tryAgain = () => {
+    if (writing) return;
+    setError(undefined);
+    setUnwritten(undefined);
+    setLive(NOTHING_YET);
+    void writeDown(startDictation(names, { onText: setLive, onFail: () => undefined }, unwritten));
   };
 
   const start = async () => {
     if (capture.current || starting.current || writing || !voice) return;
     setError(undefined);
+    setUnwritten(undefined);
     if (!speech.ready) return setNote(true);
     const begun = { stop: false };
     starting.current = begun;
@@ -131,7 +145,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       onText: setLive,
       onFail: (failure) => {
         setError(failure.message);
-        void finish(false);
+        void finish(true);
       },
     });
     try {
@@ -149,7 +163,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       }
       capture.current = opened;
       dictation.current = said;
-      setLive({ committed: "", tentative: "" });
+      setLive(NOTHING_YET);
       setRecording(Date.now());
       if (begun.stop) void finish(true);
     } catch (failure) {
@@ -206,6 +220,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     live,
     level,
     error,
+    tryAgain: unwritten && tryAgain,
     note,
     closeNote: () => setNote(false),
     onPointerDown: (event) => {

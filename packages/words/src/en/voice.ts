@@ -110,7 +110,7 @@ export const voice = {
     title: "Words",
     about: "Make what you say read well in the chat.",
     // The sounds people make while they think, as English writes them.
-    fillers: { name: "Remove filler words", about: "Leaves out um, uh and erm." },
+    fillers: { name: "Remove filler words", about: "Leaves out uh and hmm. With the language set to English, also um." },
     vocabulary: {
       name: "Vocabulary",
       about: "Names and words the model should know, such as part names. If it writes one wrong, add what it writes, and it is changed each time.",

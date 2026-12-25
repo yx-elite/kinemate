@@ -80,6 +80,15 @@ describe("a dictation", () => {
     expect((await feed(id)).status).toBe(409);
   });
 
+  it("hears nothing more after 10 minutes, and still answers the words up to then", async () => {
+    const id = await startDictation();
+    for (let minute = 0; minute < 10; minute++) expect((await feed(id, sound(60))).status).toBe(200);
+    const refused = await feed(id);
+    expect(refused.status).toBe(409);
+    expect((await refused.json()).error.message).toMatch(/10 minutes/);
+    expect(await (await end(id)).json()).toEqual({ text: "Find the cylinder." });
+  });
+
   it("is thrown away on Cancel, and when a new one starts", async () => {
     const first = await startDictation();
     const second = await startDictation();
