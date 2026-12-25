@@ -16,7 +16,7 @@ export async function typedOrSaved(secret: Secret | undefined, typed: string | u
 /** Fingerprints of the typed keys that answered the test question, by keychain entry. The keys themselves aren't kept. */
 const worked = new Map<Secret, Set<string>>();
 
-const fingerprint = (key: string) => createHash("sha256").update(key).digest("hex");
+export const fingerprint = (key: string) => createHash("sha256").update(key).digest("hex");
 
 /**
  * The test question's tick for a key typed on the screen. The tick never saves the key: a test that
