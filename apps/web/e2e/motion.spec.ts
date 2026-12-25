@@ -1,4 +1,4 @@
-import { readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
@@ -806,6 +806,56 @@ async function buildInThisWindow(page: Page) {
   await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
 }
 
+/** Makes the stopper's step take 1 s in the window that builds, so the cycle takes 1.4 s. */
+async function stopperTakesOneSecond(page: Page) {
+  await stepBars(page.getByRole("region", { name: "Timeline" })).nth(1).click();
+  const time = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
+  await time.fill("1");
+  await time.press("Enter");
+}
+
+test("a version you restore plays its own motion and you can change it, though you accepted another proposal of Kinora's since", { tag: ["@motion", "@versions"] }, async ({ page, baseURL }) => {
+  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/versions`, { window });
+
+  // Kinora's next proposal, as its run saves it: the stopper takes longer. You accept it too.
+  const proposals = path.join(line.workspace.path, "modules", "infeed", "proposals");
+  const next = JSON.parse(await readFile(path.join(proposals, "p001", "proposal.json"), "utf8"));
+  const handIn = async (id: string, time: number) => {
+    next.proposal.cycle[1].time = time;
+    await mkdir(path.join(proposals, id));
+    await writeFile(path.join(proposals, id, "proposal.json"), JSON.stringify(next));
+  };
+  await handIn("p002", 2.5);
+  await page.reload();
+  await acceptAll(dock);
+  await expect(cycleTime).toContainText("Cycle 2.9 s");
+
+  // The window that asks before a restore says that a draft goes, only while one waits for you.
+  const restore = page.getByRole("dialog", { name: "Restore v001?" });
+  const draftGoes = restore.getByText("Kinora\u2019s draft isn\u2019t kept.");
+  const askToRestore = async () => {
+    await page.goto(`${motionUrl()}&version=v001`);
+    const asked = page.waitForResponse(async (response) => response.url().endsWith("/proposals") && (await restore.isVisible()));
+    await page.getByRole("status", { name: "Viewing v001" }).getByRole("button", { name: "Restore" }).click();
+    await asked;
+  };
+  await askToRestore();
+  await expect(draftGoes).toHaveCount(0);
+  await handIn("p003", 3.5);
+  await askToRestore();
+  await expect(draftGoes).toBeVisible();
+  await restore.getByRole("button", { name: "Restore v001" }).click();
+  await page.waitForURL(/view=motion$/);
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+
+  await stopperTakesOneSecond(page);
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await savedMotion((motion) => motion.fromProposal === "p001" && motion.steps[1].time === 1);
+});
+
 test("a window that builds again reads what another window changed meanwhile, its next change is made on it, and Undo never goes past it", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, context }) => {
   const { cycleTime } = await acceptedOnTimeline(page);
   const undo = page.getByRole("button", { name: "Undo", exact: true });
@@ -820,11 +870,7 @@ test("a window that builds again reads what another window changed meanwhile, it
   const other = await context.newPage();
   await other.goto(motionUrl());
   await buildInThisWindow(other);
-  const otherDock = other.getByRole("region", { name: "Timeline" });
-  await stepBars(otherDock).nth(1).click();
-  const time = other.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
-  await time.fill("1");
-  await time.press("Enter");
+  await stopperTakesOneSecond(other);
   await savedMotion((motion) => motion.steps[1].time === 1);
   await open(other, "Look");
   await light(other, "Side").click();
@@ -854,7 +900,7 @@ test("a window that builds again reads what another window changed meanwhile, it
 });
 
 test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, browser }) => {
-  const { dock, cycleTime } = await acceptedOnTimeline(page);
+  const { cycleTime } = await acceptedOnTimeline(page);
   const teammate = await teammateOnMotion(browser);
   const theirCycle = teammate.getByRole("region", { name: "Timeline" }).getByLabel("Cycle time");
   await expect(theirCycle).toContainText("Cycle 0.9 s", { timeout: 30_000 });
@@ -863,10 +909,7 @@ test("a teammate's open page shows the builder's changes as they happen, and a l
   await theirView.evaluate((canvas) => canvas.setAttribute("data-e2e-kept", ""));
 
   // The builder makes the stopper's step take 1 s: the teammate's timeline shows it, with no reload.
-  await stepBars(dock).nth(1).click();
-  const time = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
-  await time.fill("1");
-  await time.press("Enter");
+  await stopperTakesOneSecond(page);
   await expect(cycleTime).toContainText("Cycle 1.4 s");
   await expect(theirCycle).toContainText("Cycle 1.4 s", { timeout: 10_000 });
 

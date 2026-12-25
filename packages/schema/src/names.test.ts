@@ -28,6 +28,16 @@ describe("module names", () => {
     expect(moduleIdFor("Förderband 2")).toBe("förderband-2");
   });
 
+  it("keeps the vowel signs of Hindi, so two different names give two folders", () => {
+    expect(moduleIdFor("पानी")).toBe("पानी");
+    expect(moduleIdFor("पाना 2")).toBe("पाना-2");
+  });
+
+  it("leaves out an emoji whole, with the hidden marks some carry", () => {
+    expect(moduleIdFor("⚙️ Gear")).toBe("gear");
+    expect(moduleIdFor("1️⃣ Infeed")).toBe("1-infeed");
+  });
+
   it("refuses a name whose folder would be empty or reserved by Windows", () => {
     expect(moduleNameProblem("+++")).toEqual(say("names.needsLetter"));
     expect(moduleNameProblem("con-")).toEqual(say("names.keptByWindows", { name: "con" }));

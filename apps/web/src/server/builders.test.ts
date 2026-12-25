@@ -5,15 +5,19 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { addModule, createWorkspace, currentPerson, currentRevision, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readPlacement, saveSettings, settingsPath, takeLock } from "@kinemate/workspace";
-import { afterEach, beforeEach, describe, expect, it } from "vitest";
+import { addModule, createWorkspace, currentPerson, currentRevision, DeleteUnfinishedError, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readPlacement, saveSettings, settingsPath, takeLock } from "@kinemate/workspace";
+import { asIs } from "@kinemate/words";
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
+import { createJobs } from "./jobs";
 import { moduleOf, type ModuleRef } from "./module-ref";
 
 const TWO_MINUTES = 120_000;
 // Beats every 5 ms, so a pause of 30 ms holds a few beats.
 const FAST_BEATS = { beatEvery: 5, staleAfter: TWO_MINUTES };
 const nextBeats = () => sleep(30);
+/** The id of the workspace at `root`, as the list of workspaces on this computer has it. */
+const WORKSPACE = "3f0d1f9e-5a53-4a0c-9d1e-6f6a5f0b7c21";
 
 let root: string;
 let infeed: ModuleRef;
@@ -27,6 +31,7 @@ const jobs = {
     void asked.push(`${kind} ${held.moduleId} ${revision}${options?.byItself ? " by itself" : ""}`),
   cancel: () => cancelling,
   cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
+  forgetModule: async () => {},
 };
 
 beforeEach(async () => {
@@ -232,7 +237,7 @@ describe("a network drive that drops while you build", () => {
   async function buildOverDrive() {
     const drive = path.join(root, "Z");
     await symlink(root, drive, "junction");
-    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`) };
+    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
     const helper = createBuilders({ timing: FAST_BEATS, you: { user: "Ada", computer: "Computer A" }, jobs, runs });
     helpers.push(helper);
     const line = { root: drive, moduleId: "infeed" };
@@ -516,7 +521,7 @@ describe("deleting a module or a workspace", () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
 
-    await helper.deleteModule(infeed);
+    await helper.deleteModule(infeed, WORKSPACE);
 
     expect(asked).toContain("cancel infeed");
     expect(await left()).toEqual(["gripper"]);
@@ -527,8 +532,8 @@ describe("deleting a module or a workspace", () => {
     const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
     await theirs.act({ root, moduleId: "gripper" }, "window-b", "take");
 
-    await expect(mine.deleteModule({ root, moduleId: "gripper" })).rejects.toBeInstanceOf(LockHeldError);
-    await mine.deleteModule(infeed);
+    await expect(mine.deleteModule({ root, moduleId: "gripper" }, WORKSPACE)).rejects.toBeInstanceOf(LockHeldError);
+    await mine.deleteModule(infeed, WORKSPACE);
 
     expect(await left()).toEqual(["gripper"]);
   });
@@ -556,12 +561,53 @@ describe("deleting a module or a workspace", () => {
     await mine.act(infeed, "window-a", "take");
     // Its folder can't be renamed, as when another program holds one of its files open on Windows.
     await chmod(path.join(root, "modules"), 0o555);
-    await expect(mine.deleteModule(infeed)).rejects.toThrow();
+    await expect(mine.deleteModule(infeed, WORKSPACE)).rejects.toThrow();
     await chmod(path.join(root, "modules"), 0o755);
 
     expect(await left()).toEqual(["gripper", "infeed"]);
     expect((await mine.state(infeed, "window-a")).kind).toBe("free");
     expect((await theirs.act(infeed, "window-b", "take")).kind).toBe("mine");
+  });
+
+  it("forgets why a STEP file failed once its module is deleted, so the first file of a new one in its folder is processed", async () => {
+    // The jobs are asked for, but no real worker starts.
+    vi.stubEnv("KINEMATE_WORKER", path.join(root, "no-worker"));
+    onTestFinished(() => void vi.unstubAllEnvs());
+    const queue = createJobs();
+    const helper = createBuilders({ timing: FAST_BEATS, jobs: queue });
+    helpers.push(helper);
+    const cantRead = async () => ({ state: "failed" as const, code: "READ_FAILED" as const, said: asIs("OpenCascade couldn't read this STEP file."), log: [] });
+    const old = (["scan", "process"] as const).map((kind) => queue.add(infeed, { kind, revision: "rev01", work: cantRead }));
+    await expect.poll(async () => (await queue.list(infeed)).map((job) => job.state)).toEqual(["failed", "failed"]);
+
+    await helper.deleteModule(infeed, WORKSPACE);
+    expect(await queue.list(infeed)).toEqual([]);
+    await Promise.all(["source", "versions"].map((folder) => mkdir(path.join(root, "modules", "infeed", folder), { recursive: true })));
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", { name: "good.step", body: Readable.from([Buffer.from("ISO-10303-21;\nHEADER;\nENDSEC;\n")]) }, new AbortController().signal);
+    const started = await queue.list(infeed);
+    expect(started.map(({ kind, revision }) => `${kind} ${revision}`)).toEqual(["scan rev01", "process rev01"]);
+    expect(started.filter(({ id }) => old.includes(id))).toEqual([]);
+  });
+
+  // Windows ignores a folder's read-only mark, and root ignores it everywhere, so the delete can't be made to fail there.
+  it.skipIf(process.platform === "win32" || process.getuid?.() === 0)("takes the module's pin and its place among those you opened off, also when some of its files couldn't be deleted yet", async () => {
+    const line = await createWorkspace(root, "Line A");
+    for (const name of ["Infeed", "Gripper"]) {
+      const { id } = await addModule(line.path, name);
+      await openWorkspace(line.path, id);
+      await saveSettings({ pin: { id: `${line.id}/${id}`, on: true } });
+    }
+    const source = path.join(line.path, "modules", "infeed", "source");
+    await writeFile(path.join(source, "held-open.step"), "x");
+    // The file can't be deleted, as while another program holds it open on Windows.
+    await chmod(source, 0o500);
+    await expect(startHelper().deleteModule({ root: line.path, moduleId: "infeed" }, line.id)).rejects.toBeInstanceOf(DeleteUnfinishedError);
+    const hidden = (await readdir(path.join(line.path, "modules"))).find((name) => name.startsWith(".deleting-"))!;
+    await chmod(path.join(line.path, "modules", hidden, "source"), 0o700);
+
+    const { recentModules, pinned } = await loadSettings();
+    expect({ opened: recentModules.map(({ moduleId }) => moduleId), pinned }).toEqual({ opened: ["gripper"], pinned: [`${line.id}/gripper`] });
   });
 
   it("refuses to clear a workspace while someone else builds one of its modules, and changes nothing", async () => {

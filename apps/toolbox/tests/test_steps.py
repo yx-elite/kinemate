@@ -128,6 +128,19 @@ def test_the_cycle_says_which_steps_are_approved(
     assert stopper["starts"] == 3 and stopper["profile"] == "air"
 
 
+def test_the_cycle_is_the_restored_motion_not_a_proposal_from_before_the_restore(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, waiting=True)
+    assert call(server, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    # The engineer restores a version: p002 was handed in before that, so it waits no more.
+    current = {"format": 1, "revision": "rev01", "newest": "rev01", "pastProposal": "p002"}
+    write_json(tmp_path / "current.json", current)
+    said = call(server, "cycle").structured_content
+    assert said["cycle"] == "Saved by the engineer"
+    assert said["steps"][1]["approved"] == APPROVED
+
+
 def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_it_touches(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:

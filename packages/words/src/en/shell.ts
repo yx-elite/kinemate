@@ -162,7 +162,7 @@ export const shell = {
   },
   deleteWorkspace: {
     title: "Delete {{name}}?",
-    about: "This deletes the workspace folder with every module, STEP file and version in it, for everyone who uses it. It can't be undone.",
+    about: "This deletes the workspace folder with every module, STEP file and version in it, for everyone who uses it. Your chats about its modules on this computer go too. It can't be undone.",
     submit: "Delete workspace",
     done: "Deleted {{name}}",
   },

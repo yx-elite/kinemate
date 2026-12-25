@@ -194,6 +194,11 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
       await Promise.all(ofModule(module).filter((job) => job.state !== "failed").map(cancel));
     },
 
+    /** Drops every job of a deleted module, also a failed one: a new module may get its folder, and its files the same names. */
+    forgetModule: async (module: ModuleRef) => {
+      await Promise.all(ofModule(module).map(cancel));
+    },
+
     /** True while a job of this helper runs or waits. */
     busy: () => jobs.some((job) => job.state !== "failed"),
 

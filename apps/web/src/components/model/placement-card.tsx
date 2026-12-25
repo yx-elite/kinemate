@@ -15,6 +15,7 @@ import { api } from "@/lib/api";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import { same, useNewSaved, useOwnSaves } from "@/hooks/use-new-saved";
 import { useUnsent } from "@/hooks/use-unsent";
+import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
@@ -69,6 +70,8 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
         () => {
           setKept(next);
           own.landed(kept, placement);
+          // A version keeps the placement too, so the switch may now say something else.
+          versionsChanged();
         },
         (failure: Error) => void toast.error(failure.message),
       )

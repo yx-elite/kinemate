@@ -1,4 +1,4 @@
-import { deleteWorkspace, findWorkspacePath, listModules } from "@kinemate/workspace";
+import { findWorkspacePath, listModules } from "@kinemate/workspace";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
 
@@ -14,7 +14,8 @@ export const DELETE = defineRoute({
     const builders = helperBuilders();
     await builders.clearWorkspace(root, await all());
     // Stopping took a moment: a teammate may have started building, or added a module, meanwhile.
-    await builders.nobodyElseBuilds(root, await all());
-    await deleteWorkspace(root, id);
+    const modules = await all();
+    await builders.nobodyElseBuilds(root, modules);
+    await builders.deleteWorkspace(root, id, modules);
   },
 });

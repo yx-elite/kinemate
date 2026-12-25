@@ -283,7 +283,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   time and a wave, with **Throw away** and **Use what I said**, which leaves your words in the box.
   See [voice.md](voice.md).
 - **Skills.** A skill is a hint you keep, to ask again. Ask the same thing three times in a week
-  (the chats on this computer, the same words whatever the case and marks) and a note slides out
+  (the chats on this computer, the same words whatever the case and punctuation) and a note slides out
   from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
@@ -332,7 +332,8 @@ going between them never loads the model again (`apps/web/src/components/motion/
   another chat.
   The trash on a chat deletes it from this computer after asking, once its run has ended. At the
   foot, **New chat**, **Clear history** (every chat but one still going, after asking) and how many
-  chats and what they cost. What a chat handed in stays with the module.
+  chats and what they cost. What a chat handed in stays with the module. Deleting the module, or its
+  workspace, deletes your chats about it too.
 - **The page follows the run** with the long poll above (`use-run.ts`): its first question answers
   at once, and each one after waits for news. A reload, or another window, starts from the first
   event and shows the same chat.
@@ -478,7 +479,8 @@ folder, and the helper saves each into the module as its own proposal.
 
 To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
 `remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
-else the module's newest proposal while it is not accepted whole, else the saved `motion.json`.
+else the module's newest proposal while it is not accepted whole and no version was restored after it, else
+the saved `motion.json`.
 They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
 depends on whose the cycle is:
 

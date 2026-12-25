@@ -62,8 +62,9 @@ export const versions = {
     menu: "Restore…",
     one: "Restore {{version}}",
     title: "Restore {{version}}?",
-    savesFirst: "Your work is saved as a new version first. If nothing changed since the last version, that one already keeps it.",
-    then: "Then {{version}} is brought back, with its STEP file {{revision}}. You can go back any time.",
+    savesFirst: "Your work is saved first. You can go back any time.",
+    // Shown only while a draft waits: a whole motion of {{agent}}'s that waits for your Accept.
+    draft: "{{agent}}’s draft isn’t kept.",
     // `before` is the version that keeps your work: a new one, or the newest one, which had it already.
     doneSaved: "Restored {{version}}. Your work from before is saved as {{before}}.",
     doneKept: "Restored {{version}}. Your work from before is in {{before}}.",

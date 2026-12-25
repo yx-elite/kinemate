@@ -54,9 +54,10 @@ describe("renameModule", () => {
     expect(await names()).toContain("infeed: Infeed");
   });
 
-  it("refuses a new module with the renamed one's new name, or its old one, whose folder it keeps", async () => {
+  it("refuses a new module with the renamed one's new name, and lets its old one go to a new module, in a folder of its own", async () => {
     await renameModule(await takeLock(root, "infeed"), "Infeed", "Outfeed");
     await expect(addModule(root, "outfeed")).rejects.toBeInstanceOf(ModuleExistsError);
-    await expect(addModule(root, "Infeed")).rejects.toBeInstanceOf(ModuleExistsError);
+    expect(await addModule(root, "Infeed")).toMatchObject({ id: "infeed-2", name: "Infeed" });
+    expect(await names()).toEqual(["gripper: Gripper", "infeed-2: Infeed", "infeed: Outfeed"]);
   });
 });

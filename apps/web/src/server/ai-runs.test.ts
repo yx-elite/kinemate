@@ -27,7 +27,9 @@ import {
   readMotion,
   readRevision,
   releaseLock,
+  restoreVersion,
   saveSettings,
+  saveVersion,
   takeLock,
   usagePath,
 } from "@kinemate/workspace";
@@ -833,6 +835,27 @@ describe("Kinora's changes to the motion", () => {
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
   });
 
+  it("changes the motion a restore brought back, and tells Kinora nothing of a proposal from after that version", async () => {
+    await savedMotion();
+    await saveVersion(held);
+    await start([{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: PROPOSAL.cycle.map((step) => ({ ...step, time: 6 })) } } }]);
+    await follow();
+    await settled();
+    await acceptProposal(held, "p002");
+    await restoreVersion(held, "v001");
+
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await start([faster(0.2)], "faster", { find: false });
+    const events = await follow((event, run) => event.type === "change" && runs.decide(infeed(), run, event.id, true));
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied" });
+    expect(await timeOf("s1")).toBe(0.2);
+    const [asked] = await prompts(record);
+    expect(asked).toContain("saved proposal p001: ");
+    expect(asked).not.toContain("p002");
+  });
+
   it("asks before a change to a group too, makes it in the motion, and Undo puts the group back", async () => {
     await savedMotion();
     const pushes = { call: "change_group", args: { id: "stop1", change: { carries: { from: 5, way: "pushes" } }, why: "It pushes the part off." } };
@@ -1108,11 +1131,17 @@ describe("Kinora's changes to the showcase tour", () => {
 });
 
 describe("AI runs and the builder lock", () => {
-  it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
-    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {} } });
+  /** You build the Infeed in a window, through the registry of locks as the app does. */
+  async function buildInAWindow() {
+    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
     await releaseLock(held);
     const window = crypto.randomUUID();
     await builders.act(infeed(), window, "take");
+    return { builders, window };
+  }
+
+  it("lets only the window that builds start or stop a run, and Stop building stops it", async () => {
+    const { builders, window } = await buildInAWindow();
     await expect(builders.asBuilder(infeed(), crypto.randomUUID(), (lock) => runs.start(lock, ""))).rejects.toBeInstanceOf(NotBuildingError);
 
     const script = path.join(scratch, "script.json");
@@ -1123,5 +1152,21 @@ describe("AI runs and the builder lock", () => {
     const events = await follow();
     expect(events.at(-1)).toMatchObject({ type: "end", end: "lock-lost" });
     await builders.releaseAll();
+  });
+
+  it("deletes your chats about a module with it, also one Kinora still works in, so a new module of its name starts with none", async () => {
+    await start([{ say: "Found a lifter." }], "the old machine");
+    await follow();
+    await settled();
+    const { builders, window } = await buildInAWindow();
+    await willPlay([{ say: "Looking" }, { hang: true }]);
+    await builders.asBuilder(infeed(), window, (lock) => runs.start(lock, "its second chat"));
+    expect(await listChats(workspace, "infeed")).toHaveLength(2);
+
+    await builders.deleteModule(infeed(), workspace);
+    expect(await listChats(workspace, "infeed")).toEqual([]);
+    expect(await readdir(chatsFolder())).toEqual([]);
+    await addModule(root, "Infeed");
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
   });
 });

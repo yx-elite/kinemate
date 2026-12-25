@@ -6,7 +6,7 @@ import { type AppSettings, DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUA
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
-import { deleteSkill, dropProvider, forgetPins, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
+import { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -144,9 +144,9 @@ describe("settings store", () => {
 
   it("forgets the pins of what was deleted, a workspace's with those of its modules, and no others", async () => {
     for (const id of ["line", "line/infeed", "line/infeed-2", "line-2"]) await saveSettings({ pin: { id, on: true } });
-    await forgetPins("line/infeed");
+    await forgetDeleted("line/infeed");
     expect((await loadSettings()).pinned).toEqual(["line", "line/infeed-2", "line-2"]);
-    await forgetPins("line");
+    await forgetDeleted("line");
     expect((await loadSettings()).pinned).toEqual(["line-2"]);
   });
 

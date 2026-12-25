@@ -13,8 +13,11 @@ import { saveProposal } from "./proposals.ts";
 import { modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
 import { importStep } from "./revisions.ts";
-import { finishedModel, stepText, tempFolder, tree } from "./test-helpers.ts";
+import { finishedModel, stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
+import { deleteVersion, saveVersion, setVersionNote } from "./versions.ts";
 
+// Imports also keep a local copy, which must never land in your real cache folder.
+useTempHome();
 let root: string;
 beforeEach(async () => {
   root = await tempFolder("changed");
@@ -61,6 +64,25 @@ describe("moduleChangedAt", () => {
     const before = await moduleChangedAt(root, "infeed");
     await publishModel(held, "rev01", await finishedModel(revision.sha256));
     expect(await moduleChangedAt(root, "infeed")).not.toBe(before);
+  });
+
+  it("moves after a version's note is written, changed or taken away, and after a version is deleted", async () => {
+    await Promise.all([mkdir(modulePaths(root, "infeed").source), mkdir(modulePaths(root, "infeed").versions)]);
+    const held = await takeLock(root, "infeed");
+    await importStep(held, { name: "a.step", body: Readable.from([stepText("a")]) });
+    await saveVersion(held);
+    const changes = [
+      () => setVersionNote(held, "v001", "Before the gripper change"),
+      () => setVersionNote(held, "v001", "Sent out"),
+      () => setVersionNote(held, "v001", null),
+      () => deleteVersion(held, "v001"),
+    ];
+    for (const change of changes) {
+      await backdate();
+      const before = await moduleChangedAt(root, "infeed");
+      await change();
+      expect(await moduleChangedAt(root, "infeed")).not.toBe(before);
+    }
   });
 
   it("stays put while nothing changes, also when the lock changes hands", async () => {

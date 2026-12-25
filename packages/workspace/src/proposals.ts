@@ -1,9 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { ProposalFile, type ProposalListed } from "@kinemate/schema";
+import { CurrentFile, ProposalFile, type ProposalListed } from "@kinemate/schema";
 import { tryCreateFolder } from "./fs/create-new.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, removeUnfinished } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished } from "./fs/numbered-folders.ts";
+import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
@@ -46,10 +47,19 @@ export async function saveProposal(held: HeldLock, file: ProposalFile): Promise<
   }
 }
 
-/** Every proposal of a module, newest first. Anyone can read them. */
-export function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
-  return listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile);
+/** Every proposal of a module, newest first, the ones from before the last restore marked `past`. Anyone can read them. */
+export async function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
+  const paths = modulePaths(root, moduleId);
+  const [proposals, current] = await Promise.all([listRecords(proposalsIn(paths), ProposalFile), readJson(paths.current, CurrentFile).catch(() => undefined)]);
+  const last = current?.pastProposal ? numberOf(current.pastProposal) : 0;
+  return proposals.map((proposal) => (numberOf(proposal.id) <= last ? { ...proposal, past: true } : proposal));
 }
+
+/** The number in a proposal's id: 12 in "p012". */
+const numberOf = (id: string) => Number(id.slice(1));
+
+/** The id of the module's newest proposal, or undefined when it has none. */
+export const newestProposal = async (paths: ModulePaths) => (await newestRecord(proposalsIn(paths))) ?? undefined;
 
 /** Deletes what a crashed save left in a module: its folder, and numbered folders without proposal.json from older Kinemates. */
 export async function removeProposalLeftovers(paths: ModulePaths): Promise<void> {

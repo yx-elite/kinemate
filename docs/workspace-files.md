@@ -63,8 +63,8 @@ Line A.kinemate/
 |---|---|---|
 | `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved: see [Copies, moves and other paths](#copies-moves-and-other-paths). | Once, when the workspace is made |
 | `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file or a video of it (MP4). A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
-| `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
-| `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike. | When the module is added, and when it is renamed |
+| `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. It comes from the name: "Pick & Place" gets `pick-place`. When a module of another name has that folder, a new one gets the next free one, such as `pick-place-2`. | When the module is added |
+| `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike, and it alone says whether a name is free. | When the module is added, and when it is renamed |
 | `lock.json` | Who is building this module right now, and since when. Missing when nobody is. | Each time someone starts building |
 | `lock-beats/` | The heartbeat that shows the builder is still there. | Every few seconds while someone builds |
 | `source/revNN/model.step` | One imported STEP file, copied byte for byte. | Once, when the file is imported |
@@ -72,7 +72,7 @@ Line A.kinemate/
 | `placement.json` | How the module's machine stands in the world, as its builder chose it: which axis of the drawing is up (`up`: `y` or `z`), which side is its front (`front`: one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z`, across the up axis), and the floor's height (`floor`: mm along the up axis, the face the machine stands on). The front and the floor are kept only with the `up` they were set with, so a file with either one always has `up`, and a new up axis drops both. What is absent is worked out: the up axis from the design program, the front that already faces the workspace's front, the floor at the lowest point. It is the module's own data, apart from its look, for a later layout of many modules. Before this file, `look.json` held the builder's `up`: while a module has no `placement.json`, that old `up` still counts, and the next save of the placement or the look writes it into `placement.json`. | When the builder changes the placement |
 | `motion.json` | What moves and the machine's cycle (the `MotionFile` shape): the belts, groups and stations accepted from proposal `fromProposal`, the cycle's `steps`, and the cycle time you aim for (`target`, seconds), if any. A step moves a group to `to` (mm or degrees) with a motion profile, or runs a belt, carrying its pallets to the station `to` when it names one. Each starts first, after another step ends, or with another step, plus a wait; it records who set it last (`by`: `you` or `kinora`), Kinora's reason (`why`) and whether its time is still a guess (`guess`). Steps never wait for each other in a loop. See [motion.md](motion.md). | When the builder accepts a proposal or changes the cycle |
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". The same file is never saved twice. | Once, with the STEP file |
-| `current.json` | The STEP file the module is on (`revision`) when a restore chose one, and the newest STEP file at that moment (`newest`). Once a newer file is imported, the choice ends by itself and the module is on the newest again. Importing a file the module has already puts it back on that one. Missing, or unreadable, means the newest. | When the builder restores a version, or imports a file the module has |
+| `current.json` | The STEP file the module is on (`revision`) when a restore chose one, and the newest STEP file at that moment (`newest`). Once a newer file is imported, the choice ends by itself and the module is on the newest again. After a restore it also holds Kinora's newest proposal at that moment (`pastProposal`): that one and the ones before it never play as a draft again. Importing a file the module has already puts it back on that one. Missing, or unreadable, means the newest. | When the builder restores a version, or imports a file the module has |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, who saved it and when, and `full: true` when its folder also keeps the module's files. Versions saved before Kinemate kept them have only this file. | Once, when you save a version |
 | `versions/vNNN/motion.json`, `look.json` and `placement.json` | Copies of the module's files as they were, so the version plays and looks the same years later. `motion.json` is missing when no proposal was accepted yet. A save makes the whole version in a `.saving-<id>/` folder inside `versions/` and renames it to `vNNN/` as its last step, so a version is there whole or not at all. Nothing is saved when the STEP file and all three files are as the newest version keeps them. | Once, when you save a version |
 | `versions/vNNN/note.json` | The version's note, one line of at most 120 characters, such as "Before the gripper change". The one part of a version that can change: the builder can write or clear it later. | When you save with a note, or change it |
@@ -118,6 +118,12 @@ gone, before anything changes. Then, in this order:
    another, each with the lock checked right before. A motion the version didn't have is removed.
 3. The module is put on the STEP file the version was made from (`current.json`), and that file's
    processing starts by itself when its results aren't there.
+
+The restored motion plays at once, and you can change it. What Kinora handed in before the restore is no
+draft any more, also a draft you had not accepted yet: it stays saved in `proposals/`, but it never plays over
+the motion you brought back. The window that asks before a restore says so while a draft waits. The next
+proposal Kinora hands in is a draft again. A version from before
+Kinemate kept the module's files leaves the motion as it is, and the draft too.
 
 A failure halfway, such as a takeover, leaves the save from step 1, so the work from before is
 never lost. A version from before Kinemate kept the module's files brings back only its STEP file.
@@ -165,7 +171,9 @@ or a right-click on its tile in the workspace or its row in the sidebar. It is r
 may be building it (see [builder-lock.md](builder-lock.md#deleting)). Its jobs and heartbeat stop
 first. Then its folder is renamed to a hidden `modules/.deleting-<name>-<id>/` in one step, so
 nobody opens it half deleted, and that folder is deleted. Module lists skip folders whose name
-starts with a dot.
+starts with a dot. This computer then forgets the module: its pin, its place among those you opened, its
+jobs, and your chats about it. So a new module with the same name, which gets the same folder, starts with
+nothing of the old one.
 
 **Renaming a module** changes only the name in its `module.json`. Its folder keeps its id, so links
 and open windows keep working. The same lock rule applies. The screen sends the name it showed, and
@@ -176,11 +184,12 @@ renames it anyway.
 its name. It is refused while anyone else may be building one of its modules (see
 [builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
 `workspace.json` still has the id it had when you opened it, so a folder that was moved or replaced is
-never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it, deleted, and
-taken off your recent list.
+never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it and deleted. It leaves your
+recent list, and this computer forgets its modules, as above.
 
 Both delete for everyone and can't be undone. If another program holds a file open, such as on
-Windows, the hidden folder stays and the message names it, so you can delete it by hand.
+Windows, the hidden folder stays and the message names it, so you can delete it by hand. The module or the
+workspace itself is gone then too, from every list.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 
@@ -276,7 +285,7 @@ It holds:
   when you last opened it. A copy has an id of its own there, and `copyOf`, the id in its
   `workspace.json`. See [Copies, moves and other paths](#copies-moves-and-other-paths).
 - `recentModules`: the modules you opened, up to 300, newest first, so the one you opened last stands first in its workspace.
-- `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
+- `pinned`: the workspaces and modules you pinned to the top of their lists. What you delete leaves this list and the two above.
 - `welcomed`: true once you have finished the welcome page.
 - `profile`: the display name and picture you chose. Left out until you choose one.
 - `skills`: the hints you kept to ask Kinora again, each with its name (such as `belts-run-right`),

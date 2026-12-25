@@ -107,12 +107,17 @@ export async function currentRevision(root: string, moduleId: string): Promise<s
   return newest;
 }
 
-/** Puts the module on revision `id`, for its builder, until a newer one is imported. Fails with `LockLostError` when someone took over. */
-export async function showRevision(held: HeldLock, id: string): Promise<void> {
+/**
+ * Puts the module on revision `id`, for its builder, until a newer one is imported. `pastProposal` is
+ * the newest proposal when a restore brought a motion back; without one, what the last restore wrote
+ * stays. Fails with `LockLostError` when someone took over.
+ */
+export async function showRevision(held: HeldLock, id: string, pastProposal?: string): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
   const newest = await newestRecord(revisionsIn(paths));
   if (!newest) throw new RevisionNotFoundError();
-  await writeAsBuilder(held, paths.current, CurrentFile, { format: 1, revision: id, newest });
+  const past = pastProposal ?? (await readJson(paths.current, CurrentFile).catch(() => undefined))?.pastProposal;
+  await writeAsBuilder(held, paths.current, CurrentFile, { format: 1, revision: id, newest, ...(past && { pastProposal: past }) });
 }
 
 /** Deletes what cancelled or crashed imports left in a module. See `cleanLeftovers`. */

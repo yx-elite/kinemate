@@ -41,6 +41,10 @@ describe("heard as", () => {
   it("writes your word just as you typed it, dollar signs too", () => {
     expect(applyHeardAs("Open the cash box.", [{ word: "Box$$ $& $1", heard: "cash box" }])).toBe("Open the Box$$ $& $1.");
   });
+
+  it("leaves a longer Hindi word alone that starts with what the model heard", () => {
+    expect(applyHeardAs("पान पानी", [{ word: "पंप", heard: "पान" }])).toBe("पंप पानी");
+  });
 });
 
 describe("hint words", () => {

@@ -1,6 +1,6 @@
 import os from "node:os";
 import path from "node:path";
-import { AppSettings, DEFAULT_SETTINGS, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange, withPin } from "@kinemate/schema";
+import { AppSettings, DEFAULT_SETTINGS, pinOf, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange, withPin } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -57,9 +57,15 @@ export function saveSettings({ pin, ...change }: SettingsChange): Promise<AppSet
   }));
 }
 
-/** Takes the pins of a deleted workspace or module (`pinOf`) off, so one made later with the same name doesn't stand first by itself. */
-export function forgetPins(id: string): Promise<AppSettings> {
-  return updateSettings((settings) => ({ ...settings, pinned: settings.pinned.filter((pin) => pin !== id && !pin.startsWith(`${id}/`)) }));
+/** Takes a deleted workspace or module (`pinOf`) off every list: the pins, and those you opened. A module made later with the same name then starts as new. */
+export function forgetDeleted(id: string): Promise<AppSettings> {
+  const stays = (other: string) => other !== id && !other.startsWith(`${id}/`);
+  return updateSettings((settings) => ({
+    ...settings,
+    pinned: settings.pinned.filter(stays),
+    recentWorkspaces: settings.recentWorkspaces.filter((entry) => stays(entry.id)),
+    recentModules: settings.recentModules.filter((entry) => stays(pinOf(entry.workspaceId, entry.moduleId))),
+  }));
 }
 
 /** Changes some voice settings and keeps the rest, such as the model chosen once a download ends. */

@@ -66,7 +66,7 @@ export const workspace = {
   delete: {
     title: "Delete {{module}}?",
     about: "Its folder is modules/{{folder}}.",
-    what: "This deletes the module with all its STEP files and versions, for everyone who opens this workspace. It can't be undone.",
+    what: "This deletes the module with all its STEP files and versions, for everyone who opens this workspace. Your chats about it on this computer go too. It can't be undone.",
     action: "Delete module",
     done: "Deleted {{module}}",
   },

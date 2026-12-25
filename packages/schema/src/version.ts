@@ -1,5 +1,6 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
+import { ProposalId } from "./ai-run.ts";
 import { Person } from "./person.ts";
 import { RevisionId } from "./revision.ts";
 import { refusing } from "./said.ts";
@@ -56,9 +57,10 @@ export type RestoreResult = z.infer<typeof RestoreResult>;
 /**
  * <workspace>/modules/<module>/current.json: the STEP file the module is on (`revision`), as after a
  * restore. `newest` is the newest STEP file when it was chosen: once a newer one is imported, the
- * choice ends and the module is on the newest again.
+ * choice ends and the module is on the newest again. `pastProposal` is Kinora's newest proposal when a
+ * version's motion was last brought back: it and the ones before it never play as a draft again.
  */
-export const CurrentFile = z.object({ format: z.literal(1), revision: RevisionId, newest: RevisionId });
+export const CurrentFile = z.object({ format: z.literal(1), revision: RevisionId, newest: RevisionId, pastProposal: ProposalId.optional() });
 export type CurrentFile = z.infer<typeof CurrentFile>;
 
 /** What happened to a module, for its history. */

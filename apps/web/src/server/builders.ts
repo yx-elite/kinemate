@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type Person, type PlacementFile, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
   acceptProposal,
   changeLook,
@@ -17,7 +17,10 @@ import {
   type LockWatch,
   currentPersonWithProfile,
   deleteModule,
+  DeleteUnfinishedError,
   deleteVersion,
+  deleteWorkspace,
+  forgetDeleted,
   releaseLock,
   renameModule,
   savePlacement,
@@ -76,8 +79,8 @@ export function createBuilders({
   clock?: () => number;
   timing?: LockTiming;
   you?: Person;
-  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule">;
-  runs?: Pick<Runs, "stopModule">;
+  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule" | "forgetModule">;
+  runs?: Pick<Runs, "stopModule" | "forgetModule">;
   entries?: Map<string, Entry>;
 } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
@@ -129,6 +132,16 @@ export function createBuilders({
       await jobs.cancelModule(building.held);
     }
     await building?.heartbeat.stop();
+  }
+
+  /**
+   * Forgets what this computer keeps about deleted modules of workspace `workspaceId` by their folders: their
+   * jobs, and your chats about them. A new module in such a folder then starts with nothing of the old one.
+   * The modules are gone, so what can't be forgotten must not say they aren't.
+   */
+  async function forgetModules(modules: ModuleRef[], workspaceId: string): Promise<void> {
+    const forgotten = await Promise.allSettled(modules.flatMap((module) => [jobs.forgetModule(module), runs.forgetModule(module, workspaceId)]));
+    for (const each of forgotten) if (each.status === "rejected") console.error("Kinemate couldn't forget a deleted module:", each.reason);
   }
 
   async function view(entry: Entry, window: string): Promise<WindowLockState> {
@@ -322,20 +335,28 @@ export function createBuilders({
      * with `LockHeldError` while someone else may build it. When this helper builds it, its jobs and
      * heartbeat stop first, so nothing writes into it while its folder goes. Otherwise it takes the
      * lock just for the delete, as nobody builds. When it can't go, such as while another program
-     * holds a file open, the lock is freed, so nobody waits for a lock without a heartbeat.
+     * holds a file open, the lock is freed, so nobody waits for a lock without a heartbeat. Once it
+     * is gone, also with some files left in a hidden folder, this computer forgets it: `workspaceId` is
+     * its workspace.
      */
-    deleteModule: (module: ModuleRef) =>
-      inOrder(module, async (entry) => {
+    deleteModule: async (module: ModuleRef, workspaceId: string) => {
+      const unfinished = await inOrder(module, async (entry) => {
         const { held } = await holdBriefly(entry, module);
         await forget(entry);
-        try {
-          await deleteModule(held);
-        } catch (error) {
+        const left = await deleteModule(held).catch(async (error: unknown) => {
+          if (error instanceof DeleteUnfinishedError) return error;
           await releaseLock(held).catch((releaseError: unknown) => console.error("Kinemate couldn't free the lock:", releaseError));
           throw error;
-        }
+        });
         entries.delete(moduleKey(module));
-      }),
+        return left;
+      });
+      // The module is gone, so a pin that stays behind must not say it isn't.
+      await forgetDeleted(pinOf(workspaceId, module.moduleId)).catch(() => undefined);
+      // Not in the module's queue: a run that ends may still wait for a turn there.
+      await forgetModules([module], workspaceId);
+      if (unfinished) throw unfinished;
+    },
 
     /**
      * Renames the module from any window of yours, while nobody else may build it. `seen` is the name
@@ -368,6 +389,19 @@ export function createBuilders({
           }),
         ),
       );
+    },
+
+    /**
+     * Deletes the workspace `id` at `root` with its modules `moduleIds`, once `clearWorkspace` got them ready.
+     * Once it is gone, also with some files left in a hidden folder, this computer forgets its modules.
+     */
+    deleteWorkspace: async (root: string, id: string, moduleIds: { id: string }[]) => {
+      const unfinished = await deleteWorkspace(root, id).catch((error: unknown) => {
+        if (error instanceof DeleteUnfinishedError) return error;
+        throw error;
+      });
+      await forgetModules(moduleIds.map((module) => ({ root, moduleId: module.id })), id);
+      if (unfinished) throw unfinished;
     },
 
     /**

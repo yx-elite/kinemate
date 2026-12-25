@@ -4,11 +4,11 @@ import type { ChatListed, Skill } from "@kinemate/schema";
 export const REPEATS = 3;
 const WEEK_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** A hint in a form that two ways of writing the same words share: small letters, no marks, single spaces. */
+/** A hint in a form that two ways of writing the same words share: small letters, no punctuation, single spaces. */
 export const sameWords = (hint: string) =>
   hint
     .toLowerCase()
-    .replace(/[^\p{L}\p{N}]+/gu, " ")
+    .replace(/(?:[^\p{L}\p{Mn}\p{Mc}\p{N}]|\p{Variation_Selector})+/gu, " ")
     .trim();
 
 /**

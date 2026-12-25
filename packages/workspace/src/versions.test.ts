@@ -2,17 +2,18 @@ import { readFileSync } from "node:fs";
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { mergeProposal, Proposal } from "@kinemate/schema";
+import { draftOf, mergeProposal, Proposal } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LockLostError, NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { cleanLeftovers } from "./leftovers.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { modulePaths } from "./paths.ts";
+import { listProposals, saveProposal } from "./proposals.ts";
 import { importStep } from "./revisions.ts";
 import { listHistory } from "./history.ts";
 import { readLook } from "./look.ts";
-import { readMotion, saveMotion } from "./motion.ts";
+import { acceptProposal, readMotion, saveMotion } from "./motion.ts";
 import { readPlacement, savePlacement } from "./placement.ts";
 import { currentRevision } from "./revisions.ts";
 import { stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
@@ -290,6 +291,34 @@ describe("restoreVersion", () => {
     await saveVersion(held);
     await restoreVersion(held, "v001");
     await backToV002();
+  });
+
+  it("plays the motion it brought back, and no proposal from before the restore, until Kinora hands in a new one", async () => {
+    const run = { adapter: "claude-code" as const, model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 };
+    const handIn = () => saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
+    /** The proposal the Motion page plays as a draft over the saved motion, or null while the saved one plays. */
+    const draft = async () => draftOf(await readMotion(root, "infeed"), (await listProposals(root, "infeed"))[0])?.fromProposal ?? null;
+    await importFile("a");
+    await acceptProposal(held, await handIn());
+    await saveVersion(held);
+    await acceptProposal(held, await handIn());
+    await saveVersion(held);
+
+    await restoreVersion(held, "v001");
+    expect((await readMotion(root, "infeed"))?.fromProposal).toBe("p001");
+    expect(await draft()).toBeNull();
+    // Importing the file it is on, or a new one, changes no motion, so it plays on.
+    await importFile("a");
+    expect(await draft()).toBeNull();
+    await importFile("b");
+    expect(await draft()).toBeNull();
+
+    expect(await handIn()).toBe("p003");
+    expect(await draft()).toBe("p003");
+    // Back on a version, a draft nobody accepted makes way for the version's motion too.
+    await restoreVersion(held, "v002");
+    expect((await readMotion(root, "infeed"))?.fromProposal).toBe("p002");
+    expect(await draft()).toBeNull();
   });
 
   it("takes away a motion the version didn't have", async () => {

@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { allowedIn, type ChangedGroup, type ChangedShot, type ChangedStep, kinoraChange, type MotionFile, sameKinoraChange, type SentLine, toMs, type ToolboxChange, type TourShot } from "@kinemate/schema";
+import { allowedIn, type ChangedGroup, type ChangedShot, type ChangedStep, draftOf, kinoraChange, type MotionFile, sameKinoraChange, type SentLine, toMs, type ToolboxChange, type TourShot } from "@kinemate/schema";
 import { changeMotion, type HeldLock, listProposals, MotionChangeError, readMotion } from "@kinemate/workspace";
 import { asIs } from "@kinemate/words";
 import { type ShotEdits } from "@/lib/kinora-shots";
@@ -30,7 +30,7 @@ export type KinoraChange = {
 async function motionOf(held: HeldLock): Promise<MotionFile> {
   const [motion, [newest]] = await Promise.all([readMotion(held.root, held.moduleId), listProposals(held.root, held.moduleId)]);
   if (!motion) throw new Error("There is no saved motion yet. Hand in a proposal first.");
-  if (newest && newest.id !== motion.fromProposal) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
+  if (draftOf(motion, newest)) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
   return motion;
 }
 

@@ -169,6 +169,16 @@ def _newest_proposal(folder: Path) -> dict[str, Any] | None:
     return {"id": newest.name, **_read(newest / "proposal.json")}
 
 
+def _past_proposal(request: dict[str, Any]) -> int:
+    """The number of the newest proposal when the engineer last restored a version, or 0. No
+    proposal up to that one is a draft any more, as `listProposals` in packages/workspace says."""
+    try:
+        current = _read(Path(request["motion"]).with_name("current.json")) or {}
+        return int(current.get("pastProposal", "p0")[1:])
+    except ValueError:
+        return 0
+
+
 def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
     """A saved step as a draft step: with a reason, and without what only the motion keeps."""
     kept = {key: step[key] for key in ("id", "do", "start", "time")}
@@ -363,7 +373,11 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
     own = _read(Path(request["proposal"]))
     if own is not None and (newest is None or own != newest["proposal"]):
         return Cycle(saved, own, True, allowances)
-    if newest is not None and (saved is None or saved.get("fromProposal") != newest["id"]):
+    if (
+        newest is not None
+        and int(newest["id"][1:]) > _past_proposal(request)
+        and (saved is None or saved.get("fromProposal") != newest["id"])
+    ):
         return Cycle(saved, newest["proposal"], True, allowances)
     if saved is not None:
         draft = {key: saved[key] for key in ("belts", "groups", "stations")}

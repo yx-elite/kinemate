@@ -265,10 +265,10 @@ export function mergeProposal(saved: MotionFile | null, id: string, proposal: Pr
 
 /**
  * Kinora's newest proposal as the timeline plays it while it is not the one accepted: merged into
- * `saved` (see `mergeProposal`). Null when there is none or it is accepted: then `saved` plays.
+ * `saved` (see `mergeProposal`). Null when there is none, it is accepted, or a version was restored since (`past`): then `saved` plays.
  */
-export const draftOf = (saved: MotionFile | null, newest: { id: string; proposal: Proposal } | undefined): MotionFile | null =>
-  newest && newest.id !== saved?.fromProposal ? mergeProposal(saved, newest.id, newest.proposal) : null;
+export const draftOf = (saved: MotionFile | null, newest: { id: string; proposal: Proposal; past?: boolean } | undefined): MotionFile | null =>
+  newest && !newest.past && newest.id !== saved?.fromProposal ? mergeProposal(saved, newest.id, newest.proposal) : null;
 
 /** `ours` with the things of `theirs` of the same key put in, and the rest of theirs after. */
 const together = <T>(ours: readonly T[], theirs: readonly T[], key: (thing: T) => string) => {
