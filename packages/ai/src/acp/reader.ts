@@ -2,7 +2,7 @@ import type { RunCost, RunEvent, SessionTotal, Tokens } from "@kinemate/schema";
 import type { Ending } from "../adapter.ts";
 import { estimatedCost } from "../prices.ts";
 import { isObject } from "../program-lines.ts";
-import { sumTokens } from "../tokens.ts";
+import { count, sumTokens } from "../tokens.ts";
 import { TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import type { AcpProgram } from "./programs.ts";
 
@@ -112,8 +112,6 @@ type Call = { tool: Tool; started: boolean; input?: Record<string, unknown> };
 
 /** Tokens as ACP's `usage` gives them. */
 type AcpUsage = { inputTokens?: number; outputTokens?: number; cachedReadTokens?: number; cachedWriteTokens?: number; thoughtTokens?: number; totalTokens?: number };
-
-const count = (value: unknown) => (typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.round(value) : 0);
 
 /**
  * ACP's usage as Kinemate's tokens. A program may count its thinking inside the output tokens, or

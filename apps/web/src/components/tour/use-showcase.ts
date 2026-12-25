@@ -9,7 +9,8 @@ import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useSta
 import { useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
 import type { TourAct } from "@/components/motion/kinora-act";
-import { KIND_ICONS, kindOfStep } from "@/components/motion/proposal-view";
+import { KIND_ICONS } from "@/components/motion/proposal-view";
+import { kindOf } from "@/components/motion/timeline/step-facts";
 import { round, wordsFor } from "@/components/motion/timeline/words";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
 import { sameShots, withSteps } from "@/lib/tour-edits";
@@ -104,7 +105,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
         .sort((a, b) => times.times.get(a.id)!.start - times.times.get(b.id)!.start)
         .map((step) => {
           const { start, end } = times.times.get(step.id)!;
-          return { id: step.id, label: words?.what(step) ?? step.id, icon: motion ? KIND_ICONS[kindOfStep(motion, step)] : undefined, detail: t("common.times.to", { from: round(start), to: round(end) }) };
+          return { id: step.id, label: words?.what(step) ?? step.id, icon: motion ? KIND_ICONS[kindOf(motion, step)] : undefined, detail: t("common.times.to", { from: round(start), to: round(end) }) };
         }),
     [motion, steps, times, words],
   );
