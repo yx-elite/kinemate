@@ -146,7 +146,7 @@ async function copyChecked(file: IncomingFile, target: string, local: LocalCopy,
       yield chunk;
     }
   };
-  await pipeline(file.body, checked, createWriteStream(target), { signal });
+  await pipeline(file.body, checked, createWriteStream(target, { flush: true }), { signal });
   // A file shorter than the header was never checked above.
   if (!isStep()) throw new NotAStepFileError(file.name);
   return { bytes, sha256: hash.digest("hex"), program: stepProgram(start.toString("latin1")) };

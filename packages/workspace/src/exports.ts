@@ -35,6 +35,8 @@ export async function saveExport(root: string, { name, ending }: { name: string;
         await handle.writeFile(piece);
         bytes += Buffer.byteLength(piece);
       }
+      // As in `writeTextSafely`: a power cut must not leave an empty file under the real name.
+      await handle.sync();
     } finally {
       await handle.close();
     }

@@ -18,14 +18,15 @@ type SafeWrite = { makeFolder?: boolean; beforeRename?: () => Promise<void> };
 
 /**
  * Writes `text` to a temporary file, then renames it over `target`. A rename is all or nothing, so
- * a crash halfway leaves the old file whole. The folder is made when it is missing, unless
+ * a crash halfway leaves the old file whole. `flush` waits until the disk has the text: without it, a
+ * power cut could keep the rename and lose the text. The folder is made when it is missing, unless
  * `makeFolder` is false: then a missing folder fails the write.
  */
 export async function writeTextSafely(target: string, text: string, { makeFolder = true, beforeRename }: SafeWrite = {}): Promise<void> {
   if (makeFolder) await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, text, "utf8");
+    await writeFile(temp, text, { flush: true });
     await beforeRename?.();
     await retryWhileBusy(() => rename(temp, target));
   } catch (error) {

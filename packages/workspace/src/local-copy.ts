@@ -28,7 +28,7 @@ export class LocalCopy {
     try {
       if (!this.stream) {
         await mkdir(localCacheFolder(), { recursive: true });
-        this.stream = createWriteStream(this.temp);
+        this.stream = createWriteStream(this.temp, { flush: true });
         // A full disk shows up here, or in the next write.
         this.stream.on("error", (error) => {
           if (!this.failed) void this.fail(error);
@@ -94,7 +94,7 @@ export async function localStep(workspaceStep: string, sha256: string, signal?: 
         yield chunk;
       }
     };
-    await pipeline(createReadStream(workspaceStep), hashed, createWriteStream(temp), { signal });
+    await pipeline(createReadStream(workspaceStep), hashed, createWriteStream(temp, { flush: true }), { signal });
     if (hash.digest("hex") !== sha256) throw new StepChangedError();
     await moveIntoPlace(temp, sha256);
   } finally {
