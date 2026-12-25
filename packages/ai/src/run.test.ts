@@ -220,7 +220,8 @@ describe("the shared run", () => {
     };
     const run = await startRunWith(talkOf([() => ({ ending: asks() })]), settings);
     const answers = () => events.filter((event) => event.type === "answer");
-    const written = async () => JSON.parse(await readFile(path.join(request.questions, "q1.answer.json"), "utf8")) as unknown;
+    // The run tells of an answer before it writes it down, so a busy computer may need a moment for the file.
+    const written = () => vi.waitFor(async () => JSON.parse(await readFile(path.join(request.questions, "q1.answer.json"), "utf8")) as unknown, 3000);
     return { run, events, answers, written };
   }
 
