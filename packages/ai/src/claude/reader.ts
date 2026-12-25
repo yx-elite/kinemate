@@ -10,7 +10,7 @@ import { estimateUsd } from "./prices.ts";
 /** Claude Code names the tool box's tools `mcp__kinemate__<tool>`. */
 export const PREFIX = `mcp__${TOOLBOX}__`;
 
-/** Claude Code's own web tools, and the names Kinemate gives them (`WEB_TOOLS`). */
+/** Claude Code's own web tools, and the names Kinemate gives them. */
 export const CLAUDE_WEB_TOOLS: ReadonlyMap<string, string> = new Map([
   ["WebSearch", "web_search"],
   ["WebFetch", "web_fetch"],

@@ -12,7 +12,6 @@ vi.mock("./probe.ts", async (actual) => ({
   withProbe: async (_spec: unknown, _program: string, _key: unknown, _ms: number, work: (probe: Probe) => Promise<unknown>) =>
     work({
       peer: { agent: { request: async () => ({}) } },
-      initialized: {},
       session: { sessionId: "s1", configOptions: answer.model ? [{ id: "model", name: "Model", category: "model", type: "select", currentValue: answer.model, options: [] }] : [] },
       ask: async () => answer.now,
     } as unknown as Probe),

@@ -113,13 +113,12 @@ export function openCodex(program: string, options: { cwd: string; env: Record<s
 export const KINEMATE_VERSION = "0.1.0";
 
 /** The `initialize` request Kinemate sends. No experimental methods, and no attestation. */
-export function initializeParams(version = KINEMATE_VERSION) {
-  return { clientInfo: { name: "kinemate", title: "Kinemate", version }, capabilities: { experimentalApi: false, requestAttestation: false } };
+export function initializeParams() {
+  return { clientInfo: { name: "kinemate", title: "Kinemate", version: KINEMATE_VERSION }, capabilities: { experimentalApi: false, requestAttestation: false } };
 }
 
-/** Introduces Kinemate, as Codex wants before anything else, and gives Codex's version from its answer. */
-export async function initialize(peer: CodexPeer): Promise<string | undefined> {
-  const answer = await peer.request<{ userAgent?: unknown }>("initialize", initializeParams());
+/** Introduces Kinemate, as Codex wants before anything else. */
+export async function initialize(peer: CodexPeer): Promise<void> {
+  await peer.request("initialize", initializeParams());
   peer.notify("initialized");
-  return typeof answer?.userAgent === "string" ? /\/(\d+\.\d+\.\d+)/.exec(answer.userAgent)?.[1] : undefined;
 }

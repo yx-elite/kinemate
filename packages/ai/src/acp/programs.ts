@@ -56,7 +56,7 @@ export type AcpProgram = {
    * "mcp_kinemate_". An empty text means the bare name.
    */
   toolboxPrefixes: readonly string[];
-  /** Its own tools that only look things up on the web, and the names Kinemate gives them (`WEB_TOOLS`). */
+  /** Its own tools that only look things up on the web, and the names Kinemate gives them. */
   webTools: Readonly<Record<string, "web_search" | "web_fetch">>;
   /** A text the program writes as a whole message, the last of the turn, to say it failed, such as agy's "⚠ …". */
   notice?: RegExp;

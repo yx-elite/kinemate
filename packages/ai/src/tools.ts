@@ -34,21 +34,16 @@ export const TOOLBOX_TOOLS = [
   "remove_shot",
 ];
 
-/**
- * The program's own tools that only look things up on the web, such as a cylinder's datasheet, by
- * the names Kinemate gives them. Each adapter maps its program's names to these. They read and
- * change nothing on the computer, so they run without asking too. Kinora gets no other tool of the
- * program's: it acts only inside the module, through the tool box.
- */
-export const WEB_TOOLS = ["web_search", "web_fetch"];
-
 /** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */
 const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step", "change_group"]);
 
 /**
- * A tool as the shared run knows it. `toolbox`: one of the tool box's, by its own name. `web`: a web
- * tool, by its name in `WEB_TOOLS`. `other`: any other tool of the program's, by the program's own
- * name. Only the adapter can tell which: a name alone could be any tool's.
+ * A tool as the shared run knows it. `toolbox`: one of the tool box's, by its own name. `web`: a tool
+ * of the program's that only looks things up on the web, such as a cylinder's datasheet, by the name
+ * Kinemate gives it: `web_search` or `web_fetch`. It changes nothing on the computer, so it runs
+ * without asking too. `other`: any other tool of the program's, by the program's own name. Kinora
+ * should get none: it acts only inside the module, through the tool box. Only the adapter can tell
+ * which: a name alone could be any tool's.
  */
 export type Tool = { name: string; kind: "toolbox" | "web" | "other" };
 
@@ -89,7 +84,7 @@ const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFin
 
 /**
  * Plain words for one tool use, and the parts or the space it looks at, so the page and the camera
- * can follow. `name` is the tool box's name for its own tools, or a name in `WEB_TOOLS`.
+ * can follow. `name` is the tool box's name for its own tools, or `web_search` or `web_fetch`.
  */
 export function toolWords(name: string, input: Record<string, unknown>): ToolWords {
   const path = typeof input.path === "string" ? input.path : undefined;
