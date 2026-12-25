@@ -1,26 +1,86 @@
-import type { RecentWorkspace } from "@kinemate/schema";
-import { WorkspaceNotFoundError } from "./errors.ts";
+import { createHash, randomUUID } from "node:crypto";
+import { stat } from "node:fs/promises";
+import os from "node:os";
+import { type RecentWorkspace, WorkspaceFile } from "@kinemate/schema";
+import { catchKinemateError, KinemateError, WorkspaceNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
+import { readJson } from "./fs/read-json.ts";
+import { driveOf } from "./location.ts";
 import { workspacePaths } from "./paths.ts";
 import { loadSettings, updateSettings } from "./settings-store.ts";
 
 const MAX_RECENT = 100;
 const MAX_RECENT_MODULES = 300;
 
-/** Puts a workspace at the top of the recent list, and its module `moduleId` at the top of the modules you opened. Keeps at most 100 workspaces and 300 modules, each once. */
-export async function addRecent(id: string, root: string, moduleId?: string): Promise<void> {
+/**
+ * Puts the workspace at `root`, whose workspace.json has the id `fileId`, at the top of the recent list, and its module
+ * `moduleId` at the top of the modules you opened. Keeps at most 100 workspaces and 300 modules, each once.
+ *
+ * Gives the entry it made. Every page and request names a workspace by the entry's id, so a folder never takes the
+ * place of another one that is still in use: a copy gets an id of its own, and the same folder by another path keeps
+ * the path you opened first. Only a folder whose old place is gone, such as after a move, takes over its entry.
+ */
+export async function addRecent(fileId: string, root: string, moduleId?: string): Promise<RecentWorkspace> {
   const lastOpenedAt = new Date().toISOString();
-  await updateSettings((settings) => ({
-    ...settings,
-    ...(moduleId !== undefined && {
-      recentModules: [{ workspaceId: id, moduleId, lastOpenedAt }, ...settings.recentModules.filter((entry) => entry.workspaceId !== id || entry.moduleId !== moduleId)].slice(0, MAX_RECENT_MODULES),
-    }),
-    recentWorkspaces: [
-      { id, path: root, lastOpenedAt },
-      // The same folder can come back with a new id when it was made again, so match on both.
-      ...settings.recentWorkspaces.filter((entry) => entry.id !== id && entry.path !== root),
-    ].slice(0, MAX_RECENT),
-  }));
+  const known = (await loadSettings()).recentWorkspaces.filter((entry) => holds(entry, fileId));
+  // Looked at before the settings change, so a slow drive never holds up another setting. A folder opened by its path on the list needs no look.
+  const found = new Map(known.some((entry) => entry.path === root) ? [] : await Promise.all(known.map(async (entry) => [entry.path, await compare(entry, root)] as const)));
+
+  const { recentWorkspaces } = await updateSettings((settings) => {
+    const listed = settings.recentWorkspaces.filter((entry) => holds(entry, fileId));
+    const own = listed.find((entry) => entry.path === root) ?? listed.find((entry) => found.get(entry.path) === "same") ?? listed.find((entry) => found.get(entry.path) === "gone");
+    const free = (id: string) => settings.recentWorkspaces.every((entry) => entry.id !== id);
+    const id = own?.id ?? [fileId, copyId(fileId, root)].find(free) ?? randomUUID();
+    const path = own && found.get(own.path) === "same" ? own.path : root;
+    return {
+      ...settings,
+      ...(moduleId !== undefined && {
+        recentModules: [{ workspaceId: id, moduleId, lastOpenedAt }, ...settings.recentModules.filter((entry) => entry.workspaceId !== id || entry.moduleId !== moduleId)].slice(0, MAX_RECENT_MODULES),
+      }),
+      recentWorkspaces: [
+        { id, path, lastOpenedAt, ...(id !== fileId && { copyOf: fileId }) },
+        // The same folder can come back with a new id when it was made again, so match on both.
+        ...settings.recentWorkspaces.filter((entry) => entry.id !== id && entry.path !== path),
+      ].slice(0, MAX_RECENT),
+    };
+  });
+  return recentWorkspaces[0];
+}
+
+/** True when `fileId` is the id in the workspace.json of `entry`. An older Kinemate leaves `copyOf` out, but a copy's own id still tells. */
+const holds = ({ id, copyOf, path }: RecentWorkspace, fileId: string) => (copyOf ?? id) === fileId || id === copyId(fileId, path);
+
+/** How the folder of an entry on the list stands to one that is opened: the same folder by another path, another one, or gone from its place. */
+type Found = "same" | "other" | "gone";
+
+async function compare(entry: RecentWorkspace, root: string): Promise<Found> {
+  const read = await catchKinemateError(readJson(workspacePaths(entry.path).file, WorkspaceFile)).catch(() => "no answer" as const);
+  // One whose workspace.json is damaged is still there.
+  const there = read instanceof KinemateError || (typeof read === "object" && holds(entry, read.id));
+  if (there) return (await sameFolder(entry.path, root)) ? "same" : "other";
+  // Moved, renamed or deleted, or its drive is away. While it is away, a folder on your own disk is a copy: the
+  // windows of the first one wait for the drive. One on another drive is the same, by a new letter or name.
+  const away = read === "no answer" || !(await exists(driveOf(entry.path)));
+  return away && driveOf(root) === driveOf(os.homedir()) ? "other" : "gone";
+}
+
+/** True when both paths lead to one folder on the disk, such as a drive letter and its network path, or a link. */
+async function sameFolder(a: string, b: string): Promise<boolean> {
+  const [one, two] = await Promise.all([a, b].map((folder) => stat(folder, { bigint: true }).catch(() => undefined)));
+  // A few network drives give every folder the number 0, which says nothing.
+  return one !== undefined && two !== undefined && one.ino > 0 && one.ino === two.ino && one.dev === two.dev;
+}
+
+/** A copy's own id, worked out from its place, so its pins and chats are still there when it was off the list for a while. */
+function copyId(fileId: string, root: string): string {
+  const hash = createHash("sha256").update(`${fileId}\n${root}`).digest("hex");
+  return `${hash.slice(0, 8)}-${hash.slice(8, 12)}-8${hash.slice(13, 16)}-8${hash.slice(17, 20)}-${hash.slice(20, 32)}`;
+}
+
+/** The id this computer knows the workspace at `root` by, whose workspace.json has the id `fileId`. */
+export async function idOnList(root: string, fileId: string): Promise<string> {
+  const { recentWorkspaces } = await loadSettings();
+  return recentWorkspaces.find((entry) => entry.path === root && holds(entry, fileId))?.id ?? fileId;
 }
 
 /**

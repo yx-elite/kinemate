@@ -1,13 +1,14 @@
-import { chmod, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { randomUUID } from "node:crypto";
+import { chmod, cp, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { currentPerson, currentRevision, ImportCancelledError, listHistory, listRevisions, listVersions, LockHeldError, saveSettings, takeLock } from "@kinemate/workspace";
+import { addModule, createWorkspace, currentPerson, currentRevision, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readPlacement, saveSettings, settingsPath, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
-import type { ModuleRef } from "./module-ref";
+import { moduleOf, type ModuleRef } from "./module-ref";
 
 const TWO_MINUTES = 120_000;
 // Beats every 5 ms, so a pause of 30 ms holds a few beats.
@@ -288,6 +289,73 @@ describe("a network drive that drops while you build", () => {
 
     expect((await helper.state(line, "window-a")).kind).toBe("free");
     expect(asked).toEqual(["stop the run of infeed", "cancel infeed"]);
+  });
+});
+
+describe("another folder of the workspace you build in", () => {
+  /** A window on a module's page. It knows the workspace only by its id, so each of its requests looks the folder up. */
+  async function buildInWindow(parent = root) {
+    const workspace = await createWorkspace(parent, "Line A");
+    await addModule(workspace.path, "Infeed");
+    const page = () => moduleOf({ id: workspace.id, module: "infeed" });
+    const helper = startHelper();
+    await helper.act(await page(), "window-a", "take");
+    return { workspace, helper, page };
+  }
+
+  it("leaves your window in the first folder when you open a copy of it, and saves nothing into the copy", async () => {
+    const { workspace, helper, page } = await buildInWindow();
+    const backup = path.join(root, "backup", "Line A.kinemate");
+    // The beats go on meanwhile: one may be gone again before it is copied.
+    await cp(workspace.path, backup, { recursive: true, filter: (from) => !from.includes("lock-beats") });
+    await openWorkspace(backup);
+
+    expect((await helper.state(await page(), "window-a")).kind).toBe("mine");
+    await helper.savePlacement(await page(), "window-a", { format: 1, up: "y" });
+    expect([await readPlacement(workspace.path, "infeed"), await readPlacement(backup, "infeed")]).toEqual([{ format: 1, up: "y" }, { format: 1 }]);
+  });
+
+  it("never locks you out by your own lock when you open the same folder by another path", async () => {
+    const { helper, page } = await buildInWindow();
+    const link = `${root}-link`;
+    await symlink(root, link, "junction");
+    try {
+      const again = await openWorkspace(path.join(link, "Line A.kinemate"));
+      expect((await helper.state(await page(), "window-a")).kind).toBe("mine");
+      expect((await helper.act(await moduleOf({ id: again.id, module: "infeed" }), "window-b", "take")).kind).toBe("mine");
+    } finally {
+      await rm(link);
+    }
+  });
+
+  it("never locks you out by your own lock when you opened the folder by another path while your drive was away", async () => {
+    const drive = path.join(root, "Z");
+    await symlink(root, drive, "junction");
+    const { helper, page } = await buildInWindow(drive);
+    await rename(drive, `${drive}-away`);
+    await openWorkspace(path.join(root, "Line A.kinemate"));
+    await rename(`${drive}-away`, drive);
+
+    // Its window now asks by the other path, every 3 s. The old one beats no more, so you can go on.
+    await expect.poll(async () => (await helper.state(await page(), "window-a")).kind).toBe("mine-stopped");
+    expect((await helper.act(await page(), "window-a", "take")).kind).toBe("mine");
+    expect((await helper.act(await page(), "window-a", "stop")).kind).toBe("free");
+  });
+
+  it("goes on building when the folder is on your list twice, and something looks at it by its other path", async () => {
+    const { helper, page } = await buildInWindow();
+    const link = path.join(root, "Z");
+    await symlink(root, link, "junction");
+    // As on a network drive that gives folders no number: nothing says that both are one folder.
+    const settings = await loadSettings();
+    const other = { ...settings.recentWorkspaces[0]!, id: randomUUID(), path: path.join(link, "Line A.kinemate") };
+    await writeFile(settingsPath(), JSON.stringify({ ...settings, recentWorkspaces: [...settings.recentWorkspaces, other] }));
+
+    // Home asks this for every workspace on your list.
+    const byZ = { root: other.path, moduleId: "infeed" };
+    await expect.poll(async () => (await helper.state(byZ, "window-b")).kind).toBe("theirs-alive");
+    expect((await helper.state(await page(), "window-a")).kind).toBe("mine");
+    expect(asked).toEqual([]);
   });
 });
 

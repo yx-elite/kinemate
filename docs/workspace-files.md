@@ -61,7 +61,7 @@ Line A.kinemate/
 
 | File or folder | What it holds | When it is written |
 |---|---|---|
-| `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved. | Once, when the workspace is made |
+| `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved: see [Copies, moves and other paths](#copies-moves-and-other-paths). | Once, when the workspace is made |
 | `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file or a video of it (MP4). A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
 | `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. | When the module is added |
 | `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike. | When the module is added, and when it is renamed |
@@ -133,6 +133,30 @@ STEP file (`?revision=rev01`) shows with the module's own look and motion. Both 
 the builder too, with a note on the stage and **Back to current**. The version that keeps the module
 just as it is now is marked Current and offers no Restore, which would change nothing.
 
+## Copies, moves and other paths
+
+Every page and every request names a workspace by its id on your recent list, and the list says where
+its folder is. A copy of a folder has the same id in its `workspace.json`. So when you open a folder
+by its path, Kinemate compares it with the folders your list has for that id:
+
+| What you open | What Kinemate does |
+|---|---|
+| A copy, such as a backup, while the first folder is still there | It counts as a new workspace. It gets its own id on your list, so Home shows both, each with its own pins and chats. Your open windows stay in the first folder. |
+| The same folder by another path, such as its network path instead of a drive letter, or a link | It is the workspace you have already, at the path you opened first. |
+| A folder that was moved or renamed | The list follows it. Its pins and chats stay with it. |
+| A backup you put back in the same place | The same workspace as before. |
+| A backup or a copy, while the first folder is gone | It takes the first one's place, with its pins and chats, like a move. |
+| A folder on your own disk, while the drive of the first one is away | A copy. The windows of the first one wait for its drive. |
+| A folder on another drive, while the drive of the first one is away | The same workspace: its drive may have a new letter or name. |
+
+"The same folder" means the same folder number on the same drive, not the same name. Nothing is
+written into the folders for this: a copy's own id is only in your settings, so opening a copy never
+changes anything for your team. Which folder is the first one and which is the copy only says which one
+your list had first.
+
+A few cases Kinemate can't tell. One folder that is shared twice, under two share names, counts as two
+workspaces. The builder lock still keeps you from building in both.
+
 ## Deleting a module or a workspace
 
 **A module** is deleted from its menu, after you type its name: "..." in its page header, or "..."
@@ -150,7 +174,7 @@ renames it anyway.
 **A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type
 its name. It is refused while anyone else may be building one of its modules (see
 [builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
-`workspace.json` still has the id on your recent list, so a folder that was moved or replaced is
+`workspace.json` still has the id it had when you opened it, so a folder that was moved or replaced is
 never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it, deleted, and
 taken off your recent list.
 
@@ -247,7 +271,8 @@ It holds:
   [ai-provider.md](ai-provider.md).
 - `defaultFolder`: where new workspaces go.
 - `recentWorkspaces`: the workspaces on your home page, up to 100, with where each folder is and
-  when you last opened it.
+  when you last opened it. A copy has an id of its own there, and `copyOf`, the id in its
+  `workspace.json`. See [Copies, moves and other paths](#copies-moves-and-other-paths).
 - `recentModules`: the modules you opened, up to 300, newest first, so the one you opened last stands first in its workspace.
 - `pinned`: the workspaces and modules you pinned to the top of their lists. A pin goes when you delete what it is on.
 - `welcomed`: true once you have finished the welcome page.
@@ -276,7 +301,8 @@ Next to it, two more things stay on this computer only, never in a workspace:
   `unpriced` when Kinemate has no price for the model, so the cost is unknown), how long, how it ended, and the plan's
   limit as the run left it, and
   `asked`, the start of what you asked (100 characters at most). Settings adds them up. A line a crash cut short is skipped.
-- `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The first line
+- `chats/<workspace id>/<module id>/<chat id>.jsonl`: each chat, with every turn. The workspace's id is
+  the one on your recent list, so a copy has its own chats. The first line
   names the workspace, the module, the revision, the first message (`hint`) and whether it asked to
   find what moves, the way, the model and when it started, so the list of past chats reads only
   that. Each other line is one event, added the moment it happens: each turn starts with what you

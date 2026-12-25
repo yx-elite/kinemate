@@ -22,6 +22,9 @@ export function displayPath(target: string): string {
   return target.startsWith(home + path.sep) ? `~${target.slice(home.length)}` : target;
 }
 
+/** The drive a path is on: `z:\`, `\\server\share\`, a Mac's `/Volumes/Share`, or `/` for a Mac's or Linux's own disk. */
+export const driveOf = (target: string) => /^\/Volumes\/[^/]+/.exec(target)?.[0] ?? path.parse(target).root.toLowerCase();
+
 /**
  * True for a folder on a network drive: a Windows share (\\server\share), a Windows drive letter
  * in `networkDrives` (such as "Z"), or a Mac volume under /Volumes/.
