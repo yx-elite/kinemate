@@ -1166,13 +1166,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const hideAnew = () => {
     hidden = filmHiding ? pathsOf(filmHiding) : ownHidden;
     if (!model || !parts) return;
-    // Hiding is at once: every see-through part turns solid with no fade, and it looks again.
-    const had = seeing.length > 0;
-    seeing = [];
+    // Hiding is at once, also of a see-through part. The others stay as they are until it looks again, so none blinks
+    // where a film goes on to a shot that hides other parts.
+    const [had, still] = [seeing.length, glassOf(glass.held())];
+    seeing = seeing.filter((path) => still.has(path));
     seeAgain = looking();
-    glass.clear();
+    glass.only(still);
     applyHidden();
-    if (had) tellSeeThrough?.(seeing);
+    if (seeing.length < had) tellSeeThrough?.(seeing);
     if (shape) shape.fromStart = undefined;
     facingSeen = undefined;
     mark();
@@ -2372,7 +2373,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       hidden = next;
       borrowed = keysOf(next);
       applyHidden();
-      return run();
+      return shades.aside(run);
     } finally {
       hidden = before;
       borrowed = outer;
