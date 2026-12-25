@@ -15,8 +15,9 @@ const SAVE_AFTER = 400;
 /**
  * One group of choices for how the module shows, such as its light, and a way to change it. `name`
  * is the group's key in look.json. In the window that builds (`canSave`), a change is saved to
- * `path` for everyone shortly after. In any other window it is only tried: it shows here, is never
- * saved, and `reset` brings back the saved choices. Each change goes into `history`, so you can undo it.
+ * `path` for everyone shortly after, and goes back when that fails. In any other window it is only
+ * tried: it shows here, is never saved, and goes back to the saved choices with `reset`, or once this
+ * window builds. Each change goes into `history`, so you can undo it.
  * When the builder saves a new choice while you watch, it shows here too, unless you tried one of
  * your own: that stays until `reset`, which then brings back the new one, also when the builder
  * saved the same meanwhile.
@@ -30,7 +31,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   }, [chosen]);
   /** What the module's file holds, as far as this window knows. */
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
-  /** Whether you tried a choice of your own while someone else builds. Only Reset ends it. */
+  /** Whether you tried a choice of your own while someone else builds. Reset ends it, and building here does. */
   const [trying, setTrying] = useState(false);
   const own = useOwnSaves<T>(canSave);
   /** How many saves are waiting or on their way. */
@@ -57,15 +58,23 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     setBehind(false);
     history.forget(name);
   }
+  if (trying && canSave) setTrying(false);
+  /** Goes back to what is saved. Undo hears of it, or it would step to a choice that was never saved. */
+  const goBack = () => {
+    setChosen(kept);
+    history.found(name, kept);
+  };
+  // Not saved, not on its way there and not only tried: the choice was refused, or you tried it before you built.
+  if (!trying && saving === 0 && !same(chosen, kept)) goBack();
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(undefined);
   /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
 
-  /** Shows `next`, and saves it in the window that builds. */
+  /** Shows `next`, and saves it in the window that builds. A window that doesn't build only tries it, for itself. */
   function put(next: T) {
     newest.current = next;
     setChosen(next);
-    if (!canSave) return;
+    if (!canSave) return setTrying(true);
     if (waiting.current) clearTimeout(waiting.current.timer);
     else setSaving((count) => count + 1);
     const send = () => {
@@ -86,9 +95,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
 
   /** Changes the choice to `next`. An `alone` change, such as a shot you add, is one undo step of its own, however quick the next one. */
   function change(next: T, alone = false) {
-    // A window that doesn't build only tries a choice, for itself.
     history.record(name, newest.current, next, { alone, personal: !canSave });
-    if (!canSave) setTrying(true);
     put(next);
   }
 
@@ -110,7 +117,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
 
   const state: LookState = saving > 0 ? "saving" : same(chosen, kept) ? "saved" : "trying";
   const reset = () => {
-    setChosen(kept);
+    goBack();
     setTrying(false);
   };
   return { chosen, newest: () => newest.current, change, state, reset };

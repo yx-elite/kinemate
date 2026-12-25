@@ -102,7 +102,7 @@ does.
 - In the window that builds, each change is saved for everyone 0.4 s after the last one, so a
   slider you drag saves once. The chip at the top says "Saving" and then "Saved".
 - Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
-  **Reset** brings back the saved light. Nothing is written.
+  **Reset** brings back the saved light, and so does **Start building**. Nothing is written.
 - **Reset scene**, **Reset materials** and **Reset quality** take every choice of their tab back.
   With a part selected, the Materials tab offers **Reset this part** instead.
 - The "i" beside a setting's name says what it does, only when asked.
@@ -743,8 +743,8 @@ it. It asks three short questions, each with an "i" that says what it means:
 | Where the floor is | The floor's height in mm, or "Lowest point" | **Click a face**, or **Lowest point** |
 
 - The builder's choices are saved for everyone in the module's `placement.json` (see
-  [workspace-files.md](workspace-files.md)). Anyone else's choice lasts until they leave the page,
-  and a short note says so.
+  [workspace-files.md](workspace-files.md)). Anyone else's choice lasts until they leave the page
+  or start building, and a short note says that only they see it.
 - It is the module's own data, not part of its look: a layout of many modules will read it later to
   stand each module in the line.
 

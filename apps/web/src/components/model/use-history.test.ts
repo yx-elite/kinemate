@@ -68,6 +68,7 @@ async function stage({ canEdit = true } = {}) {
       await page.does(() => page.now.history.redo());
       await lands();
     },
+    reset: (name: Group) => page.does(() => page.now.choices[name].reset()),
     /** Building starts or stops here. */
     async builds(on: boolean) {
       sent.canEdit = on;
@@ -204,13 +205,29 @@ describe("Undo and Redo when only you build", () => {
     expect(file.look[name]).toEqual(mine);
   });
 
-  it("take back a look you tried before you started building", async () => {
-    const [saved, mine] = GROUPS.light;
-    const here = await stage({ canEdit: false });
-    await here.change("light", mine);
-    await here.builds(true);
+  it("take back your last saved change, never one that was refused", async () => {
+    const [first, saved, refused] = GROUPS.views;
+    const here = await stage();
+    await here.change("views", saved);
+    file.refuses = true;
+    await here.change("views", refused);
+    file.refuses = false;
+    expect(here.shows("views")).toEqual(saved);
     await here.undo();
+    expect(file.look.views).toEqual(first);
+  });
+
+  it.each(["when you start building", "with Reset"])("never save a look you only tried, once it went back %s", async (how) => {
+    const [saved, once, twice] = GROUPS.light;
+    const here = await stage({ canEdit: false });
+    await here.change("light", once);
+    await here.change("light", twice);
+    if (how === "with Reset") await here.reset("light");
+    await here.builds(true);
     expect(here.shows("light")).toEqual(saved);
+    expect(here.history().canUndo).toBe(false);
+    await here.undo();
+    expect([here.shows("light"), file.look.light]).toEqual([saved, saved]);
   });
 });
 

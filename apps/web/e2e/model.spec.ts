@@ -1051,7 +1051,7 @@ test("Show only leaves out the rest of the machine, keeps what you hid, and the 
   await expect(preview(page)).toHaveAttribute("data-hidden", yours!);
 });
 
-test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", { tag: ["@model"] }, async ({ page }) => {
+test("the builder saves views for everyone, renames and moves them, and Shift and a number go back to one", { tag: ["@model"] }, async ({ page, baseURL }) => {
   await processed(page, conveyor);
   // Views jump instead of gliding, so each picture is taken where the camera ends.
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1109,6 +1109,15 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await page.keyboard.press("Escape");
   await page.keyboard.press("ControlOrMeta+z");
   await expect.poll(names).toEqual(["From above", "Right end"]);
+
+  // Another window of yours builds while a name is typed here: the field goes, and the name stays as it is saved.
+  await page.getByRole("button", { name: "Views" }).click();
+  await views.getByRole("button", { name: "Rename Right end" }).click();
+  await views.getByLabel("New name for Right end").fill("Mine");
+  await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
+  await expect(views.getByLabel("Name of the view")).toBeHidden({ timeout: 10_000 });
+  await expect(views.getByLabel("New name for Right end")).toBeHidden();
+  await expect(views.getByRole("listitem")).toContainText(["From above", "Right end"]);
 });
 
 test("a view that says its parts frames them afresh from its own side", { tag: ["@model"] }, async ({ page }) => {
@@ -1169,7 +1178,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
 });
 
-test("someone who isn't building can try a light, it is never saved, and Reset brings the saved one back", { tag: ["@look", "@teamwork"] }, async ({ page }) => {
+test("someone who isn't building can try a light, it is never saved, and Reset or starting to build brings the saved one back", { tag: ["@look", "@teamwork"] }, async ({ page }) => {
   await processed(page, conveyor);
   await stopWithoutSaving(page);
   await page.getByRole("link", { name: "Look" }).first().click();
@@ -1186,7 +1195,16 @@ test("someone who isn't building can try a light, it is never saved, and Reset b
 
   await banner.getByRole("button", { name: "Reset" }).click();
   await expect(banner).toBeHidden();
-  await expect(lookPanel(page).getByRole("radio", { name: "Top", exact: true })).toBeChecked();
+  const top = lookPanel(page).getByRole("radio", { name: "Top", exact: true });
+  await expect(top).toBeChecked();
+
+  await lookPanel(page).getByRole("radio", { name: "Side" }).click();
+  await expect(banner).toBeVisible();
+  await page.getByRole("main").getByRole("button", { name: "Start building" }).click();
+  await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
+  await expect(banner).toBeHidden();
+  await expect(top).toBeChecked();
+  await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Saved");
 });
 
 /**
