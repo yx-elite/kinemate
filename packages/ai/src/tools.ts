@@ -159,7 +159,8 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
     case "remove_shot":
       return { words: t("ai.doing.removingShot"), paths: [] };
     case "hide_in_tour":
-      return { words: t("ai.doing.hidingParts"), paths: [...pathsIn(input.hide), ...pathsIn(input.show)] };
+      // No paths: the view would go to those parts, away from the film you are asked about.
+      return { words: t("ai.doing.hidingParts"), paths: [] };
     case "web_search":
       return { words: typeof input.query === "string" && input.query.trim() ? t("ai.doing.searchingWebFor", { words: input.query.trim() }) : t("ai.doing.searchingWeb"), paths: [] };
     case "web_fetch": {
