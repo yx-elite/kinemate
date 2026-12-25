@@ -2,19 +2,17 @@ import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { InitializeResponse, McpServerStdio, SessionConfigOption } from "@agentclientprotocol/sdk/unstable";
 import { t } from "@kinemate/words";
+import { isObject } from "../program-lines.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
-import { isObject } from "./connection.ts";
-import { type AcpProgram, ACP_PROGRAMS, SERVER_NAME } from "./programs.ts";
-
-/** Kinemate's version, as it introduces itself in `initialize`. */
-export const KINEMATE_VERSION = "0.1.0";
+import { TOOLBOX } from "../tools.ts";
+import { type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
 
 /** The first line of an instructions file Kinemate writes, so it knows the file is its own. */
 const MARK = "<!-- Kinora's instructions. Kinemate writes this file before every run: changes are lost. -->";
 
 /** The tool box as an MCP server the program starts, exactly as the Claude Code adapter starts it. */
 export function toolboxServer(python: string, folder: string): McpServerStdio {
-  return { name: SERVER_NAME, command: python, args: ["-m", "kinemate_toolbox", folder], env: [{ name: "PYTHONUTF8", value: "1" }] };
+  return { name: TOOLBOX, command: python, args: ["-m", "kinemate_toolbox", folder], env: [{ name: "PYTHONUTF8", value: "1" }] };
 }
 
 /** The value at `keys` inside `value`, or undefined. */

@@ -5,11 +5,12 @@ import { t } from "@kinemate/words";
 import { type Ending, type Run, type RunSettings, withKey } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { priceOf } from "../prices.ts";
+import { type Direction, isObject, stderrLine } from "../program-lines.ts";
 import { type Attempt, type AttemptInput, noPriceWords, startRunWith } from "../run.ts";
-import { type AcpPeer, type Direction, initializeParams, isObject, openAcp, stderrLine } from "./connection.ts";
+import { type AcpPeer, initializeParams, openAcp } from "./connection.ts";
 import { type AcpKind, type AcpProgram, ACP_PROGRAMS } from "./programs.ts";
 import { AcpReader } from "./reader.ts";
-import { choices, configOption, goOnWith, KINEMATE_VERSION, launchArgs, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
+import { choices, configOption, goOnWith, launchArgs, NoInstructions, placeInstructions, sessionMeta, toolboxServer } from "./session.ts";
 
 /** What a run needs to reach an ACP program: which one, where it is and, when it takes one, a saved API key. */
 export type AcpConnection = {
@@ -146,7 +147,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
         },
       );
       const { agent } = peer;
-      const initialized = await agent.request<InitializeResponse>("initialize", initializeParams(KINEMATE_VERSION));
+      const initialized = await agent.request<InitializeResponse>("initialize", initializeParams());
       const mcpServers = [toolboxServer(settings.python, settings.folder)];
       let options: SessionConfigOption[] | null | undefined;
       if (resume) {

@@ -131,6 +131,13 @@ describe("saveVersion", () => {
     expect((await ids()).sort()).toEqual(saved.sort());
   });
 
+  it("makes the versions folder when the module has none", async () => {
+    await importFile("a");
+    await rm(versions(), { recursive: true });
+    expect(await saveVersion(held)).toMatchObject({ version: { id: "v001" } });
+    expect(await saveNew("b")).toMatchObject({ version: { id: "v002" } });
+  });
+
   it("follows v999 with v1000, and lists v1000 first", async () => {
     await importFile("a");
     await mkdir(path.join(versions(), "v999"));

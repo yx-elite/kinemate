@@ -1,6 +1,12 @@
 import { type ChildProcess, spawn } from "node:child_process";
 import { commandFor } from "@kinemate/programs";
 
+/** Kinemate's version, as it introduces itself in `initialize`. */
+export const KINEMATE_VERSION = "0.1.0";
+
+/** Which way a frame went: Kinemate sent it, or the program did. */
+export type Direction = "send" | "receive";
+
 /** A program Kinemate started, which talks one line at a time on its standard input and output. */
 export type LinesProgram = {
   child: ChildProcess;

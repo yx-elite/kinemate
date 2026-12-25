@@ -3,7 +3,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { CurrentFile, ProposalFile, type ProposalListed } from "@kinemate/schema";
 import { tryCreateFolder } from "./fs/create-new.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, removeUnfinished } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, newestRecord, removeRecordLeftovers } from "./fs/numbered-folders.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
@@ -62,7 +62,4 @@ const numberOf = (id: string) => Number(id.slice(1));
 export const newestProposal = async (paths: ModulePaths) => (await newestRecord(proposalsIn(paths))) ?? undefined;
 
 /** Deletes what a crashed save left in a module: its folder, and numbered folders without proposal.json from older Kinemates. */
-export async function removeProposalLeftovers(paths: ModulePaths): Promise<void> {
-  const temps = (await namesIn(paths.proposals)).filter((name) => name.startsWith(SAVING));
-  await Promise.all([...temps.map((name) => rm(path.join(paths.proposals, name), { recursive: true, force: true })), removeUnfinished(proposalsIn(paths))]);
-}
+export const removeProposalLeftovers = (paths: ModulePaths) => removeRecordLeftovers(proposalsIn(paths), SAVING);

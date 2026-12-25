@@ -1,14 +1,11 @@
 import type { ChildProcess } from "node:child_process";
 import { t } from "@kinemate/words";
-import { isObject, startWithLines, stderrLine } from "../program-lines.ts";
+import { type Direction, isObject, KINEMATE_VERSION, startWithLines, stderrLine } from "../program-lines.ts";
 import { CODEX } from "./home.ts";
 
 // Codex's app server speaks JSON-RPC over its standard input and output, one frame per line, without
 // the "jsonrpc" field. A frame with `method` and `id` is a request, with `method` only a
 // notification, with `id` only an answer.
-
-/** Which way a frame went: Kinemate sent it, or Codex did. */
-export type Direction = "send" | "receive";
 
 /** An error answer from Codex, with its code. */
 export class CodexError extends Error {
@@ -108,9 +105,6 @@ export function openCodex(program: string, options: { cwd: string; env: Record<s
     notify: (method, params) => send(params === undefined ? { method } : { method, params }),
   };
 }
-
-/** Kinemate's version, as it introduces itself in `initialize`. */
-export const KINEMATE_VERSION = "0.1.0";
 
 /** The `initialize` request Kinemate sends. No experimental methods, and no attestation. */
 export function initializeParams() {

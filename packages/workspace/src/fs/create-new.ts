@@ -1,6 +1,6 @@
 import { mkdir, open, readFile, rm, rmdir } from "node:fs/promises";
 import path from "node:path";
-import { FolderNotFoundError } from "../errors.ts";
+import { FolderNotFoundError, ModuleNotFoundError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 /**
@@ -24,6 +24,17 @@ export async function createNewFolder(folder: string, fill: () => Promise<void>)
 export function tryCreateFolder(folder: string): Promise<boolean> {
   // Not recursive: an existing folder must fail, never be reused.
   return created(folder, () => mkdir(folder));
+}
+
+/** Makes `folder` in a module that has none yet. Not recursive: a module someone removed must not come back as an empty folder. */
+export async function makeModuleFolder(folder: string): Promise<void> {
+  try {
+    await mkdir(folder);
+  } catch (error) {
+    const code = (error as NodeJS.ErrnoException).code;
+    if (code === "ENOENT") throw new ModuleNotFoundError();
+    if (code !== "EEXIST") throw error;
+  }
 }
 
 /**

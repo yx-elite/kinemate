@@ -1,10 +1,7 @@
 import type { ChildProcess } from "node:child_process";
 import { type AnyMessage, type ClientContext, client, PROTOCOL_VERSION, RequestError } from "@agentclientprotocol/sdk/unstable";
 import { t } from "@kinemate/words";
-import { isObject, startWithLines, stderrLine } from "../program-lines.ts";
-
-/** Which way a frame went: Kinemate sent it, or the program did. */
-export type Direction = "send" | "receive";
+import { type Direction, isObject, KINEMATE_VERSION, startWithLines, stderrLine } from "../program-lines.ts";
 
 /** What the program sends that Kinemate answers or reads. The params are as the program sent them. */
 export type AcpHandlers = {
@@ -33,8 +30,8 @@ export type AcpPeer = {
 export const CLIENT_CAPABILITIES = { fs: { readTextFile: false, writeTextFile: false }, terminal: false };
 
 /** The `initialize` request Kinemate sends. */
-export function initializeParams(version: string) {
-  return { protocolVersion: PROTOCOL_VERSION, clientCapabilities: CLIENT_CAPABILITIES, clientInfo: { name: "kinemate", title: "Kinemate", version } };
+export function initializeParams() {
+  return { protocolVersion: PROTOCOL_VERSION, clientCapabilities: CLIENT_CAPABILITIES, clientInfo: { name: "kinemate", title: "Kinemate", version: KINEMATE_VERSION } };
 }
 
 /**
@@ -89,5 +86,3 @@ export function openAcp(program: string, args: readonly string[], options: { cwd
   void exited.then(() => connection.close(new Error(stderrLine(stderr()) || t("ai.problems.programEnded"))));
   return { agent: connection.agent, child, exited, stderr };
 }
-
-export { isObject, stderrLine } from "../program-lines.ts";

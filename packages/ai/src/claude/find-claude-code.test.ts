@@ -1,6 +1,7 @@
 import path from "node:path";
 import { describe, expect, it } from "vitest";
-import { type Computer, findClaudeCode, loginShellPath } from "./find-claude-code.ts";
+import { type Computer, loginShellPath } from "../search.ts";
+import { findClaudeCode } from "./find-claude-code.ts";
 import { npmLauncher, pnpmLauncher, put, scratchFolder } from "./test-helpers.ts";
 
 /** A pretend Windows computer whose user folder is `home`, with nothing on its search path. */
