@@ -61,7 +61,7 @@ import { createShades, SUN_ONLY } from "./shades.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
-import { type Direction, type Face, turnOf } from "./placement.ts";
+import { type Direction, turnOf } from "./placement.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -448,8 +448,6 @@ export type Stage = {
   resetView(): void;
   /** Like `resetView`, and takes a section cut away too: the machine as it opened. */
   showWhole(): void;
-  /** Draws the scene now and gives it as a WebP picture (a data URL), such as for a module's card. */
-  snapshot(): string;
   /** Frames the whole model from the side the camera looks from now. */
   fitView(): void;
   /** Frames the whole model from `side`. From below, the camera may stay under the floor until you turn it back above. */
@@ -1373,7 +1371,6 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   };
   canvas.addEventListener("pointerdown", (event) => {
     letGo();
-    if (!event.isPrimary) return;
     if (event.pointerType !== "touch" || !event.isPrimary || !tellMenu) return;
     const at = { x: event.clientX, y: event.clientY };
     const { pointerId } = event;
@@ -2459,7 +2456,6 @@ async function show(src: string, sameMachine: boolean) {
     tellSizes?.(sizes);
     mark();
     measure();
-    placeCut();
     if (old && sameMachine) {
       refit();
       dirty = true;
@@ -2483,11 +2479,6 @@ async function show(src: string, sameMachine: boolean) {
     showWhole() {
       cutTo(null, true);
       aim(CAMERA_FROM, true);
-    },
-    snapshot() {
-      // Read in the same task as the draw: the browser clears the picture once it is on screen.
-      render();
-      return renderer.domElement.toDataURL("image/webp", 0.85);
     },
     fitView: () => aim(lookingFrom(), true),
     viewFrom: (side) => aim(directionOf(side), true),

@@ -69,10 +69,6 @@ export function createShades() {
   return {
     /** Add this beside the model, in the same frame. */
     group,
-    /** Whether the shades cast the shadow now. */
-    get cast() {
-      return shades.length > 0;
-    },
     forget,
     /**
      * Makes the shades of the parts in `standing`, as they were drawn, a copy at a time: nothing changes until the

@@ -39,16 +39,16 @@ describe("createShades", () => {
     pallets.setMatrixAt(2, new Matrix4().makeScale(0, 0, 0));
     const making = shades.make(standing, parts, lift, [], own);
     making.next();
-    expect([shades.cast, frame.castShadow]).toEqual([false, true]);
+    expect([shades.group.children.length, frame.castShadow]).toEqual([0, true]);
     Array.from(making);
-    expect(shades.cast).toBe(true);
+    expect(shades.group.children.length).toBe(2);
     expect([frame.castShadow, pallets.castShadow]).toEqual([false, false]);
     expect(reach(shades)).toEqual([
       [-0.5, 4.5, 3],
       [5.5, 6.5, 1],
     ]);
     shades.forget();
-    expect([shades.cast, frame.castShadow, pallets.castShadow]).toEqual([false, true, true]);
+    expect([shades.group.children.length, frame.castShadow, pallets.castShadow]).toEqual([0, true, true]);
   });
 
   it("casts from the faces each part casts from", () => {
