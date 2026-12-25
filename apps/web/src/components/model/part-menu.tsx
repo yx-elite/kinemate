@@ -9,7 +9,7 @@ import { at } from "@/components/action-menu";
 import { Keys } from "@/components/keys";
 import { steadyRows } from "./menu-rows";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
 
 /**
  * One row of a menu on the stage: its icon and words, the key that does the same, and what it does, the page
@@ -57,11 +57,8 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
   );
 }
 
-/** What a row says at its right, in quiet words. */
-const Detail = ({ children }: { children: string }) => <span className="ml-auto pl-4 text-xs text-muted-foreground tabular-nums">{children}</span>;
-
 /** The rows of a menu, and of the smaller menu a row opens. */
-function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string) => void }) {
+export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string) => void }) {
   return entries.map((entry, index) => {
     if (entry === "line") return <DropdownMenuSeparator key={`line-${index}`} />;
     const Icon = entry.icon;
@@ -75,7 +72,7 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
       <>
         {name}
         {(entry.shortcut || entry.keys) && <Keys id={entry.shortcut} keys={entry.keys} className="ml-auto pl-4 pointer-coarse:hidden" />}
-        {entry.detail && <Detail>{entry.detail}</Detail>}
+        {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
         {entry.on && <Check className={entry.detail ? undefined : entry.shortcut || entry.keys ? "pointer-coarse:ml-auto" : "ml-auto"} />}
       </>
     );
@@ -84,7 +81,7 @@ function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id: string
         <DropdownMenuSub key={entry.id ?? entry.label}>
           <DropdownMenuSubTrigger>
             {name}
-            {entry.detail && <Detail>{entry.detail}</Detail>}
+            {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
             <ChevronRight className={cn("text-muted-foreground", !entry.detail && "ml-auto")} />
           </DropdownMenuSubTrigger>
           <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} className="w-auto min-w-36">

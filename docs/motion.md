@@ -494,6 +494,25 @@ or S, plays it on the whole stage of the Motion page. On Model and Look the same
 Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
 timeline, in the camera's row (below).
 
+**Several tours.** A machine can have up to 20 tours, such as a long film for a customer and a short clip. They
+are a list in `look.json` (`tours`), and the first one is the main tour: it is open when you come to the Motion page,
+and it plays wherever nobody picked one. Each tour has its own shots and its own look for the words. The name in the
+camera's row opens the menu of the tours, with how long each film is:
+
+- **Open another one.** The camera's row, Camera view, Play and Kinora all work on the open tour. It
+  stays open while you are on Model or Look, and nothing is saved: the next time you open the module it is the main
+  one again. An undo or a redo that changes another tour opens that one, so you see what came back.
+- **New tour** adds a copy of the open one, one made from the motion, or an empty one. It opens at once, with
+  its name ready to type over. **Ask Kinora for one** writes `/tour` for you.
+- **Rename**, **Set as main** and **Delete…** are for the open one. Delete asks first, and says which tour becomes the
+  main one. The only tour can't be deleted. Each of these is one undo step.
+- **Someone who only watches** can open and play every tour, and try how its words look for themselves.
+
+A tour with no `shots` is made from the motion. One with an empty list has none yet: it has no film to play or
+share, and **+** adds its first shot. The names and the list are in `lib/tours.ts`, and the open tour in
+`tour/use-showcase.ts`. Two tours may have shots of the same id, as a copy does. So the chosen shot, a shot that
+plays alone and all else that belongs to one tour goes as another one opens (`use-camera-line.ts`).
+
 **Shots.** A tour is a list of up to 100 shots (`Tour` in `@kinemate/schema`). Each has a title (48
 characters at most), maybe a few words, the parts it frames (the whole machine without them), the
 side it looks from (one of nine, from back left to front right, or the top), how the camera moves
@@ -518,8 +537,8 @@ As the poses are kept for one moment, they are taken along when that moment chan
 shot starts with another step, follows another thing or does another move. The picture it starts with stays
 the same.
 
-A change of the motion, yours or Kinora's, takes them along too (`goAlong` in `use-showcase.ts`), such as when you
-delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
+A change of the motion, yours or Kinora's, takes them along too, in every tour (`goAlong` in `use-showcase.ts`), such as
+when you delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
 films the thing. It is no step of Undo of its own: an undo, a redo and a refused save change the motion too, and take
 the cameras along the same way (`changeAlong` in `use-choice.ts`). The page remembers how each camera was set, and
 where it stood with each motion since (`Way`). So every way back ends exactly where it was.
@@ -611,14 +630,15 @@ its length all use it (`packages/schema/src/tour.ts`):
   before that step, the first of them gets shorter, but never under 3 s. Else they open the first loop,
   and the step's shot comes when it can.
 
-**The tour made from the motion.** Until the builder changes it, the tour is made from the cycle
+**The tour made from the motion.** Until the builder changes a shot of it, such a tour is made from the cycle
 (`autoTour` in `apps/web/src/components/tour/auto-tour.ts`): the whole machine orbited, then the belts
 and moving groups one after the other, then one full cycle pulled back from. Each mover is shown in a
 move out from where it stands, such as a lift going up, never in one that brings it home. Movers that
 always move at the same times, such as the four rods of a clamp, share one shot. A belt is followed
 with a slide, a lift craned, a slide pushed in on and a turn orbited. Each shot lasts as long as its
-step and a little, at most 8 s. A machine with many movers gets shorter shots, at most 6 s or 5 s, so they
-all fit in the 80 s between the first shot and the last.
+step and a little, at most 8 s. The shots between the first and the last take 40 s at most, so the tour is
+about a minute, short enough to post, and a video of it is the same tour. A machine with many movers gets shorter
+shots, at most 6 s or 5 s, and those that still don't fit are left out.
 
 The tour stands on the line from the start of the cycle, and never just waits for the next step
 (`planOf`):
@@ -651,12 +671,12 @@ made is never settled: it keeps its own sides, glass and ways in.
 A shot of parts films them close and low, as a camera beside the machine (see "The tour's camera"
 in `docs/viewer.md`).
 
-**The camera's row.** The first row of the timeline, pinned under the ruler, holds the tour's shots
+**The camera's row.** The first row of the timeline, pinned under the ruler, holds the open tour's shots
 (`timeline/camera-row.tsx`). Each stands over the time it shows, as pictures of what its camera sees, with its
 move and as much of its title as fits, which stay in sight while you move along the time. Between two shots a line is
 a glide, a dark block a fade, and a bare seam a cut; zoomed in, a small button there picks another way. Thin dashes are
 a part that no shot shows, which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on
-through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the row's name. The row is 44 px high.
+through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the tour's name. The row is 44 px high.
 Folded it is 32 px, room enough for that choice, and each shot keeps the icon of its move and its title.
 
 - **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and
@@ -670,17 +690,18 @@ Folded it is 32 px, room enough for that choice, and each shot keeps the icon of
   the thing's `parts`, so they stay solid, and **Kinemate's framing** frames them.
 - A right-click on a shot plays from it, splits it at the playhead (⌘B), makes a second one of it, sets its
   way in and what it looks through, and deletes it (Delete). Shift and an arrow key move the chosen one.
-- The row's "..." plays the tour, sets how its words look, adds a cycle, asks Kinora for a tour, and makes the
-  tour from the motion again.
+- The tour's name opens the menu of the tours (above). It also plays the tour, sets how its words look and adds a
+  cycle.
 
-A tour made from the motion says so on the timeline's bar, and **Automatic** beside the row's name when it has one cycle. The first change makes it yours: it is then never made
+A tour made from the motion says so on the timeline's bar. The first change makes it yours: it is then never made
 again by itself. One that changes nothing, such as a shot dropped where it was, leaves
-it automatic. Every change is one change of `look.json` (`tour`), so the stage's Undo takes it back. Quick
+it automatic. For a fresh one, add a new tour from the motion. Every change is one change of `look.json` (`tours`), so
+the stage's Undo takes it back. Quick
 changes to one thing, such as a slider you pull, are one step of Undo together. A shot or a point of a walk
 that you add or take away is always a step of its own (`alone` in `use-choice.ts`). A
 shot needs no approving, unlike a step: it only says what the film shows, never how the machine moves. Only the
 builder changes the shots; everyone sees and plays them. The sums are in `lib/tour-edits.ts` and
-`timeline/camera-layout.ts`, and the line itself in `tour/use-camera-line.ts`. A phone has no camera's row.
+`timeline/camera-layout.ts`, and the line itself in `tour/use-camera-line.ts`. A phone has no camera's row, so it plays the main tour.
 
 **The pictures.** The 3D view draws each shot's picture once, one at a time, and keeps it, so Undo draws
 nothing again (`use-shot-pictures.ts`). They are framed for the film's 16:9, not for the window you have, and
@@ -721,8 +742,8 @@ looks at there, **+** for one more a few steps on, and the eye height. Under **M
 looks through, the side it looks from, and **Kinemate's framing**, which takes its own camera off again.
 **Play shot** plays it alone.
 
-**Looks.** Three ways to show the words, picked in the row's "..." or while the tour plays, and saved
-in `look.json` as `tour.look`:
+**Looks.** Three ways to show the words, picked in the menu of the tours or while the tour plays, and saved
+with the tour (`look`):
 
 - **Cinema** (the default): black bars above and below, and the title large at the bottom left.
 - **Caption**: the shots as chapters along the top, and a band along the bottom with the shot's
@@ -739,26 +760,28 @@ motion the camera cuts from shot to shot and holds still in each.
 **Kinora.** `/tour` asks Kinora for a tour. It reads `tour_guide` first: how to film any machine,
 as a film crew would, with this machine's numbers and where each product stands as each step starts.
 Then it answers with `suggest_tour`, placing each camera close to what it shows, and its card in the
-chat plays the tour from any shot; **Use tour** puts its shots on the timeline, and Undo brings yours back (see
-"Suggested tour" in `docs/ai-runs.md`).
+chat plays the tour from any shot; **Use tour** adds it to your tours as "Kinora's tour" and opens it, and Undo takes it
+away again (see "Suggested tour" in `docs/ai-runs.md`).
 
 **Kinora and the camera's row.** Kinora also reads the shots you have and changes them: "make shot 6 closer",
-"walk in from the front", "the end is too slow". **Chat with Kinora** in the Shot panel puts that shot in your
-message. Unlike your own edits, its changes wait for you, with **Ask before Kinora changes the motion** on. The
+"walk in from the front", "the end is too slow". It works on the tour that is open as you send the message,
+whichever you open after that. **Chat with Kinora** in the Shot panel puts that shot in your message. Unlike your own
+edits, its changes wait for you, with **Ask before Kinora changes the motion** on. The
 card says what changes, such as "Shot 6: closer, 3.1 to 1.9 m away" or "3 shots: shorter, 15 to 9 s" with a row
-for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, there are two tours
+for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, there are two versions of that tour
 (`version` in `use-camera-line.ts`):
 
 - **Now / Kinora's**, on the film in Camera view, picks the one you see: the film, the row, the pictures and
   the Shot panel all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
 - **On the row** a changed shot is washed out, with an edge in the live colour and its number (`shot-ghost`). Its old place
   is a dashed outline (`bar-was`).
-- **What opens by itself, once:** one changed shot opens in Camera view, a new walk in Free view with its way on
+- **What opens by itself, once:** the tour it is for, if you have another one open. Then one changed shot opens in
+  Camera view, a new walk in Free view with its way on
   the floor, and for a removed one the film shows what comes in its place. Several changed shots only turn the
   row to the cycle they are in. The panels stay as they are, so the chat you are in is never covered: click the shot to
   see its panel.
-- **Nothing of the tour can be changed meanwhile**: not on the row or in the Shot panel, not with **Use tour**, and Undo
-  waits at the tour's last step (`held` in `use-history.ts`). A bar you were dragging still goes where you let go
+- **No shot of that tour can be changed meanwhile**, on the row or in the Shot panel, and it can't be deleted. Undo
+  waits at the last step of any tour (`held` in `use-history.ts`). A bar you were dragging still goes where you let go
   of it (`keep` in `use-camera-line.ts`). If it was the same shot, Accept writes nothing, and Kinora reads the
   line again.
 

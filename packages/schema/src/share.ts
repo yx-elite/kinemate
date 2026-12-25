@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { TourShot } from "./look.ts";
+import { Tours } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
 import { refusing } from "./said.ts";
@@ -57,10 +57,10 @@ export const VIDEO_ENDING = ".mp4";
 export const ShareName = z.string().trim().superRefine(refusing(nameProblem));
 
 /**
- * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, and the
- * tour the builder made, if any. It never leaves this computer, so its parts keep their own names.
+ * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, and its
+ * showcase tours, the main one first. It never leaves this computer, so its parts keep their own names.
  */
-export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, shots: z.array(TourShot).optional() });
+export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, tours: Tours });
 export type FilmSet = z.infer<typeof FilmSet>;
 
 /** What the Share window shows before anything is saved: what there is to choose from, and what the player would get. */

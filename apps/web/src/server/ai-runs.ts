@@ -31,6 +31,7 @@ import {
   type RunModel,
   type RunNews,
   type SentLine,
+  type Tours,
   timing,
   undoChanges,
   USAGE_ASKED_LENGTH,
@@ -74,8 +75,9 @@ import { helperBuilders } from "./builders";
 import { inKeychain } from "./in-keychain";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type ModuleRef, moduleKey } from "./module-ref";
-import { lineOf, ownShots, saveShots, tourNow } from "./tour-line";
-import { madeTour, shotsBefore } from "@/lib/kinora-shots";
+import { lineOf, readTours, saveTours, tourNow } from "./tour-line";
+import { madeTour, shotsBefore, tourOfChange } from "@/lib/kinora-shots";
+import { changeTour } from "@/lib/tours";
 
 /**
  * How long Kinora may go without doing anything (no words, no tool use) before the run stops, not
@@ -145,6 +147,13 @@ export class UndoClashError extends KinemateError {
   }
 }
 
+/** The tour Kinora's change went into is deleted, so there is nothing to undo it in. Nothing was undone. */
+export class TourGoneError extends KinemateError {
+  constructor() {
+    super("TOUR_GONE", say("ai.chat.tourGone"));
+  }
+}
+
 /** How this computer talks to Claude, and the Python that runs the tool box. */
 export type Setup = { connection: Connection; python: string };
 
@@ -153,7 +162,7 @@ type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 
 /** What goes with a message: the steps, the shots of the tour and the things of the machine you chose for it. */
 type Pointed = { steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] };
-/** `line` is the showcase tour as the page showed it when you sent the message: the chat doesn't keep it. */
+/** `line` is the showcase tour that was open as you sent the message, as the page showed it: the chat doesn't keep it. */
 type Turn = { message: string; find: boolean; choice: Choice; line?: SentLine } & Pointed;
 
 /**
@@ -746,9 +755,10 @@ export function createRuns({
 
     /**
      * Takes back Kinora's changes in the module's chat `id`: the change `change`, or every one it
-     * made when left out (Undo all), and gives the saved motion. The motion and the tour change
-     * together, or neither does. Refuses with `UndoClashError`, before anything is written, when a step or a
-     * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost.
+     * made when left out (Undo all), and gives the saved motion. The motion and the tours change
+     * together, or neither does. Refuses, before anything is written, with `UndoClashError` when a step or a
+     * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost, and with
+     * `TourGoneError` when a tour they touched is deleted.
      * The chat notes what was undone. For the module's builder; `workspaceId` names the workspace for the
      * chat file.
      */
@@ -758,15 +768,15 @@ export function createRuns({
       const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
       if (made.length === 0) throw new NothingToUndoError();
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
-      const [steps, groups, shots] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups), made.flatMap((found) => found.shots)];
+      const [steps, groups] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups)];
       const { changes, clashes } = undoChanges(motion, steps, groups);
-      const own = shots.length > 0 ? await ownShots(held) : undefined;
-      const tour = shots.length > 0 ? shotsBefore(own, shots, madeTour(current.events), timing((await playing(held))?.steps ?? [])) : undefined;
-      const names = [...clashes.map((step) => stepName(motion, steps, step)), ...(tour?.clashes ?? [])];
+      const filmed = made.filter(({ shots }) => shots.length > 0);
+      const back = filmed.length > 0 ? await toursBefore(held, filmed, current.events) : undefined;
+      const names = [...clashes.map((step) => stepName(motion, steps, step)), ...(back?.clashes ?? [])];
       if (names.length > 0) throw new UndoClashError(names);
-      if (tour) await saveShots(held, tour.shots);
+      if (back) await saveTours(held, back.tours);
       const saved = changes.length === 0 ? motion : await changeMotion(held, changes).catch(async (failure: unknown) => {
-        if (tour) await saveShots(held, own);
+        if (back) await saveTours(held, back.were);
         throw failure;
       });
       // A run going on gets the cycle and the camera line as they are now, as after the engineer's own change.
@@ -859,16 +869,34 @@ async function playing(held: HeldLock): Promise<MotionFile | null> {
 }
 
 /** A change of Kinora's that went in, with what it touched as it went in. */
-type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[] };
+type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; tourId?: string };
 
 /** Kinora's changes in a chat that are in the motion or the tour and not undone yet, oldest first. */
 export function madeChanges(events: readonly RunEvent[]): MadeChange[] {
   const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
   return events.flatMap((event) =>
     event.type === "change-end" && event.result === "applied" && !undone.has(event.id)
-      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [] }]
+      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [], tourId: event.tourId }]
       : [],
   );
+}
+
+/**
+ * The module's tours as they `were`, and with Kinora's changes `made`, oldest first, taken back, each in the
+ * tour it went into. `clashes` are the titles of the shots that changed since.
+ */
+async function toursBefore(held: HeldLock, made: readonly MadeChange[], events: readonly RunEvent[]): Promise<{ were: Tours; tours: Tours; clashes: string[] }> {
+  const were = await readTours(held);
+  const times = timing((await playing(held))?.steps ?? []);
+  const clashes: string[] = [];
+  const tours = [...new Set(made.map(tourOfChange))].reduce((all, id) => {
+    const tour = were.find((found) => found.id === id);
+    if (!tour) throw new TourGoneError();
+    const before = shotsBefore(tour.shots, made.flatMap((found) => (tourOfChange(found) === id ? found.shots : [])), madeTour(events, id), times);
+    clashes.push(...before.clashes);
+    return changeTour(all, id, { shots: before.shots });
+  }, were);
+  return { were, tours, clashes };
 }
 
 /** A step or a group by name, for the words of a clash: what the step moves, from the motion now, or from the change when the step is gone. */

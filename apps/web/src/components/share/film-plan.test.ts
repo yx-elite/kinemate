@@ -1,7 +1,7 @@
 import { type FilmSet, type PlayedMotion, timing, type TourShot } from "@kinemate/schema";
 import { expect, test, vi } from "vitest";
 import type { ShotFrame } from "@/components/tour/tour-path";
-import { createGlazier, shotsOf, stillFilm, tourFilm, tourSeconds } from "./film-plan";
+import { camerasOf, createGlazier, stillFilm, tourFilm, tourSeconds } from "./film-plan";
 
 const motion = {
   belts: [],
@@ -12,7 +12,7 @@ const motion = {
   ],
 } as unknown as PlayedMotion;
 const times = timing(motion.steps);
-const set = (shots?: TourShot[]): FilmSet => ({ revision: "rev01", shots, playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" } } as FilmSet["playback"] });
+const set: FilmSet = { revision: "rev01", tours: [{ id: "film" }], playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" }, views: [{ id: "film", name: "Drive end" }] } as unknown as FilmSet["playback"] };
 const own: TourShot[] = [
   { id: "a", title: "All", from: [0, -1, 1], move: "orbit", seconds: 3.5, at: 0 },
   { id: "b", title: "Lift", from: [0, -1, 1], move: "push", seconds: 2, step: "up", at: -0.5, cycle: 3, transition: "cut" },
@@ -28,12 +28,23 @@ test("a camera that stands still films whole cycles, and leaves the camera to yo
 });
 
 test("the speed changes how long the shots are, of your own tour and of the one Kinemate makes", () => {
-  expect(shotsOf(set(own), times, "slow").map(({ seconds }) => seconds)).toEqual([5.25, 3]);
-  expect(shotsOf(set(own), times, "normal")).toEqual(own);
-  const [slow, normal, fast] = (["slow", "normal", "fast"] as const).map((speed) => shotsOf(set(), times, speed));
+  const shotsAt = (speed: "slow" | "normal" | "fast", shots?: TourShot[]) => camerasOf({ ...set, tours: [{ id: "film", shots }] }, times, speed, true)[0]!.shots!;
+  expect(shotsAt("slow", own).map(({ seconds }) => seconds)).toEqual([5.25, 3]);
+  expect(shotsAt("normal", own)).toEqual(own);
+  const [slow, normal, fast] = (["slow", "normal", "fast"] as const).map((speed) => shotsAt(speed));
   expect(normal.map(({ step }) => step)).toEqual([undefined, "up", undefined]);
   expect(tourSeconds(slow, times, true)).toBeGreaterThan(tourSeconds(normal, times, true));
   expect(tourSeconds(normal, times, true)).toBeGreaterThan(tourSeconds(fast, times, true));
+});
+
+test("every tour films its own shots, but one with none yet is no choice, and a view of a tour's id is a camera of its own", () => {
+  const tours: FilmSet["tours"] = [{ id: "none", name: "Nothing yet", shots: [] }, { id: "film" }, { id: "clip", name: "Short clip", shots: own }];
+  const named = (moves: boolean) => camerasOf({ ...set, tours }, times, "normal", moves).map(({ value, label, shots }) => [value, label, shots?.map(({ title }) => title)]);
+  const films = [["tour:film", "Showcase tour", ["Lifter", "Lift", "One full cycle"]], ["tour:clip", "Short clip", ["All", "Lift"]]];
+  expect(named(true)).toEqual([...films, ["start", "Start view", undefined], ["view:film", "Drive end", undefined]]);
+  // Before a machine that stands still, only a camera that moves makes a film, so one is always there.
+  expect(named(false)).toEqual(films);
+  expect(camerasOf({ ...set, tours: [tours[0]!] }, times, "normal", false)).toMatchObject([{ made: true }]);
 });
 
 test("a tour opens on its first shot and plays every shot, and the cycle plays on through them", () => {

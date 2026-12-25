@@ -314,22 +314,20 @@ export const timeline = {
     softInfo: "Rounds each ramp into an S-curve, so the move starts and stops gently.",
   },
 
-  // The camera's row on the timeline: the shots of the showcase tour, a film of the machine.
+  // The camera's row on the timeline: the shots of a showcase tour, a film of the machine. A machine can have several tours.
   camera: {
-    name: "Camera",
     fold: "Fold the camera's row",
     unfold: "Unfold the camera's row",
     shots: "Shots on the timeline",
-    // In place of how many shots there are, while Kinemate made them all by itself.
-    automatic: "Automatic",
-    automaticHint: "Kinemate made these shots",
+    // In place of the shots, for a tour that has none yet. The second is for who can add one: + is the button beside it.
+    noShots: "No shots yet",
+    noShotsAdd: "No shots yet. Add the first one with +.",
     // The film can go on over several cycles of the machine. Before the numbers to pick one: "Cycle 1 2 3".
     cycle: "Cycle",
     cycleHint: "The film goes on over more than one cycle of the machine. Pick which one you see here.",
     cycles: "Cycle of the tour",
     nextCycle: "Next cycle of the tour",
     cycleOf: "{{cycle}} of {{cycles}}",
-    menu: "Camera menu",
     add: "Add a shot here",
     gap: "No shot here: the film skips this part",
     // A shot by its number and its title.
@@ -351,17 +349,33 @@ export const timeline = {
     // Makes a copy of the shot.
     duplicate: "Duplicate",
     delete: "Delete",
-    // The menu of the row.
+    // The menu that opens from the name of the open tour. First stand all tours, to open another one. Then what you can do with the open one.
+    tours: "Tours",
+    // A small mark beside the tour that is opened first, and that plays wherever no tour is chosen.
+    main: "Main",
+    // Opens a smaller menu, which says what the new tour starts from: the open tour, the shots Kinemate makes from the motion, or no shots.
+    newTour: "New tour",
+    newCopy: "Copy of this tour",
+    newMade: "From the motion",
+    newEmpty: "Empty",
+    newAsked: "Ask {{agent}} for one",
     playTour: "Play tour",
     // How the shots' titles and words look in the film.
     words: "Words",
     addCycle: "Add a cycle",
-    ask: "Ask {{agent}} for a tour",
-    remake: "Make it again from the motion",
-    remakeTitle: "Make the tour from the motion again?",
-    remakeAbout: "One shot of each thing that moves, in cycle order.",
-    remakeWarning: "Your shots go. Undo brings them back.",
-    remakeButton: "Make again",
-    remade: "Tour made from the motion again",
+    setMain: "Set as main",
+    // Names the box in which you type a new name for the tour, for screen readers.
+    newName: "New name for {{tour}}",
+    deleteTour: {
+      menu: "Delete…",
+      title: "Delete {{tour}}?",
+      about_one: "A tour with {{count}} shot.",
+      about_other: "A tour with {{count}} shots.",
+      what: "It is gone for everyone who opens this module. Undo brings it back.",
+      // Said too when it is the main tour. `tour` is the one after it.
+      nextMain: "{{tour}} becomes the main tour.",
+      action: "Delete tour",
+      done: "Deleted {{tour}}",
+    },
   },
 } as const;

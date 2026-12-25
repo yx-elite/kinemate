@@ -6,7 +6,7 @@ import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import { type RunSettings, startRun } from "@kinemate/ai";
 import { FAKE_CLAUDE, PYTHON, TWO_PART_PROPOSAL as PROPOSAL } from "@kinemate/ai/testing";
-import { CACHE_RECIPE, type CameraLine, type PartsFile, type RunEvent, type SentLine, type TourShot, type UsageLine } from "@kinemate/schema";
+import { CACHE_RECIPE, type CameraLine, FIRST_TOUR, type PartsFile, type RunEvent, type SentLine, type Tour, type TourShot, type UsageLine } from "@kinemate/schema";
 import {
   acceptProposal,
   addModule,
@@ -35,7 +35,7 @@ import {
 } from "@kinemate/workspace";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, UndoClashError } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, TourGoneError, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { defineRoute } from "./define-route";
 import { makeLine } from "./run-test-line";
@@ -144,14 +144,14 @@ async function rejected(): Promise<RunEvent[]> {
 }
 
 /** Makes `edit` while a change's card waits, then accepts the change, which must then be refused. */
-async function refusedAfter(edit: () => Promise<unknown>): Promise<void> {
+async function refusedAfter(edit: () => Promise<unknown>, why = "changed while"): Promise<void> {
   const events = await follow(async (event, run) => {
     if (event.type !== "change") return;
     await edit();
     runs.decide(infeed(), run, event.id, true);
   });
   await settled();
-  expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "failed", why: expect.stringContaining("changed while") });
+  expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "failed", why: expect.stringContaining(why) });
 }
 
 const usageLines = async (): Promise<UsageLine[]> => (await readFile(usagePath(), "utf8")).trim().split("\n").map((line) => JSON.parse(line));
@@ -166,6 +166,13 @@ async function savedMotion() {
   await follow();
   await settled();
   await acceptProposal(held, "p001");
+}
+
+/** The same with a cycle of 20 s, so a tour has a line. */
+async function filmedMotion() {
+  await savedMotion();
+  const motion = await readMotion(root, "infeed");
+  await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 20, by: "you" } }]);
 }
 
 /** What Claude Code was started with, from the stand-in's `record`, once the run has ended. */
@@ -966,18 +973,13 @@ describe("Kinora's changes to the motion", () => {
 describe("Kinora's changes to the showcase tour", () => {
   const shot = (id: string, at: number, seconds: number): TourShot => ({ id, title: id, from: [1, 0, 0], move: "hold", at, seconds });
   /** The tour as the page made it from the motion: the helper can't make it itself. */
-  const line: SentLine = { shots: [shot("whole", 0, 6), shot("stopper", 8, 5)], shown: { stopper: { start: { position: [4000, 0, 0], target: [0, 0, 0] }, end: { position: [3000, 0, 0], target: [0, 0, 0] } } } };
+  const line: SentLine = { tour: { id: FIRST_TOUR, name: "Showcase tour" }, shots: [shot("whole", 0, 6), shot("stopper", 8, 5)], shown: { stopper: { start: { position: [4000, 0, 0], target: [0, 0, 0] }, end: { position: [3000, 0, 0], target: [0, 0, 0] } } } };
   const shorter = (seconds: number, id = "stopper") => ({ call: "change_shots", args: { changes: [{ shot: id, seconds, why: "Shorter." }] } });
-  const tour = async () => (await readLook(root, "infeed")).tour?.shots?.map(({ id, seconds }) => [id, seconds]);
+  const tour = async () => (await readLook(root, "infeed")).tours?.[0]?.shots?.map(({ id, seconds }) => [id, seconds]);
   /** The camera line of the run that goes on, as the tool box's `camera_line` tool reads it. */
   const runLine = async () => JSON.parse(await readFile(path.join(scratch, "home", "cache", "runs", (await runFolders())[0]!, "camera.json"), "utf8")) as CameraLine;
 
-  /** The module's motion with a cycle of 20 s, so a tour has a line. */
-  beforeEach(async () => {
-    await savedMotion();
-    const motion = await readMotion(root, "infeed");
-    await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 20, by: "you" } }]);
-  });
+  beforeEach(filmedMotion);
 
   it("shows a change card, waits for Accept, writes the whole tour down, and Undo makes it the automatic one again; the chosen shots reach Kinora", async () => {
     const record = path.join(scratch, "runs.jsonl");
@@ -1012,13 +1014,13 @@ describe("Kinora's changes to the showcase tour", () => {
 
   it("makes no change you accept once its shot changed while the card waited", async () => {
     await start([shorter(3)], "shorter", { find: false, line });
-    await refusedAfter(() => changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] } })));
+    await refusedAfter(() => changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] }] })));
     expect(await tour()).toEqual([["whole", 6], ["stopper", 9]]);
   });
 
   it("changes your own tour, not the one the page sent, gives a run going on the line after your edit, and Undo refuses when you changed the shot since", async () => {
     await saveSettings({ askBeforeChange: false });
-    await changeLook(held, (look) => ({ ...look, tour: { look: "caption", shots: [shot("whole", 0, 6), shot("mine", 8, 5)] } }));
+    await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, look: "caption", shots: [shot("whole", 0, 6), shot("mine", 8, 5)] }] }));
     const ready = { call: "ask_engineer", args: { question: "Ready?", options: ["Yes", "No"] } };
     const { id } = await start([ready, shorter(3, "mine"), ready], "shorter", { find: false, line });
     const events = await follow(async (event, run) => {
@@ -1029,7 +1031,7 @@ describe("Kinora's changes to the showcase tour", () => {
         return runs.answer(infeed(), run, event.id, "Yes");
       }
       expect(await runLine()).toMatchObject({ made: false, shots: [{ id: "whole" }, { id: "mine", ends: 13 }] });
-      await changeLook(held, (look) => ({ ...look, tour: { ...look.tour, shots: [shot("whole", 0, 6), shot("mine", 8, 7)] } }));
+      await changeLook(held, (look) => ({ ...look, tours: [{ ...look.tours![0]!, shots: [shot("whole", 0, 6), shot("mine", 8, 7)] }] }));
       await runs.workChanged(infeed());
       expect(await runLine()).toMatchObject({ shots: [{ id: "whole" }, { id: "mine", ends: 15 }] });
       runs.answer(infeed(), run, event.id, "Yes");
@@ -1038,9 +1040,9 @@ describe("Kinora's changes to the showcase tour", () => {
     expect(events.find((event) => event.type === "change-end")).not.toHaveProperty("made");
     expect(await tour()).toEqual([["whole", 6], ["mine", 3]]);
     // What else the tour holds stays.
-    expect((await readLook(root, "infeed")).tour).toMatchObject({ look: "caption" });
+    expect((await readLook(root, "infeed")).tours).toMatchObject([{ look: "caption" }]);
 
-    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("mine", 8, 4)] } }));
+    await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), shot("mine", 8, 4)] }] }));
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: mine changed after Kinora's change");
     expect(await tour()).toEqual([["whole", 6], ["mine", 4]]);
   });
@@ -1055,11 +1057,11 @@ describe("Kinora's changes to the showcase tour", () => {
     const placed = { path: PROPOSAL.groups[0]!.parts[0]!, shape: "rod", transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 50, 0, 1], box: [[-8, 50, -8], [8, 130, 8]], center: [0, 90, 0] } satisfies PartsFile["parts"][number];
     await publishCache(held, revision, "parts", { format: 1, sha256, recipe: CACHE_RECIPE, units: "mm", shapes: { rod }, parts: [placed], skipped: [] });
     const view = (y: number) => ({ start: { position: [900, y, 0], target: [0, y, 0] }, end: { position: [600, y, 0], target: [0, y, 0] }, follow: "stop1" }) as TourShot["camera"];
-    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), { ...shot("mine", 8, 5), camera: view(0) }] } }));
+    await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), { ...shot("mine", 8, 5), camera: view(0) }] }] }));
     await start([{ call: "change_shots", args: { changes: [{ shot: "mine", step: "back", why: "It shows the way back." }] } }], "the way back", { find: false });
     await follow();
     await settled();
-    expect((await readLook(root, "infeed")).tour?.shots?.[1]).toMatchObject({ id: "mine", step: "back", camera: view(25) });
+    expect((await readLook(root, "infeed")).tours?.[0]?.shots?.[1]).toMatchObject({ id: "mine", step: "back", camera: view(25) });
   });
 
   it("Undo all takes back changes to the motion and to the tour together, or neither", async () => {
@@ -1072,7 +1074,7 @@ describe("Kinora's changes to the showcase tour", () => {
     expect([await timeOf(), await tour()]).toEqual([25, [["whole", 6], ["stopper", 3]]]);
 
     const saved = await readLook(root, "infeed");
-    await changeLook(held, (look) => ({ ...look, tour: { shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] } }));
+    await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), shot("stopper", 8, 9)] }] }));
     await expect(runs.undo(held, workspace, id)).rejects.toThrow(UndoClashError);
     expect(await timeOf()).toBe(25);
 
@@ -1114,7 +1116,7 @@ describe("Kinora's changes to the showcase tour", () => {
     expect(events.some((event) => event.type === "change")).toBe(false);
     expect(await tour()).toBeUndefined();
     // On a tour of the engineer's own that shot stays, and is of no step from then on.
-    await changeLook(held, (look) => ({ ...look, tour: { shots: old.shots } }));
+    await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: old.shots }] }));
     await start([shorter(3)], "shorter", { find: false });
     await follow();
     await settled();
@@ -1127,6 +1129,78 @@ describe("Kinora's changes to the showcase tour", () => {
     await settled();
     expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: true });
     await expect(runs.undo(held, workspace, id)).rejects.toThrow("no change of Kinora's left to undo");
+  });
+});
+
+describe("Kinora's changes with several showcase tours", () => {
+  const shot = (id: string, seconds: number): TourShot => ({ id, title: id, from: [1, 0, 0], move: "hold", at: 0, seconds });
+  /** Two tours whose shots have the same id, as those of two copies do. */
+  const [main, film]: Tour[] = [{ id: "main", name: "Showcase", shots: [shot("whole", 6)] }, { id: "film", name: "Film B", look: "caption", shots: [shot("whole", 9)] }];
+  /** The page's message with the tour `tour` open. */
+  const from = ({ id, name, shots }: Tour): { find: false; line: SentLine } => ({ find: false, line: { tour: { id, name: name! }, shots: shots!, shown: {} } });
+  const takes = (seconds: number) => ({ call: "change_shots", args: { changes: [{ shot: "whole", seconds, why: "Shorter." }] } });
+  const lasting = (tour: Tour, seconds: number): Tour => ({ ...tour, shots: [shot("whole", seconds)] });
+  const tours = async () => (await readLook(root, "infeed")).tours;
+  const save = (next: Tour[]) => changeLook(held, (look) => ({ ...look, tours: next }));
+
+  beforeEach(async () => {
+    await filmedMotion();
+    await save([main!, film!]);
+    await saveSettings({ askBeforeChange: false });
+  });
+
+  it("go into the tour your message was sent from, and back out of that one, also once it is the main one", async () => {
+    const { id } = await start([takes(3)], "shorter", from(film!));
+    const events = await follow();
+    await settled();
+    expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied", tourId: "film" });
+    expect(await tours()).toEqual([main, lasting(film!, 3)]);
+    await save([lasting(film!, 3), main!]);
+    await runs.undo(held, workspace, id);
+    expect(await tours()).toEqual([film, main]);
+  });
+
+  it("go into no other tour once you deleted theirs while the card waited", async () => {
+    await saveSettings({ askBeforeChange: true });
+    await start([takes(3)], "shorter", from(film!));
+    await refusedAfter(() => save([main!]), "deleted this tour");
+    expect(await tours()).toEqual([main]);
+  });
+
+  it("all go back in both tours with Undo all, or none does while one of the two is deleted", async () => {
+    const { id } = await start([takes(3)], "shorter", from(main!));
+    await follow();
+    await settled();
+    await start([takes(4)], "this one too", { ...from(film!), chat: id });
+    await follow();
+    await settled();
+    const changed = [lasting(main!, 3), lasting(film!, 4)];
+    expect(await tours()).toEqual(changed);
+
+    await save([changed[0]!]);
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow(TourGoneError);
+    expect(await tours()).toEqual([changed[0]]);
+    await save(changed);
+    await runs.undo(held, workspace, id);
+    expect(await tours()).toEqual([main, film]);
+  });
+
+  it("go back in the first tour a module had when the chat is from before there were several", async () => {
+    const first = { ...film!, id: FIRST_TOUR };
+    await save([main!, first]);
+    const { id } = await start([takes(3)], "shorter", from(first));
+    await follow();
+    await settled();
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)).toMatchObject({ type: "end" }), { timeout: 10_000 });
+    const file = path.join(scratch, "home", "chats", workspace, "infeed", `${id}.jsonl`);
+    const old = (await readFile(file, "utf8")).replaceAll(`,"tourId":"${FIRST_TOUR}"`, "");
+    expect(old).not.toContain("tourId");
+    await writeFile(file, old);
+    // The helper reads the chat anew once it starts again.
+    runs = helper();
+    await runs.openChat(infeed(), id);
+    await runs.undo(held, workspace, id);
+    expect(await tours()).toEqual([main, first]);
   });
 });
 

@@ -16,5 +16,5 @@ export function usePicture(camera: CameraLine, shot: TourShot, end: PictureEnd, 
   const looked = useLooked(camera.looked, shot.id);
   const moving = useMoving();
   const framed = camera.known || camera.ghosts?.has(shot.id) ? shot : (looked ?? (moving ? shot : undefined));
-  return useShotPicture(camera.pictures, `${shot.id}:${end}`, framed ? camera.pictureKey(shot, end, framed) : null, () => camera.drawPicture(shot, end, framed), first);
+  return useShotPicture(camera.pictures, `${camera.tourId}:${shot.id}:${end}`, framed ? camera.pictureKey(shot, end, framed) : null, () => camera.drawPicture(shot, end, framed), first);
 }

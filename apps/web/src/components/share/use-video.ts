@@ -1,15 +1,16 @@
 "use client";
 
-import { SharedFile, timing, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
+import { SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { fixed } from "@/components/motion/timeline/words";
 import { useSavedChoices } from "@/components/saved-choices";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { timeLeft } from "@/lib/time-left";
 import { formatOf } from "./film-format";
-import { shotsOf, tourSeconds } from "./film-plan";
-import { type Recorder, START, TOUR } from "./film-preview";
+import { camerasOf, tourSeconds } from "./film-plan";
+import type { Recorder } from "./film-preview";
 import { useSaveFile } from "./use-save-file";
 import type { Share } from "./use-share";
 
@@ -28,7 +29,8 @@ export type Made = { made: number; all: number; left?: string };
 export function useVideo({ workspaceId, moduleId, share, recorder, on }: { workspaceId: string; moduleId: string; share: Share; recorder: RefObject<Recorder | null>; on: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.video;
-  const [picked, setPicked] = useState(TOUR);
+  /** The camera you picked. At first it is the main tour, once that is known. */
+  const [picked, setPicked] = useState<string>();
   const newest = useRef(share);
   useEffect(() => {
     newest.current = share;
@@ -37,13 +39,13 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const set = share.preview?.film;
   const motion = set?.playback.motion;
   const times = useMemo(() => timing(motion?.steps ?? []), [motion]);
-  const shots = useMemo(() => (set ? shotsOf(set, times, kept.speed) : []), [set, times, kept.speed]);
-  const views = set?.playback.views ?? [];
-  // Another version may not have the view, and a camera that stands still before a machine that does too makes no film.
-  const camera = share.moves && (picked === START || views.some(({ id }) => id === picked)) ? picked : TOUR;
-  /** How long the tour of `of` is once the preview knows where its camera cuts: a cut takes no time. */
-  const [cut, setCut] = useState({ of: shots, skips: kept.skips, seconds: 0 });
-  const seconds = camera !== TOUR ? times.cycle * Number(kept.cycles) : cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips);
+  const cameras = useMemo(() => (set ? camerasOf(set, times, kept.speed, share.moves) : []), [set, times, kept.speed, share.moves]);
+  // Another version may not have the tour or the view.
+  const camera = cameras.find(({ value }) => value === picked) ?? cameras[0];
+  /** How long the tour of the shots `of` is once the preview knows where its camera cuts: a cut takes no time. */
+  const [cut, setCut] = useState({ of: camera?.shots, skips: kept.skips, seconds: 0 });
+  const secondsOf = (shots: readonly TourShot[]) => (cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips));
+  const seconds = !camera ? 0 : camera.shots ? secondsOf(camera.shots) : times.cycle * Number(kept.cycles);
   const { shape, quality, frames } = kept;
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 
@@ -62,7 +64,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   }, [on, format]);
   const cannot = able?.format !== format || able.can ? undefined : able.any ? t("share.video.tooMuch", { quality: quality === "2160" ? "4K" : "1080p", frames }) : t("share.video.noVideo");
 
-  const { saving, save, stopSaving } = useSaveFile(JSON.stringify([share.asked, share.fileName, kept, camera]), async (signal) => {
+  const { saving, save, stopSaving } = useSaveFile(JSON.stringify([share.asked, share.fileName, kept, camera?.value]), async (signal) => {
     setMade({ made: 0, all: 0 });
     // The film shows what you chose last only once the helper answered, and once its machine is there.
     while (!newest.current.answered || !recorder.current?.ready) {
@@ -85,11 +87,11 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     set,
     choices: kept,
     camera,
-    views,
-    shots,
+    /** All cameras, as the options of a menu: the tours, with how long each one is, and then the ones that stand still. */
+    cameras: cameras.flatMap((one, at) => [...(at > 0 && !one.shots && cameras[at - 1]!.shots ? (["line"] as const) : []), { value: one.value, label: one.label, ...(one.shots && { detail: t("when.seconds", { seconds: fixed(secondsOf(one.shots), 0) }) }) }]),
     timing: times,
     seconds,
-    tellTourSeconds: (found: number) => setCut({ of: shots, skips: kept.skips, seconds: found }),
+    tellTourSeconds: (found: number) => setCut({ of: camera?.shots, skips: kept.skips, seconds: found }),
     format,
     /** Why a video can't be made with these choices here. */
     cannot,

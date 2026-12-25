@@ -478,7 +478,7 @@ function changeEnd(change: Change): string | undefined {
  */
 function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change; motion: MotionFile | null; live: boolean; onDecide?: Props["onDecide"]; onUndo?: Props["onUndo"] }) {
   const [sending, setSending] = useState(false);
-  const names = useShotNames(motion);
+  const names = useShotNames(motion, change.tour);
   const waits = change.ask && change.result === undefined;
   const decide = (accept: boolean) => {
     if (!onDecide) return;
@@ -521,7 +521,7 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
  * builder. `onCard` sets the lines and buttons a little closer to the card's title and foot.
  */
 export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { change: Change; motion: MotionFile | null; disabled: boolean; onDecide?: (accept: boolean) => void; onCard?: boolean }) {
-  const { facts, lines, rows } = askText(change, useShotNames(motion));
+  const { facts, lines, rows } = askText(change, useShotNames(motion, change.tour));
   return (
     <>
       {facts && <p className={cn("text-muted-foreground tabular-nums", onCard && "-mt-2.5")}>{facts}</p>}

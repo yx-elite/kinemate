@@ -4,6 +4,7 @@ import { WidePage } from "@/components/page/wide-page";
 import { ReadOnlyBanner } from "@/components/read-only-banner";
 import { ModuleMenu } from "@/components/workspace/module-menu";
 import { ModuleOverview } from "@/components/workspace/module-overview";
+import { toursOf } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { readLook, readMotion } from "@kinemate/workspace";
 import { ModuleFrame } from "./module-frame";
@@ -23,7 +24,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
               }
             />
             <ReadOnlyBanner />
-            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} look={look} motion={motion} shots={look.tour?.shots?.length ?? 0} />
+            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} look={look} motion={motion} shots={toursOf(look)[0]!.shots?.length ?? 0} />
           </WidePage>
         );
       }}

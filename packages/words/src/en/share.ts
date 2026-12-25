@@ -68,8 +68,8 @@ export const share = {
   video: {
     // How wide it is for how high.
     shape: "Shape",
-    // What the camera does: it goes through the tour, or stands still at a view.
-    camera: { name: "Camera", tour: "Showcase tour", start: "Start view" },
+    // What the camera does: it goes through a tour, or stands still at a view.
+    camera: { name: "Camera", start: "Start view" },
     speed: { name: "Tour speed", slow: "Slow", normal: "Normal", fast: "Fast" },
     // Parts of the time, not of the machine: those the tour's camera has no shot of.
     skips: { name: "Skip gaps", whole: "Skip parts with no shot", about: "Leaves out parts with no shot" },

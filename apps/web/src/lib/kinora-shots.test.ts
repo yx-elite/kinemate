@@ -1,4 +1,4 @@
-import { blocksOf, onLine, type TourShot } from "@kinemate/schema";
+import { blocksOf, FIRST_TOUR, onLine, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { changedShots, kinoraShots, madeTour, type ShotEdits, shotsBefore, undoShots, withShots } from "./kinora-shots";
 import { shot, timing } from "./test-shots";
@@ -81,8 +81,8 @@ describe("a change of Kinora's to the tour", () => {
     expect(() => make(edit)).toThrow(why);
   });
 
-  it("keeps one shot at least, and needs a cycle", () => {
-    expect(() => make(...line.map(({ id }) => ({ id, shot: null })))).toThrow("at least one shot");
+  it("may take every shot away, and needs a cycle", () => {
+    expect(make(...line.map(({ id }) => ({ id, shot: null }))).shots).toEqual([]);
     expect(() => kinoraShots(line, [{ id: "lift", shot: null }], { ...timing, cycle: 0 })).toThrow("no cycle yet");
   });
 });
@@ -153,9 +153,9 @@ describe("Undo of Kinora's changes", () => {
   it("finds the automatic tour again whatever order you undo the changes in", () => {
     const events = [first, second].map(({ changed }, at) => ({ type: "change-end", id: `c${at}`, result: "applied", shots: changed, ...(at === 0 && { made: line }) }) as const);
     const other = kinoraShots(first.shots, [{ id: "whole", shot: { seconds: 4 } }], timing);
-    const { shots } = shotsBefore(other.shots, first.changed, madeTour(events), timing);
+    const { shots } = shotsBefore(other.shots, first.changed, madeTour(events, FIRST_TOUR), timing);
     expect(shots).toHaveLength(3);
-    expect(shotsBefore(shots, other.changed, madeTour(events), timing)).toEqual({ clashes: [] });
+    expect(shotsBefore(shots, other.changed, madeTour(events, FIRST_TOUR), timing)).toEqual({ clashes: [] });
   });
 
   it("makes the tour the automatic one again once nothing else is different", () => {

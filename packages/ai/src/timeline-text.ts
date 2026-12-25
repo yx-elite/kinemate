@@ -221,11 +221,11 @@ export function chosenText(motion: Pick<MotionFile, "belts" | "groups" | "steps"
  * The shots of the showcase tour the engineer chose and sent with their message, as the camera `line` has
  * them. Shots that aren't on it any more are left out. Undefined when none is left.
  */
-export function chosenShotsText({ shots }: CameraLine, ids: readonly string[]): string | undefined {
+export function chosenShotsText({ name, shots }: CameraLine, ids: readonly string[]): string | undefined {
   const chosen = shots.filter((shot) => ids.includes(shot.id));
   if (chosen.length === 0) return undefined;
   const [which, them] = chosen.length === 1 ? ["this shot", "it"] : [`these ${chosen.length} shots`, "them"];
-  return `The engineer chose ${which} of the showcase tour on the camera's row, and the message is about ${them}. Change only ${them}, with the shot tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
+  return `The engineer chose ${which} of the showcase tour${name ? ` "${name}"` : ""} on the camera's row, and the message is about ${them}. Change only ${them}, with the shot tools:\n\`\`\`json\n${JSON.stringify(chosen, null, 1)}\n\`\`\``;
 }
 
 /**

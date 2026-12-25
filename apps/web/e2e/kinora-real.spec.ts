@@ -521,8 +521,8 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       await expect(offer).toBeVisible();
       await offer.getByRole("button", { name: "Use tour" }).click();
       const lookFile = path.join(line.workspace.path, "modules", "infeed", "look.json");
-      await expect.poll(async () => JSON.parse(await readFile(lookFile, "utf8").catch(() => "{}")).tour?.shots?.length ?? 0).toBeGreaterThan(0);
-      const shots: TourShot[] = JSON.parse(await readFile(lookFile, "utf8")).tour.shots;
+      await expect.poll(async () => JSON.parse(await readFile(lookFile, "utf8").catch(() => "{}")).tours?.at(-1).shots?.length ?? 0).toBeGreaterThan(0);
+      const shots: TourShot[] = JSON.parse(await readFile(lookFile, "utf8")).tours.at(-1).shots;
       await writeFile(path.join(folder, "tour.json"), JSON.stringify(shots, null, 2));
       const after = await readMotion();
       const steps = new Set(after.steps.map((step) => step.id));

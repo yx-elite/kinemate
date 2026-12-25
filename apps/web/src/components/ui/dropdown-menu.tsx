@@ -83,12 +83,18 @@ function DropdownMenuRadioItem({ ...props }: MenuPrimitive.RadioItem.Props) {
   return <MenuPrimitive.RadioItem data-slot="dropdown-menu-radio-item" {...props} />
 }
 
-/** A row you choose one of: it closes the menu, and a check stands at its end while it is the chosen one. */
-function DropdownMenuCheckItem({ className, children, ...props }: MenuPrimitive.RadioItem.Props) {
+/** What a row says at its right, in quiet words, such as how long something is. */
+function DropdownMenuDetail({ children }: { children: string }) {
+  return <span className="ml-auto shrink-0 pl-4 text-xs text-muted-foreground tabular-nums">{children}</span>
+}
+
+/** A row you choose one of: it closes the menu, and a check stands at its end while it is the chosen one. The `detail`s of all rows end in one line, so the check then has a place of its own. */
+function DropdownMenuCheckItem({ className, children, detail, ...props }: MenuPrimitive.RadioItem.Props & { detail?: string }) {
   return (
     <MenuPrimitive.RadioItem data-slot="dropdown-menu-check-item" closeOnClick className={cn(itemClass, className)} {...props}>
       {children}
-      <MenuPrimitive.RadioItemIndicator>
+      {detail !== undefined && <DropdownMenuDetail>{detail}</DropdownMenuDetail>}
+      <MenuPrimitive.RadioItemIndicator keepMounted={detail !== undefined} className="data-unchecked:invisible">
         <Check size={14} />
       </MenuPrimitive.RadioItemIndicator>
     </MenuPrimitive.RadioItem>
@@ -131,5 +137,6 @@ export {
   DropdownMenuRadioGroup,
   DropdownMenuRadioItem,
   DropdownMenuCheckItem,
+  DropdownMenuDetail,
   DropdownMenuSeparator,
 }

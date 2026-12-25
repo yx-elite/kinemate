@@ -558,7 +558,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           })}
         </span>
         {!phone && <Split />}
-        {!phone && camera.shots.length > 0 && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
+        {!phone && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
         <div className="@container/note min-w-0 flex-1 px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
           {/* Gone where only its first letters would fit. */}
           <p className="truncate @max-[72px]/note:invisible">

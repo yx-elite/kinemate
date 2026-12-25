@@ -2,7 +2,7 @@ import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
-import { ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourShot } from "./look.ts";
+import { ChangedShot, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourId, TourShot } from "./look.ts";
 import { Person } from "./person.ts";
 import { Side, Up } from "./placement.ts";
 import type { PlayedGroup } from "./playback.ts";
@@ -633,12 +633,13 @@ export const RunEvent = z.discriminatedUnion("type", [
   /** The chat's Claude Code session: when a run starts a new one, and at its end with what the session cost so far. */
   z.object({ ...when, type: z.literal("session"), id: SessionId, total: SessionTotal.optional() }),
   /**
-   * A change Kinora makes to the saved motion, or to the showcase tour's shots: each step and each
+   * A change Kinora makes to the saved motion, or to the shots of the tour `tourId`: each step and each
    * group, or each shot, before and after, and why. With `ask` it waits for the engineer's Accept or
    * Reject; without, it goes in at once. A `change-end` follows. Chats from before group changes have no
-   * `groups`, and those from before shot changes no `shots`.
+   * `groups`, those from before shot changes no `shots`, and those from before several tours no `tourId`:
+   * a change of shots is then of `FIRST_TOUR`.
    */
-  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), ask: z.boolean() }),
+  z.object({ ...when, type: z.literal("change"), id: z.string().min(1), why: z.string(), steps: z.array(ChangedStep), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), tourId: TourId.optional(), ask: z.boolean() }),
   /**
    * How a change ended: in the motion or the tour, rejected by the engineer, not made (`why` says why),
    * or no answer in time. An applied one has its steps or shots as they went in, which Undo puts back: the
@@ -646,7 +647,7 @@ export const RunEvent = z.discriminatedUnion("type", [
    * change of shots wrote down, as an edit by hand does: with that change undone, the tour is made from the
    * motion again.
    */
-  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), made: z.array(TourShot).optional() }),
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), tourId: TourId.optional(), made: z.array(TourShot).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);

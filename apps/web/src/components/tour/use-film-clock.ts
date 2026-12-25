@@ -153,6 +153,12 @@ export function useFilmClock(view: RefObject<PreviewHandle | null>, film: Film<T
       Object.assign(live.current, { speed, loop });
     },
     pause,
+    /** Another tour comes on the line: a shot that plays alone stops, as its id may be one of that tour's too. */
+    leaveShot() {
+      if (live.current.alone === null) return;
+      live.current.alone = null;
+      pause();
+    },
     /** Which moment of the film shows now, or null while it has no shots. */
     place: useCallback((): FilmPlace | null => {
       const at = live.current;

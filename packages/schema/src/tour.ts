@@ -275,11 +275,11 @@ export function paced<S extends Shot>(shots: readonly S[], pace: number, timing:
 const framed = ({ parts, step, from, move, camera }: TourShot) => JSON.stringify([parts, step, from, move, camera]);
 
 /**
- * The camera line of the tour `shots`, as Kinora reads it. `sent` is the line as the page showed it, which
+ * The camera line of the tour of `shots` called `name`, as Kinora reads it. `sent` is the line as the page showed it, which
  * says where each camera stood: only shots framed as they were then still stand there. `made` says the tour
  * is the one made from the motion.
  */
-export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { made, sent }: { made: boolean; sent?: SentLine }): CameraLine {
+export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { name, made, sent }: { name?: string; made: boolean; sent?: SentLine }): CameraLine {
   const { cycle } = timing;
   const then = new Map(sent?.shots.map((shot) => [shot.id, framed(shot)]));
   const blocks = blocksOf(shots, timing);
@@ -298,13 +298,13 @@ export function cameraLineOf(shots: readonly TourShot[], timing: Cycle, { made, 
     const loop = loopOf(from, cycle);
     return { cycle: loop + 1, from: toMs(from - loop * cycle), to: toMs(to - loop * cycle) };
   };
-  const opens = seen[0]?.from ?? 0;
+  const opens = seen[0]?.from ?? cycle;
   const gaps = seen.flatMap((block, n) => {
     const next = seen[n + 1];
     // Up to the end of the loop it lies in: the line goes on from there, or ends.
     const to = next ? next.from - transitionTime(next.shot.transition) : (loopOf(block.to - SAME_PLACE * 2, cycle) + 1) * cycle;
     return (next ? follows(block, next) : to - block.to <= TOUR_BRIDGE) ? [] : [gapAt(block.to, to)];
   });
-  // The film starts at the first shot, so what the cycle does before it is skipped too.
-  return { format: 1, made, cycle, shots: line, gaps: [...(opens > TOUR_BRIDGE ? [gapAt(0, opens)] : []), ...gaps] };
+  // The film starts at the first shot, so what the cycle does before it is skipped too: all of it in a tour with no shot yet.
+  return { format: 1, ...(name && { name }), made, cycle, shots: line, gaps: [...(opens > TOUR_BRIDGE ? [gapAt(0, opens)] : []), ...gaps] };
 }

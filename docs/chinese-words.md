@@ -130,6 +130,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | English | Chinese | Note |
 |---|---|---|
 | Showcase tour, tour | 展示导览、导览 | |
+| main tour, Set as main | 默认导览、设为默认 | The one that plays where nobody picked one. Never 主导览 |
 | shot | 镜头 | |
 | camera | 相机 | Never 镜头 |
 | Hold, Push in, Pull back, Orbit, Slide, Crane up, Follow, Walk | 固定、推近、拉远、环绕、平移、升高、跟随、漫游 | |

@@ -42,7 +42,7 @@ import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
-import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, withSince } from "./refs";
+import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, withSince } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -189,6 +189,12 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     setChips(box.chips);
     setDraft(box.draft);
   }
+  // A shot you pointed at is of the tour that was open then. Your message goes with the one that is open now.
+  const [pointedIn, setPointedIn] = useState(tour?.open);
+  if (pointedIn !== tour?.open) {
+    setPointedIn(tour?.open);
+    setChips(chips.filter((chip) => !isShot(chip)));
+  }
   /** A thing with its number: the one it has in this chat already, or the next. */
   const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
   // Once the turn you sent shows, it tells its own story.
@@ -216,7 +222,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   }, [followed, onAct]);
   /** The change that waits for your Accept, whose preview the timeline shows. */
   const pending = current && chat ? changeWaiting(chat) : undefined;
-  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, tour: pending.tour } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPending?.(null), [onPending]);
   /** What Kinora waits on you for. While the chat is shut, a card with it stands over the bar at the foot of the stage. */
   const waiting = going && canEdit && chat ? allAsked(chat) : [];

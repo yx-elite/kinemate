@@ -107,7 +107,7 @@ export function ShotCard({ camera, showcase, shot, selected, readOnlyWhy, onAsk,
         ) : (
           <TitleField key={shot.id} title={shot.title} readOnly={waits} onChange={(title) => change({ title })} />
         )}
-        {!off && camera.shots.length > 1 && (
+        {!off && (
           <Tool label={t("tour.card.delete")} shortcut="deleteStep" render={<Button variant="quiet" size="icon-sm" disabled={waits} onClick={() => camera.remove(shot.id)} className="hover:text-bad" />}>
             <Trash2 className="size-3.5" />
           </Tool>

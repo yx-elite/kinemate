@@ -97,6 +97,7 @@
       "answeredLate": "你的回答来晚了：{{agent}} 已自行继续。",
       "nothingToUndo": "此对话中没有可撤销的 {{agent}} 更改。",
       "undoClash_other": "没有撤销：{{names}} 在 {{agent}} 更改之后又被改动过，撤销会丢失那次改动。可以手动更改。",
+      "tourGone": "没有撤销：你删除了 {{agent}} 更改过的导览。先撤销删除。",
       "findWhatMoves": "识别运动部件"
     },
     "doing": {
@@ -1974,7 +1975,6 @@
       "shape": "画面比例",
       "camera": {
         "name": "相机",
-        "tour": "展示导览",
         "start": "初始视图"
       },
       "speed": {
@@ -2575,18 +2575,16 @@
       "softInfo": "将加减速段变为 S 形曲线，让运动平缓启停。"
     },
     "camera": {
-      "name": "相机",
       "fold": "收起相机轨道",
       "unfold": "展开相机轨道",
       "shots": "时间轴上的镜头",
-      "automatic": "自动",
-      "automaticHint": "这些镜头由 Kinemate 生成",
+      "noShots": "还没有镜头",
+      "noShotsAdd": "还没有镜头。点击 + 添加第一个。",
       "cycle": "循环",
       "cycleHint": "影片跨越设备的多个循环。选择在这里显示哪一个。",
       "cycles": "导览的循环",
       "nextCycle": "导览的下一个循环",
       "cycleOf": "{{cycle}} / {{cycles}}",
-      "menu": "相机菜单",
       "add": "在此添加镜头",
       "gap": "这里没有镜头：影片会跳过这一段",
       "shot": "镜头 {{n}}：{{title}}",
@@ -2603,20 +2601,34 @@
       "split": "在播放头处拆分",
       "duplicate": "创建副本",
       "delete": "删除",
+      "tours": "导览",
+      "main": "默认",
+      "newTour": "新建导览",
+      "newCopy": "创建此导览的副本",
+      "newMade": "根据运动生成",
+      "newEmpty": "空白导览",
+      "newAsked": "让 {{agent}} 制作",
       "playTour": "播放导览",
       "words": "文字",
       "addCycle": "添加一个循环",
-      "ask": "让 {{agent}} 制作导览",
-      "remake": "根据运动重新生成",
-      "remakeTitle": "根据运动重新生成导览？",
-      "remakeAbout": "每个运动对象一个镜头，按循环顺序排列。",
-      "remakeWarning": "你的镜头会被替换。撤销即可恢复。",
-      "remakeButton": "重新生成",
-      "remade": "已根据运动重新生成导览"
+      "setMain": "设为默认",
+      "newName": "{{tour}} 的新名称",
+      "deleteTour": {
+        "menu": "删除…",
+        "title": "删除 {{tour}}？",
+        "about_other": "包含 {{count}} 个镜头的导览。",
+        "what": "所有打开此模块的人都将看不到它。撤销即可恢复。",
+        "nextMain": "{{tour}} 将成为默认导览。",
+        "action": "删除导览",
+        "done": "已删除 {{tour}}"
+      }
     }
   },
   "tour": {
     "name": "展示导览",
+    "newName": "导览 {{number}}",
+    "ofKinora": "{{agent}} 的导览",
+    "tooMany_other": "一台设备最多保留 {{count}} 个导览。先删除一个。",
     "role": "导览",
     "shots": "镜头",
     "newShot": "新镜头",
@@ -2761,7 +2773,7 @@
       "title": "建议的导览",
       "use": "使用导览",
       "used": "使用中",
-      "undoLabel": "恢复之前的导览",
+      "undoLabel": "移除此导览",
       "playFrom": "从“{{title}}”开始播放",
       "shot": "{{title}}：{{words}}"
     },

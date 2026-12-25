@@ -8,7 +8,6 @@ import { still } from "@/components/still-icon";
 import { Switch } from "@/components/ui/switch";
 import { useDark } from "@/hooks/use-dark";
 import { BackgroundField, Extras, Field, VersionField } from "./fields";
-import { START, TOUR } from "./film-preview";
 import type { Share } from "./use-share";
 import type { Video } from "./use-video";
 
@@ -16,7 +15,7 @@ const [WIDE, TALL, EVEN_SIDED] = [RectangleHorizontal, RectangleVertical, Square
 
 /** What the video shows. A tour has a speed and may skip what no shot shows, and a camera that stands still films whole cycles. */
 export function VideoChoices({ share, video, versions }: { share: Share; video: Video; versions: VersionList | undefined }) {
-  const { choices, camera, views, choose, chooseCamera } = video;
+  const { choices, camera, cameras, choose, chooseCamera } = video;
   return (
     <>
       <VersionField share={share} versions={versions} />
@@ -38,12 +37,12 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
           size="default"
           wide
           label={t("share.video.camera.name")}
-          value={camera}
+          value={camera?.value ?? ""}
           onChange={chooseCamera}
-          options={[{ value: TOUR, label: t("share.video.camera.tour") }, ...(share.moves ? [{ value: START, label: t("share.video.camera.start") }, ...views.map(({ id, name }) => ({ value: id, label: name }))] : [])]}
+          options={cameras}
         />
       </Field>
-      {camera === TOUR ? (
+      {!camera || camera.shots ? (
         <>
           <Field label={t("share.video.speed.name")}>
             <Segmented

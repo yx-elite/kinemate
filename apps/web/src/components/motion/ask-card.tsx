@@ -98,7 +98,7 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
 /** The card in front: who asks and what kind, the words, the answers, and Skip at its foot. Open the chat is the icon at its top right. */
 function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onDecide, onOpen }: { item: Asked; together: readonly Question[]; place?: string; since?: number } & Omit<Props, "waiting" | "chatStart">) {
   const [sending, setSending] = useState(false);
-  const names = useShotNames(motion);
+  const names = useShotNames(motion, item.kind === "change" ? item.tour : "");
   // An answered card still slides away for a moment: nothing in it can be read out or clicked then.
   const present = useIsPresent();
   const send = (answering: Promise<unknown>) => {
