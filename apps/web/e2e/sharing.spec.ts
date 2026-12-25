@@ -237,7 +237,9 @@ test("someone who only watches opens another tour, can't change any, and picks i
   await row.getByRole("button", { name: "Tours: Showcase tour" }).click({ timeout: 30_000 });
   const menu = watcher.getByRole("menu", { name: "Tours" });
   await expect(menu.getByRole("menuitemradio")).toHaveText([/^Showcase tour/, /^Short clip/, /^Nothing yet/]);
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Play tour/, /^Words/]);
+  // With no part hidden there is nothing to look at, so that row is off.
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Play tour/, /^Words/, /^HiddenNothing$/]);
+  await expect(menu.getByRole("menuitem", { name: /^Hidden/ })).toBeDisabled();
   await menu.getByRole("menuitemradio", { name: "Short clip" }).click();
   await expect(row.getByRole("button", { name: /^Shot 1: The rod, / })).toBeVisible();
 
