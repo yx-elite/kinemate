@@ -169,9 +169,8 @@ export const tour = {
   // Parts of the machine that the film leaves out: they are gone from the picture, and stay in the machine. You hide a part in all shots
   // of the tour, or only in the shot that shows now. A shot can also show a part again that the rest of the tour hides.
   hidden: {
-    // Over the list of the parts, before a choice of two: the next part you hide is hidden there. It reads "Hide in: Whole tour | This shot".
+    // The heading of a small menu with two choices: the next part you hide is hidden there. The button that opens it shows the one you chose, in a narrow place, so both are short.
     in: "Hide in",
-    inLabel: "Where the film hides a part",
     scopes: { tour: "Whole tour", shot: "This shot" },
     // The name of the list of hidden parts, on the card of a shot and in the menu of a tour. With none, it says "Nothing".
     title: "Hidden",

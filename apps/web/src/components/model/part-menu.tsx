@@ -9,7 +9,7 @@ import { at } from "@/components/action-menu";
 import { Keys } from "@/components/keys";
 import { steadyRows } from "./menu-rows";
 import type { ShortcutId } from "@/lib/shortcuts";
-import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger } from "@/components/ui/dropdown-menu";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, noteClass } from "@/components/ui/dropdown-menu";
 
 /**
  * One row of a menu on the stage: its icon and words, the key that does the same, and what it does, the page
@@ -21,9 +21,6 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem
 export type MenuEntry =
   | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; pointed?: { icon: LucideIcon; detail: string }; note?: string; disabled?: boolean }
   | "line";
-
-/** A quiet line of words between the rows of a menu. */
-const NOTE = "truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
 export type MenuAnchor = Element | { x: number; y: number };
@@ -54,7 +51,7 @@ export function PartMenu({ anchor, title, entries, onClose }: { anchor: MenuAnch
         aria-label={shown?.title ? t("model.menu.of", { part: shown.title }) : t("model.menu.name")}
         className="w-auto max-w-72 min-w-44"
       >
-        {shown?.title && <p className={NOTE}>{shown.title}</p>}
+        {shown?.title && <p className={noteClass}>{shown.title}</p>}
         <Entries entries={shown?.entries ?? []} />
       </DropdownMenuContent>
     </DropdownMenu>
@@ -103,7 +100,7 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
       </DropdownMenuLinkItem>
     ) : (
       <Fragment key={entry.id ?? entry.label}>
-        {entry.note && <p className={NOTE}>{entry.note}</p>}
+        {entry.note && <p className={noteClass}>{entry.note}</p>}
         <DropdownMenuItem disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))} className="group/row">
           {words}
         </DropdownMenuItem>

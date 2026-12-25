@@ -110,6 +110,9 @@ function DropdownMenuSubTrigger({ className, ...props }: MenuPrimitive.SubmenuTr
   return <MenuPrimitive.SubmenuTrigger data-slot="dropdown-menu-sub-trigger" className={cn(itemClass, className)} {...props} />
 }
 
+/** A small heading over the rows of a menu, or a note under one of them. */
+export const noteClass = "truncate px-2 pt-1 pb-1.5 text-xs text-muted-foreground"
+
 /** The thin line between two groups of a menu, also in a popover laid out like one. */
 export const separatorClass = "-mx-1 my-1 h-px bg-border/60"
 

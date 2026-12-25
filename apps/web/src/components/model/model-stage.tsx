@@ -613,7 +613,7 @@ export function ModelStage({
     />
   );
   const partsTree = tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} strip={<HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
@@ -1219,7 +1219,7 @@ function TreePlace({
   onSelect,
   onShow,
   hiding,
-  strip,
+  hideIn,
   hideRows,
   handle,
   fasteners,
@@ -1240,8 +1240,8 @@ function TreePlace({
   /** Brings the parts to the front of the side they are docked on, and unfolds that side. */
   onShow: () => void;
   hiding: ShownHiding;
-  /** Stands between the title and the tree, such as where the film hides a part. */
-  strip: ReactNode;
+  /** Where the film hides a part, in place of the count in the title. False shows the count. */
+  hideIn: ReactNode;
   /** The rows of a menu that hide parts: `own` does it for you alone. */
   hideRows: (paths: readonly string[], own: MenuEntry) => MenuEntry[];
   handle: Ref<TreeHandle>;
@@ -1259,7 +1259,7 @@ function TreePlace({
   const title = (
     <>
       <h2 className={CARD_TITLE}>{t("model.panels.parts")}</h2>
-      <Tag>{parts}</Tag>
+      {hideIn || <Tag className="card-fresh">{parts}</Tag>}
     </>
   );
   const state = usePartsTree(nodes, selected, hiding, fasteners.paths);
@@ -1320,7 +1320,7 @@ function TreePlace({
   if (!phone) {
     return (
       <div onPointerEnter={stay} onPointerLeave={leave} className="flex min-h-0 flex-1 flex-col">
-        <PanelHead fold={t("model.tree.fold")}>
+        <PanelHead fold={t("model.tree.fold")} className="@container/parts">
           {title}
           <div className="ml-auto flex shrink-0 items-center gap-0.5">
             {tools}
@@ -1334,7 +1334,6 @@ function TreePlace({
         {/* One grid row that goes from all the room to none, so the card folds smoothly at any height. Folded, the rows are gone for readers too, once the fold ends. Open, they are there at once, so the search can take focus. */}
         <div inert={shut} className={cn("grid min-h-0 flex-auto transition-[grid-template-rows]", GLIDE, shut ? "grid-rows-[0fr]" : "grid-rows-[1fr]")}>
           <div className={cn("flex min-h-0 flex-col overflow-hidden", shut && "invisible transition-[visibility] duration-300")}>
-            {strip}
             {tree}
           </div>
         </div>

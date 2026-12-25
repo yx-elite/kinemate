@@ -3,15 +3,15 @@
 import type { TourShot } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Eye, EyeOff, ScanEye, VideoOff } from "lucide-react";
+import { ChevronDown, Eye, EyeOff, ScanEye, VideoOff } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { Info } from "@/components/look/parts";
 import type { MenuEntry } from "@/components/model/part-menu";
-import { Segmented } from "@/components/segmented";
+import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
-import { GLIDE } from "@/lib/glide";
+import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger, noteClass } from "@/components/ui/dropdown-menu";
 import type { FilmHidingState, FilmScope, HiddenRow } from "./use-film-hiding";
 
 const SCOPES = ["tour", "shot"] as const satisfies readonly FilmScope[];
@@ -20,18 +20,28 @@ const [LISTED, IN_MENU] = [3, 8];
 /** How long the note after a change stays, in ms. */
 const NOTE_MS = 7000;
 
-/** Over the parts tree while the stage shows the film: where the part you hide next is hidden. It opens and shuts like the search under it. */
+/** In the title of the parts, in place of their count, while the stage shows the film: where the part you hide next is hidden, and a menu to change it. In a narrow panel its eye goes first, and its arrow only in a side at its slimmest: `@container/parts` is the room in that title. */
 export function HideIn({ film }: { film: FilmHidingState }) {
-  const shown = film.on && film.canEdit;
+  const nameOf = (scope: FilmScope) => t(`tour.hidden.scopes.${scope}`);
+  const label = t("tour.hidden.in");
   return (
-    <div inert={!shown} className={cn("grid shrink-0 transition-[grid-template-rows]", GLIDE, shown ? "grid-rows-[1fr]" : "grid-rows-[0fr]")}>
-      <div className={cn("min-h-0 overflow-hidden", !shown && "invisible transition-[visibility] duration-300")}>
-        <div className="flex items-center justify-between gap-2 px-3 pt-0.5 pb-2 text-(length:--fs-row)">
-          <span className="text-muted-foreground">{t("tour.hidden.in")}</span>
-          <Segmented size="sm" label={t("tour.hidden.inLabel")} value={film.scope} onChange={film.setScope} disabled={film.locked} choices={SCOPES.map((value) => ({ value, label: t(`tour.hidden.scopes.${value}`), off: value === "shot" && film.noShot }))} className="*:text-(length:--fs-row)" />
-        </div>
-      </div>
-    </div>
+    <DropdownMenu>
+      <Tool label={t("shell.chosen", { label, choice: nameOf(film.scope) })} side="bottom" render={<DropdownMenuTrigger disabled={film.locked} render={<button type="button" className="tag-menu card-fresh group @max-[222px]/parts:-mr-1.5" />} />}>
+        <EyeOff aria-hidden className="hidden size-3 @min-[240px]/parts:block" />
+        {nameOf(film.scope)}
+        <ChevronDown aria-hidden className="hidden size-2.5 transition-transform duration-200 group-aria-expanded:rotate-180 @min-[222px]/parts:block" />
+      </Tool>
+      <DropdownMenuContent className="w-auto min-w-36">
+        <p className={noteClass}>{label}</p>
+        <DropdownMenuRadioGroup aria-label={label} value={film.scope} onValueChange={film.setScope}>
+          {SCOPES.map((scope) => (
+            <DropdownMenuCheckItem key={scope} value={scope} disabled={scope === "shot" && film.noShot}>
+              <span className="flex-1">{nameOf(scope)}</span>
+            </DropdownMenuCheckItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
   );
 }
 

@@ -868,6 +868,32 @@
   font-variant-numeric: tabular-nums;
 }
 
+/* A tag you click for a menu, such as "Whole tour" in the title of the parts: as tall as the count it stands in place of, with
+   its words in the full text colour. What takes the click is 28 px high, and 40 px for a finger. */
+@utility tag-menu {
+  @apply tag focus-ring;
+  position: relative;
+  gap: 3px;
+  color: var(--km-ink);
+  white-space: nowrap;
+  cursor: pointer;
+  &:is(:hover, [aria-expanded="true"]):not(:disabled) {
+    background-color: color-mix(in oklab, var(--km-ink) 10%, var(--km-hover));
+  }
+  &:disabled {
+    opacity: 0.5;
+    cursor: default;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -5px -3px;
+    @media (pointer: coarse) {
+      inset: -11px -3px;
+    }
+  }
+}
+
 /* The keys of a shortcut, such as "⌘K" or "Ctrl+Shift+T": plain muted signs in the main font, with no box, wherever they
    show (`Keys` in components/keys.tsx). On a tooltip they take the tooltip's own muted words. */
 @utility keys {
