@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
-import { t } from "@kinemate/words";
+import { type Said, say, t, told } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { approvedQuestion } from "./approved-ask.ts";
 import { priceOf } from "./prices.ts";
@@ -61,7 +61,22 @@ export type Talk = {
 };
 
 /** Why a run with the spending limit on can't start on a model with no price. */
-export const noPriceWords = (model: string) => (model ? t("ai.run.noPrice", { model }) : t("ai.run.noPriceForDefault"));
+const noPrice = (model: string) => (model ? say("ai.run.noPrice", { model }) : say("ai.run.noPriceForDefault"));
+export const noPriceWords = (model: string) => told(noPrice(model));
+
+/**
+ * A run that can't start for a reason you can put right, in words written for you. Any other error of a
+ * start is a fault, and its words may name files on this computer.
+ */
+export class CantStartError extends Error {
+  readonly said: Said;
+
+  constructor(said: Said) {
+    super(told(said));
+    this.name = "CantStartError";
+    this.said = said;
+  }
+}
 
 /** Events that say nothing of what Kinora did, so a resumed session that fails after them can still start again unseen. */
 const QUIET: ReadonlySet<RunEvent["type"]> = new Set(["cost", "limit", "session"]);
@@ -82,7 +97,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   // own estimate from the tokens (`prices.ts`). A model with no price there can't be: a limit nothing
   // holds would only look safe. A program with its own estimate holds it by that.
   if (settings.spendingLimitUsd !== undefined && !talk.capabilities.exactCost && !talk.ownEstimate && !priceOf(settings.model)) {
-    throw new Error(noPriceWords(settings.model));
+    throw new CantStartError(noPrice(settings.model));
   }
   const request = ToolboxRequest.parse(JSON.parse(await readFile(path.join(settings.folder, "request.json"), "utf8")));
   const work = settings.work ?? path.join(settings.folder, talk.workFolder);

@@ -2,7 +2,7 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { type Chat, ChatHead, type ChatListed, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
-import { ChatNotFoundError } from "./errors.ts";
+import { ChatNotFoundError, NotAWorkspaceError } from "./errors.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
@@ -103,12 +103,12 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
 
 /**
  * Chat `runId` of the module in the workspace folder `root`, on this computer, or its newest chat
- * without one. Undefined when there is none. For a helper that started again and goes on with the
- * chat the page shows.
+ * without one. Undefined when there is none, and fails when the workspace can't be read, such as on
+ * a network drive that is away. For a helper that started again and goes on with the chat the page shows.
  */
 export async function readModuleChat(root: string, moduleId: string, runId?: string): Promise<Chat | undefined> {
-  const workspace = await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined);
-  if (!workspace) return undefined;
+  const workspace = await readJson(workspacePaths(root).file, WorkspaceFile);
+  if (!workspace) throw new NotAWorkspaceError(root);
   const id = runId ?? (await listChats(workspace.id, moduleId))[0]?.id;
   return id === undefined ? undefined : readChat(workspace.id, moduleId, id).catch(() => undefined);
 }

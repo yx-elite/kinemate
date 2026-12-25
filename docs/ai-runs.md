@@ -106,7 +106,7 @@ written before the locks are freed.
 
 | Route | What it does |
 | --- | --- |
-| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, and `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI |
+| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
 | `GET ai/runs/current?after=<n>&run=<id>&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
 | `DELETE ai/runs/<run>` | Stop: `{ window }` |
@@ -190,7 +190,9 @@ new chat with its own folder, so Claude Code really forgets the turns after the 
 can fork a session at one message (`forkSession` with `resumeSessionAt`), but the fork point must
 be exactly the last entry of the kept turn in Claude Code's own file, which Kinemate can't check
 without a real Claude Code; a summary of the kept turns is safe and costs one turn. The old chat's
-session and folder are deleted with its file.
+session and folder are deleted with its file, once the new run has started. When it can't start, the
+new chat's file goes instead, and the old chat shows again, whole. If Kinemate closes in between, both
+chats stay in Past chats.
 
 **What it costs.** A resumed session sends the whole chat again on every turn, also every tool
 answer, and part lists are large. Most of it is cached input, which costs about a tenth of new
@@ -202,7 +204,8 @@ decided what it did, and looked at the same parts again.
 
 **After a restart** the chat goes on. When the helper has no chat of the module in memory, the next
 news reads the module's newest chat back from its file (`readModuleChat`), so the page shows it,
-and the next message goes on in it, resuming its session. A message that names a chat the helper
+and the next message goes on in it, resuming its session. Every window that asks meanwhile waits for
+that one read, and a read that failed is tried again at the next question. A message that names a chat the helper
 doesn't hold goes on from that chat's file too. Only **New chat** starts a new chat. A deleted chat
 is never read back.
 
@@ -239,7 +242,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
   removed, and Kinora answers the edited one from the turns before it. The chat stays one chat in
   Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
-  them, and deletes the old file and session (`start` with `from`, the message's turn). A proposal
+  them, and then deletes the old file and session (`start` with `from`, the message's turn). A proposal
   handed in after that message stays the module's newest, so Kinora still sees it.
 - **The open chat** is a panel, on the right at first (see "The panels" in [viewer.md](viewer.md#the-panels)). It shares
   its place with the details panel: a click on a step brings the step to the front, a message you send brings the chat,

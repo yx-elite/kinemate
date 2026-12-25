@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -26,8 +26,9 @@ import {
 } from "@kinemate/workspace";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, UndoClashError } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, UndoClashError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
+import { defineRoute } from "./define-route";
 import { makeLine } from "./run-test-line";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
@@ -43,11 +44,14 @@ let held: HeldLock;
 let runs: Runs;
 /** Each Claude Code session a deleted chat asked to forget, with the folder its runs worked in. */
 let forgotten: [string, string][];
+const fakeClaude = async (): Promise<Setup> => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON });
 /** The helper as Kinemate starts it, with the stand-in Claude Code. */
 const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
-  createRuns({ setup: async () => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON }), forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
+  createRuns({ setup: fakeClaude, forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
 const infeed = () => ({ root, moduleId: "infeed" });
-
+/** A model Kinemate has no price for: Codex with an API key can't start on it while the spending limit is on, as it is at first. Codex itself never runs. */
+const NO_PRICE = { model: "gpt-7-new", effort: "medium", ask: false } as const;
+const codexWithKey = async (): Promise<Setup> => ({ connection: { kind: "codex", program: FAKE_CLAUDE, yourHome: scratch, account: "api-key", via: "key", apiKey: "sk-test" }, python: PYTHON });
 
 beforeEach(async () => {
   scratch = await mkdtemp(path.join(os.tmpdir(), "km-ai-runs-"));
@@ -326,6 +330,40 @@ describe("AI runs", () => {
     expect(await runFolders()).toEqual([]);
   });
 
+  it("tells the page why the AI can't start, and only in words written for a person", async () => {
+    vi.stubEnv("PORT", "3000");
+    const answered = async (from: Runs) => {
+      const route = defineRoute({ handler: () => from.start(held, "the rod lifts", NO_PRICE) });
+      const response = await route(new Request("http://127.0.0.1:3000/api/x", { method: "POST", headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), { params: Promise.resolve({}) });
+      return ((await response.json()) as { error: { message: string } }).error.message;
+    };
+    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^Kinemate has no price for the model gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
+
+    // A fault of the computer's names files of yours: that stays in the terminal.
+    const logged = vi.spyOn(console, "error").mockImplementation(() => {});
+    const full = new Error("ENOSPC: no space left on device, mkdir '/Users/engineer-a/kinemate/runs/run-1/questions'");
+    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Something went wrong in Kinemate. Check the terminal for details.");
+    expect(logged).toHaveBeenCalledWith(full);
+    logged.mockRestore();
+  });
+
+  it("tells a page that waits at once when a start failed", async () => {
+    let fail = () => {};
+    const setup = vi.fn(() => new Promise<never>((_, reject) => (fail = () => reject(new Error("Sign in first.")))));
+    runs = helper({ setup });
+    const starting = expect(runs.start(held, "the rod lifts")).rejects.toThrow("Sign in first.");
+    const begun = await runs.news(infeed());
+    expect(begun.run).toMatchObject({ hint: "the rod lifts", ended: false });
+
+    const waiting = runs.news(infeed(), { run: begun.run!.id, after: begun.next, waitMs: 5_000 });
+    await vi.waitFor(() => expect(setup).toHaveBeenCalled(), { timeout: 10_000 });
+    const failedAt = Date.now();
+    fail();
+    await starting;
+    expect(await waiting).toEqual({ run: null, events: [], next: 0 });
+    expect(Date.now() - failedAt).toBeLessThan(2_000);
+  });
+
   it("answers a page that waits as soon as there is news, and a reload from event 0", async () => {
     const waiting = runs.news(infeed(), { waitMs: 5_000 });
     const { id } = await start([{ say: "Looking" }, { hang: true }]);
@@ -433,6 +471,22 @@ describe("chats with more than one turn", () => {
     runs = helper();
     await start([{ say: "Yes." }], "sure?", { chat: id, find: false });
     expect(kinds((await follow()).slice(all.length))).toEqual(["turn", "text", "end"]);
+  });
+
+  it("shows the chat to every window that asks after a restart, also when they ask at the same moment", async () => {
+    const { id } = await firstTurn();
+    runs = helper();
+    const windows = await Promise.all([runs.news(infeed()), runs.news(infeed()), runs.news(infeed())]);
+    expect(windows.map((news) => news.run?.id)).toEqual([id, id, id]);
+  });
+
+  it("shows the chat once the workspace can be read again, such as on a network drive that was away", async () => {
+    const { id } = await firstTurn();
+    runs = helper();
+    await rename(root, `${root} away`);
+    expect((await runs.news(infeed())).run).toBeNull();
+    await rename(`${root} away`, root);
+    expect((await runs.news(infeed())).run?.id).toBe(id);
   });
 
   it("opens a past chat again as the chat here, wakes a page that waits, and the next message goes on in it", async () => {
@@ -569,6 +623,54 @@ describe("chats with more than one turn", () => {
     expect(kinds(await follow())).toEqual(["turn", "text", "end"]);
     await settled();
     expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([again.id]);
+  });
+
+  it("keeps the whole chat when an edited message can't start, here and after Kinemate starts again", async () => {
+    let connect = codexWithKey;
+    const { id } = await firstTurn();
+    await start([{ say: "It lifts 25 mm." }], "how far?", { chat: id, find: false });
+    await follow();
+    await settled();
+    const whole = await readChat(workspace, "infeed", id);
+
+    // Kinemate starts again, with an AI that can't start on the model picked now.
+    runs = helper({ setup: () => connect() });
+    for (const from of [1, 0]) {
+      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("no price for the model");
+      expect(await runs.news(infeed())).toMatchObject({ run: { id, ended: true }, events: whole.events });
+      expect(await readChat(workspace, "infeed", id)).toEqual(whole);
+      // Nothing of the try stays beside it, and Claude Code still has the chat's session.
+      expect((await listChats(workspace, "infeed")).map((chat) => chat.id)).toEqual([id]);
+      expect(await readdir(chatsFolder())).toEqual([id]);
+      expect(forgotten).toEqual([]);
+    }
+
+    // You put the setting right and go on in the chat: the next start of Kinemate still has all of it.
+    connect = fakeClaude;
+    await start([{ say: "It takes 2 s." }], "how long?", { chat: id, find: false });
+    await follow();
+    await settled();
+    runs = helper();
+    const shown = await runs.news(infeed());
+    expect(shown.run?.id).toBe(id);
+    expect(shown.events.flatMap((event) => (event.type === "turn" ? [event.message] : []))).toEqual(["the rod lifts", "how far?", "how long?"]);
+  });
+
+  it("still has the whole chat when Kinemate closes while an edited message starts", async () => {
+    const { id } = await firstTurn();
+    const whole = await readChat(workspace, "infeed", id);
+    const launch = vi.fn(() => new Promise<never>(() => {}));
+    runs = helper({ launch });
+    void runs.start(held, "the rod turns", undefined, { chat: id, from: 0 });
+    await vi.waitFor(() => expect(launch).toHaveBeenCalled(), { timeout: 10_000 });
+    // The page already shows one chat, the edited one.
+    const edited = (await runs.news(infeed())).run?.id;
+    expect(edited).not.toBe(id);
+    expect((await runs.chats(workspace, "infeed")).map((chat) => chat.id)).toEqual([edited]);
+
+    await helper().closeLeftovers();
+    expect(await readChat(workspace, "infeed", id)).toEqual(whole);
+    expect(forgotten).toEqual([]);
   });
 
   it("deletes a chat with its Claude Code session and folder, and doesn't show it again", async () => {
