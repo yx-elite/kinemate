@@ -1,9 +1,9 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { afterAll, describe, expect, it } from "vitest";
-import type { Ending, RunSettings } from "./adapter.ts";
+import { afterAll, describe, expect, it, vi } from "vitest";
+import type { Ending, Run, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
 import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
 
@@ -160,6 +160,118 @@ describe("the shared run", () => {
     const end = await ended;
     expect(order).toEqual(["saved", "ended"]);
     expect(end).toMatchObject({ end: "failed", message: "Kinemate couldn't end the program: Access is denied." });
+  });
+
+  it("says when the proposal couldn't be saved, also when the turn or a Stop ended the run first", async () => {
+    const ways: [string, () => Promise<Ending>, ((run: Run) => void)?][] = [
+      ["the turn", () => Promise.resolve({ end: "done" })],
+      ["a Stop", () => new Promise(() => {}), (run) => run.stop()],
+    ];
+    for (const [first, ending, then] of ways) {
+      const folder = await runFolder();
+      await writeFile(path.join(folder, "proposal.json"), JSON.stringify(TWO_PART_PROPOSAL));
+      let fail!: (error: Error) => void;
+      const { settings, events } = settingsFor(folder, { onProposal: () => new Promise((_, reject) => (fail = reject)) });
+      const handsIn = ({ emit, tools }: AttemptInput) => {
+        emit(tools.start("t1", { name: "submit_proposal", kind: "toolbox" }, {}));
+        tools.end("t1", false).forEach(emit);
+        return { ending: ending() };
+      };
+      const run = await startRunWith(talkOf([handsIn]), settings);
+      then?.(run);
+      await vi.waitFor(() => expect(fail).toBeDefined());
+      // The run has ended, and only waits for the proposal.
+      await new Promise((resolve) => setTimeout(resolve, 20));
+      expect(events.some((event) => event.type === "end")).toBe(false);
+      fail(new Error("The disk is full."));
+      expect(await run.ended, first).toMatchObject({ end: "failed", message: "Kinemate couldn't save the proposal: The disk is full." });
+    }
+  });
+
+  it("tells what the session cost so far as the last thing before the end, however the run ends", async () => {
+    const session = { id: "a-session", total: { usd: 0.4, models: {} } };
+    const never = () => new Promise<Ending>(() => {});
+    const ways: [string, Partial<RunSettings>, () => Promise<Ending>, ((run: Run) => void)?][] = [
+      ["done", {}, () => Promise.resolve({ end: "done" })],
+      ["failed", {}, () => Promise.resolve({ end: "failed", message: "The model refused." })],
+      ["time-limit", { quietLimitMs: 1 }, never],
+      ["stopped", {}, never, (run) => run.stop()],
+      ["app-closed", {}, never, (run) => run.stop("app-closed")],
+    ];
+    for (const [end, more, ending, then] of ways) {
+      const { settings, events } = settingsFor(await runFolder(), more);
+      const run = await startRunWith(talkOf([() => ({ ending: ending(), session: () => session })]), settings);
+      then?.(run);
+      expect((await run.ended).end).toBe(end);
+      expect(events.slice(-2), end).toEqual([{ type: "session", ...session }, expect.objectContaining({ type: "end", end })]);
+    }
+  });
+
+  /** A run that asks how far, then does nothing. Nobody answers for `answerWithin` seconds. */
+  async function asksThenHangs(answerWithin: number, more: Partial<RunSettings> = {}) {
+    const folder = await runFolder();
+    const file = path.join(folder, "request.json");
+    const request = JSON.parse(await readFile(file, "utf8")) as { questions: string };
+    await writeFile(file, JSON.stringify({ ...request, answerWithin }));
+    const { settings, events } = settingsFor(folder, more);
+    const asks = async (): Promise<Ending> => {
+      await writeFile(path.join(request.questions, "q1.question.json"), JSON.stringify({ format: 1, question: "How far?", options: ["25 mm", "40 mm"] }));
+      return new Promise(() => {});
+    };
+    const run = await startRunWith(talkOf([() => ({ ending: asks() })]), settings);
+    const answers = () => events.filter((event) => event.type === "answer");
+    // The run tells of an answer before it writes it down, so a busy computer may need a moment for the file.
+    const written = () => vi.waitFor(async () => JSON.parse(await readFile(path.join(request.questions, "q1.answer.json"), "utf8")) as unknown, 3000);
+    return { run, events, answers, written };
+  }
+
+  it("closes a question nobody answers in time, and then still stops a run that does nothing", async () => {
+    const { run, events, answers, written } = await asksThenHangs(0.2, { quietLimitMs: 400 });
+    const end = await Promise.race([run.ended, new Promise((resolve) => setTimeout(resolve, 3000, "still running"))]);
+    run.stop();
+    expect(end).toMatchObject({ end: "time-limit" });
+    expect(events.map((event) => event.type)).toEqual(["question", "answer", "end"]);
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
+    expect(await written()).toEqual({ format: 1, answer: null });
+  });
+
+  it("says when an answer comes too late, and never shows it as given", async () => {
+    const { run, answers, written } = await asksThenHangs(0.2);
+    await vi.waitFor(() => expect(answers()).toHaveLength(1), 3000);
+    expect(await run.answer("q1", "40 mm")).toBe(false);
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
+    expect(await written()).toEqual({ format: 1, answer: null });
+    run.stop();
+    await run.ended;
+  });
+
+  it("keeps an answer that comes in time, also once the time is up", async () => {
+    const { run, events, answers, written } = await asksThenHangs(0.6);
+    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "question" })), 3000);
+    expect(await run.answer("q1", "40 mm")).toBe(true);
+    await new Promise((resolve) => setTimeout(resolve, 800));
+    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: "40 mm" }]);
+    expect(await written()).toEqual({ format: 1, answer: "40 mm" });
+    run.stop();
+    await run.ended;
+  });
+
+  it("still asks a question whose file can't be read at first", async () => {
+    const folder = await runFolder();
+    const { questions } = JSON.parse(await readFile(path.join(folder, "request.json"), "utf8")) as { questions: string };
+    const { settings, events } = settingsFor(folder);
+    const run = await startRunWith(talkOf([() => ({ ending: new Promise<Ending>(() => {}) })]), settings);
+    // A folder can't be read as a file, as one that a virus scanner holds open on Windows.
+    const file = path.join(questions, "q1.question.json");
+    await mkdir(file);
+    await new Promise((resolve) => setTimeout(resolve, 600));
+    await rm(file, { recursive: true });
+    await writeFile(file, JSON.stringify({ format: 1, question: "How far?", options: [] }));
+
+    await vi.waitFor(() => expect(events).toEqual([{ type: "question", id: "q1", question: "How far?", options: [] }]), 3000);
+    expect(await readdir(questions)).toEqual(["q1.question.json"]);
+    run.stop();
+    await run.ended;
   });
 
   it("keeps the end it was given when the program stops", async () => {

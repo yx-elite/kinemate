@@ -61,7 +61,7 @@ sends one `end` event with the time and the cost:
 | `done` | Claude Code finished |
 | `stopped` / `lock-lost` | `stop()`, by the engineer or because the builder lock went |
 | `spending-limit` | Claude Code's own limit, or Kinemate's estimate passed it first |
-| `time-limit` | Claude did nothing (no event) for longer than the quiet limit: it hung. A busy run never stops for time. Time a question or a permission waits for you doesn't count |
+| `time-limit` | Claude did nothing for longer than the quiet limit: it hung. A busy run never stops for time: each event, and each piece of a message or of its thinking (`working`), starts the clock again. Empty pieces and news such as the room left in the session don't. Time a question or a permission waits for you doesn't count |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, also a tool box that didn't connect: Claude Code only marks it `failed` and goes on without it (measured), so the runner stops the run itself |
 
@@ -138,7 +138,8 @@ still knows what it looked at, what the tool box answered, and why it decided wh
 
 - **The session id** is in the chat file as a `session` event: one when a run starts a new
   session (from Claude Code's `init` message), and one at the end of each run with what the session
-  cost so far. `sessionOf` in `chat-so-far.ts` reads the newest.
+  cost so far. The shared run sends that one right before `end`, however the run ends, also after Stop
+  or at a limit (`session` of the attempt). `sessionOf` in `chat-so-far.ts` reads the newest.
 - **One folder per chat.** Claude Code keeps its sessions by the folder it ran in, so every turn of
   a chat runs in the same folder, `chats/<chat id>/` in the local cache (see
   [workspace-files.md](workspace-files.md)), not in the run folder. The run folder still holds the
@@ -426,6 +427,11 @@ and waits for `q1.answer.json` (`ToolboxAnswer`), which the helper writes once t
 answers. Write the answer in one step, as `write_json` does, so the tool box never reads half a
 file. When the engineer says to guess, or no answer comes within `answerWithin` seconds (30
 minutes), Claude gets "No answer. Go with your best evidence and say how sure you are."
+
+The helper keeps that time. When it is up, it closes the question on the page and writes the empty
+answer itself, so the clock of a quiet run runs again. The tool box waits 30 seconds longer (`GRACE`),
+so an answer the helper took in the last moment is still read. An answer that comes after the close
+is refused, and the page says it came too late.
 
 **Guided questions.** Most engineers don't know how to ask an AI for a whole cycle, so the
 instructions (`run-prompt.ts`) make Kinora lead. It asks one question at a time, each with its best

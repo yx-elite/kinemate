@@ -557,7 +557,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
         {waiting && live && <AllowOrDeny disabled={sending} onAnswer={(allow) => send(allow ? ALLOW : DENY)} />}
         {question.over && <p className="text-muted-foreground">{t("chat.ask.runEnded")}</p>}
         {waiting && !live && <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
-        {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === ALLOW ? t("chat.ask.allowed") : question.answer === DENY || question.answer === null ? t("chat.ask.denied") : t("chat.ask.you", { answer: question.answer })}</p>}
+        {question.answer !== undefined && <p className="text-muted-foreground">{question.answer === null ? t("chat.change.noAnswer") : question.answer === ALLOW ? t("chat.ask.allowed") : question.answer === DENY ? t("chat.ask.denied") : t("chat.ask.you", { answer: question.answer })}</p>}
       </section>
     );
   return (

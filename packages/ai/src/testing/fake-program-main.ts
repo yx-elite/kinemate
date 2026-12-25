@@ -2,7 +2,6 @@
 // it imports nothing but Node itself and the transcript player, and the MCP client only once a
 // transcript calls a tool.
 import { appendFileSync, readFileSync, renameSync, writeFileSync } from "node:fs";
-import { createInterface } from "node:readline";
 import { matchFrame, readTranscript, Replayer, TranscriptMismatch } from "./transcript.ts";
 
 /**
@@ -44,8 +43,7 @@ async function play(settings: FakeSettings, file: string, workspace: string | un
     writeFileSync(`${settings.used}.part`, JSON.stringify(replayer.used()));
     renameSync(`${settings.used}.part`, settings.used);
   };
-  const lines = createInterface({ input: process.stdin });
-  const input = lines[Symbol.asyncIterator]();
+  const input = linesFromKinemate();
   const toolbox = new Toolbox(settings.tools);
   try {
     used();
@@ -80,9 +78,18 @@ async function play(settings: FakeSettings, file: string, workspace: string | un
     }
   } finally {
     // Let go of the input, so Node can end while Kinemate still holds it open.
-    lines.close();
     process.stdin.destroy();
     await toolbox.close();
+  }
+}
+
+/** What Kinemate sends, one frame per line. As in the real programs, only "\n" ends a line. */
+async function* linesFromKinemate(): AsyncGenerator<string, undefined> {
+  let rest = "";
+  for await (const text of process.stdin.setEncoding("utf8")) {
+    const lines = `${rest}${text}`.split("\n");
+    rest = lines.pop() ?? "";
+    yield* lines;
   }
 }
 

@@ -707,9 +707,9 @@ shell, its file tools and your own MCP servers under the same settings.
 | ACP `session/update` | Run event |
 |---|---|
 | `agent_message_chunk` | Joined into one `text`, sent once something else happens or the turn ends |
-| `agent_message_chunk` starting with "⚠" (agy) | How the turn ended: `plan-limit` when its words say the quota ran out, else `failed`. "Model produced invalid output" is agy retrying, and is let pass |
+| `agent_message_chunk` starting with "⚠" (agy) | How the turn ended, when nothing comes after it: `plan-limit` when its words say the quota ran out, else `failed`. When Kinora goes on, it was part of the answer. So is the emoji "⚠️", which only Kinora writes. "Model produced invalid output" is agy retrying, and is let pass |
 | `tool_call`, `tool_call_update` | `tool` once its input is known, then `tool-end` when it is `completed` or `failed` |
-| `usage_update` with a cost in USD | `cost` |
+| `usage_update` with a cost in USD | The text so far, then `cost`: a cost past the spending limit ends the run |
 | `agent_thought_chunk`, `plan` | Nothing shown; the text so far is sent |
 | Anything else | Nothing |
 
@@ -719,8 +719,8 @@ error answer is `failed` with the program's words, or `plan-limit` when it is co
 words say the quota ran out. A program that ends in the middle of the turn is `failed`, with the
 last line it wrote on its error output.
 
-**Stop.** Kinemate sends `session/cancel`, waits at most 300 ms, then ends the program and all it
-started (`stopProgram`), such as the tool box.
+**Stop.** Kinemate sends `session/cancel` and waits at most 300 ms for the turn to end: OpenCode tells
+the cost then. After that it ends the program and all it started (`stopProgram`), such as the tool box.
 
 **The next turn.** A chat's next turn goes on from the same session. Kinemate uses
 `session/resume` or `session/load`, whichever the program advertises (agy prefers resume, the
@@ -736,6 +736,8 @@ for the whole session: Kinemate takes off what the session cost before. agy and 
 cost: Kinemate estimates it from the tokens and the price table (see [The spending
 limit](#the-spending-limit)), never exact, and 0 for a model with no price there. They tell their
 tokens only at the end of the turn, so with a key the estimate can stop a run only after its turn.
+OpenCode also says its cost only then, in every turn we recorded: the limit can't stop its turn midway,
+and the whole answer still shows.
 
 **Capabilities.**
 

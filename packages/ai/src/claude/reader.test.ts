@@ -206,13 +206,13 @@ describe("the run reader", () => {
     const read = (total: number, times: number) => {
       const reader = new RunReader({ resumed: "s1", before });
       reader.read(turn("m1", [{ type: "text", text: "Again" }], { input_tokens: 10, output_tokens: 100, cache_read_input_tokens: 1000, cache_creation_input_tokens: 0 }));
-      const events = reader.read(result({ session_id: "s1", total_cost_usd: total, modelUsage: { [OPUS]: used(times) } }));
-      return { cost: reader.cost(), events };
+      reader.read(result({ session_id: "s1", total_cost_usd: total, modelUsage: { [OPUS]: used(times) } }));
+      return { cost: reader.cost(), counted: reader.counted };
     };
     const resumed = read(0.6, 2);
     expect(resumed.cost).toEqual({ tokens: { in: 10, out: 100, cacheRead: 1000, cacheWrite: 0 }, usd: expect.closeTo(0.3, 9), usdExact: true });
     // The session's own total goes along, for the next turn.
-    expect(resumed.events).toContainEqual({ type: "session", id: "s1", total: { usd: 0.6, models: { [OPUS]: { in: 20, out: 200, cacheRead: 2000, cacheWrite: 0 } } } });
+    expect(resumed.counted).toEqual({ id: "s1", total: { usd: 0.6, models: { [OPUS]: { in: 20, out: 200, cacheRead: 2000, cacheWrite: 0 } } } });
     // Claude Code didn't keep the totals: what it says is this run's alone.
     expect(read(0.3, 1).cost).toMatchObject({ tokens: { in: 10, out: 100, cacheRead: 1000 }, usd: 0.3 });
   });

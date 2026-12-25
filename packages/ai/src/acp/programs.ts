@@ -58,7 +58,7 @@ export type AcpProgram = {
   toolboxPrefixes: readonly string[];
   /** Its own tools that only look things up on the web, and the names Kinemate gives them (`WEB_TOOLS`). */
   webTools: Readonly<Record<string, "web_search" | "web_fetch">>;
-  /** A text the program writes as a whole message to say a turn failed, such as agy's "⚠ …". */
+  /** A text the program writes as a whole message, the last of the turn, to say it failed, such as agy's "⚠ …". */
   notice?: RegExp;
   /** Words that say the account's or the model's quota ran out, in a notice or an error. */
   quotaWords?: RegExp;
@@ -121,7 +121,8 @@ export const ANTIGRAVITY: AcpProgram = {
   sessionMeta: { antigravity: { eagerMcpServers: [SERVER_NAME] } },
   toolboxPrefixes: [`mcp_${SERVER_NAME}_`],
   webTools: { search_web: "web_search", read_url_content: "web_fetch" },
-  notice: /^\s*⚠\s*/,
+  // Its own sign is plain. An AI writes it as an emoji, with U+FE0F behind it: that is a warning of Kinora's.
+  notice: /^\s*⚠(?!\uFE0F)\s*/,
   quotaWords: GOOGLE_QUOTA,
   fixes: {
     install: "https://antigravity.google/download",

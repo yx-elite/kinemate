@@ -28,6 +28,9 @@ LOOK_EVERY = 0.25
 STALE = 30.0
 """Seconds of looking without a new heartbeat after which the helper counts as gone. A big machine
 on a busy computer has kept a helper that was fine from its heartbeat for over 7 seconds."""
+GRACE = 30.0
+"""Seconds the tool box waits longer than the helper does. The helper closes what nobody answered,
+so an answer it took in the last moment is still read here."""
 
 _numbers = itertools.count(1)
 
@@ -110,12 +113,13 @@ async def hand_change(
 async def _hand(
     folder: Path, name: str, kind: str, content: Any, within: float
 ) -> dict[str, Any] | None:
-    """Writes <name>.<kind>.json and waits for <name>.answer.json from the helper: the answer
-    file, or None when none came in time or it doesn't fit its shape."""
+    """Writes <name>.<kind>.json and waits for <name>.answer.json from the helper, which writes one
+    after `within` seconds at the latest: the answer file, or None when none came or it doesn't fit
+    its shape."""
     folder.mkdir(parents=True, exist_ok=True)
     write_json(folder / f"{name}.{kind}.json", content)
     answer_file = folder / f"{name}.answer.json"
-    with anyio.move_on_after(within):
+    with anyio.move_on_after(within + GRACE):
         while not answer_file.exists():
             await anyio.sleep(LOOK_EVERY)
         answer = json.loads(answer_file.read_text(encoding="utf-8"))

@@ -160,8 +160,8 @@ export class AcpReader {
   private tokens?: Tokens;
   /** The session's cost so far, in US dollars, when the program says it. */
   private sessionUsd?: number;
-  /** Set when a notice of the program's said the turn failed. */
-  ending?: Ending;
+  /** A notice of the program's, held until it is known that nothing comes after it. */
+  private notice = "";
 
   constructor(spec: AcpProgram, model: string, tools = new ToolUses(), before?: SessionTotal) {
     this.spec = spec;
@@ -171,6 +171,7 @@ export class AcpReader {
   }
 
   read(update: Record<string, unknown>): RunEvent[] {
+    if (this.atWork(update)) this.goOn();
     switch (update.sessionUpdate) {
       case "agent_message_chunk":
         return this.chunk(update.content);
@@ -181,12 +182,38 @@ export class AcpReader {
         const cost = isObject(update.cost) ? update.cost : undefined;
         if (cost?.currency !== "USD" || typeof cost.amount !== "number") return [];
         this.sessionUsd = cost.amount;
-        return [{ type: "cost", ...this.cost(false) }];
+        // The words first: a cost past the spending limit ends the run, and nothing after it is told.
+        return [...this.flush(), { type: "cost", ...this.cost(false) }];
       }
       // Its thinking, its plan, its commands and modes, its title: nothing the chat shows.
       default:
         return update.sessionUpdate === "agent_thought_chunk" || update.sessionUpdate === "plan" ? this.flush() : [];
     }
+  }
+
+  /**
+   * True for an update in which Kinora says or thinks something, or begins a tool call, also when it
+   * makes no event yet. An empty piece, a notice of the program's or news of the session, such as its
+   * title or the room left in it, comes from a program that hangs too.
+   */
+  atWork(update: Record<string, unknown>): boolean {
+    if (update.sessionUpdate === "tool_call") return true;
+    if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "agent_thought_chunk") return false;
+    const text = isObject(update.content) ? update.content.text : undefined;
+    return typeof text === "string" && text.trim() !== "" && !this.spec.notice?.test(text);
+  }
+
+  /** Kinora goes on, so what looked like a notice of the program's were words of the answer: back into the text. */
+  private goOn() {
+    this.text += this.notice;
+    this.notice = "";
+  }
+
+  /** How the turn ended, when the last thing the program told is a notice of its own. */
+  get ending(): Ending | undefined {
+    if (!this.spec.notice || !this.notice) return undefined;
+    const message = this.notice.replace(this.spec.notice, "").trim();
+    return { end: this.spec.quotaWords?.test(message) ? "plan-limit" : "failed", message };
   }
 
   /** The text so far as one event, once something else happens or the turn ends. */
@@ -233,12 +260,11 @@ export class AcpReader {
     if (!isObject(content) || content.type !== "text" || typeof content.text !== "string") return [];
     const notice = this.spec.notice;
     if (notice?.test(content.text)) {
-      const words = content.text.replace(notice, "").trim();
       // agy retries an empty reply by itself, and says so each time.
-      if (/^Model produced invalid output\.?$/.test(words)) return [];
-      const quota = this.spec.quotaWords?.test(words);
-      this.ending = { end: quota ? "plan-limit" : "failed", message: words };
-      return this.flush();
+      if (/^Model produced invalid output\.?$/.test(content.text.replace(notice, "").trim())) return [];
+      this.goOn();
+      this.notice = content.text;
+      return [];
     }
     this.text += content.text;
     return [];

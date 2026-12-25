@@ -118,7 +118,7 @@ export async function answerCodex(method: string, params: Record<string, unknown
 
 /** One start of Codex, until it says how the turn ended. */
 function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt {
-  const { prompt, resume, before, settings, work, request, tools, emit, permit, signal } = input;
+  const { prompt, resume, before, settings, work, request, tools, emit, working, permit, signal } = input;
   const reader = new CodexReader(settings.model, tools, resume ? before : undefined);
   let peer: CodexPeer | undefined;
   let prepared: PreparedHome | undefined;
@@ -147,6 +147,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
         { cwd: work, env: codexEnvironment(prepared) },
         {
           notification(method, params) {
+            if (reader.atWork(method, params)) working();
             for (const event of reader.read(method, params)) emit(event);
             if (method === "turn/completed" && reader.ending) turnEnded();
           },
@@ -187,7 +188,6 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
       running = false;
       for (const event of reader.flush()) emit(event);
       emit({ type: "cost", ...reader.cost() });
-      if (SessionId.safeParse(id).success) emit({ type: "session", id, total: reader.total() });
       return reader.ending ?? { end: "failed", message: t("ai.run.noReason", { program: CODEX }) };
     } catch (error) {
       running = false;
@@ -211,6 +211,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
     },
     cost: () => reader.cost(),
     models: () => reader.byModel(),
+    session: () => (reader.thread && SessionId.safeParse(reader.thread).success ? { id: reader.thread, total: reader.total() } : undefined),
   };
 }
 

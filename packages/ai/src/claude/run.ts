@@ -54,7 +54,7 @@ export function startClaudeRun(settings: RunSettings, connection: ClaudeConnecti
 }
 
 /** One start of Claude Code, until it says how the turn ended. */
-function claudeAttempt({ prompt, resume, before, settings, work, request, tools, emit, permit, signal }: AttemptInput, connection: ClaudeConnection): Attempt {
+function claudeAttempt({ prompt, resume, before, settings, work, request, tools, emit, working, permit, signal }: AttemptInput, connection: ClaudeConnection): Attempt {
   const reader = new RunReader({ resumed: resume, before }, tools);
   let stderr = "";
   const claude = claudeProcess((text) => (stderr += text));
@@ -108,6 +108,8 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     try {
       for await (const message of query({ prompt, options })) {
         connection.onMessage?.(message);
+        // Long thinking says only how much it thought so far, which makes no event.
+        if (message.type === "system" && message.subtype === "thinking_tokens") working();
         for (const event of reader.read(message)) emit(notExact(event));
         if (reader.ending) return reader.ending;
       }
@@ -124,6 +126,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     stop: () => stopProgram(claude.child()),
     cost: () => notExact(reader.cost()),
     models: () => reader.byModel(),
+    session: () => reader.counted,
   };
 }
 

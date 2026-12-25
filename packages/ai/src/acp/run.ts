@@ -75,7 +75,7 @@ function endingOf(stopReason: unknown, said?: Ending): Ending {
 
 /** One start of the program, until it says how the turn ended. */
 function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnection): Attempt {
-  const { prompt, resume, before, settings, work, tools, emit, permit, signal } = input;
+  const { prompt, resume, before, settings, work, tools, emit, working, permit, signal } = input;
   const reader = new AcpReader(spec, settings.model, tools, resume ? before : undefined);
   let peer: AcpPeer | undefined;
   let session: string | undefined;
@@ -132,6 +132,7 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
         {
           update(params) {
             if (replaying || params.sessionId !== session || !isObject(params.update)) return;
+            if (reader.atWork(params.update)) working();
             for (const event of reader.read(params.update)) emit(event);
           },
           permission: answer,
@@ -176,7 +177,6 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
       // Updates sent before the answer are handled first.
       await new Promise((resolve) => setImmediate(resolve));
       for (const event of reader.finish(response.usage, response._meta)) emit(event);
-      if (SessionId.safeParse(session).success) emit({ type: "session", id: session, total: reader.total() });
       return endingOf(response.stopReason, reader.ending);
     } catch (error) {
       for (const event of reader.flush()) emit(event);
@@ -189,15 +189,17 @@ function acpAttempt(spec: AcpProgram, input: AttemptInput, connection: AcpConnec
     pid: () => peer?.child.pid,
     async stop() {
       stopped = true;
-      // Asks the program to stop the turn, then ends it and all it started, such as the tool box.
+      // Asks the program to stop the turn, then ends it and all it started, such as the tool box. In
+      // between, the program tells what the turn cost.
       if (peer && session && prompting && peer.child.exitCode === null) {
         const cancel = peer.agent.notify("session/cancel", { sessionId: session }).catch(() => {});
-        await Promise.race([cancel, new Promise((resolve) => setTimeout(resolve, 300))]);
+        await Promise.race([cancel.then(() => ending), new Promise((resolve) => setTimeout(resolve, 300))]);
       }
       await stopProgram(peer?.child);
     },
     cost: () => reader.cost(),
     models: () => reader.byModel(),
+    session: () => (session && SessionId.safeParse(session).success ? { id: session, total: reader.total() } : undefined),
   };
 }
 

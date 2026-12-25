@@ -728,7 +728,9 @@ export function createRuns({
     },
 
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */
-    answer: (module: ModuleRef, id: string, question: string, answer: string | null) => going(module, id).answer(question, answer),
+    async answer(module: ModuleRef, id: string, question: string, answer: string | null): Promise<void> {
+      if (!(await going(module, id).answer(question, answer))) throw new AiRunNotFoundError(say("ai.chat.answeredLate"));
+    },
 
     /** Accepts or rejects a change to the motion or the tour the module's run `id` waits on. */
     decide: (module: ModuleRef, id: string, change: string, accept: boolean) => {

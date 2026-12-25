@@ -196,9 +196,10 @@ Kinora's Claude Code runs sealed, with none of your Claude Code skills, settings
    sends `POST ai/runs/<run>/answer` with `{ id, answer }`, or `answer: null` for a skip.
 6. The helper writes `q1.answer.json`. The tool box reads it and gives Kinora your words.
 
-With no answer in 30 minutes, Kinora gets "No answer. Go with your best evidence and say how sure
-you are." While a question waits, the run's 10-minute quiet clock stands still: it only
-counts time in which Kinora itself does nothing.
+With no answer in 30 minutes, the helper closes the question, and Kinora gets "No answer. Go with
+your best evidence and say how sure you are." An answer you send after that is refused, and the page
+says so. While a question waits, the run's 10-minute quiet clock stands still: it only counts time in
+which Kinora itself does nothing.
 
 When the run ends before you answered, such as when you press **Stop**, the card says "No answer:
 the run ended first." and has no buttons any more. The same goes for a request to use a tool. Each
@@ -331,7 +332,7 @@ each change out; a click or Escape skips it.
 | `done` | Kinora finished |
 | `stopped` | You pressed **Stop**, or edited an earlier message while Kinora worked |
 | `lock-lost` | This window no longer builds the module. A proposal handed in after that is not saved |
-| `time-limit` | Kinora did nothing for 10 minutes: no words and no tool use. A busy run never stops for time. Time spent waiting for you doesn't count |
+| `time-limit` | Kinora did nothing for 10 minutes: no words, no thinking and no tool use. A busy run never stops for time. Time spent waiting for you doesn't count |
 | `spending-limit` | The run passed the spending limit in Settings (US $2 unless you change it) |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, such as a tool box that didn't connect |

@@ -1,5 +1,4 @@
 import { type ChildProcess, spawn } from "node:child_process";
-import { createInterface } from "node:readline";
 import { commandFor } from "@kinemate/programs";
 
 /** A program Kinemate started, which talks one line at a time on its standard input and output. */
@@ -19,7 +18,7 @@ const STDERR_KEEP = 8000;
 /**
  * Starts `program` without a shell, in its own process group on macOS and Linux so `stopProgram`
  * ends whatever it starts, such as the tool box. Each line it writes goes to `onLine`, without its
- * line ending; `onClose` runs once its output ends.
+ * line ending ("\n", or "\r\n" as on Windows); `onClose` runs once its output ends.
  */
 export function startWithLines(program: string, args: readonly string[], options: { cwd: string; env: Record<string, string | undefined> }, onLine: (line: string) => void, onClose: () => void): LinesProgram {
   const command = commandFor(program, args);
@@ -31,10 +30,18 @@ export function startWithLines(program: string, args: readonly string[], options
   child.stdin.on("error", () => {});
   const exited = new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve) => child.once("close", (code, signal) => resolve({ code, signal })));
   child.once("error", (error) => (stderr += `\n${error.message}`));
-  // crlfDelay: a Windows line ending "\r\n" ends one line, never two.
-  const lines = createInterface({ input: child.stdout, crlfDelay: Infinity });
-  lines.on("line", (line) => line.trim() && onLine(line));
-  lines.on("close", onClose);
+  // Not Node's `readline`: it also ends a line at U+2028 and U+2029, which a message in JSON may hold.
+  const take = (line: string) => line.trim() && onLine(line.replace(/\r$/, ""));
+  let rest = "";
+  child.stdout.setEncoding("utf8").on("data", (text: string) => {
+    const lines = (rest + text).split("\n");
+    rest = lines.pop() ?? "";
+    lines.forEach(take);
+  });
+  child.stdout.on("end", () => {
+    take(rest);
+    onClose();
+  });
   return {
     child,
     exited,

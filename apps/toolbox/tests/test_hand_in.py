@@ -170,10 +170,23 @@ def test_a_question_that_cannot_be_asked_is_refused(
     assert not list(tmp_path.glob("*.question.json"))
 
 
+def test_an_answer_given_in_the_last_moment_is_still_heard(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    _answer_later(tmp_path, "Left")
+    server = make_server_for(conveyor[0], questions=str(tmp_path), answerWithin=0.001)
+    result = call(server, "ask_engineer", question="Which way?")
+    assert result.content[0].text == "The engineer answered: Left"
+
+
 @pytest.mark.parametrize("engineer", ["says to guess", "is away"])
 def test_no_answer_says_to_go_with_the_evidence(
-    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, engineer: str
+    conveyor: tuple[Path, dict[str, Any]],
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+    engineer: str,
 ) -> None:
+    monkeypatch.setattr(run_folder, "GRACE", 0)
     if engineer == "says to guess":
         _answer_later(tmp_path, None)
     server = make_server_for(conveyor[0], questions=str(tmp_path), answerWithin=0.5)

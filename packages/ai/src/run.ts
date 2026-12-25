@@ -25,6 +25,8 @@ export type AttemptInput = {
   tools: ToolUses;
   /** Hands on one run event. */
   emit(event: RunEvent): void;
+  /** Tells the run Kinora is at work with nothing to show yet, such as a piece of a message or its thinking, so it isn't quiet. */
+  working(): void;
   /**
    * Asks the engineer if `tool` may run, and waits for the answer. A tool box or web tool runs at
    * once unless they chose Ask first. `id` is the program's own id for the request, if it has one.
@@ -45,6 +47,12 @@ export type Attempt = {
   cost(): RunCost;
   /** The tokens so far, by model. */
   models(): Map<string, Tokens>;
+  /**
+   * The chat's session and what it cost so far, this start included, once the program said so. The run
+   * tells it last, however it ends: the next turn needs it as its `before`. Left out when the program
+   * keeps no session.
+   */
+  session?(): { id: string; total: SessionTotal } | undefined;
 };
 
 /** What an adapter brings to the shared run: what it can do, and how to start its program once. */
@@ -116,6 +124,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   const waiting = new Set<string>();
   /** When Kinora last did something, or the engineer last answered. A busy run never stops for time, only one that went quiet. */
   let heard = performance.now();
+  const working = () => void (heard = performance.now());
   const wait = (id: string) => waiting.add(id);
   const answered = (id: string) => {
     if (!waiting.delete(id)) return false;
@@ -128,6 +137,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let handingIn = Promise.resolve();
   /** The proposal file as last saved: a step tool that changed the saved motion instead writes none, so the old one is never saved twice. */
   let handedIn: string | undefined;
+  /** Why it couldn't be saved. The end tells it, also when the turn was over before the save failed. */
+  let notSaved: string | undefined;
   const handIn = async () => {
     try {
       const text = await readFile(request.proposal, "utf8").catch(() => undefined);
@@ -137,7 +148,8 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const id = await settings.onProposal?.(proposal);
       if (id) settings.onEvent({ type: "proposal", proposal: id });
     } catch (error) {
-      finish("failed", t("ai.run.proposalNotSaved", { why: errorText(error) }));
+      notSaved = t("ai.run.proposalNotSaved", { why: errorText(error) });
+      finish("failed");
     }
   };
 
@@ -148,7 +160,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   let held: RunEvent[] | undefined = settings.resume ? [] : undefined;
   const emit = (event: RunEvent) => {
     if (ended) return;
-    heard = performance.now();
+    working();
     if (event.type === "limit" && !talk.capabilities.planLimit) return;
     const overLimit = event.type === "cost" && !event.usdExact && settings.spendingLimitUsd !== undefined && event.usd > settings.spendingLimitUsd;
     if (held && QUIET.has(event.type)) {
@@ -183,11 +195,14 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     // Waits for both, even when the program couldn't be stopped: the proposal is still saved first.
     const stopping = (async () => attempt?.stop())();
     void Promise.allSettled([stopping, handingIn]).then(([stopped]) => {
-      if (stopped.status === "rejected") {
-        // The program may still run, so the run didn't end as it should have.
-        message = [end === "failed" ? message : undefined, t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean).join(" ");
+      // Without its proposal, or with a program that may still run, the run didn't end as it should have.
+      const wrong = [notSaved, stopped.status === "rejected" && t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean);
+      if (wrong.length > 0) {
+        message = [end === "failed" && message, ...wrong].filter(Boolean).join(" ");
         end = "failed";
       }
+      const session = attempt?.session?.();
+      if (session) settings.onEvent({ type: "session", ...session });
       const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
       const event: EndEvent = { type: "end", end, ...(message && { message }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);
@@ -201,12 +216,23 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   const beat = setInterval(touch, BEAT_EVERY_MS);
   const look = setInterval(async () => {
     if (quiet() > settings.quietLimitMs) return finish("time-limit");
+    for (const [id, at] of due) {
+      if (performance.now() < at || !waiting.has(id)) continue;
+      late.add(id);
+      void passOn(id, null).catch(() => {});
+    }
     for (const file of await readdir(request.questions).catch(() => [])) {
       const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
-      // One that can't be read still gets its answer, so Kinora never waits for nothing.
-      const content: unknown = await readFile(path.join(request.questions, file), "utf8").then(JSON.parse).catch(() => undefined);
+      const text = await readFile(path.join(request.questions, file), "utf8").catch(() => undefined);
+      if (text === undefined) {
+        // Another program may hold the file for a moment, such as a virus scanner on Windows: the next look reads it.
+        asked.delete(id);
+        continue;
+      }
+      // A damaged one still gets its answer, so Kinora never waits for nothing.
+      const content: unknown = await Promise.resolve(text).then(JSON.parse).catch(() => undefined);
       wait(id);
       if (kind === "change") void takeChange(id, content);
       else takeQuestion(id, content);
@@ -220,12 +246,24 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     await writeFile(temp, JSON.stringify({ format: 1, answer, ...(check !== undefined && { check }) }));
     await rename(temp, file);
   };
+  /** When the time to answer each question is up. */
+  const due = new Map<string, number>();
+  /** Questions nobody answered in time. An answer that still comes must say it was too late. */
+  const late = new Set<string>();
+  /** Passes on the answer to question `id`. False when it no longer waits for one. */
+  const passOn = async (id: string, answer: string | null) => {
+    if (!answered(id)) return false;
+    emit({ type: "answer", id, answer });
+    await writeAnswer(id, answer);
+    return true;
+  };
   /** Asks the engineer a question of the tool box's. One that doesn't fit its shape gets no answer, and Kinora goes on. */
   const takeQuestion = (id: string, content: unknown) => {
     const { data: question } = ToolboxQuestion.safeParse(content);
     if (question) {
       const asked = "approved" in question ? { question: approvedQuestion(question.approved) } : { question: question.question, several: question.several, recommended: question.recommended, set: question.set };
-      return emit({ type: "question", id, options: question.options, ...asked });
+      emit({ type: "question", id, options: question.options, ...asked });
+      return void due.set(id, performance.now() + request.answerWithin * 1000);
     }
     answered(id);
     void writeAnswer(id, null).catch(() => {});
@@ -260,7 +298,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   /** One start of the program, until it says how it ended. An ending that rejects is a failed turn. */
   const once = (prompt: string, resume?: string, before?: SessionTotal): Promise<Ending> => {
     tools = new ToolUses();
-    attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, permit, signal: abort.signal });
+    attempt = talk.start({ prompt, resume, before, settings, work, request, tools, emit, working, permit, signal: abort.signal });
     return attempt.ending.catch((error: unknown): Ending => ({ end: "failed", message: errorText(error) }));
   };
 
@@ -300,11 +338,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   return {
     ended: endedPromise,
     stop: (end = "stopped") => finish(end),
-    async answer(id, answer) {
-      if (!answered(id)) return;
-      emit({ type: "answer", id, answer });
-      await writeAnswer(id, answer);
-    },
+    answer: async (id, answer) => (await passOn(id, answer)) || !late.has(id),
     permit: (id, allow) => permits.get(id)?.(allow),
     pid: () => attempt?.pid(),
     models: () => Object.fromEntries(attempt?.models() ?? []),

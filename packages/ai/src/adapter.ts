@@ -81,8 +81,8 @@ export type Run = {
   ended: Promise<EndEvent>;
   /** Ends the run at once: "stopped", "lock-lost" when the builder lock went, or "app-closed" when Kinemate quits. */
   stop(end?: Extract<RunEnd, "stopped" | "lock-lost" | "app-closed">): void;
-  /** Answers a question the tool box asked. Null tells Kinora to go with its best evidence. */
-  answer(id: string, answer: string | null): Promise<void>;
+  /** Answers a question the tool box asked. Null tells Kinora to go with its best evidence. False when Kinora had gone on without an answer: the time for it was up. */
+  answer(id: string, answer: string | null): Promise<boolean>;
   /** Allows or denies a tool Kinora asked to use. */
   permit(id: string, allow: boolean): void;
   /** The program's process number, once it runs. */

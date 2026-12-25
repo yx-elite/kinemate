@@ -316,6 +316,19 @@ describe("AI runs", () => {
     expect(runs.goesOn(id)).toBe(false);
   });
 
+  it("goes on when you don't answer a question in time, and says so when you answer it after that", async () => {
+    runs = helper({ limits: { quietLimitMs: 60_000, answerWithin: 0.5 } });
+    await start([{ call: "ask_engineer", args: { question: "How far?" } }, { hang: true }]);
+    let asked: string | undefined;
+    const events = await follow(async (event, run) => {
+      if (event.type === "question") asked = event.id;
+      if (event.type === "answer") await expect(runs.answer(infeed(), run, asked!, "25 mm")).rejects.toThrow("Your answer came too late: Kinora went on without it.");
+      if (event.type === "tool-end") runs.stop(infeed(), run);
+    });
+    expect(kinds(events)).toEqual(["turn", "tool", "question", "answer", "tool-end", "end"]);
+    expect(events).toContainEqual({ type: "answer", id: asked, answer: null, at: expect.any(Number) });
+  });
+
   it("asks you before a tool that isn't the tool box's", async () => {
     await start([{ permission: "Bash" }]);
     const events = await follow((event, run) => event.type === "permission" && runs.permit(infeed(), run, event.id, false));

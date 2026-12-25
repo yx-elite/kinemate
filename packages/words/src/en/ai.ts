@@ -113,6 +113,8 @@ export const ai = {
     startNew: "This chat has ended. Start a new one.",
     noSuchMessage: "That message isn't in this chat.",
     answeredAlready: "This change was answered already.",
+    // After a question that nobody answered for 30 minutes.
+    answeredLate: "Your answer came too late: {{agent}} went on without it.",
     nothingToUndo: "There is no change of {{agent}}'s left to undo in this chat.",
     // `names` are steps or camera shots, and `count` how many.
     undoClash_one: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change it by hand instead.",
