@@ -1,4 +1,4 @@
-const { app, ipcMain, Menu, nativeTheme, screen } = require("electron");
+const { ipcMain, Menu, nativeTheme, screen } = require("electron");
 const { savedSettings } = require("./app-files.cjs");
 const { t } = require("./language.cjs");
 

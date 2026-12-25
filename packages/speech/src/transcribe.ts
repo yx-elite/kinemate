@@ -2,7 +2,6 @@ import type { CloudSpeech, VoiceSettings } from "@kinemate/schema";
 import { say } from "@kinemate/words";
 import { type SpeechModel, speechModel } from "./catalog.ts";
 import { OPENAI, serviceUrlProblem, transcribeCloud } from "./cloud.ts";
-import { transcribeLocal } from "./engine.ts";
 import { SpeechError } from "./errors.ts";
 import { isInstalled } from "./files.ts";
 import { applyHeardAs, hintWords, removeFillers } from "./words.ts";

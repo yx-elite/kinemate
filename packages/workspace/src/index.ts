@@ -1,5 +1,5 @@
 export { addModule } from "./add-module.ts";
-export { nameTaken, RenamedMeanwhileError, renameModule } from "./rename-module.ts";
+export { renameModule } from "./rename-module.ts";
 export { aboutModuleNow, chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
@@ -22,7 +22,7 @@ export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localDataFolder, localPaths, modulePaths } from "./paths.ts";
-export { acceptProposal, changeMotion, readMotion, saveMotion } from "./motion.ts";
+export { acceptProposal, changeMotion, readMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { listProposals, saveProposal } from "./proposals.ts";
 export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs, writeRunCheck } from "./run-folders.ts";
@@ -34,7 +34,7 @@ export { currentRevision, importStep, type IncomingFile, listRevisions, showRevi
 export { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
 export { exportPath, saveExport } from "./exports.ts";
-export { openMachine, type OpenedMachine } from "./open-machine.ts";
+export { openMachine } from "./open-machine.ts";
 export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
 export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
 export { inUsualOrder, moduleCards } from "./module-cards.ts";

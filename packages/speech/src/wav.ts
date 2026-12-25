@@ -5,7 +5,7 @@ export const SAMPLE_RATE = 16_000;
  * A WAV file of 16-bit sound, for cloud services, which take files, not raw samples. 16 bits is
  * half the size of the 32-bit samples the browser sends, and loses nothing a speech model hears.
  */
-export function encodeWav(samples: Float32Array, rate = SAMPLE_RATE): Uint8Array<ArrayBuffer> {
+export function encodeWav(samples: Float32Array): Uint8Array<ArrayBuffer> {
   const bytes = new Uint8Array(44 + samples.length * 2);
   const view = new DataView(bytes.buffer);
   const text = (at: number, words: string) => [...words].forEach((letter, index) => view.setUint8(at + index, letter.charCodeAt(0)));
@@ -16,8 +16,8 @@ export function encodeWav(samples: Float32Array, rate = SAMPLE_RATE): Uint8Array
   view.setUint32(16, 16, true);
   view.setUint16(20, 1, true); // plain samples, no compression
   view.setUint16(22, 1, true); // one channel
-  view.setUint32(24, rate, true);
-  view.setUint32(28, rate * 2, true);
+  view.setUint32(24, SAMPLE_RATE, true);
+  view.setUint32(28, SAMPLE_RATE * 2, true);
   view.setUint16(32, 2, true);
   view.setUint16(34, 16, true);
   text(36, "data");
