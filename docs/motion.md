@@ -58,11 +58,15 @@ place each time, so it goes on from where it was left:
   and the belt's next run carries it on from there. It carries only what it reaches then: a thing
   whose box stands over it, ahead of it along its axis, within 50 mm. When the drawing shows the
   pop-up up with a pallet on it, the cycle starts with the pop-up holding it.
+  A pop-up that rests flush under its pallet meets it at 0, right where it rests. The pallet is the
+  belt's until the pop-up goes up, and again once it is back down. A jaw that stops right where it
+  meets its part, at the end of its stroke, holds it from there until it opens.
 - **A slide or turn that pushes** has `carries: { "from": 20, "way": "pushes" }`. It takes what it
   reaches at 20 mm on its way out, the same way, and keeps it while it goes further out, over
   several moves too. The moment it starts a move back, it lets go: the thing stays right where it
   was pushed, on what held it before, and goes on from there with that belt's next run. A pusher
   or an ejector works so. `way` left out is `"lifts"`, the first kind, so older files keep working.
+  A group that a pin or a belt moves lifts and pushes the same way, such as a piston on a crank.
 - **A pass step** hands a thing over as the step starts: `{ "do": "pass", "thing": "pallet-1",
   "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
   cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
@@ -308,7 +312,8 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   top speed, and even times), with the top speed over the line and the times where the move stops
   speeding up and starts slowing down under it. While the step plays, a live line and dot run over
   it. Drag a corner to set how long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
-  steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. **Soft
+  steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. A click on it, or
+  a drag of the other corner, leaves its number as it is. **Soft
   corners**, under the graph, bends both ramps from straight lines to S-curves. The part you change
   lights up in the live colour (lime in dark mode; carbon with a lime heart in the corner's dot in
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in

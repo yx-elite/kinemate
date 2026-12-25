@@ -226,10 +226,10 @@ const roundTo = (value: number, every: number) => Math.round(value / every) * ev
 /**
  * The start rule for step `id` dropped at `seconds`. Within `near` seconds of another step's end it
  * starts after that step, of its start with it, and of 0 first. Anywhere else it waits after the
- * latest end or start before it, or from the start of the cycle, in steps of `NUDGE`. Never after or
- * with a step that waits for it, which would make a loop.
+ * latest end or start before it, or from the start of the cycle, in steps of `NUDGE`, or for just as
+ * long as it takes when `exact`. Never after or with a step that waits for it, which would make a loop.
  */
-export function startAt(steps: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, id: string, seconds: number, near: number): Start {
+export function startAt(steps: readonly MotionStep[], times: ReadonlyMap<string, StepTime>, id: string, seconds: number, near: number, exact = false): Start {
   const blocked = waitingOn(steps, id);
   const anchors: { at: number; start: Start; rank: number }[] = [{ at: 0, start: { first: true }, rank: 0 }];
   for (const step of steps) {
@@ -241,11 +241,11 @@ export function startAt(steps: readonly MotionStep[], times: ReadonlyMap<string,
   const snapped = anchors.filter((anchor) => Math.abs(anchor.at - at) <= near).sort((a, b) => Math.abs(a.at - at) - Math.abs(b.at - at) || (a.at === 0 ? a.rank - b.rank : b.rank - a.rank))[0];
   if (snapped) return snapped.start;
   const before = anchors.filter((anchor) => anchor.at <= at && !("first" in anchor.start)).sort((a, b) => b.at - a.at || b.rank - a.rank)[0] ?? anchors[0];
-  return waiting(before.start, roundTo(at - before.at, NUDGE));
+  return exact ? waiting(before.start, at - before.at, 9) : waiting(before.start, roundTo(at - before.at, NUDGE));
 }
 
 /**
- * The changes that take step `id` away. Steps that waited for it keep their place in time, each
+ * The changes that take step `id` away. Steps that waited for it keep their exact place in time, each
  * waiting for another step. Each one is placed among the steps as those before it were placed, so
  * two steps never end up waiting for each other.
  */
@@ -253,7 +253,7 @@ export function removal(steps: readonly MotionStep[], times: ReadonlyMap<string,
   let rest = steps.filter((other) => other.id !== id);
   const changes: MotionChange[] = [{ change: "remove", id }];
   for (const other of rest.filter((found) => waitsFor(found.start) === id)) {
-    const step = { ...other, start: startAt(rest, times, other.id, times.get(other.id)!.start, 1e-3) };
+    const step = { ...other, start: startAt(rest, times, other.id, times.get(other.id)!.start, 1e-9, true) };
     rest = rest.map((found) => (found.id === step.id ? step : found));
     changes.push({ change: "step", step });
   }
@@ -270,11 +270,11 @@ export function startAtTime(steps: readonly MotionStep[], times: ReadonlyMap<str
   return before ? waiting({ after: before.id }, roundTo(at - times.get(before.id)!.end, NUDGE)) : waiting({ first: true }, roundTo(at, NUDGE));
 }
 
-/** A step's start rule waiting `wait` seconds, or not at all at 0. */
-export function waiting(start: Start, wait: number): Start {
+/** A step's start rule waiting `wait` seconds, to `digits` places, or not at all at 0. */
+export function waiting(start: Start, wait: number, digits = 2): Start {
   const rule = { ...start };
   delete rule.wait;
-  return wait > 0 ? { ...rule, wait: Number(wait.toFixed(2)) } : rule;
+  return wait > 0 ? { ...rule, wait: Number(wait.toFixed(digits)) } : rule;
 }
 
 /** A step's start rule with its wait `by` seconds longer or shorter, never below none. */

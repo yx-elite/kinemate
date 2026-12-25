@@ -103,16 +103,30 @@ export type Clash = { a: string; b: string; from: number };
  */
 export type PinTrouble = { pin: string; driver: string; at: number } & ({ kind: "apart" } | { kind: "past"; group: string; to: number });
 
-/** How far along its time a move is when it has gone `share` of its way: `along`, the other way round. */
-function timeShare(share: number, profile: MoveProfile): number {
-  let low = 0;
-  let high = 1;
+/** Where between `low` and `high` something that goes one way is no longer `before` a place on it. */
+function crossing(low: number, high: number, before: (at: number) => boolean): number {
   for (let step = 0; step < 40; step++) {
     const mid = (low + high) / 2;
-    if (along(mid, profile) < share) low = mid;
+    if (before(mid)) low = mid;
     else high = mid;
   }
   return (low + high) / 2;
+}
+
+/** How far along its time a move is when it has gone `share` of its way: `along`, the other way round. */
+const timeShare = (share: number, profile: MoveProfile): number => crossing(0, 1, (at) => along(at, profile) < share);
+
+/** A stretch of the cycle in which a slide or turn goes one way, from `at` to `to`, set going by the step at `order`: when it starts, and when it passes a place on the way. */
+type Stretch = { at: number; to: number; start: number; order: number; passes: (place: number) => number };
+
+/**
+ * The meeting point `from` of a group a pin moves, a hair inside when it is right at the end of its way:
+ * the drawing's numbers are near, not exact, so the pin may stop a little short of it.
+ */
+function withinReach(from: number, stretches: readonly Stretch[]): number {
+  const least = stretches.reduce((best, { at, to }) => Math.min(best, at, to), Infinity);
+  const most = stretches.reduce((best, { at, to }) => Math.max(best, at, to), -Infinity);
+  return Math.abs(from - least) <= PAST ? least + PAST : Math.abs(from - most) <= PAST ? most - PAST : from;
 }
 
 /**
@@ -271,31 +285,69 @@ export function placesOf(motion: PlayedMotion, drawnBoxes: ReadonlyMap<string, D
     if (step.do === "pass" && spans.has(step.thing)) changes.push({ at: startOf(step), order, kind: "pass", step });
     if (step.do === "run" && belts.has(step.belt)) changes.push({ at: startOf(step), order, kind: "run", step });
   });
+  /**
+   * How a slide or turn goes through the cycle, as stretches that each go one way: its own moves; for one
+   * that turns with a belt, the belt's runs; and for one a pin moves, its driver's stretches cut into
+   * pieces of 1 mm or degree at most, as the pin may turn it round on the way.
+   */
+  const stretchesOf = (group: Mover): Stretch[] => {
+    const pinned = followed.get(group.id);
+    if (pinned) {
+      const { driver, linkage } = pinned.loop;
+      const follow = (place: number) => linkage.follow(place)[pinned.index]!;
+      return stretchesOf(movers.get(driver)!).flatMap((whole) => {
+        const pieces = Math.max(1, Math.ceil(Math.abs(whole.to - whole.at)));
+        const cuts = Array.from({ length: pieces + 1 }, (_, cut) => whole.at + ((whole.to - whole.at) * cut) / pieces);
+        const stands = cuts.map(follow);
+        return cuts.slice(1).map((end, piece): Stretch => {
+          const [begin, at, to] = [cuts[piece]!, stands[piece]!, stands[piece + 1]!];
+          const passes = (place: number) => whole.passes(crossing(begin, end, (driven) => (to > at ? follow(driven) < place : follow(driven) > place)));
+          return { at, to, start: piece === 0 ? whole.start : whole.passes(begin), order: whole.order, passes };
+        });
+      });
+    }
+    if (group.kind === "turn" && group.drivenBy) {
+      const { belt } = group.drivenBy;
+      const its = runs.filter((run) => run.belt === belt).sort((a, b) => startOf(a) - startOf(b));
+      return its.map((run): Stretch => {
+        const { start, end } = times.get(run.id)!;
+        return { at: position(group.id, start), to: position(group.id, end), start, order: motion.steps.indexOf(run), passes: (place) => crossing(start, end, (t) => position(group.id, t) < place) };
+      });
+    }
+    const moves = movesOf.get(group.id) ?? [];
+    return moves.map((move, index): Stretch => {
+      const at = moves[index - 1]?.to ?? startOfCycle(group);
+      return { at, to: move.to, start: startOf(move), order: motion.steps.indexOf(move), passes: (place) => startOf(move) + move.time * timeShare((place - at) / (move.to - at), move.profile) };
+    });
+  };
   // When each carrying slide or turn takes what it reaches and lets it go. It takes it as it passes
-  // its meeting point on its way out. One that lifts lets it go as it passes that point on its way
-  // back; one that pushes, the moment it starts back, so the thing stays where it was pushed.
+  // its meeting point on its way out, or sets out from there. One that lifts lets it go as it comes
+  // back to that point; one that pushes, the moment it starts back, so the thing stays where it was
+  // pushed.
   for (const group of movers.values()) {
     if (!group.carries) continue;
-    const { from, way = "lifts" } = group.carries;
-    let at = startOfCycle(group);
-    for (const move of movesOf.get(group.id) ?? []) {
-      const order = motion.steps.indexOf(move);
+    const { way = "lifts" } = group.carries;
+    const stretches = stretchesOf(group);
+    const from = followed.has(group.id) ? withinReach(group.carries.from, stretches) : group.carries.from;
+    for (const { at, to, start, order, passes } of stretches) {
       // To the millionth of a second, so an even move meets at a round time.
-      const passing = () => Math.round((startOf(move) + move.time * timeShare((from - at) / (move.to - at), move.profile)) * 1e6) / 1e6;
-      if (at < from && move.to >= from) changes.push({ at: passing(), order, kind: "meet", group, up: true });
-      else if (way === "lifts" && at >= from && move.to < from) changes.push({ at: passing(), order, kind: "meet", group, up: false });
-      else if (way === "pushes" && move.to < at) changes.push({ at: startOf(move), order, kind: "meet", group, up: false });
-      at = move.to;
+      const passing = () => Math.round(passes(from) * 1e6) / 1e6;
+      // As it sets out from its meeting point it takes what is there by then: also what it set down itself that very moment, or a pass step did.
+      if (to > at && at === from) changes.push({ at: Math.max(start, passing()), order: motion.steps.length, kind: "meet", group, up: true });
+      else if (at < from && to >= from) changes.push({ at: passing(), order, kind: "meet", group, up: true });
+      else if (way === "lifts" && to < at && at >= from && to <= from) changes.push({ at: passing(), order, kind: "meet", group, up: false });
+      else if (way === "pushes" && to < at) changes.push({ at: start, order, kind: "meet", group, up: false });
     }
+    // The cycle starts with it holding what the drawing shows on it. One that starts right at its
+    // meeting point holds it too, as a jaw drawn closed on its part does, unless it sets out from there
+    // first, or can't go further in, as a pop-up that is down.
+    const starts = position(group.id, 0);
+    const first = stretches.find(({ at, to }) => to !== at);
+    if (starts < from || (starts === from && (first ? first.to > from : from === 0))) continue;
+    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { taken: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
   }
   // A thing changes hands before a belt that starts at the same moment carries what is on it.
   changes.sort((a, b) => a.at - b.at || Number(a.kind === "run") - Number(b.kind === "run") || a.order - b.order);
-
-  // The cycle starts with each carrying slide or turn holding what the drawing shows on it.
-  for (const group of movers.values()) {
-    if (!group.carries || startOfCycle(group) < group.carries.from) continue;
-    for (const thing of things) if (reaches(group, thing.id, 0)) hand(thing.id, 0, group.id, { taken: { by: group.id, rests: spans.get(thing.id)!.at(-1)!.on } });
-  }
 
   const stations = motion.stations;
   /** The belt's run `step` carries the thing from `t` until the run ends: to the run's station, or to the next one ahead. */
