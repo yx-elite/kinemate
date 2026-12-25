@@ -108,12 +108,12 @@ test("another website cannot change settings", { tag: ["@settings"] }, async ({ 
 
 test("a website that points its own name at this computer can't read or change settings", { tag: ["@settings"] }, async ({ request, baseURL }) => {
   const rebound = `rebound.example:${new URL(baseURL!).port}`;
-  const read = await request.get("/api/settings", { headers: { host: rebound } });
+  const read = await request.get("/api/skills", { headers: { host: rebound } });
   expect(read.status()).toBe(403);
   expect((await read.json()).error.code).toBe("FORBIDDEN");
   const change = await request.post("/api/settings", { data: { theme: "dark" }, headers: { host: rebound, origin: `http://${rebound}` } });
   expect(change.status()).toBe(403);
-  expect((await request.get("/api/settings")).ok()).toBe(true);
+  expect((await request.get("/api/skills")).ok()).toBe(true);
 });
 
 test("a broken settings file is explained, not a crash", { tag: ["@settings"] }, async ({ page }) => {
