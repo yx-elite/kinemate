@@ -1,18 +1,14 @@
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "smol-toml";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
+import { scratchFolder } from "../testing/scratch.ts";
 import { KEY_VARIABLE, keepRefreshedSignIn, ownProvider, prepareHome, readYourChoice, SEALED, yourCodexHome } from "./home.ts";
 import { codexCapabilities, codexEnvironment } from "./run.ts";
 
-let scratch: string | undefined;
-let made = 0;
-afterAll(async () => scratch && (await rm(scratch, { recursive: true, force: true })));
 /** Your Codex folder with `files` in it, and an empty folder for the run's own. */
 async function folders(files: Record<string, string>) {
-  scratch ??= await mkdtemp(path.join(os.tmpdir(), "km-codex-home-"));
-  const root = path.join(scratch, String(++made));
+  const root = await scratchFolder();
   const yours = path.join(root, "yours");
   await mkdir(yours, { recursive: true });
   for (const [name, text] of Object.entries(files)) await writeFile(path.join(yours, name), text);

@@ -2,6 +2,7 @@ import type { SignInState } from "@kinemate/schema";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { cancelSignIn, signInState, signOut, startSignIn } from "./sign-in.ts";
 import { quietStatus } from "../status.ts";
+import { gone } from "../testing/index.ts";
 import { installBehindLauncher, LAUNCHERS, plantLeftovers, useFakeClaude } from "./test-helpers.ts";
 
 const SIGN_IN_PAGE = /^https:\/\/claude\.(ai|com)\/.*oauth\/authorize\?.*redirect_uri=http%3A%2F%2Flocalhost/;
@@ -20,16 +21,6 @@ function expectCleaned(env: Record<string, string>) {
   expect(env.ANTHROPIC_AUTH_TOKEN).toBeUndefined();
   expect(env.CLAUDECODE).toBeUndefined();
   expect(Object.keys(env).filter((name) => /^CLAUDE_CODE_/i.test(name))).toEqual(["CLAUDE_CODE_OAUTH_TOKEN"]);
-}
-
-/** True while the program with this process id still runs. */
-function running(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return true;
-  } catch {
-    return false;
-  }
 }
 
 describe("signing in with one click", () => {
@@ -82,10 +73,10 @@ describe("signing in with one click", () => {
     fake.answer("signed-out");
     await startSignIn();
     const [{ pid }] = await signInStarts();
-    expect(running(pid)).toBe(true);
+    expect(gone(pid)).toBe(false);
 
     expect(await cancelSignIn()).toMatchObject({ state: "done", ended: "cancelled", check: { ok: false, problem: "signed-out" } });
-    expect(running(pid)).toBe(false);
+    expect(gone(pid)).toBe(true);
   });
 
   it("stops waiting after the time limit, and ends Claude Code", async () => {
@@ -94,7 +85,7 @@ describe("signing in with one click", () => {
     const [{ pid }] = await signInStarts();
 
     expect(await untilDone()).toMatchObject({ ended: "timed-out", check: { ok: false } });
-    expect(running(pid)).toBe(false);
+    expect(gone(pid)).toBe(true);
   });
 
   it("shows Claude Code's own words when the sign-in fails", async () => {

@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeAll, describe, expect, it, vi } from "vitest";
 import { programOf } from "../acp/test-helpers.ts";
 import { type FakeProgram, writeFakeProgram } from "../testing/index.ts";
+import { scratchFolder } from "../testing/scratch.ts";
 import { codexAdapter } from "./adapter.ts";
 import { CODEX_PATH_VARIABLE } from "./checks.ts";
 import * as home from "./home.ts";
@@ -20,11 +20,10 @@ vi.mock("./home.ts", async (original) => {
 let scratch: string;
 let fake: FakeProgram;
 beforeAll(async () => {
-  scratch = await mkdtemp(path.join(os.tmpdir(), "km-codex-probe-"));
+  scratch = await scratchFolder();
   await mkdir(path.join(scratch, "yours"));
   fake = await writeFakeProgram(scratch, "codex", []);
 });
-afterAll(() => rm(scratch, { recursive: true, force: true }));
 afterEach(() => vi.unstubAllEnvs());
 
 const ANY = { type: "send", label: "any", frame: "<any>" };

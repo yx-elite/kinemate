@@ -17,6 +17,16 @@ export const REPO = fileURLToPath(new URL("../../../..", import.meta.url));
 /** The worker's Python, which also runs the tool box, as in the app. */
 export const PYTHON = path.join(REPO, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));
 
+/** True once process `pid` is gone. */
+export function gone(pid: number): boolean {
+  try {
+    process.kill(pid, 0);
+    return false;
+  } catch {
+    return true;
+  }
+}
+
 /** A machine of two parts: a rod on the centre line of its body. */
 export const ROD = "Unit/Rod:1";
 

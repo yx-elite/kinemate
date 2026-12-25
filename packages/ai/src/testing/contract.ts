@@ -8,7 +8,7 @@ import { olderThan } from "../acp/find-program.ts";
 import { programOf } from "../acp/test-helpers.ts";
 import type { Adapter, EndEvent, Run, RunSettings } from "../adapter.ts";
 import { RUN_INSTRUCTIONS, turnMessage } from "../run-prompt.ts";
-import { type FakeProgram, writeFakeProgram, writeRunFolder } from "./index.ts";
+import { type FakeProgram, gone, writeFakeProgram, writeRunFolder } from "./index.ts";
 import { SHARED_CHAT, type ToolboxCall, writeConveyorRunFolder } from "./shared-chat.ts";
 
 /**
@@ -66,16 +66,6 @@ const CASE_MS = 30_000;
 const SHARED_CHAT_MS = 120_000;
 /** The time limit of the run that never hears from its program. */
 const HANG_LIMIT_MS = 2000;
-
-/** True once process `pid` is gone. */
-function gone(pid: number): boolean {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch {
-    return true;
-  }
-}
 
 /**
  * Registers the contract for one adapter, as a Vitest `describe`: every case in `CONTRACT_CASES`,

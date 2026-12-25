@@ -1,16 +1,13 @@
-import { mkdtemp, readFile, rm, stat, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { readFile, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { InitializeResponse } from "@agentclientprotocol/sdk/unstable";
-import { afterAll, describe, expect, it } from "vitest";
+import { describe, expect, it } from "vitest";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
+import { scratchFolder } from "../testing/scratch.ts";
 import { ANTIGRAVITY, GEMINI_CLI, OPENCODE } from "./programs.ts";
 import { capabilitiesOf } from "../registry.ts";
 import { acpEnvironment } from "./run.ts";
 import { goOnWith, launchArgs, NoInstructions, placeInstructions, placeSettings, sessionMeta } from "./session.ts";
-
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
 
 const initialized = (agentCapabilities: InitializeResponse["agentCapabilities"]): InitializeResponse => ({ protocolVersion: 1, agentCapabilities });
 const AGY = initialized({ loadSession: true, sessionCapabilities: { resume: {} }, _meta: { antigravity: { systemPrompt: { append: true } } } });
@@ -26,8 +23,7 @@ describe("Kinora's instructions", () => {
   });
 
   it("go in the program's own file in the folder it works in, and the other programs' files Kinemate wrote go", async () => {
-    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-session-"));
-    scratch.push(work);
+    const work = await scratchFolder();
     await placeInstructions(GEMINI_CLI, work);
     const gemini = path.join(work, "GEMINI.md");
     expect(await readFile(gemini, "utf8")).toContain(RUN_INSTRUCTIONS);
@@ -44,8 +40,7 @@ describe("Kinora's instructions", () => {
 
 describe("Gemini CLI's settings in the chat's folder", () => {
   it("offer only the web and the tool box, each asking first, and go once the chat moves on", async () => {
-    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-settings-"));
-    scratch.push(work);
+    const work = await scratchFolder();
     await placeInstructions(GEMINI_CLI, work);
     const file = path.join(work, ".gemini", "settings.json");
     const text = await readFile(file, "utf8");
@@ -91,8 +86,7 @@ describe("going on from a session", () => {
 
 describe("a saved API key", () => {
   it("runs agy on a Gemini folder of its own that says to use the key, and leaves the others' arguments alone", async () => {
-    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-key-"));
-    scratch.push(work);
+    const work = await scratchFolder();
     expect(await launchArgs(ANTIGRAVITY, work)).toEqual(["acp"]);
     const own = path.join(work, "antigravity-key");
     expect(await launchArgs(ANTIGRAVITY, work, "a-gemini-key")).toEqual(["acp", "--gemini-dir", own]);
@@ -104,8 +98,7 @@ describe("a saved API key", () => {
   });
 
   it("makes Gemini CLI use the key even when your own settings choose a Google sign-in", async () => {
-    const work = await mkdtemp(path.join(os.tmpdir(), "km-acp-key-"));
-    scratch.push(work);
+    const work = await scratchFolder();
     const read = async () => JSON.parse((await readFile(path.join(work, ".gemini", "settings.json"), "utf8")).split("\n").slice(1).join("\n")) as Record<string, { auth?: unknown; core?: unknown }>;
     await placeSettings(GEMINI_CLI, work, true);
     const keyed = await read();

@@ -1,13 +1,14 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises";
-import os from "node:os";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { afterAll, afterEach, beforeEach, vi } from "vitest";
+import { afterEach, beforeEach, vi } from "vitest";
 import { deleteApiKey } from "../keychain.ts";
 import { FAKE_CLAUDE } from "../testing/index.ts";
+import { scratchFolder } from "../testing/scratch.ts";
 
 export { FAKE_CLAUDE, PYTHON, REPO } from "../testing/index.ts";
+export { scratchFolder } from "../testing/scratch.ts";
 
 const FAKE_BROWSER = fileURLToPath(new URL("../../test/fake-browser.mjs", import.meta.url));
 
@@ -46,16 +47,6 @@ export async function playScript(folder: string, script: Script, sessions = path
 
 /** One start of the fake Claude Code, as it wrote it down. */
 export type FakeStart = { args: string[]; env: Record<string, string>; cwd: string; pid: number; script: string };
-
-const scratch: string[] = [];
-afterAll(() => Promise.all(scratch.map((folder) => rm(folder, { recursive: true, force: true }))));
-
-/** A new empty folder for one test file. It is deleted when the file is done. */
-export async function scratchFolder(): Promise<string> {
-  const folder = await mkdtemp(path.join(os.tmpdir(), "km-ai-"));
-  scratch.push(folder);
-  return folder;
-}
 
 /**
  * Before each test, points Kinemate at the fake Claude Code and gives it its own keychain entry.

@@ -4,7 +4,7 @@ import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
-import { PYTHON, REPO, ROD, TWO_PART_PROPOSAL as PROPOSAL, writeRunFolder } from "../testing/index.ts";
+import { gone, PYTHON, REPO, ROD, TWO_PART_PROPOSAL as PROPOSAL, writeRunFolder } from "../testing/index.ts";
 import { claudeAdapter } from "./adapter.ts";
 import { type ClaudeConnection, CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB, startClaudeRun } from "./run.ts";
 import { FAKE_CLAUDE, plantLeftovers, playScript, type ScriptStep, scratchFolder, useFakeClaude } from "./test-helpers.ts";
@@ -47,14 +47,6 @@ async function run(
 }
 
 const kinds = (events: RunEvent[]) => events.filter((event) => event.type !== "cost").map((event) => event.type);
-const gone = (pid: number) => {
-  try {
-    process.kill(pid, 0);
-    return false;
-  } catch {
-    return true;
-  }
-};
 
 describe("a run", () => {
   const fake = useFakeClaude();
