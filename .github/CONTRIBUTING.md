@@ -2,7 +2,7 @@
 
 Thank you for helping. Kinemate turns a STEP file into an animated 3D machine model. This guide shows how to set up the project, make a change and open a pull request.
 
-[`AGENTS.md`](../AGENTS.md) in the repo root holds the full project rules. Read it before a bigger change.
+[`AGENTS.md`](/AGENTS.md) in the repo root holds the full project rules. Read it before a bigger change.
 
 ## Local setup
 
@@ -37,7 +37,7 @@ Use pnpm only, never npm or yarn. Use uv only, never pip.
 - Never commit confidential files. That means customer or company STEP files, anything under an NDA or another legal agreement, and files with private data. Tests build their own test machines from code, so no real file is ever needed.
 - Never commit generated files.
 - Pages in the browser never read or write files and never start other programs. That work belongs to the helper (the route handlers and `apps/web/src/server`) and the shared packages.
-- Follow the UI rules in [`AGENTS.md`](../AGENTS.md#ui): the design tokens, the recipes and the motion rules.
+- Follow the UI rules in [`AGENTS.md`](/AGENTS.md#ui): the design tokens, the recipes and the motion rules.
 - Write a test for every bug fix. It should fail before the fix and pass after it.
 - Test files sit next to their code as `*.test.ts`.
 
@@ -58,7 +58,7 @@ pnpm e2e
 
 Before the first `pnpm e2e`, run `pnpm --filter web exec playwright install chromium` once.
 
-While you build, `pnpm test:changed` and `pnpm e2e:changed` run only the tests your changes can touch. See [manual-testing.md](../docs/manual-testing.md#run-only-the-tests-your-change-can-touch).
+While you build, `pnpm test:changed` and `pnpm e2e:changed` run only the tests your changes can touch. See [manual-testing.md](/docs/manual-testing.md#run-only-the-tests-your-change-can-touch).
 
 Commit lock file changes together with the `package.json` or `pyproject.toml` change.
 
@@ -70,7 +70,7 @@ Tests and demos use machines built from code. This command writes a STEP file an
 uv run kinemate-make-test-machine conveyor
 ```
 
-The other machines are `cell`, `line` and `linkage`. Never commit the files it makes. See [the test machines' README](../packages/test-machines/README.md).
+The other machines are `cell`, `line` and `linkage`. Never commit the files it makes. See [the test machines' README](/packages/test-machines/README.md).
 
 ## Commit messages
 
@@ -92,7 +92,7 @@ fix(worker): release builder lock after crash
 ## Pull requests
 
 - Write the title in commit-message format. It becomes the commit message when the pull request is squash-merged.
-- Fill in the [pull request template](pull_request_template.md). GitHub adds it to every new pull request: Why, What changed, How it was tested and Notes.
+- Fill in the [pull request template](/.github/pull_request_template.md). GitHub adds it to every new pull request: Why, What changed, How it was tested and Notes.
 - Add screenshots for UI changes, in light and dark.
 - Write each paragraph on one line. GitHub shows every line break.
 - Keep a pull request to one topic. Smaller ones are reviewed faster.
@@ -109,4 +109,4 @@ You may use AI tools. If one helped write your change, say so in the AI Disclosu
 
 ## Licence
 
-Kinemate uses the [Apache 2.0 licence](../LICENSE). By sending a change, you agree that it is shared under that licence.
+Kinemate uses the [Apache 2.0 licence](/LICENSE). By sending a change, you agree that it is shared under that licence.
