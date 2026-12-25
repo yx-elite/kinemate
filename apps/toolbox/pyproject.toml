@@ -9,7 +9,7 @@ authors = [
 requires-python = ">=3.12"
 dependencies = [
     "kinemate-worker",
-    "mcp>=2.3.0",
+    "mcp>=2.4.0",
     "pydantic>=2.14.4",
 ]
 
@@ -17,7 +17,7 @@ dependencies = [
 kinemate-toolbox = "kinemate_toolbox:main"
 
 [build-system]
-requires = ["uv_build>=0.13.13,<0.14.0"]
+requires = ["uv_build>=0.14.0,<0.15.0"]
 build-backend = "uv_build"
 
 [tool.uv.sources]
