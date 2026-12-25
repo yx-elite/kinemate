@@ -1,9 +1,9 @@
 "use client";
 
-import { FastenerList, type FastenerPart, isFastener } from "@kinemate/schema";
+import { FastenerList, type FastenerPart, isFastener, sameContents } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { ScrollArea } from "@/components/ui/scroll-area";
-import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
@@ -39,6 +39,11 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
   const sent = useRef(0);
   /** The answers on their way, sent one after another, so the file keeps the last one given, as the screen does. */
   const queue = useRef<Promise<void>>(Promise.resolve());
+  const heard = useEffectEvent((list: FastenerList | null) => {
+    // Someone else answered meanwhile: no step of yours knows their answer.
+    if (read?.key === key && read.list && !sameContents(list, read.list)) history.forget("fasteners");
+    setRead({ key, list });
+  });
   useEffect(() => {
     if (made === undefined) return;
     let current = true;
@@ -46,7 +51,7 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
     const answers = sent.current;
     const fresh = () => current && sent.current === answers;
     api.get(path, FastenerList.nullable()).then(
-      (list) => fresh() && setRead({ key, list }),
+      (list) => fresh() && heard(list),
       // Without the list nothing is hidden as a fastener, and the model still shows.
       () => fresh() && setRead({ key, list: null }),
     );

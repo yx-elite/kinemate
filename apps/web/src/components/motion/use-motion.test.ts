@@ -1,0 +1,217 @@
+import { applyChanges, type MotionChange, type MotionFile, motionStamp, type MotionStep } from "@kinemate/schema";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { useHistory } from "@/components/model/use-history";
+import { aTurn, openPage } from "@/testing/open-page";
+import type { MadeMotion } from "./kinora-act";
+import { useMotion } from "./use-motion";
+
+/** motion.json as the helper holds it, whether its disk takes no save now, and what a save waits for before the helper answers. */
+const helper: { file: MotionFile; diskFull: boolean; answers?: Promise<void> } = { file: undefined as never, diskFull: false };
+const said: string[] = [];
+vi.mock("sonner", () => ({ toast: { error: (words: string) => said.push(words) } }));
+vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
+vi.mock("@/lib/api", () => ({
+  api: {
+    get: async () => (await aTurn(), helper.file),
+    post: async (_path: string, _shape: unknown, body: { on: string; changes: MotionChange[] }) => {
+      await aTurn();
+      await helper.answers;
+      if (body.on !== motionStamp(helper.file)) throw new Error("The motion changed elsewhere.");
+      if (helper.diskFull) throw new Error("The disk is full.");
+      return (helper.file = applyChanges(helper.file, body.changes));
+    },
+  },
+}));
+
+const step = (id: string, group: string, more: Partial<MotionStep> = {}) => ({ id, do: "move", group, to: 25, profile: "smooth", start: { first: true }, time: 1, by: "kinora", ...more }) as MotionStep;
+const group = (id: string) => ({ id, name: id, kind: "slide" as const, parts: [`Line/${id}`], axis: [0, 0, 1] as [number, number, number], travel: 25, modelledAt: 0, evidence: "seen", sure: "high" as const });
+
+const times = () => helper.file.steps.map(({ time }) => time);
+const saved = (id: string) => helper.file.steps.find((found) => found.id === id)!;
+/** The step `id` of the file, with another time. */
+const timed = (id: string, time: number): MotionChange => ({ change: "step", step: { ...saved(id), time } });
+
+/** The Motion page, open in one window of Ben's. */
+async function motionPage() {
+  const sent = { canEdit: true };
+  const page = await openPage(() => {
+    const history = useHistory(sent.canEdit);
+    return { history, motion: useMotion("w", "m", undefined, sent.canEdit, history, "Ben") };
+  });
+  /** What you do comes a while after what you did before, so it is a step of its own. */
+  const later = (what: () => unknown) => {
+    vi.advanceTimersByTime(10_000);
+    return page.does(what);
+  };
+  return {
+    history: () => page.now.history,
+    motion: () => page.now.motion,
+    does: page.does,
+    setTime: (id: string, time: number) => later(() => page.now.motion.change([{ change: "step", step: { ...page.now.motion.saved!.steps.find((found) => found.id === id)!, time } }])),
+    undo: () => later(() => page.now.history.undo()),
+    redo: () => later(() => page.now.history.redo()),
+    /** Building starts or stops here. */
+    async builds(on: boolean) {
+      sent.canEdit = on;
+      await page.draws();
+    },
+    /** The tab comes back, so the page reads the file again. */
+    shows: () => page.does(() => document.dispatchEvent(new Event("visibilitychange"))),
+  };
+}
+type Page = Awaited<ReturnType<typeof motionPage>>;
+
+/** A teammate, or another window of yours, sets the lift's time to 7 s while this window doesn't build. */
+async function teammateBuilds(page: Page) {
+  await page.builds(false);
+  helper.file = applyChanges(helper.file, [timed("s2", 7)]);
+  await page.builds(true);
+}
+
+/** Kinora sets the time of the step `id` in the helper. The page has yet to hear of what it gives. */
+function kinoraSets(id: string, time: number): MadeMotion {
+  const before = saved(id);
+  helper.file = applyChanges(helper.file, [timed(id, time)]);
+  return { steps: [{ id, before, after: saved(id) }], groups: [] };
+}
+
+beforeEach(() => {
+  vi.useFakeTimers({ toFake: ["Date"] });
+  said.length = 0;
+  Object.assign(helper, { file: { format: 1, belts: [], groups: [group("stop"), group("lift")], stations: [], steps: [step("s1", "stop"), step("s2", "lift")] }, diskFull: false, answers: undefined });
+});
+afterEach(() => {
+  vi.useRealTimers();
+  vi.unstubAllGlobals();
+});
+
+describe("Undo and Redo after someone else built", () => {
+  it("keep what they changed, and take back only what you change after it", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await teammateBuilds(page);
+    await page.undo();
+    expect(times()).toEqual([2, 7]);
+    expect(page.history().canUndo).toBe(false);
+
+    await page.setTime("s1", 3);
+    await page.undo();
+    expect(times()).toEqual([2, 7]);
+    expect(page.history().canUndo).toBe(false);
+    await page.redo();
+    expect(times()).toEqual([3, 7]);
+    expect(said).toEqual([]);
+  });
+
+  it("don't bring back what you had undone before they built", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await page.undo();
+    await teammateBuilds(page);
+    await page.redo();
+    expect(times()).toEqual([1, 7]);
+    expect(page.history().canRedo).toBe(false);
+  });
+});
+
+describe("Undo and Redo when only you build", () => {
+  it("go on after you stopped and started again", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await page.setTime("s2", 3);
+    await page.builds(false);
+    await page.builds(true);
+    await page.undo();
+    await page.undo();
+    expect(times()).toEqual([1, 1]);
+    await page.redo();
+    expect(times()).toEqual([2, 1]);
+  });
+
+  it("pass over a change that was not saved", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    helper.diskFull = true;
+    await page.setTime("s1", 3);
+    helper.diskFull = false;
+    expect(page.motion().saved).toEqual(helper.file);
+    await page.undo();
+    expect(times()).toEqual([1, 1]);
+  });
+
+  it("can be pressed again after one was not saved", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    await page.setTime("s2", 3);
+    helper.diskFull = true;
+    await page.undo();
+    helper.diskFull = false;
+    await page.undo();
+    expect(times()).toEqual([2, 1]);
+    helper.diskFull = true;
+    await page.redo();
+    helper.diskFull = false;
+    await page.redo();
+    expect(times()).toEqual([2, 3]);
+  });
+});
+
+describe("Undo of Kinora's change", () => {
+  it.each(["before", "after"])("doesn't bring back an edit of yours that was refused, when the page hears of Kinora's change %s that", async (when) => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    const made = kinoraSets("s2", 5);
+    const hears = () => page.does(() => void page.motion().took({ made }));
+    let answer = () => {};
+    helper.answers = new Promise((resolve) => (answer = resolve));
+    await page.setTime("s1", 9);
+    if (when === "before") await hears();
+    await page.does(answer);
+    if (when === "after") await hears();
+    expect(said).toEqual(["The motion changed elsewhere."]);
+    expect(page.motion().saved).toEqual(helper.file);
+
+    await page.undo();
+    expect(times()).toEqual([2, 1]);
+    await page.undo();
+    expect(times()).toEqual([1, 1]);
+    expect(page.history().canUndo).toBe(false);
+  });
+
+  it("takes it back when the page read the file before it heard of the change", async () => {
+    const page = await motionPage();
+    const made = kinoraSets("s2", 5);
+    await page.shows();
+    await page.does(() => page.motion().took({ made }));
+    await page.undo();
+    expect(times()).toEqual([1, 1]);
+    await page.redo();
+    expect(times()).toEqual([1, 5]);
+  });
+
+  it("goes on past it to your own change, also when the page heard of two at once", async () => {
+    const page = await motionPage();
+    await page.setTime("s1", 2);
+    const both = [kinoraSets("s1", 4), kinoraSets("s2", 5)];
+    await page.does(() => both.map((made) => void page.motion().took({ made })));
+    for (const left of [[4, 1], [2, 1], [1, 1]]) {
+      await page.undo();
+      expect(times()).toEqual(left);
+    }
+  });
+});
+
+describe("approving a row", () => {
+  it("keeps who approved a step before you, and when", async () => {
+    const approved = { by: "Ana", at: "2026-12-01T08:00:00.000Z" };
+    helper.file = applyChanges(helper.file, [{ change: "step", step: { ...saved("s1"), approved } }]);
+    const page = await motionPage();
+    await page.does(() => page.motion().approve(["s1", "s2"], true));
+    expect(saved("s2").approved?.by).toBe("Ben");
+    expect(saved("s1").approved).toEqual(approved);
+
+    // Undo takes back your approval, not Ana's.
+    await page.undo();
+    expect(helper.file.steps.map((found) => found.approved)).toEqual([approved, undefined]);
+  });
+});

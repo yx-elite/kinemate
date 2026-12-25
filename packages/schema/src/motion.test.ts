@@ -272,6 +272,9 @@ describe("approvals", () => {
     // A step comes with the step it waits for, unapproved, so the file still fits together.
     const second = acceptSteps(null, draft, ["s2"], approved);
     expect(MotionFile.parse(second).steps).toEqual([draft.steps[0], { ...draft.steps[1], approved }]);
+    // One that is approved already keeps who approved it, and when.
+    const ben = { by: "Ben", at: "2026-12-14T09:00:00.000Z" };
+    expect(acceptSteps(first, next, ["s1", "s2"], ben).steps.map((found) => found.approved)).toEqual([approved, ben]);
   });
 });
 

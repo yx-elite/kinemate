@@ -217,7 +217,8 @@ approved, with the steps it waits for (unapproved), so it never waits for a step
 You approve the cycle step by step, so Kinora can't change what you checked.
 
 - **The row's check**, at the right end of each row on the timeline, approves every step of the row,
-  or takes them back once all are approved. A row with only some approved shows a dash.
+  or takes them back once all are approved. A row with only some approved shows a dash. A step that
+  is approved already keeps who approved it, and when.
 - **Approve step**, at the foot of the step card, approves one step.
 - The check draws itself in white on a dark dot in about 300 ms (none when the computer asks for
   less motion). An approved bar carries a small quiet check.
@@ -353,6 +354,12 @@ never undoes it. The page also reads the file again when its tab shows and when 
 or from its window. **Undo** and **Redo** put the cycle back the same way, as the changes between the two
 (`changesBetween`). A step added or removed, an approval and Accept all are each one undo step of
 their own, however quickly the next change follows.
+
+An undo step holds the whole motion before and after it, so it is made only while the motion is as
+the step left it. Once a teammate or another window of yours changed the motion, your undo steps
+from before that are gone, and the buttons are off when nothing is left to undo. So Undo never takes
+back their work. A change that was not saved is no undo step any more, and an Undo that was not
+saved can be pressed again (`found` and `forget` in `use-history.ts`).
 
 ## Making a move by hand
 

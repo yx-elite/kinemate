@@ -1,4 +1,4 @@
-import type { LookFile } from "@kinemate/schema";
+import { type LookFile, sameContents } from "@kinemate/schema";
 import { useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -6,7 +6,7 @@ import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
 import type { History } from "@/components/model/use-history";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
-import { same, useNewSaved } from "@/hooks/use-new-saved";
+import { same } from "@/hooks/use-new-saved";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
@@ -32,14 +32,30 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
   /** Whether you tried a choice of your own while someone else builds. Only Reset ends it. */
   const [trying, setTrying] = useState(false);
-  useNewSaved(saved, () => {
-    const next = saved ?? ({} as T);
-    // A change of the builder's own still on its way stays too: the file isn't there yet.
-    if (!trying && same(chosen, kept)) setChosen(next);
-    setKept(next);
-  });
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
+  /** The saved choice the page was sent last. */
+  const [sent, setSent] = useState(saved);
+  /** Whether someone else saved another choice under the one that stays here. */
+  const [behind, setBehind] = useState(false);
+  if (sent !== saved) {
+    setSent(saved);
+    const next = saved ?? ({} as T);
+    // While you build, the same as last time was read before your own save.
+    if (!sameContents(next, kept) && !(canSave && same(sent, saved))) {
+      // A change of the builder's own still on its way stays too: the file isn't there yet.
+      if (!trying && same(chosen, kept)) {
+        setChosen(next);
+        history.forget(name);
+      } else if (saving === 0) setBehind(true);
+      setKept(next);
+    }
+  }
+  // While you only try a choice, you can step through what you tried. Once you build, a step would save it over theirs.
+  if (behind && canSave) {
+    setBehind(false);
+    history.forget(name);
+  }
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(undefined);
   /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());

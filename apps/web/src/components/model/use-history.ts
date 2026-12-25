@@ -1,4 +1,6 @@
-import { useState } from "react";
+import { sameContents } from "@kinemate/schema";
+import { useMemo, useState } from "react";
+import { without } from "@/lib/without";
 
 /**
  * Changes to the same choices this close together, in ms, are one step: a slider you drag, or a
@@ -16,6 +18,13 @@ const MOST_STEPS = 100;
  * hid, so it undoes also while you aren't building.
  */
 type Step = { changes: Record<string, { before: unknown; after: unknown }>; at: number; alone?: boolean; personal?: boolean };
+/** What each group holds now, only for those that came to hold something by no step (see `found`). */
+type Now = Record<string, unknown>;
+
+/** Whether each group `step` changed holds what it held `when`: "after" to undo the step, "before" to redo it. */
+const stands = (step: Step, when: "before" | "after", now: Now) => Object.entries(step.changes).every(([name, change]) => !(name in now) || sameContents(now[name], change[when]));
+/** `now` once each group in `changes` holds what it held `when`. */
+const moved = (now: Now, changes: Step["changes"], when: "before" | "after"): Now => Object.fromEntries(Object.entries(now).map(([name, value]) => [name, name in changes ? changes[name]![when] : value]));
 
 /** Undo and redo for the changes you make on the stage, such as the look. */
 export type History = ReturnType<typeof useHistory>;
@@ -25,11 +34,14 @@ export type History = ReturnType<typeof useHistory>;
  * how to put a value back with `follow`, and tells each change with `record`. While `canEdit` is
  * false only the personal steps undo and redo: the others would change the module. A step that changed
  * the group `held` waits too, such as the tour's while a change of Kinora's to it waits for your answer.
+ *
+ * A step holds whole groups, so it is made only while each of them holds what the step left there: it
+ * never puts an old group over what came since. Undo and redo pass over the steps that don't stand.
  */
 export function useHistory(canEdit: boolean, held?: string) {
   const [apply] = useState(() => new Map<string, (value: unknown) => void>());
   /** `made` counts every change, undo and redo, also one that joins the step before. */
-  const [{ done, undone, made }, setSteps] = useState<{ done: Step[]; undone: Step[]; made: number }>({ done: [], undone: [], made: 0 });
+  const [{ done, undone, made, now }, setSteps] = useState<{ done: Step[]; undone: Step[]; made: number; now: Now }>({ done: [], undone: [], made: 0, now: {} });
 
   /**
    * Tells one change. An `alone` change, such as a step you add, is always a step of its own, however
@@ -37,15 +49,39 @@ export function useHistory(canEdit: boolean, held?: string) {
    */
   function record(name: string, before: unknown, after: unknown, { alone = false, personal = false } = {}) {
     const at = Date.now();
-    setSteps(({ done, made }) => {
+    const changes = { [name]: { before, after } };
+    setSteps(({ done, made, now }) => {
       const last = done.at(-1);
       const near = last && (at - last.at < ONE_ACTION_WITHIN || (name in last.changes && at - last.at < ONE_STEP_WITHIN));
-      const joins = near && !alone && !last.alone && Boolean(last.personal) === personal;
-      if (!joins) return { done: [...done.slice(1 - MOST_STEPS), { changes: { [name]: { before, after } }, at, alone, personal }], undone: [], made: made + 1 };
+      const joins = near && !alone && !last.alone && Boolean(last.personal) === personal && stands(last, "after", now);
+      const next = { undone: [], made: made + 1, now: moved(now, changes, "after") };
+      if (!joins) return { ...next, done: [...done.slice(1 - MOST_STEPS), { changes, at, alone, personal }] };
       const kept = last.changes[name]?.before ?? before;
-      return { done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }], undone: [], made: made + 1 };
+      return { ...next, done: [...done.slice(0, -1), { changes: { ...last.changes, [name]: { before: kept, after } }, at, personal }] };
     });
   }
+
+  /** Tells what `name` holds when it came to that by no step, such as after a refused save: the steps that don't fit it wait until it holds again what they left. */
+  function found(name: string, value: unknown) {
+    setSteps((steps) => {
+      const { done, undone } = steps;
+      const now = { ...steps.now, [name]: value };
+      const [last, next] = [done.at(-1), undone.at(-1)];
+      // What was refused never happened: an undo is there to undo again, and a change or a redo to redo.
+      if (next && name in next.changes && stands(next, "after", now)) return { ...steps, now, done: [...done, next], undone: undone.slice(0, -1) };
+      if (last && name in last.changes && stands(last, "before", now)) return { ...steps, now, done: done.slice(0, -1), undone: [...undone, { ...last, at: 0 }] };
+      return { ...steps, now };
+    });
+  }
+
+  /** Someone else saved `name`: every step that changed it goes, as none of them knows their work. */
+  function forget(name: string) {
+    const others = (steps: Step[]) => steps.filter((step) => !(name in step.changes));
+    setSteps(({ done, undone, made, now }) => ({ done: others(done), undone: others(undone), made, now: without(now, name) }));
+  }
+
+  const back = useMemo(() => done.findLast((step) => stands(step, "after", now)), [done, now]);
+  const forth = useMemo(() => undone.findLast((step) => stands(step, "before", now)), [undone, now]);
 
   const allowed = (step: Step | undefined): step is Step => step !== undefined && (canEdit || Boolean(step.personal)) && !(held !== undefined && held in step.changes);
 
@@ -55,27 +91,27 @@ export function useHistory(canEdit: boolean, held?: string) {
   };
 
   function undo() {
-    const step = done.at(-1);
-    if (!allowed(step)) return;
-    put(step, "before");
-    setSteps({ done: done.slice(0, -1), undone: [...undone, { ...step, at: 0 }], made: made + 1 });
+    if (!allowed(back)) return;
+    put(back, "before");
+    setSteps({ done: done.filter((step) => step !== back), undone: [...undone, { ...back, at: 0 }], made: made + 1, now: moved(now, back.changes, "before") });
   }
 
   function redo() {
-    const step = undone.at(-1);
-    if (!allowed(step)) return;
-    put(step, "after");
-    setSteps({ done: [...done, step], undone: undone.slice(0, -1), made: made + 1 });
+    if (!allowed(forth)) return;
+    put(forth, "after");
+    setSteps({ done: [...done, forth], undone: undone.filter((step) => step !== forth), made: made + 1, now: moved(now, forth.changes, "after") });
   }
 
   return {
     /** Changes whenever a change is made, undone or redone. */
     mark: made,
-    canUndo: allowed(done.at(-1)),
-    canRedo: allowed(undone.at(-1)),
+    canUndo: allowed(back),
+    canRedo: allowed(forth),
     undo,
     redo,
     record,
+    found,
+    forget,
     /** How `name` puts a value back, without counting as a new change. */
     follow: (name: string, put: (value: unknown) => void) => void apply.set(name, put),
   };

@@ -1,6 +1,6 @@
 "use client";
 
-import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, problemsOf, type ProposalListed } from "@kinemate/schema";
+import { acceptSteps, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, type MotionChange, MotionFile, type MotionStep, motionStamp, problemsOf, type ProposalListed, undoChanges } from "@kinemate/schema";
 import { t, told } from "@kinemate/words";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
@@ -21,10 +21,10 @@ const SAVE_FAILED = "motion-save-failed";
 /** Reads the module's motion.json from `route`: undefined when it can't be read. */
 const readSaved = (route: string) => api.get(route, Saved).catch(() => undefined);
 
-/** `motion` with one change of Kinora's made, or null when it doesn't fit, so the file is read instead. */
-function withChange(motion: MotionFile, made: MadeMotion): MotionFile | null {
+/** `motion` with `changes` made, or null when they don't fit, so the file is read instead. */
+function withChanges(motion: MotionFile, changes: readonly MotionChange[]): MotionFile | null {
   try {
-    const checked = MotionFile.safeParse(applyChanges(motion, changesOf(motion, made.steps, made.groups)));
+    const checked = MotionFile.safeParse(applyChanges(motion, changes));
     return checked.success ? checked.data : null;
   } catch {
     return null;
@@ -73,7 +73,13 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   /** Whether a save failed since the file was last shown as it is: the motion shown may hold that save's change. */
   const failed = useRef(false);
   const show = (found: MotionFile | null) => {
+    if (latest.current !== undefined && changesBetween(latest.current ?? EMPTY_MOTION, found ?? EMPTY_MOTION).length > 0) {
+      // With no save of yours refused, someone else changed it: your steps don't know their work.
+      if (!failed.current) history.forget("motion");
+      history.found("motion", found ?? EMPTY_MOTION);
+    }
     failed.current = false;
+    latest.current = found;
     setSaved(found);
   };
   /**
@@ -139,14 +145,15 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   useEffect(() => history.follow("motion", (value) => saved !== undefined && change(changesBetween(saved ?? EMPTY_MOTION, value as MotionFile), false)));
 
   /**
-   * Approves the steps `ids`, or takes their approval away. A step of the draft that isn't saved as
-   * it shows is taken into motion.json first, approved.
+   * Approves the steps `ids`, or takes their approval away. A step that is approved already keeps who
+   * approved it, and when. A step of the draft that isn't saved as it shows is taken into motion.json
+   * first, approved.
    */
   const approve = (ids: readonly string[], on: boolean): boolean => {
     if (saved === undefined) return false;
     const base = saved ?? EMPTY_MOTION;
     const marked = (step: MotionStep): MotionStep => {
-      if (!ids.includes(step.id)) return step;
+      if (!ids.includes(step.id) || (on && step.approved)) return step;
       return on ? { ...step, approved: { by: you, at: new Date().toISOString() } } : without(step, "approved");
     };
     const next = on && draft ? acceptSteps(saved, draft, ids, { by: you, at: new Date().toISOString() }) : { ...base, steps: base.steps.map(marked) };
@@ -162,16 +169,22 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
    * on the file, so two that land together are two undo steps, in order. `after` is the file as the
    * helper gave it; without either the file is read. Your own saves on their way land first, so the
    * file read holds them; `after`, made before they landed, may not, so then it is read again too.
+   * When one was refused, the file shows first, so the change is never made on an edit that isn't in it.
    */
   const took = ({ after, made }: { after?: MotionFile; made?: MadeMotion }) => {
     const given = unsent.current === 0 ? after : undefined;
     const next = taking.current.then(async () => {
-      await sending.current;
+      for (let landed; landed !== sending.current; ) await (landed = sending.current);
       // Called from the chat's news, which may hold an older copy of this function.
-      const before = latest.current;
-      const now = (made && before !== undefined && withChange(before ?? EMPTY_MOTION, made)) || given || (await readSaved(route));
+      const shown = latest.current;
+      const base = shown ?? EMPTY_MOTION;
+      // The file may have been read since Kinora's change went in: then it shows already, and before it is the motion without it.
+      const back = made && undoChanges(base, made.steps, made.groups);
+      const earlier = back?.clashes.length === 0 ? withChanges(base, back.changes) : null;
+      const now = earlier ? base : (made && shown !== undefined && withChanges(base, changesOf(base, made.steps, made.groups))) || given || (await readSaved(route));
       if (!now) return;
-      if (before !== undefined) history.record("motion", before ?? EMPTY_MOTION, now, { alone: true });
+      const before = earlier ?? base;
+      if (shown !== undefined && changesBetween(before, now).length > 0) history.record("motion", before, now, { alone: true });
       latest.current = now;
       setSaved(now);
     });
