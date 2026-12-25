@@ -316,6 +316,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
 
   /** A motion with one of each: a belt, a stopper, a pop-up that lifts, a pallet that is carried, and a step for each of them. */
   async function wholeMotion() {
+    makeConveyor();
     const [found, truth] = await Promise.all([proposal(), readFile(conveyorTruth, "utf8").then((text) => JSON.parse(text))]);
     const inMachine = (parts: string[]) => parts.map((part) => `${truth.name}/${part}`);
     const lift = truth.motions.find((motion: { group: string }) => motion.group === "popup");
@@ -347,7 +348,6 @@ test.describe("in the test language, no text is missed or cut off", () => {
   const chatOf = (page: Page) => page.getByRole("region", { name: inTest("Chat"), exact: true });
   /** Opens the Motion page in the test language, with a stand-in Kinora that plays `steps` in its next run. */
   async function motionPage(page: Page, helper: string, steps: Step[]) {
-    makeConveyor();
     await fakeSays("ok");
     await changeSettings({ provider: { kind: "claude-code" }, language: "en", askBeforeChange: true });
     await script(steps);
