@@ -369,6 +369,7 @@ export function ModelStage({
   if (pageWas !== page) {
     setPageWas(page);
     makeMove.cancel();
+    if (facePick.picking?.kind === "move") facePick.stop();
   }
   /** Which step of the timeline is chosen, whose card the details panel shows. */
   const [chosenStep, setChosenStep] = useState<string | null>(null);
@@ -423,6 +424,7 @@ export function ModelStage({
       onRemove={makeMove.toggle}
       onMake={makeMove.make}
       onCancel={makeMove.cancel}
+      readOnlyWhy={canEdit ? undefined : (viewingWhy ?? t("timeline.locked.motion"))}
     />
   );
   /** The Display card's switches, saved on this computer. */

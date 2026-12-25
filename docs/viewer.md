@@ -442,7 +442,8 @@ screw conveyor.
   Shift+H show them too. A fastener you hide by hand stays hidden when the group shows.
 - The list comes from `GET .../revisions/<revision>/fasteners`, read from `parts.json` and the
   answers in `look.json`. The model shows once the list is read, so no fastener vanishes after it
-  appears. When it can't be read, nothing hides as a fastener and the card has no Fastener row.
+  appears. When it can't be read, nothing hides as a fastener and the card has no Fastener row. When
+  it was read before and only the next read fails, the list there is stays.
   The builder's answer goes to the same address as a POST. When two answers cross, the screen
   keeps the one sent last.
 

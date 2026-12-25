@@ -698,6 +698,30 @@ test("the background the builder picks shows behind the machine, on the Overview
   await pick("Custom");
   // Our own picker, the same on every system: the colour can be typed as hex.
   await lookPanel(page).getByRole("button", { name: "Colour", exact: true }).click();
+  // In its spectrum the handle stays under the pointer at white too, and at the right edge. The arrow keys go on from there.
+  const picker = page.getByRole("dialog", { name: "Colour", exact: true });
+  await picker.getByRole("radio", { name: "Spectrum" }).click();
+  const spectrum = picker.getByRole("slider", { name: "Spectrum" });
+  const box = await stillBox(spectrum);
+  const handleAt = async () => {
+    const handle = (await spectrum.locator("span").boundingBox())!;
+    return Math.round(((handle.x + handle.width / 2 - box.x) / box.width) * 100);
+  };
+  await page.mouse.move(box.x + box.width * 0.6, box.y + box.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(box.x + box.width * 0.6, box.y - 20);
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).toHaveValue("#FFFFFF");
+  await expect.poll(handleAt).toBe(60);
+  await page.mouse.move(box.x + box.width + 20, box.y + box.height / 2);
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).toHaveValue("#FF0000");
+  await expect.poll(handleAt).toBe(100);
+  await page.mouse.move(box.x + box.width * 0.6, box.y - 20);
+  await page.mouse.up();
+  await spectrum.press("ArrowLeft");
+  await expect.poll(handleAt).toBe(59);
+  await spectrum.press("ArrowDown");
+  await expect(picker.getByRole("textbox", { name: "Colour as hex" })).not.toHaveValue("#FFFFFF");
+  await expect.poll(handleAt).toBe(59);
   await page.getByRole("textbox", { name: "Colour as hex" }).fill("#C02040");
   await page.keyboard.press("Escape");
   await expect.poll(savedBackground).toEqual({ backdrop: "colour", colour: "#c02040" });
@@ -1120,7 +1144,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await expect(views.getByRole("listitem")).toContainText(["From above", "Right end"]);
 });
 
-test("a view that says its parts frames them afresh from its own side", { tag: ["@model"] }, async ({ page }) => {
+test("a view that says its parts frames them afresh from its own side, and from ten views on a search finds one", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const foot = `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`;
   await processed(page, conveyor);
@@ -1134,7 +1158,8 @@ test("a view that says its parts frames them afresh from its own side", { tag: [
   await views.getByRole("button", { name: "Save view" }).click();
   await expect.poll(async () => (await savedLook()).views?.length).toBe(1);
   const look = await savedLook();
-  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ ...look, views: [{ ...look.views[0], parts: [foot] }] }));
+  const others = Array.from({ length: 9 }, (_, at) => ({ ...look.views[0], id: `other-${at + 2}`, name: `View ${at + 2}` }));
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ ...look, views: [{ ...look.views[0], parts: [foot] }, ...others] }));
 
   // The foot fitted from the right, by hand, is the picture the view must give.
   const opened = new URL(page.url());
@@ -1152,6 +1177,16 @@ test("a view that says its parts frames them afresh from its own side", { tag: [
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeGreaterThan(40);
   await page.keyboard.press("Shift+Digit1");
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeLessThanOrEqual(2);
+
+  // Once the view you found is deleted, the search still leads back to the others.
+  await page.getByRole("button", { name: "Views" }).click();
+  const find = views.getByRole("textbox", { name: "Find a view" });
+  await find.fill("View 10");
+  await views.getByRole("button", { name: "Delete View 10" }).click();
+  await page.getByRole("dialog", { name: "Delete View 10?" }).getByRole("button", { name: "Delete view" }).click();
+  await expect(views.getByRole("listitem")).toHaveText("No view has that name.");
+  await find.fill("");
+  await expect(views.getByRole("listitem")).toHaveCount(9);
 });
 
 test("Fit frames the selected part, and F frames the whole model again once nothing is selected", { tag: ["@model"] }, async ({ page }) => {
