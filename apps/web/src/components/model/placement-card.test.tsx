@@ -1,6 +1,7 @@
 import { type PlacementChange, type PlacementChoice, PlacementFile } from "@kinemate/schema";
 import { act, useEffect } from "react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { openPage } from "@/testing/open-page";
 import { testPage } from "@/testing/page";
 import { usePlacement } from "./placement-card";
 
@@ -51,6 +52,19 @@ it("a placement you saved stays when a page that was read before that save comes
   expect(placement.placed).toEqual({ up: "y", front: "-z" });
   await show(<Stage saved={files[0]!} />);
   expect(placement.placed).toEqual({ up: "y", front: "-z" });
+});
+
+it("the second of two quick changes is saved too when you close the window before the first one is", async () => {
+  onTestFinished(() => void vi.unstubAllGlobals());
+  const saved = { chosen: {}, guess: "z" } as const;
+  const page = await openPage(() => usePlacement("placement", saved, true));
+  await page.does(() => void page.now.change({ up: "y" }));
+  await page.does(() => void page.now.change({ front: "-x" }));
+  expect(waiting).toHaveLength(1);
+  await page.does(() => window.dispatchEvent(new Event("pagehide")));
+  // Only what was sent by now still arrives.
+  await page.does(() => waiting.at(-1)!.lands());
+  expect(files).toMatchObject([{ up: "y", front: "-x" }]);
 });
 
 describe("two quick changes of the placement", () => {

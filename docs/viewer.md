@@ -100,7 +100,8 @@ does.
 - The ready-made choices come first: six scenes, four places for the sun, and one slider for
   brightness. Everything else is folded under **Advanced**.
 - In the window that builds, each change is saved for everyone 0.4 s after the last one, so a
-  slider you drag saves once. The chip at the top says "Saving" and then "Saved".
+  slider you drag saves once. The chip at the top says "Saving" and then "Saved". Going to another
+  page, saving a version and closing the window save it at once.
 - Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
   **Reset** brings back the saved light, and so does **Start building**. Nothing is written.
 - **Reset scene**, **Reset materials** and **Reset quality** take every choice of their tab back.

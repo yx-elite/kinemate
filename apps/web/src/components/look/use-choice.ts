@@ -7,6 +7,7 @@ import { windowId } from "@/lib/window-id";
 import type { History } from "@/components/model/use-history";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
 import { same, useOwnSaves } from "@/hooks/use-new-saved";
+import { useUnsent } from "@/hooks/use-unsent";
 import type { LookState } from "./look-panel";
 
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
@@ -69,6 +70,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   const waiting = useRef<{ timer: ReturnType<typeof setTimeout>; send: () => void }>(undefined);
   /** The last save on its way: each save waits for the one before, so the file ends with the last change. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
+  const unsent = useUnsent(path);
 
   /** Shows `next`, and saves it in the window that builds. A window that doesn't build only tries it, for itself. */
   function put(next: T) {
@@ -77,10 +79,15 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     if (!canSave) return setTrying(true);
     if (waiting.current) clearTimeout(waiting.current.timer);
     else setSaving((count) => count + 1);
+    const body = { window: windowId(), [name]: Object.keys(next).length ? next : null };
+    unsent.holds(body);
     const send = () => {
       waiting.current = undefined;
       sending.current = sending.current
-        .then(() => api.post(path, z.unknown(), { window: windowId(), [name]: Object.keys(next).length ? next : null }))
+        .then(() => {
+          unsent.starts(body);
+          return api.post(path, z.unknown(), body);
+        })
         .then(
           () => {
             setKept(next);
