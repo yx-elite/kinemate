@@ -1846,10 +1846,12 @@ test("Hide in film in a part's menu hides it in the film while you stay in Free 
   await expect(hidden.getByRole("list", { name: "Whole tour" }).getByRole("listitem")).toHaveText("Stopper Roller:1");
   await expect(hidden.getByRole("button")).toHaveCount(0);
   await expect.poll(() => leftOutOn(teammate)).toBeGreaterThan(0);
+  const leftOut = await leftOutOn(teammate);
   await (await stopperRoller(teammate)).click();
+  await expect(teammate.getByRole("region", { name: "Selected part" })).toBeVisible();
   await teammate.keyboard.press("h");
   await teammate.keyboard.press("Shift+H");
-  await expect(hidden.or(teammate.getByRole("region", { name: "Selected part" }))).toBeVisible();
+  expect(await leftOutOn(teammate)).toBe(leftOut);
   expect(await hiddenInFilm()).toEqual({ tour: [roller], shots: {} });
 });
 

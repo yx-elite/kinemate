@@ -27,6 +27,13 @@ const openShare = (page: Page) =>
 const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="What your customer sees"]');
 const exportsFolder = () => path.join(line.workspace.path, "exports");
 
+/** Imports the conveyor, which the real worker then processes. */
+async function importConveyor(page: Page) {
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+}
+
 /** Gives the conveyor one sliding part, a saved view and its `tours`, with a private word in every field that must stay home. Returns the part's path. */
 async function giveMotion(tours?: LookFile["tours"]): Promise<string> {
   const paths = modulePaths(line.workspace.path, "infeed");
@@ -59,11 +66,8 @@ async function openFile(browser: Browser, file: string, locale: string): Promise
 }
 
 test("a machine is saved as one file that a customer opens with no internet, plays, and finds nothing private in", { tag: ["@sharing"] }, async ({ page, browser }) => {
-  // The real worker processes the conveyor first.
   test.setTimeout(120_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await importConveyor(page);
   const part = await giveMotion();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
 
@@ -161,9 +165,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
 test("a video of the cycle is recorded picture by picture, and a stray click doesn't stop it", { tag: ["@sharing"] }, async ({ page }) => {
   // A computer without a graphics chip takes a while for each picture.
   test.setTimeout(180_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await importConveyor(page);
   await giveMotion();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
   await openShare(page);
@@ -220,11 +222,8 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
 });
 
 test("someone who only watches opens another tour, can't change any, and picks it for a video", { tag: ["@sharing", "@motion"] }, async ({ page, browser }) => {
-  // The real worker processes the conveyor first.
   test.setTimeout(60_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await importConveyor(page);
   const shot = { from: [0, -1, 1], move: "hold", cycle: 1 } satisfies Partial<TourShot>;
   const shots: TourShot[] = [{ ...shot, id: "a", title: "The rod", seconds: 3, at: 0 }, { ...shot, id: "b", title: "Its end", seconds: 4, at: 3, transition: "cut" }];
   const tours: LookFile["tours"] = [{ id: "main" }, { id: "clip", name: "Short clip", shots }, { id: "none", name: "Nothing yet", shots: [] }];
@@ -254,11 +253,8 @@ test("someone who only watches opens another tour, can't change any, and picks i
 });
 
 test("the parts the main tour hides stay out of a shared file until you switch them on, and a video leaves them out as its tour does", { tag: ["@sharing"] }, async ({ page }) => {
-  // The real worker processes the conveyor first.
   test.setTimeout(60_000);
-  await openAndBuild(page, line.workspace.id);
-  await choose(page, conveyor);
-  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  await importConveyor(page);
   const part = await giveMotion();
   await giveMotion([{ id: "main", hides: [part] }]);
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
