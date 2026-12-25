@@ -1,7 +1,12 @@
 Kinemate
+Copyright 2026 Yi Xian and Kinemate contributors
 Licensed under the Apache License, Version 2.0.
 
 Kinemate includes the software and artwork below.
+
+Open CASCADE Technology (GNU LGPL 2.1 with the Open CASCADE exception)
+  - Reads STEP files and measures parts. Kinemate uses it unchanged, through
+    cadquery-ocp. Source: https://github.com/Open-Cascade-SAS/OCCT
 
 DiceBear (MIT License, Copyright (c) 2024 Florian Körner)
   - Draws the default profile pictures on this computer
