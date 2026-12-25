@@ -1,7 +1,7 @@
 "use client";
 
 import { nameEnding, nameProblem, PREVIEW_MARK, SHARE_ENDING, type ShareChoices, SharedFile, SharePreview, type ShareRequest, ShareSize, USUAL_SHARE, VIDEO_ENDING } from "@kinemate/schema";
-import { told } from "@kinemate/words";
+import { t, told } from "@kinemate/words";
 import { useEffect, useState } from "react";
 import { notSaved, useSavedChoices } from "@/components/saved-choices";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -86,6 +86,10 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     /** Whether the machine has a cycle to play. Until the helper answered, it counts as one. */
     moves: preview?.moves ?? true,
     views: preview?.views,
+    /** Whether the main tour hides parts, which the HTML file can leave out. */
+    hides: preview?.hides ?? false,
+    /** Why there would be nothing in the HTML file. */
+    cannot: preview?.empty ? t("errors.nothingToShare") : undefined,
     /** Why this machine can't be shared now, such as a 3D model that isn't made yet. */
     why: answer && "why" in answer ? answer.why : undefined,
     tries,

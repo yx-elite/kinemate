@@ -47,6 +47,9 @@ export const share = {
   version: { name: "Version", current: "Current", currentSameAs: "Current, same as {{version}}" },
   // Bolts, nuts and washers.
   fasteners: "Fasteners",
+  // The parts the main tour hides in all its shots. The switch puts them into an HTML file, or leaves them out.
+  hiddenParts: "Hidden parts",
+  hiddenPartsInfo: "Hidden in the whole main tour, not just in one shot. Off, they are not in the file.",
   watermark: "Watermark",
   // What stands behind the machine. "Look" is the page of that name.
   background: { name: "Background", look: "As in Look", plain: "Plain" },

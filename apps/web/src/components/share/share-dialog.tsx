@@ -61,7 +61,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, onRecording, 
   const { why, nameWrong } = share;
   const film = format === "video";
   const { saving, changed, reset, save, stopSaving } = film ? video : share;
-  const cannot = film ? video.cannot : undefined;
+  const { cannot } = film ? video : share;
   const making = saving.at === "saving";
   const closed = making || saving.at === "saved";
   useEffect(() => {

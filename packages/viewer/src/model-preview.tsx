@@ -131,6 +131,7 @@ export function ModelPreview({
   selected = null,
   marked = NOTHING,
   hidden = NOTHING,
+  gone = false,
   motion = null,
   motionOf,
   arrow = null,
@@ -191,6 +192,8 @@ export function ModelPreview({
   selected?: string | null;
   marked?: readonly string[];
   hidden?: readonly string[];
+  /** The hidden parts count for nothing: the floor and the light keep to the parts that show, as in a file the others are not in. */
+  gone?: boolean;
   /** The machine's cycle, which the handle plays: `play`, `pause`, `setPlayhead` and `watchPlayhead`. */
   motion?: ShownMotion | null;
   /** Whose cycle `motion` is, such as a module and its revision: a cycle of another one starts again from the beginning. */
@@ -370,7 +373,7 @@ export function ModelPreview({
   useEffect(() => stage.current?.setMarked(marked), [marked]);
   // By value: a page may hand a new list of the same paths at each render.
   const hiddenKey = hidden.join("\n");
-  useEffect(() => stage.current?.setHidden(hiddenKey ? hiddenKey.split("\n") : []), [hiddenKey]);
+  useEffect(() => stage.current?.setHidden(hiddenKey ? hiddenKey.split("\n") : [], gone), [hiddenKey, gone]);
   useEffect(() => {
     stage.current?.watchPick(onPick);
     return () => stage.current?.watchPick();

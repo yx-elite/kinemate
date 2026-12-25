@@ -110,10 +110,10 @@ describe("settings store", () => {
   });
 
   it("reads a file saved before one of a group's fields was there, and keeps the rest of the group", async () => {
-    const { watermark: _, ...share } = { ...USUAL_SHARE, motion: false };
+    const { watermark: _, hiddenParts: ___, ...share } = { ...USUAL_SHARE, motion: false };
     const { on: __, ...voice } = { ...DEFAULT_VOICE, language: "de" };
     await writeFile(settingsPath(), JSON.stringify({ ...DEFAULT_SETTINGS, share, voice }));
-    expect(await loadSettings()).toMatchObject({ share: { watermark: true, motion: false }, voice: { on: true, language: "de" } });
+    expect(await loadSettings()).toMatchObject({ share: { watermark: true, hiddenParts: false, motion: false }, voice: { on: true, language: "de" } });
   });
 
   it("keeps every change when several are made at once", async () => {

@@ -1,17 +1,21 @@
 import type { VersionList } from "@kinemate/schema";
 import { t } from "@kinemate/words";
+import { cn } from "cn";
 import type { ReactNode } from "react";
-import { EVEN } from "@/components/look/parts";
+import { EVEN, Info } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { SelectMenu } from "@/components/select-menu";
 import { Switch } from "@/components/ui/switch";
 import type { Share } from "./use-share";
 
-/** One setting: its name, and its control, which ends at the right edge that every row shares. 40 px, with a control of 32 px or less. */
-export function Field({ label, children }: { label: string; children: ReactNode }) {
+/** One setting: its name, with an "i" for what it means when `info` says, and its control, which ends at the right edge that every row shares. 40 px, with a control of 32 px or less. */
+export function Field({ label, info, children }: { label: string; info?: string; children: ReactNode }) {
   return (
-    <div className="grid h-10 grid-cols-[6.5rem_minmax(0,1fr)] items-center text-[13px]">
-      <span className="pr-2 leading-tight font-medium">{label}</span>
+    <div className={cn("grid h-10 items-center text-[13px]", info ? "grid-cols-[minmax(6.5rem,auto)_minmax(0,1fr)]" : "grid-cols-[6.5rem_minmax(0,1fr)]")}>
+      <span className="flex items-center gap-1 pr-2 leading-tight font-medium">
+        {label}
+        {info && <Info label={label}>{info}</Info>}
+      </span>
       <div className="flex min-w-0 items-center justify-end">{children}</div>
     </div>
   );
@@ -31,14 +35,15 @@ export function VersionField({ share: { asked, chooseVersion }, versions }: { sh
   );
 }
 
-/** The switches every format has, as one choice for all of them. */
-export function Extras({ share: { asked, choose } }: { share: Share }) {
+/** The switches every format has, as one choice for all of them. `children` stand between them, for one format alone. */
+export function Extras({ share: { asked, choose }, children }: { share: Share; children?: ReactNode }) {
   const { fasteners, watermark } = asked.choices;
   return (
     <>
       <Field label={t("share.fasteners")}>
         <Switch label={t("share.fasteners")} checked={fasteners} onChange={(fasteners) => choose({ fasteners })} />
       </Field>
+      {children}
       <Field label={t("share.watermark")}>
         <Switch label={t("share.watermark")} checked={watermark} onChange={(watermark) => choose({ watermark })} />
       </Field>

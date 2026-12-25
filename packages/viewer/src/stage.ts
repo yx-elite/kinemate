@@ -330,9 +330,10 @@ export type Stage = {
    * Hides the parts at `paths`, with every part inside a sub-assembly among them, and shows every
    * other. A hidden part is not drawn, casts no shadow, lets a click through and is left out when
    * the view frames the model. The floor stays under the whole machine. Kept for the next model
-   * shown, like the selection.
+   * shown, like the selection. With `gone`, the machine is as big as the parts that show, as in a file
+   * the others are not in: the floor, the factory, the light and the turning keep to those.
    */
-  setHidden(paths: readonly string[]): void;
+  setHidden(paths: readonly string[], gone?: boolean): void;
   /** Leaves out what a film leaves out, in place of the parts of `setHidden`, until it is told null. */
   setFilmHiding(hiding: FilmHiding | null): void;
   /** Runs `run`, which looks along a film or draws a small picture of it, with only what `hiding` leaves out hidden. Nothing changes on screen. */
@@ -1106,7 +1107,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       }
       moving.apply(model, parts, [], hiding.hides);
       for (const group of motion.groups) {
-        const box = boxOf(model, parts, group.parts, drawnAt);
+        // A shared file says how big a group was that is not whole in it.
+        const box = group.box ?? boxOf(model, parts, group.parts, drawnAt);
         if (!box) continue;
         boxes.set(group.id, box);
         middles.set(group.id, middleOfBox(box));
@@ -1123,6 +1125,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The paths of the parts that are hidden now: those someone hid, `ownHidden`, or while a film shows what that leaves out. */
   let hidden: readonly string[] = [];
   let ownHidden: readonly string[] = [];
+  /** Whether the parts someone hid count for nothing at all, also for how big the machine is. */
+  let hiddenGone = false;
   let filmHiding: FilmHiding | null = null;
   /** While `hiddenAs` runs, the pieces it hides: nothing is drawn on screen then. */
   let borrowed: ReadonlySet<string> | null = null;
@@ -1891,12 +1895,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
    * you asked for less motion.
    */
   function frameModel(from: Vector3, smooth = false) {
-    const { radius } = shape!;
+    setAround();
+    standBack(from, smooth);
+  }
+
+  /** Puts the lights, the floor and the haze around the model, sized to it. */
+  function setAround() {
     placeLights();
     placeFloor();
-    haze.near = Math.max(radius * 6, FACTORY.clear);
+    haze.near = Math.max(shape!.radius * 6, FACTORY.clear);
     haze.far = haze.near + FACTORY.fade;
-    standBack(from, smooth);
   }
 
   /**
@@ -2043,12 +2051,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /**
    * Measures the model as it was drawn, wherever the cycle has its parts now, after its upright turn and
    * its turn to the front, which the box must see. The box holds the hidden parts too, so the floor never
-   * moves when a part hides.
+   * moves when a part hides, unless those are gone.
    */
   function measure() {
     if (!model) return;
     facingSeen = undefined;
-    const box = new Box3().setFromPoints(partCorners(model, hiding, true, moving.drawnAt));
+    const gone = keysOf(hiddenGone ? hidden : []);
+    const left = gone.size > 0 ? partCorners(model, { ...hiding, hides: (piece) => gone.has(pieceKey(piece)) }, false, moving.drawnAt) : [];
+    const box = new Box3().setFromPoints(left.length > 0 ? left : partCorners(model, hiding, true, moving.drawnAt));
     shape = { box, centre: box.getCenter(new Vector3()), radius: box.getSize(new Vector3()).length() / 2 || 1 };
     placeCut();
   }
@@ -2859,9 +2869,13 @@ async function show(src: string, sameMachine: boolean) {
       if (looking()) seeAgain = true;
       mark();
     },
-    setHidden(paths) {
+    setHidden(paths, gone = false) {
       ownHidden = paths;
+      hiddenGone = gone;
       if (!filmHiding) hideAnew();
+      if (!gone || !shape) return;
+      measure();
+      setAround();
     },
     setFilmHiding(next) {
       if (sameHiding(next, filmHiding)) return;

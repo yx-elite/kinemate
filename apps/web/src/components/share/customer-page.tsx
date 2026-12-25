@@ -44,10 +44,11 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
 
   const ready = state === "ready";
   const goToStart = useCallback(() => (opens ? view.current?.goTo(opens) : view.current?.showWhole()), [opens]);
-  // The file opens on the chosen view, and a preview goes there as soon as you choose another.
+  const hidden = playback.hidden.join("\n");
+  // The file opens on the chosen view, and a preview goes there as soon as you choose another, or other parts.
   useEffect(() => {
     if (ready) goToStart();
-  }, [ready, goToStart]);
+  }, [ready, goToStart, hidden]);
   useShortcut("fit", () => view.current?.fitView(), ready);
   useShortcut("resetView", goToStart, ready);
 
@@ -67,6 +68,8 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
               label={t("share.page.machine", { name })}
               playback={playback}
               backdrop={backdrop}
+              // What a preview hides is not in the file.
+              gone
               coveredBottom={player ? (phone ? 68 : 60) : 0}
               onState={onState}
               onDrawn={setDrawn}

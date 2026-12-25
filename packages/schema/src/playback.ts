@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { Belt, Group, MotionStep, Station } from "./ai-run.ts";
+import { Box } from "./cache.ts";
 import { Background, Light, Materials, Quality, SavedView } from "./look.ts";
 import type { MotionFile } from "./motion.ts";
 import { Placement } from "./placement.ts";
@@ -13,13 +14,21 @@ const REASONS = { evidence: true, sure: true } as const;
 /** What a step says for the engineer alone: who set it, why, and who approved it. */
 const REVIEW = { by: true, why: true, guess: true, approved: true, seeThrough: true } as const;
 
+/** The paths of the parts of a belt or a group that are in the file. None are when all of them stay out: the cycle still runs as it did. */
+const parts = z.array(z.string().min(1));
+
 /** A belt as the player needs it. */
-export const PlayedBelt = Belt.omit(REASONS);
+export const PlayedBelt = Belt.omit(REASONS).extend({ parts });
 export type PlayedBelt = z.infer<typeof PlayedBelt>;
 
 const [slide, turn, carried] = Group.options;
+/**
+ * `box` is how big the group was as drawn, in mm, when a part that stays out of the file made it bigger: where
+ * a carried thing stops is worked out from the size of everything on it.
+ */
+const drawn = { parts, box: Box.optional() };
 /** A moving group as the player needs it. */
-export const PlayedGroup = z.discriminatedUnion("kind", [slide.omit(REASONS), turn.omit(REASONS), carried.omit(REASONS)]);
+export const PlayedGroup = z.discriminatedUnion("kind", [slide.omit(REASONS).extend(drawn), turn.omit(REASONS).extend(drawn), carried.omit(REASONS).extend(drawn)]);
 export type PlayedGroup = z.infer<typeof PlayedGroup>;
 
 /** The paths of the parts that turn see-through while the step plays: only what the engineer accepted. */
