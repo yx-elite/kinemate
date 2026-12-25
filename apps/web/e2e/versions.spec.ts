@@ -358,8 +358,8 @@ test("restoring from the Versions page saves your work first, then brings the ve
   // The dialog says what happens, and Cancel changes nothing.
   await versionsPage(page).getByRole("button", { name: "Restore v001" }).click();
   const dialog = page.getByRole("dialog", { name: "Restore v001?" });
-  await expect(dialog).toContainText("Your work is saved as a new version first.");
-  await expect(dialog).toContainText("Then v001 is brought back, with its STEP file rev01.");
+  await expect(dialog).toContainText("rev01 · saved by");
+  await expect(dialog).toContainText("Your work is saved first. You can go back any time.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toHaveCount(0);
 

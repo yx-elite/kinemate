@@ -121,7 +121,8 @@ gone, before anything changes. Then, in this order:
 
 The restored motion plays at once, and you can change it. What Kinora handed in before the restore is no
 draft any more, also a draft you had not accepted yet: it stays saved in `proposals/`, but it never plays over
-the motion you brought back. The next proposal Kinora hands in is a draft again. A version from before
+the motion you brought back. The window that asks before a restore says so while a draft waits. The next
+proposal Kinora hands in is a draft again. A version from before
 Kinemate kept the module's files leaves the motion as it is, and the draft too.
 
 A failure halfway, such as a takeover, leaves the save from step 1, so the work from before is

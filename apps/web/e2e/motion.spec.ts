@@ -822,16 +822,31 @@ test("a version you restore plays its own motion and you can change it, though y
   // Kinora's next proposal, as its run saves it: the stopper takes longer. You accept it too.
   const proposals = path.join(line.workspace.path, "modules", "infeed", "proposals");
   const next = JSON.parse(await readFile(path.join(proposals, "p001", "proposal.json"), "utf8"));
-  next.proposal.cycle[1].time = 2.5;
-  await mkdir(path.join(proposals, "p002"));
-  await writeFile(path.join(proposals, "p002", "proposal.json"), JSON.stringify(next));
+  const handIn = async (id: string, time: number) => {
+    next.proposal.cycle[1].time = time;
+    await mkdir(path.join(proposals, id));
+    await writeFile(path.join(proposals, id, "proposal.json"), JSON.stringify(next));
+  };
+  await handIn("p002", 2.5);
   await page.reload();
   await acceptAll(dock);
   await expect(cycleTime).toContainText("Cycle 2.9 s");
 
-  await page.goto(`${motionUrl()}&version=v001`);
-  await page.getByRole("status", { name: "Viewing v001" }).getByRole("button", { name: "Restore" }).click();
-  await page.getByRole("dialog", { name: "Restore v001?" }).getByRole("button", { name: "Restore v001" }).click();
+  // The window that asks before a restore says that a draft goes, only while one waits for you.
+  const restore = page.getByRole("dialog", { name: "Restore v001?" });
+  const draftGoes = restore.getByText("Kinora\u2019s draft isn\u2019t kept.");
+  const askToRestore = async () => {
+    await page.goto(`${motionUrl()}&version=v001`);
+    const asked = page.waitForResponse(async (response) => response.url().endsWith("/proposals") && (await restore.isVisible()));
+    await page.getByRole("status", { name: "Viewing v001" }).getByRole("button", { name: "Restore" }).click();
+    await asked;
+  };
+  await askToRestore();
+  await expect(draftGoes).toHaveCount(0);
+  await handIn("p003", 3.5);
+  await askToRestore();
+  await expect(draftGoes).toBeVisible();
+  await restore.getByRole("button", { name: "Restore v001" }).click();
   await page.waitForURL(/view=motion$/);
   await expect(cycleTime).toContainText("Cycle 0.9 s");
   await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
