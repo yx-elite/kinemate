@@ -662,9 +662,9 @@ not only in the instructions:
   change "time". Ask first with ask_to_change_approved.` Nothing is written.
 - `submit_proposal` is refused the same way.
 
-The Python rule (`approval_problems`) and the TypeScript one (`approvalProblems` in
-`packages/schema`) run the same cases (`packages/schema/test/approval-problems.json`). The helper
-holds to it too: the draft never gets past an approval (`mergeProposal`).
+The rule is `approval_problems`, checked against the cases in
+`packages/schema/test/approval-problems.json`. The helper holds to it too: the draft never gets past
+an approval (`mergeProposal`), nor does a change to single steps (`kinoraChange`).
 
 An approved move's group counts too: a draft that changes the `axis`, the `origin` or the
 `travel` of the group it moves is refused as `its group's "travel"`, and one that takes the group
