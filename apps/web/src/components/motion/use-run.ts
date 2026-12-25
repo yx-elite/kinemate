@@ -3,6 +3,7 @@
 import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews, type SentLine } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
+import { editsLanded } from "@/hooks/use-lands-before-version";
 import { useModuleChanges } from "@/hooks/use-module-changes";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
@@ -10,6 +11,15 @@ import { windowId } from "@/lib/window-id";
 
 /** The module's run on this computer, as the page follows it: null when there is none. */
 export type Followed = { run: NonNullable<RunNews["run"]>; events: RunEvent[] } | null;
+
+/**
+ * Asks the helper for something that reads or changes the motion and the tour, once your own changes here are saved.
+ * Else it would work on those from before them, and your save would go over what it wrote.
+ */
+const afterEdits: typeof api.post = async (...asked) => {
+  await editsLanded();
+  return api.post(...asked);
+};
 
 /** How long the page waits before it asks again after the helper didn't answer. */
 const RETRY_MS = 2000;
@@ -58,7 +68,7 @@ export function useRun(workspaceId: string, moduleId: string) {
      * page shows it.
      */
     start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine }, choice: { model?: string; effort: string; ask: boolean }) =>
-      api.post(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
+      afterEdits(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
     /** Answers a question: your words, or null for Kinora's best guess. */
@@ -66,9 +76,9 @@ export function useRun(workspaceId: string, moduleId: string) {
     /** Allows or denies what Kinora asked to do. */
     permit: (id: string, allow: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, allow }),
     /** Accepts or rejects a change Kinora waits to make to the motion or the tour. */
-    decide: (id: string, accept: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, accept }),
+    decide: (id: string, accept: boolean) => afterEdits(runRoute("/answer"), z.unknown(), { window: windowId(), id, accept }),
     /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion. Refused in words when a step or a shot changed since. */
-    undo: (change?: string) => api.post(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }) }),
+    undo: (change?: string) => afterEdits(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }) }),
   };
 }
 
