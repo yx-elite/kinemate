@@ -23,6 +23,7 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Motion | The cycle, with its player | On |
 | Saved views | The views you saved, with their names | On |
 | Fasteners | Off, their shapes stay out of the file | Off |
+| Hidden parts | Off, the parts that the main tour hides in the whole tour stay out of the file. The row is there only when it hides some | Off |
 | Watermark | "Made with Kinemate", small in a corner. It opens Kinemate's page | On |
 | Plays by itself | The cycle runs as soon as the file opens | On |
 | Detail | Full, or the simpler 3D model, within 3 mm of the real one | Full |
@@ -33,7 +34,8 @@ The last four stand under **Advanced**, which is folded at first. The version, t
 file's name belong to one machine. The rest is kept for the next file, in `share` of `settings.json`.
 
 The picture in the window is the customer's own page, small, in the shape of the window's left side. It
-holds the simpler model with every part, so each choice shows at once. It takes no clicks there. The
+holds the simpler model with every part, so each choice shows at once. The parts that stay out are only hidden there: this
+picture never leaves your computer. It takes no clicks there. The
 window keeps its size when **Advanced** opens: only the choices scroll. The file's name stands at the
 foot, beside **Save file**, and so does how far a file is and where it went.
 
@@ -63,7 +65,8 @@ shot there: drag to turn, right-drag to move, scroll to zoom. **Reset framing** 
 (`camerasOf` in `film-plan.ts`). A tour names steps, groups and views by their ids, so what a video is filmed from
 (`filmPlayback` in `packages/share`) keeps them, unlike the HTML file: it never leaves this computer. A tour made from
 the motion is the one you see on the Motion page, but its cuts are found anew for the video's shape, so it can be a
-little longer or shorter.
+little longer or shorter. A video leaves out what its tour hides, shot by shot (see "Hidden parts" there). With another
+camera it leaves out only the fasteners. So the video has no switch for hidden parts.
 
 **How it is made.** A `FilmPlan` (`film-plan.ts` in `apps/web/src/components/share/`) says what the video
 shows at each second: where the cycle stands, where the camera is, which parts are see-through and how
@@ -140,9 +143,20 @@ moving things, stations and steps. Customers' drawing numbers and suppliers ofte
 Only two kinds of names go out: the machine's own name with its version, and the names of saved views,
 because the customer picks a view by its name.
 
-**Fasteners** you leave out are really gone, shapes and places alike, also one bolt of many that share a
-shape. One exception: a fastener on something that moves stays in, hidden, because Kinemate reads where
-a thing stops from its size.
+**Fasteners and hidden parts** you leave out are really gone, not only hidden: no shape, no place, and no code in any
+list, also for one bolt of many that share a shape. A hidden sub-assembly takes all in it along. The hidden parts are
+those of the main tour's whole list (`leftOut` in `packages/share`). What only one shot hides, or another tour, stays
+in: the file shows no tour, so it has no shots.
+
+Where a carried thing stops is worked out from its size. So when a thing that moves gets smaller without the parts that
+stay out, the file says how big it was: the six numbers of one box round the whole thing (`box` of a `PlayedGroup`).
+Then every stop is where it was before. This is what still goes out about such parts:
+
+- that box, which says how far the thing reaches, but not which part does, or what it looks like
+- the moves of a group that is hidden whole, with its box when it carries something or is carried
+- a saved view that was framed on a hidden part, with its name and where its camera stands
+
+When nothing would be left, **Save file** is off, and the window says why.
 
 The file holds the full shape of every other part, and people can take the shapes out. Share it only
 with people who may see the machine.

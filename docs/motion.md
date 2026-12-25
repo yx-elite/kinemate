@@ -589,6 +589,38 @@ while some are chosen, **+** adds the selected part to them. The glass fades in 
 and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
 
+**Hidden parts.** A tour can leave parts out of its film, such as a fence that stands in every picture. It keeps two
+kinds of lists, by path (`HiddenParts` in `@kinemate/schema`), and a sub-assembly stands for all in it:
+
+- **The whole tour.** `hides` of the tour: these parts are in no shot.
+- **One shot.** `hides` of a shot are the parts it hides beside those, and `shows` the ones of the tour it shows again.
+  Only what differs from the whole tour is kept.
+
+Where one path lies inside another, the nearest to a part decides, so a shot can hide a frame and show one door of it.
+`filmHides` (`packages/schema/src/film-hiding.ts`) makes the one sum of these lists, and every film asks it: Camera view,
+Play tour, the small pictures, the preview in the Share window and the video. A part hides or shows at once, from when the
+camera sets off for a shot on, or in the middle of a fade. The cameras are placed, and what is in the way is found,
+without the hidden parts. The motion never changes: a hidden part still moves, and still counts where a thing stops.
+
+In **Camera view** the parts tree is about the film, not about what you hid for yourself (`tour/use-film-hiding.ts`):
+
+- **To hide a part**, press H, or use its eye in the tree, **Hide** on its card, or its menu, which names both places. The
+  small button in the title of the parts, "Whole tour" or "This shot", says where. This shot is the one at the playhead,
+  so the button is back on Whole tour where none is, and when you leave Camera view.
+- **A note** over the film says what you did and where, and has a button that does it in the other place instead.
+- **Shift+H** shows all again in the place you chose. I (**Show only this**) is off, as it is only a look for yourself.
+- **After you turned the view by hand** the film's parts stay hidden, until you click **Free view**.
+
+**Free view** shows what you hid for yourself, and that never changes a film. From there, **Hide in film** in a part's
+menu hides it in the whole tour or in the shot at the playhead. **Hidden** in the menu of the tours lists what the whole
+tour hides. Its **Use my hidden parts** takes over what you hid in Free view, in place of that list, and **Show all**
+empties it, also in every shot.
+
+The **fasteners** hide all together, by the switch at the foot of the parts tree, and in a shared file by the one in the
+Share window. No tour keeps them. A part that a new STEP file no longer has stays on the list, but no screen counts it.
+Each change is one step of Undo. Someone who only watches sees the lists and can't change them. The sums are in
+`lib/film-hiding.ts`.
+
 **The line.** The shots stand on one line of time that runs on through the cycles: second `t` of the
 cycle's loop `n` is at `(n - 1) × cycle + t`. Each shot says where it stands (`TourShot`):
 
@@ -704,8 +736,9 @@ builder changes the shots; everyone sees and plays them. The sums are in `lib/to
 `timeline/camera-layout.ts`, and the line itself in `tour/use-camera-line.ts`. A phone has no camera's row, so it plays the main tour.
 
 **The pictures.** The 3D view draws each shot's picture once, one at a time, and keeps it, so Undo draws
-nothing again (`use-shot-pictures.ts`). They are framed for the film's 16:9, not for the window you have, and
-drawn again when the machine's look, or what is hidden, changes. A section cut never shows in one. The chosen shot's go first. Each waits only for its own shot to be
+nothing again (`use-shot-pictures.ts`). They are framed for the film's 16:9, not for the window you have, show
+what the film shows, and are drawn again when the machine's look, or what the film hides, changes. A section cut never
+shows in one. The chosen shot's go first. Each waits only for its own shot to be
 looked along, so they come one after the other from the left. They come while the cycle plays too, with four
 times as long between two of them as one took, so it hardly stutters. The machine is never looked along
 then, so a shot that was not yet looked along shows as it was made until the machine rests.
@@ -717,7 +750,8 @@ to Camera view.
   the shot's words as the tour shows them, and the scene going on round it, dimmed (`tour/film-frame.tsx`). Play
   plays the film there, skips included. A floating Parts card steps aside, and a cut, the tools or the view cube don't show. Where
   no shot is, it says so and offers **Add shot**. Take the view by hand and you are in Free view, from where the
-  camera stood; the shot stays as it was. A note then offers **Set start**, **Set end** and **Back to camera**.
+  camera stood; the shot stays as it was, and so do the film's hidden parts. A note then offers **Set start**, **Set
+  end** and **Back to camera**.
 - **Free view** is the stage as ever. While a shot is chosen, its camera stands on the machine: where it starts,
   where it ends, the way between and where it looks now (`tour/camera-on-machine.tsx`). A small live picture at the
   top of the free part of the stage shows what it sees, and a click on it goes back to Camera view. The view steps back
@@ -731,15 +765,17 @@ to Camera view.
 Neither redraws the page as the film plays: what follows it asks the line itself (`useSeen`).
 
 **The Shot panel.** The panel a chosen step opens in, called Shot while a shot is chosen (`tour/shot-card.tsx`): the title, which you
-type over, what the camera does (**Hold**, **Push in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
+type over, its **Description**, the few words the film shows under the title, what the camera does (**Hold**, **Push
+in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
 **Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **way in** (**Glide**, **Cut** or
 **Fade**). **Set** under a picture keeps where the 3D view's camera stands now as that end of the shot's own
 camera; the other end stays where it was. For a camera that follows something, the pose is set back to where
 that thing stood as the step starts. **Follow** rides along with what the shot's step moves, or the part chosen on
 the stage when a group moves it; a list then picks another. The shot starts from where it did, and goes with the
 thing from there. **Walk** shows the points of the walk in place of the two pictures, each with what the camera
-looks at there, **+** for one more a few steps on, and the eye height. Under **More** are its words, its length, what it
-looks through, the side it looks from, and **Kinemate's framing**, which takes its own camera off again.
+looks at there, **+** for one more a few steps on, and the eye height. **Hidden** lists what this shot hides: the parts
+only it hides, then those of the whole tour. The eye of a row shows its part again in this shot. Under **More** are its
+length, what it looks through, the side it looks from, and **Kinemate's framing**, which takes its own camera off again.
 **Play shot** plays it alone.
 
 **Looks.** Three ways to show the words, picked in the menu of the tours or while the tour plays, and saved
@@ -775,6 +811,8 @@ for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, th
   the Shot panel all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
 - **On the row** a changed shot is washed out, with an edge in the live colour and its number (`shot-ghost`). Its old place
   is a dashed outline (`bar-was`).
+- **A change of what the whole tour hides** ("hide the fence in the video") opens Camera view, where Now / Kinora's
+  shows the film with the parts and without them.
 - **What opens by itself, once:** the tour it is for, if you have another one open. Then one changed shot opens in
   Camera view, a new walk in Free view with its way on
   the floor, and for a removed one the film shows what comes in its place. Several changed shots only turn the

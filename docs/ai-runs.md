@@ -20,7 +20,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's twenty-three tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's twenty-four tools and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -379,10 +379,11 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
 | `tour_guide()` | How to film a showcase tour of this machine: the playbook, recipes by kind of machine, the machine's box, up, front and distances, and where each product stands as each step starts (below) |
 | `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, maybe its step, and maybe its own camera: the engineer plays it and adds it to their tours if they like it (below) |
-| `camera_line(shot)` | The showcase tour that was open as you sent the message: its name and its shots as they stand on the timeline, each with its number, when it starts and ends, and where its camera stands, and the stretches no shot shows. With `shot`, that one with all its parts (below) |
+| `camera_line(shot, hidden)` | The showcase tour that was open as you sent the message: its name and its shots as they stand on the timeline, each with its number, when it starts and ends, and where its camera stands, the stretches no shot shows, and the parts the whole tour hides. With `shot`, that one with all its parts. With `hidden`, all the parts the whole tour hides (below) |
 | `change_shots(changes)` | Changes only the fields it names of the shots it names, with a reason (below) |
 | `add_shot(shot, why)` | Adds one shot to the tour, also a walk (below) |
 | `remove_shot(shot, why)` | Takes one shot out of the tour (below) |
+| `hide_in_tour(why, hide, show)` | Leaves parts out of the film in every shot of the tour, or brings them back into it (below) |
 
 **The web.** Besides the tool box, Kinora has Claude Code's own `WebSearch` and `WebFetch`, to look
 up a part number or a datasheet, such as an air cylinder's stroke or an electric cylinder's speed.
@@ -579,8 +580,9 @@ A shot may also set its own `camera`, as a film crew places one: a `start` and a
 rides along with: the id of a carried thing or a moving group, or the path of a part or sub-assembly
 inside one, such as the gripper at the end of a turning arm, and maybe its `transition`, how the
 tour goes into it: a `cut`, a `fade` through dark, or a glide when left out, and maybe `seeThrough`,
-the parts it draws see-through: `auto` for what is in the way, or a list of paths. The tool box checks the shape, that each
-path is in the part list (its parts and its see-through list), that each step is in the cycle, that
+the parts it draws see-through: `auto` for what is in the way, or a list of paths, and maybe `hides`, the parts it leaves
+out. The tool box checks the shape, that each
+path is in the part list (its parts, its see-through list and what it hides), that each step is in the cycle, that
 each shot looks from some side and has no blank words, that no camera stands on the point it looks
 at or inside a part, looks away from the machine or stands far off it, and that the cycle moves what
 each `follow` names. So a tour it calls suggested is one the chat shows. It changes nothing.
@@ -604,7 +606,7 @@ and **Undo** takes it away again. A window that doesn't build only plays it.
 
 **Changing the tour's shots.** For a change to a tour that is there, such as "make shot 6 closer",
 Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on the timeline, and
-`change_shots`, `add_shot` and `remove_shot` change it (`tour.py` in the tool box, `CameraLine` and
+`change_shots`, `add_shot`, `remove_shot` and `hide_in_tour` change it (`tour.py` in the tool box, `CameraLine` and
 `ShotEdit` in `@kinemate/schema`).
 
 - **The line comes with your message.** The tour made from the motion exists only on the Motion page,
@@ -632,11 +634,18 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
 - **The first change makes the tour yours.** It writes the whole line into `look.json`, as an edit by hand
   does. The `change-end` event says so (`made`, the shots before it), so taking back every change brings
   back the tour made from the motion.
+- **Hidden parts.** `hide_in_tour` hides parts in every shot, or shows them again. For one shot, `change_shots` sets its
+  `hides` and `shows` (see "Hidden parts" in [motion.md](motion.md)). The change file then has `hiding`, and the
+  `change` and `change-end` events have `hides`: the whole list before and after. It writes down no shots, so a tour
+  made from the motion stays so. The tool box refuses a path that is not in the part list. The helper tells Kinora when
+  nothing would change, and why: the parts are hidden already, or they are fasteners, which only you switch. While the
+  part list can't be read, it can show a whole hidden sub-assembly, but not one part of it.
 - **Undo and Undo all** work as for steps, shot by shot, each in its own tour. One chat's changes to the motion and to the tours go
   back together, or none does. A shot that only moved to its place again, because the cycle got shorter,
   counts as untouched. So does one whose camera only went along with the thing it follows as the motion
-  changed: the shot goes back, and its camera stays with the thing (`undoShots`). In whatever order you undo
-  them, the last one brings the automatic tour back.
+  changed: the shot goes back, and its camera stays with the thing (`undoShots`). Undo of hidden parts takes back only
+  the parts that change named: one you hid or showed since stays as you left it (`hidesAfter` in `lib/film-hiding.ts`).
+  In whatever order you undo them, the last one brings the automatic tour back.
 
 What you see while it waits is in "Kinora and the camera's row" in [motion.md](motion.md).
 
