@@ -119,6 +119,7 @@
       "choosingStep": "在时间轴上选中步骤 {{step}}",
       "choosingSteps_other": "在时间轴上选中 {{count}} 个步骤",
       "namingHides": "找出遮挡步骤 {{step}} 的零件",
+      "hidingParts": "更改影片中隐藏的零件",
       "suggestingViews_other": "建议 {{count}} 个视图",
       "planningTour": "规划导览",
       "suggestingTour_other": "建议包含 {{count}} 个镜头的导览",
@@ -792,6 +793,7 @@
     "chatNotFound": "此对话不在这台电脑上。对话只保存在运行它的电脑上。",
     "partListMissing": "Kinemate 仍在读取 STEP 文件。等零件清单生成后，再识别运动部件。",
     "modelNotReady": "此 STEP 文件的 3D 模型尚未生成。请等 3D 视图显示后重试。",
+    "nothingToShare": "所有零件都被排除，文件会是空的。",
     "exportNotFound": "此文件已不在导出文件夹中。",
     "stillChanging": "此模块正在更改中。请稍后重试。",
     "noSourceRevision": "先导入 STEP 文件，才能保存版本。",
@@ -1944,6 +1946,8 @@
       "currentSameAs": "当前，与 {{version}} 相同"
     },
     "fasteners": "紧固件",
+    "hiddenParts": "隐藏的零件",
+    "hiddenPartsInfo": "默认导览在所有镜头中都隐藏的零件，不含只在某个镜头中隐藏的零件。关闭后，文件中不包含它们。",
     "watermark": "水印",
     "background": {
       "name": "背景",
@@ -2218,6 +2222,11 @@
       "send": "发送",
       "newLine": "换行",
       "tour": "开始或停止导览"
+    },
+    "inFilm": {
+      "hide": "在影片中隐藏或显示零件",
+      "showAll": "显示影片中的所有零件",
+      "showOnly": "只显示该零件（自由视图）"
     },
     "areas": {
       "everywhere": "所有页面",
@@ -2706,16 +2715,17 @@
         "end": "将当前视图设为终点"
       },
       "more": "更多",
-      "moreHolds": "文字、时长、半透明",
-      "moreHoldsWalk": "开始、转场、文字",
+      "moreHolds": "时长、半透明、视图",
+      "moreHoldsWalk": "开始、转场、时长",
       "play": "播放镜头",
       "startsWith": "随步骤开始",
       "startsWithLabel": "与镜头同时开始的步骤",
       "noStep": "无步骤",
       "wayIn": "转场",
       "wayInLabel": "进入此镜头的转场方式",
-      "words": "镜头文字",
-      "wordsHint": "标题下方的文字",
+      "words": "说明",
+      "wordsLabel": "镜头说明",
+      "wordsHint": "显示在标题下方",
       "length": "时长",
       "view": "视图",
       "framing": "Kinemate 的取景",
@@ -2731,6 +2741,64 @@
         "selected": "所选"
       },
       "addPart": "添加 {{part}}"
+    },
+    "hidden": {
+      "in": "隐藏范围",
+      "scopes": {
+        "tour": "整个导览",
+        "shot": "这个镜头"
+      },
+      "title": "已隐藏",
+      "info": "这些零件不会出现在画面中。在相机视图中选中零件，按 {{key}} 即可隐藏。",
+      "nothing": "无",
+      "onlyShot": "仅这个镜头",
+      "shownHere": "在此显示",
+      "more_other": "另外 {{count}} 个",
+      "showHere": "在这个镜头中显示 {{part}}",
+      "hideHere": "在这个镜头中隐藏 {{part}}",
+      "notes": {
+        "hidden": {
+          "tour": "已在整个导览中隐藏。",
+          "shot": "已在这个镜头中隐藏。"
+        },
+        "shown": {
+          "tour": "已在整个导览中显示。",
+          "shot": "已在这个镜头中显示。"
+        }
+      },
+      "instead": {
+        "tour": "仅这个镜头",
+        "shot": "整个导览"
+      },
+      "hide": {
+        "tour": "在整个导览中隐藏",
+        "shot": "在这个镜头中隐藏"
+      },
+      "show": {
+        "tour": "在整个导览中显示",
+        "shot": "在这个镜头中显示"
+      },
+      "hideAll": {
+        "tour": "在整个导览中隐藏全部 {{count}} 个",
+        "shot": "在这个镜头中隐藏全部 {{count}} 个"
+      },
+      "showAll": {
+        "tour": "在整个导览中显示全部 {{count}} 个",
+        "shot": "在这个镜头中显示全部 {{count}} 个"
+      },
+      "showEvery": {
+        "tour": "在整个导览中全部显示",
+        "shot": "在这个镜头中全部显示"
+      },
+      "film": "在影片中隐藏",
+      "shotNumber": "镜头 {{number}}",
+      "useMine": "使用我隐藏的零件",
+      "showEverything": "全部显示",
+      "showOne": "显示",
+      "none": "无",
+      "noneYet": "先在自由视图中隐藏零件",
+      "fasteners": "紧固件只能一起隐藏",
+      "fastenersAbout": "可在零件列表底部显示它们。"
     },
     "sides": {
       "backLeft": "左后方",
@@ -2832,9 +2900,15 @@
       "throughNothing": "取消半透明",
       "throughWay": "遮挡物半透明",
       "throughParts_other": "{{count}} 个零件半透明",
+      "hides": "隐藏 {{part}}",
+      "hidesParts_other": "隐藏 {{count}} 个零件",
+      "shows": "重新显示 {{part}}",
+      "showsParts_other": "重新显示 {{count}} 个零件",
+      "copies": "{{part}} ×{{count}}",
+      "whole": "整个导览",
       "named": "命名为“{{title}}”",
-      "newWords": "更换文字",
-      "noWords": "移除文字"
+      "newWords": "更换说明",
+      "noWords": "移除说明"
     }
   },
   "usage": {
