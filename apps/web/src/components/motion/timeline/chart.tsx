@@ -589,7 +589,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
             onPointerCancel={() => (scrubbing.current = false)}
           >
             <div ref={marksLayer} className="absolute inset-y-0 left-0 text-(length:--fs-note) leading-[17px] whitespace-nowrap text-muted-foreground tabular-nums will-change-transform" style={{ width: wide }}>
-              <RulerMarks marks={marks} perSecond={perSecond} letters={sizes.letters} cycle={timing.cycle} target={motion.target} />
+              <RulerMarks marks={marks} perSecond={perSecond} letters={sizes.letters} span={span} cycle={timing.cycle} target={motion.target} />
             </div>
           </div>
         </div>

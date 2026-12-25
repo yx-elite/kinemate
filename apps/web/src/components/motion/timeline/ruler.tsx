@@ -11,8 +11,8 @@ import { round } from "./words";
 
 /** The room between a mark of the ruler and its number, in pixels. */
 export const LABEL_PAD = 5;
-/** How near a number may come to the cycle's end and to the target, in pixels: a nearer one gives way. */
-const ROOM = { end: 62, target: 44 };
+/** How near a number may come to the cycle's end, and to the target's words, in pixels: a nearer one gives way. */
+const ROOM = { end: 62, target: 12 };
 
 /** A mark of the ruler, at so many seconds: a longer one with a number (`major`), or a short one between. */
 type Mark = { at: number; major: boolean };
@@ -29,12 +29,23 @@ export function marksOf({ perSecond, from: left, to: right }: Scale, span: numbe
 
 type Props = { marks: readonly Mark[]; perSecond: number };
 
-/** The marks and numbers of the ruler, with the cycle's end and the cycle time you aim for. Drawn again only as the scale or the cycle changes, never while it plays. */
-export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, cycle, target }: Props & { letters: number; cycle: number; target?: number }) {
+/** The marks and numbers of a ruler `span` seconds long, with the cycle's end and the cycle time you aim for. Drawn again only as the scale or the cycle changes, never while it plays. */
+export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, span, cycle, target }: Props & { letters: number; span: number; cycle: number; target?: number }) {
   const px = (at: number) => placeOf(at, perSecond);
   const said = (at: number) => t("when.seconds", { seconds: round(at) });
   const end = cycle > 0 ? cycle : undefined;
-  const crowds = (at: number) => (end !== undefined && at <= end && px(end) - px(at) < ROOM.end) || (target !== undefined && at !== target && Math.abs(px(target) - px(at)) < ROOM.target);
+  const wide = (words: string) => textWidth(words, letters) + LABEL_PAD + 1;
+  const edge = px(span) + PAD;
+  // The target's words stand after its line, or before it where the ruler ends.
+  const aim = t("timeline.chart.target", { time: said(target ?? 0) });
+  const line = px(target ?? 0);
+  const before = line + wide(aim) > edge;
+  const [aimFrom, aimTo] = before ? [line - wide(aim), line] : [line, line + wide(aim)];
+  const underTarget = (from: number, to: number) => target !== undefined && from < aimTo && to > aimFrom;
+  const crowds = (at: number) => {
+    const [from, to] = [px(at), px(at) + wide(said(at))];
+    return (end !== undefined && at <= end && px(end) - from < ROOM.end) || to > edge || underTarget(from - ROOM.target, to + ROOM.target);
+  };
   return (
     <>
       {marks.map((mark) => (
@@ -44,7 +55,7 @@ export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, 
         (mark) =>
           mark.major &&
           !crowds(mark.at) && (
-            <span key={`label:${mark.at}`} data-label={`${px(mark.at)}|${textWidth(said(mark.at), letters) + LABEL_PAD + 1}`} className="absolute top-0" style={{ left: px(mark.at), paddingLeft: LABEL_PAD }}>
+            <span key={`label:${mark.at}`} data-label={`${px(mark.at)}|${wide(said(mark.at))}`} className="absolute top-0" style={{ left: px(mark.at), paddingLeft: LABEL_PAD }}>
               {said(mark.at)}
             </span>
           ),
@@ -52,7 +63,7 @@ export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, 
       {end !== undefined && (
         <>
           <span aria-hidden data-major="" className="tl-tick absolute bottom-0 h-1.5 w-px" style={{ left: px(end) }} />
-          {end * perSecond > 60 && (
+          {end * perSecond > 60 && !underTarget(px(end) - wide(said(end)), px(end)) && (
             <span className="absolute top-0 -translate-x-full text-foreground" style={{ left: px(end), paddingRight: LABEL_PAD }}>
               {said(end)}
             </span>
@@ -60,8 +71,8 @@ export const RulerMarks = memo(function RulerMarks({ marks, perSecond, letters, 
         </>
       )}
       {target !== undefined && (
-        <span className="absolute inset-y-0 border-l border-foreground/50 pl-1 text-foreground" style={{ left: px(target) }}>
-          {t("timeline.chart.target", { time: said(target) })}
+        <span className={cn("absolute inset-y-0 border-foreground/50 text-foreground", before ? "border-r pr-1" : "border-l pl-1")} style={before ? { right: edge - line - 1 } : { left: line }}>
+          {aim}
         </span>
       )}
     </>
