@@ -15,7 +15,7 @@ export type ChatItem =
   /** What you sent: `turn` counts from 0, the chat's first message. `steps` and `shots` are those you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
   | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] }
   | { kind: "text"; key: string; at?: number; text: string }
-  | { kind: "tool"; key: string; at?: number; id: string; tool?: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; tour?: Event<"tool">["tour"]; state: "running" | "done" | "failed"; seconds?: number; why?: string }
+  | { kind: "tool"; key: string; at?: number; id: string; tool?: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; tour?: Event<"tool">["tour"]; state: "running" | "done" | "failed" | "sent-back"; seconds?: number; why?: string }
   /** `id` counts from q1 again in each turn, and so does its set's. `keptAs` and the id of `set` here are its own among all chats and turns. */
   | { kind: "question"; key: string; at?: number; id: string; keptAs: string; question: string; options: string[]; several?: boolean; recommended?: string[]; set?: QuestionSet; answer?: string | null; over?: true }
   | { kind: "permission"; key: string; at?: number; id: string; words: string; allow?: boolean; over?: true }
@@ -31,6 +31,9 @@ export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; cos
 
 /** A change its run ended on, such as when Kinora's program stopped: it asks no more, and nothing changed. */
 const left = () => ({ result: "failed", failed: t("chat.change.runEnded") }) as const;
+
+/** How the tool box answers a use it refused: Kinora reads why and does it again, so nothing broke. A web page that can't be read says something else. */
+const SENT_BACK = /^Error executing tool \w+: ([^]+)/;
 
 /** Closes the rows a turn ended on: no tool runs any more, and nothing waits for you. */
 function close(items: readonly ChatItem[]) {
@@ -78,8 +81,9 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
       case "tool-end": {
         const tool = byId.get(`tool:${event.id}`);
         if (tool?.kind !== "tool") break;
-        tool.state = event.failed ? "failed" : "done";
-        if (event.why) tool.why = event.why;
+        const sentBack = event.why && SENT_BACK.exec(event.why)?.[1];
+        tool.state = sentBack ? "sent-back" : event.failed ? "failed" : "done";
+        if (event.why) tool.why = sentBack || event.why;
         if (tool.at !== undefined && event.at !== undefined) tool.seconds = Math.max(0, Math.round((event.at - tool.at) * 10) / 10);
         break;
       }

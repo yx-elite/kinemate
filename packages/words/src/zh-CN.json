@@ -388,7 +388,10 @@
     "tool": {
       "done": "完成",
       "failed": "失败",
-      "show": "{{what}}：在 3D 中显示"
+      "show": "{{what}}：在 3D 中显示",
+      "sentBack": "Kinemate 发现错误，已退回给 {{agent}} 更正。",
+      "why": "原因",
+      "hideWhy": "收起"
     },
     "ask": {
       "asks": "{{agent}} 提问",

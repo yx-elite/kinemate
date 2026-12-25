@@ -186,7 +186,7 @@ describe("the timeline now", () => {
     };
     expect(checkText(mergeProposal(null, "p001", machine)).split("\n").slice(1)).toEqual([
       "- Rod (rod) is mounted on body and moves with it.",
-      "- Rod (rod) is pinned to lever at [52, -73, 0] mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps.",
+      "- Rod (rod) is pinned to lever at [52, -73, 0] mm: steps move one group of the loop the pin closes, and the pin moves the other two so the point stays joined. They need no steps and no startsAt.",
       "- Wrong: the pin takes Cylinder body (body) to -2.38 degrees as Rod (rod) reaches 31 mm, past its travel of 0 to 10 degrees. Give it more travel, or draw it where it stands (modelledAt).",
     ]);
   });
