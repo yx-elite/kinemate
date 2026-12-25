@@ -2395,15 +2395,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // The last shadow may be of another moment, or of the machine cut, as the view then draws it again.
     dirty ||= cut.cut !== null;
     const { pose: at, picture, hiding: film } = small;
-    const redraw = dirty;
+    // Where the film hides other parts than the view, `hiddenAs` has both draw their shadow anew.
     const drawn = () => {
-      renderer.shadowMap.needsUpdate = redraw;
+      renderer.shadowMap.needsUpdate = dirty;
       drawFrom(at, picture);
     };
     if (film) hiddenAs(film, drawn);
     else drawn();
-    // The view hides what it hid before: nothing of it changed.
-    dirty = redraw;
     small.drawn = now;
   }
 

@@ -64,8 +64,8 @@ export function hidesAfter(now: Paths | undefined, changes: readonly ChangedHide
   const steps = undone ? changes.toReversed().map(({ before, after }) => ({ before: after, after: before })) : changes;
   return kept(
     steps.reduce<Paths>((list, { before, after }) => {
-      const [was, is, has] = [new Set(before), new Set(after), new Set(list)];
-      return [...list.filter((path) => is.has(path) || !was.has(path)), ...[...is].filter((path) => !has.has(path))];
+      const [was, is] = [new Set(before), new Set(after)];
+      return hide(list.filter((path) => is.has(path) || !was.has(path)), [...is].filter((path) => !was.has(path)));
     }, now ?? NONE),
   );
 }
