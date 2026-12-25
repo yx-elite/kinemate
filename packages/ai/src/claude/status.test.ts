@@ -65,13 +65,17 @@ describe("the quiet status", () => {
       return status.state === "ready" ? status.runsOn : status;
     };
     vi.stubEnv("ANTHROPIC_BASE_URL", "https://shell.example");
-    // Without its token the address isn't followed: Claude Code runs on Anthropic's own service.
-    expect(await runsOn()).toBeUndefined();
+    // Without its token the address isn't followed: Claude Code runs on Anthropic's own service, and the page says why.
+    expect(await runsOn()).toBe("Doesn't run on shell.example: its key is missing");
+    expect(await runCheck("test-question", { mode: "claude-code" })).toMatchObject({ ok: true, detail: expect.not.stringContaining("shell.example") });
     vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "shell-token");
     expect(await runsOn()).toBe("Runs on shell.example (from an environment variable)");
     expect(await runCheck("test-question", { mode: "claude-code" })).toMatchObject({ ok: true, detail: expect.stringContaining("Runs on shell.example (from an environment variable)") });
     await put(path.join(folder, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://settings.example", ANTHROPIC_AUTH_TOKEN: "settings-token" } }));
     expect(await runsOn()).toBe("Runs on settings.example (from your Claude Code settings)");
+    // The token in the shell is for the other address, so the one in the settings has none.
+    await put(path.join(folder, "settings.json"), JSON.stringify({ env: { ANTHROPIC_BASE_URL: "https://settings.example" } }));
+    expect(await runsOn()).toBe("Doesn't run on settings.example: its key is missing");
   });
 
   it("says a program that isn't on this computer is missing, each by itself", async () => {

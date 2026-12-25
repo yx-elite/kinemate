@@ -343,7 +343,8 @@ address only with an `ANTHROPIC_AUTH_TOKEN`:
 | A token and no address | Anthropic. A token in your settings is used, one in your shell is not |
 
 So a gateway that takes your key another way, such as `ANTHROPIC_API_KEY` or `apiKeyHelper`, or that
-passes your own sign-in on, is not followed: name it with an `ANTHROPIC_AUTH_TOKEN`. When Claude Code
+passes your own sign-in on, is not followed: name it with an `ANTHROPIC_AUTH_TOKEN`. The status then says
+"Doesn't run on <host>: its key is missing", in Settings, the AI menu and an empty chat. When Claude Code
 runs anywhere but on `api.anthropic.com`:
 
 - The status says "Runs on <host> (from your Claude Code settings)", or "(from an environment

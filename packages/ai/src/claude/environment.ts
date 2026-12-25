@@ -138,3 +138,11 @@ export function claudeRunsOnWords(): string | undefined {
   if (!host) return undefined;
   return env.ANTHROPIC_BASE_URL === yours.ANTHROPIC_BASE_URL ? t("ai.runsOn", { host, program: CLAUDE_CODE }) : t("ai.runsOnVariable", { host });
 }
+
+/** The words that say your own Claude Code does not run on the service you named, because its token is missing (`modelService`). */
+export function claudeRunsNotOnWords(): string | undefined {
+  const yours = yourClaudeProvider();
+  const host = gatewayHost(yours) ?? gatewayHost(process.env);
+  const followed = gatewayHost(cleanEnvironment("claude-code", undefined, process.env, process.platform, yours));
+  return host && !followed ? t("ai.runsNotOn", { host }) : undefined;
+}

@@ -3,7 +3,7 @@ import { t } from "@kinemate/words";
 import type { ClaudeKind } from "./kind.ts";
 import { KeychainError, readApiKey } from "../keychain.ts";
 import { errorText, problem } from "../problems.ts";
-import { claudeRunsOnWords } from "./environment.ts";
+import { claudeRunsNotOnWords, claudeRunsOnWords } from "./environment.ts";
 import { claudeCodeVersion } from "./find-claude-code.ts";
 import { signedIn } from "./login-status.ts";
 
@@ -13,7 +13,7 @@ export async function claudeStatus(kind: ClaudeKind): Promise<Exclude<ProviderSt
   if (!found) return { state: "problem", kind, check: problem("installed", "missing") };
   const second = await secondCheck(kind, found.program);
   if ("check" in second) return { state: "problem", kind, check: second.check };
-  const runsOn = kind === "claude-code" ? claudeRunsOnWords() : undefined;
+  const runsOn = kind === "claude-code" ? (claudeRunsOnWords() ?? claudeRunsNotOnWords()) : undefined;
   return { state: "ready", kind, version: found.version, ...(second.account && { account: second.account }), ...(runsOn && { runsOn }) };
 }
 

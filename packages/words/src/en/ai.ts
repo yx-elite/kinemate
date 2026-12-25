@@ -61,6 +61,8 @@ export const ai = {
   runsOn: "Runs on {{host}} (from your {{program}} settings)",
   // An environment variable is a setting of the computer or its terminal that programs read, such as ANTHROPIC_BASE_URL.
   runsOnVariable: "Runs on {{host}} (from an environment variable)",
+  // Your settings or an environment variable name this address, but not the key for it, so it is not used.
+  runsNotOn: "Doesn't run on {{host}}: its key is missing",
   // The one thing to do next: a button, or words with a command to copy after them.
   fixes: {
     install: "Install {{program}}",
