@@ -38,9 +38,9 @@ test.afterEach(async ({ page, browser, baseURL }) => {
 const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
-type SavedTour = { name?: string; look?: string; shots?: { title: string; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
+type SavedTour = { name?: string; look?: string; hides?: string[]; shots?: { title: string; hides?: string[]; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
 /** The module's tours as look.json keeps them, the main one first, without the ids: none while there is only the one made from the motion. */
-const savedTours = async (): Promise<SavedTour[]> => (JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tours ?? []).map(({ name, look, shots }: SavedTour) => ({ ...(name && { name }), ...(look && { look }), ...(shots && { shots }) }));
+const savedTours = async (): Promise<SavedTour[]> => (JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tours ?? []).map(({ name, look, hides, shots }: SavedTour) => ({ ...(name && { name }), ...(look && { look }), ...(hides && { hides }), ...(shots && { shots }) }));
 /** The main one: empty while it is made from the motion. */
 const savedTour = async () => (await savedTours())[0] ?? {};
 
@@ -1777,6 +1777,80 @@ test("Camera view shows the film on the stage beside the parts: your hand on the
   await page.keyboard.press("Escape");
   await expect(tour).toBeHidden();
   await expect(film).toBeVisible();
+});
+
+/** What the main tour hides in every shot, and what single shots hide, by their places in it. */
+const hiddenInFilm = async () => {
+  const { hides, shots = [] } = await savedTour();
+  return { tour: hides ?? [], shots: Object.fromEntries(shots.flatMap((shot, at) => (shot.hides ? [[at + 1, shot.hides]] : []))) };
+};
+/** How many parts and sub-assemblies the film on the stage leaves out, the fasteners too. None while the stage shows what you hid for yourself. */
+const leftOutOn = async (page: Page) => Number((await preview(page).getAttribute("data-film-hides")) ?? Number.NaN);
+
+test("in Camera view H hides a part in the whole tour, or after a click only in the shot on screen; a reload keeps it, and Free view has hidden parts of its own", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, view } = await onCameraRow(page);
+  const [, roller] = await truthGroup("stop1");
+  const part = await stopperRoller(page);
+  const own = Number((await preview(page).getAttribute("data-hidden")) ?? 0);
+
+  await shots.nth(1).click();
+  const before = await leftOutOn(page);
+  await part.click();
+  await page.keyboard.press("h");
+  const note = page.getByRole("status").filter({ hasText: "Hidden in the whole tour." });
+  await expect(note).toBeVisible();
+  await expect.poll(hiddenInFilm).toEqual({ tour: [roller], shots: {} });
+  await expect.poll(() => leftOutOn(page)).toBe(before + 1);
+
+  await note.getByRole("button", { name: "Only this shot" }).click();
+  await expect(page.getByRole("status").filter({ hasText: "Hidden in this shot." })).toBeVisible();
+  await expect.poll(hiddenInFilm).toEqual({ tour: [], shots: { 2: [roller] } });
+  await shots.first().click();
+  await expect.poll(() => leftOutOn(page)).toBe(before);
+
+  // Free view never had it hidden. What you hide there for yourself stays out of the film.
+  await view("Free view").click();
+  await expect.poll(() => leftOutOn(page)).toBeNaN();
+  expect(Number((await preview(page).getAttribute("data-hidden")) ?? 0)).toBe(own);
+  await part.click();
+  await page.keyboard.press("h");
+  await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
+
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
+  await shots.first().click();
+  await expect.poll(() => leftOutOn(page)).toBe(before);
+  await shots.nth(1).click();
+  await expect.poll(() => leftOutOn(page)).toBe(before + 1);
+  expect(await hiddenInFilm()).toEqual({ tour: [], shots: { 2: [roller] } });
+});
+
+test("Hide in film in a part's menu hides it in the film while you stay in Free view, and a teammate sees which parts are hidden and can't change them", { tag: ["@motion", "@teamwork"] }, async ({ page, browser }) => {
+  const { view } = await onCameraRow(page);
+  const [, roller] = await truthGroup("stop1");
+  await (await stopperRoller(page)).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Hide in film" }).click();
+  await page.getByRole("menuitem", { name: /^Whole tour/ }).click();
+  await expect(toastOf(page)).toContainText("Hidden in the whole tour.");
+  await expect.poll(hiddenInFilm).toEqual({ tour: [roller], shots: {} });
+  await expect(view("Free view")).toBeChecked();
+  expect(await leftOutOn(page)).toBeNaN();
+
+  // One 3D view at a time: without a graphics chip, each open one slows down the others.
+  await page.goto("about:blank");
+  const teammate = await teammateOnMotion(browser);
+  await teammate.getByRole("button", { name: /^Shot 1: / }).click({ timeout: 30_000 });
+  const hidden = teammate.getByRole("region", { name: /^Shot: / }).getByRole("region", { name: "Hidden" });
+  await expect(hidden.getByRole("list", { name: "Whole tour" }).getByRole("listitem")).toHaveText("Stopper Roller:1");
+  await expect(hidden.getByRole("button")).toHaveCount(0);
+  await expect.poll(() => leftOutOn(teammate)).toBeGreaterThan(0);
+  await (await stopperRoller(teammate)).click();
+  await teammate.keyboard.press("h");
+  await teammate.keyboard.press("Shift+H");
+  await expect(hidden.or(teammate.getByRole("region", { name: "Selected part" }))).toBeVisible();
+  expect(await hiddenInFilm()).toEqual({ tour: [roller], shots: {} });
 });
 
 test("on Model the tour's button plays the tour on Motion, and the address forgets it asked", { tag: ["@motion", "@model"] }, async ({ page }) => {

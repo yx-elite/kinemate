@@ -253,6 +253,45 @@ test("someone who only watches opens another tour, can't change any, and picks i
   expect(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).tours).toEqual(tours);
 });
 
+test("the parts the main tour hides stay out of a shared file until you switch them on, and a video leaves them out as its tour does", { tag: ["@sharing"] }, async ({ page }) => {
+  // The real worker processes the conveyor first.
+  test.setTimeout(60_000);
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  const part = await giveMotion();
+  await giveMotion([{ id: "main", hides: [part] }]);
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await openShare(page);
+  const share = shareWindow(page);
+  const hiddenParts = share.getByRole("switch", { name: "Hidden parts" });
+  const shown = customerPage(page).getByRole("img", { name: /^Infeed in 3D/ });
+  const hides = async () => Number((await shown.getAttribute("data-hidden")) ?? 0);
+  await expect(shown).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(hiddenParts).not.toBeChecked();
+  const without = await hides();
+
+  /** Saves the file, and gives how many bytes it has. */
+  const save = async (name: string) => {
+    await share.getByRole("button", { name: "Save file" }).click();
+    await expect(share.getByText(name)).toBeVisible();
+    await page.keyboard.press("Enter");
+    await expect(share).toHaveCount(0);
+    return (await readFile(path.join(exportsFolder(), name))).length;
+  };
+  const small = await save("Infeed.html");
+  await openShare(page);
+  await hiddenParts.click();
+  await expect.poll(hides).toBe(without - 1);
+  expect(await save("Infeed 2.html")).toBeGreaterThan(small);
+
+  await openShare(page);
+  await expect(hiddenParts).toBeChecked();
+  await share.getByRole("radio", { name: "Video", exact: true }).click();
+  await expect(hiddenParts).toHaveCount(0);
+  await expect(share.getByRole("img", { name: "The video", exact: true })).toHaveAttribute("data-film-hides", `${without}`, { timeout: 30_000 });
+});
+
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {
   await openAndBuild(page, line.workspace.id);
   const broken = path.join(line.parent, "broken.stp");

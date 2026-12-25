@@ -151,6 +151,8 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}lib/short-path.ts`]: ["@home"],
 
   // Sums the screens and the helper share.
+  [`${src}lib/film-hiding.ts`]: ["@motion", "@chat"],
+  [`${src}lib/hidden-paths.ts`]: ["@model", "@look", "@motion", "@chat"],
   [`${src}lib/kinora-shots.ts`]: ["@motion", "@chat"],
   [`${src}lib/tour-edits.ts`]: ["@motion", "@chat"],
 
