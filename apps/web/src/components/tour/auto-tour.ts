@@ -39,8 +39,8 @@ const fit = (text: string, most: number) => (text.length > most ? `${text.slice(
 const seconds = (value: number) => Math.min(TOUR_SECONDS.most, Math.max(TOUR_SECONDS.least, Math.round(value)));
 /** The longest a shot of one step lasts, in seconds: a belt that runs all cycle is shown for a while, and the tour goes on. A machine with many movers gets shorter ones, so they all fit. */
 const LONGEST_SHOTS = [8, 6, 5];
-/** How long the shots between the first and the last take at most, in seconds: longer than this, nobody watches. */
-const WITHIN = 80;
+/** How long the shots between the first and the last take at most, in seconds at the usual pace: with those two the tour is about a minute, short enough to post. */
+const WITHIN = 40;
 /** The longest a shot stays on past its own length to wait for the next step, in seconds. The cycle skips a longer wait. */
 const LINGER = TOUR_SECONDS.least + TOUR_GLIDE;
 /** How long a mover that moves often may wait for one that moves less, in seconds, as each plan of the tour tries it. */
@@ -103,7 +103,7 @@ function subjectsOf(motion: Movers, movers: ReadonlyMap<string, Showable[]>): Su
 
 /** One shot as planned: the mover and the step it shows. */
 type Planned = { owner: string; shown: Showable; seconds: number };
-type Pacing = { cycle: number; pace: number; within: number; longest: number; soon: number };
+type Pacing = { cycle: number; pace: number; longest: number; soon: number };
 
 /**
  * The shots between the first, which lasts `opening` seconds from the start of the cycle, and the last.
@@ -111,7 +111,7 @@ type Pacing = { cycle: number; pace: number; within: number; longest: number; so
  * reach within `soon` seconds of that, the mover that moves least often goes first, as it gives the fewest
  * chances. A short wait is held by the shot before, and the cycle skips a longer one.
  */
-function planOf(subjects: readonly Subject[], opening: number, { cycle, pace, within, longest, soon }: Pacing) {
+function planOf(subjects: readonly Subject[], opening: number, { cycle, pace, longest, soon }: Pacing) {
   const left = new Set(subjects);
   const shots: Planned[] = [];
   /** How long the first shot lasts, and how long those after it take on screen. */
@@ -129,7 +129,7 @@ function planOf(subjects: readonly Subject[], opening: number, { cycle, pace, wi
     // To the thousandth, as the line keeps places.
     const wait = held ? Math.round((arrive - ready) * 1000) / 1000 : 0;
     film += wait + (held ? TOUR_GLIDE : 0) + lasts;
-    if (shots.length > 0 && film > within) break;
+    if (shots.length > 0 && film > WITHIN * pace) break;
     const before = shots.at(-1);
     if (before) before.seconds += wait;
     else first += wait;
@@ -146,10 +146,9 @@ function planOf(subjects: readonly Subject[], opening: number, { cycle, pace, wi
  * It stands on the tour's line, and the cycle skips what no shot shows: see `planOf`. Each shot is named
  * after what it shows and says what its step does, and frames its step's parts. The camera looks from
  * the front corners in turn, a little above, and square to a belt, so its slide follows the belt. Each
- * shot lasts `pace` times its usual length, and the shots between the first and the last take `within`
- * seconds at most.
+ * shot lasts `pace` times its usual length.
  */
-export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side }, timing: Pick<Timing, "times" | "cycle">, name: string, { pace = 1, within = WITHIN }: { pace?: number; within?: number } = {}): TourShot[] {
+export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side }, timing: Pick<Timing, "times" | "cycle">, name: string, pace = 1): TourShot[] {
   const { times, cycle } = timing;
   const corners = compass(up, front);
   const [frontLeft, frontRight, whole] = [corners[6]!, corners[8]!, corners[7]!];
@@ -158,7 +157,7 @@ export function autoTour(motion: Movers, { up, front }: { up: Up; front: Side },
   const movers = stepsOfMovers(motion, times);
   const subjects = subjectsOf(motion, movers);
   // The one that shows the most, then with the longer shots, over fewer loops of the cycle, and then the shortest.
-  const plan = LONGEST_SHOTS.flatMap((longest) => WAITS.map((soon) => planOf(subjects, 6 * pace, { cycle, pace, within, longest, soon }))).reduce((best, next) =>
+  const plan = LONGEST_SHOTS.flatMap((longest) => WAITS.map((soon) => planOf(subjects, 6 * pace, { cycle, pace, longest, soon }))).reduce((best, next) =>
     (next.shots.length - best.shots.length || next.longest - best.longest || best.cycles - next.cycles || best.film - next.film) > 0 ? next : best,
   );
   const idOf = (owner: string) => fit(`shot-${owner}`, 40);

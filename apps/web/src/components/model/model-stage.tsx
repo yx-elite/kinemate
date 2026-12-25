@@ -1,7 +1,7 @@
 "use client";
 
 import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tour, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tours, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -117,7 +117,7 @@ export function ModelStage({
   materials: savedMaterials,
   views: savedViews,
   arrows: savedArrows,
-  tour: savedTour,
+  tours: savedTours,
   part,
   view: page,
   version,
@@ -141,8 +141,8 @@ export function ModelStage({
   views?: SavedViews;
   /** Which belts and groups the builder chose to always or never show their motion arrow, if any. */
   arrows?: ArrowChoices;
-  /** The showcase tour the builder made, if any. */
-  tour?: Tour;
+  /** The showcase tours, once the builder changed any. */
+  tours?: Tours;
   /** The path of the part the address names: it opens selected. */
   part?: string;
   view: "model" | "look" | "motion";
@@ -174,9 +174,9 @@ export function ModelStage({
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
   const [pending, setPending] = useState<PendingChange | null>(null);
-  /** What it does to the tour's shots, if it is one to the tour: until you answer, nothing else changes them. */
-  const tourWaits = pending && pending.shots.length > 0 ? pending.shots : null;
-  const history = useHistory(canEdit, tourWaits ? "tour" : undefined);
+  /** The same, if it is one to a tour's shots: until you answer, nothing else changes them. */
+  const tourWaits = pending && pending.shots.length > 0 ? pending : null;
+  const history = useHistory(canEdit, tourWaits ? "tours" : undefined);
   /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
   const [versions, readVersions] = useVersions(workspaceId, moduleId);
   const versionsAsOf = useRef(history.mark);
@@ -467,7 +467,7 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
-  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTour, lookApi, canEdit, history, ready: Boolean(shown), boxes });
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes });
   useEffect(() => {
     tookShots.current = showcase.took;
     goesAlong.current = showcase.goAlong;
@@ -485,7 +485,7 @@ export function ModelStage({
     selected: chosenPart,
     clears,
     nameOf,
-    waiting: tourWaits,
+    asked: tourWaits,
     leads: canEdit,
     look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed, hiding.smaller, hiding.hidden]),
   });
@@ -540,11 +540,12 @@ export function ModelStage({
     <ViewsProvider value={{ views: views.chosen, view, ...(canEdit && { onChange: views.change }) }}>
       <TourProvider
         value={{
-          own: showcase.own,
-          line: showcase.shots,
+          all: showcase.all,
+          open: showcase.tour.id,
+          lineOf: showcase.lineOf,
           sent: showcase.sent,
           play: showcase.player.play,
-          ...(canEdit && !tourWaits && { use: showcase.changeShots }),
+          ...(canEdit && { add: showcase.addOfKinora, remove: showcase.remove }),
         }}
       >
       <MotionPanel
@@ -663,7 +664,7 @@ export function ModelStage({
           />
         </motion.div>
       )}
-      {page === "motion" && shown && !phone && !touring && cameraLine.shots.length > 0 && (
+      {page === "motion" && shown && !phone && !touring && motionFile.motion && (
         <CameraStage view={view} camera={cameraLine} look={showcase.look} sky={showcase.sky} area={filmArea} canEdit={canEdit && !viewingWhy} asks={cameraLine.waiting && asks ? ASK_ROOM : 0} writing={engaged && !chatOpen} picture={picture} />
       )}
       {!shown && <Waiting tone={backdrop.style ? (backdrop.dark ? "dark" : "light") : undefined}>{waitingText({ revision, tree, model, preview, job, canEdit, busy, start, overview: moduleHref(workspaceId, moduleId), ofVersion: Boolean(version) })}</Waiting>}
@@ -736,14 +737,14 @@ export function ModelStage({
               <ScissorsLineDashed size={16} />
             </Tool>
             <ViewsCard views={views.chosen} canEdit={canEdit} onChange={views.change} view={view} />
-            {/* The tour plays the motion, so it plays on Motion. Shots are only made there: here the motion alone says there is a tour. */}
-            {page !== "motion" && motionFile.motion && (
+            {/* The tour plays the motion, so it plays on Motion. Shots are only made there: here the motion alone says there is a tour, unless the open one is empty. */}
+            {page !== "motion" && motionFile.motion && showcase.own?.length !== 0 && (
               <Tool label={t("model.bar.playTour")} render={<Button variant="quiet" size="icon-sm" nativeButton={false} render={<Link href={`${modulePageHref("motion", workspaceId, moduleId, viewing)}&${TOUR_PLAY}`} />} />}>
                 <Clapperboard size={16} />
               </Tool>
             )}
-            {canTour && motionFile.motion && (
-              <Tool label={t("model.bar.playTour")} shortcut="tour" render={<Button variant="quiet" size="icon-sm" onClick={() => showcase.play()} />}>
+            {page === "motion" && shown && motionFile.motion && (
+              <Tool label={t("model.bar.playTour")} shortcut="tour" render={<Button variant="quiet" size="icon-sm" disabled={!canTour} onClick={() => showcase.play()} />}>
                 <Clapperboard size={16} />
               </Tool>
             )}

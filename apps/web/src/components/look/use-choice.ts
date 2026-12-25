@@ -21,9 +21,9 @@ const SAVE_AFTER = 400;
  * window builds. Each change goes into `history`, so you can undo it.
  * When the builder saves a new choice while you watch, it shows here too, unless you tried one of
  * your own: that stays until `reset`, which then brings back the new one, also when the builder
- * saved the same meanwhile.
+ * saved the same meanwhile. `onStep` hears of each undo and redo of the group, with what it was and is now.
  */
-export function useChoice<T extends object>(path: string, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History) {
+export function useChoice<T extends object>(path: string, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History, onStep?: (was: T, now: T) => void) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
   /** The choice as it is now, also between two changes that come before the page draws again: each starts from the one before. */
   const newest = useRef(chosen);
@@ -113,7 +113,12 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
   }
 
   // Undo and redo put a choice back the same way, without counting as a change.
-  useEffect(() => history.follow(name, (value) => put(value as T)));
+  useEffect(() =>
+    history.follow(name, (value) => {
+      onStep?.(newest.current, value as T);
+      put(value as T);
+    }),
+  );
 
   /** Saves a change that waits, now. */
   const sendNow = () => {

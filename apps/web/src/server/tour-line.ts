@@ -1,29 +1,38 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { boxAround, type CameraLine, cameraLineOf, type ChangedShot, type LookFile, type MotionFile, onLine, type SentLine, timing, type Timing, type TourShot } from "@kinemate/schema";
+import { boxAround, type CameraLine, cameraLineOf, type ChangedShot, type MotionFile, onLine, type SentLine, timing, type Timing, type Tours, toursOf, type TourShot } from "@kinemate/schema";
 import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
 import { kinoraShots, type ShotEdits } from "@/lib/kinora-shots";
 import { type Follow, followOf } from "@/lib/tour-follow";
+import { changeTour, keptTours } from "@/lib/tours";
 
-/** The showcase tour of a module now: its shots on the line of the cycle that plays, whether they are only the ones made from the motion, and where the things stand that a camera follows. */
-export type TourNow = { shots: TourShot[]; made: boolean; timing: Timing; follow?: Follow };
+/** A showcase tour of a module now: its id, the name it goes by, its shots on the line of the cycle that plays, whether they are only the ones made from the motion, and where the things stand that a camera follows. */
+export type TourNow = { id: string; name?: string; shots: TourShot[]; made: boolean; timing: Timing; follow?: Follow };
 
-/** The builder's own shots, as look.json keeps them, or undefined for a tour made from the motion. */
-export const ownShots = async (held: HeldLock) => (await readLook(held.root, held.moduleId)).tour?.shots;
+/** The module's showcase tours as look.json keeps them, the main one first. */
+export const readTours = async (held: HeldLock): Promise<Tours> => toursOf(await readLook(held.root, held.moduleId));
+
+/** Keeps `tours` as the module's. */
+export const saveTours = (held: HeldLock, tours: Tours) => changeLook(held, (look) => ({ ...look, tours: keptTours(tours) }));
 
 /**
- * The tour of the module whose cycle plays as `motion`: the builder's own shots, or else those made from the
- * motion as the page `sent` them. Undefined while there is no cycle, or the page didn't send any. Throws, in
- * words Kinora can act on, once a step is gone that a sent shot shows: the page makes that tour anew then,
- * and the old one would be written down in its place. `parts` are the part list's boxes, for a change of the tour.
+ * The tour of the module whose cycle plays as `motion` that the page `sent`, the one that was open there, or
+ * the main one when it sent none: the builder's own shots, or else those made from the motion as they were
+ * sent. Undefined while there is no cycle, or the page didn't send any. Throws, in words Kinora can act on,
+ * once that tour is deleted, so no other one gets a change meant for it, or a step is gone that a sent shot
+ * shows: the page makes that tour anew then, and the old one would be written down in its place. `parts` are
+ * the part list's boxes, for a change of the tour.
  */
 export async function tourNow(held: HeldLock, motion: MotionFile | null, sent: SentLine | undefined, parts?: PartBoxes): Promise<TourNow | undefined> {
-  const own = await ownShots(held);
-  const [shots, times] = [own ?? sent?.shots, timing(motion?.steps ?? [])];
+  const tours = await readTours(held);
+  const tour = sent ? tours.find(({ id }) => id === sent.tour.id) : tours[0];
+  if (!tour) throw new Error("The engineer deleted this tour since their message, so nothing changed. Tell them, and ask them to open the tour they mean and send the message from there.");
+  const own = tour.shots;
+  const [shots, times] = [own ?? (sent?.shots.length ? sent.shots : undefined), timing(motion?.steps ?? [])];
   if (!own && times.cycle > 0 && shots?.some(({ step }) => step !== undefined && !times.times.has(step))) {
     throw new Error("The steps this tour was made from changed since the engineer's message, so Kinemate makes the automatic tour again. Tell the engineer, and ask them to send you the message about the shots once more.");
   }
   if (!shots || !motion || times.cycle <= 0) return undefined;
-  return { shots: onLine(shots, times), made: own === undefined, timing: times, ...(parts && { follow: followIn(motion, parts) }) };
+  return { id: tour.id, name: tour.name ?? sent?.tour.name, shots: onLine(shots, times), made: own === undefined, timing: times, ...(parts && { follow: followIn(motion, parts) }) };
 }
 
 /** Where each thing `motion` moves stands as the cycle plays, from the part list's boxes. */
@@ -36,7 +45,7 @@ function followIn(motion: MotionFile, parts: PartBoxes): Follow {
 }
 
 /** The camera line of `tour`, as Kinora reads it. */
-export const lineOf = (tour: TourNow, sent: SentLine | undefined): CameraLine => cameraLineOf(tour.shots, tour.timing, { made: tour.made, sent });
+export const lineOf = (tour: TourNow, sent: SentLine | undefined): CameraLine => cameraLineOf(tour.shots, tour.timing, { name: tour.name, made: tour.made, sent });
 
 /** Kinora's `edits` made on `tour`. Throws in words Kinora can act on, also when there is no tour to change. */
 export function editTour(tour: TourNow | undefined, edits: ShotEdits): { shots: TourShot[]; changed: ChangedShot[] } {
@@ -44,10 +53,5 @@ export function editTour(tour: TourNow | undefined, edits: ShotEdits): { shots: 
   return kinoraShots(tour.shots, edits, tour.timing, tour.follow);
 }
 
-const withTour = (look: LookFile, shots: readonly TourShot[] | undefined): LookFile => {
-  const tour = { ...look.tour, shots: shots && [...shots] };
-  return { ...look, tour: Object.values(tour).some((kept) => kept !== undefined) ? tour : undefined };
-};
-
-/** Keeps `shots` as the module's own tour, or takes its own shots away for none: then the tour is made from the motion again. */
-export const saveShots = (held: HeldLock, shots: readonly TourShot[] | undefined) => changeLook(held, (look) => withTour(look, shots));
+/** Keeps `shots` as the own ones of the module's tour `id`. */
+export const saveShots = async (held: HeldLock, id: string, shots: TourShot[]) => saveTours(held, changeTour(await readTours(held), id, { shots }));

@@ -120,6 +120,8 @@ export const ai = {
     // `names` are steps or camera shots, and `count` how many.
     undoClash_one: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change it by hand instead.",
     undoClash_other: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change them by hand instead.",
+    // The person deleted the showcase tour that {{agent}} had changed.
+    tourGone: "Nothing was undone: you deleted the tour {{agent}} changed. Undo that first.",
     // Stands for a message with no words that asked {{agent}} to find what moves.
     findWhatMoves: "Find what moves",
   },

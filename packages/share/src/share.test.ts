@@ -51,7 +51,7 @@ const look: LookFile = {
   // The colour and the factory are what you chose before: the studio shows.
   background: { backdrop: "studio", colour: "#123456", factory: { levels: 2 } },
   views: [{ id: "2026-12-22T09-00-00-secret", name: "Lift", position: [1, 1, 1], target: [0, 0, 0], parts: [saved.groups[0].parts[0]] }],
-  tour: { shots: [{ id: "s1", title: "secret-tour", from: [1, 0, 0], move: "push", seconds: 5 }] },
+  tours: [{ id: "secret-film", name: "secret-name", shots: [{ id: "s1", title: "secret-tour", from: [1, 0, 0], move: "push", seconds: 5 }] }],
 };
 /** The usual choices, but for `change`. */
 const chosen = ({ opens = null, ...change }: Partial<ShareChoices> & { opens?: string | null } = {}): Asked => ({ opens, choices: { ...USUAL_SHARE, ...change } });

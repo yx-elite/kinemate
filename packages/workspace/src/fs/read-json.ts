@@ -4,8 +4,11 @@ import { say } from "@kinemate/words";
 import type { z } from "zod";
 import { InvalidFileError, NewerFormatError } from "../errors.ts";
 
-/** A file shape with a `format` number, so old and new files can be told apart. */
-export type FileSchema = z.ZodObject<{ format: z.ZodLiteral<number> }>;
+type FileShape = z.ZodObject<{ format: z.ZodLiteral<number> }>;
+/** A file shape with a `format` number, so old and new files can be told apart, or a `z.preprocess` that first puts an older file into that shape. */
+export type FileSchema = FileShape | z.ZodPreprocess<FileShape>;
+
+const shapeOf = (schema: FileSchema) => ("out" in schema ? schema.out : schema).shape;
 
 /**
  * The biggest file Kinemate reads as JSON. The parts list of a 2 GB STEP file is tens of MB, so a
@@ -41,7 +44,7 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
     throw new InvalidFileError(path, "", say("errors.notJson"));
   }
 
-  const known = schema.shape.format.value;
+  const known = shapeOf(schema).format.value;
   const found = (data as { format?: unknown } | null)?.format;
   if (typeof found === "number" && found > known) throw new NewerFormatError(path, found, known);
 
@@ -54,5 +57,5 @@ export function parseFile<S extends FileSchema>(path: string, schema: S, data: u
   if (!result.success) {
     throw new InvalidFileError(path, result.error.issues[0].path.join("."), problemsOf(result.error)[0]);
   }
-  return result.data;
+  return result.data as z.infer<S>;
 }

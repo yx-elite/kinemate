@@ -1,9 +1,11 @@
-import { type FilmSet, filmOf, paced, type PlayedMotion, type Timing, type TourShot, type VideoChoices } from "@kinemate/schema";
+import { type FilmSet, filmOf, paced, type PlayedMotion, type SavedView, type Timing, toursOf, type TourShot, type VideoChoices } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
+import { t } from "@kinemate/words";
 import { phaseAt } from "@/components/motion/timeline/layout";
 import { autoTour } from "@/components/tour/auto-tour";
 import { glassAt, momentOf, openingPass, type ShotFrame, shotViews } from "@/components/tour/tour-path";
 import type { TourSet } from "@/components/tour/tour-set";
+import { tourName } from "@/lib/tours";
 
 /** What a film shows at one moment. */
 export type FilmMoment = {
@@ -23,13 +25,27 @@ export type FilmPlan = { seconds: number; at: (seconds: number) => FilmMoment };
 /** How much longer each shot lasts. The machine always keeps its own speed. */
 const SHOT_LENGTH: Record<VideoChoices["speed"], number> = { slow: 1.5, normal: 1, fast: 1 / 1.5 };
 
-/** How long a film shows the moving things of a tour Kinemate made, in seconds at the normal speed: with its first and last shot it is about a minute, short enough to post. */
-const MADE_WITHIN = 40;
-
-/** The shots a film goes through at `speed`, on the tour's line: the builder's own, or those Kinemate makes from the motion. */
-export function shotsOf({ playback: { motion, placement, name }, shots }: FilmSet, timing: Timing, speed: VideoChoices["speed"]): TourShot[] {
+/** The shots a film goes through at `speed`, on the tour's line: the builder's own `shots`, or without them those Kinemate makes from the motion. */
+function shotsOf({ playback: { motion, placement, name } }: FilmSet, shots: readonly TourShot[] | undefined, timing: Timing, speed: VideoChoices["speed"]): TourShot[] {
   const pace = SHOT_LENGTH[speed];
-  return shots ? paced(shots, pace, timing) : autoTour(motion ?? { belts: [], groups: [], steps: [] }, placement, timing, name, { pace, within: MADE_WITHIN * pace });
+  return shots ? paced(shots, pace, timing) : autoTour(motion ?? { belts: [], groups: [], steps: [] }, placement, timing, name, pace);
+}
+
+/**
+ * What films the machine: a tour, by its shots, or a camera that stands still, at a saved view or before the whole
+ * machine. `made` says that Kinemate makes the shots from the motion. Tours and views have ids of their own, so `value` says which of the two it is too.
+ */
+export type FilmCamera = { value: string; label: string } & ({ shots: readonly TourShot[]; made: boolean } | { shots?: undefined; view?: SavedView });
+
+/** The cameras a film can be made with: each tour at `speed`, the main one first, and for a machine that `moves` those that stand still. */
+export function camerasOf(set: FilmSet, timing: Timing, speed: VideoChoices["speed"], moves: boolean): FilmCamera[] {
+  // An empty tour makes no film, and neither does a camera that stands still before a machine that does too: then there is the tour from the motion.
+  const filled = set.tours.filter(({ shots }) => shots?.length !== 0);
+  const tours = filled.length > 0 || moves ? filled : toursOf({});
+  return [
+    ...tours.map((tour) => ({ value: `tour:${tour.id}`, label: tourName(tour), shots: shotsOf(set, tour.shots, timing, speed), made: !tour.shots })),
+    ...(moves ? [{ value: "start", label: t("share.video.camera.start") }, ...set.playback.views.map((view) => ({ value: `view:${view.id}`, label: view.name, view }))] : []),
+  ];
 }
 
 /** How long a film of the tour `shots` is, in seconds. */

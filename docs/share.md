@@ -43,7 +43,7 @@ foot, beside **Save file**, and so does how far a file is and where it went.
 |---|---|---|
 | Version | As for the HTML file | What the stage shows |
 | Shape | 16:9, 9:16 or 1:1 | 16:9 |
-| Camera | The showcase tour, the start view or a saved view | Showcase tour |
+| Camera | One of the showcase tours, each with its length, the start view or a saved view | The main tour |
 | Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
 | Skip parts with no shot | Leaves out what no shot of the tour shows. Off, the camera stays on the shot before | On |
 | Length | In place of the speed, for a camera that stands still: 1, 2 or 3 cycles | 1 cycle |
@@ -59,9 +59,11 @@ The last four stand under **Advanced**. The camera belongs to one machine. The r
 The picture in the window plays the video itself, small. With a camera that stands still you frame the
 shot there: drag to turn, right-drag to move, scroll to zoom. **Reset framing** goes back.
 
-**The tour** is the builder's own (see "The showcase tour" in [motion.md](motion.md)). It names steps, groups and views by their ids, so what a video
-is filmed from (`filmPlayback` in `packages/share`) keeps them, unlike the HTML file: it never leaves this computer. Without one it is the tour made from the motion, with its
-moving things kept to about 40 s at the normal speed, so the video is short enough to post.
+**The tours** are the module's own (see "The showcase tour" in [motion.md](motion.md)). One with no shots yet is left out
+(`camerasOf` in `film-plan.ts`). A tour names steps, groups and views by their ids, so what a video is filmed from
+(`filmPlayback` in `packages/share`) keeps them, unlike the HTML file: it never leaves this computer. A tour made from
+the motion is the one you see on the Motion page, but its cuts are found anew for the video's shape, so it can be a
+little longer or shorter.
 
 **How it is made.** A `FilmPlan` (`film-plan.ts` in `apps/web/src/components/share/`) says what the video
 shows at each second: where the cycle stands, where the camera is, which parts are see-through and how

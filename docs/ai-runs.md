@@ -378,8 +378,8 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `propose_see_through(step, parts, why)` | Names parts that hide a step's move: they turn see-through while it plays, once the engineer accepts (below) |
 | `suggest_views(views)` | Suggests saved views, each a name, the parts it shows and the side it looks from: the engineer previews them and adds the ones they want (below) |
 | `tour_guide()` | How to film a showcase tour of this machine: the playbook, recipes by kind of machine, the machine's box, up, front and distances, and where each product stands as each step starts (below) |
-| `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, maybe its step, and maybe its own camera: the engineer plays it and uses it if they like it (below) |
-| `camera_line(shot)` | The showcase tour's shots as they stand on the timeline: each with its number, when it starts and ends, and where its camera stands, and the stretches no shot shows. With `shot`, that one with all its parts (below) |
+| `suggest_tour(shots)` | Suggests a showcase tour, each shot a title, a few words, the parts it frames, the side it looks from, its camera move and length, maybe its step, and maybe its own camera: the engineer plays it and adds it to their tours if they like it (below) |
+| `camera_line(shot)` | The showcase tour that was open as you sent the message: its name and its shots as they stand on the timeline, each with its number, when it starts and ends, and where its camera stands, and the stretches no shot shows. With `shot`, that one with all its parts (below) |
 | `change_shots(changes)` | Changes only the fields it names of the shots it names, with a reason (below) |
 | `add_shot(shot, why)` | Adds one shot to the tour, also a walk (below) |
 | `remove_shot(shot, why)` | Takes one shot out of the tour (below) |
@@ -599,10 +599,10 @@ camera of a step's shot where the product is as that step starts. The helper wri
 `tour.txt` in the run folder with `check.txt`, at the start and after each change
 (`writeRunCheck`), and `request.json` names the file as `tour`, and the machine's `front`. The chat shows the shots under the tool's row as **Suggested tour**, in
 the same card as the suggested views. A click on a shot plays the tour from there without keeping
-it. **Use tour** puts its shots on the timeline in place of the builder's, as one change of `look.json`,
-and **Undo** brings the one before back. A window that doesn't build only plays it.
+it. **Use tour** adds it to the builder's tours as "Kinora's tour" and opens it, as one change of `look.json`,
+and **Undo** takes it away again. A window that doesn't build only plays it.
 
-**Changing the tour's shots.** For a change to the tour that is there, such as "make shot 6 closer",
+**Changing the tour's shots.** For a change to a tour that is there, such as "make shot 6 closer",
 Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on the timeline, and
 `change_shots`, `add_shot` and `remove_shot` change it (`tour.py` in the tool box, `CameraLine` and
 `ShotEdit` in `@kinemate/schema`).
@@ -614,6 +614,11 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
   another page has no line of its own to send: without saved shots, Kinora hears that the Motion page must
   be open. Once a step is gone that a sent shot shows, such as after a new draft, the page makes that tour
   anew: then Kinora can't change the old line, and asks you to send the message again.
+- **One tour.** The line says which tour was open (`tour`: its id and its name). All changes of that run go into that
+  one, whichever is open or the main one by then, and the `change` and `change-end` events keep its id (`tourId`). A
+  chat from before there were several tours has none, so its changes are in the tour a module starts with
+  (`FIRST_TOUR`). Once you deleted the tour, Kinora hears so and changes nothing, and **Undo** in the chat says so too
+  (`TOUR_GONE`): bring the tour back first.
 - **Times as the film shows them.** A shot stays on for up to a second after its own length, until the camera
   sets off for the next one. The line, the change card and the chat all count that way, as the timeline does.
 - **The same path as a step's change.** The tool writes `c1.change.json` with `shots` in place of `steps`, and
@@ -627,8 +632,8 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
 - **The first change makes the tour yours.** It writes the whole line into `look.json`, as an edit by hand
   does. The `change-end` event says so (`made`, the shots before it), so taking back every change brings
   back the tour made from the motion.
-- **Undo and Undo all** work as for steps, shot by shot. One chat's changes to the motion and to the tour go
-  back together, or neither does. A shot that only moved to its place again, because the cycle got shorter,
+- **Undo and Undo all** work as for steps, shot by shot, each in its own tour. One chat's changes to the motion and to the tours go
+  back together, or none does. A shot that only moved to its place again, because the cycle got shorter,
   counts as untouched. So does one whose camera only went along with the thing it follows as the motion
   changed: the shot goes back, and its camera stays with the thing (`undoShots`). In whatever order you undo
   them, the last one brings the automatic tour back.
@@ -878,7 +883,7 @@ against fixed numbers:
 10. `/tour`: Kinora reads the tour guide ("Planning the tour" in the chat), then suggests a tour of 4
    to 12 shots, with one of the whole machine, at least two that wait for a step the cycle has, at
    least two with a camera of its own, one of which follows a pallet, and at least three things at
-   work (the groups its parts frame and what its steps move). **Use tour** keeps it in `look.json`,
+   work (the groups its parts frame and what its steps move). **Use tour** adds it to `look.json`,
    and it plays from its chat card until Escape.
 
 ```sh

@@ -83,12 +83,12 @@ describe("the tour made from the motion", () => {
   });
 
   /** A cycle of `length` seconds in which each lift goes up at its times, in seconds, and comes down two seconds later. */
-  function lifting(ups: Record<string, number[]>, length: number, { time = 1, ...pacing }: { time?: number; within?: number } = {}) {
+  function lifting(ups: Record<string, number[]>, length: number, { time = 1 }: { time?: number } = {}) {
     const groups = Object.keys(ups).map((id) => ({ ...motion.groups[0]!, id, name: id }) as (typeof motion.groups)[number]);
     const move = (group: string, to: number, at: number) => ({ id: `${group}-${at}`, do: "move" as const, group, to, profile: "smooth" as const, start: { first: true as const, wait: at }, time, by: "you" as const });
     const steps = Object.entries(ups).flatMap(([id, times]) => times.flatMap((at) => [move(id, 40, at), move(id, 0, at + time + 1)]));
     const times = { ...timing(steps), cycle: length };
-    const shots = autoTour({ belts: [], groups, steps }, { up: "z", front: "-y" }, times, "Lifts", pacing);
+    const shots = autoTour({ belts: [], groups, steps }, { up: "z", front: "-y" }, times, "Lifts");
     return { shots, shown: shots.slice(1, -1).map(({ title }) => title), film: filmOf(shots, times) };
   }
 
@@ -122,16 +122,11 @@ describe("the tour made from the motion", () => {
     expect(Math.max(...shots.map(({ seconds }) => seconds))).toBeLessThan(10.1);
   });
 
-  it("gives a machine with many movers shorter shots, so they all fit", () => {
+  it("gives a machine with many movers shorter shots, and leaves out those that still don't fit", () => {
     const line = (count: number) => lifting(Object.fromEntries(Array.from({ length: count }, (_, n) => [`lift ${n}`, [10 + n * 20]])), 400, { time: 10 }).shots.slice(1, -1).map(({ seconds }) => seconds);
     expect(line(3)).toEqual([8, 8, 8]);
-    expect(line(12)).toEqual(Array(12).fill(6));
-  });
-
-  it("leaves movers out that don't fit in the time it is given, but always shows one", () => {
-    const within = (seconds: number) => autoTour(motion, { up: "z", front: "-y" }, timing(motion.steps), "Infeed", { within: seconds }).map((shot) => shot.title);
-    expect(within(1)).toEqual(["Infeed", "Infeed belt", "One full cycle"]);
-    expect(within(60)).toHaveLength(6);
+    expect(line(5)).toEqual(Array(5).fill(6));
+    expect(line(12)).toEqual(Array(7).fill(5));
   });
 
   it("is only the whole machine when nothing moves", () => {

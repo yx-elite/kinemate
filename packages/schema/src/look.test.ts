@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS, walkOf } from "./look.ts";
+import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS, toursOf, walkOf } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -43,9 +43,25 @@ describe("Light", () => {
   });
 });
 
+describe("the showcase tours", () => {
+  const shots = [{ id: "s1", title: "Into the cell", from: [0, -1, 1], move: "hold", seconds: 8 }];
+
+  it("are the one tour of a look.json from before there were several, or else the one made from the motion", () => {
+    expect(LookFile.parse({ format: 1, tour: { look: "caption", shots } })).toEqual({ format: 1, tours: [{ id: FIRST_TOUR, look: "caption", shots }] });
+    expect(LookFile.parse({ format: 1, tour: { look: "callout" } })).toEqual({ format: 1, tours: [{ id: FIRST_TOUR, look: "callout" }] });
+    expect(toursOf(LookFile.parse({ format: 1 }))).toEqual([{ id: FIRST_TOUR }]);
+  });
+
+  it("have an id each, and one with no shots yet stays apart from one made from the motion", () => {
+    const tours = [{ id: "a", name: "Customer film", shots }, { id: "b", name: "Tour 2", shots: [] }, { id: "c" }];
+    expect(LookFile.parse({ format: 1, tours })).toEqual({ format: 1, tours });
+    for (const refused of [[], [{ id: "a" }, { id: "a", shots }]]) expect(LookFile.safeParse({ format: 1, tours: refused }).success).toBe(false);
+  });
+});
+
 describe("the camera of a tour's shot", () => {
   const shot = { id: "s1", title: "Into the cell", from: [0, -1, 1], move: "hold", seconds: 8 };
-  const read = (camera: unknown) => LookFile.parse({ format: 1, tour: { shots: [{ ...shot, camera }] } }).tour!.shots![0]!;
+  const read = (camera: unknown) => LookFile.parse({ format: 1, tours: [{ id: "film", shots: [{ ...shot, camera }] }] }).tours![0]!.shots![0]!;
   const at = (x: number) => ({ at: [x, 0, 0] });
   const pose = { position: [0, -4000, 1000], target: [0, 0, 1000] };
 

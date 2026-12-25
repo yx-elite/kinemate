@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, VIDEO_ENDING } from "@kinemate/schema";
+import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, toursOf, VIDEO_ENDING } from "@kinemate/schema";
 import { filmPlayback, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
 import { type ModelFileName, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
@@ -23,7 +23,7 @@ export async function previewShare(module: ModuleRef, asked: ShareRequest): Prom
     moves: motion !== null && motion.steps.length > 0,
     views: (look.views ?? []).map(({ id, name }) => ({ id, name })),
     playback: previewPlayback(machine, asked),
-    film: { revision, playback: filmPlayback(machine, asked), shots: look.tour?.shots },
+    film: { revision, playback: filmPlayback(machine, asked), tours: toursOf(look) },
   };
 }
 

@@ -285,7 +285,7 @@ describe("the camera line, as Kinora reads it", () => {
   });
 
   test("says where a camera stood only while the shot is framed as the page showed it", () => {
-    const sent = { shots: [shot("open", {}), shot("lift", { step: "lift", at: -0.5 })], shown: { open: ends, lift: ends } };
+    const sent = { tour: { id: "film", name: "Film" }, shots: [shot("open", {}), shot("lift", { step: "lift", at: -0.5 })], shown: { open: ends, lift: ends } };
     const read = line([shot("open", { seconds: 6 }), shot("lift", { step: "lift", at: -0.5, from: [0, 1, 0] })], { made: true, sent });
     expect(read.made).toBe(true);
     expect(read.shots.map(({ shown }) => shown)).toEqual([ends, undefined]);
@@ -296,12 +296,12 @@ describe("tour shapes", () => {
   const shot = { title: "Pop-up lift", words: "It lifts the pallet off the belt.", parts: ["Lift:1"], from: [0, -1, 1], move: "crane", step: "lift", seconds: 5 };
 
   test("a kept tour has ids, and Kinora's suggestion two shots or more without them", () => {
-    expect(Tour.safeParse({ look: "callout", shots: [{ ...shot, id: "a" }] }).success).toBe(true);
-    expect(Tour.safeParse({ look: "film" }).success).toBe(false);
+    expect(Tour.safeParse({ id: "film", look: "callout", shots: [{ ...shot, id: "a" }] }).success).toBe(true);
+    expect(Tour.safeParse({ id: "film", look: "film" }).success).toBe(false);
     expect(SuggestedTour.safeParse([shot, { ...shot, parts: undefined, step: undefined, move: "orbit" }]).success).toBe(true);
     expect(SuggestedTour.safeParse([shot]).success).toBe(false);
     // A kept shot may stay for minutes, and stand before its step in a later loop.
-    const kept = (more: object) => Tour.safeParse({ shots: [{ ...shot, id: "a", ...more }] }).success;
+    const kept = (more: object) => Tour.safeParse({ id: "film", shots: [{ ...shot, id: "a", ...more }] }).success;
     expect([{ seconds: 1 }, { seconds: 600, at: -2.5, cycle: 3 }].map(kept)).toEqual([true, true]);
     expect([{ seconds: 0.5 }, { cycle: 0 }, { cycle: 1.5 }].map(kept)).toEqual([false, false, false]);
   });

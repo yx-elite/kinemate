@@ -2,7 +2,7 @@
 
 import { Mark } from "@kinemate/design";
 import { uiColors } from "@kinemate/design/tokens";
-import type { DrawnBox, FilmSet, Timing, TourShot, VideoChoices } from "@kinemate/schema";
+import type { DrawnBox, FilmSet, Timing, VideoChoices } from "@kinemate/schema";
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
@@ -14,15 +14,13 @@ import { Button } from "@/components/ui/button";
 import { useDark } from "@/hooks/use-dark";
 import { moduleApi } from "@/lib/hrefs";
 import { type FilmFormat, ratioOf } from "./film-format";
-import { createGlazier, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
+import { createGlazier, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
 /** Records the film on show: what you see is what you get. */
 export type Recorder = { /** Whether the film is ready to record, or never will be. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number, worked: number) => void; signal: AbortSignal }) => Promise<Blob> };
 
-/** The camera that goes through the showcase tour, and the one that shows the whole machine. Any other is the id of a saved view. */
-export const TOUR = "tour";
-export const START = "start";
+const NO_SHOTS: readonly never[] = [];
 
 /** Waits until the camera stands still, after a glide or a drag that runs out. */
 async function stands(stage: PreviewHandle) {
@@ -40,8 +38,7 @@ type Props = {
   moduleId: string;
   set: FilmSet;
   video: VideoChoices;
-  camera: string;
-  shots: readonly TourShot[];
+  camera: FilmCamera;
   timing: Timing;
   /** Says how long the film of the tour is, in seconds, now that the 3D view knows where its camera cuts. */
   onTourSeconds: (seconds: number) => void;
@@ -55,10 +52,12 @@ type Props = {
  * that stands still is yours to frame: drag to turn, scroll to zoom. While it records, it shows each
  * picture as it is made.
  */
-export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, timing, onTourSeconds, closed, ref }: Props) {
+export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing, onTourSeconds, closed, ref }: Props) {
   const { playback, revision } = set;
-  const own = set.shots !== undefined;
-  const { motion, watermark, views } = playback;
+  const tour = camera.shots !== undefined;
+  const { shots = NO_SHOTS } = camera;
+  const own = !(tour && camera.made);
+  const { motion, watermark } = playback;
   const view = useRef<PreviewHandle>(null);
   const frame = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLParagraphElement>(null);
@@ -76,7 +75,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   const [ratio, setRatio] = useState("");
   /** The camera and the shape you framed the shot for: another one starts afresh. */
   const [framedFor, setFramedFor] = useState<string>();
-  const shot = `${camera} ${ratio}`;
+  const shot = `${camera.value} ${ratio}`;
   const framed = framedFor === shot;
   const onMiddles = useCallback((_: unknown, found: ReadonlyMap<string, DrawnBox>) => setBoxes(found), []);
   const onDrawn = useCallback((drawn: Drawn) => {
@@ -87,9 +86,8 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   const dark = video.colours === "own" ? pageDark : video.colours === "dark";
   const backdrop = backdropOf(playback.background, dark);
   const ready = state === "ready";
-  const tour = camera === TOUR;
   const { skips } = video;
-  const saved = views.find(({ id }) => id === camera);
+  const saved = tour ? undefined : camera.view;
   const { placement } = playback;
 
   useEffect(() => {
@@ -106,14 +104,14 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, shots, 
   }, [ready, shot]);
   useEffect(() => {
     at.current = 0;
-  }, [camera]);
+  }, [camera.value]);
 
   const from = useTourSet(view, motion, placement, timing, boxes);
   // The groups are measured as the machine opens: until then a camera has nothing to follow.
-  const made = useSettled(shots, from.settle, ready && tour && !own, { shape: video.shape });
+  const made = useSettled(shots, from.settle, ready && !own, { shape: video.shape });
   const going = own ? shots : made.shots;
   /** Whether the film is known: a tour Kinemate made is, once the 3D view looked along it. */
-  const known = !tour || own || made.done;
+  const known = own || made.done;
   const tellSeconds = useEffectEvent(onTourSeconds);
   // Plays the film round and round.
   useEffect(() => {

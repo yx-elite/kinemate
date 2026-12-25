@@ -353,6 +353,9 @@ export type TourLook = z.infer<typeof TourLook>;
 export const TOUR_SHOTS_MAX = 20;
 /** The most shots of a tour the builder keeps: one Kinemate made may be full already, and still take more. */
 export const SHOTS_MAX = 100;
+/** The most tours a module keeps, and the longest name of one. */
+export const TOURS_MAX = 20;
+export const TOUR_NAME_MAX = 40;
 /** The longest title of a shot. */
 export const TOUR_TITLE_MAX = 48;
 /** The most words of a shot, in characters: one or two short sentences. */
@@ -459,16 +462,21 @@ export type ShotEnds = z.infer<typeof ShotEnds>;
 export const ChangedShot = z.object({ id: ShotId, before: TourShot.nullable(), after: TourShot.nullable(), stood: ShotEnds.optional(), lasts: z.object({ before: z.number(), after: z.number() }).partial().optional() });
 export type ChangedShot = z.infer<typeof ChangedShot>;
 
+/** What a module keeps a tour by. */
+export const TourId = z.string().min(1).max(40);
+const TourName = z.string().trim().min(1).max(TOUR_NAME_MAX);
+
 /**
- * The showcase tour's shots as the page shows them, sent with your message to Kinora: the helper can't make
- * the tour of the motion itself, as the 3D view looks along it. `shown` says where the camera of each shot
- * stands, by the shot's id: one that Kinemate frames doesn't say so itself.
+ * The tour that was open when you sent your message to Kinora, by its id and the name the page shows, and
+ * its shots as the page shows them: the helper can't make the tour of the motion itself, as the 3D view
+ * looks along it. `shown` says where the camera of each shot stands, by the shot's id: one that Kinemate
+ * frames doesn't say so itself.
  */
-export const SentLine = z.object({ shots: z.array(TourShot).min(1).max(SHOTS_MAX), shown: z.record(ShotId, ShotEnds) });
+export const SentLine = z.object({ tour: z.object({ id: TourId, name: TourName }), shots: z.array(TourShot).max(SHOTS_MAX), shown: z.record(ShotId, ShotEnds) });
 export type SentLine = z.infer<typeof SentLine>;
 
 /**
- * The showcase tour's camera line, as Kinora reads it: its shots in the line's order, each with its number,
+ * The camera line of the tour `name`, as Kinora reads it: its shots in the line's order, each with its number,
  * as the screens count them, and when it shows, in seconds of the cycle in the loop `cycle`: it `ends` as the
  * film leaves it, which is up to a second later than its own `seconds` say. `hidden` is one
  * that a later shot covers whole. `gaps` are the stretches no shot shows, which the film skips. `made` says
@@ -476,6 +484,8 @@ export type SentLine = z.infer<typeof SentLine>;
  */
 export const CameraLine = z.object({
   format: z.literal(1),
+  /** Left out for a tour nobody named, when the page didn't say what it calls it. */
+  name: TourName.optional(),
   made: z.boolean(),
   /** How long the cycle is, in seconds. */
   cycle: z.number().positive(),
@@ -511,14 +521,29 @@ export const walkOf = ({ camera }: Pick<TourShot, "camera">): ShotWalk | undefin
 export const dollyOf = ({ camera }: Pick<TourShot, "camera">): ShotCamera | undefined => (camera && "start" in camera ? camera : undefined);
 
 /**
- * The module's showcase tour, as the builder keeps it: how it shows its words, and its shots in
- * order. Without `shots`, the tour is made from the motion each time it plays.
+ * A showcase tour of the module, as the builder keeps it: an id that stays when it is renamed or moved, its
+ * name, how it shows its words, and its shots in order. Without `shots`, the tour is made from the motion
+ * each time it plays. With an empty list it has none yet.
  */
 export const Tour = z.object({
+  id: TourId,
+  /** Absent for the tour a module starts with, until someone names it. */
+  name: TourName.optional(),
   look: TourLook.optional(),
-  shots: z.array(TourShot).min(1).max(SHOTS_MAX).optional(),
+  shots: z.array(TourShot).max(SHOTS_MAX).optional(),
 });
 export type Tour = z.infer<typeof Tour>;
+
+/** The module's tours, in the builder's order. The first is the main one, which plays wherever nobody picked one. */
+export const Tours = z
+  .array(Tour)
+  .min(1)
+  .max(TOURS_MAX)
+  .refine((tours) => new Set(tours.map((tour) => tour.id)).size === tours.length, "Two tours have the same id.");
+export type Tours = z.infer<typeof Tours>;
+
+/** The id of the tour a module starts with. The one tour of a look.json or a chat from before there were several has it too. */
+export const FIRST_TOUR = "showcase";
 
 /** What `suggest_tour` takes: the shots of a tour, in order, two at least. */
 export const SuggestedTour = z.array(ShotFields).min(2).max(TOUR_SHOTS_MAX);
@@ -537,12 +562,19 @@ export type ArrowShow = z.infer<typeof ArrowShow>;
 export const ArrowChoices = z.record(z.string().min(1), ArrowShow);
 export type ArrowChoices = z.infer<typeof ArrowChoices>;
 
+/** A look.json as it was while a module had one tour: that one is the first of its `tours`. */
+function severalTours(file: unknown): unknown {
+  if (typeof file !== "object" || file === null || !("tour" in file) || "tours" in file) return file;
+  const { tour, ...look } = file;
+  return { ...look, tours: [{ id: FIRST_TOUR, ...(tour as object) }] };
+}
+
 /**
  * <workspace>/modules/<module>/look.json: how the module is shown. Written only by its builder.
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
  * the file shows fine.
  */
-export const LookFile = z.object({
+export const LookFile = z.preprocess(severalTours, z.object({
   format: z.literal(1),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
   light: Light.optional(),
@@ -558,7 +590,12 @@ export const LookFile = z.object({
   views: SavedViews.optional(),
   /** Which belts and groups show their motion arrow, for everyone. Absent, or a belt or group absent in it: the rule decides. */
   arrows: ArrowChoices.optional(),
-  /** The showcase tour, for everyone. Absent: one made from the motion, in the cinema look. */
-  tour: Tour.optional(),
-});
+  /** The showcase tours, for everyone. Absent: one made from the motion, in the cinema look. */
+  tours: Tours.optional(),
+}));
 export type LookFile = z.infer<typeof LookFile>;
+
+/** What a module's tours are while the builder kept none: one, made from the motion. */
+const UNTOUCHED: Tours = [{ id: FIRST_TOUR }];
+/** The tours of a look, one at least. */
+export const toursOf = ({ tours }: Pick<LookFile, "tours">): Tours => tours ?? UNTOUCHED;

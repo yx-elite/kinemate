@@ -1,20 +1,17 @@
 "use client";
 
-import type { ChangedShot, TourLook, TourShot, TourTransition } from "@kinemate/schema";
+import { type ChangedShot, TOUR_NAME_MAX, type TourShot, type TourTransition } from "@kinemate/schema";
 import { factsText, t } from "@kinemate/words";
 import { cn } from "cn";
-import { Blend, ChevronRight, ChevronsRight, Clapperboard, Copy, Ellipsis, FastForward, Glasses, type LucideIcon, MessageCircle, Play, Plus, Repeat, RotateCcw, Scissors, Spline, SquareSplitHorizontal, Trash2, Type } from "lucide-react";
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useState } from "react";
-import { toast } from "sonner";
-import { AppDialog } from "@/components/app-dialog";
-import { DeleteForm } from "@/components/delete-form";
+import { Blend, ChevronRight, ChevronsRight, Clapperboard, Copy, Glasses, type LucideIcon, Play, Plus, Scissors, Spline, SquareSplitHorizontal, Trash2 } from "lucide-react";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, type ReactNode, useRef, useState } from "react";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "@/components/model/part-menu";
 import { Tool } from "@/components/model/stage-tools";
+import { RenameField } from "@/components/rename-field";
 import { Segmented } from "@/components/segmented";
 import { type CameraMove, MoveGrid, moveName, moveOf, MOVES, wayInOf, waysIn } from "@/components/tour/camera-moves";
 import { seeThroughOf } from "@/components/tour/shot-card";
 import { usePicture } from "@/components/tour/shot-picture";
-import { TOUR_LOOKS } from "@/components/tour/showcase";
 import { snapsOf, snapTo } from "@/lib/tour-edits";
 import { type CameraLine, useSeen } from "@/components/tour/use-camera-line";
 import type { Showcase } from "@/components/tour/use-showcase";
@@ -25,11 +22,13 @@ import { Keys } from "@/components/keys";
 import { useDrag } from "@/hooks/use-drag";
 import { useKept } from "@/hooks/use-kept";
 import { useLongPress } from "@/hooks/use-long-press";
+import { tourName } from "@/lib/tours";
 import { laneOf, roomFor, type ShotBar, type WayIn } from "./camera-layout";
 import { SIZES, stays } from "./lane";
 import { NUDGE } from "./layout";
 import { type RowScale, SLIDES, SNAP } from "./scale";
 import { textWidth } from "./text-width";
+import { TourMenu } from "./tour-menu";
 import { PAD } from "./use-window";
 import { fixed } from "./words";
 
@@ -69,11 +68,11 @@ type Adding = { from: number; to: number; splits: boolean; picture?: string };
 /** A stretch of the cycle, in seconds to a tenth. */
 const stretch = ({ from, to }: { from: number; to: number }) => ({ from: fixed(from, 1), to: fixed(to, 1) });
 
-/** What of the row a menu is about: a shot, how the film goes into one, or the row itself. */
-type Menu = { of: "shot"; id: string; at: MenuAnchor; /** Whether the playhead stands where this shot can be split. */ splits: boolean } | { of: "way"; id: string; at: MenuAnchor } | { of: "row"; at: MenuAnchor };
+/** What of the row a menu is about: a shot, or how the film goes into one. */
+type Menu = { of: "shot"; id: string; at: MenuAnchor; /** Whether the playhead stands where this shot can be split. */ splits: boolean } | { of: "way"; id: string; at: MenuAnchor };
 
 /**
- * The camera's row, under the ruler: the tour's shots as pictures, over the time each one shows.
+ * The camera's row, under the ruler: the name of the open tour, and its shots as pictures, over the time each one shows.
  * Drag one to move it, pull either end to stretch it. Between two shots a line is a glide, a dark block a
  * fade, and a seam a cut; zoomed in, a small button on each opens how the film goes in. A quiet hatch is a part that no shot
  * shows, which the film skips. A shot that a later one covers shows as a slim, faint bar. **+** adds
@@ -86,17 +85,13 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
   /** Where the shot you are about to add goes, with a picture of the view it starts from. */
   const [adding, setAdding] = useState<Adding | null>(null);
   const [menu, setMenu] = useState<Menu | null>(null);
-  const [asking, setAsking] = useState(false);
   const [foldKept, keepFold] = useKept("km-camera-row");
   const { timing } = showcase;
   const { chosenShot } = camera;
   /** Whether you change the shots now: a change of Kinora's that waits is answered first. */
   const edits = canEdit && !camera.waiting;
   // What asks for an edit goes as the change comes in, and doesn't come back after it.
-  if (!edits && (adding || asking)) {
-    setAdding(null);
-    setAsking(false);
-  }
+  if (!edits && adding) setAdding(null);
   const chosen = chosenShot && camera.spanOf(chosenShot);
 
   const add = () => {
@@ -134,22 +129,14 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
       { label: t("tour.card.wayIn"), icon: WAY_ICONS[shot.transition ?? "glide"], detail: wayInOf(shot.transition).label, sub: waysMenu(shot), onSub: intoBy(shot.id) },
       { label: t("tour.card.seeThrough"), icon: Glasses, detail: glass.choices.find(({ value }) => value === glass.value)?.label, sub: glass.choices.map(({ value, label }) => ({ id: value, label, on: value === glass.value })), onSub: (next) => camera.change(shot.id, glass.pick(next)) },
       "line",
-      { label: t("timeline.camera.delete"), icon: Trash2, shortcut: "deleteStep", disabled: camera.shots.length < 2, onClick: () => camera.remove(shot.id) },
+      { label: t("timeline.camera.delete"), icon: Trash2, shortcut: "deleteStep", onClick: () => camera.remove(shot.id) },
     ];
   };
-  const rowMenu: MenuEntry[] = [
-    { label: t("timeline.camera.playTour"), icon: FastForward, shortcut: "tour", onClick: () => showcase.play() },
-    "line",
-    { label: t("timeline.camera.words"), icon: Type, detail: t(`tour.looks.${showcase.look}`), sub: TOUR_LOOKS.map((value) => ({ id: value, label: t(`tour.looks.${value}`), on: value === showcase.look })), onSub: (look) => showcase.changeLook(look as TourLook) },
-    { label: t("timeline.camera.addCycle"), icon: Repeat, disabled: !edits, onClick: camera.addCycle },
-    ...(onAsk ? [{ label: t("timeline.camera.ask"), icon: MessageCircle, onClick: onAsk }] : []),
-    ...(showcase.made ? [] : (["line", { label: t("timeline.camera.remake"), icon: RotateCcw, disabled: !edits, onClick: () => setAsking(true) }] as const)),
-  ];
-  const about = menu && menu.of !== "row" ? shotOf(menu.id) : undefined;
+  const about = menu ? shotOf(menu.id) : undefined;
   const span = about && camera.spanOf(about);
 
   const row = (scale: RowScale) => (
-    <CameraRow scale={scale} camera={camera} showcase={showcase} canEdit={canEdit} edits={edits} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu}>
+    <CameraRow scale={scale} camera={camera} showcase={showcase} canEdit={canEdit} edits={edits} folded={foldKept === "shut"} onFold={(shut) => keepFold(shut ? "shut" : "open")} adding={adding} onAdd={add} onOpen={onOpen} menu={menu} onMenu={setMenu} onAsk={onAsk}>
       <Popover open={adding !== null} onOpenChange={(open) => !open && setAdding(null)}>
         <PopoverContent anchor={() => document.querySelector("[data-new-shot]")} side="top" sideOffset={16} collisionPadding={12} aria-label={t("tour.newShot")} className="w-76">
           <p className="px-2 pt-1 pb-1.5 text-xs text-muted-foreground tabular-nums">{t("timeline.camera.newShotAt", { seconds: adding ? fixed(adding.from, 1) : "" })}</p>
@@ -175,27 +162,9 @@ export function useCameraRow({ camera, showcase, canEdit, selected, onOpen, onPl
       <PartMenu
         anchor={menu?.at ?? null}
         title={about && span ? (menu?.of === "way" ? t("tour.card.wayIn") : `${about.title} · ${t("common.times.to", stretch(span))}`) : undefined}
-        entries={menu?.of === "row" ? rowMenu : about ? (menu?.of === "way" ? waysMenu(about).map((entry) => (entry === "line" ? entry : { ...entry, onClick: () => intoBy(about.id)(entry.id!) })) : shotMenu(about, menu?.of === "shot" && menu.splits)) : []}
+        entries={about ? (menu?.of === "way" ? waysMenu(about).map((entry) => (entry === "line" ? entry : { ...entry, onClick: () => intoBy(about.id)(entry.id!) })) : shotMenu(about, menu?.of === "shot" && menu.splits)) : []}
         onClose={() => setMenu(null)}
       />
-      <AppDialog open={asking} onOpenChange={setAsking}>
-        {(close) => (
-          <DeleteForm
-            title={t("timeline.camera.remakeTitle")}
-            description={t("timeline.camera.remakeAbout")}
-            submitLabel={t("timeline.camera.remakeButton")}
-            onDelete={async () => {
-              showcase.changeShots(null);
-              return () => {
-                close();
-                toast.success(t("timeline.camera.remade"));
-              };
-            }}
-          >
-            {t("timeline.camera.remakeWarning")}
-          </DeleteForm>
-        )}
-      </AppDialog>
     </CameraRow>
   );
 
@@ -223,20 +192,26 @@ type RowProps = {
   onOpen: (id: string) => void;
   menu: Menu | null;
   onMenu: (menu: Menu) => void;
+  onAsk?: () => void;
   children: ReactNode;
 };
 
 /** A shot you hold: where it stood on the line, which end you pull, and where it is now, with what is kept once you let go. */
 type Held = { id: string; from: number; to: number; edge: "start" | "end" | null; perSecond: number; last?: { from: number; to?: number } };
 
-function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, adding, onAdd, onOpen, menu, onMenu, children }: RowProps) {
+function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, adding, onAdd, onOpen, menu, onMenu, onAsk, children }: RowProps) {
   const { px, perSecond, wide, zoomed, names } = scale;
   const { timing } = showcase;
   const { cycle, cycles } = camera;
   const zero = (cycle - 1) * timing.cycle;
   const lane = laneOf(camera.shots, timing, cycle);
+  const bare = camera.shots.length === 0;
   /** Where the shots Kinora takes away, moves, or makes longer or shorter stand now. */
   const before = camera.ghosts && camera.waiting ? movedBars(laneOf(showcase.shots, timing, cycle).bars, lane.bars, camera.waiting) : [];
+  /** The tour whose name you type over. It ends as another one opens, and as building goes to someone else. */
+  const [renaming, setRenaming] = useState<string | null>(null);
+  if (renaming !== null && (!canEdit || renaming !== showcase.tour.id)) setRenaming(null);
+  const nameButton = useRef<HTMLButtonElement>(null);
   /** Where the shot you drag stood, as a dashed outline. */
   const [was, setWas] = useState<{ from: number; to: number } | null>(null);
 
@@ -280,41 +255,46 @@ function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, ad
   return (
     <div className="grid shrink-0 border-b" style={{ gridTemplateColumns: `${names}px 1fr`, height: tall + 1 }}>
       <div className={cn("flex min-w-0 items-center gap-1 border-r pl-3", canEdit && !folded ? "pr-1" : "pr-1.5")}>
-        <button type="button" aria-expanded={!folded} aria-label={t(folded ? "timeline.camera.unfold" : "timeline.camera.fold")} onClick={() => onFold(!folded)} className={cn("group/fold focus-ring flex flex-1 items-center self-stretch text-left", cycles === 1 ? "min-w-0" : "min-w-min")}>
-          {/* What the row is, and while you point at it, that it folds. */}
-          <span aria-hidden className="tl-mark mr-2 shrink-0">
-            <Clapperboard size={12} className="group-hover/fold:opacity-0 group-focus-visible/fold:opacity-0" />
-            <ChevronRight size={12} className={cn("text-muted-foreground opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100", !folded && "rotate-90")} />
-          </span>
-          {/* Named and counted as the headings of the rows under it. */}
-          <span className="shrink-0 whitespace-nowrap text-(length:--fs-note) font-semibold">{t("timeline.camera.name")}</span>
-          {cycles === 1 && (
-            <span title={showcase.made ? t("timeline.camera.automaticHint") : t("counts.shots", { count: camera.shots.length })} className="ml-1.5 truncate text-(length:--fs-note) text-muted-foreground tabular-nums">
-              {showcase.made ? t("timeline.camera.automatic") : camera.shots.length}
-            </span>
-          )}
-        </button>
-        {cycles > 1 &&
-          (cycles <= MOST_CYCLES ? (
-            // What the numbers are stands before them, where it has the room: else it wraps out of sight. Slim, so it fits the folded row too and nothing moves as the row folds.
-            <span className="-m-0.5 flex h-7 min-w-0 flex-row-reverse flex-wrap items-center gap-x-1.5 gap-y-4 overflow-hidden p-0.5 text-(length:--fs-note) text-muted-foreground" title={t("timeline.camera.cycleHint")}>
-              <Segmented size="sm" label={t("timeline.camera.cycles")} value={String(cycle)} onChange={(next) => camera.clock.pickCycle(Number(next))} choices={Array.from({ length: cycles }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} className="[&>*]:h-[18px] [&>*]:px-2 [&>*]:text-(length:--fs-note)" />
-              <span>{t("timeline.camera.cycle")}</span>
-            </span>
-          ) : (
-            <Tool label={t("timeline.camera.nextCycle")} render={<Button variant="raised" size="sm" onClick={() => camera.clock.pickCycle((cycle % cycles) + 1)} />}>
-              <span className="tabular-nums">{t("timeline.camera.cycleOf", { cycle, cycles })}</span>
-            </Tool>
-          ))}
-        {canEdit && !folded && (
-          <span className="flex shrink-0">
-            <Button variant="quiet" size="icon-sm" aria-label={t("timeline.camera.menu")} aria-haspopup="menu" aria-expanded={menu?.of === "row"} onClick={(event) => onMenu({ of: "row", at: event.currentTarget })}>
-              <Ellipsis />
-            </Button>
-            <Tool label={t("timeline.camera.add")} render={<Button variant="quiet" size="icon-sm" disabled={!edits} aria-haspopup="dialog" aria-expanded={adding !== null} onClick={onAdd} />}>
-              <Plus />
-            </Tool>
-          </span>
+        {renaming !== null ? (
+          <RenameField
+            label={t("timeline.camera.newName", { tour: tourName(showcase.tour) })}
+            name={tourName(showcase.tour)}
+            maxLength={TOUR_NAME_MAX}
+            back={nameButton}
+            className="mr-1.5 px-2 text-[13px] md:text-[13px]"
+            onDone={(name) => {
+              setRenaming(null);
+              if (name) showcase.rename(renaming, name);
+            }}
+          />
+        ) : (
+          <>
+            {/* What the row is, and while you point at it, that it folds. */}
+            <button type="button" aria-expanded={!folded} aria-label={t(folded ? "timeline.camera.unfold" : "timeline.camera.fold")} onClick={() => onFold(!folded)} className="group/fold focus-ring flex shrink-0 items-center self-stretch pr-2">
+              <span aria-hidden className="tl-mark">
+                <Clapperboard size={12} className="group-hover/fold:opacity-0 group-focus-visible/fold:opacity-0" />
+                <ChevronRight size={12} className={cn("text-muted-foreground opacity-0 group-hover/fold:opacity-100 group-focus-visible/fold:opacity-100", !folded && "rotate-90")} />
+              </span>
+            </button>
+            <TourMenu showcase={showcase} canEdit={canEdit} edits={edits} onAddCycle={camera.addCycle} onAsk={onAsk} onRename={setRenaming} button={nameButton} />
+            {cycles > 1 &&
+              (cycles <= MOST_CYCLES ? (
+                // What the numbers are stands before them, where it has the room: else it wraps out of sight, before the name is cut. Slim, so it fits the folded row too and nothing moves as the row folds.
+                <span className="-m-0.5 ml-auto flex h-7 min-w-min shrink-[1000] flex-row-reverse flex-wrap items-center gap-x-1.5 gap-y-4 overflow-hidden p-0.5 text-(length:--fs-note) text-muted-foreground" title={t("timeline.camera.cycleHint")}>
+                  <Segmented size="sm" label={t("timeline.camera.cycles")} value={String(cycle)} onChange={(next) => camera.clock.pickCycle(Number(next))} choices={Array.from({ length: cycles }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} className="[&>*]:h-[18px] [&>*]:px-2 [&>*]:text-(length:--fs-note)" />
+                  <span>{t("timeline.camera.cycle")}</span>
+                </span>
+              ) : (
+                <Tool label={t("timeline.camera.nextCycle")} render={<Button variant="raised" size="sm" className="ml-auto" onClick={() => camera.clock.pickCycle((cycle % cycles) + 1)} />}>
+                  <span className="tabular-nums">{t("timeline.camera.cycleOf", { cycle, cycles })}</span>
+                </Tool>
+              ))}
+            {canEdit && !folded && (
+              <Tool label={t("timeline.camera.add")} render={<Button variant="quiet" size="icon-sm" className={cn(cycles === 1 && "ml-auto")} disabled={!edits} aria-haspopup="dialog" aria-expanded={adding !== null} onClick={onAdd} />}>
+                <Plus />
+              </Tool>
+            )}
+          </>
         )}
       </div>
       <div className="tl-lanes relative overflow-clip">
@@ -332,7 +312,7 @@ function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, ad
             onAdd();
           }}
         >
-          {lane.gaps.map(({ from, to }) => (
+          {(bare ? [] : lane.gaps).map(({ from, to }) => (
             <span key={`gap:${from}`} title={t("timeline.camera.gap")} className="shot-gap absolute inset-y-1 grid place-items-center overflow-hidden" style={{ left: px(from), width: Math.max(0, px(to) - px(from) - SEAM) }}>
               {px(to) - px(from) > 28 && <ChevronsRight aria-hidden size={14} />}
             </span>
@@ -380,6 +360,7 @@ function CameraRow({ scale, camera, showcase, canEdit, edits, folded, onFold, ad
             </>
           )}
         </div>
+        {bare && !adding && <p className="pointer-events-none absolute inset-0 flex items-center truncate pl-4 text-(length:--fs-note) text-muted-foreground">{t(edits ? "timeline.camera.noShotsAdd" : "timeline.camera.noShots")}</p>}
         {children}
       </div>
     </div>

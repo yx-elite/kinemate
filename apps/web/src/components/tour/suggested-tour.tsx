@@ -1,6 +1,6 @@
 "use client";
 
-import type { MotionFile, SentLine, SuggestedTour, TourShot } from "@kinemate/schema";
+import type { MotionFile, SentLine, SuggestedTour, Tour, TourShot } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { Check, Clapperboard, Play } from "lucide-react";
 import { createContext, type ReactNode, use, useMemo, useState } from "react";
@@ -10,34 +10,32 @@ import { shotMove } from "./camera-moves";
 import { numbersOf, type ShotNames } from "./shot-words";
 
 /**
- * The module's tour, for the chat: the builder's own shots, if any, as they are kept, a way to play
- * shots from the one of an id, and `use` to keep shots as the tour (null for the one made from the
- * motion), left out in a window that doesn't build. `line` is the tour's shots on the timeline, whoever
- * made them, and `sent` gives it as it goes with a message to Kinora.
+ * The module's tours, for the chat: `all` of them as they are kept, the id of the one that is `open`, and a
+ * way to play shots from the one of an id. `lineOf` gives a tour's shots on the timeline, whoever made them, and
+ * `sent` the open one as it goes with a message to Kinora. `add` keeps shots as a new tour and gives its
+ * id, and `remove` takes a tour away: both are left out in a window that doesn't build.
  */
 type TourHere = {
-  own?: readonly TourShot[];
-  line: readonly TourShot[];
-  sent: () => SentLine | undefined;
+  all: readonly Tour[];
+  open: string;
+  lineOf: (tour: string) => readonly TourShot[];
+  sent: () => SentLine;
   play: (shots: readonly TourShot[], first: string) => void;
-  use?: (shots: readonly TourShot[] | null) => void;
+  add?: (shots: readonly TourShot[]) => string | undefined;
+  remove?: (tour: string) => void;
 };
 const TourContext = createContext<TourHere | null>(null);
 
-/** Gives the chat under it the module's tour, so Kinora's suggested tour can be played and used. */
+/** Gives the chat under it the module's tours, so Kinora's suggested tour can be played and used. */
 export function TourProvider({ value, children }: { value: TourHere; children: ReactNode }) {
   return <TourContext value={value}>{children}</TourContext>;
 }
 
-/** The module's tour, for the chat under a `TourProvider`. Null outside one. */
+/** The module's tours, for the chat under a `TourProvider`. Null outside one. */
 export const useTourHere = () => use(TourContext);
 
-const NO_SHOTS: readonly TourShot[] = [];
-/** What names the shots of Kinora's changes: their numbers on the tour's line now, and what moves. */
-export function useShotNames(motion: MotionFile | null): ShotNames {
-  const line = useTourHere()?.line ?? NO_SHOTS;
-  return useMemo(() => ({ numbers: numbersOf(line), motion }), [line, motion]);
-}
+/** What names the shots of a change of Kinora's to the tour `tour`: their numbers on its line now, and what moves. */
+export const useShotNames = (motion: MotionFile | null, tour: string): ShotNames => ({ numbers: numbersOf(useTourHere()?.lineOf(tour) ?? []), motion });
 
 /** A shot's fields but its id, in one order, so two shots can be compared. */
 const fieldsOf = (shot: object) =>
@@ -47,49 +45,41 @@ const fieldsOf = (shot: object) =>
       .sort(([a], [b]) => a.localeCompare(b)),
   );
 
-/** Whether the tour's shots are those of `suggested`, in order, whatever their ids. */
-const isUsed = (shots: readonly TourShot[], suggested: SuggestedTour) =>
+/** Whether a tour's shots are those of `suggested`, in order, whatever their ids. */
+const isUsed = ({ shots = [] }: Tour, suggested: SuggestedTour) =>
   shots.length === suggested.length && shots.every((shot, at) => fieldsOf(shot) === fieldsOf(suggested[at]!));
 
 /**
  * The showcase tour Kinora suggests, under its `suggest_tour` row, drawn as the suggested views are:
- * a click on a shot plays the tour from there without keeping it, and "Use tour" puts it on the
- * timeline in place of the builder's. A tour used here shows Undo, which brings the one before back.
+ * a click on a shot plays the tour from there without keeping it, and "Use tour" adds it to the
+ * module's tours. A tour used here shows Undo, which takes it away again.
  */
 export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
   const here = useTourHere();
   const shots = useMemo(() => suggested.map((shot, at) => ({ ...shot, id: `kinora-${at}` })), [suggested]);
-  /** The tour before "Use tour", null for the one made from the motion, so Undo can bring it back. */
-  const [before, setBefore] = useState<readonly TourShot[] | null>();
+  /** The tour "Use tour" added here, by its id, so Undo can take it away. */
+  const [added, setAdded] = useState<string>();
   if (!here) return null;
-  const { use: keep } = here;
-  const used = isUsed(here.own ?? [], suggested);
-  const take = () => {
-    setBefore(here.own ?? null);
-    keep?.(suggested.map((shot) => ({ ...shot, id: newId() })));
-  };
-  const undo = () => {
-    keep?.(before ?? null);
-    setBefore(undefined);
-  };
+  const { add, remove } = here;
+  const used = here.all.find((tour) => isUsed(tour, suggested));
   return (
     <section aria-label={t("tour.suggested.label")} className="pane my-1 overflow-hidden">
       <p className="flex h-9 items-center gap-2 border-b px-3 text-[13px] font-medium">
         <Clapperboard size={14} className="text-muted-foreground" />
         {t("tour.suggested.title")}
-        {keep &&
+        {add &&
           (used ? (
             <span className="ml-auto flex items-center gap-1 text-xs font-normal text-muted-foreground">
               <Check size={13} aria-hidden />
               {t("tour.suggested.used")}
-              {before !== undefined && (
-                <Button variant="link" size="sm" className="-mr-2.5" aria-label={t("tour.suggested.undoLabel")} onClick={undo}>
+              {used.id === added && here.all.length > 1 && (
+                <Button variant="link" size="sm" className="-mr-2.5" aria-label={t("tour.suggested.undoLabel")} onClick={() => remove?.(added)}>
                   {t("common.undo")}
                 </Button>
               )}
             </span>
           ) : (
-            <Button variant="link" size="sm" className="-mr-2.5 ml-auto" onClick={take}>
+            <Button variant="link" size="sm" className="-mr-2.5 ml-auto" onClick={() => setAdded(add(suggested.map((shot) => ({ ...shot, id: newId() }))))}>
               {t("tour.suggested.use")}
             </Button>
           ))}

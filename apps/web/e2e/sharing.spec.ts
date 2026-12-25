@@ -2,7 +2,7 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { type LookFile, type MotionFile, PartsFile, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
+import { type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
@@ -27,8 +27,8 @@ const openShare = (page: Page) =>
 const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="What your customer sees"]');
 const exportsFolder = () => path.join(line.workspace.path, "exports");
 
-/** Gives the conveyor one sliding part and a saved view, with a private word in every field that must stay home. Returns the part's path. */
-async function giveMotion(): Promise<string> {
+/** Gives the conveyor one sliding part, a saved view and its `tours`, with a private word in every field that must stay home. Returns the part's path. */
+async function giveMotion(tours?: LookFile["tours"]): Promise<string> {
   const paths = modulePaths(line.workspace.path, "infeed");
   const { parts } = PartsFile.parse(JSON.parse(await readFile(paths.revisionCache("rev01").parts, "utf8")));
   const part = parts[0].path;
@@ -40,7 +40,7 @@ async function giveMotion(): Promise<string> {
     stations: [],
     steps: [{ id: "private-step", do: "move", group: "private-supplier", to: 50, profile: "air", start: { first: true }, time: 2, why: "Private reason", by: "kinora" }],
   };
-  const look: LookFile = { format: 1, views: [{ id: "v1", name: "Drive end", position: [2, -2, 2], target: [0, 0, 0] }] };
+  const look: LookFile = { format: 1, views: [{ id: "v1", name: "Drive end", position: [2, -2, 2], target: [0, 0, 0] }], ...(tours && { tours }) };
   await Promise.all([writeFile(paths.motion, JSON.stringify(motion)), writeFile(paths.look, JSON.stringify(look))]);
   return part;
 }
@@ -217,6 +217,40 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   expect((await track.computePacketStats()).packetCount).toBe(144);
   expect(await film.computeDuration()).toBeCloseTo(6, 2);
   film.dispose();
+});
+
+test("someone who only watches opens another tour, can't change any, and picks it for a video", { tag: ["@sharing", "@motion"] }, async ({ page, browser }) => {
+  // The real worker processes the conveyor first.
+  test.setTimeout(60_000);
+  await openAndBuild(page, line.workspace.id);
+  await choose(page, conveyor);
+  await expect(ready(page)).toBeVisible({ timeout: 60_000 });
+  const shot = { from: [0, -1, 1], move: "hold", cycle: 1 } satisfies Partial<TourShot>;
+  const shots: TourShot[] = [{ ...shot, id: "a", title: "The rod", seconds: 3, at: 0 }, { ...shot, id: "b", title: "Its end", seconds: 4, at: 3, transition: "cut" }];
+  const tours: LookFile["tours"] = [{ id: "main" }, { id: "clip", name: "Short clip", shots }, { id: "none", name: "Nothing yet", shots: [] }];
+  await giveMotion(tours);
+  // One 3D view at a time: without a graphics chip, each open one slows down the others.
+  await page.goto("about:blank");
+  const watcher = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
+  await watcher.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`);
+
+  const row = watcher.getByRole("region", { name: "Timeline" });
+  await row.getByRole("button", { name: "Tours: Showcase tour" }).click({ timeout: 30_000 });
+  const menu = watcher.getByRole("menu", { name: "Tours" });
+  await expect(menu.getByRole("menuitemradio")).toHaveText([/^Showcase tour/, /^Short clip/, /^Nothing yet/]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Play tour/, /^Words/]);
+  await menu.getByRole("menuitemradio", { name: "Short clip" }).click();
+  await expect(row.getByRole("button", { name: /^Shot 1: The rod, / })).toBeVisible();
+
+  await openShare(watcher);
+  const share = shareWindow(watcher);
+  await share.getByRole("radio", { name: "Video", exact: true }).click();
+  await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
+  // The tour with no shots is no film.
+  await expect(watcher.getByRole("menuitemradio")).toHaveText([/^Showcase tour\d+ s$/, "Short clip7 s", "Start view", "Drive end"]);
+  await watcher.getByRole("menuitemradio", { name: "Short clip" }).click();
+  await expect(share.getByText(/^7\.0 s · /)).toBeVisible();
+  expect(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).tours).toEqual(tours);
 });
 
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {

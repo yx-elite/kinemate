@@ -5,10 +5,11 @@ import type { PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { Bookmark, Pencil, ScissorsLineDashed } from "lucide-react";
 import { motion, Reorder, useDragControls, useReducedMotion } from "motion/react";
-import { type FormEvent, type KeyboardEvent, type RefObject, useEffect, useRef, useState } from "react";
+import { type FormEvent, type RefObject, useRef, useState } from "react";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { DeleteButton } from "@/components/delete-button";
+import { RenameField } from "@/components/rename-field";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -58,10 +59,9 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
     onChange([...views, { id: newId(), name: name.trim() || newName, ...pose }]);
     setName("");
   };
-  const rename = (id: string, called: string) => {
+  const rename = (id: string, name?: string) => {
     setRenaming(null);
-    const trimmed = called.trim();
-    if (trimmed && trimmed !== views.find((saved) => saved.id === id)?.name) onChange(views.map((saved) => (saved.id === id ? { ...saved, name: trimmed } : saved)));
+    if (name) onChange(views.map((saved) => (saved.id === id ? { ...saved, name } : saved)));
   };
   const move = (id: string, by: -1 | 1) => {
     const next = movedIn(views, views.findIndex((saved) => saved.id === id), by);
@@ -94,7 +94,6 @@ export function ViewsCard({ views, canEdit, onChange, view }: Props) {
                   onGo={() => view.current?.goTo(saved)}
                   onRename={() => setRenaming(saved.id)}
                   onRenamed={(called) => rename(saved.id, called)}
-                  onCancel={() => setRenaming(null)}
                   onMove={(by) => move(saved.id, by)}
                   onDelete={() => onChange(views.filter((other) => other.id !== saved.id))}
                 />
@@ -125,8 +124,7 @@ type RowProps = {
   renaming: boolean;
   onGo: () => void;
   onRename: () => void;
-  onRenamed: (name: string) => void;
-  onCancel: () => void;
+  onRenamed: (name?: string) => void;
   onMove: (by: -1 | 1) => void;
   onDelete: () => void;
 };
@@ -134,46 +132,19 @@ type RowProps = {
 /**
  * One saved view: its grip in the builder's window, its name, which takes the camera there, a mark
  * when it cuts the machine, its key, and the builder's rename and delete buttons. While it is
- * renamed, its name is a field: Enter or a click away keeps the new name, Escape keeps the old one.
+ * renamed, its name is a field.
  */
-function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onRenamed, onCancel, onMove, onDelete }: RowProps) {
+function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onRenamed, onMove, onDelete }: RowProps) {
   const drag = useDragControls();
   const still = useReducedMotion();
   /** While dragged, the row is solid, so it covers the rows it passes; at rest the card's own surface shows through. */
   const [lifted, setLifted] = useState(false);
   const renameButton = useRef<HTMLButtonElement>(null);
-  /** Set once the field is done with, so a rename ends once: Enter, Escape or a click away. */
-  const settled = useRef(false);
-  /** Enter and Escape give focus back to the Rename button, so the keyboard keeps its place. */
-  const refocus = useRef(false);
-  useEffect(() => {
-    if (renaming) settled.current = false;
-    else if (refocus.current) {
-      refocus.current = false;
-      renameButton.current?.focus();
-    }
-  }, [renaming]);
-  const onFieldKey = (event: KeyboardEvent<HTMLInputElement>) => {
-    if (event.key !== "Enter" && event.key !== "Escape") return;
-    // Focus moves to the Rename button at once, so the key must not go on and press it too.
-    event.preventDefault();
-    settled.current = true;
-    refocus.current = true;
-    if (event.key === "Enter") return onRenamed(event.currentTarget.value);
-    // Escape takes the name back, and leaves the card open.
-    event.stopPropagation();
-    onCancel();
-  };
-  const onFieldBlur = (event: FormEvent<HTMLInputElement>) => {
-    if (settled.current) return;
-    settled.current = true;
-    onRenamed(event.currentTarget.value);
-  };
   return (
     <Reorder.Item value={saved} as="li" dragListener={false} dragControls={drag} drag={ordering ? "y" : false} transition={still ? { duration: 0 } : undefined} onDragStart={() => setLifted(true)} onDragEnd={() => setLifted(false)} className={cn("flex h-9 items-center gap-0.5", lifted && "bg-popover")}>
       {ordering && <ReorderGrip name={saved.name} drag={drag} onMove={onMove} />}
       {renaming ? (
-        <Input aria-label={t("model.views.newNameFor", { view: saved.name })} defaultValue={saved.name} maxLength={VIEW_NAME_MAX} autoFocus onKeyDown={onFieldKey} onBlur={onFieldBlur} className="h-7" />
+        <RenameField label={t("model.views.newNameFor", { view: saved.name })} name={saved.name} maxLength={VIEW_NAME_MAX} back={renameButton} onDone={onRenamed} />
       ) : (
         <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>

@@ -5,7 +5,14 @@
  * and a few words. The machine runs meanwhile. A cycle is all it does once, from start to end.
  */
 export const tour = {
+  // The name of the tour every machine starts with, until you give it one.
   name: "Showcase tour",
+  // The name of one you add, until you type another. The first is "Tour 2".
+  newName: "Tour {{number}}",
+  // The name of one {{agent}} made up for you, once you use it.
+  ofKinora: "{{agent}}’s tour",
+  tooMany_one: "A machine keeps {{count}} tour at most. Delete one first.",
+  tooMany_other: "A machine keeps {{count}} tours at most. Delete one first.",
   // What kind of thing it is, said by a screen reader after its name.
   role: "tour",
   // Names the list of the shots, for screen readers.
@@ -209,10 +216,12 @@ export const tour = {
   suggested: {
     label: "Tour {{agent}} suggests",
     title: "Suggested tour",
+    // Adds it to the tours of the machine.
     use: "Use tour",
-    // The tour of the machine is this one now.
+    // The machine has it as a tour now.
     used: "In use",
-    undoLabel: "Bring the tour before back",
+    // What Undo does, for screen readers.
+    undoLabel: "Take the tour away again",
     playFrom: "Play from “{{title}}”",
     // When you point at a shot: its title and its words.
     shot: "{{title}}: {{words}}",

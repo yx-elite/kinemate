@@ -767,8 +767,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         what it `looks` at, and `eye`. `transition` is how the tour goes into a shot: it
         glides there when left out, or a `cut` or a `fade` through dark. `seeThrough` draws parts
         see-through while the shot shows: `auto` for the parts in the way of what it looks at, or
-        a list of paths. The engineer previews the tour and uses it in place of theirs. Changes
-        nothing until they do."""
+        a list of paths. The engineer previews the tour and may add it to the tours they have.
+        Changes nothing until they do."""
         problem = shape_problem("SuggestedTour", shots)
         if problem is not None:
             raise ToolError(f"Not suggested: {problem}")
@@ -777,7 +777,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         )
         return (
             f"Suggested a tour of {len(shots)} shots. The engineer previews it in the chat and "
-            "uses it in place of theirs."
+            "may add it to the tours they have."
         )
 
     def read_line() -> dict[str, Any]:
@@ -825,19 +825,20 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
     @server.tool(annotations=LOOK)
     def camera_line(shot: str = "") -> dict[str, Any]:
-        """The showcase tour as the engineer sees it on the camera's row of the timeline. Each
-        shot has its `number`, as the engineer counts them, its `id` for the shot tools, when it
-        `starts` and `ends`, in seconds of the cycle in loop number `cycle`, and its fields as
-        for suggest_tour. `camera` is a camera of its own. For any other shot Kinemate places the
-        camera, and `shown` says where it stands as the shot starts and ends: place one from there
-        to make a shot closer. `gaps` are the stretches of the cycle no shot shows: the film skips
-        them. Over a gap of up to a second the shot before stays on, so it `ends` later than its
-        `seconds` say: to end it a little sooner, start the next one sooner too. `made` true means
-        the tour is still the automatic one, made from the cycle; your first change makes it the
-        engineer's own. To change such a tour and steps too, change its shots first: once a step is
-        gone it is made again. Read it before you change shots. Long lists of parts end with "and 9
-        more": give the id of one `shot` to read that shot with all its parts, before you change
-        its `parts` or `seeThrough`."""
+        """The showcase tour as the engineer sees it on the camera's row of the timeline. A machine
+        can have several: this is the one that was open when they wrote, by its `name`, and the shot
+        tools change only that one. Each shot has its `number`, as the engineer counts them, its
+        `id` for the shot tools, when it `starts` and `ends`, in seconds of the cycle in loop number
+        `cycle`, and its fields as for suggest_tour. `camera` is a camera of its own. For any other
+        shot Kinemate places the camera, and `shown` says where it stands as the shot starts and
+        ends: place one from there to make a shot closer. `gaps` are the stretches of the cycle no
+        shot shows: the film skips them. Over a gap of up to a second the shot before stays on, so
+        it `ends` later than its `seconds` say: to end it a little sooner, start the next one sooner
+        too. `made` true means the tour is still the automatic one, made from the cycle; your first
+        change makes it the engineer's own. To change such a tour and steps too, change its shots
+        first: once a step is gone it is made again. Read it before you change shots. Long lists of
+        parts end with "and 9 more": give the id of one `shot` to read that shot with all its parts,
+        before you change its `parts` or `seeThrough`."""
         line = read_line()
         if shot:
             return short(named_shot(line, shot))

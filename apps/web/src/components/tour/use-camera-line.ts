@@ -7,6 +7,7 @@ import { useReducedMotion } from "motion/react";
 import { type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { toast } from "sonner";
 import { newId } from "@/components/model/views-card";
+import type { PendingChange } from "@/components/motion/kinora-act";
 import { cyclesOf } from "@/components/motion/timeline/camera-layout";
 import { withShots } from "@/lib/kinora-shots";
 import { addShot, changeShot, piecesIn, placeShot, roomAt, roomForCopy, sameShots, splitAt, splitShot, type Stretch } from "@/lib/tour-edits";
@@ -58,9 +59,9 @@ type Input = {
   look: string;
   /** A part's name, by its path. */
   nameOf: (path: string) => string;
-  /** What a change of Kinora's that waits for an answer does to the shots, or null while none waits. */
-  waiting: readonly ChangedShot[] | null;
-  /** Whether such a change opens by itself on the stage: in the window that answers it. */
+  /** What a change of Kinora's that waits for an answer does to the shots of which tour, or null while none waits. */
+  asked: Pick<PendingChange, "tour" | "shots"> | null;
+  /** Whether such a change opens by itself on the stage, with its tour: in the window that answers it. */
   leads: boolean;
 };
 
@@ -76,26 +77,28 @@ const walksAnew = ({ before, after }: ChangedShot) => {
 };
 
 /**
- * The tour as a line of the timeline: the shots with their places, the one you chose, which loop of the tour
+ * The open tour as a line of the timeline: the shots with their places, the one you chose, which loop of the tour
  * shows, and Camera view, in which the stage shows what the tour's camera sees at the playhead and Play
  * plays the film. Every change goes through `showcase.changeShots`, so Undo takes it back.
  *
- * While a change of Kinora's waits for an answer, the line holds the tour as that would make it, to look at
+ * While a change of Kinora's to it waits for an answer, the line holds the tour as that would make it, to look at
  * and play. Camera view can go back to the tour as it is now, to compare the two.
  */
-export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf, waiting, leads }: Input) {
+export function useCameraLine({ view, showcase, on, selected, clears, look, nameOf, asked, leads }: Input) {
+  const tourId = showcase.tour.id;
+  const waiting = asked?.tour === tourId ? asked.shots : null;
   const { timing, framesOf, glassOf, walkIn, walksInto, motion, hurry } = showcase;
   const still = useReducedMotion() ?? false;
   /** The shots as you drag one, before they are kept. A change from elsewhere ends the drag. */
   const [trying, setTrying] = useState<{ shots: Shots; of: Shots } | null>(null);
   const dragging = trying?.of === showcase.shots;
   // It opens in Free view, and leaving the page leaves Camera view.
-  const [asked, setMode] = useState<CameraMode>("free");
-  const mode = on ? asked : "free";
+  const [picked, setMode] = useState<CameraMode>("free");
+  const mode = on ? picked : "free";
   /** The tour as the change that waits would make it. */
   const offered = useMemo(() => waiting && timing.cycle > 0 ? onLine(withShots(showcase.shots, waiting), timing) : null, [waiting, showcase.shots, timing]);
   /** The change you went back from in Camera view, to see the tour as it is now. Free view has no way to say so, and shows Kinora's. */
-  const [putAside, setPutAside] = useState<Input["waiting"]>(null);
+  const [putAside, setPutAside] = useState<readonly ChangedShot[] | null>(null);
   const version: LineVersion = offered && !(putAside === waiting && mode === "camera") ? "kinora" : "now";
   // What you drag as the change comes in goes on to where you let go of it.
   const shots = dragging ? trying.shots : version === "kinora" ? offered! : showcase.shots;
@@ -120,7 +123,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     setMoved(false);
   }
   // A tour made from the motion is looked along first, before you see much of it.
-  useEffect(() => hurry(mode === "camera"), [mode, hurry]);
+  const { made } = showcase;
+  useEffect(() => hurry(made && mode === "camera"), [made, mode, hurry]);
   /** Goes to one of the two views, as you ask for it. */
   const show = (next: CameraMode) => {
     setMoved(false);
@@ -140,9 +144,10 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   const framing = chosenShot && framingOf(chosenShot);
 
   /** Each shot's frame, as the 3D view frames it for the film's picture, and what it looks through: found once, when it first shows, and again once the machine looks different, such as with parts hidden. */
-  const known = useRef({ dress, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>(), last: new Map<string, readonly string[] | null>() });
+  const known = useRef({ dress, tourId, frames: new Map<string, ShotFrame>(), glass: new Map<string, readonly string[] | null>(), last: new Map<string, readonly string[] | null>() });
   const memory = () => {
-    if (known.current.dress !== dress) known.current = { dress, frames: new Map(), glass: new Map(), last: new Map() };
+    if (known.current.dress !== dress) known.current = { dress, tourId, frames: new Map(), glass: new Map(), last: new Map() };
+    if (known.current.tourId !== tourId) Object.assign(known.current, { tourId, last: new Map() });
     return known.current;
   };
   const frameOf = (shot: TourShot): ShotFrame | null => {
@@ -204,7 +209,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     const place = clock.place();
     const at = place ? Math.max(0, shotAt(place.pass.shots, place.t)) : 0;
     const id = place ? film.shots[place.pass.shots[at]!.index]!.shot.id : null;
-    const gap = place?.gap ?? false;
+    const gap = place ? place.gap : true;
     seen.put({ id, gap });
     if (glassy) {
       const moment = momentNow();
@@ -223,7 +228,13 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   useEffect(() => {
     if (glassy) return () => unglaze();
   }, [glassy]);
-  const { pause } = clock;
+  const { pause, leaveShot } = clock;
+  const [unseen] = useState(unseenStore);
+  const leaveTour = useEffectEvent(() => {
+    leaveShot();
+    unseen.put(null);
+  });
+  useEffect(() => () => leaveTour(), [tourId]);
   const stopFilm = useEffectEvent(() => pause());
   useEffect(() => {
     if (away || !on) stopFilm();
@@ -314,7 +325,6 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
 
   /** Where a new shot would go, at the playhead. Null with no room, or with as many shots as a tour holds. */
   const room = (): Stretch | null => (shots.length < SHOTS_MAX ? roomAt(shots, clock.line(), timing) : null);
-  const [unseen] = useState(unseenStore);
   /** Goes to Free view, with the whole way of the walk of the shot `id` on the stage. */
   const showWalk = (id: string) => {
     unseen.put(id);
@@ -401,6 +411,15 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   /** The loops the row shows, with one you added that has no shot yet. */
   const [added, setAdded] = useState(1);
   const cycles = Math.max(cyclesOf(shots, timing), added);
+  // Another tour starts with none of its shots chosen, on the cycles it has. Two tours may have shots of the same ids.
+  const [openId, setOpenId] = useState(tourId);
+  if (openId !== tourId) {
+    setOpenId(tourId);
+    setTrying(null);
+    setAdded(1);
+    setMet(null);
+    choose(null);
+  }
   // With the last shot of its last cycle gone, the line stands in the one before it.
   const beyond = !dragging && !clock.playing && clock.cycle > cycles;
   const comeBack = useEffectEvent(() => clock.pickCycle(cycles));
@@ -448,15 +467,18 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     }
   });
   /** The change that opened by itself: each does so once, not again after the tour played on the whole stage. */
-  const opened = useRef<Input["waiting"]>(null);
+  const opened = useRef<Input["asked"]>(null);
+  const openAsked = useEffectEvent((change: NonNullable<Input["asked"]>) => {
+    // Its tour first: once that is open, this comes here again.
+    if (!waiting) return showcase.open(change.tour);
+    opened.current = change;
+    openWaiting(waiting);
+  });
   useEffect(() => {
-    if (!waiting || !leads || !on || away || opened.current === waiting) return;
-    const frame = requestAnimationFrame(() => {
-      opened.current = waiting;
-      openWaiting(waiting);
-    });
+    if (!asked || !leads || !on || away || opened.current === asked) return;
+    const frame = requestAnimationFrame(() => openAsked(asked));
     return () => cancelAnimationFrame(frame);
-  }, [waiting, leads, on, away]);
+  }, [asked, leads, on, away, tourId]);
   /** Shows the other version of the line in Camera view. The playhead stays as far into the chosen shot as it was, wherever that stands there, and goes to one that only the other version has. */
   const setVersion = (next: LineVersion) => {
     if (!offered) return;
@@ -473,6 +495,8 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
   };
 
   return {
+    /** The id of the open tour. */
+    tourId,
     mode,
     /** Shows what the tour's camera sees, or gives the stage back, with the camera where it is. */
     setMode: show,
@@ -576,9 +600,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
       else setTrying({ shots: next, of: showcase.shots });
     },
     remove(id: string) {
-      const left = showcase.settled().filter((shot) => shot.id !== id);
-      if (left.length === 0) return;
-      keep(left);
+      keep(showcase.settled().filter((shot) => shot.id !== id));
       if (chosenId === id) choose(null);
     },
     spanOf,

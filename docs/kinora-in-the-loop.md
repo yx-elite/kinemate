@@ -49,7 +49,7 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its twenty-three tools read the part list, the cycle and the camera's shots, ask you, hand in proposals, change steps and shots, suggest views, and plan and suggest a tour |
 | **Run folder** | `runs/run-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt`, `camera.json` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
 | **Part list** | `tree.json` and `parts.json` in the cache | What the tool box answers from |
-| **Module** | the workspace, shared | `motion.json`, the tour in `look.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
+| **Module** | the workspace, shared | `motion.json`, the tours in `look.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
 | **Chat file** | `chats/<workspace>/<module>/<id>.jsonl` on this computer | Every event of every turn, one line each, written the moment it happens |
 
 Three rules hold the loop together:
@@ -144,9 +144,9 @@ answers with `suggest_views`, and you add the views you want from the card in th
 also cut the machine, to show what a guard hides: its preview shows the cut, and the view keeps it.
 `/tour` is the same: Kinora reads `tour_guide`, how to film any machine and where each product
 stands as each step starts, then answers with `suggest_tour`, and its card in the chat plays the tour
-from any shot. **Use tour** puts its shots on the timeline in place of yours, and Undo brings yours back.
-To change the tour you have, use plain words, such as "make shot 6 closer" or "walk in from the front": Kinora
-reads the camera's shots, changes only the ones it needs, and each change waits on a change card.
+from any shot. **Use tour** adds it to your tours and opens it, and Undo takes it away again.
+To change a tour you have, open it on the timeline and use plain words, such as "make shot 6 closer" or "walk in from the front": Kinora
+reads its shots, changes only the ones it needs, and each change waits on a change card.
 Picking a command only writes its words into the box, so you can add to them or change them before
 you send.
 

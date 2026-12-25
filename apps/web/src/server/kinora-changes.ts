@@ -5,8 +5,8 @@ import { asIs } from "@kinemate/words";
 import { type ShotEdits } from "@/lib/kinora-shots";
 import { editTour, lineOf, saveShots, type TourNow } from "./tour-line";
 
-/** What a change of Kinora's does, on its card and in the chat: steps and groups of the motion, or shots of the tour. */
-type Changed = { steps: ChangedStep[]; groups?: ChangedGroup[]; shots?: ChangedShot[] };
+/** What a change of Kinora's does, on its card and in the chat: steps and groups of the motion, or shots of the tour `tourId`. */
+type Changed = { steps: ChangedStep[]; groups?: ChangedGroup[]; shots?: ChangedShot[]; tourId?: string };
 
 /** A change Kinora hands in, worked out on its file as it is now. */
 export type KinoraChange = {
@@ -58,7 +58,7 @@ export async function motionChange(held: HeldLock, change: ToolboxChange): Promi
 }
 
 /**
- * A change to shots of the showcase tour, which `tour` reads as it is then, and the page `sent` with your
+ * A change to shots of the showcase tour that `tour` reads as it is then, and the page `sent` with your
  * message. The first one writes a tour made from the motion down whole, as an edit by hand does.
  */
 export async function tourChange(held: HeldLock, edits: ShotEdits, tour: () => Promise<TourNow | undefined>, sent: SentLine | undefined): Promise<KinoraChange> {
@@ -69,16 +69,18 @@ export async function tourChange(held: HeldLock, edits: ShotEdits, tour: () => P
     const [had, has] = [before!.get(shot.id), after!.get(shot.id)];
     return { ...shot, ...(had?.shown && { stood: had.shown }), lasts: { ...(had && { before: toMs(had.ends - had.starts) }), ...(has && { after: toMs(has.ends - has.starts) }) } };
   });
+  const shown = { steps: [], shots, tourId: was!.id };
   return {
-    shown: { steps: [], shots },
+    shown,
     ...(changed.length === 0 && { nothing: "Nothing changed: the shots are like that already." }),
     asks: true,
     async write() {
       const now = await tour();
       const { shots: next, changed: again } = editTour(now, edits);
-      if (!isDeepStrictEqual(again, changed)) throw new MotionChangeError(asIs("A shot this change touches changed while it waited. Read the camera line again, then hand in the change again."));
-      await saveShots(held, next);
-      return { steps: [], shots, ...(now!.made && { made: now!.shots }) };
+      // Without a sent tour it is the main one, which may be another by now.
+      if (now!.id !== was!.id || !isDeepStrictEqual(again, changed)) throw new MotionChangeError(asIs("A shot this change touches changed while it waited. Read the camera line again, then hand in the change again."));
+      await saveShots(held, now!.id, next);
+      return { ...shown, ...(now!.made && { made: now!.shots }) };
     },
   };
 }

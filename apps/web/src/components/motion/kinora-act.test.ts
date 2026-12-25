@@ -1,4 +1,4 @@
-import type { ChangedShot, RunEvent, TourShot } from "@kinemate/schema";
+import { type ChangedShot, FIRST_TOUR, type RunEvent, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { actsOf } from "./kinora-act";
 
@@ -37,10 +37,10 @@ describe("actsOf", () => {
       { type: "change-end", id: "1.c1", result: "applied", steps: [], shots: one, made: [shot] },
     ];
     const next: RunEvent[] = [{ type: "change", id: "1.c2", why: "Shorter.", steps: [], shots: two, ask: false }, { type: "change-end", id: "1.c2", result: "applied", steps: [], shots: two }];
-    expect(actsOf([], before, "r")).toEqual([{ kind: "tour", key: "r:1", shots: one, made: [shot] }]);
+    expect(actsOf([], before, "r")).toEqual([{ kind: "tour", key: "r:1", tour: FIRST_TOUR, shots: one, made: [shot] }]);
     expect(actsOf(before, [...next, { type: "undone", ids: ["1.c1", "1.c2"] }], "r")).toEqual([
-      { kind: "tour", key: "r:3", shots: two },
-      { kind: "tour", key: "r:4", shots: [...one, ...two], made: [shot], undone: true },
+      { kind: "tour", key: "r:3", tour: FIRST_TOUR, shots: two },
+      { kind: "tour", key: "r:4:showcase", tour: FIRST_TOUR, shots: [...one, ...two], made: [shot], undone: true },
     ]);
     // An undone change to the motion comes with the saved motion instead.
     expect(actsOf(before, [{ type: "undone", ids: ["1.c9"] }], "r")).toEqual([]);

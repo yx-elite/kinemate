@@ -1,4 +1,4 @@
-import { mkdir } from "node:fs/promises";
+import { mkdir, readFile, writeFile } from "node:fs/promises";
 import { beforeEach, describe, expect, it } from "vitest";
 import { LockLostError } from "./errors.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -6,7 +6,7 @@ import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { changeLook, readLook } from "./look.ts";
 import { modulePaths } from "./paths.ts";
 import { readPlacement, savePlacement } from "./placement.ts";
-import { OldLookFile } from "@kinemate/schema";
+import { FIRST_TOUR, OldLookFile } from "@kinemate/schema";
 import { tempFolder } from "./test-helpers.ts";
 
 let root: string;
@@ -43,6 +43,13 @@ describe("look.json", () => {
     const held = await takenOver();
     await expect(changeLook(held, (look) => ({ ...look, light }))).rejects.toBeInstanceOf(LockLostError);
     expect(await readLook(root, "infeed")).toEqual({ format: 1 });
+  });
+
+  it("keeps the tour of a file from before there were several as the first one, at the next change of anything", async () => {
+    const { look: file } = modulePaths(root, "infeed");
+    await writeFile(file, JSON.stringify({ format: 1, tour: { look: "caption" } }));
+    await changeLook(await takeLock(root, "infeed"), (look) => ({ ...look, light }));
+    expect(JSON.parse(await readFile(file, "utf8"))).toEqual({ format: 1, light, tours: [{ id: FIRST_TOUR, look: "caption" }] });
   });
 });
 

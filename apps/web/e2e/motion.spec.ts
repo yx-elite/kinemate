@@ -38,8 +38,11 @@ test.afterEach(async ({ page, browser, baseURL }) => {
 const PAD = 8;
 const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
-/** The module's tour as look.json keeps it: empty while the tour is made from the motion. */
-const savedTour = async (): Promise<{ look?: string; shots?: { title: string; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] }> => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tour ?? {};
+type SavedTour = { name?: string; look?: string; shots?: { title: string; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
+/** The module's tours as look.json keeps them, the main one first, without the ids: none while there is only the one made from the motion. */
+const savedTours = async (): Promise<SavedTour[]> => (JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "look.json"), "utf8").catch(() => "{}")).tours ?? []).map(({ name, look, shots }: SavedTour) => ({ ...(name && { name }), ...(look && { look }), ...(shots && { shots }) }));
+/** The main one: empty while it is made from the motion. */
+const savedTour = async () => (await savedTours())[0] ?? {};
 
 /** The first shot of that tour. */
 const firstShot = async () => (await savedTour()).shots?.[0] ?? { title: "" };
@@ -457,10 +460,10 @@ async function onCameraRow(page: Page) {
     /** The film's picture on the stage. */
     film: page.getByRole("group", { name: "Camera view" }),
     view: (name: "Camera view" | "Free view") => dock.getByRole("radio", { name, exact: true }),
-    /** Picks `entry` of the row's own menu, and `then` of the list it opens. */
+    /** Picks `entry` of the menu of the tours, such as one of them, and `then` of the list it opens. */
     async choose(entry: string, then?: string) {
-      await dock.getByRole("button", { name: "Camera menu" }).click();
-      await page.getByRole("menuitem", { name: entry }).click();
+      await dock.getByRole("button", { name: /^Tours: / }).click();
+      await page.getByRole("menuitem", { name: entry }).or(page.getByRole("menuitemradio", { name: entry })).click();
       if (then) await page.getByRole("menuitem", { name: then }).click();
     },
     /** Puts the playhead at `at` of the cycle, from 0 to 1, with a click on the ruler. */
@@ -1400,7 +1403,7 @@ test("/views asks Kinora for views: its card previews each one in 3D, a view tha
   expect(cuts).toEqual([undefined, undefined, [-1, 0, 0]]);
 });
 
-test("the camera's row shows a tour made from the motion: a change on a shot's card makes the tour yours, kept in look.json, and the row's menu sets the words' look and makes it from the motion again", { tag: ["@motion", "@look"] }, async ({ page }) => {
+test("the camera's row shows a tour made from the motion: a change on a shot's card makes the tour yours, kept in look.json, and the menu of the tours sets the words' look and makes another one from the motion", { tag: ["@motion", "@look"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { dock, shots, shot, view, choose } = await onCameraRow(page);
   // The first loop holds three shots, and the full cycle at the end stands in the second.
@@ -1433,10 +1436,48 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
 
   await choose("Words", "Caption");
   await expect.poll(async () => (await savedTour()).look).toBe("caption");
-  await choose("Make it again from the motion");
-  await page.getByRole("button", { name: "Make again" }).click();
-  await expect.poll(savedTour).toEqual({ look: "caption" });
+  await choose("New tour", "From the motion");
+  await page.getByRole("textbox", { name: "New name for Tour 2" }).press("Enter");
+  await expect.poll(savedTours).toEqual([expect.objectContaining({ look: "caption" }), { name: "Tour 2" }]);
   await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Infeed, /);
+});
+
+test("a copy of the tour gets a name and shots of its own, becomes the main one, and comes back with Undo after you delete it", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { dock, shots, shot, choose } = await onCameraRow(page);
+  const open = (name: string) => expect(dock.getByRole("button", { name: `Tours: ${name}`, exact: true })).toBeVisible();
+  const kept = async () => (await savedTours()).map(({ name, shots }) => [name, shots?.[0]?.title]);
+  await choose("New tour", "Copy of this tour");
+  await page.getByRole("textbox", { name: "New name for Showcase tour 2" }).fill("Short clip");
+  await page.keyboard.press("Enter");
+  await open("Short clip");
+
+  // Its first shot changes there only: the other tour is still the one made from the motion.
+  await shots.first().click();
+  await shot.getByRole("textbox", { name: "Title of the shot" }).fill("Opening");
+  await shot.getByRole("textbox", { name: "Title of the shot" }).press("Enter");
+  await expect.poll(kept).toEqual([[undefined, undefined], ["Short clip", "Opening"]]);
+  await choose("Showcase tour");
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Infeed, /);
+  await choose("Short clip");
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening, /);
+
+  // The main one is open when you come back.
+  await choose("Set as main");
+  await expect.poll(kept).toEqual([["Short clip", "Opening"], [undefined, undefined]]);
+  await page.reload();
+  await open("Short clip");
+  await expect(shots.first()).toHaveAccessibleName(/^Shot 1: Opening, /, { timeout: 30_000 });
+
+  await choose("Delete…");
+  const asks = page.getByRole("dialog", { name: "Delete Short clip?" });
+  await expect(asks).toContainText("Showcase tour becomes the main tour.");
+  await asks.getByRole("button", { name: "Delete tour" }).click();
+  await open("Showcase tour");
+  await expect.poll(kept).toEqual([]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  await open("Short clip");
+  await expect.poll(kept).toEqual([["Short clip", "Opening"], [undefined, undefined]]);
 });
 
 test("after the browser's Back the tour shows as it is saved, and the next change keeps the ones before it", { tag: ["@motion"] }, async ({ page }) => {
@@ -1749,7 +1790,7 @@ test("on Model the tour's button plays the tour on Motion, and the address forge
   await expect(page).not.toHaveURL(/tour=/);
 });
 
-test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour keeps it in look.json, and Undo brings the tour before back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tour adds it to the tours in look.json, and Undo takes it away again", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const stopper = await truthGroup("stop1");
   const shots = [
@@ -1768,14 +1809,14 @@ test("/tour asks Kinora for a tour: its card plays the tour from a shot, Use tou
 
   // A click on a shot plays the tour, and Escape ends it, without keeping it.
   await playTourOnce(page, offer.getByRole("button", { name: "Play from “Stopper”" }));
-  const kept = async () => (await savedTour()).shots?.map((shot) => shot.title) ?? null;
-  expect(await kept()).toBeNull();
+  const kept = async () => (await savedTours()).map(({ name, shots }) => [name, shots?.map((shot) => shot.title)]);
+  expect(await kept()).toEqual([]);
 
   await offer.getByRole("button", { name: "Use tour" }).click();
-  await expect.poll(kept).toEqual(["The whole line", "Stopper"]);
+  await expect.poll(kept).toEqual([[undefined, undefined], ["Kinora\u2019s tour", ["The whole line", "Stopper"]]]);
   await expect(offer).toContainText("In use");
-  await offer.getByRole("button", { name: "Bring the tour before back" }).click();
-  await expect.poll(kept).toBeNull();
+  await offer.getByRole("button", { name: "Take the tour away again" }).click();
+  await expect.poll(kept).toEqual([]);
   await expect(offer.getByRole("button", { name: "Use tour" })).toBeVisible();
 });
 

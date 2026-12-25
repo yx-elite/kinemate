@@ -1,4 +1,4 @@
-import { blocksOf, type ChangedShot, dollyOf, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
+import { blocksOf, type ChangedShot, dollyOf, FIRST_TOUR, loopOf, onLine, type RunEvent, type ShotEdit, SHOTS_MAX, type Timing, TOUR_SETTLE, type TourShot } from "@kinemate/schema";
 import { changeShot, placeShot, sameShots } from "./tour-edits";
 import { type Follow, movedAs, takenAlong, wentBy } from "./tour-follow";
 
@@ -83,7 +83,6 @@ export function kinoraShots(line: Shots, edits: ShotEdits, timing: Cycle, follow
   const made = edits.reduce<TourShot[]>((now, edit) => edited(now, edit, timing, asked, follow), [...line]);
   // A shot that grew before the one beside it made room gets the rest of its time now: the order of the edits is no matter.
   const shots = [...asked].reduce((now, [id, at]) => placeShot(now, id, at, timing), made);
-  if (shots.length === 0) throw new Error("A tour keeps at least one shot.");
   if (shots.length > SHOTS_MAX) throw new Error(`A tour holds ${SHOTS_MAX} shots at most.`);
   const coveredIn = (tour: Shots) => blocksOf(tour, timing).flatMap(({ shot, covered }) => (covered ? [shot] : []));
   const before = new Set(coveredIn(line).map(({ id }) => id));
@@ -139,11 +138,15 @@ export function undoShots(line: Shots, made: readonly ChangedShot[], timing: Cyc
   return { back, clashes };
 }
 
-/** The tour made from the motion that Kinora's changes in a chat wrote down last, also one you undid since: with all of them taken back, the tour is that one again. */
-export const madeTour = (events: readonly RunEvent[]): TourShot[] | undefined => events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && event.made ? [event.made] : [])).at(-1);
+/** The tour a change of Kinora's touched, by its id: a chat from before there were several doesn't say. */
+export const tourOfChange = ({ tourId }: { tourId?: string }) => tourId ?? FIRST_TOUR;
+
+/** The shots made from the motion that Kinora's changes in a chat wrote down last in the tour `id`, also ones you undid since: with all of them taken back, the tour is those again. */
+export const madeTour = (events: readonly RunEvent[], id: string): TourShot[] | undefined =>
+  events.flatMap((event) => (event.type === "change-end" && event.result === "applied" && event.made && tourOfChange(event) === id ? [event.made] : [])).at(-1);
 
 /**
- * The tour's `own` shots with Kinora's changes `changed`, oldest first, taken back, each on the place it had.
+ * A tour's `own` shots with Kinora's changes `changed` to it, oldest first, taken back, each on the place it had.
  * No `shots` are left once they are those made from the motion again (`made`, see `madeTour`), and there are none for a tour that is made from the motion already. With `clashes` the
  * helper undoes nothing. The page, which hears of an undo once it is done, keeps only those shots as they are.
  */

@@ -423,7 +423,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await check(page, "Motion, while you make a move", names);
     await button(page, "Cancel").last().click();
     await checkOpened(page, "The cycle's target", "dialog", () => dock.getByRole("button", { name: inTest("Cycle time") }).click(), names);
-    await checkOpened(page, "The camera's menu", "menu", () => dock.getByRole("button", { name: /^\[Çåmérå/ }).last().click(), names);
+    await checkOpened(page, "The tours' menu", "menu", () => dock.getByRole("button", { name: inTest("Tours") }).click(), names);
     await radio(dock, "Steps").click();
     await check(page, "Motion, as a list of steps", names);
     await radio(dock, "Timeline").click();
