@@ -168,4 +168,6 @@ Start with [Contributing](.github/CONTRIBUTING.md). It has the setup, the checks
 
 ## Licence
 
+Copyright 2026 Yi Xian and Kinemate contributors.
+
 Kinemate is licensed under the [Apache License 2.0](LICENSE). See [NOTICE](NOTICE) for third-party attributions.
