@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { readFile, realpath, stat } from "node:fs/promises";
+import { readFile, realpath, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
@@ -17,14 +17,17 @@ async function run(
     onEvent,
     sessions,
     motion,
+    request,
     kind = "claude-code",
     apiKey,
     runsOn,
     provider,
     ...options
-  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey" | "runsOn" | "provider">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean } = {},
+  }: Partial<Omit<RunSettings, "onEvent">> & Partial<Pick<ClaudeConnection, "kind" | "apiKey" | "runsOn" | "provider">> & { end?: string; onEvent?: (event: RunEvent, run: Run) => void; sessions?: string; motion?: boolean; request?: object } = {},
 ) {
   const folder = await writeRunFolder(await scratchFolder(), motion);
+  const file = path.join(folder, "request.json");
+  if (request) await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), ...request }));
   await playScript(folder, { steps, end }, sessions);
   const events: RunEvent[] = [];
   let started: Run | undefined;
@@ -66,6 +69,16 @@ describe("a run", () => {
     expect(await realpath(start.cwd)).toBe(await realpath(path.join(folder, "claude")));
     const [{ mcpServers }] = await records();
     expect(mcpServers).toEqual({ kinemate: expect.objectContaining({ command: PYTHON, args: ["-m", "kinemate_toolbox", folder] }) });
+  });
+
+  it("tells why the tool box didn't start, in its own words", async () => {
+    // A request with a field this tool box doesn't know, as a newer Kinemate would write.
+    const { run: started } = await run([{ say: "Never said." }], { request: { fromTheFuture: true } });
+    const end = await started.ended;
+    expect(end).toMatchObject({ end: "failed", message: expect.stringContaining("Kinora's tools didn't start") });
+    expect(end.log?.[0]).toBe("The AI program said of the tool box: failed");
+    expect(end.log?.join("\n")).toMatch(/The tool box can't start: request\.json doesn't fit its shape: .*fromTheFuture/);
+    expect(end.log?.at(-1)).toBe("It ended with code 1.");
   });
 
   it("passes the key only in API key mode", async () => {
@@ -213,7 +226,7 @@ describe("a run", () => {
 
   it("stops at once when the tool box didn't start", async () => {
     const { run: started } = await run([{ call: "overview" }], { python: path.join(REPO, "no-such-python") });
-    expect(await started.ended).toMatchObject({ end: "failed", message: "The tool box didn't start (failed)." });
+    expect(await started.ended).toMatchObject({ end: "failed", message: "Kinora's tools didn't start. Restart Kinemate. If it happens again, install it again.", log: expect.arrayContaining([expect.stringContaining("ENOENT")]) });
   });
 
   it("fails the start itself in API key mode with no key, and starts no Claude Code", async () => {

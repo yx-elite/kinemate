@@ -53,13 +53,18 @@ export class RunReader {
   limit?: PlanLimit;
   /** Set when Claude Code has said how the run ended, or that the tool box didn't start. */
   ending?: Ending;
+  /** What Claude Code said of the tool box, when it isn't connected to it. */
+  noToolbox?: string;
 
   read(message: SDKMessage): RunEvent[] {
     switch (message.type) {
       case "system":
         if (message.subtype === "init") {
           const toolbox = message.mcp_servers.find((server) => server.name === TOOLBOX);
-          if (toolbox?.status !== "connected") this.ending = { end: "failed", message: t("ai.run.toolboxMissing", { status: toolbox?.status ?? "missing" }) };
+          if (toolbox?.status !== "connected") {
+            this.noToolbox = toolbox?.status ?? "missing";
+            this.ending = { end: "failed", message: t("ai.run.toolboxMissing") };
+          }
           if (message.session_id && message.session_id !== this.session.resumed) return [{ type: "session", id: message.session_id }];
         }
         return [];

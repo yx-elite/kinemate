@@ -1033,6 +1033,10 @@ Each line is one message Claude Code sent, in order, cut down to the fields Kine
 | `rate_limit_event` | Whether the plan's limit still allows work, and when it resets |
 | `result` | The end: how the run ended, Claude's last message, the cost, the time and the token totals |
 
+When the tool box didn't connect, the run ends at once. Claude Code doesn't say why, so Kinemate starts
+the tool box once more by itself (`toolbox-failure.ts`) and sends what it says as the `log` of the `end`
+event: for **Details** in the chat, and for the helper's log.
+
 Real ids are long and change every run, so the recorder renames them with one counter: `m1`,
 `m3` for Claude's turns (messages) and `t2`, `t4` for tool calls. A turn that calls several tools
 at once comes as several `assistant` lines with the same `m` id, each followed by its answer.

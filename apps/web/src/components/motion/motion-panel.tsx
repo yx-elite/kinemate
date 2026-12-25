@@ -13,6 +13,7 @@ import { toast } from "sonner";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
 import { DeleteButton } from "@/components/delete-button";
+import { ErrorDetails } from "@/components/error-details";
 import { SearchField } from "@/components/search-field";
 import { PanelHead, usePanel } from "@/components/model/panel";
 import { CARD_TITLE } from "@/components/model/stage-card";
@@ -683,6 +684,11 @@ function EndNote({ chat }: { chat: ChatState }) {
               {t("chat.ended.openUsage")}
             </Button>
             {limit && <span className="ml-auto text-xs text-muted-foreground tabular-nums">{t("chat.ended.used", { percent: Math.round(Math.min(1, limit.used) * 100) })}</span>}
+          </div>
+        )}
+        {end.log && (
+          <div className="-ml-2.5 pt-1.5">
+            <ErrorDetails title={t("chat.ended.details")} message={end.message ?? endText(end.end)} lines={end.log} />
           </div>
         )}
       </section>

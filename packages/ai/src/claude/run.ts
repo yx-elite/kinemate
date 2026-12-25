@@ -7,6 +7,7 @@ import type { Capabilities, Ending, Run, RunSettings } from "../adapter.ts";
 import { errorText } from "../problems.ts";
 import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
+import { whyNoToolbox } from "../toolbox-failure.ts";
 import { TOOLBOX, TOOLBOX_TOOLS } from "../tools.ts";
 import { cleanEnvironment } from "./environment.ts";
 import { claudeProcess } from "./process.ts";
@@ -104,7 +105,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     ...(resume && { resume }),
   };
 
-  const ending = (async (): Promise<Ending> => {
+  const played = (async (): Promise<Ending> => {
     try {
       for await (const message of query({ prompt, options })) {
         connection.onMessage?.(message);
@@ -121,7 +122,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
   })();
 
   return {
-    ending,
+    ending: played.then(async (ending) => (reader.noToolbox ? { ...ending, log: await whyNoToolbox(settings.python, settings.folder, reader.noToolbox) } : ending)),
     pid: () => claude.child()?.pid,
     stop: () => stopProgram(claude.child()),
     cost: () => notExact(reader.cost()),

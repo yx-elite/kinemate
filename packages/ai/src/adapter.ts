@@ -92,7 +92,7 @@ export type Run = {
 };
 
 /** How a turn ended, as the program said. */
-export type Ending = { end: RunEnd; message?: string };
+export type Ending = { end: RunEnd; message?: string; log?: string[] };
 
 /**
  * One way to the AI, such as your own Claude Code. Every provider implements this shape; the rest

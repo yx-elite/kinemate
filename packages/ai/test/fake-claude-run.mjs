@@ -9,6 +9,7 @@
 //                           `usage` is what each turn costs in tokens. `web` uses one of Claude Code's own web
 //                           tools, such as WebSearch, and answers it with made-up results, or the error `fails`.
 //                           `crash` prints its words as an error and exits with code 3 at once, as a crash does.
+//                           With `noToolbox`, it says the tool box didn't start, and never starts it.
 //                           With `hangAtStart`, the stand-in never answers anything (fake-claude.mjs).
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
 //                           number, the system prompt, the first message, the session it resumed and the
@@ -31,7 +32,7 @@ const TURN = { input_tokens: 10, output_tokens: 200, cache_read_input_tokens: 20
 export async function playRun({ send, ask, servers, system, prompt, session }) {
   const script = JSON.parse(readFileSync(process.env.FAKE_CLAUDE_SCRIPT, "utf8"));
   const usage = script.usage ?? TURN;
-  const toolbox = await startToolbox(servers?.kinemate);
+  const toolbox = script.noToolbox ? { tools: [] } : await startToolbox(servers?.kinemate);
   note({ mcpServers: servers, toolbox: toolbox.pid, system, prompt, resume: session?.resumed ?? null, cwd: process.cwd() });
   send({
     type: "system",

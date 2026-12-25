@@ -89,7 +89,8 @@ export const ai = {
     proposalNotSaved: "Kinemate couldn't save the proposal: {{why}}",
     notStopped: "Kinemate couldn't end the program: {{why}}",
     endedEarly: "{{program}} ended in the middle of the turn: {{why}}",
-    toolboxMissing: "The tool box didn't start ({{status}}).",
+    // {{agent}} looks at the machine and changes its motion through a small program of Kinemate's own, its tools.
+    toolboxMissing: "{{agent}}'s tools didn't start. Restart Kinemate. If it happens again, install it again.",
     refused: "The model refused the request.",
     tooLong: "The model reached the most it may write in one answer.",
     tooManySteps: "{{agent}} took too many steps in one turn.",

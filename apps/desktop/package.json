@@ -10,7 +10,7 @@
     "build:web": "node build.mjs",
     "build:python": "node build-python.mjs",
     "check": "node check-app.mjs",
-    "start": "electron .",
+    "start": "node build-changed.mjs && electron .",
     "dist": "electron icons.cjs && electron-builder"
   },
   "devDependencies": {

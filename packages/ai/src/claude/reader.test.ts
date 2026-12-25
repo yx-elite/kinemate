@@ -156,7 +156,8 @@ describe("the run reader", () => {
   it("stops the run when the tool box didn't connect", () => {
     const reader = new RunReader();
     reader.read(message({ type: "system", subtype: "init", mcp_servers: [{ name: "kinemate", status: "failed" }] }));
-    expect(reader.ending).toEqual({ end: "failed", message: "The tool box didn't start (failed)." });
+    expect(reader.ending).toEqual({ end: "failed", message: "Kinora's tools didn't start. Restart Kinemate. If it happens again, install it again." });
+    expect(reader.noToolbox).toBe("failed");
   });
 
   it("reads the plan's usage from the window the event names, then the fullest, then `utilization`", () => {

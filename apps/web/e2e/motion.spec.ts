@@ -1,7 +1,7 @@
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeSays, readSettings } from "./provider";
@@ -2309,6 +2309,19 @@ test("a message that can't be sent comes back with what you wrote meanwhile, an 
   await expect(steps(motion)).toContainText("Find what moves: Only the top belt");
   await expect(footer(motion)).toContainText("Done");
   await expect(edit).toHaveCount(0);
+});
+
+test("when Kinora's tools don't start, it says what to do, and Details says why", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await writeFile(fakeClaudeScript, JSON.stringify({ steps: [], noToolbox: true }));
+  await onMotion(page);
+  const motion = card(page);
+  await startRun(page, "");
+  const why = motion.getByRole("region", { name: "Why it stopped" });
+  await expect(why).toContainText("Kinora's tools didn't start. Restart Kinemate.", { timeout: 20_000 });
+  await why.getByRole("button", { name: "Details" }).click();
+  const details = page.getByRole("dialog", { name: "What went wrong" });
+  await expect(details).toContainText("The AI program said of the tool box: failed");
+  await expect(details.getByRole("button", { name: "Report on GitHub" })).toHaveAttribute("href", /title=.*tools\+didn/);
 });
 
 test("a run that reaches the spending limit says so", { tag: ["@motion", "@chat"] }, async ({ page }) => {

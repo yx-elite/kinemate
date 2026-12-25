@@ -72,7 +72,7 @@
       "proposalNotSaved": "Kinemate 无法保存方案：{{why}}",
       "notStopped": "Kinemate 无法结束该程序：{{why}}",
       "endedEarly": "{{program}} 中途结束：{{why}}",
-      "toolboxMissing": "工具箱未能启动（{{status}}）。",
+      "toolboxMissing": "{{agent}} 的工具未能启动。重启 Kinemate；如果仍然出现，重新安装即可。",
       "refused": "AI 模型拒绝了请求。",
       "tooLong": "AI 模型的回答达到了单次长度上限。",
       "tooManySteps": "{{agent}} 在一轮中执行了太多操作。",
@@ -280,6 +280,7 @@
       "kept": "{{agent}} 在这里停止了。已识别的内容会保留。",
       "goOn": "可继续的时间：{{time}}。",
       "openUsage": "打开用量",
+      "details": "出错详情",
       "used": "已用 {{percent}}%"
     },
     "box": {

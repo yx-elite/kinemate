@@ -9,12 +9,14 @@ import path from "node:path";
 import { build } from "esbuild";
 import { onlyUsedTexts } from "../../packages/words/scripts/only-used-texts.mjs";
 import { flatten } from "./flatten.mjs";
+import { building } from "./same-code.mjs";
 import { carryVisualCpp } from "./visual-cpp.mjs";
 
 const repo = path.join(import.meta.dirname, "..", "..");
 const web = path.join(repo, "apps", "web");
 const bundle = path.join(import.meta.dirname, ".cache", "bundle");
 
+const built = building("web");
 rmSync(path.join(web, ".next", "standalone"), { recursive: true, force: true });
 execFileSync("pnpm", ["--filter", "web", "build"], {
   env: { ...process.env, KINEMATE_DESKTOP: "1" },
@@ -64,3 +66,4 @@ await build({
   plugins: [onlyUsedTexts(ours.map((file) => readFileSync(path.join(import.meta.dirname, file), "utf8")).join("\n"))],
   logLevel: "warning",
 });
+built();
