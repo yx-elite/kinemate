@@ -1,6 +1,6 @@
 import { stageCut } from "@kinemate/design/tokens";
 import type { SectionCut } from "@kinemate/schema";
-import { Color, Group, type Matrix4, Mesh, MeshBasicMaterial, Plane, type Ray, type Raycaster, Vector3 } from "three";
+import { Color, Group, type Matrix4, MeshBasicMaterial, Plane, type Ray, type Raycaster, Vector3 } from "three";
 import { arrowMeshes } from "./move-arrow.ts";
 
 /** How long each half of the handle is, as a part of the camera's distance to it: it keeps one size on screen. */

@@ -1,6 +1,8 @@
 import type { RunCost, Tokens } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
 
+type Price = { in: number; out: number; cacheRead: number };
+
 /**
  * List prices of the common OpenAI and Gemini models, in US dollars per million tokens: input, output
  * (thinking included) and cache reads. Kinemate estimates a run's cost from its tokens with them,
@@ -15,10 +17,6 @@ import { numberText, t } from "@kinemate/words";
  * Gemini 3.6 and 3.8 Flash cost less until 2026-12-31: their prices here are those from 2027-01-01,
  * so an estimate errs on the high side. Check the pages again and change the date when you edit it.
  */
-export const PRICES_CHECKED = "2026-12-18";
-
-type Price = { in: number; out: number; cacheRead: number };
-
 const PRICES: Readonly<Record<string, Price>> = {
   // OpenAI. A model with no cached price is priced at its input price for cache reads.
   "gpt-6.3-astra": { in: 8, out: 40, cacheRead: 0.4 },

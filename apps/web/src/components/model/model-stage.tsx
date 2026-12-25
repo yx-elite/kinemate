@@ -251,7 +251,7 @@ export function ModelStage({
   const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
   const section = useSection();
   const facePick = useFacePick(
-    (picked) => ("cut" in picked ? section.picked(picked.cut) : "face" in picked ? makeMove.picked(picked.face) : void placement.change(picked)),
+    (picked) => ("cut" in picked ? section.onCut(picked.cut) : "face" in picked ? makeMove.picked(picked.face) : void placement.change(picked)),
     (kind) => kind === "cut" && section.pickStopped(),
   );
   /** The Section button: opens the tool, from the cut there is or from a face you pick, or, while it is open, keeps what it shows. */

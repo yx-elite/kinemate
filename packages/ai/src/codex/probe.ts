@@ -15,8 +15,6 @@ import { answerCodex, type CodexAccount, codexEnvironment } from "./run.ts";
 /** A short-lived app server, with what it said, and a way to ask it one question. */
 export type Probe = {
   peer: CodexPeer;
-  /** Codex's version, from its answer to `initialize`. */
-  version?: string;
   prepared: PreparedHome;
   /**
    * Asks one question in a thread that isn't kept, and gives what was said, or how the turn failed,
@@ -56,7 +54,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
         // No tools in a probe: anything asked is refused.
         request: (method, params) => answerCodex(method, params, { aborted: () => false, permit: async () => false }),
       });
-      const version = await initialize(peer);
+      await initialize(peer);
       const live = peer;
       const ask: Probe["ask"] = async (text) => {
         const thread = await live.request<{ thread: { id: string }; model?: string }>("thread/start", { cwd: folder, approvalPolicy: "on-request", sandbox: "read-only", ephemeral: true });
@@ -81,7 +79,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
         await Promise.race([done, ended]);
         return { said, ...(failed && { failed }), ...(thread.model && { model: thread.model }), ...(tokens && { tokens }) };
       };
-      return work({ peer: live, ...(version && { version }), prepared, ask });
+      return work({ peer: live, prepared, ask });
     };
     return await Promise.race([run(), timeout]);
   } finally {

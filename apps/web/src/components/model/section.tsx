@@ -28,8 +28,8 @@ function placeOf({ normal, at }: SectionCut): { axis: (typeof AXES)[number] | nu
  * the cut there is, or from none, and then a face is picked first. Meanwhile the cut on the stage is
  * a preview with its handle. `done` keeps what it shows, and `cancel` puts back the cut from before
  * `open`, also after `remove` or a saved view took the cut away meanwhile. A cut from the stage
- * itself, a drag or a saved view, comes in through `onCut`. It lives only on this page, as the
- * camera does.
+ * itself, a drag, a picked face or a saved view, comes in through `onCut`. It lives only on this
+ * page, as the camera does.
  */
 export function useSection() {
   const [cut, setCut] = useState<SectionCut | null>(null);
@@ -47,8 +47,6 @@ export function useSection() {
     },
     /** Takes the cut away. The tool stays open, so Cancel can put it back. */
     remove: () => setCut(null),
-    /** A picked face's cut. */
-    picked: setCut,
     /** Picking stopped with no face: with no cut now and none before, there is nothing to set. */
     pickStopped() {
       if (!cut && !before?.cut) setBefore(undefined);

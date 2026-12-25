@@ -176,43 +176,9 @@ export function allowedIn(allowed: readonly (Allowance | string)[] | undefined, 
 /** What a slide or turn does that its approved steps count on, beyond its kind: the way it goes, how far, and for a turn the point it turns about. */
 const SHAPE = ["axis", "origin", "travel"] as const;
 
-/**
- * What changed, between a group an approved step moves and another version of it, that changes the
- * step: its kind, or it is gone ("its group"), or its axis, origin or travel. A carried thing has none.
- */
-function groupFields(approved: Group | undefined, other: Group | undefined): string[] {
-  if (!approved || approved.kind === "carried") return [];
-  if (!other || other.kind !== approved.kind) return ["its group"];
-  const own = (group: Group, key: string) => stable((group as Record<string, unknown>)[key] ?? null);
-  const changed = SHAPE.filter((key) => own(approved, key) !== own(other, key));
-  return changed.length === 0 ? [] : [`its group's ${either(changed.map((key) => `"${key}"`))}`];
-}
-
 /** `group` with the way, travel and point it turns about of `approved`, or `approved` itself when the two are not of one kind. */
 const withShape = (group: Group, approved: Group): Group =>
   group.kind !== approved.kind ? approved : ({ ...group, ...Object.fromEntries(SHAPE.flatMap((key) => (key in approved ? [[key, (approved as Record<string, unknown>)[key]]] : []))) } as Group);
-
-/**
- * How a proposal breaks the engineer's approvals, in plain words for Kinora: an approved step whose
- * time, profile, `to` or what it moves changed, or whose group's axis, origin or travel changed, or
- * that is gone, unless the proposal's `allowed` lets it (`allowedIn`). Moving its start is fine.
- * The tool box checks the same, in the same words (`approval_problems`);
- * packages/schema/test/approval-problems.json holds cases both must pass.
- */
-export function approvalProblems(motion: Pick<MotionFile, "steps" | "groups">, proposal: Pick<Proposal, "cycle" | "allowed" | "groups">): string[] {
-  const allowed = allowedIn(proposal.allowed, motion.steps);
-  const now = new Map(proposal.cycle.map((found) => [found.id, found]));
-  const saved = new Map(motion.groups.map((found) => [found.id, found]));
-  const theirs = new Map(proposal.groups.map((found) => [found.id, found]));
-  const problems: string[] = [];
-  for (const found of motion.steps) {
-    if (!found.approved || allowed.has(found.id)) continue;
-    const other = now.get(found.id);
-    const fields = other && [...changedFields(found, other), ...(found.do === "move" ? groupFields(saved.get(found.group), theirs.get(found.group)) : [])];
-    if (!fields || fields.length > 0) problems.push(refusal(found.id, fields));
-  }
-  return problems;
-}
 
 /**
  * Your edit of a step, as the step to save: once its time, profile, `to` or what it moves differs
@@ -475,8 +441,7 @@ const holderNamed = (motion: Pick<MotionFile, "belts" | "groups">, id: string): 
  * reason and a guessed time, and keeps the parts that turn see-through for it. Parts to turn
  * see-through come as a proposal on the step, until the engineer accepts them. Throws, in words
  * Kinora can act on, for a step that isn't there or an approved step changed without the engineer's
- * yes (`allowed`), as `approvalProblems` says it. That the result fits together is checked when it is
- * saved.
+ * yes (`allowed`). That the result fits together is checked when it is saved.
  */
 export function kinoraChange(saved: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, change: ToolboxChange): { changes: MotionChange[]; steps: ChangedStep[]; groups: ChangedGroup[] } {
   const byId = new Map(saved.steps.map((found) => [found.id, found]));

@@ -41,7 +41,7 @@ export function partCopies(nodes: readonly TreeNode[]): PartCopies {
 }
 
 /** Where the material of a part comes from: a choice made on it or a copy, or the nearest sub-assembly's. */
-export type PartSource = {
+type PartSource = {
   /** The choice made on the part or one of its copies. */
   own?: MaterialChoice;
   /** The path of the sub-assembly whose choice it follows when it has none of its own, and that choice. */

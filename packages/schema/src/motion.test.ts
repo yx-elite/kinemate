@@ -1,7 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type MotionStep, MoveProfile, Proposal, timing } from "./ai-run.ts";
-import { acceptSteps, along, applyChanges, approvalProblems, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionStamp, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
+import { acceptSteps, along, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionStamp, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
 const proposal = Proposal.parse(JSON.parse(readFileSync(new URL("../test/proposal-problems.json", import.meta.url), "utf-8")).proposal);
@@ -188,23 +188,8 @@ describe("timing with a first step that waits", () => {
   });
 });
 
-/** The shared cases: the tool box must give the same words for the same changes. */
-const approvalCases = JSON.parse(readFileSync(new URL("../test/approval-problems.json", import.meta.url), "utf-8"));
-
 describe("approvals", () => {
   const approved = { by: "Ada", at: "2026-12-13T09:00:00.000Z" };
-
-  it("refuses any change to an approved step but its start, unless the engineer allowed it, as the tool box does", () => {
-    for (const change of approvalCases.changes) {
-      const cycle = structuredClone(approvalCases.cycle);
-      const groups = structuredClone(approvalCases.groups);
-      for (const [[at, key], value] of change.sets) cycle[at][key] = value;
-      for (const [[at, key], value] of change.groupSets ?? []) groups[at][key] = value;
-      if (change.remove !== undefined) cycle.splice(change.remove, 1);
-      if (change.removeGroup !== undefined) groups.splice(change.removeGroup, 1);
-      expect(approvalProblems({ steps: approvalCases.steps, groups: approvalCases.groups }, { cycle, groups, allowed: change.allowed })).toEqual(change.problems);
-    }
-  });
 
   it("takes the approval away when you change a step's time, travel or profile, and keeps it when you move its start", () => {
     const step = { ...motion.steps[1], approved } as MotionStep;

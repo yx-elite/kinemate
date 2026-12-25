@@ -4,9 +4,8 @@ Kinora's draft is the module's newest proposal while the engineer hasn't taken i
 saved motion.json. A step edit makes a new proposal from it, which the helper saves like any other
 hand-in, so it shows on the timeline as Kinora's draft. An approved step is the engineer's: Kinora
 may move its start, but any other change, or taking it away, is refused unless the engineer allowed
-that change (`ask_to_change_approved`). `approval_problems` gives the same words as
-`approvalProblems` in packages/schema; packages/schema/test/approval-problems.json holds cases both
-must pass. See docs/motion.md.
+that change (`ask_to_change_approved`). packages/schema/test/approval-problems.json holds the cases
+`approval_problems` must pass. See docs/motion.md.
 """
 
 from __future__ import annotations

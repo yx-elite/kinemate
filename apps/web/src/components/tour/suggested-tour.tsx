@@ -15,7 +15,7 @@ import { numbersOf, type ShotNames } from "./shot-words";
  * motion), left out in a window that doesn't build. `line` is the tour's shots on the timeline, whoever
  * made them, and `sent` gives it as it goes with a message to Kinora.
  */
-export type TourHere = {
+type TourHere = {
   own?: readonly TourShot[];
   line: readonly TourShot[];
   sent: () => SentLine | undefined;

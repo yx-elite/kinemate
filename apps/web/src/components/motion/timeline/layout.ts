@@ -166,15 +166,18 @@ export function phaseAt(seconds: number, times: ReadonlyMap<string, StepTime>): 
   return { running, done };
 }
 
+/** How far apart the ruler's labels stand at least, in pixels. */
+const LABELS_APART = 56;
+
 /**
- * Seconds between the ruler's marks, so marks stand at least `least` pixels apart at `perSecond`,
- * more than none. Past ten minutes a mark is 1, 2 or 5 times a power of ten, so a long cycle or
+ * Seconds between the ruler's marks, so marks stand at least `LABELS_APART` pixels apart at
+ * `perSecond`, more than none. Past ten minutes a mark is 1, 2 or 5 times a power of ten, so a long cycle or
  * target still gets only as many marks as fit.
  */
-export function tickEvery(perSecond: number, least = 56): number {
-  for (const every of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (every * perSecond >= least) return every;
-  const ten = 10 ** Math.floor(Math.log10(least / perSecond));
-  return [1, 2, 5].map((times) => times * ten).find((every) => every * perSecond >= least) ?? 10 * ten;
+export function tickEvery(perSecond: number): number {
+  for (const every of [0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600]) if (every * perSecond >= LABELS_APART) return every;
+  const ten = 10 ** Math.floor(Math.log10(LABELS_APART / perSecond));
+  return [1, 2, 5].map((times) => times * ten).find((every) => every * perSecond >= LABELS_APART) ?? 10 * ten;
 }
 
 /** The small marks between two of the ruler's labels, by how far the labels stand apart, in seconds. */
@@ -191,8 +194,8 @@ export function rulerMarks(perSecond: number): { major: number; minor: number } 
 }
 
 /** How far you may zoom in on a ruler that fits its cycle at `fit` pixels a second: until a label stands at each tenth of a second, and never out past the fit. */
-export function zoomMost(fit: number, least = 56): number {
-  return fit > 0 ? Math.max(1, (least / 0.1) / fit) : 1;
+export function zoomMost(fit: number): number {
+  return fit > 0 ? Math.max(1, (LABELS_APART / 0.1) / fit) : 1;
 }
 
 /**

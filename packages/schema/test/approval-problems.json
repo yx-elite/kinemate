@@ -1,5 +1,5 @@
 {
-  "about": "Approved steps, the groups they move, and changes to a draft of their cycle with the problems they must give, in TypeScript (approvalProblems) and in the tool box (approval_problems) alike. Each change sets every value in `sets` (a path into `cycle`, then the value) and in `groupSets` (a path into `groups`), takes out the step at `remove` and the group at `removeGroup`, and lets the draft change the steps in `allowed`, each with the time of the approval the engineer saw.",
+  "about": "Approved steps, the groups they move, and changes to a draft of their cycle with the problems the tool box must give (approval_problems). Each change sets every value in `sets` (a path into `cycle`, then the value) and in `groupSets` (a path into `groups`), takes out the step at `remove` and the group at `removeGroup`, and lets the draft change the steps in `allowed`, each with the time of the approval the engineer saw.",
   "steps": [
     { "id": "s1", "do": "run", "belt": "top", "start": { "first": true }, "time": 3, "by": "you", "approved": { "by": "Ada", "at": "2026-12-13T09:00:00.000Z" } },
     { "id": "s2", "do": "move", "group": "stop1", "to": 0, "profile": "air", "start": { "after": "s1", "wait": 0.2 }, "time": 0.3, "by": "kinora", "why": "Lets the pallet go", "approved": { "by": "Ada", "at": "2026-12-13T09:00:00.000Z" } },

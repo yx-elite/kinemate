@@ -34,14 +34,10 @@ type Props = {
   className?: string;
   /** A button that opens the menu in place of "...", with its own text. */
   trigger?: ReactElement;
-  /** Text above the actions, such as who is building. */
-  header?: ReactNode;
-  /** How far the menu stands from its button, in pixels: more for a button inside a bar, so the menu clears the bar. */
-  offset?: number;
 };
 
 /** The one popover menu: a "..." button that opens groups of actions, split by thin lines. */
-export function ActionMenu({ label, groups, className, trigger, header, offset }: Props) {
+export function ActionMenu({ label, groups, className, trigger }: Props) {
   const opener = trigger ?? (
     <Button variant="quiet" size="icon-sm" aria-label={label} className={className}>
       <Ellipsis />
@@ -50,19 +46,18 @@ export function ActionMenu({ label, groups, className, trigger, header, offset }
   return (
     <DropdownMenu>
       <DropdownMenuTrigger render={opener} />
-      <DropdownMenuContent align="end" sideOffset={offset} className="w-auto min-w-44">
-        {header}
-        <ActionGroups groups={groups} lineFirst={!!header} />
+      <DropdownMenuContent align="end" className="w-auto min-w-44">
+        <ActionGroups groups={groups} />
       </DropdownMenuContent>
     </DropdownMenu>
   );
 }
 
-/** A menu's groups of rows, split by thin lines. `lineFirst` puts one above the first group too, under a header. */
-function ActionGroups({ groups, lineFirst = false }: { groups: Action[][]; lineFirst?: boolean }) {
+/** A menu's groups of rows, split by thin lines. */
+function ActionGroups({ groups }: { groups: Action[][] }) {
   return groups.map((group, index) => (
     <Fragment key={group[0]?.label ?? index}>
-      {(index > 0 || lineFirst) && <DropdownMenuSeparator />}
+      {index > 0 && <DropdownMenuSeparator />}
       {group.map((action) => (
         <ActionItem key={action.label} action={action} />
       ))}

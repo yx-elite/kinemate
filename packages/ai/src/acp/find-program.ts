@@ -64,8 +64,8 @@ export function olderThan(a: string, b: string): boolean {
 }
 
 /** The program and its version, or null when it can't be found or won't say its version. */
-export async function acpProgramVersion(spec: AcpProgram, computer?: Computer): Promise<{ program: string; version: string } | null> {
-  const program = await findAcpProgram(spec, computer);
+export async function acpProgramVersion(spec: AcpProgram): Promise<{ program: string; version: string } | null> {
+  const program = await findAcpProgram(spec);
   return program ? programVersion(program, spec.versionArgs, { ...process.env, ...spec.env }) : null;
 }
 

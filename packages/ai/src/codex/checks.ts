@@ -18,8 +18,8 @@ export function findCodex(computer: Computer = thisComputer()): Promise<string |
 }
 
 /** Your Codex and its version, or null. */
-export async function codexVersion(computer?: Computer): Promise<{ program: string; version: string } | null> {
-  const program = await findCodex(computer);
+export async function codexVersion(): Promise<{ program: string; version: string } | null> {
+  const program = await findCodex();
   return program ? programVersion(program, ["--version"], process.env) : null;
 }
 

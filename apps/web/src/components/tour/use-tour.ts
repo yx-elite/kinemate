@@ -20,7 +20,7 @@ export type TourFrame = {
 };
 
 /** A tour on screen: the shot it shows, by its place in the film, and whether it waits. */
-export type TourState = { shot: number; paused: boolean };
+type TourState = { shot: number; paused: boolean };
 
 type Input = {
   view: RefObject<PreviewHandle | null>;

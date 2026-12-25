@@ -234,10 +234,10 @@ Kinora may move an approved step's start, but nothing else, and it may not remov
 change the axis, the origin or the travel of the group an approved move moves: the step counts on
 them. The tool box refuses any other change in plain words, unless you allowed it (see
 `docs/ai-runs.md`). Your Allow counts for the approval you saw: approve the step again, and Kinora
-must ask again. The same rule
-is written twice, once in TypeScript (`approvalProblems`) and once in Python
-(`apps/toolbox/src/kinemate_toolbox/cycle.py`), and both are checked against the same cases
-(`packages/schema/test/approval-problems.json`).
+must ask again. The rule for a whole draft is `approval_problems` in
+`apps/toolbox/src/kinemate_toolbox/cycle.py`, checked against the cases in
+`packages/schema/test/approval-problems.json`. The helper holds to approvals too, in `mergeProposal`
+and `kinoraChange` (`packages/schema/src/motion.ts`).
 
 ## The timeline
 

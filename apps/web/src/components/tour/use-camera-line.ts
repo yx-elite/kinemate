@@ -484,8 +484,6 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     },
     /** What the tour's camera sees at the playhead: where it stands, and how dark a fade is. Null while there is nothing to see. Read it as often as you like. */
     now: (): { pose: CameraPose; dark: number } | null => (away ? null : momentNow()),
-    /** Hears each time that changes, in the same turn as the playhead moves. */
-    onFrame,
     /** What the film shows now, as `useSeen` reads it. */
     seen,
     /** The camera's way through the chosen shot, or null with none chosen. */

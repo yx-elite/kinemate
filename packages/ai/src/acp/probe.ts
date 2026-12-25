@@ -12,7 +12,6 @@ import { KINEMATE_VERSION, launchArgs, placeSettings } from "./session.ts";
 /** A session the probe opened, with what the program said, and a way to ask it one question. */
 export type Probe = {
   peer: AcpPeer;
-  initialized: InitializeResponse;
   session: NewSessionResponse;
   /**
    * Sends one message and gives the reason the turn ended and what was said, with the tokens the
@@ -82,7 +81,7 @@ export async function withProbe<T>(spec: AcpProgram, program: string, apiKey: st
         return { stopReason: response.stopReason, said, ...(isObject(response.usage) && { usage: response.usage }), ...(usd !== undefined && { usd }), ...(response._meta && { meta: response._meta }) };
       };
       try {
-        return await work({ peer, initialized, session, ask });
+        return await work({ peer, session, ask });
       } finally {
         if (isObject(initialized.agentCapabilities?.sessionCapabilities?.close)) await agent.request<unknown>("session/close", { sessionId: session.sessionId }).catch(() => {});
       }

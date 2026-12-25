@@ -73,7 +73,7 @@ export function pictureStore(soon: (run: () => void) => () => void = (run) => wh
   };
 }
 
-export type ShotPictures = ReturnType<typeof pictureStore>;
+type ShotPictures = ReturnType<typeof pictureStore>;
 
 /** The store of the shots' pictures, one for as long as the page shows. */
 export function useShotPictures(): ShotPictures {

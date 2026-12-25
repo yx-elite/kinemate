@@ -10,7 +10,7 @@ import { RUN_INSTRUCTIONS } from "../run-prompt.ts";
 import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { type Tool, TOOLBOX } from "../tools.ts";
 import { CodexError, type CodexPeer, type Direction, initialize, openCodex } from "./connection.ts";
-import { CODEX, HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type OwnProvider, type PreparedHome, prepareHome } from "./home.ts";
+import { CODEX, HOME_FOLDER, KEY_VARIABLE, keepRefreshedSignIn, type PreparedHome, prepareHome } from "./home.ts";
 import { CodexReader, mcpTool } from "./reader.ts";
 
 /**
@@ -27,8 +27,6 @@ export type CodexConnection = {
   /** Your own Codex folder, which a run copies its sign-in and provider from. */
   yourHome: string;
   account: CodexAccount;
-  /** The provider of your own it runs on, when you set one in your Codex settings. */
-  provider?: OwnProvider;
   /** How it reaches the AI: with your OpenAI API key saved in the keychain, or with Codex's own sign-in. Left out means sign-in. */
   via?: ProviderVia;
   /** Your saved OpenAI API key, which a run uses instead of Codex's own sign-in. */

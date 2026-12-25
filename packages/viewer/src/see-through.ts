@@ -252,5 +252,3 @@ export function createSeeThrough(fadeMs = FADE_MS) {
     },
   };
 }
-
-export type SeeThrough = ReturnType<typeof createSeeThrough>;

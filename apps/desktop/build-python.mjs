@@ -1,7 +1,7 @@
 // Builds the desktop app's private Python into .cache/bundle: a copy of the standalone Python that
 // uv installed for this repo, with only the worker and the tool box in it, at the versions in uv.lock.
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { ALONE, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 

@@ -813,7 +813,7 @@ API key, or a model provider you set up in your Codex settings.
 own folder. Codex speaks JSON-RPC, one message per line, but with no `jsonrpc` field
 (`codex/connection.ts`). Kinemate sends `initialize`, then `initialized`, opens a thread
 (`thread/start`) and sends your message (`turn/start`, with the effort you chose). The version comes
-from `userAgent` in the answer to `initialize`.
+from `codex --version`.
 
 **Finding it.** `findCodex` (`codex/checks.ts`) looks at `KINEMATE_CODEX_PATH` (for tests), your
 search path, your terminal's search path, and the folders npm, pnpm, Homebrew and `~/.local/bin`

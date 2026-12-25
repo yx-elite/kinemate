@@ -8,9 +8,6 @@ import { TOOLBOX, TOOLBOX_TOOLS, type Tool, ToolUses } from "../tools.ts";
 import { CODEX } from "./home.ts";
 import { codexLimits, RateLimits } from "./plan-usage.ts";
 
-/** The kinds of Codex item that are tools: each becomes a tool use in the chat. */
-const TOOL_ITEMS = new Set(["mcpToolCall", "webSearch", "commandExecution", "fileChange", "dynamicToolCall"]);
-
 /** The tool of an MCP tool call: the tool box's by its own name, any other server's by `server.tool`. */
 export function mcpTool(server: unknown, name: unknown): Tool {
   const tool = String(name ?? "tool");

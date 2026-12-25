@@ -38,9 +38,9 @@ export function codexAdapter(): Adapter<CodexConnection> {
       // With your key there is nothing to ask Codex: it runs on OpenAI with the key.
       if (apiKey) return { kind: "codex", program, yourHome, account: "api-key", via: "key", apiKey };
       if (!kept || kept.program !== program || kept.yourHome !== yourHome || Date.now() - kept.at > KEEP_MS) {
-        const connection = withCodex(program, { yourHome }, PROBE_MS, async ({ peer, prepared }) => {
+        const connection = withCodex(program, { yourHome }, PROBE_MS, async ({ peer }) => {
           const { account } = await readAccount(peer);
-          return { kind: "codex" as const, program, yourHome, account, via: "sign-in" as const, ...(prepared.provider && { provider: prepared.provider }) };
+          return { kind: "codex" as const, program, yourHome, account, via: "sign-in" as const };
         });
         kept = { at: Date.now(), program, yourHome, connection };
         // Asked again next time: Codex may only have been busy.

@@ -22,8 +22,6 @@ export const LOOK_WIDTH = { least: 296, start: 320, most: 480 };
 /** How wide you left the panel on this browser, and a way to change it. The first HTML shows it as new. */
 export const useLookWidth = () => useKeptWidth("km-look-panel", LOOK_WIDTH);
 
-export type { LookState } from "./parts";
-
 type Tab = "scene" | "materials" | "quality";
 
 const tabs = (): Choice<Tab>[] => [
