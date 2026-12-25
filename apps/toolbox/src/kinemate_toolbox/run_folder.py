@@ -45,17 +45,8 @@ def marks_of(several: bool, recommended: list[str] | None) -> dict[str, Any]:
     return marks
 
 
-async def ask(
-    folder: Path,
-    question: str,
-    options: list[str],
-    within: float,
-    several: bool = False,
-    recommended: list[str] | None = None,
-) -> str:
-    """Asks the engineer and says what they answered, in words for Claude. With `several` they
-    may tick more than one option; `recommended` are the options marked as Claude's own pick."""
-    asked = {"question": question, "options": options, **marks_of(several, recommended)}
+async def ask(folder: Path, asked: dict[str, Any], within: float) -> str:
+    """Asks the engineer one question and says what they answered, in words for Claude."""
     answer = await _answer(folder, asked, within)
     return NO_ANSWER if answer is None else f"The engineer answered: {answer}"
 

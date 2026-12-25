@@ -380,7 +380,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         folder, within = Path(request["questions"]), request["answerWithin"]
         if len(asked) > 1:
             return await ask_set(folder, asked, within)
-        return await ask(folder, question, options or [], within, several, recommended)
+        return await ask(folder, asked[0], within)
 
     # The changes to approved steps the engineer allowed in this run, by step name, each with the
     # time of the approval they saw.
