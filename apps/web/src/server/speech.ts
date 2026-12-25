@@ -1,21 +1,12 @@
-import { deleteSecret, KeychainError, readSecret, saveSecret, type Secret } from "@kinemate/ai";
+import { deleteSecret, readSecret, saveSecret, type Secret } from "@kinemate/ai";
 import type { CloudSpeech, SpeechState } from "@kinemate/schema";
 import { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel, warmModel } from "@kinemate/speech";
 import { type Said, say, t, told } from "@kinemate/words";
 import { KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
+import { inKeychain } from "./in-keychain";
 
 /** The keychain entry of each cloud service's key. */
 const KEYS: Record<CloudSpeech, Secret> = { openai: "openai-api-key", compatible: "speech-service-api-key" };
-
-/** Runs one keychain action, and says a refusal in words a screen shows. */
-async function inKeychain<T>(work: () => Promise<T>): Promise<T> {
-  try {
-    return await work();
-  } catch (error) {
-    if (error instanceof KeychainError) throw new KinemateError("KEYCHAIN", error.said);
-    throw error;
-  }
-}
 
 export const readSpeechKey = (service: CloudSpeech) => inKeychain(() => readSecret(KEYS[service]));
 export const saveSpeechKey = (service: CloudSpeech, key: string) => inKeychain(() => saveSecret(KEYS[service], key));

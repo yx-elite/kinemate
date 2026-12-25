@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, KeychainError, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -71,6 +71,7 @@ import {
 } from "@kinemate/workspace";
 import { asIs, listText, type Said, say, t } from "@kinemate/words";
 import { helperBuilders } from "./builders";
+import { inKeychain } from "./in-keychain";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { lineOf, ownShots, saveShots, tourNow } from "./tour-line";
@@ -922,11 +923,7 @@ export async function yourConnection(): Promise<Connection> {
 /** One way to the AI, chosen or not, as its adapter found it. */
 export async function connectionOf(kind: ProviderKind): Promise<Connection> {
   // A keychain that can't be read stops the run: it never goes on with the program's own sign-in instead of your key.
-  const found = await adapterFor(kind)
-    .connect()
-    .catch((error: unknown) => {
-      throw error instanceof KeychainError ? new KinemateError("KEYCHAIN", error.said) : error;
-    });
+  const found = await inKeychain(() => adapterFor(kind).connect());
   if ("missing" in found) throw new ClaudeCodeMissingError(asIs(found.missing));
   return found;
 }
