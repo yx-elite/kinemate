@@ -5,6 +5,7 @@ import type { RunEvent } from "@kinemate/schema";
 import { describe, expect, it, vi } from "vitest";
 import type { Run, RunSettings } from "../adapter.ts";
 import { PYTHON, REPO, ROD, TWO_PART_PROPOSAL as PROPOSAL, writeRunFolder } from "../testing/index.ts";
+import { claudeAdapter } from "./adapter.ts";
 import { type ClaudeConnection, CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB, startClaudeRun } from "./run.ts";
 import { FAKE_CLAUDE, plantLeftovers, playScript, type ScriptStep, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 
@@ -192,6 +193,17 @@ describe("a run", () => {
     await started.ended;
     const [start] = await fake.starts();
     expect(start.env).toMatchObject(provider);
+  });
+
+  it("never sends your own Claude sign-in to an address in your shell that has no token", async () => {
+    vi.stubEnv("CLAUDE_CONFIG_DIR", path.join(REPO, "no-such-claude-folder"));
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://gateway.example");
+    const { runsOn, provider } = (await claudeAdapter("claude-code").connect()) as ClaudeConnection;
+    expect(runsOn).toBeUndefined();
+    const { run: started } = await run([{ say: "One turn" }], { runsOn, provider });
+    await started.ended;
+    const [start] = await fake.starts();
+    expect(start.env.ANTHROPIC_BASE_URL).toBeUndefined();
   });
 
   it("stops a run that went quiet, not counting the time a question waits for you", async () => {

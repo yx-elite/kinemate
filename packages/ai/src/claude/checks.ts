@@ -5,7 +5,7 @@ import type { ClaudeKind } from "./kind.ts";
 import { readApiKey, saveApiKey } from "../keychain.ts";
 import { answeredWords, secondsWords } from "../prices.ts";
 import { passed, problem } from "../problems.ts";
-import { claudeRunsOnWords, yourGateway } from "./environment.ts";
+import { claudeRunsOnWords } from "./environment.ts";
 import { claudeCodeVersion, findClaudeCode } from "./find-claude-code.ts";
 import { signedInCheck } from "./login-status.ts";
 import { askTestQuestion } from "./test-question.ts";
@@ -73,7 +73,7 @@ async function testQuestionTick(step: CheckStep, mode: ClaudeKind, apiKey?: stri
   const outcome = await askTestQuestion(program, mode, apiKey);
   if (!outcome.ok) return problem(step, outcome.problem, outcome.message);
   // Through another service the price is Anthropic's, and Claude's web search runs on Anthropic's servers only.
-  const host = mode === "claude-code" ? yourGateway() : undefined;
-  if (host) return passed(step, t("ai.passed.answeredElsewhere", { seconds: secondsWords(outcome.seconds), where: claudeRunsOnWords(host) }));
+  const where = mode === "claude-code" ? claudeRunsOnWords() : undefined;
+  if (where) return passed(step, t("ai.passed.answeredElsewhere", { seconds: secondsWords(outcome.seconds), where }));
   return passed(step, answeredWords(outcome.seconds, { usd: outcome.costUsd }));
 }

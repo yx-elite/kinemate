@@ -213,7 +213,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   it: the proxy leaves `/api/` out, because Next.js cuts the body of a request a proxy sees at
   10 MB, which would cut a STEP upload short. Screens call them through `api` in `src/lib/api.ts`. To open the app through
   another name you trust, such as a tunnel to your phone, list it in
-  `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas).
+  `KINEMATE_ALLOWED_HOSTS` in `apps/web/.env.local` (names split by commas). No other website may
+  show the app in a frame (`headers` in `apps/web/next.config.ts`); only the app itself does, in the Share window.
 - Licence: Apache 2.0.
 
 ## UI

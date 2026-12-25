@@ -1,6 +1,6 @@
 "use client";
 
-import { SpeechState, type SpeechService } from "@kinemate/schema";
+import { sharesKey, SpeechState, type SpeechService } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type ReactNode, useState } from "react";
 import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
@@ -59,25 +59,26 @@ function OpenAiKeyForm({ close, onSaved }: { close: () => void; onSaved: Saved }
   );
 }
 
-/** Sets up, or changes, a speech service that works like OpenAI's, such as one you run yourself. */
-export function ServiceDialog({ service, onSaved }: { service: SpeechService | null; onSaved: Saved }) {
+/** Sets up, or changes, a speech service that works like OpenAI's, such as one you run yourself. `keySaved` says if it has a key. */
+export function ServiceDialog({ service, keySaved, onSaved }: { service: SpeechService | null; keySaved: boolean; onSaved: Saved }) {
   return (
     <AppDialog trigger={<Button variant={service ? "quiet" : "raised"} size="sm">{service ? t("common.change") : t("voice.cloud.service.setUp")}</Button>}>
-      {(close) => <ServiceForm service={service} close={close} onSaved={onSaved} />}
+      {(close) => <ServiceForm service={service} keySaved={keySaved} close={close} onSaved={onSaved} />}
     </AppDialog>
   );
 }
 
-function ServiceForm({ service, close, onSaved }: { service: SpeechService | null; close: () => void; onSaved: Saved }) {
+function ServiceForm({ service, keySaved, close, onSaved }: { service: SpeechService | null; keySaved: boolean; close: () => void; onSaved: Saved }) {
   const [baseUrl, setBaseUrl] = useState(service?.baseUrl ?? "");
   const [model, setModel] = useState(service?.model ?? "");
   const [key, setKey] = useState("");
+  const keepsKey = !!service && sharesKey(service.baseUrl, baseUrl.trim());
   return (
     <CloudForm
       title={t("voice.cloud.service.title")}
       description={t("voice.cloud.service.titleAbout")}
       ready={!!baseUrl.trim() && !!model.trim()}
-      // An empty key box keeps the key saved before.
+      // An empty key box keeps the key saved before, but only for the same address.
       send={() => api.put("speech/cloud/compatible", SpeechState, { baseUrl, model, ...(key.trim() && { key }) })}
       close={close}
       onSaved={onSaved}
@@ -86,7 +87,7 @@ function ServiceForm({ service, close, onSaved }: { service: SpeechService | nul
         <>
           <NameField label={t("voice.cloud.service.address")} type="url" value={baseUrl} onChange={setBaseUrl} problem={problem} placeholder="https://api.groq.com/openai/v1" hint={t("voice.cloud.service.addressAbout")} maxLength={500} />
           <NameField label={t("voice.cloud.service.model")} value={model} onChange={setModel} placeholder={t("voice.cloud.service.modelExample", { model: "whisper-large-v3-turbo" })} maxLength={100} />
-          <NameField label={t("voice.cloud.service.key")} type="password" value={key} onChange={setKey} placeholder={t(service ? "voice.cloud.service.keepKey" : "voice.cloud.service.noKey")} hint={t("voice.cloud.keyKept")} maxLength={500} />
+          <NameField label={t("voice.cloud.service.key")} type="password" value={key} onChange={setKey} placeholder={t(keepsKey ? "voice.cloud.service.keepKey" : "voice.cloud.service.noKey")} hint={t(keySaved && !keepsKey && !key.trim() ? "voice.cloud.service.dropsKey" : "voice.cloud.keyKept")} maxLength={500} />
         </>
       )}
     </CloudForm>

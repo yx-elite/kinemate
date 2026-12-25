@@ -1,7 +1,11 @@
 import { realpath, stat } from "node:fs/promises";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { runCheck } from "../checks.ts";
-import { FAKE_CLAUDE, installBehindLauncher, LAUNCHERS, plantLeftovers, useFakeClaude } from "./test-helpers.ts";
+import { listModels } from "./models.ts";
+import { readPlan } from "./plan-usage.ts";
+import { cancelSignIn, signOut, startSignIn } from "./sign-in.ts";
+import { claudeStatus } from "./status.ts";
+import { FAKE_CLAUDE, installBehindLauncher, LAUNCHERS, plantLeftovers, scratchFolder, useFakeClaude } from "./test-helpers.ts";
 
 /** The sealed settings, as the Agent SDK passes them to Claude Code. */
 const SEALED_ARGS = [
@@ -79,5 +83,40 @@ describe("the test question starts your own Claude Code, sealed", () => {
     expect(await runCheck("test-question", { mode: "claude-code" })).toMatchObject({ ok: true });
     const scripts = (await fake.starts()).map((start) => start.script);
     expect(scripts).toEqual([program, program]);
+  });
+});
+
+describe("another address in your shell", () => {
+  const fake = useFakeClaude();
+
+  /** Starts Claude Code every way but a run, which has its own test, and gives the address and the token each start got. */
+  async function everyStart() {
+    // Never your own Claude Code settings.
+    vi.stubEnv("CLAUDE_CONFIG_DIR", await scratchFolder());
+    await claudeStatus("claude-code");
+    await runCheck("test-question", { mode: "claude-code" });
+    await listModels(FAKE_CLAUDE, "claude-code");
+    await readPlan(FAKE_CLAUDE);
+    await startSignIn();
+    await vi.waitFor(async () => expect((await fake.starts()).some(({ args }) => args[1] === "login")).toBe(true));
+    await cancelSignIn();
+    await signOut();
+    return (await fake.starts()).map(({ args, env }) => ({ start: args[0] === "auth" ? args[1] : args[0], address: env.ANTHROPIC_BASE_URL, token: env.ANTHROPIC_AUTH_TOKEN }));
+  }
+
+  it("never gets your own Claude sign-in: without its token no start of Claude Code gets it", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://gateway.example");
+    // Never a token your own shell has.
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "");
+    const starts = await everyStart();
+    expect(starts.map(({ start }) => start)).toEqual(expect.arrayContaining(["--version", "status", "login", "logout"]));
+    expect(starts.length).toBeGreaterThanOrEqual(7);
+    for (const start of starts) expect(start).toMatchObject({ address: undefined, token: undefined });
+  });
+
+  it("goes with its token to every start of Claude Code", async () => {
+    vi.stubEnv("ANTHROPIC_BASE_URL", "https://gateway.example");
+    vi.stubEnv("ANTHROPIC_AUTH_TOKEN", "gw-token");
+    for (const start of await everyStart()) expect(start).toMatchObject({ address: "https://gateway.example", token: "gw-token" });
   });
 });

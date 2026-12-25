@@ -85,8 +85,8 @@ export type ProviderVia = z.infer<typeof ProviderVia>;
 /**
  * An AI that works. `account` is the email you signed in with, such as to Claude Code: shown, never
  * saved. `runsOn` says where it runs when that isn't the program's own service, such as a provider of
- * your own in your Codex settings. `via` says if it runs with a saved API key or a sign-in, for a way
- * that takes either.
+ * your own in your Codex settings, or that a service you named is not used, as its key is missing.
+ * `via` says if it runs with a saved API key or a sign-in, for a way that takes either.
  */
 const ProviderReady = z.object({ state: z.literal("ready"), kind: ProviderKind, version: z.string(), account: z.string().optional(), runsOn: z.string().optional(), via: ProviderVia.optional() });
 

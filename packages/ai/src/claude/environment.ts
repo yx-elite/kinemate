@@ -14,7 +14,8 @@ const SESSION_PREFIX = "CLAUDE_CODE_";
 
 /** For each mode: `CLAUDE_CODE_` settings that a person sets on purpose, and sign-ins that must not leak in. */
 const RULES: Record<ClaudeKind, { kept: string[]; removed: string[] }> = {
-  // Your own sign-in. A stray API key would bill you by surprise, so it goes.
+  // Your own sign-in. A stray API key would bill you by surprise, so it goes. `modelService` below
+  // decides about a token.
   "claude-code": {
     kept: [
       "CLAUDE_CODE_OAUTH_TOKEN",
@@ -23,7 +24,7 @@ const RULES: Record<ClaudeKind, { kept: string[]; removed: string[] }> = {
       "CLAUDE_CODE_USE_FOUNDRY",
       "CLAUDE_CODE_GIT_BASH_PATH",
     ],
-    removed: ["ANTHROPIC_API_KEY", "ANTHROPIC_AUTH_TOKEN"],
+    removed: ["ANTHROPIC_API_KEY"],
   },
   // Only the key you gave. Every other sign-in goes, so the check proves this key.
   // CLAUDE_CODE_OAUTH_TOKEN goes too, because this list doesn't keep it. Another address goes
@@ -36,6 +37,9 @@ const RULES: Record<ClaudeKind, { kept: string[]; removed: string[] }> = {
 
 /** The names Kinemate takes from the `env` block of your Claude Code settings: where Claude Code runs, its sign-in there, and its models. */
 const YOUR_PROVIDER = /^(?:ANTHROPIC_BASE_URL|ANTHROPIC_AUTH_TOKEN|ANTHROPIC_MODEL|ANTHROPIC_DEFAULT_[A-Z0-9_]+_MODEL)$/;
+
+/** The names in your shell that belong to one model service: the same ones, and the headers it asks for, which may hold a key. */
+const isOfService = (name: string) => YOUR_PROVIDER.test(name) || name === "ANTHROPIC_CUSTOM_HEADERS";
 
 /**
  * The model service you chose in your own Claude Code settings, such as a gateway: only
@@ -70,14 +74,36 @@ export function gatewayHost(env: Record<string, string | undefined>): string | u
   }
 }
 
-/** The words that say where Claude Code runs when your settings send it through another service. */
-export const claudeRunsOnWords = (host: string) => t("ai.runsOn", { host, program: CLAUDE_CODE });
+/** Whether an address leads anywhere but to Anthropic's own service. One that can't be read does too. */
+function leadsElsewhere(address: string | undefined): boolean {
+  if (!address?.trim()) return false;
+  return !URL.canParse(address) || new URL(address).origin !== "https://api.anthropic.com";
+}
+
+/**
+ * The model service for your own sign-in, from what your shell and your Claude Code settings name.
+ * As in Claude Code itself, your settings win, and one may name the address and the other its token.
+ * An address goes only with its token: without one, Claude Code sends your own Claude sign-in there.
+ */
+function modelService(shell: Record<string, string>, yours: Record<string, string>): Record<string, string> {
+  const [shellAddress, yourAddress] = [shell, yours].map((place) => place.ANTHROPIC_BASE_URL?.trim());
+  // What your shell names beside another address, such as its token, is for that one only.
+  const service = yourAddress && shellAddress && yourAddress !== shellAddress ? { ...yours } : { ...shell, ...yours };
+  if (leadsElsewhere(service.ANTHROPIC_BASE_URL)) {
+    if (service.ANTHROPIC_AUTH_TOKEN?.trim()) return service;
+    // The headers and models named beside the address are for that service too.
+    return { ...(!shellAddress && shell), ...(!yourAddress && yours) };
+  }
+  // On Anthropic's own service, a stray token in your shell would bill you by surprise.
+  if (!yours.ANTHROPIC_AUTH_TOKEN) delete service.ANTHROPIC_AUTH_TOKEN;
+  return service;
+}
 
 /**
  * The full environment for Claude Code. The Agent SDK replaces the environment completely, so
- * this starts from yours and takes out what doesn't belong. On Windows, names ignore case. With your
- * sign-in it then adds the model service you chose in your Claude Code settings (`yours`); an API key
- * of Kinemate's goes only to Anthropic.
+ * this starts from yours and takes out what doesn't belong. On Windows, names ignore case. Your
+ * sign-in may run on a model service of your own (`modelService`; `yours` is what your Claude Code
+ * settings name); an API key of Kinemate's goes only to Anthropic.
  */
 export function cleanEnvironment(
   mode: ClaudeKind,
@@ -93,17 +119,30 @@ export function cleanEnvironment(
   const goes = (name: string) => removed.has(name) || (name.startsWith(SESSION_PREFIX) && !kept.has(name));
 
   const clean: Record<string, string> = {};
+  const shell: Record<string, string> = {};
   for (const [name, value] of Object.entries(source)) {
-    if (value !== undefined && !goes(same(name))) clean[name] = value;
+    if (value === undefined || goes(same(name))) continue;
+    if (mode === "claude-code" && isOfService(same(name))) shell[same(name)] = value;
+    else clean[name] = value;
   }
-  if (mode === "api-key") {
-    if (!apiKey) throw new Error("API key mode needs a key.");
-    clean.ANTHROPIC_API_KEY = apiKey;
-  } else {
-    Object.assign(clean, yours);
-  }
-  return clean;
+  if (mode === "claude-code") return { ...clean, ...modelService(shell, yours) };
+  if (!apiKey) throw new Error("API key mode needs a key.");
+  return { ...clean, ANTHROPIC_API_KEY: apiKey };
 }
 
-/** The host your Claude Code settings or your environment send Claude Code to instead of Anthropic, such as a gateway. */
-export const yourGateway = (): string | undefined => gatewayHost(cleanEnvironment("claude-code", undefined));
+/** The words that say where your own Claude Code runs when you send it to another service, such as a gateway, and what names it. */
+export function claudeRunsOnWords(): string | undefined {
+  const yours = yourClaudeProvider();
+  const env = cleanEnvironment("claude-code", undefined, process.env, process.platform, yours);
+  const host = gatewayHost(env);
+  if (!host) return undefined;
+  return env.ANTHROPIC_BASE_URL === yours.ANTHROPIC_BASE_URL ? t("ai.runsOn", { host, program: CLAUDE_CODE }) : t("ai.runsOnVariable", { host });
+}
+
+/** The words that say your own Claude Code does not run on the service you named, because its token is missing (`modelService`). */
+export function claudeRunsNotOnWords(): string | undefined {
+  const yours = yourClaudeProvider();
+  const host = gatewayHost(yours) ?? gatewayHost(process.env);
+  const followed = gatewayHost(cleanEnvironment("claude-code", undefined, process.env, process.platform, yours));
+  return host && !followed ? t("ai.runsNotOn", { host }) : undefined;
+}

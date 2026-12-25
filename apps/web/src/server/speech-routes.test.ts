@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { LiveStart, LiveText, SpeechState } from "@kinemate/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { PUT as setUpService } from "@/app/api/speech/cloud/compatible/route";
+import { DELETE as removeService, PUT as setUpService } from "@/app/api/speech/cloud/compatible/route";
 import { DELETE as cancelOrDelete, POST as download } from "@/app/api/speech/models/[id]/route";
 import { GET as state, POST as changeVoice } from "@/app/api/speech/route";
 import { DELETE as cancelLive, POST as feedLive } from "@/app/api/speech/live/[id]/route";
@@ -115,5 +115,46 @@ describe("a dictation", () => {
     const id = await startDictation();
     expect((await feed(id, new Uint8Array(5))).status).toBe(400);
     expect((await feed(crypto.randomUUID())).status).toBe(409);
+  });
+});
+
+describe("the key of a compatible service", () => {
+  /** What the services were sent, by the address and the key it came with. */
+  let sent: { url: string; key: string | null }[] = [];
+  beforeEach(() => {
+    sent = [];
+    vi.stubGlobal("fetch", async (url: string, init: RequestInit) => {
+      sent.push({ url, key: new Headers(init.headers).get("authorization") });
+      return Response.json({ text: "Lift it." });
+    });
+  });
+  afterEach(async () => {
+    vi.unstubAllGlobals();
+    await removeService(request("DELETE"), none);
+  });
+
+  /** Sets up the service as the dialog does, says something, and gives the key its address got. */
+  async function keySentTo(baseUrl: string, key?: string) {
+    const state = SpeechState.parse(await (await setUpService(request("PUT", JSON.stringify({ baseUrl, model: "m", key })), none)).json());
+    const id = await startDictation();
+    await feed(id);
+    expect(await (await end(id)).json()).toEqual({ text: "Lift it." });
+    const { url, key: got } = sent.at(-1)!;
+    expect(url).toBe(`${baseUrl}/audio/transcriptions`);
+    expect(state.keys.service).toBe(got !== null);
+    return got;
+  }
+
+  it("stays on the same server, when its path changes and the key box is left empty", async () => {
+    expect(await keySentTo("https://one.example/v1", "key-of-one")).toBe("Bearer key-of-one");
+    expect(await keySentTo("https://one.example/openai/v1")).toBe("Bearer key-of-one");
+  });
+
+  it.each(["https://two.example/v1", "https://one.example:8443/v1", "http://one.example/v1"])("never goes to another address, such as %s", async (other) => {
+    await keySentTo("https://one.example/v1", "key-of-one");
+    expect(await keySentTo(other)).toBeNull();
+    // It is gone, not only held back: the first address needs it again.
+    expect(await keySentTo("https://one.example/v1")).toBeNull();
+    expect(await keySentTo(other, "key-of-other")).toBe("Bearer key-of-other");
   });
 });

@@ -175,7 +175,7 @@ same AI saw.
 - **Spent** (off a plan): today, this week and this month. When the AI says no price
   (`exactCost` off), the row is marked **Estimated** and each sum says "about".
 - **Spending limit per run**: a switch and $1, $2, $5 or $10. It only applies to an API key (or
-  Claude Code through a gateway from your Claude Code settings), where
+  Claude Code through a gateway of your own), where
   it is on unless you turn it off (`spendingLimitOn` and `spendingLimitUsd` in `settings.json`). On a
   plan it is off and locked, because the plan's own limits stop runs. An AI that says no price
   (`exactCost` off), such as Codex on an API key, is held to it by Kinemate's estimate; a run on a
@@ -313,7 +313,7 @@ yours, cleaned. Everything else stays, such as `PATH`, `HOME` and `CLAUDE_CONFIG
 | Mode | Removed | Added |
 |---|---|---|
 | Both | `CLAUDECODE`, `CLAUDE_AGENT_SDK_VERSION`, `CLAUDE_PID`, `CLAUDE_EFFORT`, and every `CLAUDE_CODE_*` name except the ones you set on purpose (below). Kinemate may itself be started from a Claude Code terminal, and these would confuse the Claude Code it starts | |
-| Claude Code | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, so a stray key in your shell never bills you by surprise | |
+| Claude Code | `ANTHROPIC_API_KEY`, and an `ANTHROPIC_AUTH_TOKEN` with no address, so a stray key in your shell never bills you by surprise. An address with no token (below) | Your own model service (below) |
 | API key | `ANTHROPIC_API_KEY`, `ANTHROPIC_AUTH_TOKEN`, `CLAUDE_CODE_OAUTH_TOKEN` and the cloud switches, so the check proves this key and nothing else | `ANTHROPIC_API_KEY` = the key |
 
 In Claude Code mode these `CLAUDE_CODE_*` names are kept, because you set them yourself:
@@ -327,10 +327,28 @@ only these names from the `env` block of `settings.json` in your Claude Code fol
 (`CLAUDE_CONFIG_DIR`, else `~/.claude`; a file saved with a byte-order mark is read too), and adds them to the environment: `ANTHROPIC_BASE_URL`,
 `ANTHROPIC_AUTH_TOKEN`, `ANTHROPIC_MODEL` and every `ANTHROPIC_DEFAULT_*_MODEL`
 (`yourClaudeProvider` in `claude/environment.ts`). Nothing else of the file is read, and the token
-is never logged, saved or shown. API key mode never takes them, and takes an `ANTHROPIC_BASE_URL`
-out of your environment too: Kinemate's key goes only to Anthropic. When `ANTHROPIC_BASE_URL` points anywhere but `api.anthropic.com`:
+is never logged, saved or shown. The same names in your shell count too, and your settings win, as in
+Claude Code itself. API key mode takes nothing from the file, and takes an `ANTHROPIC_BASE_URL`
+out of your environment too: Kinemate's key goes only to Anthropic.
 
-- The status says "Runs on <host> (from your Claude Code settings)" (`runsOn`).
+**An address goes only with its token** (`modelService` in the same file). When Claude Code gets
+another address and no token, it sends your own Claude sign-in there. So Kinemate follows an
+address only with an `ANTHROPIC_AUTH_TOKEN`:
+
+| Your shell and your settings name | Claude Code runs on |
+|---|---|
+| An address and its token, in one place or one in each | That address, with that token |
+| An address in both | The one in your settings, when its token is there too, else Anthropic. A token in your shell is for the address beside it, and never goes to the other one |
+| An address and no token for it | Anthropic, with your own sign-in. The address, its models and its `ANTHROPIC_CUSTOM_HEADERS` stay out |
+| A token and no address | Anthropic. A token in your settings is used, one in your shell is not |
+
+So a gateway that takes your key another way, such as `ANTHROPIC_API_KEY` or `apiKeyHelper`, or that
+passes your own sign-in on, is not followed: name it with an `ANTHROPIC_AUTH_TOKEN`. The status then says
+"Doesn't run on <host>: its key is missing", in Settings, the AI menu and an empty chat. When Claude Code
+runs anywhere but on `api.anthropic.com`:
+
+- The status says "Runs on <host> (from your Claude Code settings)", or "(from an environment
+  variable)" when your shell names the address (`runsOn`).
 - The test question's tick says so too, and that web search may not work there: Claude's web
   search runs on Anthropic's own servers.
 - The cost is not exact: Claude Code prices a run at Anthropic's prices, which may not be what the
@@ -342,6 +360,9 @@ out of your environment too: Kinemate's key goes only to Anthropic. When `ANTHRO
 A probe with Claude Code 2.1.337 and a stand-in gateway on this computer, with an empty Claude Code
 folder whose `settings.json` named the gateway and a token: the status was ready with "Runs on
 127.0.0.1:<port>", and the test question went to the gateway's `/v1/messages` with that token.
+A second one with Claude Code 2.1.357, a made-up sign-in and the gateway in the shell: with a token,
+the gateway got only that token. With none, Claude Code by itself sent it the sign-in, and started
+by Kinemate it sent the gateway nothing.
 
 ## Signing in and out
 
@@ -930,7 +951,7 @@ cache-read tokens for the common OpenAI and Gemini models, with the date they we
 front or a dated ending is found by the longest name in the table it starts with. An estimate is
 never exact (`usdExact: false`), and the screens show it with "about".
 
-Claude Code through a gateway from your Claude Code settings says its own estimate at Anthropic's
+Claude Code through a gateway of your own says its own estimate at Anthropic's
 prices, not the gateway's, and stops at the limit itself (`maxBudgetUsd`). That estimate counts, and
 is not exact either. The price table has no Claude models, and needs none for it (`ownEstimate` of
 the run).
