@@ -485,7 +485,7 @@ export function ModelStage({
     look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]),
   });
   /** What the tour's film hides. While the stage shows that, the parts tree, the menus and the keys are about the film, else about what you hid for yourself. */
-  const film = useFilmHiding({ showcase, camera: cameraLine, nodes: tree?.nodes ?? NO_NODES, mine: hiding, canEdit: canEdit && !viewingWhy });
+  const film = useFilmHiding({ showcase, camera: cameraLine, nodes: tree?.nodes ?? NO_NODES, mine: hiding, canEdit });
   const stageHiding: ShownHiding = film.on ? film.shown : hiding;
   useHideKeys(selected, stageHiding, film.on, !touring);
   useEffect(() => {
@@ -567,7 +567,7 @@ export function ModelStage({
           open: showcase.tour.id,
           lineOf: showcase.lineOf,
           sent: showcase.sent,
-          play: showcase.player.play,
+          play: (shots, first, hides) => showcase.player.play(shots, first, showcase.filmedWith(hides ?? null)),
           ...(canEdit && { add: showcase.addOfKinora, remove: showcase.remove }),
         }}
       >

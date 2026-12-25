@@ -1,4 +1,4 @@
-import { blocksOf, carriedThings, type ChangedHides, type ChangedShot, dollyOf, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
+import { above, blocksOf, carriedThings, type ChangedHides, type ChangedShot, dollyOf, hiddenBy, isUnder, type MotionFile, type ShotEnds, type ShotWalk, timing, type TourShot, walkOf } from "@kinemate/schema";
 import { factsText, numberText, t } from "@kinemate/words";
 import { apart, wordsFor } from "@/components/motion/timeline/words";
 import { wentBy } from "@/lib/tour-follow";
@@ -73,28 +73,39 @@ function cameraSays({ before, after, stood }: Kept, names: ReturnType<typeof nam
 
 /** How many different parts a line names, before it only counts them. */
 const NAMED = 3;
-/** Which parts are out of the picture after a change, and which are in it again. A shot shows some of those the whole tour hides again (`shows`). */
-function hidingSays(before: Hides, after: Hides, { thing }: ReturnType<typeof namesIn>): Said[] {
-  const left = (from: readonly string[] = [], without: readonly string[] = []) => {
-    const gone = new Set(without);
-    return from.filter((path) => !gone.has(path));
-  };
-  const say = (paths: readonly string[], one: "tour.changes.hides" | "tour.changes.shows", many: "tour.changes.hidesParts" | "tour.changes.showsParts"): Said[] => {
+/** Which parts are out of the picture after a change (`hidden`), and which are in it again (`shown`). */
+function hidingSays(hidden: Iterable<string>, shown: Iterable<string>, { thing }: ReturnType<typeof namesIn>): Said[] {
+  const say = (all: Iterable<string>, one: "tour.changes.hides" | "tour.changes.shows", many: "tour.changes.hidesParts" | "tour.changes.showsParts"): Said[] => {
+    const paths = [...new Set(all)];
     const copies = new Map<string, number>();
     for (const path of paths) copies.set(thing(path), (copies.get(thing(path)) ?? 0) + 1);
     if (copies.size > NAMED) return [{ now: t(many, { count: paths.length }) }];
     return [...copies].map(([part, count]) => ({ now: t(one, { part: count > 1 ? t("tour.changes.copies", { part, count }) : part }) }));
   };
-  return [
-    ...say([...left(after.hides, before.hides), ...left(before.shows, after.shows)], "tour.changes.hides", "tour.changes.hidesParts"),
-    ...say([...left(before.hides, after.hides), ...left(after.shows, before.shows)], "tour.changes.shows", "tour.changes.showsParts"),
-  ];
+  return [...say(hidden, "tour.changes.hides", "tour.changes.hidesParts"), ...say(shown, "tour.changes.shows", "tour.changes.showsParts")];
 }
-type Hides = { hides?: readonly string[]; shows?: readonly string[] };
+
+/** The same for one shot, which shows some of the parts again that the whole tour hides (`shows`). */
+function shotHidingSays({ hides: hid = [], shows: showed = [] }: TourShot, { hides = [], shows = [] }: TourShot, names: ReturnType<typeof namesIn>): Said[] {
+  const without = (from: readonly string[], list: readonly string[]) => {
+    const gone = new Set(list);
+    return from.filter((path) => !gone.has(path));
+  };
+  const wasHidden = hiddenBy({ hides: hid, shows: showed });
+  const [hidden, shown] = [without(hides, hid).filter((path) => !wasHidden(path)), without(shows, showed)];
+  const [offHidden, offShown] = [without(hid, hides), without(showed, shows)];
+  const changed = new Set([...hidden, ...shown, ...offHidden, ...offShown]);
+  /** A part leaves its list too when the sub-assembly it sits in hides or shows as a whole: then that alone says it. */
+  const alone = (path: string) => !above(path).some((parent) => changed.has(parent));
+  return hidingSays([...hidden, ...offShown.filter(alone)], [...shown, ...offHidden.filter(alone)], names);
+}
 
 /** What a change of Kinora's does to the whole tour: which parts its film hides from now on, or shows again, in one line. */
-export const wholeSays = ({ before, after }: ChangedHides, motion: MotionFile | null) =>
-  t("tour.changes.line", { shot: t("tour.changes.whole"), says: saysText(hidingSays({ hides: before ?? [] }, { hides: after ?? [] }, namesIn(motion))) });
+export function wholeSays({ before, after, shown = [] }: ChangedHides, motion: MotionFile | null) {
+  const was = new Set(before);
+  const hidden = (after ?? []).filter((path) => !isUnder(was, path));
+  return t("tour.changes.line", { shot: t("tour.changes.whole"), says: saysText(hidingSays(hidden, shown, namesIn(motion))) });
+}
 
 /** From how long to how long, or from one time in the cycle to another: "8 to 11 s". */
 const secondsTo = (from: number, to: number) => t("common.times.to", { from: text(from), to: text(to) });
@@ -128,7 +139,7 @@ function changeSays(change: Kept, motion: MotionFile | null): Said[] {
     const glass = after.seeThrough;
     says.push({ now: !glass ? t("tour.changes.throughNothing") : glass === "auto" ? t("tour.changes.throughWay") : t("tour.changes.throughParts", { count: glass.length }) });
   }
-  says.push(...hidingSays(before, after, names));
+  says.push(...shotHidingSays(before, after, names));
   if (before.title !== after.title) says.push({ now: t("tour.changes.named", { title: after.title }) });
   if ((before.words ?? "") !== (after.words ?? "")) says.push({ now: t(after.words ? "tour.changes.newWords" : "tour.changes.noWords") });
   return says.length > 0 ? says : [{ now: t("common.asItWas") }];

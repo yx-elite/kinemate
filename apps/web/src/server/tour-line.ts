@@ -1,5 +1,5 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, type Tours, toursOf, type TourShot } from "@kinemate/schema";
+import { above, boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, isUnder, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, type Tours, toursOf, type TourShot } from "@kinemate/schema";
 import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
 import { type FilmLists, tourHiding } from "@/lib/film-hiding";
 import { childrenOver } from "@/lib/hidden-paths";
@@ -57,19 +57,27 @@ export type EditedTour = { lists: FilmLists; changed: ChangedShot[]; hides?: Cha
 
 /**
  * Kinora's edit made on `tour`. Throws in words Kinora can act on, also when there is no tour to change. A change of
- * what the whole tour hides leaves a tour made from the motion so. `parts` are the paths of the machine's parts.
+ * what the whole tour hides leaves a tour made from the motion so. `parts` are the paths of the machine's parts, or
+ * undefined while the part list can't be read.
  */
-export function editTour(tour: TourNow | undefined, { shots: edits, hiding }: TourEdit, parts: readonly string[] = []): EditedTour {
+export function editTour(tour: TourNow | undefined, { shots: edits, hiding }: TourEdit, parts: readonly string[] | undefined): EditedTour {
   if (!tour) throw new Error("There is no camera line to change yet. It shows on the Motion page, once the machine has a cycle: ask the engineer to open it and send the message from there.");
   if (edits) {
     const { shots, changed } = kinoraShots(tour.shots, edits, tour.timing, tour.follow);
     return { lists: { hides: tour.hides, shots }, changed };
   }
-  const childrenOf = childrenOver(parts);
+  const { hide = [], show = [] } = hiding ?? {};
   const was: FilmLists = { hides: tour.hides, shots: tour.made ? undefined : tour.shots };
-  const hidden = hiding?.hide ? tourHiding(was, hiding.hide, true, childrenOf) : was;
-  const lists = hiding?.show ? tourHiding(hidden, hiding.show, false, childrenOf) : hidden;
-  const hides = { before: was.hides ?? null, after: lists.hides ?? null };
+  const childrenOf = childrenOver(parts ?? []);
+  const hidden = hide.length > 0 ? tourHiding(was, hide, true, childrenOf) : was;
+  const hiddenNow = new Set(hidden.hides);
+  if (!parts && show.some((path) => above(path).some((parent) => hiddenNow.has(parent)))) {
+    throw new Error("The part list can't be read now, so one part of a hidden sub-assembly can't be shown by itself. Show the whole sub-assembly, or tell the engineer and try again later.");
+  }
+  const lists = show.length > 0 ? tourHiding(hidden, show, false, childrenOf) : hidden;
+  const hiddenBefore = new Set(was.hides);
+  const shown = show.filter((path) => isUnder(hiddenBefore, path) || was.hides?.some((old) => above(old).includes(path)));
+  const hides = { before: was.hides ?? null, after: lists.hides ?? null, ...(shown.length > 0 && { shown }) };
   return { lists, changed: changedShots(was.shots ?? [], lists.shots ?? []), ...(!sameContents(hides.before, hides.after) && { hides }) };
 }
 

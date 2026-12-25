@@ -11,16 +11,17 @@ import { numbersOf, type ShotNames } from "./shot-words";
 
 /**
  * The module's tours, for the chat: `all` of them as they are kept, the id of the one that is `open`, and a
- * way to play shots from the one of an id. `lineOf` gives a tour's shots on the timeline, whoever made them, and
- * `sent` the open one as it goes with a message to Kinora. `add` keeps shots as a new tour and gives its
- * id, and `remove` takes a tour away: both are left out in a window that doesn't build.
+ * way to play shots from the one of an id, in a tour that hides some parts or none. `lineOf` gives a
+ * tour's shots on the timeline, whoever made them, and `sent` the open one as it goes with a message to
+ * Kinora. `add` keeps shots as a new tour and gives its id, and `remove` takes a tour away: both are left
+ * out in a window that doesn't build.
  */
 type TourHere = {
   all: readonly Tour[];
   open: string;
   lineOf: (tour: string) => readonly TourShot[];
   sent: () => SentLine;
-  play: (shots: readonly TourShot[], first: string) => void;
+  play: (shots: readonly TourShot[], first: string, hides: readonly string[] | undefined) => void;
   add?: (shots: readonly TourShot[]) => string | undefined;
   remove?: (tour: string) => void;
 };
@@ -93,7 +94,7 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
               title={shot.words ? t("tour.suggested.shot", { title: shot.title, words: shot.words }) : t("tour.suggested.playFrom", { title: shot.title })}
               aria-label={t("tour.suggested.playFrom", { title: shot.title })}
               className="min-w-0 flex-1 justify-start gap-2 pl-1.5"
-              onClick={() => here.play(shots, shot.id)}
+              onClick={() => here.play(shots, shot.id, used?.hides)}
             >
               <Play size={14} className="text-muted-foreground" />
               <span className="truncate text-foreground">{shot.title}</span>

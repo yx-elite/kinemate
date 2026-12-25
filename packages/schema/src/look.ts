@@ -470,8 +470,8 @@ export type ShotEnds = z.infer<typeof ShotEnds>;
 export const ChangedShot = z.object({ id: ShotId, before: TourShot.nullable(), after: TourShot.nullable(), stood: ShotEnds.optional(), lasts: z.object({ before: z.number(), after: z.number() }).partial().optional() });
 export type ChangedShot = z.infer<typeof ChangedShot>;
 
-/** What the whole tour hides, before and after a change of Kinora's. Null for nothing. */
-export const ChangedHides = z.object({ before: HiddenParts.nullable(), after: HiddenParts.nullable() });
+/** What the whole tour hides, before and after a change of Kinora's. Null for nothing. `shown` are the parts it brought back: one out of a hidden sub-assembly leaves all the others of it in `after`, by themselves. */
+export const ChangedHides = z.object({ before: HiddenParts.nullable(), after: HiddenParts.nullable(), shown: HiddenParts.optional() });
 export type ChangedHides = z.infer<typeof ChangedHides>;
 
 /** What a module keeps a tour by. */
