@@ -4,6 +4,8 @@ from __future__ import annotations
 
 import json
 import re
+import subprocess
+import sys
 from pathlib import Path
 
 import pytest
@@ -44,6 +46,30 @@ def test_scan_writes_a_tree_file_that_fits_its_shape(tmp_path: Path) -> None:
     check_shape("TreeFile", tree)
     parts = [node for node in tree["nodes"] if node["kind"] == "part"]
     assert len(parts) == truth["counts"]["leafInstances"]
+
+
+def test_scan_starts_without_loading_opencascade(tmp_path: Path) -> None:
+    """The engineer waits for the parts tree, and OpenCascade takes over half a second to load."""
+    step, _ = make_conveyor(tmp_path)
+    request = {
+        "format": 1,
+        "job": "scan",
+        "step": str(step),
+        "out": str(tmp_path / "tree.json"),
+        "sha256": "0" * 64,
+        "recipe": 1,
+    }
+    (tmp_path / "request.json").write_text(json.dumps(request), encoding="utf-8")
+    code = (
+        "import sys; from kinemate_worker.__main__ import main; ended = main(sys.argv[1:]); "
+        "print(sorted({'OCP', 'numpy'} & set(sys.modules)), file=sys.stderr); sys.exit(ended)"
+    )
+    done = subprocess.run(
+        [sys.executable, "-c", code, str(tmp_path)], capture_output=True, encoding="utf-8"
+    )
+    assert done.returncode == 0, done.stderr
+    assert (tmp_path / "tree.json").exists()
+    assert done.stderr.strip() == "[]"
 
 
 def test_scan_of_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
