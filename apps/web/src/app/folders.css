@@ -13,7 +13,7 @@
     --folder-back: color-mix(in oklab, var(--km-paper) 15%, var(--km-surface));
     --folder-front: linear-gradient(180deg, color-mix(in oklab, var(--km-paper) 25%, var(--km-surface)), color-mix(in oklab, var(--km-paper) 17%, var(--km-surface)));
     --folder-light: color-mix(in oklab, var(--km-paper) 20%, transparent);
-    --folder-sheet: color-mix(in oklab, var(--km-paper) 84%, var(--km-surface));
+    --folder-sheet: white;
   }
 }
 
@@ -82,7 +82,7 @@
 
 @utility folder {
   /* How big it is beside a folder on Home. Its corners and paddings shrink with it, so a small one has the same shape. */
-  --folder-corner: calc(12px * var(--folder-scale, 1));
+  --folder-corner: calc(14px * var(--folder-scale, 1));
   position: relative;
   display: block;
   aspect-ratio: 240 / 178;
@@ -132,7 +132,7 @@
 /* Two blank sheets, for a folder with no machine yet, one a little askew behind the other. */
 @utility folder-sheets {
   position: absolute;
-  inset: 15% 9% 30%;
+  inset: 17% 9% 28%;
   pointer-events: none;
   transition: transform 340ms var(--ease-fluid);
   &::before,
@@ -140,7 +140,7 @@
     content: "";
     position: absolute;
     inset: 0;
-    border-radius: calc(7px * var(--folder-scale, 1));
+    border-radius: calc(8px * var(--folder-scale, 1));
     background: var(--folder-sheet);
     /* An edge all round, so one white sheet shows on the other. */
     box-shadow: 0 0 5px color-mix(in oklab, var(--km-carbon) 22%, transparent);
@@ -160,12 +160,24 @@
   left: 11%;
   width: 78%;
   pointer-events: none;
-  transform: translateY(var(--rest-y, 0%)) rotate(var(--rest-turn, 0deg));
+  /* Closed, it lies a little deeper, so none looks out over the folder's back. */
+  transform: translateY(calc(8% + var(--rest-y, 0%))) rotate(var(--rest-turn, 0deg));
   transition: transform 340ms var(--ease-fluid);
   & > .studio {
-    --studio-corner: calc(9px * var(--folder-scale, 1));
+    --studio-corner: calc(10px * var(--folder-scale, 1));
     box-shadow: var(--shadow-card-hover);
     transition: translate 340ms var(--ease-fluid);
+    /* Paper is white in dark mode too, so the machines stand out from the dark folder. */
+    @variant dark {
+      --studio-lit: white;
+      --studio-mid: color-mix(in oklab, white 94%, var(--km-muted));
+      --studio-far: color-mix(in oklab, white 78%, var(--km-muted));
+      --edge: color-mix(in oklab, var(--km-carbon) 14%, transparent);
+      --edge-strong: var(--edge);
+      & > svg {
+        color: color-mix(in oklab, var(--km-carbon) 60%, transparent);
+      }
+    }
     /* A module whose picture isn't there is still a paper, not a hole in the folder. Its icon shows once the folder is open. */
     &[data-empty] {
       background: radial-gradient(85% 95% at 50% 28%, var(--studio-lit), var(--studio-mid) 58%, var(--studio-far));

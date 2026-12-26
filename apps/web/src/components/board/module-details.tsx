@@ -8,7 +8,7 @@ import { type ReactNode, useRef } from "react";
 import { cn } from "cn";
 import { ActionButton, ActionLink } from "@/components/action-button";
 import { BoxIcon } from "@/components/icons/box";
-import { SparklesIcon } from "@/components/icons/sparkles";
+import { RouteIcon } from "@/components/icons/route";
 import { LiveMachine } from "@/components/machine/live-machine";
 import { useMachineShots } from "@/components/machine/machine-shots";
 import { type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
@@ -76,12 +76,12 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
             {module.cycle === null ? (
               // A button that can't be pressed says nothing to the pointer, so the box round it says why.
               <span title={t("machine.noMotion")} className="flex *:flex-1">
-                <ActionButton icon={SparklesIcon} variant="raised" disabled>
+                <ActionButton icon={RouteIcon} variant="raised" disabled>
                   {t("pages.motion")}
                 </ActionButton>
               </span>
             ) : (
-              <ActionLink icon={SparklesIcon} variant="raised" href={motionHref(workspace.id, module.id)}>
+              <ActionLink icon={RouteIcon} variant="raised" href={motionHref(workspace.id, module.id)}>
                 {t("pages.motion")}
               </ActionLink>
             )}

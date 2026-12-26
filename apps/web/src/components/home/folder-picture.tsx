@@ -2,7 +2,7 @@
 export const FolderBack = ({ blank }: { blank: boolean }) => (
   <>
     <svg aria-hidden viewBox="0 0 240 178" preserveAspectRatio="none" className="folder-back">
-      <path d="M0 12A12 12 0 0 1 12 0H77a12 12 0 0 1 8.2 3.3l8.6 8.4a12 12 0 0 0 8.2 3.3H228a12 12 0 0 1 12 12V178H0Z" />
+      <path d="M0 14A14 14 0 0 1 14 0H75.5a14 14 0 0 1 9.6 3.8l7.8 7.4a14 14 0 0 0 9.6 3.8H226a14 14 0 0 1 14 14V178H0Z" />
     </svg>
     {blank && <span aria-hidden className="folder-sheets" />}
   </>

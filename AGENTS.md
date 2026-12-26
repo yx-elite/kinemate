@@ -231,7 +231,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   then move the file from `components/ui` to `components/icons` and change its `cn` import
   to `"cn"`. Play them from the whole row with `useIconHover` in
   `components/animated-icon.tsx`. A Lucide icon with no animated version goes through
-  `still()` in `components/still-icon.tsx`.
+  `still()` in `components/still-icon.tsx`, and so does the grid icon, which never moves. Sparkles mean Kinora or
+  the AI, never motion: the Motion page has the route icon.
 - Add shadcn components only when a screen needs them:
   `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
 - The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
@@ -457,7 +458,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
       papers in it and its name on a high, solid cover that leans a little. Point at it and the cover leans further, and the
       papers spring out and float over it. A module with no picture is a plain paper, and a folder with no machine has two
-      blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 12 px and its papers' 9 px, because it
+      blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 14 px and its papers' 10 px, because it
       is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its corners shrink
       with it, such as the one in New workspace (`FolderPicture`).
     - `studio`, `turntable`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:

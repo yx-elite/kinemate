@@ -9,7 +9,7 @@ import { cn } from "cn";
 import { ActionLink } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { BoxIcon } from "@/components/icons/box";
-import { SparklesIcon } from "@/components/icons/sparkles";
+import { RouteIcon } from "@/components/icons/route";
 import { LiveMachine, type Shown } from "@/components/machine/live-machine";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
 import { type Processed, shownOf } from "@/components/machine/processed";
@@ -156,7 +156,7 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
               {t("workspace.openIn3d")}
             </ActionLink>
             {/* This page is where a module gets its motion too, so the way there is always open. */}
-            <ActionLink icon={SparklesIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
+            <ActionLink icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
               {t(cycle ? "pages.motion" : "workspace.overview.addMotion")}
             </ActionLink>
           </div>
