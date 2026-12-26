@@ -127,7 +127,10 @@ volume and area need OpenCascade to integrate over every curved surface, which t
 the whole job. On the conveyor sample, measuring from the triangles took 0.07 s instead of 2.9 s.
 Half the shapes land within 0.1 % of the exact numbers, and 95 % within 1.3 %. The worst was 2.4 %
 in volume (a small, very curved part) and 6 % in one moment. That is close enough to tell a pallet
-from a roller. The `find-module` check, which needs exact numbers, still measures exactly.
+from a roller. The `find-module` check makes no triangles, so it measures exactly.
+
+Triangles are enough to [match two files](#matching-two-revisions) too: two real exports gave the same numbers for all 72 shapes they share.
+Measuring exactly gave the same matches, but took 38 s instead of 1.5 s on the big sample, and 3.0 s instead of 0.2 s on the conveyor.
 
 ### The 3D model
 
@@ -344,6 +347,81 @@ press **Process** on their row. A failure that would only come back, because the
 OpenCascade can't read it or finds no solid in it, it needs more memory than this computer has, or
 the workspace's copy changed, stays on the row instead. It runs again only when you press **Try
 again**.
+
+## Matching two revisions
+
+When a machine comes back from the design program as a new STEP file, its motion, its look and its
+tours still name the parts of the old one. `matchParts` in `packages/geometry/src/match-parts.ts`
+says which old part is which new part, and what changed. It is a plain function: two part lists go
+in, one answer comes out. It reads no file and starts no program, and no AI has a part in it. It
+refuses two part lists of different recipes, because their numbers can't be compared: process both
+revisions with the same Kinemate first. No screen uses it yet.
+
+Its answer is a `PartsMatch` (`packages/schema/src/parts-match.ts`):
+
+| Field | What it holds |
+|---|---|
+| `shift` | How far the whole machine went, when it is drawn somewhere else now |
+| `parts` | Each old part with its new path, and what changed: `moved` (how far on top of `shift`, and whether it is turned), `reshaped` (by what share, and whether it is a mirror image), `renamed`, `regrouped` (another sub-assembly holds it) |
+| `assemblies` | The same for sub-assemblies, which motion can name too. `swapped` means that only its place says it is the same one, such as another gripper on the same flange |
+| `removed`, `added` | What only the old, or only the new, revision has |
+| `unsure` | Old and new things that fit each other equally well, with nothing to say which is which. It is never a guess |
+
+What is in no list didn't change, so two equal revisions give an empty answer. A sub-assembly with a
+new name is one line, not one for each part in it. `newPaths` in the same file gives the new path of
+any old one, also of one that is in no list.
+
+### How it finds a part
+
+The surest signs come first, so a weaker one never takes a part that a surer one finds:
+
+1. **What stayed or moved together.** The same shape in the same place, from the top of the tree
+   down. Before that, it finds out how far the whole machine went, and in each sub-assembly which
+   parts went the same way. So a row of rollers that moved by one roller is six rollers that moved,
+   and not one that jumped from the first place to the last.
+2. **Sub-assemblies** with the same name, or with more than half of the same shapes. Then the same
+   among all that is left, for what is under another sub-assembly now.
+3. **Sub-assemblies with another size in the name**, such as "Tray L900" and "Tray L1000", and last
+   one that stands in the place of an old one.
+4. **Parts that moved alone**, with the same name and shape. Then the same name with a new shape, the
+   same shape with a new name, another size in the name, and another part in the same place. First
+   inside their sub-assembly, then anywhere in the machine.
+
+- **The same shape** means that volume, area and all three moments are within 1 %, so a part with a
+  new small hole is still found. Each shape is compared with the smallest of its group and never with
+  its neighbour, so a row of sizes that each differ a little never becomes one shape.
+- **A new shape** (`reshaped`) is told by two limits. A part that lies in the same place of its own
+  coordinates has the same triangles, so there a millionth is a real change, such as one small hole.
+  Drawn somewhere else in them, its triangles are others: then it takes 1 %, or a side of its box that is
+  0.1 mm longer or shorter. Of 1,173 real shapes drawn anew in 17 ways, nine in ten always gave the same
+  numbers, and the worst, a curved hose, was 0.73 % off.
+- **Copies** with the same name and shape are the same to everyone, so the nearest is taken. One that
+  went more than 400 mm among others like it counts as removed and added, unless it is still in its
+  sub-assembly with the same copy number.
+- **A move** counts from 0.1 mm, and from 1 mm for a part drawn anew another way up. A part with a new shape moved only as far as both of its ends did: a
+  rail made longer at one end has not moved.
+- The order of the parts in the files changes nothing, and the same two files always give the same
+  answer.
+
+Every part is looked up by its shape and place first, and what is left is compared only with what it
+could be, such as the others with its name. So a machine of 10,000 parts takes about 0.15 s on a Mac
+with an Apple M4. The slowest case is one shape thousands of times with no names, each moved another
+way: under 2 s for 5,000 and about 20 s for 16,000.
+
+### What it can't tell
+
+- Which of several equal copies is which, once their names and their places are both new.
+- Whether a round part, such as a roller or a screw, turned about its own centre line. Nobody can see
+  that, so it isn't `turned`. A part that turned half round, so that the box around it is the same
+  again, isn't either.
+- A change under 1 % that leaves the box as it is, such as a moved hole, on a part that is also drawn
+  somewhere else in its own coordinates. Some programs do that to a part that moved.
+- Whether a part with a new shape, or one drawn anew, is turned too.
+- Whether a part is a mirror image, when two sides of its box are equal or its volume leans to no
+  corner. When it can tell, the part is `reshaped` with `mirrored`.
+- That a whole machine is turned. It only finds how far it went.
+- What became of a part with no solid shape, such as a sketch. It is where its sub-assembly is.
+- That a part is a sub-assembly now, or the other way round. It counts as removed and added.
 
 ## Where results are kept
 

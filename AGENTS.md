@@ -32,7 +32,8 @@ libraries that apps import.
 - `packages/programs/`: starting other programs (`@kinemate/programs`): `runProgram`,
   `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
 - `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
-  in a job folder and saves its result in the workspace cache. See `docs/geometry.md`
+  in a job folder and saves its result in the workspace cache. `matchParts` says which part of an older
+  revision is which part of a newer one. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
   showcase tour, also through the tour's camera. It never touches the disk. Its scene is
@@ -176,7 +177,9 @@ an AI proposal against it, and a real run on your own Claude Code prints that sc
 runs and the score" in `docs/ai-runs.md`; it costs money, and CI never runs it).
 `uv run kinemate-make-test-machine cell` builds a second machine that is not a conveyor: a small
 pick-and-place cell, drawn with Z up, with an outfeed lift that carries a short belt. The score
-picks its checks from the truth file's `kind`. `uv run kinemate-make-test-machine linkage` builds three
+picks its checks from the truth file's `kind`. `uv run kinemate-make-test-machine cell-rev02` builds the
+same cell after a designer's changes, with a truth file of what became of each part, for tests of
+`matchParts`. `uv run kinemate-make-test-machine linkage` builds three
 small linkages for pins, each its own module: a swing cylinder (also drawn as a customer would, with a
 built-in mount or an in-house bracket and drawing numbers for names), a crank slider and a four-bar. Their
 truth files say what moves and where each pin is; the score can't score them yet.

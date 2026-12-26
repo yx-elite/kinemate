@@ -9,6 +9,7 @@ truth file says exactly what moves, which way and how far.
 ```bash
 uv run kinemate-make-test-machine conveyor
 uv run kinemate-make-test-machine cell
+uv run kinemate-make-test-machine cell-rev02
 uv run kinemate-make-test-machine line
 uv run kinemate-make-test-machine linkage
 ```
@@ -88,6 +89,23 @@ gripper takes the cap and presses it onto the housing at the load position. The 
 the pusher pushes that housing onto the outfeed belt, the lift lowers, and the belt runs the part
 out. What never moves: the base plate, the gantry frame, the nest, the cylinder bodies, the guide
 column and a guard. Each cylinder has a body that stays and a rod that moves.
+
+### Its second revision
+
+`uv run kinemate-make-test-machine cell-rev02` writes the same cell after a designer's changes, as
+`test-cell-rev02.step`, for testing how Kinemate finds each part again. The changes:
+
+- **Moved.** The infeed nest and the cap in it are 30 mm further out. The swing clamp is drawn open,
+  so its arm and its pad are turned about the post.
+- **New size.** The lift plate is 10 mm taller, with the same name.
+- **New size in the name.** The gantry beam is 900 mm long, not 850, and its name says so.
+- **Another sub-assembly.** The gripper jaws are in the lift now, in the same places.
+- **New name.** The guard is called "Rear Guard", and the machine's name ends in "rev02".
+- **Removed and added.** A carriage bracket is gone. A part sensor is new.
+- **Other copy numbers.** The three housings were put in in another order.
+
+`test-cell-rev02.truth.json` gives the new path of every part and sub-assembly of the first cell, and
+what changed. It says nothing of motion: that is in the first cell's truth file.
 
 ## Score a proposal
 

@@ -1,6 +1,6 @@
 {
   "name": "@kinemate/geometry",
-  "description": "Runs the geometry worker and the pack program: finds them, runs one job, and turns its messages into a job's end",
+  "description": "Runs the geometry worker and the pack program: finds them, runs one job, and turns its messages into a job's end. Matches the parts of two revisions",
   "version": "0.1.0",
   "private": true,
   "type": "module",
