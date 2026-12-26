@@ -84,3 +84,24 @@ test("a step sees through its parts wherever they are now, and a view shows what
   expect(updated.machine.look.views![0]!.parts).toEqual([`${FENCE}/Foot:1`, `${FENCE}/Red:1`]);
   expect(updated.machine.look.materials!.byPart).toEqual({ [`${FENCE}/Red:1`]: { finish: "glass" }, [`${FENCE}/Foot:1`]: { finish: "glass" } });
 });
+
+/** The materials that `byPart` became, for posts of one shape at the paths `was` that are at the paths `is` now, or gone: null. */
+function postsKeep(byPart: object, posts: [was: string, is: string | null][]) {
+  const shape = block([40, 40, 900], { name: "Post" });
+  const others = cell.filter(({ path }) => !path.startsWith("Cell/Fence"));
+  const placed = (end: 0 | 1) => listOf([...others, ...posts.flatMap((post, at): Placed[] => { const path = post[end]; return path === null ? [] : [{ path, shape, at: [3000 + at * 400, 0, 450] }]; })]);
+  const [older, newer] = [placed(0), placed(1)];
+  const look = LookFile.parse({ format: 1, materials: { byPart } });
+  return keepWork({ match: matchParts(older, newer), before: older, after: newer, up: "z" }, { motion: null, look, placement: { format: 1 } }).machine.look.materials!.byPart!;
+}
+
+test("a sub-assembly that came apart keeps the materials it showed, whichever was chosen last", () => {
+  // One post has a choice of its own, so both copies show glass, though steel was chosen after it.
+  const kept = postsKeep({ "Cell/Rack (SUB):1/Post:1": { finish: "glass" }, "Cell/Rack (SUB):1": { finish: "steel" } }, [["Cell/Rack (SUB):1/Post:1", "Cell/Post:1"], ["Cell/Rack (SUB):1/Post:2", "Cell/Post:2"]]);
+  expect(Object.values(kept).at(-1)).toEqual({ finish: "glass" });
+});
+
+test("a copy that is left keeps the material that was chosen last on the ones that are gone", () => {
+  const kept = postsKeep({ "Cell/Post:1": { finish: "steel" }, "Cell/Post:2": { finish: "glass" } }, [["Cell/Post:1", null], ["Cell/Post:2", null], ["Cell/Post:3", "Cell/Post:3"]]);
+  expect(kept).toEqual({ "Cell/Post:3": { finish: "glass" } });
+});

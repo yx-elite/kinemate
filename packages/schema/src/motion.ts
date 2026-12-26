@@ -239,7 +239,8 @@ export function mergeProposal(saved: MotionFile | null, id: string, proposal: Pr
   const groups = proposal.groups.map((group) => (kept.has(group.id) ? withShape(group, kept.get(group.id)!) : group));
   for (const [keptId, group] of kept) if (!groups.some((found) => found.id === keptId)) groups.push(group);
   const moving = new Set([...proposal.belts, ...groups].map((found) => found.id));
-  const toCheck = (saved?.toCheck ?? []).filter(({ things }) => things.every((thing) => moving.has(thing)));
+  const known = new Set([...moving, ...groups.flatMap((group) => (group.kind === "carried" ? (group.copies ?? []).map((copy) => copy.id) : [])), ...steps.map((step) => step.id)]);
+  const toCheck = (saved?.toCheck ?? []).filter((question) => question.things.every((thing) => moving.has(thing)) && (question.asks !== "reach" || [question.thing, ...question.passes].every((thing) => known.has(thing))));
   return { format: 1, fromProposal: id, belts: proposal.belts, groups, stations: proposal.stations, steps, ...(saved?.target !== undefined && { target: saved.target }), ...(toCheck.length > 0 && { toCheck }) };
 }
 
@@ -288,7 +289,8 @@ export function acceptSteps(saved: MotionFile | null, draft: MotionFile, ids: re
   const byId = new Map(steps.map((found) => [found.id, found]));
   const settled = steps.length === draft.steps.length && draft.steps.every((found) => byId.has(found.id) && unapproved(byId.get(found.id)!) === unapproved(found));
   if (!settled) return next;
-  return { ...next, fromProposal: draft.fromProposal, belts: draft.belts, groups: draft.groups, stations: draft.stations, steps: draft.steps.map((found) => byId.get(found.id)!) };
+  const { toCheck: _, ...rest } = next;
+  return { ...rest, ...(draft.toCheck && { toCheck: draft.toCheck }), fromProposal: draft.fromProposal, belts: draft.belts, groups: draft.groups, stations: draft.stations, steps: draft.steps.map((found) => byId.get(found.id)!) };
 }
 
 /** Where a group stands as a move starts, in mm or degrees: where its moves before left it, or where the drawing shows it. */

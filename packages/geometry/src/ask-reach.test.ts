@@ -172,3 +172,16 @@ test("what lies on a slide from the start is asked about when only the slide is 
   const both = redrawn(["Fork", "Pallet"]);
   expect([both.ids, playing(both.motion, both.newer)("Line/Pallet:1", 0)[2]]).toEqual([["place:fork"], 560]);
 });
+
+test("a turn that goes all the way round gets there past its start too", () => {
+  // The arm puts the lid down at 10 degrees of 360. The table went back to where that is 350.
+  const sin = Math.sin(Math.PI / 18);
+  const round = MotionFile.parse({
+    ...motion,
+    groups: motion.groups.map((group) => (group.id === "arm" ? { ...group, travel: 360 } : group)),
+    steps: motion.steps.map((step) => (step.id === "swing" ? { ...step, to: 10 } : step)),
+  });
+  const after = listOf(parts.map((part) => (part.path.startsWith("Line/Table") ? { ...part, at: add(part.at, [0, -2 * 290 * sin, 0]) } : part)));
+  const kept = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion: round, look: { format: 1 }, placement: { format: 1 } });
+  expect(reach(kept.questions)).toMatchObject([{ id: "reach:drop:arm", steps: ["swing"], to: 10, suggested: 350 }]);
+});
