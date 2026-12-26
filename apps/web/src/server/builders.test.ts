@@ -652,7 +652,11 @@ describe("moveWorkspace", () => {
     moved = `${root}-moved`;
     move = () => rename(root, moved);
   });
-  afterEach(() => rm(moved, { recursive: true, force: true }));
+  // The helpers stop first: one that still builds writes its heartbeat into the folder while it goes.
+  afterEach(async () => {
+    await Promise.all(helpers.map((helper) => helper.releaseAll()));
+    await rm(moved, { recursive: true, force: true });
+  });
 
   it("goes on building in the folder's new place, with the same lock", async () => {
     const helper = startHelper();
