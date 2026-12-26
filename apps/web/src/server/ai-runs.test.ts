@@ -922,7 +922,7 @@ describe("Kinora's changes to the motion", () => {
     await settled();
     await saveVersion(held);
     await restoreVersion(held, "v001");
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Kinora made this change on an earlier version or STEP file.");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: Kinora made this change on an earlier version or STEP file.");
     expect(await timeOf("s1")).toBe(0.1);
 
     // What it changes from here on can be undone again, one by one.
