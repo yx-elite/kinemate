@@ -350,6 +350,9 @@ export function ModelStage({
     select(null);
     setStepArrow(null);
     setClears((count) => count + 1);
+    // The camera's view of the film has no tools and no view cube.
+    cameraLine.choose(null);
+    cameraLine.setMode("free");
     open();
     setPhoneParts(false);
     showDetails();
@@ -363,11 +366,11 @@ export function ModelStage({
     view.current?.fitParts(paths);
     view.current?.seeThrough({ paths });
   };
-  /** Closes the card of a move with `close`: nothing is see-through for it any more. */
-  const closeMove = (close: () => void) => {
-    close();
-    view.current?.seeThrough(null);
-  };
+  // However the card closes, also by Undo or on another page, nothing is see-through for it any more.
+  const makes = makeMove.draft !== undefined;
+  useEffect(() => {
+    if (!makes) view.current?.seeThrough(null);
+  }, [makes]);
   /** The belt or moving group a part belongs to on the timeline, if any. */
   const beltOrGroupOf = (path: string) => {
     const found = motionFile.motion;
@@ -452,9 +455,9 @@ export function ModelStage({
       onKind={makeMove.kind}
       onPick={() => facePick.start("move")}
       onRemove={makeMove.toggle}
-      onMake={() => closeMove(makeMove.make)}
-      onCancel={() => closeMove(makeMove.cancel)}
-      readOnlyWhy={canEdit ? undefined : (viewingWhy ?? t("timeline.locked.motion"))}
+      onMake={makeMove.make}
+      onCancel={makeMove.cancel}
+      readOnlyWhy={!canEdit ? (viewingWhy ?? t("timeline.locked.motion")) : ghost ? t("timeline.locked.answerFirst") : undefined}
     />
   );
   /** Whether that card stands at the foot of a phone's stage now, where the timeline and the tools make room for it. */
@@ -690,9 +693,9 @@ export function ModelStage({
             selected={touring ? null : selected}
             marked={touring ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : (phone ? phoneChat : chatOpen) && (marked.length > 0 || !panels.fronts.has("details")) ? marked : stepMarked)}
             hidden={hiding.hidden}
-            motion={page === "motion" ? (makeMove.preview?.motion ?? trying ?? ghost ?? motionFile.motion) : null}
+            motion={page === "motion" ? ((ghost ? undefined : makeMove.preview?.motion) ?? trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
-            arrow={page === "motion" && (!chatOpen || panels.fronts.has("details")) && !touring ? (makeMove.preview?.arrow ?? stepArrow) : null}
+            arrow={page === "motion" && (!chatOpen || panels.fronts.has("details")) && !touring ? ((ghost ? undefined : makeMove.preview?.arrow) ?? stepArrow) : null}
             pins={touring ? NO_PINS : pins}
             onMiddles={measuredGroups}
             onSizes={measured}

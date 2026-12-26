@@ -4,7 +4,7 @@ import type { DrawnBox, MotionChange, MotionFile, Up } from "@kinemate/schema";
 import type { DrawnFace, PreviewHandle } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Group, Info } from "@/components/look/parts";
 import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
@@ -33,6 +33,19 @@ export type Edited = { travel?: number; kindStays: boolean; steps: number; follo
 const NO_CHANGES: readonly MotionChange[] = [];
 
 /**
+ * What is left of `making` as `motion` is now: nothing once Undo, Kinora or a teammate took away the move
+ * you edit. One that a new step leans on since then has its own kind again: only its name and parts stay as you have them.
+ */
+function standing(making: Making | undefined, motion: MotionFile | null): Making | undefined {
+  if (making?.id === undefined) return making;
+  const mover = motion && moverIn(motion, making.id);
+  if (!mover) return undefined;
+  const saved = draftFrom(mover);
+  const { kind, name, parts } = making.draft;
+  return kind !== saved.kind && kindStays(motion, mover.id) ? { ...making, draft: { ...saved, name, parts } } : making;
+}
+
+/**
  * Making a move by hand: `start` opens it for the part at `path`, a click on a part (`toggle`) adds
  * it or takes it away, and a picked face (`picked`) sets the way it goes, and for a turn the point it
  * turns about. Meanwhile the stage shows `preview`: the motion with the new move in it, and an arrow
@@ -50,10 +63,11 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
     latest.current = next;
     setShown(next);
   };
-  // Undo, Kinora or a teammate took away what you edit.
-  const gone = shown?.id !== undefined && !(motion && moverIn(motion, shown.id));
-  if (gone) setShown(undefined);
-  const making = gone ? undefined : shown;
+  const making = standing(shown, motion);
+  if (making !== shown) setShown(making);
+  useEffect(() => {
+    latest.current = making;
+  }, [making]);
   /** `draft` as it is now, measured again when its parts changed. */
   const withParts = (draft: MoveDraft): Making => {
     const before = latest.current;
@@ -173,7 +187,6 @@ type Props = {
  * steps go to its new end. Its kind stays once steps or other moves lean on it.
  */
 export function MakeMoveCard({ draft, edited, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel, readOnlyWhy }: Props) {
-  const keys = useDoneKeys<HTMLElement>(onMake, onCancel);
   const named = axisName(draft.axis);
   const unit = t(draft.kind === "turn" ? "common.unit.degrees" : "common.unit.mm");
   const set = (next: Partial<MoveDraft>) => onChange({ ...draft, ...next });
@@ -192,6 +205,7 @@ export function MakeMoveCard({ draft, edited, measured, nameOf, onChange, onKind
   const title = t(edited ? "chat.move.edit.title" : "chat.move.title");
   const kinds = <Segmented size="sm" label={t("chat.move.kind")} value={draft.kind} onChange={onKind} disabled={edited?.kindStays} className="flex w-full *:flex-1 *:px-1" choices={KINDS.map((kind) => ({ ...kind, label: t(`chat.move.kinds.${kind.value}`) }))} />;
   const ready = measured && draft.parts.length > 0 && !readOnlyWhy;
+  const keys = useDoneKeys<HTMLElement>(() => ready && onMake(), onCancel);
   return (
     <DetailsCard {...keys} aria-label={title}>
       <PanelHead close={t(edited ? "chat.move.edit.close" : "chat.move.close")} onClose={onCancel}>

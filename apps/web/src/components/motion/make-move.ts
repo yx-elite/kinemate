@@ -169,7 +169,7 @@ function editedOf(mover: Mover, draft: MoveDraft, box: DrawnBox, up: Up, place: 
     travel,
     modelledAt,
     ...(mover.startsAt !== undefined && { startsAt: place(mover.startsAt) }),
-    ...(mover.carries && { carries: { ...mover.carries, from: place(mover.carries.from) } }),
+    ...(mover.carries && { carries: { ...mover.carries, from: Math.min(place(mover.carries.from), travel) } }),
   };
   if (mover.kind === "slide") return { ...mover, ...moved };
   const { origin } = made as Extract<Mover, { kind: "turn" }>;

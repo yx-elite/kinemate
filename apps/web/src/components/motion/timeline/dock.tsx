@@ -290,11 +290,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   };
   const cameraRow = useCameraRow({ camera, showcase, film, onFindHidden: onFindHidden && (() => onFindHidden()), canEdit: canEdit && !viewingWhy, selected: part, onOpen: openShot, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
   /** Opens the card of a row's belt, slide or turn itself. It can't be edited over the film. */
-  const editRow = (row: Row) => {
-    camera.choose(null);
-    camera.setMode("free");
-    onEdit?.(row.id);
-  };
+  const editRow = (row: Row) => onEdit?.(row.id);
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
     const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);

@@ -407,8 +407,8 @@ travel, as a chosen step's. A belt's arrow runs the length of its parts. **Add**
 adds it to the motion as one change (`adding` in `make-move.ts`), so **Undo** takes it away. It is
 made by hand, sure, with no steps yet: its row on the timeline is where you add them. Its id comes
 from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it, and
-so does going to another page. When someone else starts to build, the card keeps the move and says
-why **Add** is off.
+so does going to another page. When someone else starts to build, or a
+change of Kinora's waits for your answer, the card keeps the move and says why **Add** is off.
 
 ### Editing a motion
 

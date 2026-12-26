@@ -134,6 +134,14 @@ describe("editing a move that is there", () => {
     expect(shorter.groups[0]).toMatchObject({ travel: 5, startsAt: 5, carries: { from: 5 } });
   });
 
+  it("keeps what a turn that spins round carries within its angle, though its steps may go past it", () => {
+    const spins = { ...turn, spins: true, travel: 90, carries: { from: 80 } } as Group;
+    const spinning: MotionFile = { ...machine, groups: [...motion.groups, spins, item], steps: [step("spin", 720, { group: "arm" } as Partial<MotionStep>)] };
+    const smaller = after("arm", { travel: 45 }, spinning);
+    expect(smaller.groups[1]).toMatchObject({ travel: 45, carries: { from: 45 } });
+    expect(smaller.steps[0]).toMatchObject({ to: 720 });
+  });
+
   it("keeps what the card doesn't show, and the rows in their order", () => {
     const turned = after("arm", { axis: [0, 1, 0], pivot: null, name: "Swing arm" });
     expect(turned.groups.map((found) => found.id)).toEqual(["stopper", "arm", "box"]);
