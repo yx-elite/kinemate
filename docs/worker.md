@@ -144,7 +144,7 @@ into `step`, such as:
 
 | File | What it does |
 |---|---|
-| `__main__.py` | Reads `request.json`, checks it, and runs the job. |
+| `__main__.py` | Reads `request.json`, checks it, and runs the job. It loads a job's code only when that job runs, so `scan` never waits for OpenCascade to load. |
 | `messages.py` | `say()` sends one message. `JobError` ends a job with a known reason. |
 | `shapes.py` | `shape_problem()` checks data against the JSON Schema copies of the shared shapes. |
 | `peak_memory.py` | The worker's own peak memory. |
@@ -168,7 +168,8 @@ into `step`, such as:
    (`apps/web/src/components/workspace/processing-card.tsx`), and add it to its job's list there.
    A step that can't count gets a measured speed in `estimate.ts`.
 2. Run `pnpm --filter @kinemate/schema json`.
-3. Write the job as a function that takes the request, and add it to `JOBS` in `__main__.py`.
+3. Write the job as a function that takes the request, and add it to `JOBS` in `__main__.py`
+   through a small function that imports it, as the others do.
    Send a `step` message when a step starts and `count` messages where you can count.
 4. Raise `JobError` for failures people can act on. Let anything else crash: the helper keeps the
    log for **Details**.

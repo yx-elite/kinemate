@@ -647,6 +647,56 @@ describe("chats with more than one turn", () => {
     expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
   });
 
+  describe("a timeline the chat was told before", () => {
+    const whole = /^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves/;
+    let record: string;
+    beforeEach(async () => {
+      record = path.join(scratch, "runs.jsonl");
+      vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+      await savedMotion();
+    });
+    /** Sends `message`, in the chat `chat` when there is one, and gives the chat and what its run was told. */
+    const ask = async (message: string, chat?: string, steps: Step[] = [{ say: "Yes." }]) => {
+      const { id } = await start(steps, message, { find: false, ...(chat && { chat }) });
+      await follow();
+      await settled();
+      return { id, asked: (await prompts(record)).at(-1)! };
+    };
+
+    it("goes as one line while it is the same, and whole again once it changed", async () => {
+      const { id, asked: first } = await ask("what moves?");
+      expect(first).toMatch(whole);
+      const { asked: again } = await ask("sure?", id);
+      expect(again).toMatch(/^The timeline now: exactly the one you were last given in this chat[^\n]*\n\n/);
+      expect(again).not.toContain("- s1:");
+      // The cycle tool can't give the saved proposal again, so it always goes whole.
+      expect(again).toContain("What moves in this machine, from the module's newest saved proposal");
+      expect(again).toMatch(/Now: The engineer says: sure\?$/);
+
+      await changeMotion(held, [{ change: "step", step: { ...PROPOSAL.cycle[0]!, do: "move", group: "stop1", to: 20, time: 0.4, by: "you", profile: "air" } as never }]);
+      expect((await ask("and now?", id)).asked).toMatch(/^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 20 mm/);
+    });
+
+    it("goes whole after a turn you stopped, whose words the session may not hold", async () => {
+      const { id } = await ask("what moves?");
+      const { id: going } = await start([{ say: "Looking" }, { hang: true }], "wait", { find: false, chat: id });
+      await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events).slice(-2)).toContain("text"), { timeout: 10_000 });
+      runs.stop(infeed(), going);
+      await follow();
+      await settled();
+      expect((await ask("go on", id)).asked).toMatch(whole);
+    });
+
+    it("goes whole while a draft waits beside it, as the cycle tool gives only the draft then", async () => {
+      const { id } = await ask("slower", undefined, [{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: [{ ...PROPOSAL.cycle[0]!, time: 0.9 }] } } }]);
+      for (const message of ["which is faster?", "sure?"]) {
+        const { asked } = await ask(message, id);
+        expect(asked).toMatch(whole);
+        expect(asked).toContain("Your newest draft, proposal p002, not accepted yet");
+      }
+    });
+  });
+
   it("gives a run going on the check of the motion as the engineer changes it, and the next turn reads the change too", async () => {
     const record = path.join(scratch, "runs.jsonl");
     vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);

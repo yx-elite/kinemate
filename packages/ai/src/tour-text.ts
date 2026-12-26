@@ -1,4 +1,4 @@
-import { boxAround, boxesOf, boxMiddle, carriedThings, type DrawnBox, type MotionFile, movedPoint, ownerOf, placesOf, STILL } from "@kinemate/schema";
+import { boxesAround, boxesOf, boxMiddle, carriedThings, type MotionFile, movedPoint, ownerOf, placesOf, STILL } from "@kinemate/schema";
 import type { PartBoxes } from "./timeline-text.ts";
 
 const mm = (point: readonly number[]) => `[${point.map((value) => Math.round(value)).join(", ")}]`;
@@ -19,11 +19,7 @@ const MOVED = 1;
 export function tourText(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "steps">, parts: PartBoxes): string {
   const things = carriedThings(motion.groups);
   const movers = [...motion.belts.map((belt) => ({ ...belt, kind: "belt" as const })), ...motion.groups.filter((group) => group.kind !== "carried")];
-  const boxes = new Map<string, DrawnBox>();
-  for (const one of [...movers, ...things]) {
-    const box = boxAround(one.parts, parts);
-    if (box) boxes.set(one.id, box);
-  }
+  const boxes = boxesAround([...movers, ...things], parts);
   const places = placesOf(motion, boxesOf(motion.groups, parts));
   const names = new Map([...movers, ...things].map((one) => [one.id, `${one.name} (${one.id})`]));
   /** Where everything stands at a moment, worked out once for all the things asked about. */
