@@ -254,42 +254,84 @@ test("someone who only watches opens another tour, can't change any, and picks i
   expect(JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8")).tours).toEqual(tours);
 });
 
-test("the parts the main tour hides stay out of a shared file until you switch them on, and a video leaves them out as its tour does", { tag: ["@sharing"] }, async ({ page }) => {
+/** The row of the Share window that says which parts stay out of the HTML file, and its list of their names. */
+const leaveOut = (page: Page) => shareWindow(page).getByRole("button", { name: /^Leave out: / });
+const leftOut = (page: Page) => shareWindow(page).getByRole("list", { name: "Leave out" }).getByRole("listitem");
+async function chooseLeaveOut(page: Page, choice: RegExp) {
+  await leaveOut(page).click();
+  await page.getByRole("menuitemradio", { name: choice }).click();
+}
+/** The customer's machine in the window once it shows, and how many parts it leaves out. */
+async function shownMachine(page: Page) {
+  const shown = customerPage(page).getByRole("img", { name: /^Infeed in 3D/ });
+  await expect(shown).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  return async () => Number((await shown.getAttribute("data-hidden")) ?? 0);
+}
+/** Saves the file from the Share window as `name`, shuts the window, and gives how many bytes the file has. */
+async function saveFile(page: Page, name: string): Promise<number> {
+  await shareWindow(page).getByRole("button", { name: "Save file" }).click();
+  // The name shows while the file is still being saved. Done says that it is there.
+  await expect(shareWindow(page).getByRole("button", { name: "Done" })).toBeFocused();
+  await expect(shareWindow(page).getByText(name)).toBeVisible();
+  await page.keyboard.press("Enter");
+  await expect(shareWindow(page)).toHaveCount(0);
+  return (await readFile(path.join(exportsFolder(), name))).length;
+}
+
+test("the parts the main tour hides stay out of a shared file unless you leave nothing out, and a video leaves them out as its tour does", { tag: ["@sharing"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await importConveyor(page);
   const part = await giveMotion();
   await giveMotion([{ id: "main", hides: [part] }]);
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
   await openShare(page);
-  const share = shareWindow(page);
-  const hiddenParts = share.getByRole("switch", { name: "Hidden parts" });
-  const shown = customerPage(page).getByRole("img", { name: /^Infeed in 3D/ });
-  const hides = async () => Number((await shown.getAttribute("data-hidden")) ?? 0);
-  await expect(shown).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  await expect(hiddenParts).not.toBeChecked();
+  const hides = await shownMachine(page);
+  await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Hidden in main tour");
+  await expect(leftOut(page)).toHaveCount(1);
   const without = await hides();
+  const small = await saveFile(page, "Infeed.html");
 
-  /** Saves the file, and gives how many bytes it has. */
-  const save = async (name: string) => {
-    await share.getByRole("button", { name: "Save file" }).click();
-    // The name shows while the file is still being saved. Done says that it is there.
-    await expect(share.getByRole("button", { name: "Done" })).toBeFocused();
-    await expect(share.getByText(name)).toBeVisible();
-    await page.keyboard.press("Enter");
-    await expect(share).toHaveCount(0);
-    return (await readFile(path.join(exportsFolder(), name))).length;
-  };
-  const small = await save("Infeed.html");
   await openShare(page);
-  await hiddenParts.click();
+  await chooseLeaveOut(page, /^Nothing$/);
+  await expect(leftOut(page)).toHaveCount(0);
   await expect.poll(hides).toBe(without - 1);
-  expect(await save("Infeed 2.html")).toBeGreaterThan(small);
+  expect(await saveFile(page, "Infeed 2.html")).toBeGreaterThan(small);
+
+  // Kept for the next file of this machine.
+  await openShare(page);
+  await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Nothing");
+  await shareWindow(page).getByRole("radio", { name: "Video", exact: true }).click();
+  await expect(leaveOut(page)).toHaveCount(0);
+  await expect(shareWindow(page).getByRole("img", { name: "The video", exact: true })).toHaveAttribute("data-film-hides", `${without}`, { timeout: 30_000 });
+});
+
+test("the parts you hid in the 3D view stay out of a shared file only when you say so, also for a machine with no motion", { tag: ["@sharing"] }, async ({ page }) => {
+  test.setTimeout(60_000);
+  await importConveyor(page);
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await openShare(page);
+  // Nothing is hidden anywhere, so there is nothing to choose.
+  await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Nothing");
+  await expect(leaveOut(page)).toBeDisabled();
+  await page.keyboard.press("Escape");
+  await expect(shareWindow(page)).toHaveCount(0);
+
+  const tray = page.getByRole("listitem").filter({ hasText: "Cable Tray" });
+  await tray.hover();
+  await tray.getByRole("button", { name: /^Hide Cable Tray/ }).click();
+  await openShare(page);
+  const hides = await shownMachine(page);
+  // What you hid only while you worked goes along until you say otherwise.
+  await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Nothing");
+  await expect(leaveOut(page)).toBeEnabled();
+  const whole = await hides();
+  const big = await saveFile(page, "Infeed.html");
 
   await openShare(page);
-  await expect(hiddenParts).toBeChecked();
-  await share.getByRole("radio", { name: "Video", exact: true }).click();
-  await expect(hiddenParts).toHaveCount(0);
-  await expect(share.getByRole("img", { name: "The video", exact: true })).toHaveAttribute("data-film-hides", `${without}`, { timeout: 30_000 });
+  await chooseLeaveOut(page, /^Hidden in 3D view/);
+  await expect(leftOut(page)).toHaveCount(1);
+  await expect.poll(hides).toBeGreaterThan(whole);
+  expect(await saveFile(page, "Infeed 2.html")).toBeLessThan(big);
 });
 
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {

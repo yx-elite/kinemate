@@ -1,54 +1,24 @@
 "use client";
 
-import { above, type FilmHiding, filmHides, hiddenBy, isUnder, onLine, sameContents, touchedBy, type TourShot, type TreeNode } from "@kinemate/schema";
-import { numberText, t } from "@kinemate/words";
+import { above, filmHides, hiddenBy, isUnder, onLine, sameContents, touchedBy, type TourShot, type TreeNode } from "@kinemate/schema";
+import { t } from "@kinemate/words";
 import { useCallback, useMemo, useState } from "react";
 import { toast } from "sonner";
 import { hiddenParts } from "@/components/model/hidden-parts";
-import { designName, indexTree, type TreeIndex } from "@/components/model/tree-rows";
+import { indexTree, type TreeIndex } from "@/components/model/tree-rows";
 import type { HiddenParts, ShownHiding } from "@/components/model/use-hidden-parts";
 import { type FilmLists, hidingNothing, hidingOnly, shotHiding, showingAll, tourHiding } from "@/lib/film-hiding";
+import { hide } from "@/lib/hidden-paths";
 import { changeShot } from "@/lib/tour-edits";
+import { type HiddenRow, hiddenRows, largest, partsIn } from "./hidden-rows";
 import { type CameraLine, useSeen } from "./use-camera-line";
 import type { Showcase } from "./use-showcase";
 
 /** Where the film hides a part: in every shot of the tour, or only in the one at the playhead. */
 export type FilmScope = "tour" | "shot";
 
-/** One row of a list of what a film hides: a part or sub-assembly, or all copies of one that are on the list. */
-export type HiddenRow = { key: string; label: string; paths: string[]; /** How many parts it stands for, and that in short: "1,172" inside a sub-assembly, "×17" for copies. */ parts: number; amount: string; /** It shows again in this shot. */ shown?: true };
-
 /** What a shot hides: the parts only it does, those the whole tour hides, and how many parts that is in all. */
 export type ShotHidden = { own: HiddenRow[]; tour: HiddenRow[]; count: number };
-
-/** The rows for the parts at `paths`, one to a design. A part that the machine no longer has gets none. */
-function hiddenRows(index: TreeIndex, paths: readonly string[], shown?: true): HiddenRow[] {
-  const byDesign = new Map<string, TreeNode[]>();
-  for (const path of paths) {
-    const node = index.nodes.get(path);
-    if (!node) continue;
-    const copies = byDesign.get(node.design);
-    if (copies) copies.push(node);
-    else byDesign.set(node.design, [node]);
-  }
-  return [...byDesign.values()].map((copies) => {
-    const [first] = copies as [TreeNode];
-    const parts = copies.reduce((sum, { path, kind }) => sum + (kind === "part" ? 1 : (index.inside.get(path) ?? 0)), 0);
-    return {
-      key: `${shown ? "shown" : "hidden"}:${first.path}`,
-      label: copies.length > 1 ? designName(first.name) : first.name,
-      paths: copies.map(({ path }) => path),
-      parts,
-      amount: copies.length > 1 ? `×${numberText(copies.length)}` : first.kind === "part" ? "" : numberText(parts),
-      ...(shown && { shown }),
-    };
-  });
-}
-
-const largest = (rows: HiddenRow[]) => rows.toSorted((a, b) => b.parts - a.parts);
-
-/** How many parts a film hides. */
-const partsIn = (film: FilmHiding, nodes: TreeNode[]) => (film.hides.length > 0 ? hiddenParts(hiddenBy(film), nodes) : 0);
 
 /** The lists of a tour that hides `whole`: of the whole tour, and of each shot, found once, as a machine may have 10,000 parts and the timeline draws often. */
 function hiddenLists(index: TreeIndex, nodes: TreeNode[], whole: readonly string[] | undefined) {
@@ -124,7 +94,8 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
   const lists = useMemo(() => hiddenLists(index, nodes, whole), [index, nodes, whole]);
   /** What you hid for yourself, but for the fasteners as a group, and how many parts that is. */
   const own = useMemo(() => {
-    const hides = mine.hidden.filter((path) => !fasteners.has(path));
+    // A part can be hidden twice over, such as by hand and for being small: each stands on this list once.
+    const hides = hide([], mine.hidden.filter((path) => !fasteners.has(path)));
     return { hides, count: partsIn({ hides, shows: [] }, nodes) };
   }, [mine.hidden, fasteners, nodes]);
 
@@ -201,8 +172,8 @@ export function useFilmHiding({ showcase, camera, nodes, mine, canEdit }: Input)
     of: lists.of,
     /** What the whole tour hides, as its menu lists it. */
     ofTour: lists.tour,
-    /** How many parts you hid for yourself. */
-    mine: own.count,
+    /** What you hid for yourself, but for the fasteners as a group, and how many parts that is. */
+    mine: own,
     /** Has the whole tour hide just those. */
     takeMine: () => void make((from) => hidingOnly(from, known(own.hides))),
     showAll: () => void make(hidingNothing),

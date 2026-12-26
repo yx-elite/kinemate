@@ -696,7 +696,7 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} left={left} right={right} docked={nameDocked ? panels.sides.left.covers : null} free={free} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div style={phone ? undefined : { maxWidth: free - 2 * EDGE }} className={cn("on-stage flex items-center gap-2", !phone && "min-w-0")}>
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
-          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} />}
+          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} />}
           <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>

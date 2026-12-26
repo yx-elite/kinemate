@@ -13,7 +13,8 @@ import { Tool } from "@/components/model/stage-tools";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuTrigger, noteClass } from "@/components/ui/dropdown-menu";
 import { shortcutText, useMac } from "@/lib/shortcuts";
-import type { FilmHidingState, FilmScope, HiddenRow } from "./use-film-hiding";
+import type { HiddenRow } from "./hidden-rows";
+import type { FilmHidingState, FilmScope } from "./use-film-hiding";
 
 const SCOPES = ["tour", "shot"] as const satisfies readonly FilmScope[];
 /** How many rows of a list show before the rest is one click away. */
@@ -169,7 +170,7 @@ export function hideInFilm(film: FilmHidingState, paths: readonly string[], name
 /** The row "Hidden" of a tour's menu: what the whole tour hides, each to show again, and the ways to change it all at once. Someone who only watches reads it. `onMore` leads to a list of all of it: with none, the menu has them all. */
 export function hiddenInTour(film: FilmHidingState, edits: boolean, onMore?: () => void): MenuEntry {
   const { rows, count } = film.ofTour;
-  const { mine } = film;
+  const { count: mine } = film.mine;
   const shown = onMore ? rows.slice(0, IN_MENU) : rows;
   const listed: MenuEntry[] = shown.map((row) => ({
     id: row.key,

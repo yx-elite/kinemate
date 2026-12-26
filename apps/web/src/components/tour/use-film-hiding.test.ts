@@ -32,13 +32,13 @@ const boxes = new Map([["gate", box]]);
 const placement = { up: "z", front: "-y" } as const;
 const pose: CameraPose = { position: [0, -4, 1], target: [0, 0, 1] };
 const view = { current: { playhead: () => 0, setPlayhead: () => {}, pose: () => pose, shotOf: () => pose, shotsOf: (_: unknown, sides: unknown[]) => sides.map(() => pose), clearWay: () => ({ way: 0, glass: [] }), fliesPast: () => false, measure: () => null, setGlass: () => {}, setFilmHiding: () => {}, hiddenAs: (_: unknown, run: () => unknown) => run(), steer: () => {}, pause: () => {} } as unknown as PreviewHandle };
-/** Nothing hidden for yourself, but for the `fasteners`. */
-const hiding = (fasteners: readonly string[]) => ({ hidden: fasteners, fastenerGroup: fasteners, fasteners: fasteners.length, childrenOf: childrenIn(nodes), showOnly: () => {}, showFasteners: () => {} }) as unknown as HiddenParts;
+/** What you hid for yourself: the parts `hidden`, and the `fasteners`. */
+const hiding = (fasteners: readonly string[], hidden: readonly string[]) => ({ hidden: [...hidden, ...fasteners], fastenerGroup: fasteners, fasteners: fasteners.length, childrenOf: childrenIn(nodes), showOnly: () => {}, showFasteners: () => {} }) as unknown as HiddenParts;
 const shot = (own: Partial<TourShot> = {}): TourShot => ({ id: "a", title: "Cell", from: [0, -1, 0], move: "hold", seconds: 10, at: 0, ...own });
 
 /** The Motion page with one tour, in Camera view, in the window that builds unless it says otherwise. */
-async function filmPage(tour: Partial<Tour>, { canEdit = true, fasteners = [] as readonly string[] } = {}) {
-  const mine = hiding(fasteners);
+async function filmPage(tour: Partial<Tour>, { canEdit = true, fasteners = [] as readonly string[], hidden = [] as readonly string[] } = {}) {
+  const mine = hiding(fasteners, hidden);
   const saved = [{ id: "film", ...tour }];
   let clears = 0;
   const page = await openPage(() => {
@@ -93,6 +93,11 @@ it("says what you hid once: not again when you come back to the film, or redo it
   expect([page.tour().hides, page.note()]).toEqual([[cabinet], undefined]);
   await page.does(({ history }) => history.redo());
   expect([page.tour().hides, page.note()]).toEqual([undefined, undefined]);
+});
+
+it("lists a part you hid twice over once, as when you hid it by hand and it is small too, and not again beside its hidden sub-assembly", async () => {
+  const page = await filmPage({}, { hidden: [cabinet, door, guard, cabinet], fasteners: [post] });
+  expect(page.film().mine).toEqual({ hides: [cabinet, guard], count: 3 });
 });
 
 it("keeps the film's hiding after your hand moved the camera, until the note about that is gone", async () => {

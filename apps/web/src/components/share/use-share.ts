@@ -7,6 +7,7 @@ import { notSaved, useSavedChoices } from "@/components/saved-choices";
 import { editsLanded } from "@/hooks/use-lands-before-version";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
+import { useLeaveOut, useLeftOut } from "./use-leave-out";
 import { useSaveFile } from "./use-save-file";
 
 /** The kept choices that stand under Advanced: its row says how many of them are not the usual. */
@@ -17,15 +18,12 @@ const SETTLED_MS = 250;
 /** What the helper answered last, to which question, and for which version. */
 type Found = { key: string; version: string | null } & ({ preview: SharePreview } | { why: string });
 
-/** A question to the helper about a file with these choices. */
-const asking = (route: string, asked: ShareRequest) => `${route}?ask=${encodeURIComponent(JSON.stringify(asked))}`;
-
 /**
  * Everything behind the Share window. What you choose is kept for next time, but not the version, the
  * first view and the file's name: those belong to one machine. `shown` is the saved version on the
- * stage, and `live` the one the module is just like now. `measured` says to count how big the HTML file gets.
+ * stage, `live` the one the module is just like now, and `hid` the parts you hid for yourself there. `measured` says to count how big the HTML file gets.
  */
-export function useShare({ workspaceId, moduleId, name, shown, live, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; measured: boolean }) {
+export function useShare({ workspaceId, moduleId, name, shown, live, hid, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; hid: readonly string[]; measured: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.share;
   const [version, setVersion] = useState(shown);
@@ -36,7 +34,8 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
   const [size, setSize] = useState<{ key: string; bytes: number }>();
   const route = moduleApi(workspaceId, moduleId, "share");
 
-  const asked: ShareRequest = { version, opens, choices: kept };
+  const leaveOut = useLeaveOut(workspaceId, moduleId, hid);
+  const asked: ShareRequest = { version, opens, leaveOut: leaveOut.asks, choices: kept };
   const key = JSON.stringify([asked, tries]);
   useEffect(() => {
     const [asked] = JSON.parse(key) as [ShareRequest, number];
@@ -44,7 +43,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     const say = (answer: { preview: SharePreview } | { why: string }) => !done.signal.aborted && setFound({ key, version: asked.version, ...answer });
     // What you just changed on the page belongs in the preview too.
     editsLanded()
-      .then(() => api.get(asking(route, asked), SharePreview, done.signal))
+      .then(() => api.post(`${route}/preview`, SharePreview, asked, done.signal))
       .then(
         (preview) => say({ preview }),
         (failure: Error) => say({ why: failure.message }),
@@ -57,7 +56,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     const done = new AbortController();
     const measure = setTimeout(() => {
       editsLanded()
-        .then(() => api.get(asking(`${route}/size`, asked), ShareSize, done.signal))
+        .then(() => api.post(`${route}/size`, ShareSize, asked, done.signal))
         .then(
           ({ bytes }) => setSize({ key, bytes }),
           () => undefined,
@@ -75,6 +74,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
   /** The answer for the version on the preview. The last one stays while the next is on its way, so nothing blinks. */
   const answer = found?.version === version ? found : undefined;
   const preview = answer && "preview" in answer ? answer.preview : undefined;
+  const leftOut = useLeftOut(workspaceId, moduleId, preview, hid);
   const wrong = nameProblem(fileName);
 
   return {
@@ -86,8 +86,9 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
     /** Whether the machine has a cycle to play. Until the helper answered, it counts as one. */
     moves: preview?.moves ?? true,
     views: preview?.views,
-    /** Whether the main tour hides parts, which the HTML file can leave out. */
-    hides: preview?.hides ?? false,
+    /** Which parts stay out of the HTML file, and what each choice leaves out. */
+    leaveOut,
+    leftOut,
     /** Why there would be nothing in the HTML file. */
     cannot: preview?.empty ? t("errors.nothingToShare") : undefined,
     /** Why this machine can't be shared now, such as a 3D model that isn't made yet. */
@@ -121,5 +122,5 @@ export function useShare({ workspaceId, moduleId, name, shown, live, measured }:
 }
 export type Share = ReturnType<typeof useShare>;
 
-/** The page a preview opens, as it is with these choices. */
-export const previewSrc = ({ route, asked }: Pick<Share, "route" | "asked">) => `/api/${asking(`${route}/page`, asked)}${PREVIEW_MARK}`;
+/** The page a preview opens, as it is with these choices. The parts you hid can be too many for an address: it hears of them once it is open, as of every other change. */
+export const previewSrc = ({ route, asked }: Pick<Share, "route" | "asked">) => `/api/${route}/page?ask=${encodeURIComponent(JSON.stringify({ ...asked, leaveOut: "tour" } satisfies ShareRequest))}${PREVIEW_MARK}`;

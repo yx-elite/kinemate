@@ -35,7 +35,7 @@ const formats = (): Choice<Format | "bucket">[] => [
   { value: "bucket", label: t("share.format.bucket"), soon: t("share.format.bucketAbout") },
 ];
 
-type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; shown: string | null; /** Hears when making a video starts and ends. */ onRecording: (recording: boolean) => void };
+type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; shown: string | null; /** The parts you hid for yourself on the stage. */ hid: readonly string[]; /** Hears when making a video starts and ends. */ onRecording: (recording: boolean) => void };
 
 /**
  * The Share window: at the left what your customer gets, live and as big as the window allows, and at the right what goes into
@@ -52,9 +52,9 @@ export function ShareDialog(props: Props) {
 }
 
 /** What is inside the window. It is made afresh each time the window opens. `main` is its main button, which has the keyboard first, so Enter saves. */
-function ShareForm({ workspaceId, moduleId, name, versions, shown, onRecording, main }: Props & { main: RefObject<HTMLButtonElement | null> }) {
+function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecording, main }: Props & { main: RefObject<HTMLButtonElement | null> }) {
   const [format, setFormat] = useState<Format>("html");
-  const share = useShare({ workspaceId, moduleId, name, shown, live: versions?.live ?? null, measured: format === "html" });
+  const share = useShare({ workspaceId, moduleId, name, shown, live: versions?.live ?? null, hid, measured: format === "html" });
   const recorder = useRef<Recorder>(null);
   const video = useVideo({ workspaceId, moduleId, share, recorder, on: format === "video" });
   const [advanced, setAdvanced] = useState(false);

@@ -1,7 +1,7 @@
 import { ShareRequest } from "@kinemate/schema";
 import { z } from "zod";
 
-/** A question about a file to share: its choices, as JSON in the address. */
+/** What the page of a preview opens with, as JSON in its address: a frame can ask in no other way. */
 export const ShareQuestion = z.object({
   ask: z
     .string()

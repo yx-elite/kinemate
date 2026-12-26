@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { above, AWAY, boxesOf, filmHides, GROUND, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareChoices, type ShareRequest, type Start, toursOf } from "@kinemate/schema";
+import { above, AWAY, boxesOf, filmHides, GROUND, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareRequest, type Start, toursOf } from "@kinemate/schema";
 import type { DrawnPart } from "./model.ts";
 import { createRenamer, type Rename } from "./renamer.ts";
 
@@ -9,15 +9,16 @@ import { createRenamer, type Rename } from "./renamer.ts";
  */
 export type MachineToShare = { name: string; version?: string; machine: { motion: MotionFile | null; look: LookFile }; placement: Placement; fasteners: readonly string[] };
 
-/** What you chose for the file, and the id of the saved view it opens on, or null for the whole machine. */
-export type Asked = Pick<ShareRequest, "opens" | "choices">;
+/** What you chose for the file, the parts that stay out of it, and the id of the saved view it opens on, or null for the whole machine. */
+export type Asked = Omit<ShareRequest, "version">;
 
 /**
  * What the player gets about a machine. Only what `Playback` lists goes out: no reasons, no
  * approvals, no names of people and, through `rename`, no names of parts, belts or groups. The names
  * of the saved views go along, because the customer picks one by it.
  */
-export function playbackOf(machine: MachineToShare, { opens, choices }: Asked, rename: Rename): Playback {
+export function playbackOf(machine: MachineToShare, asked: Asked, rename: Rename): Playback {
+  const { opens, choices } = asked;
   const { name, version, machine: { motion, look }, placement } = machine;
   // Every path is renamed, whatever was chosen, so a machine's stand-ins stay the same from choice to choice.
   const moves = motion && withoutNames(playedOf(motion), rename);
@@ -25,7 +26,6 @@ export function playbackOf(machine: MachineToShare, { opens, choices }: Asked, r
   const materials = look.materials && { byColour, byPart: byPart && Object.fromEntries(Object.entries(byPart).map(([path, choice]) => [rename(path), choice])) };
   // The id of a view says when it was saved, so each gets a number instead.
   const views = (look.views ?? []).map(({ parts, ...view }, at): SavedView => ({ ...view, id: `v${at + 1}`, ...(parts && { parts: parts.map(rename) }) }));
-  leftOut(machine, { fasteners: false, hiddenParts: false }).forEach(rename);
   // Only what shows: the look also keeps the colour and the factory you chose before.
   const { backdrop, colour, factory } = look.background ?? {};
   const background = look.background && { backdrop, ...(backdrop === "colour" && { colour }), ...(backdrop === "factory" && { factory }) };
@@ -46,17 +46,17 @@ export function playbackOf(machine: MachineToShare, { opens, choices }: Asked, r
     materials,
     views: choices.views ? views : [],
     opens: opens === null ? undefined : views[(look.views ?? []).findIndex((view) => view.id === opens)],
-    hidden: leftOut(machine, choices).map(rename),
+    hidden: leftOut(machine, asked).map(rename),
     watermark: choices.watermark,
   });
 }
 
 /**
- * What stays out of the file, by its path: the fasteners, and what the main tour hides in the whole tour,
- * unless you want them. A sub-assembly among them stands for everything in it, also a fastener you want.
+ * What stays out of the file, by its path: the parts you leave out, and the fasteners unless you want them.
+ * A sub-assembly among them stands for everything in it, also a fastener you want.
  */
-export const leftOut = ({ machine: { look }, fasteners }: MachineToShare, choices: Pick<ShareChoices, "fasteners" | "hiddenParts">): readonly string[] =>
-  filmHides(choices.hiddenParts ? {} : toursOf(look)[0]!, undefined, choices.fasteners ? [] : fasteners).hides;
+export const leftOut = ({ machine: { look }, fasteners }: MachineToShare, { leaveOut, choices }: Asked): readonly string[] =>
+  filmHides(leaveOut === "tour" ? toursOf(look)[0]! : { hides: leaveOut }, undefined, choices.fasteners ? [] : fasteners).hides;
 
 /**
  * `playback` for a file with only the parts `left` of `all` in its model: it names no other one. Where a

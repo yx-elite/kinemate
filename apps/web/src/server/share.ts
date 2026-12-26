@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
 import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, toursOf, VIDEO_ENDING } from "@kinemate/schema";
-import { filmPlayback, previewPlayback, shareMachine, sizeOf, whatIsLeft } from "@kinemate/share";
+import { filmPlayback, leavesNothing, pathsIn, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
 import { type ModelFileName, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
@@ -18,12 +18,13 @@ async function open({ root, moduleId }: ModuleRef, version: string | null, file:
 export async function previewShare(module: ModuleRef, asked: ShareRequest): Promise<SharePreview> {
   const { machine, model, revision } = await open(module, asked.version, "model-far.glb");
   const { motion, look } = machine.machine;
+  const paths = await pathsIn(model);
   return {
     machine: createHash("sha256").update(JSON.stringify([revision, machine])).digest("base64url"),
     moves: motion !== null && motion.steps.length > 0,
     views: (look.views ?? []).map(({ id, name }) => ({ id, name })),
-    ...(await whatIsLeft(machine, model, asked.choices)),
-    playback: previewPlayback(machine, asked),
+    empty: leavesNothing(machine, paths, asked),
+    playback: previewPlayback(machine, paths, asked),
     film: { revision, playback: filmPlayback(machine, asked), tours: toursOf(look) },
   };
 }
@@ -33,7 +34,7 @@ async function pageOf(module: ModuleRef, asked: ShareRequest, signal: AbortSigna
   const { machine, model } = await open(module, asked.version, preview || asked.choices.detail === "smaller" ? "model-far.glb" : "model.glb");
   // While you still choose, most questions are out of date by now.
   signal.throwIfAborted();
-  if (!preview && (await whatIsLeft(machine, model, asked.choices)).empty) throw new NothingToShareError();
+  if (!preview && leavesNothing(machine, await pathsIn(model), asked)) throw new NothingToShareError();
   return shareMachine({ machine, model, asked, player: PLAYER, preview });
 }
 
