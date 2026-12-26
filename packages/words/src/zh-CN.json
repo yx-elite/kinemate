@@ -2191,7 +2191,7 @@
       "no3d": "此浏览器无法显示 3D 内容。",
       "cannotShow": "无法显示此设备。",
       "brokeOff": "录制中断，请重试",
-      "tooMuch": "这台电脑无法录制 {{quality}} {{frames}} 帧/秒的视频",
+      "tooMuch": "此浏览器无法录制 {{quality}} {{frames}} 帧/秒的视频",
       "noVideo": "此浏览器无法制作视频，可改用 Chrome 或 Edge",
       "recording": "正在录制视频",
       "gettingReady": "正在准备",

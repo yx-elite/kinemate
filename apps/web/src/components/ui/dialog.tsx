@@ -56,7 +56,8 @@ function DialogContent({
         data-slot="dialog-content"
         className={cn(
           // In the middle by its margins: moved by half its size, an odd one would stand on half pixels, and its words go soft on a plain screen.
-          "float-tray fixed inset-0 z-50 m-auto grid h-fit max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] overflow-hidden text-sm text-popover-foreground outline-none sm:max-w-md rises",
+          // Never a grid: Safari stretches the row of one to `max-h`, so a short dialog fills the window.
+          "float-tray fixed inset-0 z-50 m-auto flex h-fit max-h-[calc(100dvh-2.5rem)] w-full max-w-[calc(100%-2rem)] flex-col overflow-hidden text-sm text-popover-foreground outline-none sm:max-w-md rises",
           className
         )}
         {...props}
