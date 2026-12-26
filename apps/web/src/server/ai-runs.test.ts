@@ -666,7 +666,8 @@ describe("chats with more than one turn", () => {
     expect(first).toContain("What moves in this machine, from the module's newest saved proposal");
     const { asked: again } = await ask("sure?", id);
     expect(again).toMatch(same);
-    expect(again).toContain("What moves in this machine: still the saved proposal you were given in this chat.");
+    // The cycle tool can't give the saved proposal again, so it always goes whole.
+    expect(again).toContain("What moves in this machine, from the module's newest saved proposal");
     expect(again).not.toContain("- s1:");
     expect(again).toMatch(/Now: The engineer says: sure\?$/);
 
@@ -681,6 +682,16 @@ describe("chats with more than one turn", () => {
     await follow();
     await settled();
     expect((await ask("go on", id)).asked).toMatch(whole);
+
+    // While a new draft waits beside the accepted motion, the cycle tool gives only the draft, so both always go whole.
+    await start([{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: [{ ...PROPOSAL.cycle[0]!, time: 0.9 }] } } }], "slower", { find: false, chat: id });
+    await follow();
+    await settled();
+    for (const message of ["which is faster?", "sure?"]) {
+      const { asked } = await ask(message, id);
+      expect(asked).toMatch(whole);
+      expect(asked).toContain("Your newest draft, proposal p002, not accepted yet");
+    }
   });
 
   it("gives a run going on the check of the motion as the engineer changes it, and the next turn reads the change too", async () => {

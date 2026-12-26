@@ -157,9 +157,10 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   the last part of its instructions. See [languages.md](languages.md).
 - **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
   changed the timeline by hand since the last turn. When it is still the same, word for word, as the
-  chat's session was told in its last turn, one line says so (`newsOf`): the session keeps every message, so a long
-  timeline would fill it once more each time. The saved proposal goes the same way. A turn that was
-  stopped or failed, a new session and a restart of Kinemate make the next turn tell it whole. Every step of `motion.json`, one line each: its
+  chat's session was told in its last turn, one line says so (`SAME_TIMELINE`): the session keeps every message, so a long
+  timeline would fill it once more each time. A turn that was stopped or failed, a new session and a restart
+  of Kinemate make the next turn tell it whole. So does a draft that waits beside the accepted motion: Claude Code
+  may shorten the start of a long chat, and the `cycle` tool gives only the draft then. Every step of `motion.json`, one line each: its
   id, what moves, from where and where to (a group starts the cycle where the drawing shows it, so a
   move to where it stands already shows as one), with the group's travel, when it starts (first, after or with a step,
   and the wait), its time and whether it is a guess, when it runs in the cycle, its profile, who set

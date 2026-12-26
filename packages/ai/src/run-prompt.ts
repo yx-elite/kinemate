@@ -98,24 +98,14 @@ export function turnMessage({ message, find, screen, earlier, saved, timeline, c
   return before.length > 0 ? `${before.join("\n\n")}\n\nNow: ${now}` : now;
 }
 
-/** What every turn is told of the module's work, which may be long: every step of the timeline, and the saved proposal. */
-export type WorkTold = { timeline?: string; saved?: string };
-
 /**
- * The work as it is `now`, for a session that was last told `before`: what is still the same, word for
- * word, is one line, not the whole text again. A session keeps every message, so on a big machine the
- * same timeline would fill it, and cost its tokens, once more with each message.
+ * What a turn says instead of a timeline that is still the one the chat's session was last told, word for word.
+ * A session keeps every message, so on a big machine the same timeline would fill it, and cost its tokens,
+ * once more with each message. A change taken back since, such as with Undo, leaves the same timeline:
+ * Kinora must not think its change still stands. Only for a timeline its `cycle` tool gives whole, as the
+ * program may shorten the start of a long chat.
  */
-export function newsOf(now: WorkTold, before: WorkTold | undefined): WorkTold {
-  return {
-    ...(now.timeline && { timeline: now.timeline === before?.timeline ? SAME_TIMELINE : now.timeline }),
-    ...(now.saved && { saved: now.saved === before?.saved ? SAME_SAVED : now.saved }),
-  };
-}
-
-// A change taken back since, such as with Undo, leaves the same timeline: Kinora must not think its change still stands.
-const SAME_TIMELINE = "The timeline now: exactly the one you were last given in this chat, every step and what holds what. A change made since, by you or by the engineer, was taken back. Call cycle if you can't see it any more.";
-const SAME_SAVED = "What moves in this machine: still the saved proposal you were given in this chat.";
+export const SAME_TIMELINE = "The timeline now: exactly the one you were last given in this chat, every step and what holds what. A change made since, by you or by the engineer, was taken back. Call cycle if you can't see it any more.";
 
 /** The first message of a run that finds what moves, with the engineer's hint when there is one. */
 export const runMessage = (hint: string) => turnMessage({ message: hint, find: true });
