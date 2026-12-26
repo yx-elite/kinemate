@@ -362,6 +362,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       you point at it like `item`, but the chosen one is not raised: a 2 px ring in the main
       colour stands round its picture, 2 px away, with a check in the main colour.
       Square pictures are places (backgrounds); round ones are light (`<Tiles round>`).
+    - `tiny-page` and `tiny-frame` (`panels.css`): a small picture of a module's page, for the choice of the panels' places
+      (`LayoutPicture`), and the edge round it. Only quiet greys, the toy machine and the timeline too, so the panels stand
+      out. At full size its lines stand on whole pixels.
     - `field`: inputs.
     - `track`: a sunken holder, such as the thin read-only banner. `choices` is the same for a
       `<Segmented>` choice: its hairline stands outside, so a tab group, a field and a button side by
