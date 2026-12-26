@@ -115,7 +115,7 @@ describe("takeLock and releaseLock", () => {
     await chmod(folder, 0o555);
     const failure = await takeLock(root, "infeed").catch((error: Error) => error.message);
     await chmod(folder, 0o755);
-    expect(failure).toMatch(/^You don't have the right to read and write/);
+    expect(failure).toMatch(/^You don't have permission for this folder/);
   });
 
   it("refuses a module that is gone, and makes no folder for it", async () => {

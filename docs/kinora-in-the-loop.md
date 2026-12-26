@@ -166,7 +166,7 @@ is always a whole find-what-moves run with your saved hint. It is only words: no
 - **Only `/find` hints become skills.** A chat that started with a plain message, such as `/real`
   or your own words, is never offered as a skill.
 - **How one is made.** When you start a chat with the same find-what-moves hint three times in a
-  week, a note slides out from behind the bar: "Turn this into a skill?" (`repeatedAsk` in
+  week, a note slides out from behind the bar: "Save as skill?" (`repeatedAsk` in
   `skill-words.ts`). It counts the chats on this computer, and the same words match whatever their
   case and marks.
 - **Yes** names it from its first words (`skillName`) and saves it through `POST /api/skills`.
@@ -192,7 +192,7 @@ Kinora's Claude Code runs sealed, with none of your Claude Code skills, settings
 3. The runner finds the file within 250 ms and sends a `question` event.
 4. The page shows it as a card: in the chat, or rising from the dock when the chat is shut. More
    than one waits as a stack.
-5. You click an option, write your own words, or press **Skip, use your best guess**. The page
+5. You click an option, write your own words, or press **Let Kinora decide**. The page
    sends `POST ai/runs/<run>/answer` with `{ id, answer }`, or `answer: null` for a skip.
 6. The helper writes `q1.answer.json`. The tool box reads it and gives Kinora your words.
 

@@ -131,7 +131,7 @@ function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachin
         {parent ? t("shell.newWorkspace.savedIn", { folder: folderName(parent) }) : t("shell.newWorkspace.noFolder")}
       </span>
       <AppDialog
-        wide
+        size="list"
         trigger={
           <Button variant="link" size="sm" className="px-2 text-foreground" disabled={busy || parent === undefined}>
             {t("common.change")}
@@ -141,7 +141,6 @@ function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachin
         {(close) => (
           <FolderBrowser
             title={t("shell.newWorkspace.folder.title")}
-            description={t("shell.newWorkspace.folder.about")}
             mode="choose"
             start={parent || undefined}
             confirmLabel={t("shell.newWorkspace.folder.submit")}

@@ -7,23 +7,23 @@ export const settings = {
   },
   profile: {
     name: "Profile",
-    about: "How teammates see you in the workspaces you share.",
+    about: "How teammates see you in shared workspaces.",
     title: "Name & picture",
     // "Build" is to work on a module. Only one person builds a module at a time.
-    seen: "Teammates see them on the module you build and the files you save, from your next build.",
+    seen: "Teammates see changes once you next start building.",
     saved: "Profile saved",
   },
   // `program` is the name of an AI program, such as Claude Code or Codex. A run is one time {{agent}} works for you.
   ai: {
     name: "AI settings",
-    about: "Which AI runs {{agent}}, whether it works, and what it costs.",
+    about: "The AI that runs {{agent}}, and its cost.",
     // Who pays for the AI you use.
     account: {
       title: "Account and limits",
-      aboutPlan: "Read from {{program}}. Reading it doesn't use your plan.",
-      aboutKey: "What your API key paid for runs on this computer.",
+      aboutPlan: "Read from {{program}}, without using your plan.",
+      aboutKey: "API key costs on this computer.",
       // "Runs" is a noun here: how much the runs on this AI cost.
-      aboutProgram: "What runs on {{program}} cost on this computer.",
+      aboutProgram: "Cost of {{program}} runs on this computer.",
       // A title. The name of the plan and an email address stand under it.
       signedInAs: "Signed in as",
       // A title. Under it stands what pays: an API key, or a program's name.
@@ -46,16 +46,16 @@ export const settings = {
       name: "Spent",
       // A tag: the price is a guess.
       estimated: "Estimated",
-      noPrice: "{{program}} says no price. Kinemate works it out from the tokens.",
+      noPrice: "Calculated from the tokens. {{program}} reports no price.",
       today: "Today",
       week: "This week",
       month: "This month",
     },
     spendingLimit: {
       name: "Spending limit per run",
-      aboutPlan: "Only for runs you pay as you go. On a plan, its plan limits stop runs instead.",
-      aboutExact: "A run stops when it costs this much. A normal run costs about $0.30, a big machine up to $1.",
-      aboutEstimated: "A run stops when Kinemate's estimate of its cost reaches this much.",
+      aboutPlan: "For pay-as-you-go runs only. Plan limits apply instead.",
+      aboutExact: "Stops a run at this cost. Typical cost: $0.30 to $1.",
+      aboutEstimated: "Stops a run at this estimated cost.",
       switch: "Stop a run at a spending limit",
       amount: "Spending limit",
       // Beside the switch: it is off, because a plan has limits of its own.
@@ -67,10 +67,10 @@ export const settings = {
     // A plan lets you use an AI only so much in a stretch of time. After that stretch it starts again at zero.
     planLimits: {
       name: "Plan limits",
-      all: "Every limit your plan has. When one is full, runs wait until it resets.",
+      all: "When one is full, runs wait until it resets.",
       // `time` is a time, such as "3:00 PM" or "Dec 24, 3:00 PM".
-      lastRun: "As your last run left them, {{time}}. {{program}} couldn't read your plan just now.",
-      notYet: "Shown once {{program}} can read your plan, or after your first run.",
+      lastRun: "From your last run, {{time}}. {{program}} couldn't read your plan.",
+      notYet: "Available once {{program}} reads your plan, or after a run.",
       reading: "Reading…",
       // When Kinemate last read them, in the past.
       readAt: "Read {{time}}",
@@ -91,48 +91,47 @@ export const settings = {
     changes: {
       title: "{{agent}}’s changes",
       // The cycle is everything the machine does, once. Its steps stand on the timeline.
-      about: "What happens when {{agent}} changes the steps of your cycle.",
       ask: "Ask before {{agent}} changes the motion",
       // Accept is a button in the chat.
-      asks: "Each change waits for your Accept, with a preview on the timeline.",
-      atOnce: "Changes go in at once. Each one can be undone from the chat.",
+      asks: "Preview each change, then accept or reject it.",
+      atOnce: "Changes apply immediately. Undo them in the chat.",
     },
     // A skill is a hint for {{agent}} that you keep, with a short name you type after a slash, such as "/belts-run-right".
     skills: {
       title: "Skills",
-      about: "Hints you kept to ask {{agent}} again. Type / in the chat to use one.",
+      about: "Saved requests. Type / in the chat to use one.",
       none: "No skills yet",
-      noneAbout: "When you ask {{agent}} the same thing three times in a week, it offers to keep it as a skill.",
+      noneAbout: "{{agent}} offers to save requests you repeat.",
       delete: "Delete /{{skill}}",
       ask: "Delete /{{skill}}?",
       // The / list opens in the chat when you type a slash.
-      deleteAbout: "It leaves the / list. Your chats stay as they are.",
+      deleteAbout: "Removed from the / list. Your chats are kept.",
       deleted: "Skill deleted",
     },
   },
   // Talking to Kinora. Not the language of the app.
   voice: {
     name: "Voice",
-    // "Your words" are names and terms you teach it.
-    about: "Talk to {{agent}} instead of typing: the speech model, the microphone and your words.",
+    // The vocabulary is names and terms you teach it.
+    about: "Speech model, microphone and vocabulary.",
   },
   usage: {
     name: "Usage",
-    about: "Every AI run on this computer, by day and by provider, with what each cost. Teammates never see them.",
+    about: "AI runs and costs on this computer. Teammates can't see them.",
   },
   workspaces: {
     name: "Workspaces",
-    about: "Where new workspaces go, the workspaces you opened, and the copies on this computer.",
-    folders: { title: "Folders & recent", about: "Where new workspaces start and how Kinemate remembers them." },
+    about: "Default folder, recent list and local copies.",
+    folders: { title: "Folders & recent", },
     folder: {
       name: "Default folder",
       about: "Where new workspaces start.",
       change: "Change…",
-      pickAbout: "New workspaces start in this folder. You can still pick another folder for each one.",
+      pickAbout: "You can still choose another folder for each workspace.",
       use: "Use this folder",
       saved: "Default folder saved",
       // Under the folder's path, when you never chose one.
-      picked: "Kinemate picked this one. Choose your own any time.",
+      picked: "Set by Kinemate.",
     },
     // The workspaces you opened before, as Home lists them.
     recent: {
@@ -140,20 +139,20 @@ export const settings = {
       about: "Clearing the list never deletes a folder.",
       clear: "Clear recent list",
       ask: "Clear the recent list?",
-      warning: "Home forgets every workspace on it. The folders stay where they are, and you can open them again.",
+      warning: "Removes every workspace from Home.",
       cleared: "Recent list cleared",
       empty: "Empty",
       count_one: "{{count}} workspace",
       count_other: "{{count}} workspaces",
     },
-    computer: { title: "This computer", about: "Files only this computer uses. Teammates never see them." },
+    computer: { title: "This computer", about: "Files used only on this computer." },
     // Copies of STEP files that Kinemate keeps on this disk.
     copies: {
       name: "Local copies",
-      about: "Kept on this disk so processing is fast. Safe to clear: Kinemate makes them again.",
+      about: "Speed up processing. Safe to clear.",
       clear: "Clear local copies",
       ask: "Clear the local copies?",
-      warning: "Kinemate deletes this computer's copies of your STEP files and their fast reopen copies. The workspaces keep their own. The next processing copies the STEP file again and reads it from the start, so it takes longer once.",
+      warning: "Your workspaces keep their STEP files. The next processing takes longer.",
       cleared: "Local copies cleared",
       empty: "Empty",
       files_one: "{{count}} STEP file",
@@ -164,29 +163,28 @@ export const settings = {
   appearance: {
     name: "Appearance",
     about: "How Kinemate looks on this computer.",
-    display: { title: "Display", about: "Theme, panels and text size." },
+    display: { title: "Display", },
     theme: {
       name: "Theme",
-      about: "Applies right away on this computer.",
       light: "Light",
       dark: "Dark",
       system: "Same as system",
       notSaved: "The theme was not saved. {{why}}",
     },
-    seeThrough: { name: "See-through", about: "Frosted cards over the 3D view. Off is lighter." },
+    seeThrough: { name: "Transparency", about: "Frosted cards over the 3D view. Off is faster." },
     // The cards beside the 3D view, such as the list of parts.
     panels: {
       name: "Panels",
-      about: "Where they stand on the 3D pages. Drag a title or a name to move one.",
+      about: "Drag a panel's title to move it.",
       sides: "Both sides",
       float: "Floating",
-      // All of them on the right side. Not "everything is fine".
-      right: "All right",
+      // All of them on the right side.
+      right: "Right side",
     },
-    textSize: { name: "Text size", about: "The words in the panels beside the 3D view.", small: "Small", larger: "Larger" },
+    textSize: { name: "Text size", about: "In the panels beside the 3D view.", small: "Small", larger: "Larger" },
     language: {
       name: "Language",
-      about: "Buttons, menus and messages. Part names stay as they are.",
+      about: "Part names are not translated.",
       auto: "Same as this computer",
       notSaved: "The language was not saved. {{why}}",
     },
@@ -194,8 +192,8 @@ export const settings = {
   about: {
     name: "About",
     // One installed Kinemate, this one.
-    about: "This copy of Kinemate.",
-    app: { title: "Application", about: "Version, licence, and where settings are stored." },
+    about: "Version, licence and settings file.",
+    app: { title: "Application", },
     version: "Version",
     licence: "Licence",
     source: "Source code",

@@ -19,7 +19,7 @@ export function DefaultFolder({ folder, chosen }: { folder: string; chosen: bool
       description={t("settings.workspaces.folder.about")}
       action={
         <AppDialog
-          wide
+          size="list"
           trigger={
             <Button variant="quiet" size="sm" className="-my-1 -mr-2.5">
               {t("settings.workspaces.folder.change")}

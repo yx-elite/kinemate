@@ -52,8 +52,8 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       const languages = offeredLanguages();
       return (
-        <SettingsCard title={t("settings.appearance.display.title")} description={t("settings.appearance.display.about")}>
-          <SettingsRow label={t("settings.appearance.theme.name")} description={t("settings.appearance.theme.about")}>
+        <SettingsCard title={t("settings.appearance.display.title")}>
+          <SettingsRow label={t("settings.appearance.theme.name")}>
             <ThemePicker />
           </SettingsRow>
           <SettingsRow label={t("settings.appearance.seeThrough.name")} description={t("settings.appearance.seeThrough.about")} action={<SeeThroughSwitch />} />
@@ -69,7 +69,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   about: {
     about: () => t("settings.about.about"),
     content: async () => (
-      <SettingsCard title={t("settings.about.app.title")} description={t("settings.about.app.about")}>
+      <SettingsCard title={t("settings.about.app.title")}>
         <SettingsRow label={t("settings.about.version")}>{VERSION}</SettingsRow>
         <SettingsRow label={t("settings.about.licence")}>Apache 2.0</SettingsRow>
         <SettingsRow label={t("settings.about.source")}>

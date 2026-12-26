@@ -24,7 +24,7 @@ export function ErrorDetails({ title, message, lines }: { title: string; message
   const [copied, copy] = useCopy(safe.join("\n"));
   return (
     <AppDialog
-      wide
+      size="list"
       trigger={
         <Button variant="quiet" size="sm" className="-my-1">
           {t("common.details")}

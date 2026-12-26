@@ -10,9 +10,9 @@ export const jobs = {
   stoppedElsewhere: "Processing stopped on {{person}}'s computer.",
   // The worker reads the STEP file, and the pack program makes the 3D files the window opens. Both are parts of Kinemate.
   workerMissing: "Kinemate's geometry worker isn't installed. Run `uv sync` in the Kinemate folder.",
-  packerMissing: "Kinemate's pack program isn't in the Kinemate folder. Get Kinemate again.",
-  workerWroteNothing: "The worker said it was done, but wrote no {{file}}.",
-  packerWroteNothing: "The pack program said it was done, but wrote no {{file}}.",
+  packerMissing: "Kinemate's pack program is missing. Reinstall Kinemate.",
+  workerWroteNothing: "The worker finished without writing {{file}}.",
+  packerWroteNothing: "The pack program finished without writing {{file}}.",
   leftOut_one: "{{count}} part has no solid shape and is left out.",
   leftOut_other: "{{count}} parts have no solid shape and are left out.",
 } as const;

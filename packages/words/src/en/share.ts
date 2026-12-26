@@ -28,17 +28,17 @@ export const share = {
   advanced: { name: "Advanced", changed_one: "{{count}} changed", changed_other: "{{count}} changed", reset: "Reset" },
   // What never leaves this computer. "Chat" is what you and Kinora said to each other.
   private: {
-    html: "STEP file, chat and part names stay with you",
-    video: "STEP file, 3D shapes and part names stay with you",
+    html: "STEP file, chat and part names are not included",
+    video: "STEP file, 3D shapes and part names are not included",
     // Names the button that shows one of the two notes under it, after the word "About".
     info: "what is in the file",
-    htmlInfo: "People who get the file can take out the 3D shapes.",
-    videoInfo: "A video holds pictures only.",
+    htmlInfo: "Recipients can extract the 3D geometry.",
+    videoInfo: "A video contains images only.",
   },
   file: {
     name: "File name",
     // Beside the file's size.
-    tooBig: "too big for most email",
+    tooBig: "too large for most email",
     writing: "Writing the file",
     // Beside the file's size: it is saved now.
     saved: "Saved",
@@ -54,11 +54,11 @@ export const share = {
     tour: "Hidden in main tour",
     mine: "Hidden in 3D view",
     none: "None",
-    info: "These parts are not in the file at all. To hide parts, close this window, choose one and press {{key}}. Parts hidden in only one shot stay out of the video only.",
+    info: "Removes hidden parts from the file. Parts hidden in only one shot are still included.",
   },
   watermark: "Watermark",
   // What stands behind the machine. "Look" is the page of that name.
-  background: { name: "Background", look: "As in Look", plain: "Plain" },
+  background: { name: "Background", look: "From Look page", plain: "Plain" },
   // The choices for an HTML file.
   html: {
     // The view the file opens on.
@@ -66,12 +66,12 @@ export const share = {
     motion: "Motion",
     views: "Saved views",
     // The motion starts when the file opens.
-    plays: "Plays by itself",
+    plays: "Autoplay",
     // How fine the 3D model is.
     detail: { name: "Detail", full: "Full", smaller: "Smaller file" },
-    // The page's light or dark colours. "The customer's own" follows the computer of who opens it.
-    colours: { name: "Colours", own: "The customer's own", light: "Always light", dark: "Always dark" },
-    preview: "What your customer sees",
+    // The page's light or dark colours. "Viewer's system" follows the computer of who opens it.
+    colours: { name: "Colours", own: "Viewer's system", light: "Always light", dark: "Always dark" },
+    preview: "Customer preview",
   },
   // The choices for a video, and the film in the window.
   video: {
@@ -81,7 +81,7 @@ export const share = {
     camera: { name: "Camera", start: "Start view" },
     speed: { name: "Tour speed", slow: "Slow", normal: "Normal", fast: "Fast" },
     // Parts of the time, not of the machine: those the tour's camera has no shot of.
-    skips: { name: "Skip gaps", whole: "Skip parts with no shot", about: "Leaves out parts with no shot" },
+    skips: { name: "Skip gaps", whole: "Skip time without a shot", about: "Skips time without a shot" },
     // How long the video is. A cycle is all the machine does once, from start to end.
     length: { name: "Length", cycles_one: "{{count}} cycle", cycles_other: "{{count}} cycles" },
     quality: "Quality",
@@ -91,7 +91,7 @@ export const share = {
     // The most the file will be, such as "up to 60 MB".
     upTo: "up to {{size}}",
     film: "The video",
-    filmToFrame: "The video: drag to turn, right-drag to move, scroll to zoom",
+    filmToFrame: "The video: drag to rotate, right-drag to pan, scroll to zoom",
     // To choose what the camera shows. Not the frames, or pictures, of the video.
     toFrame: "Drag to frame, scroll to zoom",
     resetFraming: "Reset framing",
@@ -100,7 +100,7 @@ export const share = {
     opening: "Opening the machine",
     no3d: "This browser can't show 3D.",
     cannotShow: "The machine can't be shown.",
-    brokeOff: "The recording broke off. Try again",
+    brokeOff: "The recording stopped. Try again",
     // `quality` is "4K" or "1080p", and `frames` is how many pictures a second.
     tooMuch: "This computer can't make {{quality}} at {{frames}}",
     noVideo: "This browser can't make videos. Try Chrome or Edge",
@@ -108,12 +108,12 @@ export const share = {
     recording: "Recording the video",
     gettingReady: "Getting ready",
     frame: "Frame {{made}} of {{all}}",
-    safari: "Safari records only while this page is in sight.",
+    safari: "Safari records only while this page is visible.",
   },
   // The page in a shared file, which your customer opens. It only shows the machine.
   page: {
     // `name` is the machine's.
-    machine: "{{name}} in 3D: drag to turn, right-drag to move, scroll or pinch to zoom",
+    machine: "{{name}} in 3D: drag to rotate, right-drag to pan, scroll or pinch to zoom",
     opening: "Opening the machine",
     no3d: "This browser can't show 3D. Try another one.",
     // The reader's program opened the file but doesn't run it, such as the preview of a mail program.

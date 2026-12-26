@@ -32,7 +32,7 @@ test("a cost Kinemate has no price for reads as unknown, never as $0", () => {
 
 test("runs added up say whether their cost is what each AI said, estimated, or partly unknown", () => {
   const total = (estimated: number, unpriced: number) => ({ runs: 4, usd: 1.2, estimated, unpriced });
-  expect([totalUsdText(total(0, 0)), costNote(total(0, 0))]).toEqual(["$1.20", "As each AI said, at API prices"]);
+  expect([totalUsdText(total(0, 0)), costNote(total(0, 0))]).toEqual(["$1.20", "As reported by each AI, at API prices"]);
   expect([totalUsdText(total(4, 0)), costNote(total(4, 0))]).toEqual(["about $1.20", "Estimated from the tokens"]);
   expect([totalUsdText(total(1, 0)), costNote(total(1, 0))]).toEqual(["about $1.20", "Partly estimated from the tokens"]);
   expect([totalUsdText(total(0, 1)), costNote(total(0, 1))]).toEqual(["about $1.20", "1 run with no price, not counted"]);

@@ -137,8 +137,8 @@ How the lock works, with diagrams: [Builder lock](builder-lock.md).
 ### Only one person builds
 
 1. As Engineer A, open Infeed and select **Start building**. The chip says "Building: you".
-2. As Engineer B, open Infeed. The chip says "Building: Engineer A", and the bar says "You can look, but
-   not change".
+2. As Engineer B, open Infeed. The chip says "Building: Engineer A", and the bar says "You can only
+   view it".
 3. As Engineer B, open another module. Engineer B can build it while Engineer A builds Infeed.
 
 ### Watch the builder's changes

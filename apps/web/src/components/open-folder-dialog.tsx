@@ -11,7 +11,7 @@ import { workspaceHref } from "@/lib/hrefs";
 /** Opens a workspace folder that isn't on the recent list, such as one a colleague shared. */
 export function OpenFolderDialog({ trigger }: { trigger: ReactElement }) {
   return (
-    <AppDialog trigger={trigger} wide>
+    <AppDialog trigger={trigger} size="list">
       {(close, goTo) => (
         <FolderBrowser
           title={t("shell.openWorkspace.title")}

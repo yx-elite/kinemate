@@ -69,7 +69,7 @@ describe("the recorded real run on the test conveyor", () => {
     expect(tools.length).toBeGreaterThan(5);
     expect(tools.every((tool) => ends.has(tool.id))).toBe(true);
     // It may look at its cycle once more after that.
-    expect(tools.map((tool) => tool.words)).toContain("Handing in what moves");
+    expect(tools.map((tool) => tool.words)).toContain("Submitting the detected motion");
     expect(reader.cost()).toMatchObject({ usdExact: true });
     expect(reader.cost().tokens.out).toBeGreaterThan(0);
   });

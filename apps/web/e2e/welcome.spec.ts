@@ -55,7 +55,7 @@ async function checkKey(page: Page, key: string, says = "ok") {
 test("first start goes to the welcome page, which asks for your name first", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await page.goto("/");
   await expect(page).toHaveURL(/\/welcome$/);
-  await expect(question(page, "What should we call you?")).toBeVisible();
+  await expect(question(page, "Set up your profile")).toBeVisible();
   await expect(displayName(page)).toHaveValue("Engineer A");
   await page.getByRole("button", { name: "Skip" }).click();
   await expect(displayName(page)).toBeHidden();
@@ -102,7 +102,7 @@ test("the AI step shows every AI, picks the one that works, and one that isn't i
   expect((await readSettings()).provider).toBeNull();
 });
 
-test("an AI that works says Ready, Continue saves it, and Look around first goes home", { tag: ["@welcome", "@home"] }, async ({ page }) => {
+test("an AI that works says Ready, Continue saves it, and Skip for now goes home", { tag: ["@welcome", "@home"] }, async ({ page }) => {
   await openAiStep(page);
   await expect(works(page)).toBeVisible();
   // An API key is offered only to an AI that needs something. The others can take one later, in Settings.
@@ -113,7 +113,7 @@ test("an AI that works says Ready, Continue saves it, and Look around first goes
   await goOn(page).click();
   await expect(question(page, "Open your first machine")).toBeVisible();
   expect(await readSettings()).toMatchObject({ provider: { kind: "claude-code" }, welcomed: true });
-  await page.getByRole("button", { name: "Look around first" }).click();
+  await page.getByRole("button", { name: "Skip for now" }).click();
   await expect(page).toHaveURL(/\/$/);
   await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
 });
@@ -251,7 +251,7 @@ test("the welcome page works with the keyboard only", { tag: ["@welcome"] }, asy
   await page.keyboard.press("Enter");
   await expect(question(page, "Open your first machine")).toBeVisible();
   expect((await readSettings()).provider).toEqual({ kind: "api-key" });
-  await tabTo(page.getByRole("button", { name: "Look around first" }));
+  await tabTo(page.getByRole("button", { name: "Skip for now" }));
   await page.keyboard.press("Enter");
   await expect(page).toHaveURL(/\/$/);
 });

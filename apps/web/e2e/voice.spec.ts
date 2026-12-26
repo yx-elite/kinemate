@@ -21,15 +21,15 @@ test("Settings › Voice lists the speech models, shows the cloud services, and 
 
   await page.getByRole("radio", { name: "Cloud" }).click();
   const cloud = page.getByRole("table", { name: "Speech services in the cloud" });
-  await expect(cloud.getByRole("row", { name: /GPT Transcribe/ })).toContainText("Sends your audio to OpenAI, with your words and names as a hint.");
-  await expect(cloud.getByRole("row", { name: /OpenAI-compatible/ })).toContainText("Sends your audio to the service you set up, with your words and names as a hint.");
-  await expect(page.getByText("Helps the model spell them. A cloud service gets them too.")).toBeVisible();
+  await expect(cloud.getByRole("row", { name: /GPT Transcribe/ })).toContainText("Sends your audio, vocabulary and names to OpenAI.");
+  await expect(cloud.getByRole("row", { name: /OpenAI-compatible/ })).toContainText("Sends your audio, vocabulary and names to this service.");
+  await expect(page.getByText("Improves their spelling. Cloud services receive them too.")).toBeVisible();
   await expect(cloud.getByRole("button", { name: "Add API key" })).toBeVisible();
   await expect(cloud.getByRole("button", { name: "Set up" })).toBeVisible();
 
   await page.getByRole("radio", { name: "Hold" }).click();
   await expect.poll(async () => (await readSettings()).voice?.mode).toBe("hold");
-  await expect(page.getByText("Talks while you hold the key or the button.")).toBeVisible();
+  await expect(page.getByText("Records while you hold the key or button.")).toBeVisible();
 });
 
 test("a speech service at another address doesn't get the key of the one before, and the dialog says so", { tag: ["@settings"] }, async ({ page, request, baseURL }) => {

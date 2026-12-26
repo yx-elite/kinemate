@@ -12,7 +12,7 @@ export async function WorkspacesSection() {
   const [folder, copies] = await Promise.all([defaultFolder(), localCopies()]);
   return (
     <div className="flex flex-col gap-stack">
-      <SettingsCard title={t("settings.workspaces.folders.title")} description={t("settings.workspaces.folders.about")}>
+      <SettingsCard title={t("settings.workspaces.folders.title")}>
         <DefaultFolder folder={folder} chosen={settings.defaultFolder === folder} />
         <ClearRecent count={settings.recentWorkspaces.length} />
       </SettingsCard>
