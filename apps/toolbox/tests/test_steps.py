@@ -724,3 +724,14 @@ def test_a_tour_waits_only_for_steps_the_cycle_has_and_follows_only_what_it_move
         lost = {**follows, "camera": {**follows["camera"], "follow": follow}}
         refused = error(server, "suggest_tour", shots=[whole, lost])
         assert f'follows "{follow}"' in refused and "the path of a part inside" in refused
+
+
+@pytest.mark.parametrize("held", [{"look": {"format": 1}}, {"motion": {"format": 1}}, []])
+def test_a_damaged_current_json_leaves_the_saved_motion(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, held: Any
+) -> None:
+    server = _server(conveyor, tmp_path)
+    before = call(server, "cycle").structured_content["cycleTime"]
+    current = {"format": 1, "revision": "rev01", "newest": "rev01", "machine": held}
+    write_json(tmp_path / "current.json", current)
+    assert call(server, "cycle").structured_content["cycleTime"] == before

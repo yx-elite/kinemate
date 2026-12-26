@@ -171,9 +171,15 @@ def _newest_proposal(folder: Path) -> dict[str, Any] | None:
 def _current(request: dict[str, Any]) -> dict[str, Any]:
     """The module's current.json, or nothing for none and for a damaged one (see `CurrentFile`)."""
     try:
-        return _read(Path(request["motion"]).with_name("current.json")) or {}
+        current = _read(Path(request["motion"]).with_name("current.json")) or {}
     except ValueError:
         return {}
+    machine = current.get("machine")
+    if machine is None:
+        return current
+    motion = machine.get("motion", {}) if isinstance(machine, dict) else {}
+    fits = motion is None or shape_problem("MotionFile", motion) is None
+    return current if fits else {}
 
 
 def _is_draft(proposal: dict[str, Any], current: dict[str, Any]) -> bool:

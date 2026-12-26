@@ -1,7 +1,10 @@
 import { draftOf, guessUp, type SaveResult, type UpdateAnswers } from "@kinemate/schema";
-import { currentRevision, type HeldLock, listProposals, type Machine, ModelNotReadyError, modulePaths, NoSourceRevisionError, readCache, readMachine, readRevision, RevisionNotFoundError, updateRevision } from "@kinemate/workspace";
+import { currentRevision, type HeldLock, listProposals, type Machine, ModelNotReadyError, modulePaths, NoSourceRevisionError, readCache, readMachine, readRevision, RevisionNotFoundError, StillChangingError, switchMark, updateRevision } from "@kinemate/workspace";
 import { type KeptWork, keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
+
+/** How often a preview is worked out again when the module was switched meanwhile. */
+const TRIES = 3;
 
 /**
  * What the work of a module becomes on revision `id`, as `keepWork` says it: the questions, what else
@@ -10,8 +13,13 @@ import { matchParts } from "./match-parts.ts";
  * `ModelNotReadyError` until both revisions are processed.
  */
 export async function previewUpdate(root: string, moduleId: string, id: string, answers?: UpdateAnswers): Promise<KeptWork & { draft: boolean }> {
-  const [keep, machine, [newest]] = await Promise.all([keeper(root, moduleId, id), readMachine(modulePaths(root, moduleId)), listProposals(root, moduleId)]);
-  return { ...keep(machine, answers), draft: draftOf(machine.motion, newest) !== null };
+  for (let tries = 0; tries < TRIES; tries++) {
+    const on = await switchMark(root, moduleId);
+    const [keep, machine, [newest]] = await Promise.all([keeper(root, moduleId, id), readMachine(modulePaths(root, moduleId)), listProposals(root, moduleId)]);
+    // A restore in between: the parts could be from before it and the work from after.
+    if ((await switchMark(root, moduleId)) === on) return { ...keep(machine, answers), draft: draftOf(machine.motion, newest) !== null };
+  }
+  throw new StillChangingError();
 }
 
 /**

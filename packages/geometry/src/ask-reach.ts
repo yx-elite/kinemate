@@ -145,7 +145,10 @@ function fixOf({ who, t, from: point, off }: Missed, { motion, places, movers, m
       if (far(left) > NEAR) return [];
     }
     const spins = mover.kind === "turn" && mover.spins;
-    const must = Math.max(spins ? step.to + by : Math.min(step.to + by, travel), 0);
+    const most = spins ? Infinity : travel;
+    // A turn is at the same place a whole round further or back.
+    if (mover.kind === "turn") by = [by, by + 360, by - 360].find((round) => step.to + round >= -SAME_BY && step.to + round <= most + SAME_BY) ?? by;
+    const must = Math.max(Math.min(step.to + by, most), 0);
     // Past its travel it doesn't get there.
     if (Math.abs(must - step.to - by) > SAME_BY || far(left) >= far(off) - NEAR / 2) return [];
     return [{ mover, step: step.id, to: step.to, by: must - step.to, left: far(left) }];

@@ -545,7 +545,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     something that small into a pill), the time chip on the timeline 4 px, a step's bar on the
     timeline (`--radius-bar`), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`: buttons and fields), tab groups 10 px with
-    7 px parts (`choices`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
+    7 px parts (`choices`), a list's rows of two lines or more 10 px too (`row-tall`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards, floats and the shell 16 px (`--radius-xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:

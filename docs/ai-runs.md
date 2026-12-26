@@ -489,8 +489,8 @@ folder, and the helper saves each into the module as its own proposal.
 
 To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
 `remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
-else the module's newest proposal while it is not accepted whole, is of the same STEP file and no version was
-restored after it, else the saved `motion.json`.
+else the module's newest proposal while it is not accepted whole and no restore or update came after
+its run started, else the saved `motion.json`.
 They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
 depends on whose the cycle is:
 

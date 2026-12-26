@@ -286,7 +286,8 @@ function askTravel({ motion, before, list, older, newer, movers, own, fates, sta
     const now = ask(question, (answer) => typeof answer === "number" && Number.isFinite(answer) && answer > 0);
     if (now === travel) continue;
     // What went to its end goes to its new end, and nothing goes past it.
-    const place = (at: number) => (at >= travel - NEAR ? now : Math.min(at, now));
+    const end = travel - Math.min(NEAR, travel / 2);
+    const place = (at: number) => (at >= end ? now : Math.min(at, now));
     for (const one of alike) {
       const group = kept.get(one.id)!;
       const starts = place(startOfCycle(group));

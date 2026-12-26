@@ -46,7 +46,7 @@ export function indexParts(list: PartList): PartIndex {
 
 /**
  * The fewest paths that name `parts`, the biggest first. A sub-assembly stands for its parts when all of
- * them are among `parts`, or with `most`, more than half of them.
+ * them are among `parts`, or with `most`, more than half of them. No path is inside another one.
  */
 export function named(parts: Iterable<string>, index: PartIndex, { most = false } = {}): string[] {
   const all = new Set(parts);
@@ -61,7 +61,8 @@ export function named(parts: Iterable<string>, index: PartIndex, { most = false 
     for (let holder = holderOf(name); holder !== undefined && stands(holder); holder = holderOf(name)) name = holder;
     names.add(name);
   }
-  return [...names].sort((a, b) => index.under(b).length - index.under(a).length || a.localeCompare(b, "en", { numeric: true }));
+  const inside = (name: string): boolean => { const holder = holderOf(name); return holder !== undefined && (names.has(holder) || inside(holder)); };
+  return [...names].filter((name) => !inside(name)).sort((a, b) => index.under(b).length - index.under(a).length || a.localeCompare(b, "en", { numeric: true }));
 }
 
 /** What became of a part of the older revision: `now` is the part it is in the newer one, if any, and `went` the move that took it there. */

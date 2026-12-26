@@ -97,7 +97,7 @@ function clusters(parts: readonly string[], index: PartIndex): string[][] {
   return grouped(placed, (a, b) => (a.held !== undefined && a.held === b.held) || touch(a.part, b.part)).map((group) => group.map(({ path }) => path));
 }
 
-/** How many parts changed, and how. */
+/** How many parts changed, and how. A machine that is drawn somewhere else as a whole has a line that says so, and changes none of its parts. */
 export function changeCounts({ match, older, fates }: KeptMotion): ChangeCounts {
   const said = [...fates.values()].map(saidOf);
   const count = (kind: Kind) => said.filter((one) => one === kind).length;
