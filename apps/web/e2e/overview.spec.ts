@@ -15,7 +15,7 @@ test.beforeAll(() => {
   execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
 });
 
-/** What sways and runs the machine on its stage, and stands still where drawing would keep the processor busy. */
+/** What turns and runs the machine on its stage, and stands still where drawing would keep the processor busy. */
 const live = (page: Page) => page.locator("[data-live]").filter({ has: preview(page) });
 
 /** A picture of the middle of the preview, where only the model shows: clear of the lines of text over its edges and of the toast in the corner. The fade-in is left out too. */

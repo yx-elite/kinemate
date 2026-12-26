@@ -4,6 +4,7 @@ import { type CardBuilder, CardBuilders, shownName } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ASK_EVERY } from "@/components/builder-state";
+import { Tip } from "@/components/tip";
 import { PersonAvatar } from "@/components/person-avatar";
 import { DOTS } from "@/components/status-dot";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
@@ -41,9 +42,11 @@ export function BuilderFace({ builder, size = "size-5", className }: { builder: 
   const stopped = builder.state === "not-responding";
   const says = builder.mine ? t(stopped ? "machine.builder.youStopped" : "machine.builder.youBuild") : t(stopped ? "machine.builder.stopped" : "machine.builder.builds", { person: builderName(builder) });
   return (
-    <span role="img" aria-label={says} title={says} className={cn("relative flex shrink-0", className)}>
+    <Tip label={says}>
+    <span role="img" aria-label={says} className={cn("relative flex shrink-0", className)}>
       <PersonAvatar person={builder.person} className={size} />
       <span className={cn("absolute -right-0.5 -bottom-0.5 size-2.5 rounded-full border-2 border-(--face-edge,var(--km-surface))", DOTS[stopped ? "bad" : "ok"])} />
     </span>
+    </Tip>
   );
 }

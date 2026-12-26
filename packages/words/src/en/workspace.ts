@@ -22,13 +22,8 @@ export const workspace = {
   views: {
     label: "Show modules as",
     grid: "Grid",
-    // One big machine at a time.
-    showroom: "Showroom",
     list: "List",
   },
-  // The arrows of the Showroom.
-  moduleBefore: "Previous module",
-  moduleAfter: "Next module",
   // The heads of the columns in the list.
   columns: {
     module: "Module",
@@ -39,14 +34,14 @@ export const workspace = {
     // When someone last changed the module.
     changed: "Changed",
   },
-  // It stays in front of the others.
-  pinned: "Pinned",
+  // The headings over a workspace's modules: the ones that stay in front, the ones opened in the last week, and the rest.
+  groups: { pinned: "Pinned", recent: "Recent", others: "Other modules" },
+  // The push pin on a module's picture.
+  pinOne: "Pin {{module}} to the top",
+  unpinOne: "Unpin {{module}}",
   // Modules whose file is damaged. `problem` says what is wrong with the one in `folder`.
   broken: {
     file: "Can't read module.json",
-    modules_one: "Can't read {{count}} module",
-    modules_other: "Can't read {{count}} modules",
-    why: "{{folder}}: {{problem}}",
   },
   // Opens the module's Model page.
   openIn3d: "Open in 3D",
@@ -61,7 +56,6 @@ export const workspace = {
   rename: {
     title: "Rename module",
     about: "Its folder stays modules/{{folder}}.",
-    name: "Name",
     done: "Renamed to {{module}}",
   },
   delete: {

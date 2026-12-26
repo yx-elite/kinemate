@@ -1,6 +1,6 @@
 "use client";
 
-import { moduleIdFor, moduleNameProblem } from "@kinemate/schema";
+import { moduleIdFor, moduleNameProblem, NAME_MAX } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type ReactElement, useState } from "react";
 import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
@@ -70,6 +70,7 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
             }}
             problem={problem ?? action.error}
             placeholder={t("shell.addModule.nameExample")}
+            most={NAME_MAX}
             disabled={action.pending || made}
           />
           <ErrorNote>{refused}</ErrorNote>

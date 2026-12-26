@@ -13,6 +13,7 @@ import {
   currentRevision,
   LockHeldError,
   loadSettings,
+  movedLock,
   type LockTiming,
   type LockWatch,
   currentPersonWithProfile,
@@ -41,9 +42,9 @@ import { type ModuleRef, moduleKey } from "@/server/module-ref";
 
 /**
  * A lock this helper holds, and the one browser window that builds with it. `imports` cancels the
- * uploads still running when building ends.
+ * uploads still running when building ends, and `importing` counts them.
  */
-type Building = { held: HeldLock; heartbeat: Heartbeat; window: string; imports: AbortController };
+type Building = { held: HeldLock; heartbeat: Heartbeat; window: string; imports: AbortController; importing: number };
 
 /** Only the window that builds a module can change it. Nothing was written. */
 export class NotBuildingError extends KinemateError {
@@ -79,8 +80,8 @@ export function createBuilders({
   clock?: () => number;
   timing?: LockTiming;
   you?: Person;
-  jobs?: Pick<Jobs, "start" | "cancel" | "cancelModule" | "forgetModule">;
-  runs?: Pick<Runs, "stopModule" | "forgetModule">;
+  jobs?: Pick<Jobs, "busy" | "start" | "cancel" | "cancelModule" | "forgetModule">;
+  runs?: Pick<Runs, "busy" | "stopModule" | "forgetModule">;
   entries?: Map<string, Entry>;
 } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
@@ -163,7 +164,7 @@ export function createBuilders({
     else if (state.kind === "mine-stopped") held = await takeOver(module.root, module.moduleId, state, person);
     else if ((state.kind === "theirs-stale" || state.kind === "unknown-stale") && takeOverStale) held = await takeOver(module.root, module.moduleId, state, person);
     else throw new LockHeldError(state.lock);
-    entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController() };
+    entry.building = { held, window, heartbeat: startHeartbeat(held, options.timing), imports: new AbortController(), importing: 0 };
     const tookOver = state.kind === "theirs-stale" || state.kind === "unknown-stale";
     const from = tookOver && "builder" in state.lock ? { from: state.lock.builder } : {};
     await recordEvent(module.root, module.moduleId, { kind: tookOver ? "take-over" : "build", by: held.lock.builder, ...from });
@@ -252,8 +253,13 @@ export function createBuilders({
      * processing.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
-      const { held, imports } = await inOrder(module, (entry) => buildingIn(entry, window));
-      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]));
+      const building = await inOrder(module, async (entry) => {
+        const found = await buildingIn(entry, window);
+        found.importing += 1;
+        return found;
+      });
+      const { held, imports } = building;
+      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal])).finally(() => (building.importing -= 1));
       // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
       // is saved either way.
       await inOrder(module, async (entry) => {
@@ -402,6 +408,51 @@ export function createBuilders({
       });
       await forgetModules(moduleIds.map((module) => ({ root, moduleId: module.id })), id);
       if (unfinished) throw unfinished;
+    },
+
+    /**
+     * Renames the folder of the workspace at `root` to `folder` with `move`, and says whether it did. Not while anyone else may
+     * build one of `moduleIds`, and not while a job, an AI run or an upload of this helper works in it: they know the old
+     * place. What you build otherwise goes on in the new one, with the same lock.
+     */
+    moveWorkspace: async (root: string, folder: string, moduleIds: { id: string; name: string }[], move: () => Promise<void>): Promise<boolean> => {
+      try {
+        await nobodyElseBuilds(root, moduleIds);
+      } catch (error) {
+        if (error instanceof WorkspaceInUseError) return false;
+        throw error;
+      }
+      // Holds the queue of every module at once, so nothing starts in one while the folder goes.
+      const inAll = <T>(left: { id: string }[], found: Entry[], work: (found: Entry[]) => Promise<T>): Promise<T> =>
+        left.length === 0 ? work(found) : inOrder({ root, moduleId: left[0].id }, (entry) => inAll(left.slice(1), [...found, entry], work));
+      return inAll(moduleIds, [], async (found) => {
+        const mine = found.flatMap(({ building }) => building ?? []);
+        // Someone may have started while this waited for the queues.
+        for (const entry of found) if (someoneMayBuild(await check(entry))) return false;
+        if (mine.length > 0 && (jobs.busy() || runs.busy() || mine.some(({ importing }) => importing > 0))) return false;
+        await Promise.all(mine.map(({ heartbeat }) => heartbeat.stop()));
+        let now = root;
+        try {
+          await move();
+          now = folder;
+        } finally {
+          for (const [index, entry] of found.entries()) {
+            const { building } = entry;
+            if (building) {
+              const held = movedLock(building.held, now);
+              entry.building = { ...building, held, heartbeat: startHeartbeat(held, options.timing) };
+            }
+            if (now === root) continue;
+            const moduleId = moduleIds[index].id;
+            entries.delete(moduleKey({ root, moduleId }));
+            if (!building) continue;
+            // The same entry goes on, so what waits in its queue still comes before anything asked for by the new place. A watch looks at one folder, so it gets a new one.
+            entry.watch = watchLock(now, moduleId, { ...options, you });
+            entries.set(moduleKey({ root: now, moduleId }), entry);
+          }
+        }
+        return true;
+      });
     },
 
     /**

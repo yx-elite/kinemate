@@ -1,6 +1,6 @@
 "use client";
 
-import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { NAME_MAX, OpenedWorkspace, workspaceNameProblem } from "@kinemate/schema";
 import { t, told } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { AppDialog } from "@/components/app-dialog";
@@ -69,7 +69,7 @@ export function useFirstMachine() {
       return () => onOpen(moduleHref(workspace, added));
     });
 
-  const problem = file && name.trim() ? nameProblem(name) : null;
+  const problem = file && name.trim() ? workspaceNameProblem(name) : null;
   return { file, choose, drop, name, setName, problem, parent, setParent, sent, open, busy: action.pending, error: refused ?? action.error, ready: !!file && !!parent && !!name.trim() && !problem && !action.pending };
 }
 
@@ -111,7 +111,7 @@ export function machineView(machine: FirstMachine, onFile: (file: File) => void,
     fields: (
       <>
         <NameForm onEnter={next}>
-          <Input aria-label={t("welcome.workspace.name")} value={machine.name} onChange={(event) => machine.setName(event.target.value)} placeholder={t("welcome.workspace.example")} autoComplete="off" spellCheck={false} autoFocus aria-invalid={!!problem} disabled={busy} className="welcome-name" />
+          <Input aria-label={t("welcome.workspace.name")} value={machine.name} onChange={(event) => machine.setName(event.target.value)} placeholder={t("welcome.workspace.example")} maxLength={NAME_MAX} autoComplete="off" spellCheck={false} autoFocus aria-invalid={!!problem} disabled={busy} className="welcome-name" />
         </NameForm>
         <Folder machine={machine} />
       </>

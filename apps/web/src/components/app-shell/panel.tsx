@@ -56,7 +56,7 @@ export function PanelLabel({ children, action }: { children: string; action?: Re
 
 /**
  * A row that goes to a page. `title` is what it says while you point at it. `end` is what stands at its right, such as a
- * pin, and `action`, such as a "..." button, takes that place while you point at the row. It stands beside the link and not in it.
+ * pin, and `action`, such as a "..." button, takes that place while you point at the row, reach it with the keyboard or have its menu open. It stands beside the link and not in it.
  */
 export function PanelLink({ href, icon: Icon, label, title, current, end, action }: { href: string; icon: AnimatedIcon; label: string; title?: string; current?: boolean; end?: ReactNode; action?: ReactNode }) {
   const { ref, hover } = useIconHover();
@@ -65,7 +65,7 @@ export function PanelLink({ href, icon: Icon, label, title, current, end, action
       <Link href={href} title={title} aria-current={current ? "page" : undefined} className={panelRow} {...hover}>
         <Icon ref={ref} size={16} />
         <span className="min-w-0 flex-1 truncate">{label}</span>
-        {end && <span className={cn("flex shrink-0 items-center gap-1.5", action && "transition-opacity group-focus-within:opacity-0 group-hover:opacity-0 [@media(hover:none)]:pr-7 [@media(hover:none)]:opacity-100!")}>{end}</span>}
+        {end && <span className={cn("flex shrink-0 items-center gap-1.5", action && "transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 group-has-[[data-popup-open]]:opacity-0 [@media(hover:none)]:pr-7 [@media(hover:none)]:opacity-100!")}>{end}</span>}
       </Link>
     </PanelActionRow>
   );

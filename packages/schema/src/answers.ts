@@ -62,6 +62,10 @@ export const ModuleCard = ModuleSummary.extend({
 });
 export type ModuleCard = z.infer<typeof ModuleCard>;
 
+/** A workspace with its new name. `kept` says why its folder still has the old one: someone works in it, or a program has a file of it open. Null when it has the new name too. */
+export const RenamedWorkspace = z.object({ name: z.string(), kept: z.enum(["building", "open"]).nullable() });
+export type RenamedWorkspace = z.infer<typeof RenamedWorkspace>;
+
 /** One workspace on the home screen, with the few of its modules that show there. */
 export const WorkspaceCard = z.object({
   id: z.uuid(),

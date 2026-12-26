@@ -788,7 +788,7 @@ function PastChats({
         </h3>
       </div>
       {all.length > 0 && (
-        <SearchField label={t("chat.past.search")} value={query} onChange={setQuery} className="shrink-0 px-2.5 pb-2.5" />
+        <SearchField label={t("chat.past.search")} value={query} onChange={setQuery} className="shrink-0 px-3 pb-3" />
       )}
       <ScrollArea className="min-h-0 flex-auto border-t" fade>
         {chats?.length === 0 && <p className="px-3 py-3 text-(length:--fs-name) text-muted-foreground">{t("chat.past.none")}</p>}
@@ -824,7 +824,7 @@ function PastChats({
         </section>
       </ScrollArea>
       {(onNew || all.length > 0) && (
-        <div className="flex shrink-0 flex-col gap-1 border-t px-2.5 pt-2.5 pb-1">
+        <div className={cn("flex shrink-0 flex-col gap-1 border-t px-3 pt-3", /* The row under the button has room of its own round its words. */ all.length > 0 ? "pb-2" : "pb-3")}>
           {onNew && (
             <Button className="w-full" onClick={onNew}>
               <SquarePen />
