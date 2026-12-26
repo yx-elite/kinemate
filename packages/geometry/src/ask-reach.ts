@@ -6,8 +6,8 @@ import type { PartList } from "./part-tree.ts";
 /** A motion on the parts it belongs to. */
 type Played = { motion: MotionFile; list: PartList };
 type Reach = Extract<UpdateQuestion, { asks: "reach" }>;
-/** A slide or turn takes a thing at a `pass` step, or puts it down on `at`. */
-type HandOver = { does: Reach["does"]; step: string; thing: string; who: string; at: string; t: number };
+/** A slide or turn takes a thing at a `pass` step, or puts it down on `at`. With no `step` it has the thing from the start. */
+type HandOver = { does: Reach["does"]; step?: string; thing: string; who: string; at: string; t: number };
 /** A hand-over that no longer fits: the point `from` of the slide or turn stops `off` away from where it must be, in mm. */
 type Missed = HandOver & { from: Point; off: Point };
 /** The step that would bring `mover` there: it ends at `to`, and must end `by` further. `left` is how far off it still is then. */
@@ -21,11 +21,14 @@ const far = (off: Point) => Math.hypot(...off);
  * from a slide or turn. `went` is the move of a thing's drawing, or undefined when nobody knows it. Gives
  * the steps with the answers in them.
  *
+ * A thing that a slide or turn has from the start is looked at when that one `isElsewhere`: only its drawing
+ * went along its travel. A thing that stayed where it was is then drawn beside it.
+ *
  * What a slide or turn takes by itself (`carries`) isn't looked at, and neither is what lies on a belt or the ground at no
  * station: nothing says where on it is right.
  */
-export function askReach({ was, now, went }: { was: Played; now: Played; went: (id: string) => Move | undefined }, ask: (question: Reach, fits: (answer: UpdateAnswers[string]) => boolean) => number): MotionStep[] {
-  if (!was.motion.steps.some((step) => step.do === "pass")) return now.motion.steps;
+export function askReach({ was, now, went, isElsewhere }: { was: Played; now: Played; went: (id: string) => Move | undefined; isElsewhere: (id: string) => boolean }, ask: (question: Reach, fits: (answer: UpdateAnswers[string]) => boolean) => number): MotionStep[] {
+  if (!was.motion.steps.some((step) => step.do === "pass") && !was.motion.groups.some(({ id }) => isElsewhere(id))) return now.motion.steps;
   let { steps } = now.motion;
   const before = standing(was);
   const boxes = boxesOf(now.motion.groups, now.list.parts);
@@ -34,7 +37,7 @@ export function askReach({ was, now, went }: { was: Played; now: Played; went: (
   for (;;) {
     const after = standing({ ...now, motion: { ...now.motion, steps } }, boxes);
     const missed = before.handOvers.flatMap((one): (Missed & { fix?: Fix })[] => {
-      const missed = done.has(keyOf(one)) ? undefined : missedBy(one, before, after, went);
+      const missed = done.has(keyOf(one)) || (!one.step && !isElsewhere(one.who)) ? undefined : missedBy(one, before, after, went);
       if (!missed || far(missed.off) <= NEAR) return [];
       const fix = fixOf(missed, after, answered);
       return [{ ...missed, ...(fix && { fix }) }];
@@ -45,23 +48,24 @@ export function askReach({ was, now, went }: { was: Played; now: Played; went: (
     // The same change of the machine moved them all. What no step can bring there is one question, however far off each is.
     const alike = missed.filter((one) => one.who === who && one.does === does && one.fix?.mover.id === fix?.mover.id && (!fix || (far(minus(one.off, off)) <= NEAR && Math.abs(one.fix!.by - fix.by) < SAME_BY)));
     const mover = fix?.mover ?? after.movers.get(who)!;
-    const to = fix?.to ?? round(after.places.position(who, first.t), 3);
-    const suggested = fix ? round(to + fix.by, 3) : to;
-    const ends = new Set(alike.flatMap((one) => one.fix?.step ?? []));
     const spins = mover.kind === "turn" && mover.spins;
-    const question: Reach = { id: ["reach", step, ...(fix ? [mover.id] : [])].join(":"), things: [mover.id], asks: "reach", does, thing, passes: alike.map((one) => one.step), steps: [...ends], travel: mover.travel, to, off: [round(off[0], 3), round(off[1], 3), round(off[2], 3)], suggested };
+    /** A place on the travel, which can have more digits than an answer. */
+    const onTravel = (at: number) => Math.max(spins ? round(at, 3) : Math.min(round(at, 3), mover.travel), 0);
+    const to = fix?.to ?? onTravel(after.places.position(who, first.t));
+    const suggested = fix ? onTravel(to + fix.by) : to;
+    const ends = new Set(alike.flatMap((one) => one.fix?.step ?? []));
+    const question: Reach = { id: ["reach", step ?? `start:${thing}`, ...(fix ? [mover.id] : [])].join(":"), things: [mover.id], asks: "reach", does, thing, passes: alike.flatMap((one) => one.step ?? []), steps: [...ends], travel: mover.travel, to, off: [round(off[0], 3), round(off[1], 3), round(off[2], 3)], suggested };
     const must = ask(question, (answer) => typeof answer === "number" && Number.isFinite(answer) && answer >= 0 && (spins || answer <= mover.travel));
     // Where someone wants another end, it is as they want it.
     if (!fix || must !== suggested) for (const one of alike) done.add(keyOf(one));
     for (const id of ends) answered.add(id);
-    const further = (at: number) => (at === to ? must : round(Math.max(spins ? at + must - to : Math.min(at + must - to, mover.travel), 0), 3));
-    if (must !== to) steps = steps.map((found) => (found.do === "move" && ends.has(found.id) ? editStep(found, { ...found, to: further(found.to) }) : found));
+    if (must !== to) steps = steps.map((found) => (found.do === "move" && ends.has(found.id) ? editStep(found, { ...found, to: found.to === to ? must : onTravel(found.to + must - to) }) : found));
   }
 }
 
 /** Two steps that must end this much further, in mm or degrees, must end as much further. */
 const SAME_BY = 0.05;
-const keyOf = ({ step, does }: HandOver) => `${does} ${step}`;
+const keyOf = ({ step, does, thing }: HandOver) => `${does} ${step ?? `start ${thing}`}`;
 
 /** Where everything stands as a motion plays, and what changes hands. */
 type Standing = ReturnType<typeof standing>;
@@ -74,13 +78,14 @@ function standing({ motion, list }: Played, boxes = boxesOf(motion.groups, list.
   return { motion, places, movers, handOvers: handOversOf(motion, places), moveOf, drawnAs: (id: string) => copies.get(id) ?? id, box: (id: string) => boxes.get(copies.get(id) ?? id) };
 }
 
-/** Each `pass` step at which a slide or turn takes a thing or puts it down. One that shows it at a station of its own accord counts as neither. */
+/** Each `pass` step at which a slide or turn takes a thing or puts it down, and what one has from the start. One that shows it at a station of its own accord counts as neither. */
 function handOversOf({ groups, steps }: MotionFile, places: Places): HandOver[] {
   const movers = new Set(groups.flatMap((group: Group) => (group.kind === "carried" ? [] : [group.id])));
   const passes = new Map(steps.flatMap((step) => (step.do === "pass" && step.at === undefined ? [[step.id, step] as const] : [])));
   return [...places.held].flatMap(([thing, held]) =>
     held.flatMap(({ from: t, on, why }, at): HandOver[] => {
       const before = held[at - 1]?.on;
+      if (at === 0 && movers.has(on)) return [{ does: "takes", thing, who: on, at: thing, t }];
       if (!passes.has(why ?? "") || on === AWAY) return [];
       // From one slide or turn to another, the one that brings it goes to the other.
       if (before !== undefined && movers.has(before)) return [{ does: "puts", step: why!, thing, who: before, at: on, t }];

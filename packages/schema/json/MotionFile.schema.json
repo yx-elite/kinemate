@@ -1248,6 +1248,13 @@
                   "additionalProperties": false
                 }
               },
+              "others": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "number"
+                }
+              },
               "suggested": {
                 "type": "string",
                 "enum": [
@@ -1317,6 +1324,27 @@
                 "items": false,
                 "minItems": 3,
                 "maxItems": 3
+              },
+              "others": {
+                "minItems": 1,
+                "type": "array",
+                "items": {
+                  "type": "array",
+                  "prefixItems": [
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    },
+                    {
+                      "type": "number"
+                    }
+                  ],
+                  "items": false,
+                  "minItems": 3,
+                  "maxItems": 3
+                }
               }
             },
             "required": [
@@ -1359,7 +1387,6 @@
                 "minLength": 1
               },
               "passes": {
-                "minItems": 1,
                 "type": "array",
                 "items": {
                   "type": "string",

@@ -68,8 +68,9 @@ export type RestoreResult = z.infer<typeof RestoreResult>;
  * `pastProposal` is Kinora's newest proposal when the motion was last brought back or carried over: it
  * and the ones before it never play as a draft again. `machine` is the motion, the look and the
  * placement that belong to `revision`, from the moment the module went to it until each is in its own
- * file. While it is there it counts, and not those files. `mark` is another one for each switch, so a
- * reader sees when one came in between, and a save made on a page from before it is refused.
+ * file. While it is there it counts, and not those files. `mark` is another one for each restore and update,
+ * and a plain import leaves it: a save made on a page from before it is refused, and so are a draft and an
+ * Undo of Kinora's.
  */
 export const CurrentFile = z.object({
   format: z.literal(1),

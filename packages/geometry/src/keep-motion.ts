@@ -1,10 +1,11 @@
 import { AT_STATION, type Belt, boxMiddle, type DrawnBox, editStep, type Group, type MotionFile, type MotionStep, newPaths, type Part, type PartsMatch, pinLoops, startOfCycle, type Station, turnsRound, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
-import { after, jointMove, type Move, type Point, shift, turned, undo } from "@kinemate/schema/moves";
+import { after, jointMove, type Move, type Point, shift, STILL, turned, undo } from "@kinemate/schema/moves";
 import { askReach } from "./ask-reach.ts";
 import { namesFor, type Say, sayer } from "./keep-names.ts";
 import { matchParts } from "./match-parts.ts";
-import { agree, alongTravel, axisAfter, boxAfter, boxOf, type Fate, fatesOf, follows, grouped, holderOf, indexParts, inPlaceOf, type Mover, named, NEAR, type PartIndex, pointAfter, touch, turnedTogether, turns, wayOfMost } from "./part-fates.ts";
+import { agree, alongTravel, axisAfter, boxAfter, boxOf, type Fate, fatesOf, follows, grouped, heirsOf, holderOf, indexParts, type Mover, named, NEAR, type PartIndex, placeOn, pointAfter, touch, wayAfter, wayOfMost } from "./part-fates.ts";
 import { length, minus, tidy } from "./part-pose.ts";
+import { fitting, storiesOf, type Story } from "./part-stories.ts";
 import { ALIKE, nameOf, type PartList, sizeless } from "./part-tree.ts";
 
 /** Two part lists and what `matchParts` says of them. `up` is the way both stand. */
@@ -87,12 +88,14 @@ function matched(facts: Facts, settled: Settled): Matched {
   return { ...facts, ...settled, find, fates, fatesAt: (parts) => parts.map((part) => fates.get(part)!), machineWent: wentWhole(settled.match, [...fates.values()]) };
 }
 
-/** Where the whole machine went: its shift, or a turn when every part that is still the same made that one, as in a file saved another way up. */
+/** So much of a machine must turn as one for the whole machine to have turned: a designer who saves a file another way up can move a few parts too. */
+const WHOLE = 0.9;
+/** Where the whole machine went: its shift, or a turn when nearly every part that is still the same made that one, as in a file saved another way up. */
 function wentWhole({ shift: by }: PartsMatch, fates: Fate[]): Move {
   const same = fates.filter(({ now, pair }) => now && !pair?.reshaped);
   // Of a machine that turned, only what stands on the line it turned about is where it was.
   const way = same.filter(({ pair }) => pair?.moved).length * 2 > same.length ? wayOfMost(same) : undefined;
-  return way && same.every((fate) => follows(fate, way)) ? way : shift(by);
+  return way && same.filter((fate) => follows(fate, way)).length >= WHOLE * same.length ? way : shift(by);
 }
 
 /** Adds a question and gives its answer: the person's, or the suggested one while there is none that `fits`. */
@@ -158,54 +161,68 @@ function askLost({ things, listed, drawnAs, newer, fatesAt }: Matched, { ask, qu
   return given;
 }
 
-/** Where the drawing of each thing went, and of what holds it. `ways` are the ways someone said a thing goes now. */
+type Told = Pick<Story, "frame" | "drawn">;
+/** Where the drawing of each thing went, and of what holds it, and the way it goes now. */
 type Drawings = ReturnType<typeof drawingsOf>;
-/**
- * Works out where the drawing of each thing went, and asks which way a thing goes now when its parts went
- * different ways: its unit may have been mirrored, or turned half round while each part of it looks the same.
- */
-function drawingsOf({ machineWent, things, movers, mount, own, owner, older, up, fatesAt }: Matched, ask: Ask) {
-  const ways = new Map<string, Mover["axis"]>();
-  /** The fixed parts nearest to a slide or turn in the tree, or the parts of what it is mounted on; and of those the ones that touch it, such as its cylinder and its rails. */
-  const holding = memo((id) => {
+/** Works out where the drawing of each thing went by the likeliest story of its unit (see `storiesOf`), and asks which way it goes now when those differ in that, or no part shows it. */
+function drawingsOf({ machineWent, things, movers, mount, own, owner, older, list, before, box, up, fatesAt }: Matched, ask: Ask) {
+  const seen = fitting(before, list);
+  /** What a slide or turn is mounted on, or the fixed parts nearest to it in the tree, and whether those are a sub-assembly and not the whole machine. */
+  const near = memo((id): { fixed: readonly string[]; whole: boolean } => {
     const mine = own(id);
     const on = mount(id);
-    let near = on ? own(on) : [];
-    for (let holder = holderOf(mine[0] ?? ""); !on && holder !== undefined && near.length === 0; holder = holderOf(holder)) {
-      const within = `${holder}/`;
-      if (mine.every((part) => part.startsWith(within))) near = older.under(holder).filter((part) => !owner.has(part));
+    if (on) return { fixed: own(on), whole: false };
+    for (let holder = holderOf(mine[0] ?? ""); holder !== undefined; holder = holderOf(holder)) {
+      const fixed = mine.every((part) => part.startsWith(`${holder}/`)) ? older.under(holder).filter((part) => !owner.has(part)) : [];
+      if (fixed.length > 0) return { fixed, whole: holder.includes("/") };
     }
-    return { near, beside: near.filter((part) => mine.some((other) => touch(older.part.get(part)!, older.part.get(other)!))) };
+    return { fixed: [], whole: false };
   });
-  const beside = (id: string): readonly string[] => (movers.has(id) ? holding(id).beside : []);
-  /** Where the drawing of what holds a thing went, and of the thing itself. */
-  const frame = memo((id): Move => {
-    const on = mount(id);
-    if (on) return drawn(on);
-    if (!movers.has(id)) return machineWent;
-    return wayOfMost(fatesAt(beside(id).length > 0 ? beside(id) : holding(id).near), [machineWent]) ?? machineWent;
+  /** Those of `near` that touch the parts of `id` after `moves`, all of them. */
+  const touching = (id: string, moves: readonly Move[]) => {
+    const places = moves.map((move) => ({ whole: { box: boxAfter(move, box(id)) }, each: own(id).map((part) => ({ box: boxAfter(move, older.part.get(part)!.box) })) }));
+    return near(id).fixed.filter((path) => { const part = older.part.get(path)!; return places.every(({ whole, each }) => touch(part, whole) && each.some((mine) => touch(part, mine))); });
+  };
+  /** The fixed parts right beside a slide or turn as it is drawn, such as its cylinder and its rails. */
+  const beside = memo((id): readonly string[] => (movers.has(id) ? touching(id, [STILL]) : []));
+  /** The parts that hold a slide or turn: what it still touches all along its travel. What only rides on it, it leaves. */
+  const holding = (id: string): readonly string[] => {
+    const mover = movers.get(id);
+    if (!mover) return [];
+    const guides = touching(id, [0, 0.5, 1].map((share) => jointMove(mover, share * mover.travel)));
+    return guides.length > 0 ? guides : near(id).fixed;
+  };
+  const ways = new Map<string, Mover["axis"]>();
+  /** What became of a thing: the likeliest story first, and then those that are as likely and have it go the same way. */
+  const told: (id: string) => readonly [Told, ...Told[]] = memo((id) => {
+    const [thing, on] = [things.get(id)!, mount(id)];
+    const held = on ? drawn(on) : machineWent;
+    const here = (parts: readonly string[]) => fatesAt(parts).filter(({ now }) => now);
+    const mine = here(own(id));
+    if (mine.length === 0) return [{ frame: held, drawn: held }];
+    const holds = holding(id);
+    // Of a carried thing only the place counts, which its own parts say.
+    const beyond = isCarried(thing) ? [] : here(near(id).fixed.filter((part) => !holds.includes(part)));
+    const stories = storiesOf({ thing, own: mine, around: here(holds), beyond, whole: near(id).whole, held, mounted: on !== undefined, box: box(id), up }, seen);
+    const [best] = stories;
+    if (!best) return [{ frame: held, drawn: held }];
+    const was = "surface" in thing ? thing.direction : thing.kind !== "carried" && thing.axis;
+    if (!was || !best.axis) return [best];
+    const isSame = (a: Mover["axis"], b: Mover["axis"]) => length(minus(a, b)) < 1e-5;
+    const alike = (one: Story): [Story, ...Story[]] => [one, ...stories.filter((other) => other !== one && other.cost === one.cost && isSame(other.axis!, one.axis!))];
+    // The ways of all the stories that cost as little.
+    const [first, ...others] = stories.flatMap(({ cost, axis }) => (cost === best.cost ? [axis!] : [])).filter((axis, at, all) => all.findIndex((other) => isSame(other, axis)) === at) as [Mover["axis"], ...Mover["axis"][]];
+    if (others.length === 0 && (!best.unseen || isSame(first, was))) return alike(best);
+    const more = others.filter((axis) => !isSame(axis, was));
+    const said = ask({ id: `way:${id}`, things: [id], asks: "way", from: was, suggested: first, ...(more.length > 0 && { others: more }) }, (answer) => Array.isArray(answer) && answer.length === 3 && answer.every((value) => typeof value === "number" && Number.isFinite(value)) && answer.some((value) => value !== 0));
+    ways.set(id, said);
+    return alike(stories.find(({ axis }) => isSame(axis!, said)) ?? best);
   });
-  const drawn: (id: string) => Move = memo((id) => {
-    const [held, mine, around] = [frame(id), fatesAt(own(id)), fatesAt([...beside(id), ...own(id)])];
-    if (!mine.some(({ now }) => now)) return held;
-    const way = wayOfMost(mine, [held]);
-    // What turned with its holder, or says itself that it turned, is sure. So is what went one way with all beside it.
-    if (way && (way === held || turns(way) || wayOfMost(around))) return way;
-    const turn = turnedTogether(around, up);
-    if (!turn) return way ?? held;
-    const { move: together, clear } = turn;
-    const thing = things.get(id)!;
-    const explains = wayOfMost(mine, [together]) === together;
-    if ("kind" in thing && thing.kind === "carried") return explains ? together : (way ?? held);
-    const [was, is] = "kind" in thing ? [thing.axis, axisAfter(thing, together)] : [thing.direction, axisAfter({ axis: thing.direction }, together)];
-    if (explains && length(minus(is, was)) < 1e-6) return together;
-    ways.set(id, ask({ id: `way:${id}`, things: [id], asks: "way", from: was, suggested: clear ? is : was }, (answer) => Array.isArray(answer) && answer.length === 3 && answer.every((value) => typeof value === "number" && Number.isFinite(value)) && answer.some((value) => value !== 0)));
-    return explains ? together : (way ?? held);
-  });
-  for (const id of things.keys()) drawn(id);
+  const drawn = (id: string) => told(id)[0].drawn;
+  for (const id of things.keys()) told(id);
   /** The way a slide, a turn or a belt goes now. */
   const wayNow = (id: string, thing: { kind?: string; axis: Point }): Mover["axis"] => ways.get(id) ?? axisAfter(thing, drawn(id));
-  return { ways, beside, frame, drawn, wayNow };
+  return { ways, beside, told, drawn, wayNow };
 }
 
 /** The new part in the place of each old one that is gone, by its path. It is `sure` with the name of the old one, but for the numbers, and right where that stood. */
@@ -215,10 +232,9 @@ type StandIns = ReadonlyMap<string, { path: string; sure: boolean }>;
  * much bigger now has another shape, so the match says one is gone and one is new. It has the same name but
  * for its numbers, or stands where the old one stood.
  */
-function standInsOf({ before, list, older, newer, movers, own, match, fates }: Matched, { beside, drawn }: Drawings, given: ReadonlyMap<string, readonly string[]>): StandIns {
+function standInsOf({ before, list, older, newer, movers, own, match, find, fates }: Matched, { beside, drawn }: Drawings, given: ReadonlyMap<string, readonly string[]>): StandIns {
   const found = new Map<string, { path: string; sure: boolean }>();
   const taken = new Set<string>();
-  const bare = (part: Part, { shapes }: PartList) => sizeless(nameOf(part.path, shapes[part.shape]!));
   const isScrew = (part: Part, { shapes }: PartList) => shapes[part.shape]!.fastener === "sure";
   for (const id of movers.keys()) {
     // What lost all its parts waits until someone says what it is now.
@@ -230,18 +246,13 @@ function standInsOf({ before, list, older, newer, movers, own, match, fates }: M
       const old = older.part.get(path)!;
       if (fates.get(path)!.now || found.has(path) || isScrew(old, before)) continue;
       const place = boxAfter(drawn(id), old.box);
-      const fits = [...new Set([...match.added.parts, ...(said ?? [])])].flatMap((path) => {
-        const part = newer.part.get(path)!;
-        if (taken.has(path) || isScrew(part, list)) return [];
-        const alike = bare(part, list) === bare(old, before);
-        const instead = inPlaceOf(place, part.box);
-        const there = instead || (alike && (touch({ box: place }, part) || near.some((other) => other !== part && touch(other, part))));
-        return there ? [{ path, alike, sure: alike && instead, apart: length(minus(boxMiddle(part.box), boxMiddle(place))) }] : [];
-      });
-      const [best] = fits.sort((a, b) => Number(b.alike) - Number(a.alike) || a.apart - b.apart);
+      const free = [...new Set([...match.added.parts, ...(said ?? [])])].map((path) => newer.part.get(path)!).filter((part) => !taken.has(part.path) && !isScrew(part, list));
+      const heirs = heirsOf({ path, box: place }, free, { older, newer, find }, (part) => touch({ box: place }, part) || near.some((other) => other !== part && touch(other, part)));
+      const apart = ({ one }: (typeof heirs)[number]) => length(minus(boxMiddle(one.box), boxMiddle(place)));
+      const [best] = heirs.sort((a, b) => Number(b.alike) - Number(a.alike) || apart(a) - apart(b));
       if (!best) continue;
-      taken.add(best.path);
-      found.set(path, { path: best.path, sure: best.sure });
+      taken.add(best.one.path);
+      found.set(path, { path: best.one.path, sure: best.alike && best.instead });
     }
   }
   return found;
@@ -292,25 +303,29 @@ function askTravel({ motion, before, list, older, newer, movers, own, fates, sta
  * Asks where each slide and turn is drawn that went along its own travel while what holds it stayed. `stays`
  * says of those whose motion stayed too where that went, and `elsewhere` are all of them.
  */
-function askPlace({ movers, drawnAs, box, loopOf, startsItself }: Matched, { ways, frame, drawn }: Drawings, { kept, steps }: Cycle, ask: Ask): Cycle & { stays: Map<string, Move>; elsewhere: Set<string> } {
+function askPlace({ movers, drawnAs, box, loopOf, startsItself }: Matched, { ways, told }: Drawings, { kept, steps }: Cycle, ask: Ask): Cycle & { stays: Map<string, Move>; elsewhere: Set<string> } {
   const [stays, elsewhere] = [new Map<string, Move>(), new Set<string>()];
   const now = new Map(kept);
   /** Keeps the motion where it was. Only the drawing went along the travel: what else it did, the motion does too. */
-  const stay = ({ id, by }: { id: string; by: number }, to: number) => {
+  const stay = (id: string, { drawn, by, to }: { drawn: Move; by: number; to: number }) => {
     const group = kept.get(id)!;
-    stays.set(id, after(drawn(id), undo(jointMove({ ...movers.get(id)!, modelledAt: 0 }, by))));
+    stays.set(id, after(drawn, undo(jointMove({ ...movers.get(id)!, modelledAt: 0 }, by))));
     now.set(id, { ...group, modelledAt: to, ...(startsItself(id) && to !== group.modelledAt && { startsAt: startOfCycle(group) }) });
   };
   const places = [...kept.values()].flatMap((group) => {
     const { id, travel } = group;
-    // One that goes another way now stands where it is drawn.
-    const went = ways.has(id) || (group.kind === "turn" && group.drivenBy) ? undefined : alongTravel(movers.get(id)!, after(undo(frame(id)), drawn(id)), box(id));
-    if (!went) return [];
+    if (group.kind === "turn" && group.drivenBy) return [];
     // From where it was drawn, also when its travel is shorter now.
     const from = movers.get(id)!.modelledAt;
-    const to = placeOn(group, from + went.by, went.mm);
-    const place = { thing: id, travel, from, to };
-    return [{ id, by: went.by, place, like: loopOf(id)?.pin ?? `${drawnAs(id)} ${travel} ${from} ${to}` }];
+    const stands = told(id).flatMap(({ frame, drawn }) => {
+      const went = alongTravel(movers.get(id)!, after(undo(frame), drawn), box(id));
+      return went ? [{ drawn, by: went.by, to: placeOn(group, from + went.by, went.mm) }] : [];
+    });
+    const [first] = stands;
+    // Off its travel its motion can only have moved along, which whoever says the way it goes sees too.
+    if (!first || (ways.has(id) && (first.to < 0 || first.to > travel))) return [];
+    const { to } = first;
+    return [{ id, stands, place: { thing: id, travel, from, to }, like: loopOf(id)?.pin ?? `${drawnAs(id)} ${travel} ${from} ${to}` }];
   });
   for (const alike of Map.groupBy(places, ({ like }) => like).values()) {
     const asked = alike.map(({ place }) => place);
@@ -319,8 +334,11 @@ function askPlace({ movers, drawnAs, box, loopOf, startsItself }: Matched, { way
     // Drawn where its shorter travel puts it anyway, both answers are one.
     const sure = asked.every(({ thing, to }) => to === kept.get(thing)!.modelledAt);
     if (!sure) for (const { id } of alike) elsewhere.add(id);
-    if (!sure && ask({ id: `place:${asked[0]!.thing}`, things: asked.map(({ thing }) => thing), asks: "place", places: asked, suggested }, (answer) => answer === "moved" || (answer === "same" && within)) === "moved") continue;
-    for (const one of alike) stay(one, one.place.to);
+    /** The other places all of them may stand at. */
+    const others = [...new Set(alike[0]!.stands.map(({ to }) => to))].filter((to) => to >= 0 && asked.every((place) => to <= place.travel && to !== place.to) && alike.every(({ stands }) => stands.some((stand) => stand.to === to)));
+    const said = sure ? "same" : (ask({ id: `place:${asked[0]!.thing}`, things: asked.map(({ thing }) => thing), asks: "place", places: asked, ...(others.length > 0 && { others }), suggested }, (answer) => answer === "moved" || (answer === "same" && within) || others.some((other) => other === answer)) as string | number);
+    if (said === "moved") continue;
+    for (const { id, stands } of alike) stay(id, stands.find(({ to }) => to === said) ?? stands[0]!);
   }
   return { kept: now, steps, stays, elsewhere };
 }
@@ -459,13 +477,13 @@ export function keepMotion(revisions: Revisions, motion: MotionFile, answers: Up
     return { ...rest, ...(parts.length > 0 && { seeThrough: { ...seeThrough, parts } }) };
   };
   const now: MotionFile = { ...motion, belts, groups, stations, steps: steps.map(seen) };
-  const reached = askReach({ was: { motion, list: revisions.before }, now: { motion: now, list: revisions.after }, went: (id) => (given.has(id) ? undefined : things.has(id) ? drawn(id) : machineWent) }, ask);
+  const reached = askReach({ was: { motion, list: revisions.before }, now: { motion: now, list: revisions.after }, went: (id) => (given.has(id) ? undefined : things.has(id) ? drawn(id) : machineWent), isElsewhere: (id) => [...stays.keys()].some((thing) => thing === id || ridesOn(id, thing)) }, ask);
 
   // The questions about where one stops come as the cycle goes: the second may be about what the first left.
   const stepsOf = ({ asks, things: about }: UpdateQuestion) => asks === "reach" ? 0 : motion.steps.filter((step) => step.do === "move" && about.includes(step.group)).length;
   questions.sort((a, b) => weight(a) - weight(b) || stepsOf(b) - stepsOf(a));
   // What an update before this one left to check is still to check, unless this one asks it anew.
-  const stillOpen = (motion.toCheck ?? []).flatMap((question) => (questions.some(({ id }) => id === question.id) || !question.things.every((id) => things.has(id)) ? [] : withPaths(question, find)));
+  const stillOpen = (motion.toCheck ?? []).flatMap((question) => (questions.some(({ id }) => id === question.id) || !question.things.every((id) => things.has(id)) ? [] : inNewer(question, { find, things, drawn })));
   const toCheck = [...questions.filter(({ id }) => open.has(id)), ...stillOpen];
 
   const { toCheck: _, ...rest } = now;
@@ -492,8 +510,14 @@ export function keepMotion(revisions: Revisions, motion: MotionFile, answers: Up
 
 const isCarried = (thing: Belt | Group | undefined) => thing !== undefined && "kind" in thing && thing.kind === "carried";
 
-/** An open question of an update before, with the names its parts have now, or none when it was about parts that are gone. */
-function withPaths(question: UpdateQuestion, find: (old: string) => string | null): UpdateQuestion[] {
+/** An open question of an update before, with the names its parts have now and its ways turned as its thing did, or none when it was about parts that are gone. */
+function inNewer(question: UpdateQuestion, { find, things, drawn }: Pick<Matched, "find" | "things"> & Pick<Drawings, "drawn">): UpdateQuestion[] {
+  const [id] = question.things as [string];
+  if (question.asks === "way") {
+    const after = (axis: Point) => axisAfter({ ...things.get(id)!, axis }, drawn(id));
+    return [{ ...question, from: after(question.from), suggested: after(question.suggested), ...(question.others && { others: question.others.map(after) }) }];
+  }
+  if (question.asks === "reach") return [{ ...question, off: wayAfter(drawn(id), question.off) }];
   const now = (paths: readonly string[]) => [...new Set(paths.flatMap((path) => find(path) ?? []))];
   if (question.asks === "which") return [{ ...question, new: now(question.new), suggested: question.suggested.map((path) => path && find(path)) }];
   if (question.asks === "joins") return now(question.parts).length > 0 ? [{ ...question, parts: now(question.parts) }] : [];
@@ -511,16 +535,6 @@ const UPRIGHT = 0.999;
 /** What matters most comes first: what has no parts, which way it goes, what can't stand where it is drawn, how far it goes, where it stands, where it takes things, and what is new on it. */
 const ORDER = ["which", "way", "moved", "travel", "place", "reach", "joins"];
 const weight = (question: UpdateQuestion) => ORDER.indexOf(question.asks === "place" && question.suggested === "moved" ? "moved" : question.asks);
-
-/**
- * Where a slide or turn stands that is drawn at `at`: on its travel when it is as near to it as a
- * drawing is exact, which is a mm, or `mm` of its travel. A turn that went past its start may as well have gone round.
- */
-function placeOn(group: Mover, at: number, mm: number): number {
-  const round = group.kind === "turn" ? [at, at - 360, at + 360] : [at];
-  const on = round.find((place) => place >= -mm && place <= group.travel + mm);
-  return on === undefined ? Number(at.toFixed(3)) : Math.min(Math.max(Number(on.toFixed(3)) + 0, 0), group.travel);
-}
 
 /** The number a new name has where the old one had the travel, such as 100 in "Cylinder 32-100" for "Cylinder 32-50" and a travel of 50. */
 function strokeNamed(old: string, now: string, travel: number): number | undefined {

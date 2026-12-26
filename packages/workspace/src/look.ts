@@ -12,7 +12,7 @@ export function readLook(root: string, moduleId: string): Promise<LookFile> {
 /**
  * Changes the module's look.json, for its builder: `change` gets what is saved and hands back what
  * to save. `madeOn` is the switch its page showed (`switchMark`). Fails with `LockLostError` when someone took over,
- * and with `StillChangingError` when the module was switched since, and then nothing is written.
+ * and with `ModuleSwitchedError` when the module was switched since, and then nothing is written.
  */
 export async function changeLook(held: HeldLock, change: (look: LookFile) => LookFile, madeOn?: string): Promise<LookFile> {
   await assertStillMine(held);

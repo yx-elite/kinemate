@@ -3,7 +3,7 @@ import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { EMPTY_MOTION, type MotionFile, type ProposalFile } from "@kinemate/schema";
-import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import type { Machine } from "./machine.ts";
 import { stepText, tempFolder, useTempHome } from "./test-helpers.ts";
 
@@ -36,7 +36,7 @@ vi.mock("node:fs/promises", async (original) => {
   };
 });
 
-const { BusyError, LockLostError, MotionChangedError, RevisionNotFoundError, StillChangingError } = await import("./errors.ts");
+const { BusyError, LockLostError, ModuleSwitchedError, RevisionNotFoundError } = await import("./errors.ts");
 const { listHistory } = await import("./history.ts");
 const { cleanLeftovers } = await import("./leftovers.ts");
 const { releaseLock, takeLock } = await import("./lock/take-lock.ts");
@@ -227,10 +227,11 @@ it("a reader gets the work from before a switch or from after it, never some of 
 
 it("refuses a look or a placement from a page that shows the module as it was before a switch", async () => {
   const saves = async (on: string) => [await changeLook(held, () => before.look, on).then(() => "saved", (error: Error) => error), await savePlacement(held, before.placement, on).then(() => "saved", (error: Error) => error)];
-  const refused = [expect.any(StillChangingError), expect.any(StillChangingError)];
+  const refused = [expect.any(ModuleSwitchedError), expect.any(ModuleSwitchedError)];
   const first = await switchMark(root, "infeed");
   await updateRevision(held, "rev02", () => after);
   expect(await saves(first)).toEqual(refused);
+  expect((await saves(first))[0]).toHaveProperty("message", "This module has changed to another version or STEP file. Reload the page to continue.");
   expect(await opened()).toEqual(updated);
 
   const second = await switchMark(root, "infeed");
@@ -240,35 +241,58 @@ it("refuses a look or a placement from a page that shows the module as it was be
   expect(await saves(await switchMark(root, "infeed"))).toEqual(["saved", "saved"]);
 });
 
-it("a proposal made on another STEP file is no draft, whenever it comes in", async () => {
-  /** Hands in what a run found that began while the module was on `revision`. */
-  const handIn = (revision: string) =>
+describe("a draft of Kinora's", () => {
+  /** Hands in what a run found that began while the module was as `mark` says (`switchMark`). */
+  const handIn = (mark: string) =>
     saveProposal(held, {
       format: 1,
-      revision,
+      revision: "rev01",
       sha256: "a".repeat(64),
       recipe: 1,
       madeAt: "2026-12-26T10:00:00.000Z",
       madeBy: held.lock.builder,
+      ...(mark && { mark }),
       run: { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 },
       hint: "",
       proposal: { belts: [], groups: [], stations: [], cycle: [] },
       questions: [],
     } satisfies ProposalFile);
+  const markNow = () => switchMark(root, "infeed");
   const drafts = async () => (await listProposals(root, "infeed")).filter(({ past }) => !past).map(({ id }) => id);
 
-  await updateRevision(held, "rev02", () => after);
-  await handIn("rev01");
-  expect(await drafts()).toEqual([]);
-  await expect(acceptProposal(held, "p001")).rejects.toBeInstanceOf(MotionChangedError);
-  expect(await opened()).toEqual(updated);
-  await handIn("rev02");
-  expect(await drafts()).toEqual(["p002"]);
+  it("waits on through a plain import, also of a file the module has already", async () => {
+    await handIn(await markNow());
+    await importFile("c");
+    expect([await currentRevision(root, "infeed"), await drafts()]).toEqual(["rev03", ["p001"]]);
+    await importFile("a");
+    expect([await currentRevision(root, "infeed"), await drafts()]).toEqual(["rev01", ["p001"]]);
+    expect((await acceptProposal(held, "p001")).fromProposal).toBe("p001");
+    // The same after an update: only the next one ends it.
+    await updateRevision(held, "rev02", () => after);
+    await handIn(await markNow());
+    await importFile("a");
+    await importFile("d");
+    expect(await drafts()).toEqual(["p002"]);
+    expect((await acceptProposal(held, "p002")).fromProposal).toBe("p002");
+  });
 
-  await restoreVersion(held, "v001");
-  await handIn("rev02");
-  await handIn("rev01");
-  expect(await drafts()).toEqual(["p004"]);
-  await expect(acceptProposal(held, "p003")).rejects.toBeInstanceOf(MotionChangedError);
-  expect((await acceptProposal(held, "p004")).fromProposal).toBe("p004");
+  it("ends with an update or a restore, whenever it comes in", async () => {
+    const first = await markNow();
+    await handIn(first);
+    await updateRevision(held, "rev02", () => after);
+    await handIn(first);
+    expect(await drafts()).toEqual([]);
+    for (const id of ["p001", "p002"]) await expect(acceptProposal(held, id)).rejects.toBeInstanceOf(ModuleSwitchedError);
+    expect(await opened()).toEqual(updated);
+    const second = await markNow();
+    await handIn(second);
+    expect(await drafts()).toEqual(["p003"]);
+
+    await restoreVersion(held, "v001");
+    await handIn(second);
+    expect(await drafts()).toEqual([]);
+    await handIn(await markNow());
+    expect(await drafts()).toEqual(["p005"]);
+    expect((await acceptProposal(held, "p005")).fromProposal).toBe("p005");
+  });
 });

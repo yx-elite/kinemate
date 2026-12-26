@@ -3,7 +3,8 @@ import { expect, test } from "vitest";
 import { keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
 import { before, cell, machine, revised, update } from "./test-cell.ts";
-import { block, type Placed } from "./test-parts.ts";
+import type { Point } from "./part-tree.ts";
+import { block, listOf, type Placed } from "./test-parts.ts";
 
 // Lists of parts, such as the ones a tour hides, on a newer revision. What a person hid may be in no file a
 // customer gets.
@@ -21,6 +22,12 @@ function hidden(parts: Placed[], hides: string[], more: Partial<TourShot> = {}) 
   return { ids: updated.ids, names: tour!.hides, gone: updated.after.parts.flatMap(({ path }) => (isHidden(path) ? [path] : [])) };
 }
 
+/** What a tour that hid `hides` in `old` hides in `parts`. */
+const hiddenNow = (old: Placed[], parts: Placed[], hides: string[]) => {
+  const [older, newer] = [listOf(old), listOf(parts)];
+  return keepWork({ match: matchParts(older, newer), before: older, after: newer, up: "z" }, touring(hides)).machine.look.tours![0]!.hides;
+};
+
 test("what is hidden stays hidden when its sub-assembly is dissolved, or a part of it is in another one now", () => {
   const loose = hidden(revised(({ path }) => (path.startsWith(CABINET) ? { path: path.replace(CABINET, "Cell") } : undefined)), [CABINET]);
   expect(loose.names).toEqual(modules.map((name) => `Cell/${name}`));
@@ -35,18 +42,27 @@ test("what is hidden stays hidden when its sub-assembly is dissolved, or a part 
 test("a new part in the place of a hidden one, or in a sub-assembly that is hidden, is hidden too", () => {
   const box = block([400, 400, 500], { name: "Drive Box" });
   const secret: Placed = { path: "Cell/Drive 4711:1", shape: block([60, 50, 40], { name: "Drive 4711" }), at: [1500, 0, 100] };
-  const work = [...cell, secret];
-  const kept = (parts: Placed[]) => {
-    const [older, newer] = [work, parts].map((list) => ({ list, of: update(list).after }));
-    const now = keepWork({ match: matchParts(older!.of, newer!.of), before: older!.of, after: newer!.of, up: "z" }, touring([secret.path])).machine.look.tours![0]!;
-    return now.hides;
-  };
+  const kept = (parts: Placed[]) => hiddenNow([...cell, secret], parts, [secret.path]);
   expect(kept([...cell, { path: "Cell/Drive 8000:1", shape: box, at: [1520, 20, 120] }])).toEqual(["Cell/Drive 8000:1"]);
   // A new part anywhere else is nobody's secret.
   expect(kept([...cell, { path: "Cell/Bin:1", shape: box, at: [-1500, 1000, 250] }])).toBeUndefined();
   const added: Placed = { path: `${CABINET}/Valve:1`, shape: block([45, 45, 45]), at: [-500, -900, 400] };
   expect(hidden([...cell, added], [CABINET]).names).toEqual([CABINET]);
   expect(hidden([...cell, added], modules.map((name) => `${CABINET}/${name}`)).gone).toContain(added.path);
+});
+
+test("a hidden part in its next size stays hidden wherever it stands now, and so does a whole sub-assembly", () => {
+  const drive = (number: number, folder: string, sides: Point, at: Point): Placed => ({ path: `${folder}/Drive ${number}:1`, shape: block(sides, { name: `Drive ${number}` }), at });
+  const old = [...cell, drive(4711, CABINET, [60, 50, 40], [-500, -900, 400])];
+  const next = (folder: string, away: number) => hiddenNow(old, [...cell, drive(4712, folder, [90, 70, 60], [-500 - away, -900, 400])], [`${CABINET}/Drive 4711:1`]);
+  for (const away of [60, 300]) expect(next(CABINET, away)).toEqual([`${CABINET}/Drive 4712:1`]);
+  expect(next(FENCE, 900)).toEqual([`${FENCE}/Drive 4712:1`]);
+  // With one in its own cabinet, the same drive in another place is another one.
+  const two = [...cell, drive(4712, CABINET, [90, 70, 60], [-800, -900, 400]), drive(4713, FENCE, [80, 80, 80], [900, -900, 400])];
+  expect(hiddenNow(old, two, [`${CABINET}/Drive 4711:1`])).toEqual([`${CABINET}/Drive 4712:1`]);
+
+  const unit = (number: number, x: number): Placed[] => [["Motor", 60], ["Gear", 35]].map(([name, side], at) => ({ path: `Cell/Drive Unit ${number} (SUB):1/${name}-${number}${at}:1`, shape: block([side as number, 50 + number / 100, 40], { name: `${name}` }), at: [x + at * 70, 1200, 100] }));
+  expect(hiddenNow([...cell, ...unit(4711, 0)], [...cell, ...unit(5900, 400)], ["Cell/Drive Unit 4711 (SUB):1"])).toEqual(["Cell/Drive Unit 5900 (SUB):1"]);
 });
 
 test("in doubt which part a hidden one is now, both are hidden", () => {

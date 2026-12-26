@@ -47,7 +47,6 @@ import {
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
-  currentRevision,
   deleteChat,
   type HeldLock,
   KinemateError,
@@ -58,7 +57,7 @@ import {
   lockStanding,
   makeChatFolder,
   makeRunFolder,
-  MotionChangedError,
+  ModuleSwitchedError,
   noteRun,
   readCache,
   readChat,
@@ -70,6 +69,7 @@ import {
   runInputs,
   saveProposal,
   startChat,
+  switchMark,
   usedModel,
   writeRunCheck,
 } from "@kinemate/workspace";
@@ -155,6 +155,13 @@ export class UndoClashError extends KinemateError {
 export class TourGoneError extends KinemateError {
   constructor() {
     super("TOUR_GONE", say("ai.chat.tourGone"));
+  }
+}
+
+/** The module was restored or updated since Kinora's change, which names the parts of the STEP file from before. Nothing was undone. */
+export class UndoOutdatedError extends KinemateError {
+  constructor() {
+    super("UNDO_OUTDATED", say("ai.chat.undoOutdated"));
   }
 }
 
@@ -545,6 +552,7 @@ export function createRuns({
         recipe: inputs.recipe,
         madeAt: new Date(clock()).toISOString(),
         madeBy: held.lock.builder,
+        ...(inputs.mark && { mark: inputs.mark }),
         run: { adapter: how.connection.kind, ...withModel(model()), ...priceOf(cost), seconds: seconds() },
         hint: current.turn.message,
         proposal,
@@ -593,8 +601,8 @@ export function createRuns({
         const done = await inTurn(held, async () => {
           // A run told to end while this waited its turn, such as one you stopped or rewound, changes nothing.
           if (ended.aborted) return null;
-          // Its parts are those of the STEP file the run looks at. The module may be on another one meanwhile.
-          if ((await currentRevision(held.root, held.moduleId)) !== inputs.revision) throw new MotionChangedError();
+          // Its parts are those the run looks at. A restore or an update meanwhile can have others.
+          if ((await switchMark(held.root, held.moduleId)) !== (inputs.mark ?? "")) throw new ModuleSwitchedError();
           const work = made.write();
           applying.add(work);
           try {
@@ -604,7 +612,7 @@ export function createRuns({
           }
         });
         if (!done) return null;
-        onEvent({ type: "change-end", id, result: "applied", ...done });
+        onEvent({ type: "change-end", id, result: "applied", ...done, ...(inputs.mark && { mark: inputs.mark }) });
         // Kinora sees what the change did at once, as the 3D view plays it.
         const facts = await refreshFacts();
         return { answer: CHANGE_ACCEPTED, ...(!done.shots && facts && { check: facts.check }) };
@@ -763,8 +771,9 @@ export function createRuns({
      * Takes back Kinora's changes in the module's chat `id`: the change `change`, or every one it
      * made when left out (Undo all), and gives the saved motion. The motion and the tours change
      * together, or neither does. Refuses, before anything is written, with `UndoClashError` when a step or a
-     * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost, and with
-     * `TourGoneError` when a tour they touched is deleted.
+     * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost, with
+     * `TourGoneError` when a tour they touched is deleted, and with `UndoOutdatedError` when the module was
+     * restored or updated since.
      * The chat notes what was undone. For the module's builder; `workspaceId` names the workspace for the
      * chat file.
      */
@@ -773,6 +782,8 @@ export function createRuns({
       if (!current || current.id !== id) throw new AiRunNotFoundError(say("ai.chat.ended"));
       const made = madeChanges(current.events).filter((found) => change === undefined || found.id === change);
       if (made.length === 0) throw new NothingToUndoError();
+      const mark = await switchMark(held.root, held.moduleId);
+      if (made.some((found) => (found.mark ?? "") !== mark)) throw new UndoOutdatedError();
       const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
       const [steps, groups] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups)];
       const { changes, clashes } = undoChanges(motion, steps, groups);
@@ -875,14 +886,14 @@ async function playing(held: HeldLock): Promise<MotionFile | null> {
 }
 
 /** A change of Kinora's that went in, with what it touched as it went in. */
-type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; hides?: ChangedHides; tourId?: string };
+type MadeChange = { id: string; steps: ChangedStep[]; groups: ChangedGroup[]; shots: ChangedShot[]; hides?: ChangedHides; tourId?: string; mark?: string };
 
 /** Kinora's changes in a chat that are in the motion or the tour and not undone yet, oldest first. */
 export function madeChanges(events: readonly RunEvent[]): MadeChange[] {
   const undone = new Set(events.flatMap((event) => (event.type === "undone" ? event.ids : [])));
   return events.flatMap((event) =>
     event.type === "change-end" && event.result === "applied" && !undone.has(event.id)
-      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [], hides: event.hides, tourId: event.tourId }]
+      ? [{ id: event.id, steps: event.steps ?? [], groups: event.groups ?? [], shots: event.shots ?? [], hides: event.hides, tourId: event.tourId, mark: event.mark }]
       : [],
   );
 }

@@ -1,6 +1,6 @@
-import type { DrawnBox, PartsMatch } from "@kinemate/schema";
+import type { PartsMatch } from "@kinemate/schema";
 import type { Move } from "@kinemate/schema/moves";
-import { boxAfter, boxOf, type Fate, holderOf, inPlaceOf, named, type PartIndex } from "./part-fates.ts";
+import { boxAfter, boxOf, type Fate, heirsOf, holderOf, named, type PartIndex } from "./part-fates.ts";
 
 /** Something said of parts by their paths, such as that they are hidden. A sub-assembly stands for every part in it, and where one path lies inside another the nearest to a part counts. */
 export type Said<What> = ReadonlyMap<string, What>;
@@ -55,8 +55,8 @@ export type Say = <What>(said: Said<What>, inDoubt?: What) => Map<string, What>;
  * What is gone leaves the list. A new part goes with the sub-assembly around it.
  *
  * `inDoubt` is what must never be lost, as that a part is hidden: it may be in no file a customer gets.
- * Then a new part gets it too when it stands where such a part stood that is gone, when all else in its
- * sub-assembly has it, and when it may be such a part and nobody said which.
+ * Then a new part gets it too when it may be what such a part became that is gone (see `heirsOf`), when all
+ * else in its sub-assembly has it, and when it may be such a part and nobody said which.
  */
 export function sayer(followed: Followed): Say {
   const { older, newer, fates, find, added } = followed;
@@ -87,26 +87,23 @@ export function sayer(followed: Followed): Say {
 }
 
 /**
- * The parts of the newer revision that may be one of the old parts `lost`, or stand where they stood. `was`
- * and `is` say which old and new parts are like them. A new sub-assembly in the place of an old one counts whole.
+ * The parts of the newer revision that may be one of the old parts `lost`, or what became of them. `was`
+ * and `is` say which old and new parts are like them. A sub-assembly that is all new or all gone counts whole, and each part of it.
  */
-function standingIn({ older, newer, added, doubtful, placeWent }: Followed, lost: readonly string[], was: (old: string) => boolean, is: (part: string) => boolean): string[] {
+function standingIn(followed: Followed, lost: readonly string[], was: (old: string) => boolean, is: (part: string) => boolean): string[] {
+  const { older, newer, added, doubtful, placeWent } = followed;
   const either = doubtful.filter(({ old }) => old.flatMap(older.under).some(was)).flatMap((group) => group.new.flatMap(newer.under));
   const isNew = new Set(added);
-  const [stood, came] = [wholesOf(lost, older), wholesOf(added, newer)];
-  const places = [...stood].flatMap(([path, parts]) => {
-    const went = placeWent(parts[0]!);
-    const boxes = [...parts.map((part) => older.part.get(part)!.box), ...(older.part.has(path) ? [] : [boxOf(parts.map((part) => older.part.get(part)!))])];
-    return boxes.map((box) => boxAfter(went, box));
-  });
-  const inOne = (box: DrawnBox) => places.some((place) => inPlaceOf(place, box));
-  const instead = [...came].flatMap(([path, parts]) => {
+  /** Each whole of `parts`, and each part in one. */
+  const boxed = (parts: readonly string[], index: PartIndex) => [...wholesOf(parts, index)].flatMap(([whole, inside]) => [...new Set([whole, ...inside])].map((path) => ({ path, box: boxOf(index.under(path).map((part) => index.part.get(part)!)) })));
+  const came = boxed(added, newer);
+  const heirs = boxed(lost, older).flatMap(({ path, box }) => heirsOf({ path, box: boxAfter(placeWent(older.under(path)[0]!), box) }, came, followed).map(({ one }) => one));
+  const joined = came.filter(({ path }) => {
     const holder = holderOf(path);
     const others = holder?.includes("/") ? newer.under(holder).filter((part) => !isNew.has(part)) : [];
-    if ((others.length > 0 && others.every(is)) || inOne(boxOf(parts.map((part) => newer.part.get(part)!)))) return parts;
-    return parts.filter((part) => inOne(newer.part.get(part)!.box));
+    return others.length > 0 && others.every(is);
   });
-  return [...either, ...instead];
+  return [...either, ...[...heirs, ...joined].flatMap(({ path }) => newer.under(path))];
 }
 
 /** `parts` by the biggest sub-assembly that holds only some of them, or by their own path. */

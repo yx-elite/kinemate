@@ -48,8 +48,7 @@ def _server(
     proposal = _proposal(conveyor[1])
     for id in ("p001", "p002") if waiting else ("p001",):
         (folder / "proposals" / id).mkdir(parents=True)
-        saved = {"revision": "rev01", "proposal": proposal}
-        write_json(folder / "proposals" / id / "proposal.json", saved)
+        write_json(folder / "proposals" / id / "proposal.json", {"proposal": proposal})
     write_json(folder / "motion.json", _motion(proposal))
     paths = {name: str(folder / name) for name in ("motion.json", "proposals", "questions")}
     return make_server_for(
@@ -142,21 +141,22 @@ def test_the_cycle_is_the_restored_motion_not_a_proposal_from_before_the_restore
     assert said["steps"][1]["approved"] == APPROVED
 
 
-def test_the_cycle_is_no_proposal_made_from_another_step_file(
+def test_the_cycle_is_a_proposal_only_until_the_next_restore_or_update(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
-    same, other = tmp_path / "same", tmp_path / "other"
-    drafts = _server(conveyor, same, waiting=True, revision="rev01")
-    assert call(drafts, "cycle").structured_content["cycle"] != "Saved by the engineer"
-    # p002 came from a run that looked at rev01, and the module is on rev02 now.
-    server = _server(conveyor, other, waiting=True, revision="rev02")
+    server = _server(conveyor, tmp_path, waiting=True)
+    imported = {"format": 1, "revision": "rev02", "newest": "rev02"}
+    # A plain import leaves the draft, and p002 has no mark, so its run started before the update.
+    write_json(tmp_path / "current.json", imported)
+    assert call(server, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    write_json(tmp_path / "current.json", imported | {"mark": "m1"})
     assert call(server, "cycle").structured_content["cycle"] == "Saved by the engineer"
 
 
 def test_the_cycle_is_the_one_of_a_switch_that_is_still_being_written(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
-    server = _server(conveyor, tmp_path, revision="rev01")
+    server = _server(conveyor, tmp_path)
     motion = json.loads((tmp_path / "motion.json").read_text(encoding="utf-8"))
     motion["steps"][0]["time"] += 1
     rest = {"look": {"format": 1}, "placement": {"format": 1}}

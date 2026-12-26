@@ -4,7 +4,7 @@ import { describe, expect, test } from "vitest";
 import { keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
 import type { Point } from "./part-tree.ts";
-import { add, ARM, before, cell, type Change, film, known, machine, motion, move, moved, playsAsBefore, revised, SLIDE, swung, update } from "./test-cell.ts";
+import { add, ARM, before, cell, type Change, film, known, machine, motion, move, moved, playsAsBefore, revised, screw, SLIDE, swung, update } from "./test-cell.ts";
 import { bar, block, listOf, type Placed, playing } from "./test-parts.ts";
 
 /** The small machine's motion with something else in its groups. */
@@ -45,6 +45,56 @@ describe("a unit whose parts went different ways", () => {
     // Mirrored across its own middle, the gripper stands as it did, but for the jaws, which changed sides.
     const updated = update(revised(({ path, at: [x, y, z] }) => (path.startsWith("Cell/Robot") ? { at: [x, 1000 - y, z] } : undefined)));
     expect(updated.questions).toMatchObject([{ asks: "way", things: ["jaw1"], from: [0, 1, 0], suggested: [0, -1, 0] }, { asks: "way", things: ["jaw2"], from: [0, -1, 0], suggested: [0, 1, 0] }]);
+  });
+});
+
+describe("a slide and what holds it", () => {
+  const named = (name: string, at: Point, sides: Point): Placed => ({ path: `Cell/Unit (SUB):1/${name}:1`, shape: block(sides, { name }), at });
+  const cabinets = cell.filter(({ path }) => path.includes("Cabinet"));
+  const slide = (parts: string[], more: object) => [{ id: "slide", name: "Slide", kind: "slide", parts: parts.map((name) => `Cell/Unit (SUB):1/${name}:1`), axis: [1, 0, 0], modelledAt: 0, ...more }];
+  const by = (move: Point, ...names: string[]) => (part: Placed) => (names.some((name) => part.path.includes(`/${name}`)) ? { ...part, at: add(part.at, move) } : part);
+
+  test("asks where a carriage stands that is drawn elsewhere on its rail, and never which way it goes", () => {
+    const rail = [named("Rail", [0, 0, 0], [1000, 60, 40]), named("Carriage", [-400, 0, 30], [80, 70, 20])];
+    const column = [named("Rail", [0, 0, 500], [60, 60, 1000]), named("Carriage", [60, 0, 100], [60, 200, 40])];
+    for (const [unit, axis] of [[rail, [1, 0, 0]], [column, [0, 0, 1]]] as const) for (const at of [100, 300, 400]) {
+      const old = [base, ...cabinets, ...unit];
+      const { questions, motion } = carried(old, old.map(by(axis.map((value) => value * at) as Point, "Carriage")), slide(["Carriage"], { axis, travel: 800 }));
+      expect(questions).toEqual([{ id: "place:slide", things: ["slide"], asks: "place", places: [{ thing: "slide", travel: 800, from: 0, to: at }], suggested: "same" }]);
+      expect(motion.groups[0]).toMatchObject({ axis, modelledAt: at, startsAt: 0 });
+    }
+    // At the other end of a plain rail it lies just as it does in a mirrored unit: only a person knows.
+    const old = [base, ...cabinets, ...rail];
+    const { questions } = carried(old, old.map(by([800, 0, 0], "Carriage")), slide(["Carriage"], { travel: 800 }));
+    expect(questions).toMatchObject([{ asks: "way", from: [1, 0, 0], suggested: [1, 0, 0], others: [[-1, 0, 0]] }, { asks: "place", places: [{ from: 0, to: 800 }], suggested: "same" }]);
+  });
+
+  test("asks nothing when only a sensor on it changed sides", () => {
+    const old = [base, ...cabinets, named("Rail", [0, 0, 0], [1000, 60, 40]), named("Carriage", [-400, 0, 30], [80, 70, 20]), named("Sensor", [-400, 45, 30], [20, 20, 20])];
+    expect(carried(old, old.map(by([0, -90, 0], "Sensor")), slide(["Carriage", "Sensor"], { travel: 800 })).questions).toEqual([]);
+  });
+
+  test("asks which way it goes when it was mirrored, however many screws are in its face", () => {
+    for (const count of [0, 1, 2, 4, 6]) {
+      const screws = Array.from({ length: count }, (_, at): Placed => ({ path: `Cell/Unit (SUB):1/Screw M8:${at + 1}`, shape: screw, at: [-145, at * 12 - 30, 300] }));
+      const old = [base, ...cabinets, named("Bracket", [-300, 0, 135], [40, 80, 270]), named("Body", [-300, 0, 300], [100, 60, 60]), named("Rod", [-200, 0, 300], [100, 12, 12]), named("Face", [-155, 0, 300], [10, 80, 80]), ...screws];
+      const now = old.map((part) => (part.path.includes("/Unit") ? { ...part, at: [-part.at[0], part.at[1], part.at[2]] as Point } : part));
+      const parts = ["Rod", "Face"];
+      const groups = slide(parts, { travel: 50 }).map((group) => ({ ...group, parts: [...group.parts, ...screws.map(({ path }) => path)] }));
+      const { questions, motion, newer } = carried(old, now, groups, [move("out", "slide", 50, { first: true })]);
+      expect([count, questions]).toEqual([count, [{ id: "way:slide", things: ["slide"], asks: "way", from: [1, 0, 0], suggested: [-1, 0, 0] }]]);
+      const face = playing(motion, newer);
+      expect([face("Cell/Unit (SUB):1/Face:1", 0)[0], face("Cell/Unit (SUB):1/Face:1", 1)[0]]).toEqual([155, 105]);
+    }
+  });
+
+  test("asks where a lift stands also when some of what rides on it is missing from its motion", () => {
+    const old = [base, ...cabinets, named("Column", [0, 0, 400], [80, 80, 800]), named("Table", [100, 0, 500], [120, 300, 40]), named("Roller", [100, 160, 500], [100, 20, 30]), named("Pulley", [100, -170, 500], [40, 40, 40]), named("Shaft", [130, -180, 500], [20, 60, 20])];
+    for (const to of [0, 75]) {
+      const updated = carried(old, old.map(by([0, 0, to - 150], "Table", "Roller", "Pulley", "Shaft")), slide(["Table", "Roller"], { axis: [0, 0, 1], travel: 150, modelledAt: 150 }));
+      expect(updated.questions).toMatchObject([{ id: "place:slide", places: [{ travel: 150, from: 150, to }], suggested: "same" }]);
+      expect(updated.motion.groups[0]).toMatchObject({ modelledAt: to, axis: [0, 0, 1] });
+    }
   });
 });
 
@@ -186,6 +236,15 @@ test("an open question about which part is which has the names of today after an
   expect(now.motion!.toCheck!.find(({ id }) => id === "which:x")).toMatchObject({ new: ["Cell/Cabinet B (SUB):1/Module 1:1"], suggested: ["Cell/Cabinet B (SUB):1/Module 1:1"] });
 });
 
+test("an open question about a way turns with the machine in the next update", () => {
+  const first = update(revised(({ path, at: [x, y, z] }) => (path.startsWith("Cell/Pusher") ? { at: [-x, y, z] } : undefined)));
+  const open = { ...first.motion, toCheck: [...first.motion.toCheck!, { id: "reach:out", things: ["pusher"], asks: "reach" as const, does: "takes" as const, thing: "carton", passes: ["x"], steps: [], travel: 50, to: 0, off: [3, 0, 1] as Point, suggested: 0 }] };
+  const quarter = listOf(cell.map(({ path, at: [x, y, z], turn = 0, ...part }) => ({ ...part, path, at: (path.startsWith("Cell/Pusher") ? [-y, -x, z] : [-y, x, z]) as Point, turn: turn + 90 })));
+  const { machine: now } = keepWork({ match: matchParts(first.after, quarter), before: first.after, after: quarter, up: "z" }, { ...first.machine, motion: open });
+  expect(now.motion!.groups[0]).toMatchObject({ axis: [0, -1, 0] });
+  expect(now.motion!.toCheck).toMatchObject([{ asks: "way", from: [0, 1, 0], suggested: [0, -1, 0] }, { asks: "reach", off: [0, 3, 1] }]);
+});
+
 test("a thing that lists only a sketch gives no question", () => {
   const work = withGroup("carton", { parts: ["Cell/Layout Sketch:1"] });
   const updated = update(cell, { work });
@@ -209,6 +268,10 @@ test("a whole machine that turned in its file takes its views, its front and its
   expect(updated.changes).toMatchObject([{ kind: "moved", parts: cell.length, turned: true }]);
   // Nobody chose a front: it is where Kinemate would put it, and that turned too.
   expect(update(turned).machine.placement).toEqual({ format: 1, up: "z", front: "+x", floor: 30 });
+  // A post that a designer moved as well changes nothing about that.
+  const post = turned.map((part) => (part.path.endsWith("Post:2") ? { ...part, at: add(part.at, [10, 0, 0]) } : part));
+  const shifted = update(post, { work: { ...machine, look } });
+  expect([shifted.ids, shifted.machine.look.views, shifted.machine.placement.front]).toEqual([[], updated.machine.look.views, "+x"]);
   // One cabinet that stayed where it was: then the machine didn't turn as one.
   const cabinet = turned.map((part, at) => (part.path.includes("Cabinet") ? cell[at]! : part));
   expect(update(cabinet, { work: { ...machine, look } }).machine.look.views).toEqual(look.views);

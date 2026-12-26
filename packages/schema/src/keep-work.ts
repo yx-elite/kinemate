@@ -41,19 +41,22 @@ export const UpdateQuestion = z.discriminatedUnion("asks", [
   /**
    * It is drawn at another place along its own travel, and what holds it stayed: at `to`, and before at
    * `from`. "same" keeps the motion where it was, and only says that the drawing shows it at `to`. "moved"
-   * takes the motion along with the drawing. A `to` outside the travel can only be "moved".
+   * takes the motion along with the drawing. A `to` outside the travel can only be "moved". `others` are more
+   * places where the drawing may show it as well, in place of `to`: one of them as the answer is "same", but there.
    */
-  z.object({ ...question, asks: z.literal("place"), places: z.array(z.object({ thing: Id, travel: Place, from: Place, to: Place })).min(1), suggested: z.enum(["same", "moved"]) }),
+  z.object({ ...question, asks: z.literal("place"), places: z.array(z.object({ thing: Id, travel: Place, from: Place, to: Place })).min(1), others: z.array(Place).min(1).optional(), suggested: z.enum(["same", "moved"]) }),
   /**
-   * Which way does it go now? Its parts went different ways, as when its unit was mirrored or turned half
-   * round while each part of it looks the same as before. `from` is its axis as it was, and `suggested` as
-   * the places of the parts say it is. The answer is an axis: a slide goes along it, and a turn goes round it.
+   * Which way does it go now? Its unit may have been mirrored or turned half round, while each part of it
+   * looks the same as before. `from` is its axis as it was, `suggested` the one the places of its parts
+   * speak for most, and `others` are more that fit them as well, beside these two. The answer is an axis: a
+   * slide goes along it, and a turn goes round it.
    */
-  z.object({ ...question, asks: z.literal("way"), from: Vector, suggested: Vector }),
+  z.object({ ...question, asks: z.literal("way"), from: Vector, suggested: Vector, others: z.array(Vector).min(1).optional() }),
   /**
    * Where must it stop now? A slide or turn takes `thing`, or puts it down, and the newer file moved one of
    * the two, so it stops `off` away from where it must be, in mm. `passes` are the "pass" steps where
-   * that is so, the first one with this `thing` and this `off`. The motion in `things` ends at `to` before
+   * that is so, the first one with this `thing` and this `off`: none when it is so from the start of the
+   * cycle, as the slide or turn is drawn elsewhere on its travel and what it holds is not. The motion in `things` ends at `to` before
    * it, with the first of `steps`, and the answer is its new end. The other `steps` then end as much
    * further. `to` itself leaves them. With no `steps`, no one step can bring it there: the answer
    * changes nothing, and a person must look at the cycle.
@@ -63,7 +66,7 @@ export const UpdateQuestion = z.discriminatedUnion("asks", [
     asks: z.literal("reach"),
     does: z.enum(["takes", "puts"]),
     thing: Id,
-    passes: z.array(Id).min(1),
+    passes: z.array(Id),
     steps: z.array(Id),
     travel: Place,
     to: Place,

@@ -512,7 +512,7 @@ it("saves no look and no placement of a page that shows the module as it was bef
   const on = await switchMark(root, "infeed");
   const saves = (madeOn: string) => [helper.changeLook(infeed, "window-a", (look) => ({ ...look, light: { scene: "lab" } }), madeOn), helper.savePlacement(infeed, "window-a", { format: 1, up: "y" }, madeOn)];
   await helper.restoreVersion(infeed, "window-a", "v001");
-  for (const save of saves(on)) await expect(save).rejects.toMatchObject({ code: "STILL_CHANGING" });
+  for (const save of saves(on)) await expect(save).rejects.toMatchObject({ code: "MODULE_SWITCHED" });
   expect(await Promise.all([readLook(root, "infeed"), readPlacement(root, "infeed")])).toEqual([{ format: 1 }, { format: 1 }]);
   await Promise.all(saves(await switchMark(root, "infeed")));
   expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y" });

@@ -108,7 +108,7 @@ it("keeps the chats of a copied workspace apart from the first one's", async () 
 
 describe("run folders", () => {
   it("holds the tool box's request.json, on this computer's own disk", async () => {
-    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", front: "-y", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals", revision: "rev02" });
+    const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", front: "-y", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals" });
 
     expect(path.dirname(folder)).toBe(localRunsFolder());
     expect(JSON.parse(await readFile(path.join(folder, "request.json"), "utf8"))).toEqual(request);
@@ -127,7 +127,6 @@ describe("run folders", () => {
       answerWithin: 1800,
       motion: "/m/motion.json",
       proposals: "/m/proposals",
-      revision: "rev02",
     });
   });
 

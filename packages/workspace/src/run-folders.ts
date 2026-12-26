@@ -9,7 +9,7 @@ import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
-import { settle } from "./machine.ts";
+import { settle, switchMark } from "./machine.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
 import { idOnList } from "./recent.ts";
@@ -23,6 +23,8 @@ export type RunInputs = {
   /** When the module was made, for the chat's first line. */
   moduleMadeAt: string;
   revision: string;
+  /** The module's last restore or update as the run starts, or none: what the run makes names the parts of before the next one. */
+  mark?: string;
   sha256: string;
   recipe: number;
   /** Which axis of the drawing is up, as the builder chose or Kinemate guessed. */
@@ -49,6 +51,7 @@ export async function runInputs(held: HeldLock): Promise<RunInputs> {
   const [workspace, module] = await Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readJson(paths.file, ModuleFile)]);
   if (!workspace) throw new NotAWorkspaceError(root);
   if (!module) throw new ModuleNotFoundError();
+  const mark = await switchMark(root, moduleId);
   const revision = await currentRevision(root, moduleId);
   const file = revision && (await readRevision(root, moduleId, revision));
   if (!revision || !file) throw new NoSourceRevisionError();
@@ -60,6 +63,7 @@ export async function runInputs(held: HeldLock): Promise<RunInputs> {
     module: { id: moduleId, name: module.name },
     moduleMadeAt: module.createdAt,
     revision,
+    ...(mark && { mark }),
     sha256: file.sha256,
     recipe: CACHE_RECIPE,
     up,
@@ -76,7 +80,7 @@ export async function runInputs(held: HeldLock): Promise<RunInputs> {
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, revision }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "revision">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
   await mkdir(localRunsFolder(), { recursive: true });
   const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
   const request: ToolboxRequest = {
@@ -94,7 +98,6 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
-    ...(revision && { revision }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };

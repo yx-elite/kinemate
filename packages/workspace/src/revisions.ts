@@ -9,7 +9,7 @@ import { readUnlessBroken } from "./fs/read-json.ts";
 import { listRecords, moveToNextNumberedFolder, namesIn, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
-import { type Machine, readCurrent, settle, switchTo } from "./machine.ts";
+import { type Machine, newMark, readCurrent, settle, switchTo } from "./machine.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 
@@ -129,18 +129,19 @@ export async function currentRevision(root: string, moduleId: string): Promise<s
 }
 
 /**
- * Puts the module on revision `id`, for its builder, until a newer one is imported. With `machine`, its
- * motion, look and placement change with it, in one step (`switchTo`). `pastProposal` is the newest
- * proposal when a motion was brought back or carried over; without one, what the last one wrote stays.
- * Fails with `RevisionNotFoundError`, and with `LockLostError` when someone took over: then nothing changed.
+ * Puts the module on revision `id`, for its builder, until a newer one is imported. A restore or an update
+ * gives its `work`: with a `machine`, the motion, look and placement change with it, in one step (`switchTo`),
+ * and `pastProposal` is the newest proposal then. Drafts and open pages from before it count no more. Without
+ * `work`, as in a plain import, they do. Fails with `RevisionNotFoundError`, and with `LockLostError` when someone took over: then nothing changed.
  */
-export async function showRevision(held: HeldLock, id: string, { machine, pastProposal }: { machine?: Machine; pastProposal?: string } = {}): Promise<void> {
+export async function showRevision(held: HeldLock, id: string, work?: { machine?: Machine; pastProposal?: string }): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
   await settle(held);
   const newest = await newestShown(paths);
   if (!newest) throw new RevisionNotFoundError();
-  const past = pastProposal ?? (await readCurrent(paths))?.pastProposal;
-  await switchTo(held, { revision: id, newest, ...(past && { pastProposal: past }), ...(machine && { machine }) });
+  const last = await readCurrent(paths);
+  const [past, mark] = [work?.pastProposal ?? last?.pastProposal, work ? newMark() : last?.mark];
+  await switchTo(held, { revision: id, newest, ...(past && { pastProposal: past }), ...(mark && { mark }), ...(work?.machine && { machine: work.machine }) });
 }
 
 /** Deletes what cancelled or crashed imports left in a module. See `cleanLeftovers`. */

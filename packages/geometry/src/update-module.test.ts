@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, MotionFile } from "@kinemate/schema";
-import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, savePlacement, takeLock, updateRevision } from "@kinemate/workspace";
+import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, savePlacement, saveProposal, takeLock, updateRevision } from "@kinemate/workspace";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Point } from "./part-tree.ts";
 import { block, listOf, type Placed } from "./test-parts.ts";
@@ -43,7 +43,8 @@ test("shows what an update would do and changes nothing, then does just that, wi
   await updateRevision(held, "rev01", (machine) => ({ ...machine, motion }));
   // Another design program draws with Z up. This machine still stands as it did.
   await revision("CATIA V5", 40);
-  const { machine, questions } = await previewUpdate(root, "infeed", "rev02");
+  const { machine, questions, draft } = await previewUpdate(root, "infeed", "rev02");
+  expect(draft).toBe(false);
   expect(questions).toMatchObject([{ id: "place:lift", suggested: "same", places: [{ from: 0, to: 40 }] }]);
   expect(machine).toMatchObject({ motion: { groups: [{ modelledAt: 40, startsAt: 0 }], toCheck: questions }, placement: { up: "y" } });
   expect(await currentRevision(root, "infeed")).toBe("rev01");
@@ -55,6 +56,16 @@ test("shows what an update would do and changes nothing, then does just that, wi
   expect(await currentRevision(root, "infeed")).toBe("rev02");
   expect(await readMotion(root, "infeed")).toEqual(motion);
   expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y", floor: -10 });
+});
+
+test("says when a draft waits, which an update ends", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  await revision("Autodesk Inventor 2025", 40);
+  await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-26T10:00:00.000Z", madeBy: held.lock.builder, run: { adapter: "claude-code", usd: 0.3, usdExact: false, seconds: 5 }, hint: "", proposal: { belts: [], groups: [], stations: [], cycle: [] }, questions: [] });
+  expect(await previewUpdate(root, "infeed", "rev02")).toMatchObject({ draft: true, machine: { motion: null } });
+  await updateModule(held, "rev02");
+  await revision("Autodesk Inventor 2025", 60);
+  expect((await previewUpdate(root, "infeed", "rev03")).draft).toBe(false);
 });
 
 test("waits until the new file is processed", async () => {

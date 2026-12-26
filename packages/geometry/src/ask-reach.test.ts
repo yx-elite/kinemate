@@ -144,3 +144,31 @@ test("many hand-overs that miss by as much are one question", () => {
   expect(reach(questions)).toMatchObject([{ passes: ["take0", "take1", "take2"], steps: ["x0", "x1", "x2"], to: 200, suggested: 230 }]);
   expect(machine.motion!.steps.flatMap((step) => (step.do === "move" && step.group === "x" ? [step.to] : []))).toEqual([230, 330, 430]);
 });
+
+test("the suggested end stays on a travel with more digits than an answer has", () => {
+  // The cap went right to the end of the travel, which is rounded up at the third digit.
+  const travel = 157.2958;
+  const work = MotionFile.parse({ ...motion, stations: [], groups: motion.groups.map((group) => (group.id === "x" ? { ...group, travel } : group)), steps: motion.steps.slice(0, 3) });
+  const after = listOf(parts.map((part) => ({ ...part, ...by([travel - 100, 0, 0], "Nest", "Cap")(part) })));
+  const kept = (answers?: UpdateAnswers) => keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion: work, look: { format: 1 }, placement: { format: 1 } }, answers);
+  expect(kept().questions).toMatchObject([{ id: "reach:take:x", travel, suggested: travel }]);
+  expect(MotionFile.parse(kept().machine.motion).steps[0]).toMatchObject({ to: travel });
+  expect(kept({ "reach:take:x": travel }).machine.motion!.toCheck).toBeUndefined();
+});
+
+test("what lies on a slide from the start is asked about when only the slide is drawn elsewhere", () => {
+  // A fork stands at its top with a pallet on it, and the newer file draws the fork halfway down, and the pallet not.
+  const old = [parts[0]!, { path: "Line/Lift (SUB):1/Mast:1", shape: block([80, 80, 900]), at: [0, 0, 450] as Point }, { path: "Line/Lift (SUB):1/Fork:1", shape: block([300, 200, 20], { lean: [9, 4, 0] }), at: [170, 0, 500] as Point }, { path: "Line/Pallet:1", shape: block([280, 190, 100], { lean: [3, 2, 0] }), at: [170, 0, 560] as Point }];
+  const work = MotionFile.parse({ format: 1, belts: [], stations: [], groups: [mover("fork", { kind: "slide", parts: ["Line/Lift (SUB):1/Fork:1"], axis: [0, 0, 1], travel: 140, modelledAt: 140 }), { ...known, id: "pallet", name: "Pallet", kind: "carried", parts: ["Line/Pallet:1"], on: "fork" }], steps: [move("down", "fork", 0, { first: true })] });
+  const redrawn = (moves: string[], answers?: UpdateAnswers) => {
+    const [older, newer] = [listOf(old), listOf(old.map((part) => (moves.some((name) => part.path.includes(name)) ? { ...part, at: add(part.at, [0, 0, -70]) } : part)))];
+    const kept = keepWork({ match: matchParts(older, newer), before: older, after: newer, up: "z" }, { motion: work, look: { format: 1 }, placement: { format: 1 } }, answers);
+    return { ids: kept.questions.map(({ id }) => id), questions: kept.questions, motion: MotionFile.parse(kept.machine.motion), newer };
+  };
+  expect(redrawn(["Fork"]).questions).toMatchObject([{ id: "place:fork" }, { id: "reach:start:pallet", things: ["fork"], does: "takes", thing: "pallet", passes: [], steps: [], off: [0, 0, 70] }]);
+  // With the motion where the fork is drawn, the pallet lies where it plays. And one that went along is on it still.
+  const moved = redrawn(["Fork"], { "place:fork": "moved" });
+  expect([moved.ids, playing(moved.motion, moved.newer)("Line/Pallet:1", 0)[2]]).toEqual([["place:fork"], 560]);
+  const both = redrawn(["Fork", "Pallet"]);
+  expect([both.ids, playing(both.motion, both.newer)("Line/Pallet:1", 0)[2]]).toEqual([["place:fork"], 560]);
+});

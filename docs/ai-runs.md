@@ -350,8 +350,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 - **The run folder** holds `request.json` (the `ToolboxRequest` shape in `packages/schema`): full
   paths to `tree.json` and `parts.json`, which axis of the drawing is up, and where questions and
   the proposal will go. When the module has them, also `motion.json` and the module's proposals
-  folder, so the step tools can read the cycle as it stands, and `revision`, the STEP file the part list is
-  of. Paths never travel as command arguments, as for the worker.
+  folder, so the step tools can read the cycle as it stands. Paths never travel as command arguments, as for the worker.
 - **Fast to start.** It reads the part list on the first tool call, not when it starts, so Claude
   Code connects in under half a second even for a big machine. A part list of 9,000 parts takes
   about 0.1 s to read.
@@ -521,7 +520,8 @@ chat's end takes back every change Kinora made in that chat. Both go to the help
 (`POST …/ai/chats/<chat>/undo`, `undo` in `ai-runs.ts`), which puts each step back as it was before
 the first of those changes, in one write, and adds an `undone` event. When a step changed since,
 by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
-changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
+changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`). It refuses too
+once the module was restored or updated to another STEP file since, because the change names parts from before.
 
 **Changing one group or belt.** `change_group(id, change, why)` changes only the fields of one
 group or belt that say how it holds and moves, so Kinora doesn't hand in a whole new proposal for
