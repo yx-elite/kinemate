@@ -8,6 +8,7 @@ export * from "./look.ts";
 export * from "./module.ts";
 export * from "./motion.ts";
 export * from "./names.ts";
+export * from "./parts-match.ts";
 export * from "./person.ts";
 export * from "./pins.ts";
 export * from "./placement.ts";

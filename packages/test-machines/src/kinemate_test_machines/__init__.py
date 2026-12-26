@@ -5,10 +5,11 @@ from __future__ import annotations
 import argparse
 from pathlib import Path
 
-from . import cell, conveyor, line, linkage
+from . import cell, cell_rev02, conveyor, line, linkage
 
 MACHINES = {
     "cell": cell.write,
+    "cell-rev02": cell_rev02.write,
     "conveyor": conveyor.write,
     "line": line.write,
     "linkage": linkage.write,

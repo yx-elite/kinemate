@@ -10,6 +10,9 @@ housing at the load position, where a swing clamp holds the housing. One index o
 position, a pusher on the table's fixed centre plate pushes the finished part onto a short belt
 that an outfeed lift holds up level with the fixtures. The lift lowers, the belt runs, and the part
 leaves the machine. So a lift carries a belt: a mechanism that moves rides on another.
+
+With `revised`, it is built as its second revision, after a designer's changes. `cell_rev02.py` says
+what they are and writes that one.
 """
 
 from __future__ import annotations
@@ -47,8 +50,10 @@ LOAD_ANGLE = 180  # the load position, under the gantry
 LOAD_X = -FIXTURE_R  # where the load position is, on the gantry's line along X
 UNLOAD_ANGLE = LOAD_ANGLE + INDEX  # the unload position, one index on
 HOUSING_ANGLES = (LOAD_ANGLE, 0, 90)  # the housings as drawn: the unload fixture is empty
+REVISED_HOUSING_ANGLES = (0, 90, LOAD_ANGLE)  # the same ones in another order: other copy numbers
 
 NEST_X = -440  # the infeed nest, under the gantry's line
+NEST_MOVED = -30  # how far along X the revised cell moves the nest, with the cap in it
 CAP_SEAT = FIXTURE_TOP + HOUSING  # a cap's flange sits here, in the nest and on a housing
 CARRIAGE_STROKE = LOAD_X - NEST_X  # from over the nest to over the load position
 CARRIAGE_DRAWN = 100
@@ -149,7 +154,7 @@ def _cap(asm: Assembly) -> TDF_Label:
     return asm.part("Cap 28", shape, CAP_GREEN)
 
 
-def _gantry(asm: Assembly) -> tuple[TDF_Label, float]:
+def _gantry(asm: Assembly, revised: bool) -> tuple[TDF_Label, float]:
     """The gantry, with its carriage drawn `CARRIAGE_DRAWN` from over the nest, its lift up and
     its jaws open. Returns it and the carriage's x as drawn."""
     gantry = asm.group("Gantry (SUB)")
@@ -159,9 +164,10 @@ def _gantry(asm: Assembly) -> tuple[TDF_Label, float]:
     post = asm.part("Gantry Post 500", box(-20, 60, BASE, 40, 60, beam - BASE), ALUMINIUM)
     for x in (-580, 230):
         asm.add(gantry, post, placement(x, 0, 0))
+    long = 900 if revised else 850
     asm.add(
         gantry,
-        asm.part("Gantry Beam 850", box(-600, 60, beam, 850, 60, 60), ALUMINIUM),
+        asm.part(f"Gantry Beam {long}", box(-600, 60, beam, long, 60, 60), ALUMINIUM),
         placement(),
     )
     asm.add(
@@ -186,25 +192,26 @@ def _gantry(asm: Assembly) -> tuple[TDF_Label, float]:
     asm.add(
         lift, asm.part("Lift Rod 10", cylinder(0, 5, low + 140, "Z", 5, 130), STEEL), placement()
     )
-    asm.add(
-        lift, asm.part("Lift Plate", box(-25, -10, low + 45, 50, 27, 105), ALUMINIUM), placement()
-    )
+    plate = box(-25, -10, low + 45, 50, 27, 115 if revised else 105)
+    asm.add(lift, asm.part("Lift Plate", plate, ALUMINIUM), placement())
     gripper = asm.part("Gripper Body", box(-25, -35, low + 25, 50, 70, 20), DARK)
     asm.add(lift, gripper, placement())
 
     x = NEST_X + CARRIAGE_DRAWN
     asm.add(gantry, carriage, placement(x, 0, 0))
     asm.add(gantry, lift, placement(x, 0, 0))
-    # One jaw part, placed twice: the second turned half round, so the two face each other.
+    # One jaw part, placed twice: the second turned half round, so the two face each other. The
+    # revised cell holds them in the lift, in the same places.
     jaw = asm.part("Gripper Jaw 30", box(-8, 0, 0, 16, 10, 25), STEEL)
-    asm.add(gantry, jaw, placement(x, JAW_GAP, low))
-    asm.add(gantry, jaw, placement(x, -JAW_GAP, low, rotate_z_deg=180))
+    holder, along = (lift, 0) if revised else (gantry, x)
+    asm.add(holder, jaw, placement(along, JAW_GAP, low))
+    asm.add(holder, jaw, placement(along, -JAW_GAP, low, rotate_z_deg=180))
     return gantry, x
 
 
-def _swing_clamp(asm: Assembly) -> TDF_Label:
+def _swing_clamp(asm: Assembly, revised: bool) -> TDF_Label:
     """Local origin: the post's axis on the base plate. Drawn closed: the arm along -Y, its pad on
-    the housing at the load position."""
+    the housing at the load position. The revised cell draws it open, along -X."""
     clamp = asm.group("Swing Clamp (SUB)")
     reach = CLAMP_POST[1] - HOUSING / 2  # from the post's axis to the housing's face
     asm.add(
@@ -217,12 +224,9 @@ def _swing_clamp(asm: Assembly) -> TDF_Label:
     arm = asm.part(
         "Swing Arm 110", box(-10, -(reach - 6), FIXTURE_TOP + 17, 20, reach + 4, 10), ALUMINIUM
     )
-    asm.add(clamp, arm, placement())
-    asm.add(
-        clamp,
-        asm.part("Clamp Pad", box(-12, -reach, FIXTURE_TOP + 12, 24, 6, 20), DARK),
-        placement(),
-    )
+    pad = asm.part("Clamp Pad", box(-12, -reach, FIXTURE_TOP + 12, 24, 6, 20), DARK)
+    for part in (arm, pad):
+        asm.add(clamp, part, placement(rotate_z_deg=-CLAMP_ANGLE if revised else 0))
     return clamp
 
 
@@ -241,7 +245,7 @@ def _pusher(asm: Assembly) -> TDF_Label:
     return pusher
 
 
-def _outfeed(asm: Assembly) -> tuple[TDF_Label, list[str]]:
+def _outfeed(asm: Assembly, revised: bool) -> tuple[TDF_Label, list[str]]:
     """The outfeed lift: a carriage on a fixed guide column, holding a short belt section along
     -Y. Drawn up. Returns it and the paths, inside it, of the drive shaft and pulley at the far
     end, where the motor is."""
@@ -250,8 +254,9 @@ def _outfeed(asm: Assembly) -> tuple[TDF_Label, list[str]]:
     asm.add(lift, asm.part("Lift Guide 150", guide, ALUMINIUM), placement())
     carriage = box(45, -315, BELT_TOP - 68, 15, 50, 60)
     asm.add(lift, asm.part("Guide Carriage", carriage, STEEL), placement())
-    bracket = box(36, -305, BELT_TOP - 46, 9, 30, 30)
-    asm.add(lift, asm.part("Carriage Bracket", bracket, ALUMINIUM), placement())
+    if not revised:
+        bracket = box(36, -305, BELT_TOP - 46, 9, 30, 30)
+        asm.add(lift, asm.part("Carriage Bracket", bracket, ALUMINIUM), placement())
 
     section = asm.group("Outfeed Belt (SUB)")
     side = asm.part("Belt Frame 224", box(0, BELT_FAR - 12, BELT_TOP - 46, 6, 224, 40), ALUMINIUM)
@@ -271,9 +276,9 @@ def _outfeed(asm: Assembly) -> tuple[TDF_Label, list[str]]:
     return lift, [f"{inside}/{path}" for path in drive]
 
 
-def _guard(asm: Assembly, screw: TDF_Label) -> TDF_Label:
+def _guard(asm: Assembly, screw: TDF_Label, revised: bool) -> TDF_Label:
     """A fixed guard behind the gantry, screwed to the base plate."""
-    guard = asm.group("Guard (SUB)")
+    guard = asm.group("Rear Guard (SUB)" if revised else "Guard (SUB)")
     panel = asm.part("Guard Panel 980", box(-640, 260, BASE, 980, 6, 680), GUARD_CLEAR)
     asm.add(guard, panel, placement())
     post = asm.part("Guard Post 40", box(-20, -20, 0, 40, 40, 700), ALUMINIUM)
@@ -284,10 +289,11 @@ def _guard(asm: Assembly, screw: TDF_Label) -> TDF_Label:
     return guard
 
 
-def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
+def assemble(name: str = NAME, revised: bool = False) -> tuple[Assembly, TDF_Label, dict[str, Any]]:
+    """The cell, and what its truth needs to know of how it was placed."""
     quiet()
     asm = Assembly()
-    root = asm.group(NAME)
+    root = asm.group(name)
     screw_shape = compound(cylinder(0, 0, 0, "Z", 4, 4), cylinder(0, 0, -12, "Z", 2.5, 12))
     screw = asm.part(SCREW, screw_shape, DARK)
 
@@ -297,7 +303,7 @@ def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
 
     housing = _housing(asm)
     housings = []
-    for angle in HOUSING_ANGLES:
+    for angle in REVISED_HOUSING_ANGLES if revised else HOUSING_ANGLES:
         x, y = _around(FIXTURE_R, angle)
         housings.append(asm.add(root, housing, placement(x, y, FIXTURE_TOP, rotate_z_deg=angle)))
 
@@ -305,19 +311,29 @@ def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
         box(NEST_X - 30, -30, BASE, 60, 60, CAP_SEAT - BASE),
         cylinder(NEST_X, 0, CAP_SEAT - 10, "Z", 9.5, 11),
     )
-    asm.add(root, asm.part("Infeed Nest", nest, FIXTURE_ORANGE), placement())
-    cap = asm.add(root, _cap(asm), placement(NEST_X, 0, CAP_SEAT))
+    out = NEST_MOVED if revised else 0
+    asm.add(root, asm.part("Infeed Nest", nest, FIXTURE_ORANGE), placement(out, 0, 0))
+    cap = asm.add(root, _cap(asm), placement(NEST_X + out, 0, CAP_SEAT))
+    if revised:
+        sensor = cylinder(NEST_X + out - 80, 0, CAP_SEAT + 5, "X", 6, 45)
+        asm.add(root, asm.part("Part Sensor M12", sensor, STEEL), placement())
 
-    gantry, carriage_x = _gantry(asm)
+    gantry, carriage_x = _gantry(asm, revised)
     asm.add(root, gantry, placement())
-    asm.add(root, _swing_clamp(asm), placement(*CLAMP_POST, 0))
+    asm.add(root, _swing_clamp(asm, revised), placement(*CLAMP_POST, 0))
     asm.add(root, _pusher(asm), placement())
 
-    outfeed, drive = _outfeed(asm)
+    outfeed, drive = _outfeed(asm, revised)
     lift = asm.add(root, outfeed, placement())
-    asm.add(root, _guard(asm, screw), placement())
+    asm.add(root, _guard(asm, screw, revised), placement())
     drive = [f"{lift}/{path}" for path in drive]
-    return asm, root, _truth(asm, root, housings, cap, carriage_x, drive)
+    placed = {"housings": housings, "cap": cap, "carriage_x": carriage_x, "drive": drive}
+    return asm, root, placed
+
+
+def build() -> tuple[Assembly, TDF_Label, dict[str, Any]]:
+    asm, root, placed = assemble()
+    return asm, root, _truth(asm, root, **placed)
 
 
 def _truth(

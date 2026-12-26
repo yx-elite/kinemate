@@ -20,6 +20,7 @@ const PROGRAMS = [
   "packages/ai/src/codex/replay.test.ts",
   "packages/ai/src/program-lines.test.ts",
   "packages/ai/src/testing/fake-program.test.ts",
+  "packages/geometry/src/match-revisions.test.ts",
   "packages/geometry/src/revision-job.test.ts",
   "packages/geometry/src/run-job.test.ts",
   "packages/programs/src/programs.test.ts",

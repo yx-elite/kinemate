@@ -5,7 +5,8 @@ file uses, because OpenCascade turns every file into mm as it reads it.
 
 Processing measures each shape from its triangles, made once for the 3D web file. That takes a
 fortieth of the time of the exact measure, and lands within about 1 % of it (2.4 % at worst on the
-conveyor sample). `kinemate-find-module` matches parts within 0.5 %, so it measures exactly.
+conveyor sample). Two exports of a shape give the same triangles, so two files can be compared too
+(see docs/geometry.md). `kinemate-find-module` makes no triangles, so it measures exactly.
 """
 
 from __future__ import annotations
