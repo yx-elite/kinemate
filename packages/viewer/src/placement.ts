@@ -24,6 +24,13 @@ export function turnOf({ up, front }: Pick<Placement, "up" | "front">): number {
   return (-SIDES[up].indexOf(front) * Math.PI) / 2;
 }
 
+/** A direction in the drawing, such as how far a part went in mm, as the scene has it: X to the right, Y to the back and Z up. */
+export function inScene([x, y, z]: Direction, placed: Pick<Placement, "up" | "front">): Direction {
+  const [across, deep, high] = placed.up === "y" ? [x, -z, y] : [x, y, z];
+  const turn = turnOf(placed);
+  return [across * Math.cos(turn) - deep * Math.sin(turn), across * Math.sin(turn) + deep * Math.cos(turn), high];
+}
+
 /**
  * The side of the drawing that faces `direction`, a direction in the scene, for a machine standing
  * as `placed` says: the side nearest to it along the floor. Null when `direction` points more up

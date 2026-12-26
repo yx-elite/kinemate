@@ -665,6 +665,157 @@
     "asItWas": "无变化",
     "resizeEdge": "拖动调整大小 · 双击还原"
   },
+  "compare": {
+    "pageTitle": "比较 · {{module}}",
+    "open": "比较",
+    "openWith": "与 {{revision}} 比较",
+    "ready": {
+      "name": "新文件",
+      "value": "{{revision}}，可以比较"
+    },
+    "row": {
+      "toCheck_other": "{{count}} 项待确认",
+      "carries_other": "{{count}} 个运动沿用"
+    },
+    "imported": "已导入 {{revision}}。模块仍使用 {{current}}。",
+    "back": "返回 {{revision}}",
+    "modes": {
+      "label": "视图",
+      "overlay": "叠加",
+      "slider": "滑杆",
+      "side": "并排"
+    },
+    "view": "{{from}} 和 {{to}} 的 3D 视图",
+    "loading": "正在比较 {{from}} 和 {{to}}…",
+    "noView": "此浏览器无法显示 3D 视图。",
+    "before": "之前",
+    "after": "之后",
+    "together": "一起转动",
+    "line": "{{from}} 和 {{to}} 之间的分界线",
+    "changes": "更改",
+    "fromTo": "{{from}} → {{to}}",
+    "fold": "收起更改",
+    "unfold": "显示更改",
+    "resize": "调整更改面板的宽度",
+    "sums": {
+      "moved": "已移动",
+      "reshaped": "新形状",
+      "added": "新增",
+      "removed": "已移除"
+    },
+    "same_other": "{{all}} 个零件相同",
+    "toCheck": "待确认",
+    "suggestedAnswer": "建议的答案",
+    "answer": "答案",
+    "suggested": "建议",
+    "others": "其他更改",
+    "carry_other": "其他 {{count}} 个运动沿用",
+    "carryAll_other": "{{count}} 个运动沿用",
+    "carriesOver": "沿用",
+    "motion": "运动",
+    "stays": "更新前仍使用 {{revision}}",
+    "update": "更新到 {{revision}}",
+    "startFirst": "开始编辑后才能更新。",
+    "card": {
+      "close": "关闭",
+      "place": "{{at}} / {{all}}",
+      "back": "上一项",
+      "next": "下一项"
+    },
+    "became": {
+      "moved": "已移动",
+      "movedBy": "移动 {{length}}",
+      "turned": "已转动",
+      "up": "上移 {{length}}",
+      "down": "下移 {{length}}",
+      "right": "右移 {{length}}",
+      "left": "左移 {{length}}",
+      "front": "前移 {{length}}",
+      "behind": "后移 {{length}}",
+      "longer": "加长 {{length}}",
+      "shorter": "缩短 {{length}}",
+      "reshaped": "新形状",
+      "added": "新增",
+      "removed": "已移除",
+      "regrouped": "换了装配体",
+      "renamed": "新名称"
+    },
+    "facts": {
+      "name": "名称",
+      "parts": "零件",
+      "size": "尺寸",
+      "inside": "所在装配体",
+      "place": "位置",
+      "drawnAt": "建模位置",
+      "of": "{{at}}，行程 {{travel}}",
+      "slides": "滑动，行程 {{travel}}",
+      "turns": "转动，行程 {{travel}}"
+    },
+    "more_other": "还有 {{count}} 个",
+    "times": "{{name}} × {{count}}",
+    "isNow": "{{was}} 改为 {{is}}",
+    "sizeNow": "{{part}}：{{was}} → {{is}}",
+    "asks": {
+      "travel": "它现在的行程是多少？",
+      "place": "运动是否跟随建模位置？",
+      "joins": "它随什么运动？",
+      "which": "对应哪个新零件？",
+      "way": "它现在朝哪个方向运动？",
+      "reach": "它现在应停在哪里？"
+    },
+    "ask": {
+      "travel": {
+        "keep": "保持 {{travel}}",
+        "set": "设为 {{travel}}",
+        "named": "来自新名称",
+        "other": "设置其他行程"
+      },
+      "place": {
+        "why": "建模位置{{by}}",
+        "same": "运动不变",
+        "sameWhy": "只有建模位置改变",
+        "moved": "跟随建模位置"
+      },
+      "joins": {
+        "why": "新增，位于 {{holder}} 内",
+        "with": "随 {{name}} 运动",
+        "still": "静止",
+        "other": "其他运动"
+      },
+      "which": {
+        "why_other": "{{count}} 个新零件符合",
+        "gone": "它的零件已不存在",
+        "none": "无零件",
+        "found": "已找到 {{found}} / {{all}} 个零件"
+      },
+      "way": {
+        "why": "它的零件移动方向不同",
+        "along": "沿 {{axis}}",
+        "round": "绕 {{axis}}",
+        "before": "与之前相同"
+      },
+      "reach": {
+        "takes": "取 {{thing}} 时相差 {{off}}",
+        "puts": "放 {{thing}} 时相差 {{off}}",
+        "at": "停在 {{at}}",
+        "keep": "保持 {{at}}",
+        "other": "设置其他终点",
+        "stopsAt": "停止位置",
+        "none": "单个步骤无法到位。更新后检查循环。"
+      }
+    },
+    "dialog": {
+      "first": "先保存",
+      "version": "版本 {{version}}",
+      "note": "{{revision}} 之前",
+      "holds": "已包含当前内容",
+      "kept": "保留",
+      "keptOf": "{{all}} 个运动中 {{kept}} 个沿用",
+      "answers": "答案",
+      "foot": "{{revision}} 保留在源文件中",
+      "done": "已更新到 {{revision}}。之前的内容保存为 {{version}}。"
+    }
+  },
   "counts": {
     "parts_other": "{{count}} 个零件",
     "modules_other": "{{count}} 个模块",

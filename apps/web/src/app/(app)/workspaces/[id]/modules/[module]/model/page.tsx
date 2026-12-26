@@ -47,6 +47,6 @@ async function stageOf({ workspace, module, page, asked }: { workspace: OpenedWo
   // A version shows its own STEP file or none, never another one under its name.
   const shown = viewing ? revisions.find((revision) => revision.id === viewing.version.revision) : (revisions.find((revision) => revision.id === asked.revision) ?? revisions.find((revision) => revision.id === module.revision));
   // The stage starts anew when it goes from a version to the module as it is now, or to another version: nothing of the one stays in the other.
-  const files = revisions.map(({ id, fileName, importedAt, importedBy }) => ({ id, fileName, importedAt, importedBy }));
+  const files = revisions.map(({ id, fileName, importedAt, importedBy, waits }) => ({ id, fileName, importedAt, importedBy, waits }));
   return <ModelStage key={viewing?.version.id ?? "now"} workspace={workspace} module={module} revision={shown?.id ?? null} revisions={files} placement={{ chosen: placement, guess: guessUp(shown?.program), on }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} views={look.views} arrows={look.arrows} tours={look.tours} part={asked.part} view={page} version={viewing?.version} />;
 }

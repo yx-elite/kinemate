@@ -189,6 +189,12 @@ export const stageGrid = {
 export const stageMark = { lime, unfit: "#4B515B", glass: "#A9AFBA" } as const;
 
 /**
+ * Two revisions of a machine in one 3D view: what is the same is plain clay, and what changed wears its
+ * status colour. `clay` is by theme, so the machine stands out from the stage but stays quiet.
+ */
+export const stageCompare = { clay: { light: "#B9C0CB", dark: "#5C636F" }, moved: "#D07A00", reshaped: "#D07A00", added: "#1A9457", removed: "#DB2028" } as const;
+
+/**
  * The arrows that show which way things move on a Motion stage: chevrons riding along each belt, and
  * an arrow along a slide or turn while it moves. Blue, see-through and glowing, as in the product
  * prototype: the one place on the stage besides the view cube's Z axis where blue is used, so the

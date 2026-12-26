@@ -1,5 +1,5 @@
 import { stageGrid } from "@kinemate/design/tokens";
-import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, Vector2 } from "three";
+import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, ShadowMaterial, Vector2 } from "three";
 
 // The floor grid: lines at real distances from the workspace's origin, in steps of ten. Squares
 // of 100 mm inside squares of 1 m, and so on. As you zoom in, the next smaller squares fade in,
@@ -122,4 +122,12 @@ export function createFloorGrid(dark: boolean): FloorGrid {
       material.dispose();
     },
   };
+}
+
+/** The floor under the grid, 1 by 1 m, seen only where a shadow falls on it, at this strength. */
+export function createShadowFloor(opacity: number) {
+  const material = new ShadowMaterial({ opacity });
+  const mesh = new Mesh(new PlaneGeometry(1, 1), material);
+  mesh.receiveShadow = true;
+  return { mesh, material };
 }

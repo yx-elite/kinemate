@@ -227,7 +227,7 @@ test("the list of other changes is short: what went the same way is one line, an
   expect(updated.changes).toEqual([
     { kind: "removed", old: ["Cell/Fence (SUB):1/Lamp (SUB):1", "Cell/Fence (SUB):1/Lamp Bracket:1"], new: [], parts: 3 },
     { kind: "added", old: [], new: ["Cell/Bin:1"], parts: 1 },
-    { kind: "reshaped", old: ["Cell/Cabinet (SUB):1/Module 2:1"], new: ["Cell/Cabinet (SUB):1/Module 2:1"], parts: 1 },
+    { kind: "reshaped", old: ["Cell/Cabinet (SUB):1/Module 2:1"], new: ["Cell/Cabinet (SUB):1/Module 2:1"], parts: 1, grew: [0, 120, 0] },
     { kind: "moved", old: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], new: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], parts: 5, by: [300, 0, 0] },
   ]);
   expect(updated.counts).toEqual({ same: cell.length - 9, moved: 5, reshaped: 1, added: 1, removed: 3 });
