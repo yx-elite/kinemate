@@ -55,7 +55,7 @@ describe("the tour made from the motion", () => {
   it("says what each step does", () => {
     expect(made[2]).toMatchObject({ words: "Extends 0 → 40 mm" });
     expect(made[4]).toMatchObject({ words: "Turns 0° → 90°" });
-    expect(made[0]?.words).toBe("4 things move in one cycle of 6.5 s.");
+    expect(made[0]?.words).toBe("4 motions in one 6.5 s cycle.");
   });
 
   it("lasts as long as each step and a little, within the limits, and a short wait for the next step more", () => {

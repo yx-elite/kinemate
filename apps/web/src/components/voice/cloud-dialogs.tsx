@@ -62,7 +62,7 @@ function OpenAiKeyForm({ close, onSaved }: { close: () => void; onSaved: Saved }
 /** Sets up, or changes, a speech service that works like OpenAI's, such as one you run yourself. `keySaved` says if it has a key. */
 export function ServiceDialog({ service, keySaved, onSaved }: { service: SpeechService | null; keySaved: boolean; onSaved: Saved }) {
   return (
-    <AppDialog trigger={<Button variant={service ? "quiet" : "raised"} size="sm">{service ? t("common.change") : t("voice.cloud.service.setUp")}</Button>}>
+    <AppDialog size="form" trigger={<Button variant={service ? "quiet" : "raised"} size="sm">{service ? t("common.change") : t("voice.cloud.service.setUp")}</Button>}>
       {(close) => <ServiceForm service={service} keySaved={keySaved} close={close} onSaved={onSaved} />}
     </AppDialog>
   );

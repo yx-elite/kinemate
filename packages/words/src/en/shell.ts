@@ -85,7 +85,7 @@ export const shell = {
     // Draws another picture by chance.
     shuffle: "Shuffle",
     name: "Display name",
-    nameHint: "Saved in the shared workspace files, so teammates see your name and picture.",
+    nameHint: "Saved in the shared workspace files.",
     // The colour behind the picture.
     background: "Background",
     colours: { rose: "Rose", peach: "Peach", lemon: "Lemon", mint: "Mint", aqua: "Aqua", sky: "Sky", lilac: "Lilac", pink: "Pink" },
@@ -93,12 +93,12 @@ export const shell = {
 
   addModule: {
     title: "Add module",
-    about: "One section of the machine. Its STEP file can also come later.",
+    about: "You can add the STEP file later.",
     name: "Name",
     nameExample: "For example: Infeed",
-    // The place you drop a file on. The two lines stand under each other: "Drop its STEP file", "or click to choose it".
-    drop: "Drop its STEP file",
-    orClick: "or click to choose it",
+    // The place you drop a file on. The two lines stand under each other: "Drop a STEP file here", "or click to browse".
+    drop: "Drop a STEP file here",
+    orClick: "or click to browse",
     // Under the name of the file you chose. `size` is how big it is, such as "4.2 MB".
     chosen: "{{size}} · click to change",
     // The folder the module gets, on the disk.
@@ -110,7 +110,6 @@ export const shell = {
 
   newWorkspace: {
     title: "New workspace",
-    about: "One folder for one customer job, with all its modules.",
     name: "Name",
     nameExample: "For example: Line 4 conveyor",
     submit: "Create workspace",
@@ -118,11 +117,11 @@ export const shell = {
     savedIn: "Saved in {{folder}}",
     findingFolder: "Finding your default folder…",
     noFolder: "No folder yet",
-    folder: { title: "Choose a folder", about: "Pick the folder that will hold the new workspace.", submit: "Use this folder" },
+    folder: { title: "Choose a folder", submit: "Use this folder" },
   },
   openWorkspace: {
     title: "Open a workspace",
-    about: "Pick a folder that ends in .kinemate, or paste its path, such as a folder on a network share.",
+    about: "Choose a folder ending in .kinemate, or paste its path.",
     submit: "Open workspace",
   },
 
@@ -138,7 +137,7 @@ export const shell = {
     // Goes to the folder whose path you typed.
     go: "Go",
     list: "Folders",
-    empty: "No folders in here.",
+    empty: "No subfolders.",
     // On a folder that is a workspace of Kinemate.
     workspace: "Workspace",
   },
@@ -158,18 +157,18 @@ export const shell = {
     showInExplorer: "Show in Explorer",
     // Takes it off the list only. Nothing is deleted.
     remove: "Remove from list",
-    removed: "{{name}} is off your list. Its folder is still there.",
+    removed: "{{name}} removed from the list. Its folder is not deleted.",
     delete: "Delete workspace",
   },
   renameWorkspace: {
     title: "Rename workspace",
     // The folder on the disk as it will be called, such as "Line 4.kinemate".
-    about: "Its folder becomes {{folder}}.",
+    about: "Folder: {{folder}}",
     done: "Renamed to {{name}}",
     // The name changed, but the folder on the disk couldn't follow yet.
     kept: {
-      building: "Renamed to {{name}}. Its folder keeps the old name while someone works in it. Rename again later to change it.",
-      open: "Renamed to {{name}}. Its folder keeps the old name because another program uses a file in it. Close it and rename again.",
+      building: "Renamed to {{name}}. The folder is in use and keeps its old name. Rename it again later to update it.",
+      open: "Renamed to {{name}}. Another program is using the folder, so it keeps its old name. Close that program, then rename again.",
     },
     // The pencil beside the workspace's name, and the field it opens.
     action: "Rename {{name}}",
@@ -177,7 +176,7 @@ export const shell = {
   },
   deleteWorkspace: {
     title: "Delete {{name}}?",
-    about: "This deletes the workspace folder with every module, STEP file and version in it, for everyone who uses it. Your chats about its modules on this computer go too. It can't be undone.",
+    about: "Deletes the folder with every module, STEP file and version for everyone, and your chats about them on this computer. This can't be undone.",
     submit: "Delete workspace",
     done: "Deleted {{name}}",
   },
@@ -186,11 +185,11 @@ export const shell = {
 
   // The technical lines of an error.
   errorDetails: {
-    about: "The last lines Kinemate wrote before it stopped. Your user name is left out.",
+    about: "The last log lines, without your user name.",
     report: "Report on GitHub",
   },
 
-  clearSearch: "Clear the search",
+  clearSearch: "Clear search",
   // A choice that is planned and can't be chosen yet.
   soon: "Soon",
   // A menu button says its name and what is chosen, to a screen reader.

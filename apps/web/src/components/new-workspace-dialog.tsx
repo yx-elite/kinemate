@@ -20,7 +20,7 @@ import { shortPath } from "@/lib/short-path";
 export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
   const [browsing, setBrowsing] = useState(false);
   return (
-    <AppDialog trigger={trigger} split wide={browsing} onOpenChange={(open) => open && setBrowsing(false)}>
+    <AppDialog trigger={trigger} size={browsing ? "list" : "form"} onOpenChange={(open) => open && setBrowsing(false)}>
       {(_, goTo) => <NewWorkspaceForm goTo={goTo} browsing={browsing} setBrowsing={setBrowsing} />}
     </AppDialog>
   );
@@ -40,7 +40,6 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
           {browsing ? (
             <FolderBrowser
               title={t("shell.newWorkspace.folder.title")}
-              description={t("shell.newWorkspace.folder.about")}
               mode="choose"
               start={parent || undefined}
               cancelLabel={t("common.back")}
@@ -61,7 +60,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                 });
               }}
             >
-              <SplitSheet side={<FolderPicture name={name} />} title={t("shell.newWorkspace.title")} description={t("shell.newWorkspace.about")}>
+              <SplitSheet side={<FolderPicture name={name} />} title={t("shell.newWorkspace.title")}>
                 <DialogBody>
                   <NameField
                     label={t("shell.newWorkspace.name")}

@@ -29,7 +29,7 @@ export default async function HomePage() {
         <HomeBoard cards={workspaces} />
       ) : (
         <WidePage>
-          <PageHeader title={t("home.workspaces")} description={t("home.empty.about")} />
+          <PageHeader title={t("home.workspaces")} />
           {home instanceof KinemateError ? <SettingsProblem message={home.message} /> : <NoWorkspaces />}
         </WidePage>
       )}

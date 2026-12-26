@@ -9,7 +9,7 @@
   flex-direction: column;
   @media (width >= 40rem) {
     display: grid;
-    grid-template-columns: var(--side, 184px) minmax(0, 1fr);
+    grid-template-columns: var(--side, 172px) minmax(0, 1fr);
   }
 }
 

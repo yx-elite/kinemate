@@ -10,7 +10,7 @@ import { Tag } from "@/components/tag";
 import { Tip } from "@/components/tip";
 import { useThumb } from "@/hooks/use-thumb";
 
-export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
+export type Choice<V extends string> = { value: V; label: string; /** The whole words for when you point at it, in a row too slim for a longer language. */ title?: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
 
 type Props<V extends string> = {
   label: string;
@@ -65,9 +65,9 @@ export function Segmented<V extends string>({ label, value, onChange, onAgain, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, icon: Icon, soon, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
+function Segment({ value, label, title, icon: Icon, soon, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
-  const tip = soon ?? (icons ? label : undefined);
+  const tip = soon ?? title ?? (icons ? label : undefined);
   const part = (
     <Radio.Root
       value={value}

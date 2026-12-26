@@ -47,7 +47,7 @@ each file uses is in [formats.md](formats.md).
 - **Copies are one part.** Every copy of a part or sub-assembly, in any sub-assembly, shows one
   material, as in the design program: the parts tree says which paths are copies (they share a
   `design`), and the 3D view draws them all with one shape. Click any copy and the tab shows the
-  material you see, such as "Glass · Chosen for all 6 copies". A choice on any copy replaces one
+  material you see, such as "Glass · Set for all 6 copies". A choice on any copy replaces one
   made on another, and **Reset this part** works from any copy (`part-copies.ts` in the web app).
   A choice for a sub-assembly reaches every copy of the parts inside it, also copies in other
   sub-assemblies. A copy in Frame B then says "Same as Frame A:1", the sub-assembly that holds
@@ -102,7 +102,7 @@ does.
 - In the window that builds, each change is saved for everyone 0.4 s after the last one, so a
   slider you drag saves once. The chip at the top says "Saving" and then "Saved". Going to another
   page, saving a version and closing the window save it at once.
-- Anyone else can try a light. A banner says "Trying a look. Only the builder can save it", and
+- Anyone else can try a light. A banner says "Look preview. Only the builder can save it", and
   **Reset** brings back the saved light, and so does **Start building**. Nothing is written.
 - **Reset scene**, **Reset materials** and **Reset quality** take every choice of their tab back.
   With a part selected, the Materials tab offers **Reset this part** instead.
@@ -356,9 +356,9 @@ In Camera view on the Motion page the same buttons and keys change the film inst
 - The Look page is the same stage, so what you hid stays hidden there too. The keys work there as
   well.
 
-### Show only this
+### Show only
 
-**Show only this** on the selected part's card (the square with a dot, between the eye and Fit), or
+**Show only** on the selected part's card (the square with a dot, between the eye and Fit), or
 I, hides everything but that part or sub-assembly, to look at it alone. While it lasts the button
 takes the main button's colours. A note at the top of the stage says what shows, and its **Show the
 rest** brings back everything else, as do I again and the same button on the card.
@@ -366,7 +366,7 @@ rest** brings back everything else, as do I again and the same button on the car
 - It hides nothing for good: what you hid yourself stays as it was. The parts you hid inside the
   part that shows stay hidden, and when it ends the rest comes back as you left it.
 - The part itself shows even if you had hid it.
-- You can select other parts while it lasts. **Show only this** on another part shows that one alone
+- You can select other parts while it lasts. **Show only** on another part shows that one alone
   instead.
 - The tree reads the parts left out as hidden, and **Show all** counts them. Showing one of them, by
   its eye or H, ends it, and so does **Show all**.
@@ -375,7 +375,7 @@ rest** brings back everything else, as do I again and the same button on the car
 ### See through what is in the way
 
 While the camera follows what Kinora looks at, the parts in front of it turn see-through, so you see
-the part even deep inside the machine (`see-through.ts`). **See through what's in the way** in the
+the part even deep inside the machine (`see-through.ts`). **Make obstructing parts transparent** in the
 chat's title turns it off, on this browser. It is on at first.
 
 - **When it looks.** Once the camera rests, rays go from the camera to 27 points spread through
@@ -497,7 +497,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
 | Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |
-| Turn below the floor | | Lets you turn the camera under the floor. Off at first; your browser remembers it |
+| Orbit below floor | | Lets you turn the camera under the floor. Off at first; your browser remembers it |
 | Display | | The floor grid, the counters and the small parts hidden, and on the Motion page the arrows and labels, for you only |
 
 - Front is the side at -Y, where the camera starts. From the top, the front is at the bottom of the
@@ -509,7 +509,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 - A view is framed in the free part of the stage, like the first view, and stays framed there
   when a card beside it opens or folds, until you move the camera yourself. A card that opens
   while the camera glides to a view turns the glide toward the new framing: it never jumps.
-- You can't turn the camera below the floor yourself, unless **Turn below the floor** is on. With it
+- You can't turn the camera below the floor yourself, unless **Orbit below floor** is on. With it
   off, a drag after a level view, such as Front, stops at the floor. The bottom view goes under it,
   and you stay under the floor until you turn back above it. With it on, a drag goes all the way
   round (`setBelowFloor` in `stage.ts`). Turned off while you are under the floor, the camera stays
@@ -525,7 +525,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 - The cube is cut into tiles like a keycap (`cube-shape.ts`): 6 faces with their corners cut off,
   a flat bevel on each of the 12 edges and a hexagon on each of the 8 corners, 26 pieces in all.
   A light seam shows between the tiles and fades toward the back, as the outline does. While
-  **See-through** is on the cube is glass (`glass`): you see its far edges, the ring, the axes and the
+  **Transparency** is on the cube is glass (`glass`): you see its far edges, the ring, the axes and the
   machine through it, and only the names on it stay solid. The far tiles and seams are drawn first,
   then the near ones, and a stencil keeps the outline from showing through. The piece
   under the pointer turns see-through lime, the live colour, and a click looks from it. It
@@ -674,7 +674,7 @@ as a tool with OK and Cancel, as in a CAD program:
    once and stands on a tenth of a millimetre. A card at the top middle says where it stands: on
    an axis, the axis and its place along it in millimetres, the drawing's own coordinate, which you
    can type. A slanted cut says how far it stands from the drawing's origin along its normal, turned
-   to point the plus way of its first axis (**Along**). **Flip** keeps the other side of the same
+   to point the plus way of its first axis (**Normal**). **Flip** keeps the other side of the same
    plane, and the number stays, on an axis or slanted. The pointer button picks another face. The
    eraser removes the cut and the tool stays open, saying "No section": Done keeps it removed, and
    Cancel brings back the cut from before. A saved view without a cut does the same.
@@ -696,7 +696,7 @@ away, to what shows behind it. Where the cut opens a part, that is the part, and
 What is cut away is never in the way of what Kinora looks at. A tour shows no cut, so it leaves this out.
 
 The stage's notes and the Section card stand in one column at the top middle (`STAGE_TOP` in
-`stage-card.ts`), one under another, so "Trying a look" never hides under the card.
+`stage-card.ts`), one under another, so "Look preview" never hides under the card.
 
 How it works (`cut.ts`): a cut is `SectionCut` in `@kinemate/schema`, a `normal` one unit long and
 a place `at` along it, in metres in the machine's own frame, as a pose is. It keeps the points
@@ -742,13 +742,13 @@ On the Model page the machine stands on a floor with a grid. The **Floor grid** 
 
 How the machine stands in the world. The **Placement** button (a turning cube) in the bar at the
 bottom right opens a small menu above the bar. It has no title: a click outside it or Escape closes
-it. It asks three short questions, each with an "i" that says what it means:
+it. It has three settings. An "i" says what the front side and the floor height mean:
 
-| Question | What it says on the right | How you change it |
+| Setting | What it says on the right | How you change it |
 | --- | --- | --- |
-| Which way is up | "From the file" until someone chooses | **Z points up** or **Y points up** |
-| Which side is the front | | One of the four sides, such as −Y, **Use this view**, or **Click a face** |
-| Where the floor is | The floor's height in mm, or "Lowest point" | **Click a face**, or **Lowest point** |
+| Up axis | "From the file" until someone chooses | **Z points up** or **Y points up** |
+| Front side | | One of the four sides, such as −Y, **Use this view**, or **Pick face** |
+| Floor height | The floor's height in mm, or "Lowest point" | **Pick face**, or **Lowest point** |
 
 - The builder's choices are saved for everyone in the module's `placement.json` (see
   [workspace-files.md](workspace-files.md)). Anyone else's choice lasts until they leave the page
@@ -770,7 +770,7 @@ side that already faces the workspace's front.
 - **Use this view**, as "Set current view as Front" in a CAD program: turn the camera until you look
   at the side you want, then press it. The side nearest to the camera along the floor becomes the
   front. From straight above or below no side faces you, and a note says so.
-- **Click a face**: click a face on the side you want. The side its outward normal points to, along
+- **Pick face**: click a face on the side you want. The side its outward normal points to, along
   the floor, becomes the front. A face that lies more flat than upright says so, and you can click
   again.
 - The four sides above the buttons choose one directly: the same as picking a plane through the
@@ -794,7 +794,7 @@ side that already faces the workspace's front.
 
 The floor, the machine's shadow, the grid, the studio floor and the factory all stand at the
 machine's lowest point, as it was drawn: the cycle never moves the floor. A bolt or a wall plug that
-sticks out below the feet then lifts the whole machine. **Click a face** under "Where the floor is"
+sticks out below the feet then lifts the whole machine. **Pick face** under "Floor height"
 fixes that: click the flat face the machine stands on, such as the bottom of a foot, and the floor
 moves to its height. The bottom view (key 6) shows the feet from below.
 
@@ -920,7 +920,7 @@ Three panels stand beside the 3D view: **Parts**, the details of what you chose 
 - Drag a side's edge for its width, and the line between two halves to share the room. A double-click
   sets either back. The button at the end of a title folds the side to a strip of upright names.
 - **Settings › Appearance › Panels** and the Display card have three ready-made layouts: **Both
-  sides** (the first one: Parts on the left, the rest on the right), **Floating** and **All right**.
+  sides** (the first one: Parts on the left, the rest on the right), **Floating** and **Right side**.
 
 Where the panels stand is saved on this computer (`panels` in settings.json); widths, the halves and what
 is folded stay in this browser. **Text size** (`textSize`) makes the words in them one pixel bigger. In a
@@ -931,9 +931,9 @@ The rules, such as what a drop does, are in `components/model/panels.ts` (no scr
 tells it how much is covered (`covered`, `coveredRight`, `coveredBottom`), so Fit and the first
 picture keep the machine in the free part, and the camera glides along as a side opens.
 
-## See-through
+## Transparency
 
-**See-through**, under **Display** on the stage and in Settings › Appearance, is one setting saved
+**Transparency**, under **Display** on the stage and in Settings › Appearance, is one setting saved
 on this computer (`seeThrough` in settings.json). The Display card's switches live in one store,
 `SavedChoices` in `components/saved-choices.tsx`, filled from settings.json when the page is sent. Off, the frosted menus and cards and the
 see-through notes over the 3D view, the panels at its sides and the view cube turn solid at once (`data-solid` on `<html>`, set before the page
@@ -950,7 +950,7 @@ grid's square, with a dot only between two measures (`readouts.tsx`):
 ▢ 100 mm · 60 fps · 260 draws · 2.5 M triangles
 ```
 
-- **fps**: pictures a second over the last half second. It says "still" while the model doesn't
+- **fps**: pictures a second over the last half second. It says "idle" while the model doesn't
   move, because then nothing is drawn.
 - **draws**: orders to the graphics chip for one picture, shadows included. Fewer is faster. While
   only a selected part blinks, the shadow is not drawn again, so the count is lower.

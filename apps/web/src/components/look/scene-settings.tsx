@@ -102,7 +102,7 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
         onBackground({});
       }}
     >
-      <Group label={t("look.scene.background")} info={t("look.scene.backgroundInfo")} action={backgroundAction()}>
+      <Group label={t("look.scene.background")} action={backgroundAction()}>
         {(labelId) => <Tiles labelId={labelId} value={backed.backdrop} onChange={(backdrop) => onBackground({ ...background, backdrop })} choices={backdrops} />}
       </Group>
       <Group label={t("look.scene.lighting")} info={t("look.scene.lightingInfo")}>

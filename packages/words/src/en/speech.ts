@@ -20,11 +20,11 @@ export const speech = {
     ended: "This recording has ended. Speak again.",
     // What was said up to then is written down.
     tooLong: "The recording stopped at 10 minutes. Say the rest in a new one.",
-    notWhole: "The sound is not whole samples.",
+    notWhole: "The audio data is incomplete.",
     cannotLoad: "Kinemate couldn't load {{model}}.",
     windowsNeeds: "On Windows, install the latest Microsoft Visual C++ Redistributable (2015–2022, x64), then restart Kinemate.",
     cannotStart: "{{model}} couldn't start listening. Try again.",
-    cannotWrite: "{{model}} couldn't write down what you said. Try a shorter recording.",
+    cannotWrite: "{{model}} couldn't transcribe the recording. Try a shorter one.",
     // A speech service on the internet, used instead of a model on this computer.
     addKey: "Add your OpenAI API key in Settings › Voice first.",
     setUpService: "Set up the speech service in Settings › Voice first.",

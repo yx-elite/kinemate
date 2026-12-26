@@ -425,12 +425,12 @@ describe("AI runs", () => {
       const response = await route(new Request("http://127.0.0.1:3000/api/x", { method: "POST", headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), { params: Promise.resolve({}) });
       return ((await response.json()) as { error: { message: string } }).error.message;
     };
-    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^Kinemate has no price for the model gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
+    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^No price is known for gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
 
     // A fault of the computer's names files of yours: that stays in the terminal.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const full = new Error("ENOSPC: no space left on device, mkdir '/Users/engineer-a/kinemate/runs/run-1/questions'");
-    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Kinemate hit a problem it didn't expect. Try again, or restart Kinemate.");
+    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("An unexpected error occurred. Try again, or restart Kinemate.");
     expect(logged).toHaveBeenCalledWith(full);
     logged.mockRestore();
   });
@@ -744,7 +744,7 @@ describe("chats with more than one turn", () => {
     // Kinemate starts again, with an AI that can't start on the model picked now.
     runs = helper({ setup: () => connect() });
     for (const from of [1, 0]) {
-      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("no price for the model");
+      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("No price is known for");
       expect(await runs.news(infeed())).toMatchObject({ run: { id, ended: true }, events: whole.events });
       expect(await readChat(workspace, "infeed", id)).toEqual(whole);
       // Nothing of the try stays beside it, and Claude Code still has the chat's session.
@@ -910,7 +910,7 @@ describe("Kinora's changes to the motion", () => {
     await expect(runs.undo(held, workspace, id, "1.c1")).rejects.toThrow(UndoClashError);
     const motion = await readMotion(root, "infeed");
     await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 0.5, by: "you" } }]);
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Stopper changed after Kinora's change");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: Stopper changed after Kinora's change");
     expect(await timeOf("s1")).toBe(0.5);
 
     await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]! } }]);
@@ -1043,7 +1043,7 @@ describe("Kinora's changes to the showcase tour", () => {
     expect((await readLook(root, "infeed")).tours).toMatchObject([{ look: "caption" }]);
 
     await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), shot("mine", 8, 4)] }] }));
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: mine changed after Kinora's change");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: mine changed after Kinora's change");
     expect(await tour()).toEqual([["whole", 6], ["mine", 4]]);
   });
 

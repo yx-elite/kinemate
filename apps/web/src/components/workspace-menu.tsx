@@ -70,10 +70,10 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       >
         {children}
       </RowMenu>
-      <AppDialog open={adding} onOpenChange={setAdding} split>
+      <AppDialog open={adding} onOpenChange={setAdding} size="form">
         {(_, goTo) => <AddModuleForm workspaceId={workspace.id} goTo={goTo} />}
       </AppDialog>
-      <AppDialog open={renaming} onOpenChange={setRenaming} split>
+      <AppDialog open={renaming} onOpenChange={setRenaming} size="form">
         {(close) => <RenameWorkspace workspace={workspace} close={close} />}
       </AppDialog>
       <AppDialog open={deleting} onOpenChange={setDeleting}>

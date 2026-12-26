@@ -266,7 +266,18 @@ truth files say what moves and where each pin is; the score can't score them yet
   (no default there), and read it through `SavedChoices`. Only how the page is laid out,
   such as a panel's width or a fold, stays in the browser (`useKept`).
 - Words beside a setting are short: one line, about ten words at most, such as "Frosted
-  cards over the 3D view. Off is lighter." Say what it does, not how it works.
+  cards over the 3D view. Off is faster." Say what it does, not how it works.
+- Every text in the app is professional: short, clear, and in the words engineers know from CAD and other desktop
+  programs. This is for screens only; docs and comments stay in simple English.
+  - A button is a verb and its object, as other programs write it: "Add motion", not "Make a move by hand".
+    Two words where they are enough, three at most. No chatty phrases, and never "I" or "my".
+  - A description is one line, about ten words at most. Leave it out when the title or the button says it already. Two
+    sentences only when the second is a warning. Never cut what happens to someone's work, what leaves this computer
+    or what costs money.
+  - One word for one thing, everywhere: a button, the card it opens and the menu row use the same one. Look for the
+    word in `packages/words/src/en/` before you pick a new one.
+  - Plain, not stiff: "Use", not "Utilise". Say what happens, and in an error what to do next.
+  - The Chinese follows the same rule, with the words of `docs/chinese-words.md`.
 - Every colour comes from `@kinemate/design`. `uiColors` in `src/tokens.ts` holds the
   surface and text colours for light and dark, and `theme.css` is generated from it.
   `globals.css` only points shadcn's names (such as `--border`) at `--km-*` tokens. A test
@@ -355,7 +366,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `track`: a sunken holder, such as the thin read-only banner. `choices` is the same for a
       `<Segmented>` choice: its hairline stands outside, so a tab group, a field and a button side by
       side have one height and one edge. Its corner is 10 px and its parts' 7 px, so they stay parallel.
-    - `veil`: a short note that floats on a 3D stage, such as "Trying a look" or the "Click a
+    - `veil`: a short note that floats on a 3D stage, such as "Look preview" or the "Click a
       face" hint. A see-through tint with no blur, so the machine stays in sight, and the words
       in the full text colour, never muted. Only one line of words and a button: menus and
       cards on the stage use `menu`, which is frosted there.
@@ -375,8 +386,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       `components/app-dialog.tsx`). At the left something to look at or to pick from: the new workspace's folder, a place for a
       file (`dialog-drop`), the places of this computer or the picture in the Share window. At the right the title and what you
       fill in. The foot says where it goes (`FootNote`), beside the buttons, but New workspace says it under the name. The side sits 5 px inside the sheet, as the sheet does
-      in its tray, so the three corners are 16, 11 and 6 px. 500 px wide with a field or two, 640 px with a list. A quick question
-      (rename, note, delete, restore) has no side: 440 px. `film-frame` is the video in the Share window, a print in its side.
+      in its tray, so the three corners are 16, 11 and 6 px. `size` of `AppDialog` sets the width, so a dialog is never flat, about twice as
+      wide as high at most: `form`, 460 px, with a side or several fields, `list`, 640 px, with a list, and `quick`, 380 px, for a
+      question or one field (rename, note, delete, restore), which has no side. `film-frame` is the video in the Share window, a print in its side.
     - `welcome` and its parts (`apps/web/src/app/welcome.css`): the first start. One panel in the middle of the
       window, 1120 × 700 px, half a film of a machine that runs and half the steps, and nothing in a box: one question
       to a step, in the middle, with much air round it. The film stands on its own ground (`--km-film-lit` and
@@ -390,7 +402,7 @@ truth files say what moves and where each pin is; the score can't score them yet
       75%), so the machine glows through. The stage marks itself (`data-stage` on `<html>`) and
       turns the stronger frost on (`data-frost`) only for a quick 3D view: on the plain picture,
       or once the view lowered its quality because it was slow, its menus are solid. It is solid when the computer asks for less see-through, and when you
-      turn **See-through** off (Settings › Appearance, or Display on the stage). That puts
+      turn **Transparency** off (Settings › Appearance, or Display on the stage). That puts
       `data-solid` on `<html>`, which also makes `veil` and `glass` solid. Over a dark background
       on a light page, the stage also puts `data-tone="dark"` on `<html>`: every `menu` is then a
       dark island with the dark theme's colours, so its words, icons and lines show on the dark that
@@ -522,7 +534,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     `--fs-name` 13 px, one more each with Text size › Larger (`data-text` on `<html>`). Never smaller than 11 px.
     Every title of a panel or a card there is `--fs-name`. Only the module's name, the title of them all, is one
     step bigger (`--fs-title`, 14 px). All in the main font.
-  - The view cube is glass while See-through is on (`glass` of `<ViewCube>`): you see its far edges, the axes and
+  - The view cube is glass while Transparency is on (`glass` of `<ViewCube>`): you see its far edges, the axes and
     the machine through it, and the names on it stay solid.
   - One corner scale: slim things 3 px (`--radius-sm`, such as a tick's box: a bigger corner turns
     something that small into a pill), the time chip on the timeline 4 px, a step's bar on the
@@ -543,7 +555,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     30 px plus a 1 px ring, and 36 px in a window under 1024 px wide, for a finger. Small ones are 28 px
     (`size="sm"` and `size="icon-sm"`). A quiet button is 32 px. `size="lg"`, 36 px, is for a page with
     one thing to do, such as the welcome page. A choice that floats on the 3D stage by itself, such as
-    "Now / Kinora's" on the film, is `<Segmented floats>`: a frosted `menu` bar of 36 px.
+    "Current / Kinora's" on the film, is `<Segmented floats>`: a frosted `menu` bar of 36 px.
     Everything on the 3D stage (its cards, notes, bars and the Look panel) and in menus uses
     28 px: buttons `size="sm"` or `size="icon-sm"`, inputs the class `h-7`, and a
     `<Segmented size="sm">` (`SEGMENT_SM` inside a menu). A lint rule fails on a button, choice

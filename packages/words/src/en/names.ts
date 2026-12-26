@@ -6,7 +6,7 @@ export const names = {
   control: "A name can't use control characters.",
   startsWithDot: "A name can't start with a dot.",
   endsWithDot: "A name can't end with a dot. Windows doesn't allow it.",
-  keptByWindows: 'Windows keeps the name "{{name}}" for itself. Choose another name.',
+  keptByWindows: 'Windows reserves the name "{{name}}". Choose another name.',
   needsLetter: "A module name needs at least one letter or number.",
   // A note is one line someone writes beside a saved version, such as "Before the gripper change".
   noteEmpty: "A note can't be empty.",

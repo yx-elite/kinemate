@@ -11,7 +11,7 @@ export const FolderBack = ({ blank }: { blank: boolean }) => (
 /** The folder a new workspace gets on Home, small and on the same ground, with its name on the flap as you type it. */
 export const FolderPicture = ({ name }: { name: string }) => (
   <div aria-hidden className="dialog-side grid min-h-[212px] place-items-center">
-    <div className="folder w-[148px] [--folder-scale:0.64]">
+    <div className="folder w-[136px] [--folder-scale:0.59]">
       <FolderBack blank />
       <div className="folder-front">
         <span className="min-w-0 flex-1 truncate text-left text-xs font-semibold tracking-tight">{name.trim() || "\u00a0"}</span>

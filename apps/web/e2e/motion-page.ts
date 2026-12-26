@@ -60,9 +60,9 @@ export const bar = (place: Page | Locator) => place.getByRole("form", { name: "A
 export const hintBox = (place: Page | Locator) => place.getByRole("textbox", { name: "Message Kinora" });
 export const sendButton = (place: Page | Locator) => place.getByRole("button", { name: "Send" });
 /** The quick button in the welcome, which asks Kinora to find what moves. */
-export const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Find what moves" });
+export const findButton = (place: Page | Locator) => place.getByRole("button", { name: "Detect motion" });
 /** What the chat card says before a chat starts. */
-export const welcome = (place: Locator) => place.getByRole("region", { name: "Meet Kinora" });
+export const welcome = (place: Locator) => place.getByRole("region", { name: "About Kinora" });
 /** The line under the chat: what it cost so far, or how the run ended. */
 export const footer = (place: Locator) => place.getByRole("status");
 /** Waits until the line under the chat says that the run is done. A run first starts two programs, which takes a slow computer some seconds. */
@@ -89,13 +89,13 @@ export async function openMotion(page: Page, workspaceId: string, step = conveyo
 
 /**
  * Asks Kinora to find what moves through the welcome's quick button, as a person starts, and waits
- * until the run is done. Each question gets "use your best guess": the part list must be enough.
+ * until the run is done. Each question gets "Let Kinora decide": the part list must be enough.
  * `watch` is called once a second while the run goes on.
  */
 export async function findForReal(page: Page, watch: () => Promise<void> = async () => {}) {
   const motion = card(page);
   await hintBox(page).click();
-  await bar(page).getByRole("button", { name: "Open the chat" }).click();
+  await bar(page).getByRole("button", { name: "Open chat" }).click();
   await findButton(welcome(motion)).click();
   await untilDone(page, watch);
 }
@@ -109,7 +109,7 @@ export async function untilDone(page: Page, watch: () => Promise<void> = async (
   const motion = card(page);
   const stop = motion.getByRole("button", { name: "Stop", exact: true });
   await expect(stop).toBeVisible();
-  const skipOne = motion.getByRole("button", { name: "Skip, use your best guess" });
+  const skipOne = motion.getByRole("button", { name: "Let Kinora decide" });
   const asks = motion.getByRole("region", { name: "Kinora asks" });
   const skipInSet = asks.getByRole("button", { name: "Skip", exact: true });
   const sendSet = asks.getByRole("button", { name: "Send answers" });

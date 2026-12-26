@@ -22,7 +22,7 @@ describe("chatOf", () => {
 
   test("a use Kinemate's check sent back is no failure, and a page that can't be read is one", () => {
     const { items } = chatOf([
-      { type: "tool", id: "t1", words: "Handing in what moves", paths: [] },
+      { type: "tool", id: "t1", words: "Submitting the detected motion", paths: [] },
       { type: "tool-end", id: "t1", failed: true, why: 'Error executing tool submit_proposal: Not handed in. Fix these:\n- Group "lift" has no parts.' },
       { type: "tool", id: "t2", words: "Reading example.com", paths: [] },
       { type: "tool-end", id: "t2", failed: true, why: "The page can't be read." },
@@ -107,7 +107,7 @@ test("/find at the start asks to find what moves, with the rest as a hint", () =
   expect(messageOf("/find")).toEqual({ message: "", find: true });
   expect(messageOf("/finder")).toEqual({ message: "/finder", find: false });
   expect(messageOf(" which belt is faster? ")).toEqual({ message: "which belt is faster?", find: false });
-  expect([askedText("", true), askedText("two belts", true), askedText("hi", false)]).toEqual(["Find what moves", "Find what moves: two belts", "hi"]);
+  expect([askedText("", true), askedText("two belts", true), askedText("hi", false)]).toEqual(["Detect motion", "Detect motion: two belts", "hi"]);
 });
 
 test("newestLook finds the newest tool use that looks at parts or at a space", () => {

@@ -44,7 +44,7 @@ export const common = {
     exact: "{{from}} s → {{to}} s ({{long}} s)",
   },
   // Said of a change that made nothing different.
-  asItWas: "set again, as it was",
+  asItWas: "unchanged",
   // On the edge of a panel.
   resizeEdge: "Drag to resize · Double-click to reset",
 } as const;

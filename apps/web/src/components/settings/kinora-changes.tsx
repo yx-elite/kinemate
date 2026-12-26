@@ -15,7 +15,7 @@ export function KinoraChanges({ saved }: { saved: boolean }) {
   const { choices, choose, errors } = useSentChoices({ askBeforeChange: saved });
   const ask = choices.askBeforeChange;
   return (
-    <SettingsCard title={t("settings.ai.changes.title")} description={t("settings.ai.changes.about")}>
+    <SettingsCard title={t("settings.ai.changes.title")}>
       <SettingsRow
         label={t("settings.ai.changes.ask")}
         description={t(ask ? "settings.ai.changes.asks" : "settings.ai.changes.atOnce")}

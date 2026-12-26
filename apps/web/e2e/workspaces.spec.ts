@@ -152,7 +152,7 @@ test("removing a workspace from the list keeps its folder", { tag: ["@home"] }, 
   await page.getByRole("menuitem", { name: "Remove from list" }).click();
 
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
-  await expect(page.getByText("Old job is off your list")).toBeVisible();
+  await expect(page.getByText("Old job removed from the list")).toBeVisible();
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 });
 
@@ -255,7 +255,7 @@ test("Settings sets the default folder and clears the recent list", { tag: ["@ho
   await page.getByRole("button", { name: "Change…" }).click();
   await dialog(page).getByLabel("Folder path").fill(elsewhere);
   await dialog(page).getByLabel("Folder path").press("Enter");
-  await expect(dialog(page).getByText("No folders in here.")).toBeVisible();
+  await expect(dialog(page).getByText("No subfolders.")).toBeVisible();
   await dialog(page).getByRole("button", { name: "Use this folder" }).click();
   await expect(main(page).getByText(elsewhere, { exact: true })).toBeVisible();
 
@@ -421,7 +421,7 @@ test("a workspace is renamed from its menu on Home, and its folder shows the nam
   await expect(dialog(page).getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
   await dialog(page).getByLabel("Name").fill("Line 4");
   await expect(dialog(page).getByText("Line 4", { exact: true })).toBeVisible();
-  await expect(dialog(page)).toContainText("Its folder becomes Line 4.kinemate.");
+  await expect(dialog(page)).toContainText("Folder: Line 4.kinemate");
   await dialog(page).getByLabel("Name").press("Enter");
   await expect(page.getByRole("link", { name: "Open Line 4" })).toBeVisible();
   await expect(dialog(page)).toHaveCount(0);
