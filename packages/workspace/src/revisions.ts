@@ -3,13 +3,14 @@ import { createWriteStream } from "node:fs";
 import { mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 import { pipeline } from "node:stream/promises";
-import { CurrentFile, type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
+import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
 import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
 import { readJson } from "./fs/read-json.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, newestRecord, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, namesIn, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { type Machine, readCurrent, settle, switchTo } from "./machine.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 
@@ -30,6 +31,9 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
  * writes a copy to this computer's own disk (`localPaths`), for the worker. When an earlier revision
  * holds the same file, it saves nothing in the workspace and says which one.
  *
+ * The module goes to the new revision at once. With `waits`, it stays on the one it is on until
+ * `updateRevision` puts it on the new one: then its work is carried over. A module's first file never waits.
+ *
  * The whole revision is made in the import's own temporary folder and moved into place as the last
  * step. So a cancel or a failure only ever deletes that folder, never a revision: not even one a
  * teammate imported after this helper stopped building.
@@ -37,7 +41,7 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
  * Fails with `NotAStepFileError`, `LockLostError` or `ImportCancelledError`, and then nothing is
  * saved. A crash leaves only a temporary folder, which `removeImportLeftovers` deletes.
  */
-export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal): Promise<ImportResult> {
+export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal, { waits = false } = {}): Promise<ImportResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const temp = path.join(paths.source, `${IMPORTING}${randomUUID()}`);
   const local = new LocalCopy();
@@ -50,15 +54,16 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     const { bytes, sha256, program } = await copyChecked(file, tempModel, local, signal);
     await local.finish(sha256);
 
-    const same = (await listRevisions(held.root, held.moduleId)).find((revision) => revision.sha256 === sha256);
+    const revisions = await listRevisions(held.root, held.moduleId);
+    const same = revisions.find((revision) => revision.sha256 === sha256);
     if (same) {
       // Importing a file it has already is putting the module back on it.
       signal?.throwIfAborted();
-      await showRevision(held, same.id);
+      if (!waits) await showRevision(held, same.id);
       return { kind: "same", revision: same };
     }
 
-    const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program };
+    const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program, ...(waits && revisions.length > 0 && { waits }) };
     await writeAsBuilder(held, path.join(temp, "revision.json"), RevisionFile, saved);
     signal?.throwIfAborted();
     await assertStillMine(held);
@@ -95,29 +100,43 @@ async function programIn(file: string): Promise<string | undefined> {
   }
 }
 
+/** The newest revision that took the module over as it was imported, or null before the first import. */
+async function newestShown(paths: ModulePaths): Promise<string | null> {
+  const records = revisionsIn(paths);
+  for (const { name } of numbered(await namesIn(records.parent), records)) {
+    // One that can't be read is there, as far as anyone can say.
+    const saved = await readJson(records.record(name), RevisionFile).catch(() => ({ waits: undefined }));
+    if (saved && !saved.waits) return name;
+  }
+  return null;
+}
+
 /**
  * The STEP file the module is on, such as "rev02", or null before the first import: the one chosen
- * in current.json, as by a restore, until a newer one is imported; else the newest. A current.json
- * that can't be read, or names a revision that is gone, counts as no choice.
+ * in current.json, as by a restore or an update, until a newer one is imported; else the newest that
+ * doesn't wait for its update. A current.json that can't be read, or names a revision that is gone,
+ * counts as no choice.
  */
 export async function currentRevision(root: string, moduleId: string): Promise<string | null> {
   const paths = modulePaths(root, moduleId);
-  const [chosen, newest] = await Promise.all([readJson(paths.current, CurrentFile).catch(() => undefined), newestRecord(revisionsIn(paths))]);
+  const [chosen, newest] = await Promise.all([readCurrent(paths), newestShown(paths)]);
   if (chosen && chosen.newest === newest && (await exists(paths.revision(chosen.revision).file))) return chosen.revision;
   return newest;
 }
 
 /**
- * Puts the module on revision `id`, for its builder, until a newer one is imported. `pastProposal` is
- * the newest proposal when a restore brought a motion back; without one, what the last restore wrote
- * stays. Fails with `LockLostError` when someone took over.
+ * Puts the module on revision `id`, for its builder, until a newer one is imported. With `machine`, its
+ * motion, look and placement change with it, in one step (`switchTo`). `pastProposal` is the newest
+ * proposal when a motion was brought back or carried over; without one, what the last one wrote stays.
+ * Fails with `RevisionNotFoundError`, and with `LockLostError` when someone took over: then nothing changed.
  */
-export async function showRevision(held: HeldLock, id: string, pastProposal?: string): Promise<void> {
+export async function showRevision(held: HeldLock, id: string, { machine, pastProposal }: { machine?: Machine; pastProposal?: string } = {}): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  const newest = await newestRecord(revisionsIn(paths));
+  await settle(held);
+  const newest = await newestShown(paths);
   if (!newest) throw new RevisionNotFoundError();
-  const past = pastProposal ?? (await readJson(paths.current, CurrentFile).catch(() => undefined))?.pastProposal;
-  await writeAsBuilder(held, paths.current, CurrentFile, { format: 1, revision: id, newest, ...(past && { pastProposal: past }) });
+  const past = pastProposal ?? (await readCurrent(paths))?.pastProposal;
+  await switchTo(held, { revision: id, newest, ...(past && { pastProposal: past }), ...(machine && { machine }) });
 }
 
 /** Deletes what cancelled or crashed imports left in a module. See `cleanLeftovers`. */

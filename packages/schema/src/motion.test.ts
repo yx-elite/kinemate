@@ -1,6 +1,7 @@
 import { readFileSync } from "node:fs";
 import { describe, expect, it } from "vitest";
 import { type MotionStep, MoveProfile, Proposal, timing } from "./ai-run.ts";
+import type { UpdateQuestion } from "./keep-work.ts";
 import { acceptSteps, along, applyChanges, changesBetween, changesOf, draftOf, editStep, EMPTY_MOTION, kinoraChange, mergeProposal, MotionFile, motionStamp, moveFrom, moveSpeeds, moveTime, PROFILES, sameStep, speedAt, standsAt, undoChanges, waitingOn } from "./motion.ts";
 
 /** The sample conveyor the proposal tests use: a belt brings a pallet in, a stopper drops, an arm swings out with it. */
@@ -166,6 +167,21 @@ describe("changes", () => {
     // From nothing and back: what moves and the proposal taken whole go with it.
     expect(applyChanges(EMPTY_MOTION, changesBetween(EMPTY_MOTION, motion))).toEqual(motion);
     expect(applyChanges(motion, changesBetween(motion, EMPTY_MOTION))).toEqual(EMPTY_MOTION);
+  });
+
+  it("ticks off what an update left to check, undoes it, and keeps it under a proposal while its things are there", () => {
+    const ask = (thing: string): UpdateQuestion => ({ id: `joins:${thing}`, things: [thing], asks: "joins", parts: ["Line/Sensor:1"], suggested: thing });
+    const updated = MotionFile.parse({ ...motion, toCheck: [ask("stop1"), ask("top")] });
+    const [stop, belt] = updated.toCheck!;
+    const checked = applyChanges(updated, [{ change: "toCheck", toCheck: [belt!] }]);
+    expect(checked).toEqual({ ...motion, toCheck: [belt] });
+    expect(applyChanges(checked, [{ change: "toCheck", toCheck: [] }])).toEqual(motion);
+    expect(applyChanges(checked, changesBetween(checked, updated))).toEqual(updated);
+    expect(applyChanges(updated, changesBetween(updated, motion))).toEqual(motion);
+
+    const smaller = { ...proposal, groups: proposal.groups.filter(({ id }) => id !== "stop1"), cycle: [] };
+    expect(mergeProposal(updated, "p002", proposal).toCheck).toEqual([stop, belt]);
+    expect(mergeProposal(updated, "p002", smaller).toCheck).toEqual([belt]);
   });
 
   it("says where a group stands as a move starts, and which steps would wait in a loop", () => {

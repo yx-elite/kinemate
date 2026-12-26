@@ -214,6 +214,19 @@ You can also accept one step at a time: approving a step of the draft takes it i
 approved, with the steps it waits for (unapproved), so it never waits for a step that isn't there
 (`acceptSteps`). Once every step of the draft is in, the draft is gone.
 
+## After an update to a new STEP file
+
+An update puts the motion on the parts of the new file (see "Keeping your work" in
+[geometry.md](geometry.md)). What only you can tell, such as whether a longer cylinder also goes
+further, is a question with a suggested answer. If you update without an answer, the motion has the
+suggested one, and the question stays in `toCheck` until someone checked it. Files without it have
+nothing to check.
+
+The change `{ "change": "toCheck", "toCheck": [...] }` puts the questions that are left there, and
+undo brings one back. A question goes away by itself when Kinora's next proposal, taken whole, no
+longer has the thing it is about. A later update gives its parts their new names, and asks the same
+question anew only when something changed again.
+
 ## Approving steps
 
 You approve the cycle step by step, so Kinora can't change what you checked.

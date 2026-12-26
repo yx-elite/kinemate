@@ -1,41 +1,10 @@
-import type { Part, Shape } from "@kinemate/schema";
 import { expect, test } from "vitest";
 import { matchParts } from "./match-parts.ts";
 import type { PartList, Point } from "./part-tree.ts";
+import { bar, block, listOf, type Placed } from "./test-parts.ts";
 
-/** A block with these sides, measured from its middle. `lean` moves its centre of volume off that middle, as a hole near one corner does. */
-const block = (sides: Point, { lean = [0, 0, 0], ...more }: Partial<Shape> & { lean?: Point } = {}): Shape & { lean: Point } => {
-  const [x, y, z] = sides;
-  const spread = ([a, b]: number[]) => (x * y * z * (a! ** 2 + b! ** 2)) / 12;
-  const moments = [[y, z], [x, z], [x, y]].map(spread).sort((a, b) => a - b) as Point;
-  const half = sides.map((side) => side / 2) as Point;
-  const box: Shape["box"] = [half.map((side) => -side) as Point, half];
-  return { name: "Block", volume: x * y * z, area: 2 * (x * y + y * z + z * x), moments, box, triangles: 12, colour: null, fastener: null, lean, ...more };
-};
-/** A round bar along its own X. */
-const bar = (long: number, radius: number, more: Partial<Shape> = {}) => {
-  const volume = Math.PI * radius ** 2 * long;
-  const across = (volume * (3 * radius ** 2 + long ** 2)) / 12;
-  return block([long, 2 * radius, 2 * radius], { volume, area: 2 * Math.PI * radius * (radius + long), moments: [(volume * radius ** 2) / 2, across, across], ...more });
-};
 /** `shape` with every measure this share bigger, as a small hole or chamfer changes them. */
-const bigger = (shape: Shape & { lean: Point }, share: number) => ({ ...shape, volume: shape.volume * (1 + share) });
-
-/** A part at `at`, turned by so many degrees about the machine's Z. */
-type Placed = { path: string; shape: Shape & { lean: Point }; at: Point; turn?: number };
-
-function listOf(placed: Placed[]): PartList {
-  const shapes = [...new Set(placed.map(({ shape }) => shape))];
-  const parts = placed.map(({ path, shape, at, turn = 0 }): Part => {
-    const [cos, sin] = [Math.cos((turn * Math.PI) / 180), Math.sin((turn * Math.PI) / 180)];
-    const place = ([x, y, z]: Point): Point => [cos * x - sin * y + at[0], sin * x + cos * y + at[1], z + at[2]];
-    const corners = [0, 1].flatMap((x) => [0, 1].flatMap((y) => [0, 1].map((z) => place([shape.box[x]![0], shape.box[y]![1], shape.box[z]![2]]))));
-    const side = (pick: (...values: number[]) => number) => [0, 1, 2].map((axis) => pick(...corners.map((corner) => corner[axis]!))) as Point;
-    const transform = [cos, sin, 0, 0, -sin, cos, 0, 0, 0, 0, 1, 0, ...at, 1];
-    return { path, shape: `s${shapes.indexOf(shape)}`, transform, box: [side(Math.min), side(Math.max)], center: place(shape.lean) };
-  });
-  return { recipe: 1, shapes: Object.fromEntries(shapes.map(({ lean: _, ...shape }, at) => [`s${at}`, shape])), parts };
-}
+const bigger = (shape: Placed["shape"], share: number) => ({ ...shape, volume: shape.volume * (1 + share) });
 
 const none = { parts: [], assemblies: [] };
 const nothing = { shift: [0, 0, 0], parts: [], assemblies: [], removed: none, added: none, unsure: [] };

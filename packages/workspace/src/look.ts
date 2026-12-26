@@ -1,6 +1,6 @@
 import { LookFile } from "@kinemate/schema";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
-import { lookIn } from "./machine.ts";
+import { lookIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { keepOldUp } from "./placement.ts";
 
@@ -16,6 +16,7 @@ export function readLook(root: string, moduleId: string): Promise<LookFile> {
 export async function changeLook(held: HeldLock, change: (look: LookFile) => LookFile): Promise<LookFile> {
   const next = change(await readLook(held.root, held.moduleId));
   await assertStillMine(held);
+  await settle(held);
   await keepOldUp(held);
   await writeAsBuilder(held, modulePaths(held.root, held.moduleId).look, LookFile, next);
   return next;

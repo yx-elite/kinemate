@@ -3,7 +3,7 @@ import { asIs } from "@kinemate/words";
 import { MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
-import { motionIn } from "./machine.ts";
+import { motionIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 
 /** A module's motion.json, or null before a proposal was accepted. Anyone can read it. */
@@ -13,6 +13,7 @@ export function readMotion(root: string, moduleId: string): Promise<MotionFile |
 
 /** Saves the module's motion.json, for its builder. Fails with `LockLostError` when someone took over, and then nothing is written. */
 export async function saveMotion(held: HeldLock, file: MotionFile): Promise<void> {
+  await settle(held);
   await writeAsBuilder(held, modulePaths(held.root, held.moduleId).motion, MotionFile, file);
 }
 

@@ -1,7 +1,7 @@
 import { PlacementFile } from "@kinemate/schema";
 import { readJson } from "./fs/read-json.ts";
 import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
-import { placementIn } from "./machine.ts";
+import { placementIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 
 /**
@@ -15,6 +15,7 @@ export function readPlacement(root: string, moduleId: string): Promise<Placement
 
 /** Saves the module's placement.json, for its builder. Fails with `LockLostError` when someone took over, and then nothing is written. */
 export async function savePlacement(held: HeldLock, file: PlacementFile): Promise<void> {
+  await settle(held);
   await writeAsBuilder(held, modulePaths(held.root, held.moduleId).placement, PlacementFile, file);
 }
 

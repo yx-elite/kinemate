@@ -355,7 +355,8 @@ tours still name the parts of the old one. `matchParts` in `packages/geometry/sr
 says which old part is which new part, and what changed. It is a plain function: two part lists go
 in, one answer comes out. It reads no file and starts no program, and no AI has a part in it. It
 refuses two part lists of different recipes, because their numbers can't be compared: process both
-revisions with the same Kinemate first. No screen uses it yet.
+revisions with the same Kinemate first. No screen uses it yet. "Keeping your work" below is what it
+is for.
 
 Its answer is a `PartsMatch` (`packages/schema/src/parts-match.ts`):
 
@@ -422,6 +423,83 @@ way: under 2 s for 5,000 and about 20 s for 16,000.
 - That a whole machine is turned. It only finds how far it went.
 - What became of a part with no solid shape, such as a sketch. It is where its sub-assembly is.
 - That a part is a sub-assembly now, or the other way round. It counts as removed and added.
+
+## Keeping your work
+
+A new revision must not cost you your work. `keepWork` in `packages/geometry/src/keep-work.ts` puts
+the motion, the look, the saved views, the showcase tours and the placement of the old revision onto
+the parts of the new one. It is a plain function too, with no AI: the match, both part lists and the
+saved work go in. Out come the new files, a few questions, and a list of what else changed. No
+screen uses it yet.
+
+`previewUpdate(root, moduleId, "rev02", answers)` does this for a module and saves nothing, so anyone can
+look. `updateModule` does the same and saves it (see "Updating to a new STEP file" in
+[workspace-files.md](workspace-files.md)). Both need the part lists of both revisions, so they wait until
+the new file is processed. The match is worked out each time: for 10,000 parts that and the rest take
+about 0.2 s, less than reading it from a slow drive.
+
+### What goes where
+
+- **Names.** Every list of parts gets the new names. A list that named a sub-assembly still names
+  it, while all that is in it goes the same way. A part that is gone leaves its list. A part that is
+  in another sub-assembly now still goes with what moved it before.
+- **What moves** goes where its own parts went, turned too: its axis, its pivot, its pins and the
+  top of a belt. Its travel, its steps, your times and your approvals stay. When more than half of
+  its parts went one way, that is its way. What is mounted on it goes along.
+- **A station** goes with the belt or the lift that holds things there, else with the thing that is drawn
+  at it, else with the whole machine.
+- **Cameras** of views and tours go with what they show: the parts they were made for, what they
+  follow, or what the shot's step moves. A camera that shows more than one place goes with the whole
+  machine, and so do a walk and the floor.
+- **Materials** stay on their parts. When the one copy you chose a material on is gone, another copy
+  of the same shape keeps it. Your answers about **fasteners** go by a part's name, so they need no
+  change, and a part with a new name takes its answer along.
+
+### The questions
+
+Only what a part list can't tell becomes a question (`UpdateQuestion` in
+`packages/schema/src/keep-work.ts`), and only for what moves. Each says what it is about, has the
+old and the new value to show, and an answer Kinemate suggests. They come in this order:
+
+| `asks` | When | Suggested |
+|---|---|---|
+| `which` | All parts of something that moves are gone, or several parts fit equally well | It keeps its old names and its steps, and nothing you see moves. For parts that fit equally well: in their order |
+| `place` | It is drawn past the end of its travel now | `moved`: its motion moved along with it |
+| `travel` | A part of it, or a fixed part that touches it, such as its cylinder, has a new size or shape | The same travel. `named` is only a hint: the number in the new name, where the old name had the travel |
+| `place` | It is drawn at another point of its travel, and what holds it stayed | `same`: its motion stays where it was, and `modelledAt` says where it is drawn now |
+| `joins` | New parts are in a sub-assembly that moves as one, or touch only things of one slide or turn | They move along |
+
+Among equals, what has the most steps comes first. Things that are drawn alike and changed alike,
+such as four stops with the same new cylinder, share one question. A new screw asks nothing. An
+answer that doesn't fit its question counts as none.
+
+With another travel, a step that went to the end goes to the new end, and none goes past it. A step whose
+place changed so loses its approval, because you approved the old one.
+
+Every question without an answer gets the suggested one, and stays in the motion as `toCheck` (see
+[motion.md](motion.md)).
+
+### The list of changes
+
+All that no question is about is in the list (`ChangeLine`), so that a sub-assembly that moved is
+one line and not 200:
+
+- **Moved:** parts that went the same way, by the same distance, are one line, wherever they are in
+  the machine. Equal copies stand in for each other here. The 20 ways that most parts went have a
+  line each, and the rest share one.
+- **New shape, new name, in another sub-assembly:** one line for each sub-assembly.
+- **Removed, added:** one line for all that touch each other or were in the same sub-assembly, such as a
+  lamp with its bracket and its screws.
+
+A line names a sub-assembly in place of its parts when more than half of them changed that way.
+`parts` says how many parts it is about.
+
+### What it can't tell
+
+- That something should go to another place now. When a nest moves 30 mm, the part in it and its station
+  go along, but the gripper still goes to the old place, and no question says so.
+- That a belt runs at another speed over a drive pulley of another size. `drivenBy.diameter` stays.
+- That a belt got thicker. Its top goes with its parts, not with their new size.
 
 ## Where results are kept
 

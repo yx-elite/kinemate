@@ -1,6 +1,7 @@
 import type { Said } from "@kinemate/words";
 import { z } from "zod";
 import { type Allowance, type Approval, Belt, type ChangedGroup, type ChangedStep, type CycleStep, Group, type GroupHold, MotionStep, type MoveProfile, type Proposal, ProposalId, proposalProblems, type Start, Station, type StepTime, type ToolboxChange, waitsFor } from "./ai-run.ts";
+import { UpdateQuestion } from "./keep-work.ts";
 import { addProblem } from "./said.ts";
 
 // A module's motion: what moves, as accepted from Kinora's proposal, and the machine's cycle as
@@ -23,6 +24,8 @@ export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3, soft: 0 }, smooth:
  * groups and stations accepted from Kinora's proposals, the cycle's steps, and the cycle time you
  * aim for, if any. `fromProposal` is the newest proposal taken whole: while a newer one is not, it
  * shows as Kinora's draft. Left out while steps were taken one by one from a first proposal.
+ * `toCheck` are the questions of an update to a newer STEP file that nobody answered: the motion has
+ * the suggested answers, and these say what is still to check. Left out for none.
  */
 export const MotionFile = z
   .object({
@@ -33,6 +36,7 @@ export const MotionFile = z
     stations: z.array(Station),
     steps: z.array(MotionStep),
     target: Seconds.optional(),
+    toCheck: z.array(UpdateQuestion).min(1).optional(),
   })
   .superRefine((motion, context) => {
     for (const said of motionProblems(motion)) addProblem(context, said);
@@ -45,8 +49,8 @@ export const motionProblems = (motion: Pick<MotionFile, "belts" | "groups" | "st
 /**
  * One edit to a motion file, yours or Kinora's: a step put in place of the step with the same id, a
  * new step (at its place in the list, or last), a step taken away, what moves (belts, groups and
- * stations), the proposal taken whole (null for none), or the cycle time you aim for (null for
- * none). Every edit, its undo and redo, takes this one path, so the same change can be saved,
+ * stations), the proposal taken whole (null for none), the cycle time you aim for (null for
+ * none), or what is still to check after an update. Every edit, its undo and redo, takes this one path, so the same change can be saved,
  * checked and played as a gesture on the timeline.
  */
 export const MotionChange = z.discriminatedUnion("change", [
@@ -56,6 +60,7 @@ export const MotionChange = z.discriminatedUnion("change", [
   z.object({ change: z.literal("found"), belts: z.array(Belt), groups: z.array(Group), stations: z.array(Station) }),
   z.object({ change: z.literal("from"), proposal: ProposalId.nullable() }),
   z.object({ change: z.literal("target"), target: Seconds.nullable() }),
+  z.object({ change: z.literal("toCheck"), toCheck: z.array(UpdateQuestion) }),
 ]);
 export type MotionChange = z.infer<typeof MotionChange>;
 
@@ -80,6 +85,11 @@ export function applyChanges(motion: MotionFile, changes: readonly MotionChange[
       case "from": {
         const { fromProposal: _, ...rest } = next;
         next = change.proposal === null ? rest : { ...rest, fromProposal: change.proposal };
+        break;
+      }
+      case "toCheck": {
+        const { toCheck: _, ...rest } = next;
+        next = change.toCheck.length === 0 ? rest : { ...rest, toCheck: change.toCheck };
         break;
       }
       case "found":
@@ -118,6 +128,7 @@ export function changesBetween(from: MotionFile, to: MotionFile): MotionChange[]
   if (stable([from.belts, from.groups, from.stations]) !== stable([to.belts, to.groups, to.stations])) changes.push({ change: "found", belts: to.belts, groups: to.groups, stations: to.stations });
   if (from.fromProposal !== to.fromProposal) changes.push({ change: "from", proposal: to.fromProposal ?? null });
   if (from.target !== to.target) changes.push({ change: "target", target: to.target ?? null });
+  if (stable(from.toCheck ?? []) !== stable(to.toCheck ?? [])) changes.push({ change: "toCheck", toCheck: to.toCheck ?? [] });
   return changes;
 }
 
@@ -209,7 +220,8 @@ function kinoraStep(found: CycleStep, saved: MotionStep | undefined): MotionStep
  * moved keeps its approval too. An approved step the proposal changes or leaves out without the
  * engineer's yes (`allowed`) stays as the engineer approved it, and so does the way, travel and pivot
  * of the group it moves: Kinora can't get past an approval.
- * Any other change is Kinora's, with its reason and a guessed time. Accept all saves this.
+ * Any other change is Kinora's, with its reason and a guessed time. What is still to check stays so
+ * while what it is about is there. Accept all saves this.
  */
 export function mergeProposal(saved: MotionFile | null, id: string, proposal: Proposal): MotionFile {
   const before = new Map((saved?.steps ?? []).map((found) => [found.id, found]));
@@ -226,7 +238,9 @@ export function mergeProposal(saved: MotionFile | null, id: string, proposal: Pr
   const kept = new Map((saved?.groups ?? []).filter((group) => steps.some((found) => found.do === "move" && found.group === group.id && holds(found))).map((group) => [group.id, group]));
   const groups = proposal.groups.map((group) => (kept.has(group.id) ? withShape(group, kept.get(group.id)!) : group));
   for (const [keptId, group] of kept) if (!groups.some((found) => found.id === keptId)) groups.push(group);
-  return { format: 1, fromProposal: id, belts: proposal.belts, groups, stations: proposal.stations, steps, ...(saved?.target !== undefined && { target: saved.target }) };
+  const moving = new Set([...proposal.belts, ...groups].map((found) => found.id));
+  const toCheck = (saved?.toCheck ?? []).filter(({ things }) => things.every((thing) => moving.has(thing)));
+  return { format: 1, fromProposal: id, belts: proposal.belts, groups, stations: proposal.stations, steps, ...(saved?.target !== undefined && { target: saved.target }), ...(toCheck.length > 0 && { toCheck }) };
 }
 
 /**

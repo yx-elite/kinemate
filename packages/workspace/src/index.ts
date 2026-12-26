@@ -24,6 +24,7 @@ export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localDataFolder, localPaths, modulePaths } from "./paths.ts";
 export { acceptProposal, changeMotion, readMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
+export { type Machine, readMachine } from "./machine.ts";
 export { listProposals, saveProposal } from "./proposals.ts";
 export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs, writeRunCheck } from "./run-folders.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";
@@ -35,7 +36,7 @@ export { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, s
 export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
 export { exportPath, saveExport } from "./exports.ts";
 export { openMachine } from "./open-machine.ts";
-export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, versionList } from "./versions.ts";
+export { deleteVersion, listVersions, readVersion, restoreVersion, saveVersion, setVersionNote, updateRevision, versionList } from "./versions.ts";
 export { HISTORY_PAGE, listHistory, recordEvent } from "./history.ts";
 export { inUsualOrder, moduleCards } from "./module-cards.ts";
 export { listRecentBuilders, listSearchWorkspaces, loadHome, recentName } from "./workspace-summary.ts";

@@ -10,7 +10,7 @@ import { isClaude, ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 import { addProblem } from "./said.ts";
 
-export { turnsRound } from "./linkage.ts";
+export { pinLoops, turnsRound } from "./linkage.ts";
 
 // An AI run: Claude looks at a module's part list through Kinemate's tool box, asks the engineer
 // when it is unsure, and hands in a proposal of what moves. The tool box is in Python, so the

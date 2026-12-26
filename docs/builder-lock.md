@@ -314,6 +314,10 @@ same for 2 minutes counts as gone.
 - **A proposal save that crashed.** Kinora's proposal is made and moved into place the same way, in
   `proposals/.saving-<id>/` and then `proposals/pNNN/`. The lock is checked right before the move, so
   a builder whose computer slept through a takeover never saves over the new builder's proposal.
+- **A restore or an update that crashed.** The new motion, look, placement and STEP file are first
+  written together, in `current.json`, so everyone sees all of them or none. When you start
+  building, the app puts them into their own files if a crash or a takeover left that undone. See
+  "Versions and restore" in [workspace-files.md](workspace-files.md).
 - **An import while someone takes over.** The import checks the lock right before it moves its
   folder into place, like every write. It fails with `LockLostError` and saves nothing.
 

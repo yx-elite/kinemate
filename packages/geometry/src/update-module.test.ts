@@ -1,0 +1,66 @@
+import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import os from "node:os";
+import path from "node:path";
+import { Readable } from "node:stream";
+import { CACHE_RECIPE, MotionFile } from "@kinemate/schema";
+import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, savePlacement, takeLock, updateRevision } from "@kinemate/workspace";
+import { afterEach, beforeEach, expect, test } from "vitest";
+import type { Point } from "./part-tree.ts";
+import { block, listOf, type Placed } from "./test-parts.ts";
+import { previewUpdate, updateModule } from "./update-module.ts";
+
+let root: string;
+let held: HeldLock;
+beforeEach(async () => {
+  root = await mkdtemp(path.join(os.tmpdir(), "km-update-"));
+  process.env.KINEMATE_HOME = path.join(root, "home");
+  await mkdir(modulePaths(root, "infeed").source, { recursive: true });
+  held = await takeLock(root, "infeed");
+});
+afterEach(() => rm(root, { recursive: true, force: true }));
+
+/** Imports a STEP file from `program`, processed into a lift that is drawn `up` mm up, on a base. */
+async function revision(program: string, lift: number, processed = true): Promise<void> {
+  const text = `ISO-10303-21;\nHEADER;\nFILE_NAME('a.stp','2026',(''),(''),'pre','${program}','');\nENDSEC;\nDATA;\n/* ${lift} */\nENDSEC;\nEND-ISO-10303-21;\n`;
+  const { revision: made } = await importStep(held, { name: "a.stp", body: Readable.from([Buffer.from(text)]) }, undefined, { waits: true });
+  const parts: Placed[] = [
+    { path: "Unit/Base:1", shape: block([400, 20, 300]), at: [0, 0, 0] },
+    { path: "Unit/Post:1", shape: block([30, 600, 40]), at: [0, 310, 100] },
+    { path: "Unit/Table:1", shape: block([200, 10, 150]), at: [0, 100 + lift, 0] as Point },
+  ];
+  if (processed) await publishCache(held, made.id, "parts", { ...listOf(parts), format: 1, sha256: made.sha256, recipe: CACHE_RECIPE, units: "mm", skipped: [] });
+}
+const motion = MotionFile.parse({
+  format: 1,
+  belts: [],
+  groups: [{ id: "lift", name: "Lift", kind: "slide", parts: ["Unit/Table:1"], axis: [0, 1, 0], travel: 100, modelledAt: 0, evidence: "Drawn so.", sure: "high" }],
+  stations: [],
+  steps: [],
+});
+
+test("shows what an update would do and changes nothing, then does just that, with the answers", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  await updateRevision(held, "rev01", (machine) => ({ ...machine, motion }));
+  // Another design program draws with Z up. This machine still stands as it did.
+  await revision("CATIA V5", 40);
+  const { machine, questions } = await previewUpdate(root, "infeed", "rev02");
+  expect(questions).toMatchObject([{ id: "place:lift", suggested: "same", places: [{ from: 0, to: 40 }] }]);
+  expect(machine).toMatchObject({ motion: { groups: [{ modelledAt: 40, startsAt: 0 }], toCheck: questions }, placement: { up: "y" } });
+  expect(await currentRevision(root, "infeed")).toBe("rev01");
+  expect(await readMotion(root, "infeed")).toEqual(motion);
+
+  // A change made since the preview is in it.
+  await savePlacement(held, { format: 1, up: "y", floor: -10 });
+  expect(await updateModule(held, "rev02", { "place:lift": "moved" })).toMatchObject({ kind: "saved", version: { revision: "rev01", note: "Before rev02" } });
+  expect(await currentRevision(root, "infeed")).toBe("rev02");
+  expect(await readMotion(root, "infeed")).toEqual(motion);
+  expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y", floor: -10 });
+});
+
+test("waits until the new file is processed", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  await revision("Autodesk Inventor 2025", 40, false);
+  await expect(previewUpdate(root, "infeed", "rev02")).rejects.toBeInstanceOf(ModelNotReadyError);
+  await expect(updateModule(held, "rev02")).rejects.toBeInstanceOf(ModelNotReadyError);
+  expect(await listVersions(root, "infeed")).toEqual([]);
+});

@@ -219,8 +219,9 @@ function onlyOnes(nodes: Node[], by: (node: Node) => string): Map<string, Node> 
 /** The middle one of each coordinate, so one that lies a little off doesn't count. */
 const middleOf = (ways: Point[]) => tidy([0, 1, 2].map((axis) => ways.map((way) => way[axis]!).sort((a, b) => a - b)[ways.length >> 1]!) as Point);
 
+type Standing = Pick<Node, "contents" | "center">;
 /** Looks up what has the same contents as `node` and stands where it would be after `shift`, the nearest first. */
-export function placesOf<N extends Node>(nodes: N[]): (node: Node, shift: Point) => N[] {
+export function placesOf<N extends Standing>(nodes: N[]): (node: Standing, shift: Point) => N[] {
   const cells = Map.groupBy(nodes, (node) => cellOf(node, node.center.map((value) => Math.floor(value / CELL)) as Point));
   return (node, shift) => {
     const place = node.center.map((value, axis) => value + shift[axis]!) as Point;
@@ -231,4 +232,4 @@ export function placesOf<N extends Node>(nodes: N[]): (node: Node, shift: Point)
   };
 }
 
-const cellOf = (node: Node, [x, y, z]: Point) => `${x},${y},${z},${node.contents}`;
+const cellOf = (node: Standing, [x, y, z]: Point) => `${x},${y},${z},${node.contents}`;
