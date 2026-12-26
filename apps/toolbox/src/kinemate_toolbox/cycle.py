@@ -176,12 +176,11 @@ def _current(request: dict[str, Any]) -> dict[str, Any]:
         return {}
 
 
-def _is_draft(proposal: dict[str, Any], current: dict[str, Any], request: dict[str, Any]) -> bool:
-    """False for a proposal from before the last restore or update, and for one made from another
-    STEP file than this run looks at, as `pastProposals` in packages/workspace says."""
+def _is_draft(proposal: dict[str, Any], current: dict[str, Any]) -> bool:
+    """False for a proposal whose run started before the last restore or update, as `pastProposals`
+    in packages/workspace says."""
     past = int(current.get("pastProposal", "p0")[1:])
-    of = request.get("revision")
-    return int(proposal["id"][1:]) > past and (of is None or proposal["revision"] == of)
+    return int(proposal["id"][1:]) > past and proposal.get("mark") == current.get("mark")
 
 
 def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
@@ -383,7 +382,7 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
         return Cycle(saved, own, True, allowances)
     if (
         newest is not None
-        and _is_draft(newest, current, request)
+        and _is_draft(newest, current)
         and (saved is None or saved.get("fromProposal") != newest["id"])
     ):
         return Cycle(saved, newest["proposal"], True, allowances)

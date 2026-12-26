@@ -54,19 +54,21 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
   // A module with no STEP file has no picture yet, so it is no paper.
   const machines = card.modules.filter((module) => module.revision);
   const builder = builders.find(({ state }) => state === "not-responding") ?? builders[0];
+  const unread = card.broken.length > 0 && t("workspace.broken.modules", { count: card.broken.length });
+  const why = card.problem ?? card.broken.map((module) => t("workspace.broken.why", module)).join("\n");
   return (
     <WorkspaceMenu workspace={card} withOpen className="pointer-events-auto -mr-1 opacity-0 group-hover/folder:opacity-100 focus-visible:opacity-100 data-open:opacity-100 pointer-coarse:opacity-100">
       {(dots, open) => (
         <article aria-label={card.name} data-open={open ? "" : undefined} className="folder group/folder">
-          <Link href={workspaceHref(card.id)} aria-label={t("home.folder.open", { name: card.name })} title={card.problem ?? card.name} className="absolute inset-0 outline-none" />
+          <Link href={workspaceHref(card.id)} aria-label={t("home.folder.open", { name: card.name })} title={why || card.name} className="absolute inset-0 outline-none" />
           <FolderBack />
           {machines.map((module, i) => <Paper key={module.id} workspaceId={card.id} module={module} i={i} place={FLOATS[machines.length - 1][i]} />).reverse()}
           <div className="folder-front">
             <div className="min-w-0 flex-1">
               <h2 className="truncate text-sm leading-5 font-semibold tracking-tight">{card.name}</h2>
-              {card.problem ? (
+              {card.problem || unread ? (
                 <StatusDot state="bad" className="max-w-full text-xs text-bad">
-                  {t("home.folder.cantRead")}
+                  {card.problem ? t("home.folder.cantRead") : unread}
                 </StatusDot>
               ) : (
                 <p className="text-xs text-muted-foreground tabular-nums">{card.count === 0 ? t("home.folder.empty") : t("counts.modules", { count: card.count })}</p>

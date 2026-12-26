@@ -128,17 +128,17 @@ describe("tabs", () => {
     expect(read(sortTabs(pinTab(state, "w1/lift 10", true)))).toBe("*lift 10 belt g:axis g:zed lift 2");
   });
 
-  it("follows the disk: renames, closes the tabs of what is gone, keeps those of a workspace that is away", () => {
-    const state: Tabs = { tabs: [tab("a"), tab("b"), tab("c", "w2"), tab("d", "w3")], groups: [], home: "/" };
+  it("follows the disk: renames, closes the tabs of what is gone, keeps those of a workspace or module that can't be read now", () => {
+    const state: Tabs = { tabs: [tab("a"), tab("b"), tab("c", "w2"), tab("d", "w3"), tab("e")], groups: [], home: "/" };
     const next = followDisk(state, [
-      { id: "w1", name: "Line 2", problem: null, modules: [{ id: "a", name: "Alpha" }] },
-      { id: "w2", name: "Away", problem: "The folder is not there.", modules: [] },
+      { id: "w1", name: "Line 2", problem: null, broken: [{ folder: "e" }], modules: [{ id: "a", name: "Alpha" }] },
+      { id: "w2", name: "Away", problem: "The folder is not there.", broken: [], modules: [] },
     ]);
-    expect(next.tabs).toEqual([{ ...tab("a"), name: "Alpha", workspaceName: "Line 2" }, tab("c", "w2")]);
+    expect(next.tabs).toEqual([{ ...tab("a"), name: "Alpha", workspaceName: "Line 2" }, tab("c", "w2"), tab("e")]);
     // A tab opened after the list was asked for stays, whatever the list says.
-    expect(names(followDisk(of("a", "new"), [{ id: "w1", name: "Line", problem: null, modules: [] }], ["w1/a"]))).toEqual(["new"]);
+    expect(names(followDisk(of("a", "new"), [{ id: "w1", name: "Line", problem: null, broken: [], modules: [] }], ["w1/a"]))).toEqual(["new"]);
     const same = of("a");
-    expect(followDisk(same, [{ id: "w1", name: "Line", problem: null, modules: [{ id: "a", name: "A" }] }])).toBe(same);
+    expect(followDisk(same, [{ id: "w1", name: "Line", problem: null, broken: [], modules: [{ id: "a", name: "A" }] }])).toBe(same);
   });
 
   it("reads kept tabs, and gives none for damaged text", () => {

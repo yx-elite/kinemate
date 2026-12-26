@@ -253,6 +253,13 @@ export class StillChangingError extends KinemateError {
   }
 }
 
+/** A restore or an update came since the page read the module, so what it saves may name parts of another STEP file. Nothing was saved. */
+export class ModuleSwitchedError extends KinemateError {
+  constructor() {
+    super("MODULE_SWITCHED", say("errors.moduleSwitched"));
+  }
+}
+
 /** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
 export class NoSourceRevisionError extends KinemateError {
   constructor() {

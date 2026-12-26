@@ -60,6 +60,7 @@ function UpdateForm({ from, to, fileName, before, preview, items, answers, answe
         <Part title={t("compare.dialog.kept")}>
           <Line icon={<Check size={15} />}>{t("compare.dialog.keptOf", { kept: preview.carried, all: preview.things })}</Line>
         </Part>
+        {preview.draft && <p className="text-sm text-pretty">{t("versions.restore.draft")}</p>}
         {items.questions.length > 0 && (
           <Part title={t("compare.dialog.answers")}>
             {items.questions.map(({ key, at, title, question }) => (

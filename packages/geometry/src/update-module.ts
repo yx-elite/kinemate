@@ -1,16 +1,17 @@
-import { guessUp, type SaveResult, type UpdateAnswers } from "@kinemate/schema";
-import { currentRevision, type HeldLock, type Machine, ModelNotReadyError, modulePaths, NoSourceRevisionError, readCache, readMachine, readRevision, RevisionNotFoundError, updateRevision } from "@kinemate/workspace";
+import { draftOf, guessUp, type SaveResult, type UpdateAnswers } from "@kinemate/schema";
+import { currentRevision, type HeldLock, listProposals, type Machine, ModelNotReadyError, modulePaths, NoSourceRevisionError, readCache, readMachine, readRevision, RevisionNotFoundError, updateRevision } from "@kinemate/workspace";
 import { type KeptWork, keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
 
 /**
  * What the work of a module becomes on revision `id`, as `keepWork` says it: the questions, what else
- * changed, and the files. Nothing is saved, so anyone can look. Fails with `ModelNotReadyError` until
- * both revisions are processed.
+ * changed, and the files. `draft` says whether a draft of Kinora's waits to be accepted, which the update ends:
+ * only the accepted motion is carried over. Nothing is saved, so anyone can look. Fails with
+ * `ModelNotReadyError` until both revisions are processed.
  */
-export async function previewUpdate(root: string, moduleId: string, id: string, answers?: UpdateAnswers): Promise<KeptWork> {
-  const [keep, machine] = await Promise.all([keeper(root, moduleId, id), readMachine(modulePaths(root, moduleId))]);
-  return keep(machine, answers);
+export async function previewUpdate(root: string, moduleId: string, id: string, answers?: UpdateAnswers): Promise<KeptWork & { draft: boolean }> {
+  const [keep, machine, [newest]] = await Promise.all([keeper(root, moduleId, id), readMachine(modulePaths(root, moduleId)), listProposals(root, moduleId)]);
+  return { ...keep(machine, answers), draft: draftOf(machine.motion, newest) !== null };
 }
 
 /**

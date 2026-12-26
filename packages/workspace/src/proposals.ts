@@ -8,7 +8,6 @@ import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { readCurrent } from "./machine.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
-import { currentRevision } from "./revisions.ts";
 
 /** proposals/p001/proposal.json, proposals/p002/proposal.json, … */
 const proposalsIn = (paths: ModulePaths): NumberedRecords => ({
@@ -55,13 +54,13 @@ export async function listProposals(root: string, moduleId: string): Promise<Pro
 }
 
 /**
- * Says of a proposal whether it is no draft any more: it is from before the last restore or update, or it
- * was made from another STEP file than the module is on, as by a run that started before either.
+ * Says of a proposal whether it is no draft any more: it, or the start of its run, is from before the last
+ * restore or update. A plain import ends no draft.
  */
-export async function pastProposals(root: string, moduleId: string): Promise<(proposal: Pick<ProposalListed, "id" | "revision">) => boolean> {
-  const [current, on] = await Promise.all([readCurrent(modulePaths(root, moduleId)), currentRevision(root, moduleId)]);
+export async function pastProposals(root: string, moduleId: string): Promise<(proposal: Pick<ProposalListed, "id" | "mark">) => boolean> {
+  const current = await readCurrent(modulePaths(root, moduleId));
   const last = current?.pastProposal ? numberOf(current.pastProposal) : 0;
-  return ({ id, revision }) => numberOf(id) <= last || (on !== null && revision !== on);
+  return ({ id, mark }) => numberOf(id) <= last || mark !== current?.mark;
 }
 
 /** The number in a proposal's id: 12 in "p012". */

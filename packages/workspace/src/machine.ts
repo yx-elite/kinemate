@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
 import { CurrentFile, LookFile, MotionFile, OldLookFile, PlacementFile } from "@kinemate/schema";
-import { StillChangingError } from "./errors.ts";
+import { ModuleSwitchedError, StillChangingError } from "./errors.ts";
 import { readJson, readUnlessBroken } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
@@ -79,14 +79,17 @@ export async function writeMachineCopy(files: MachineFiles, { motion, look, plac
   ]);
 }
 
+/** A new mark for a restore or an update (see `CurrentFile`). */
+export const newMark = (): string => randomUUID();
+
 /**
  * Puts the module on another STEP file and its motion, look and placement in one step, for its builder:
  * the one write of current.json, which holds them all. Until it, nothing changed, and from then on
  * everyone reads the new ones. Then each goes into its own file (`settle`). Fails with `LockLostError`
  * when someone took over before that write.
  */
-export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "format" | "mark">): Promise<void> {
-  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, { format: 1, ...current, mark: randomUUID() });
+export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "format">): Promise<void> {
+  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, { format: 1, ...current });
   // The switch is done. What stops this one, such as a full disk or a takeover, is left to the next write.
   await settle(held).catch(() => undefined);
 }
@@ -109,15 +112,15 @@ export async function settle(held: HeldLock): Promise<void> {
   await writeAsBuilder(held, paths.current, CurrentFile, settled);
 }
 
-/** The mark of the module's last switch, or "" before the first one. What a page saves goes with the mark it was shown with (see `settleFor`). */
+/** The mark of the module's last restore or update, or "" before the first one. What a page saves goes with the mark it was shown with (see `settleFor`). */
 export const switchMark = async (root: string, moduleId: string): Promise<string> => (await readCurrent(modulePaths(root, moduleId)))?.mark ?? "";
 
 /**
  * As `settle`, before a save made on a page that showed the module with the switch `madeOn`. Fails with
- * `StillChangingError` when another came since, such as a restore or an update in between: the save
- * may name parts of the other STEP file. Without `madeOn`, what is saved was made on the module as it is.
+ * `ModuleSwitchedError` when another came since: the save may name parts of the other STEP file. Without
+ * `madeOn`, what is saved was made on the module as it is.
  */
 export async function settleFor(held: HeldLock, madeOn: string | undefined): Promise<void> {
-  if (madeOn !== undefined && madeOn !== (await switchMark(held.root, held.moduleId))) throw new StillChangingError();
+  if (madeOn !== undefined && madeOn !== (await switchMark(held.root, held.moduleId))) throw new ModuleSwitchedError();
   await settle(held);
 }

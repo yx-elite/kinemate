@@ -13,7 +13,7 @@ import { modulePaths } from "./paths.ts";
 import { loadSettings, saveSettings, updateSettings } from "./settings-store.ts";
 import { addRecent, clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
-import { type LockOf, listRecentBuilders, loadHome } from "./workspace-summary.ts";
+import { type LockOf, listRecentBuilders, listSearchWorkspaces, loadHome } from "./workspace-summary.ts";
 
 useTempHome();
 let parent: string;
@@ -101,6 +101,17 @@ describe("loadHome", () => {
       ["Line A", "Beta"],
       ["Line A", "Gamma"],
     ]);
+  });
+
+  it("says which modules can't be read, instead of leaving them out", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    await addModule(a.path, "Alpha");
+    const { id } = await addModule(a.path, "Beta");
+    // From a newer Kinemate: refused at once, as a file is that the disk doesn't let you read.
+    await writeFile(modulePaths(a.path, id).current, '{ "format": 99 }');
+    const listed = { modules: [{ id: "alpha" }], broken: [{ folder: id, problem: expect.stringContaining("current.json") }], problem: null };
+    expect((await loadHome()).workspaces).toMatchObject([{ ...listed, count: 1 }]);
+    expect(await listSearchWorkspaces()).toMatchObject([listed]);
   });
 
   it("explains a workspace.json that can't be read", async () => {

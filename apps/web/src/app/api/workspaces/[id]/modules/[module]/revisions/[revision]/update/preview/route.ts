@@ -13,9 +13,9 @@ export const POST = defineRoute({
     const to = revisionOf(params);
     const [from, kept] = await Promise.all([currentRevision(root, moduleId), previewUpdate(root, moduleId, to, answers)]);
     if (!from) throw new ModelNotReadyError();
-    const { questions, changes, counts, parts, went, machine } = kept;
+    const { questions, changes, counts, parts, went, machine, draft } = kept;
     const things = [...(machine.motion?.belts ?? []), ...(machine.motion?.groups ?? [])].length;
     const asked = new Set(questions.flatMap((question) => question.things));
-    return { from, to, questions, changes, counts, parts, went: [...went], things, carried: things - asked.size };
+    return { from, to, questions, changes, counts, parts, went: [...went], things, carried: things - asked.size, draft };
   },
 });

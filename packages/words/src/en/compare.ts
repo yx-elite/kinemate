@@ -139,6 +139,8 @@ export const compare = {
       why: "Drawn {{by}}",
       same: "Same motion",
       sameWhy: "Only the drawing changed",
+      // The same, with the drawing read as another place on its travel: `at` is written out, such as "30 mm".
+      sameAt: "Same motion, drawn at {{at}}",
       moved: "Move with the drawing",
     },
     // New parts inside something that moves.

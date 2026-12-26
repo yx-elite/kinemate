@@ -15,7 +15,7 @@ export function readPlacement(root: string, moduleId: string): Promise<Placement
 
 /**
  * Saves the module's placement.json, for its builder. `madeOn` is the switch its page showed (`switchMark`).
- * Fails with `LockLostError` when someone took over, and with `StillChangingError` when the module was
+ * Fails with `LockLostError` when someone took over, and with `ModuleSwitchedError` when the module was
  * switched since, and then nothing is written.
  */
 export async function savePlacement(held: HeldLock, file: PlacementFile, madeOn?: string): Promise<void> {

@@ -243,7 +243,9 @@ export function choicesOf(question: UpdateQuestion, before: Before): Choice[] {
       const same: Choice = { value: "same", label: t("compare.ask.place.same"), why: t("compare.ask.place.sameWhy"), answer: "same" };
       const moved: Choice = { value: "moved", label: t("compare.ask.place.moved"), answer: "moved" };
       const both = outside ? [moved] : question.suggested === "same" ? [same, moved] : [moved, same];
-      return both.map((choice) => (choice.value === question.suggested ? { ...choice, suggested: true } : choice));
+      // The drawing may show it somewhere else on its travel just as well.
+      const others = (question.others ?? []).map((at): Choice => ({ value: `at-${at}`, label: t("compare.ask.place.sameAt", { at: amount(at, turn) }), answer: at }));
+      return [...both.map((choice) => (choice.value === question.suggested ? { ...choice, suggested: true as const } : choice)), ...others];
     }
     case "joins": {
       const withOne = (id: string): Choice => ({ value: id, label: t("compare.ask.joins.with", { name: thingName(before, id) }), answer: id });
@@ -255,6 +257,7 @@ export function choicesOf(question: UpdateQuestion, before: Before): Choice[] {
     case "way":
       return [
         { value: "now", label: axisText(question.suggested as Vec3, turn), suggested: true, answer: question.suggested },
+        ...(question.others ?? []).map((axis, at): Choice => ({ value: `other-${at}`, label: axisText(axis as Vec3, turn), answer: axis })),
         { value: "before", label: t("compare.ask.way.before"), why: axisText(question.from as Vec3, turn), answer: question.from },
       ];
     case "reach":
