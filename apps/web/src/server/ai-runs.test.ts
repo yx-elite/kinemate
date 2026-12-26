@@ -647,6 +647,42 @@ describe("chats with more than one turn", () => {
     expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
   });
 
+  it("says in one line that the timeline is the same as the last turn's, and tells it whole again once it changed or a turn was stopped", async () => {
+    const record = path.join(scratch, "runs.jsonl");
+    vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    await savedMotion();
+    const ask = async (message: string, chat?: string) => {
+      const { id } = await start([{ say: "Yes." }], message, { find: false, ...(chat && { chat }) });
+      await follow();
+      await settled();
+      return { id, asked: (await prompts(record)).at(-1)! };
+    };
+    const whole = /^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves/;
+    const same = /^The timeline now: exactly the one you were last given in this chat[^\n]*\n\n/;
+    const moveTo = async (to: number) => changeMotion(held, [{ change: "step", step: { ...PROPOSAL.cycle[0]!, do: "move", group: "stop1", to, time: 0.4, by: "you", profile: "air" } as never }]);
+
+    const { id, asked: first } = await ask("what moves?");
+    expect(first).toMatch(whole);
+    expect(first).toContain("What moves in this machine, from the module's newest saved proposal");
+    const { asked: again } = await ask("sure?", id);
+    expect(again).toMatch(same);
+    expect(again).toContain("What moves in this machine: still the saved proposal you were given in this chat.");
+    expect(again).not.toContain("- s1:");
+    expect(again).toMatch(/Now: The engineer says: sure\?$/);
+
+    await moveTo(20);
+    expect((await ask("and now?", id)).asked).toMatch(/^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 20 mm/);
+    expect((await ask("still?", id)).asked).toMatch(same);
+
+    // Stopped early: the session may not hold what that turn was told, so the next one is told it whole.
+    const { id: going } = await start([{ say: "Looking" }, { hang: true }], "wait", { find: false, chat: id });
+    await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events).slice(-2)).toContain("text"), { timeout: 10_000 });
+    runs.stop(infeed(), going);
+    await follow();
+    await settled();
+    expect((await ask("go on", id)).asked).toMatch(whole);
+  });
+
   it("gives a run going on the check of the motion as the engineer changes it, and the next turn reads the change too", async () => {
     const record = path.join(scratch, "runs.jsonl");
     vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);

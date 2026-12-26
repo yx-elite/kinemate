@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, newsOf, type PartBoxes, type Run, type RunSettings, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf, type WorkTold } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import {
   CHANGE_ACCEPTED,
@@ -192,6 +192,11 @@ type Current = {
    */
   rewound?: { id: string; sessions: string[] };
   ended: boolean;
+  /**
+   * The work the chat's session `session` was told in its last turn, once that turn is done, so the next one
+   * says only what changed. Not kept in the chat's file: after a restart the next turn tells it whole.
+   */
+  told?: WorkTold & { session: string };
   run?: Run;
   /** A stop asked for while the run was starting. */
   stopWith?: Parameters<Run["stop"]>[0];
@@ -328,7 +333,7 @@ export function createRuns({
       previous && cut !== undefined
         ? rewound(previous, cut, turn) ?? { ...fresh(), rewound: { id: previous.id, sessions: sessionsOf(previous.events) } }
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, rewound: undefined, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined }
+          ? { ...previous, turn, ended: false, rewound: undefined, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined, told: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
@@ -350,8 +355,9 @@ export function createRuns({
       // A rewound chat starts a new session: the old one remembers the turns after the cut.
       const session = current.rewound ? undefined : sessionOf(current.events);
       const fresh = turnMessage({ ...turn, screen, ...known });
-      const resumed = session && { message: turnMessage({ ...turn, screen, ...known, earlier: undefined }), resume: session.id, before: session.total, fresh };
-      await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) });
+      const news = newsOf(known, session && previous?.told?.session === session.id ? previous.told : undefined);
+      const resumed = session && { message: turnMessage({ ...turn, screen, ...known, ...news, earlier: undefined }), resume: session.id, before: session.total, fresh };
+      await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) }, { timeline: known.timeline, saved: known.saved });
     } catch (error) {
       if (!current.run) {
         // The chat you rewound is still whole on the disk, so nothing of the new one stays beside it.
@@ -447,7 +453,7 @@ export function createRuns({
    * is what the run starts from: its first message, the chat's folder, and the session it resumes,
    * with the message for when it can't.
    */
-  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, parts: PartBoxes | undefined, told: Pick<RunSettings, "message" | "work" | "resume" | "before" | "fresh">) {
+  async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, parts: PartBoxes | undefined, told: Pick<RunSettings, "message" | "work" | "resume" | "before" | "fresh">, workNow: WorkTold) {
     const startedAt = clock();
     const chatStartedAt = Date.parse(current.startedAt);
     const { choice } = current.turn;
@@ -530,6 +536,9 @@ export function createRuns({
       }
       if (event.type === "end") {
         current.ended = true;
+        // A turn that ended early may not have reached the session, so the next one tells the work whole.
+        const session = event.end === "done" ? sessionOf(current.events) : undefined;
+        current.told = session && { ...workNow, session: session.id };
         if (event.log) console.error(`A run of Kinora's failed: ${event.message}\n${event.log.join("\n")}`);
       }
       wake();

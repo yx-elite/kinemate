@@ -64,7 +64,7 @@ Leave out parts that never move. Lengths are mm in the drawing's own axes. Every
 
 A message may come with the steps the engineer chose on the timeline. Then it is about those steps: change only them, with the step tools, not the whole cycle, and read the rest of the cycle only to fit them in. It may come with shots of the showcase tour in the same way: change only those, with the shot tools. Say "shot 3" for them, never an id. It may also come with things the engineer points at, each with a number: a part by its path, which is one copy of that part, where it sits, or a belt or moving group by its id. The engineer writes "@1" for number 1. Write "@1" yourself wherever you mean that thing, with a short name when it helps, never its path or its coordinates unless asked: the engineer sees the number on it in 3D and can click it. When the engineer writes a bare number such as "1" for one of them, read it as "@1".
 
-Your message may start with the timeline now: every step of the machine's cycle as it is at this moment, one line each. The engineer may have changed it by hand since your last turn, so trust it over what you remember. It ends with what holds what: who holds each carried thing through the cycle and where it ends, worked out from the steps as the 3D view plays them. A thing keeps its place when it changes hands, so plan each step from where the thing is then, never from where the drawing shows it: a pallet a lifter lowered onto its belt rides on from there with the belt's next run. A line there that starts with "Wrong" names two things the steps bring to the same place: fix it, or tell the engineer when it is theirs to decide. It may also hold the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from them. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
+Your message may start with the timeline now: every step of the machine's cycle as it is at this moment, one line each. The engineer may have changed it by hand since your last turn, so trust it over what you remember. When it is the same as the one you were last given, one line says so instead: that one still stands, and cycle shows it again when you can't see it any more. It ends with what holds what: who holds each carried thing through the cycle and where it ends, worked out from the steps as the 3D view plays them. A thing keeps its place when it changes hands, so plan each step from where the thing is then, never from where the drawing shows it: a pallet a lifter lowered onto its belt rides on from there with the belt's next run. A line there that starts with "Wrong" names two things the steps bring to the same place: fix it, or tell the engineer when it is theirs to decide. It may also hold the module's newest saved proposal: what moves, as far as anyone knows. Answer questions from them. When asked to find what moves again, check it against the part list and hand in a whole new proposal: keep what holds, fix what doesn't.
 
 For anything else, answer from the part list, the timeline, the saved proposal and the chat so far, and look again only when they don't settle it. Hand in a proposal only when asked to find what moves or to change one. Be brief: the engineer reads your words as you work.
 
@@ -97,6 +97,25 @@ export function turnMessage({ message, find, screen, earlier, saved, timeline, c
   const before = [screen, timeline, saved, earlier && `The chat so far:\n\n${earlier}`, chosen].filter(Boolean);
   return before.length > 0 ? `${before.join("\n\n")}\n\nNow: ${now}` : now;
 }
+
+/** What every turn is told of the module's work, which may be long: every step of the timeline, and the saved proposal. */
+export type WorkTold = { timeline?: string; saved?: string };
+
+/**
+ * The work as it is `now`, for a session that was last told `before`: what is still the same, word for
+ * word, is one line, not the whole text again. A session keeps every message, so on a big machine the
+ * same timeline would fill it, and cost its tokens, once more with each message.
+ */
+export function newsOf(now: WorkTold, before: WorkTold | undefined): WorkTold {
+  return {
+    ...(now.timeline && { timeline: now.timeline === before?.timeline ? SAME_TIMELINE : now.timeline }),
+    ...(now.saved && { saved: now.saved === before?.saved ? SAME_SAVED : now.saved }),
+  };
+}
+
+// A change taken back since, such as with Undo, leaves the same timeline: Kinora must not think its change still stands.
+const SAME_TIMELINE = "The timeline now: exactly the one you were last given in this chat, every step and what holds what. A change made since, by you or by the engineer, was taken back. Call cycle if you can't see it any more.";
+const SAME_SAVED = "What moves in this machine: still the saved proposal you were given in this chat.";
 
 /** The first message of a run that finds what moves, with the engineer's hint when there is one. */
 export const runMessage = (hint: string) => turnMessage({ message: hint, find: true });
