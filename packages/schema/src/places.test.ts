@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { MotionFile, type MotionStep } from "./index.ts";
-import { type DrawnBox, inside, movedPoint, moverOf, placesOf } from "./places.ts";
+import { boxAround, boxesAround, type DrawnBox, inside, movedPoint, moverOf, placesOf } from "./places.ts";
 
 // A small line, up along Y: the top belt carries pallets toward −X past Station 1 (x 500) to
 // Station 2 (x 0), where a pop-up under the belt lifts the pallet 70 mm of its 80 mm stroke: it
@@ -503,5 +503,57 @@ describe("paths inside others", () => {
     expect(moverOf(movers, "Line/Arm:1/Gripper:1/Finger:2")?.id).toBe("arm");
     expect(moverOf(movers, "Line/Arm:1")).toBeUndefined();
     expect(moverOf(movers, "Line/Frame:1")).toBeUndefined();
+  });
+});
+
+describe("boxes from the part list", () => {
+  const at = (x: number): DrawnBox => [[x, 0, 0], [x + 1, 1, 1]];
+
+  it("goes round the parts a mover names and those inside a sub-assembly it names", () => {
+    const parts = [
+      { path: "Line/Motor:1", box: at(0) },
+      { path: "Line/Motor:10", box: at(50) },
+      { path: "Line/Lift:1/Plate:1", box: at(10) },
+      { path: "Line/Lift:1/Frame:1/Foot:2", box: at(20) },
+    ];
+    const boxes = boxesAround(
+      [
+        { id: "motor", parts: ["Line/Motor:1"] },
+        { id: "lift", parts: ["Line/Lift:1"] },
+        // One part may be in two movers, such as a product and its copy, and a mover may name it twice.
+        { id: "plate", parts: ["Line/Lift:1/Plate:1", "Line/Lift:1/Plate:1"] },
+        { id: "gone", parts: ["Line/Belt:1"] },
+      ],
+      parts,
+    );
+    expect([...boxes]).toEqual([
+      ["motor", at(0)],
+      ["lift", [[10, 0, 0], [21, 1, 1]]],
+      ["plate", at(10)],
+    ]);
+    expect(boxAround(["Line"], parts)).toEqual([[0, 0, 0], [51, 1, 1]]);
+    expect(boxAround(["Line/Belt:1"], parts)).toBeUndefined();
+  });
+
+  it("gives what comparing every part with every name gives, looking at each part only a few times", () => {
+    const parts = Array.from({ length: 3000 }, (_, index) => ({ path: `Line/Cell:${index % 7}/Unit:${index % 91}/Part:${index}`, box: at((index * 7919) % 5000) }));
+    let looks = 0;
+    const counted = parts.map(({ path, box }) => ({
+      get path() {
+        looks++;
+        return path;
+      },
+      box,
+    }));
+    const movers = Array.from({ length: 60 }, (_, index) => ({
+      id: `m${index}`,
+      parts: [...parts.filter((_, part) => part % 60 === index).map(({ path }) => path), `Line/Cell:${index % 7}/Unit:${index}`],
+    }));
+    const slow = movers.map(({ id, parts: names }) => {
+      const found = parts.filter(({ path }) => names.some((name) => inside(path, name))).map(({ box }) => box);
+      return [id, [0, 1].map((end) => [0, 1, 2].map((axis) => Math[end === 0 ? "min" : "max"](...found.map((box) => box[end]![axis]!))))];
+    });
+    expect([...boxesAround(movers, counted)]).toEqual(slow);
+    expect(looks).toBeLessThanOrEqual(parts.length);
   });
 });

@@ -157,7 +157,11 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   cards Kinora sends you to. Kinora answers in the language you write in, or the one you ask for. The rule is
   the last part of its instructions. See [languages.md](languages.md).
 - **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
-  changed the timeline by hand since the last turn. Every step of `motion.json`, one line each: its
+  changed the timeline by hand since the last turn. When it is still the same, word for word, as the
+  chat's session was told in its last turn, one line says so (`SAME_TIMELINE`): the session keeps every message, so a long
+  timeline would fill it once more each time. A turn that was stopped or failed, a new session and a restart
+  of Kinemate make the next turn tell it whole. So does a draft that waits beside the accepted motion: Claude Code
+  may shorten the start of a long chat, and the `cycle` tool gives only the draft then. Every step of `motion.json`, one line each: its
   id, what moves, from where and where to (a group starts the cycle where the drawing shows it, so a
   move to where it stands already shows as one), with the group's travel, when it starts (first, after or with a step,
   and the wait), its time and whether it is a guess, when it runs in the cycle, its profile, who set
@@ -204,6 +208,9 @@ hour, so a follow-up within the hour mostly reads it. After an hour, or with ano
 cache is written again at full price. A chat that goes on for many turns gets dearer per turn, and
 Claude Code compacts it when it gets too long. The summary was cheaper, but Kinora forgot why it
 decided what it did, and looked at the same parts again.
+A timeline that is still the same goes as one line for this reason too: on a cell with 10,264 parts and
+114 steps, a short question in a chat that goes on wrote 18,250 new tokens (US $0.16) with the whole
+timeline, and about 135 (US $0.012) without (Opus 5.5, 26 December 2026).
 
 **After a restart** the chat goes on. When the helper has no chat of the module in memory, the next
 news reads the module's newest chat back from its file (`readModuleChat`), so the page shows it,

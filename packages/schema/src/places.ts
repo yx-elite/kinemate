@@ -553,21 +553,40 @@ export const inside = (path: string, other: string) => path === other || path.st
 export const moverOf = <T extends { parts: readonly string[] }>(movers: readonly T[], path: string): T | undefined => movers.find((mover) => mover.parts.some((part) => inside(path, part)));
 
 /**
- * The box as drawn around the parts at `paths`, and the parts inside a sub-assembly one names, from
- * the part list's boxes. None when none of them has a box.
+ * The box as drawn of each of `movers`, by its id: around the parts it names, and the parts inside a
+ * sub-assembly it names, from the part list's boxes. One none of whose parts has a box is left out.
+ * Goes through the part list once for all of them, and looks each part up by its path and the
+ * sub-assemblies it is in: comparing every part with every name took seconds on a big machine.
  */
-export function boxAround(paths: readonly string[], parts: readonly { path: string; box: DrawnBox }[]): DrawnBox | undefined {
-  const low = [Infinity, Infinity, Infinity];
-  const high = [-Infinity, -Infinity, -Infinity];
-  for (const part of parts) {
-    if (!paths.some((path) => inside(part.path, path))) continue;
-    for (let axis = 0; axis < 3; axis++) {
-      low[axis] = Math.min(low[axis], part.box[0][axis]);
-      high[axis] = Math.max(high[axis], part.box[1][axis]);
+export function boxesAround(movers: readonly { id: string; parts: readonly string[] }[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
+  const boxes = movers.map(({ id }) => ({ id, low: [Infinity, Infinity, Infinity], high: [-Infinity, -Infinity, -Infinity] }));
+  const naming = new Map<string, typeof boxes>();
+  for (const [index, mover] of movers.entries()) {
+    for (const path of mover.parts) {
+      const named = naming.get(path);
+      if (named) named.push(boxes[index]!);
+      else naming.set(path, [boxes[index]!]);
     }
   }
-  return low[0] === Infinity ? undefined : [low as unknown as Point, high as unknown as Point];
+  for (const { path, box } of parts) {
+    // The part itself, then each sub-assembly it is in, from the inside out.
+    for (let end = path.length; end > 0; end = path.lastIndexOf("/", end - 1)) {
+      for (const { low, high } of naming.get(path.slice(0, end)) ?? []) {
+        for (let axis = 0; axis < 3; axis++) {
+          low[axis] = Math.min(low[axis]!, box[0][axis]!);
+          high[axis] = Math.max(high[axis]!, box[1][axis]!);
+        }
+      }
+    }
+  }
+  return new Map(boxes.flatMap(({ id, low, high }) => (low[0] === Infinity ? [] : [[id, [low as unknown as Point, high as unknown as Point]] as const])));
 }
+
+/**
+ * The box as drawn around the parts at `paths`, and the parts inside a sub-assembly one names, from
+ * the part list's boxes. None when none of them has a box. For many movers, use `boxesAround`.
+ */
+export const boxAround = (paths: readonly string[], parts: readonly { path: string; box: DrawnBox }[]): DrawnBox | undefined => boxesAround([{ id: "", parts: paths }], parts).get("");
 
 /**
  * The box as drawn of each group the cycle places by its box, the carried things and the slides and
@@ -575,15 +594,11 @@ export function boxAround(paths: readonly string[], parts: readonly { path: stri
  * box is left out. The helper works the cycle out with these; the 3D view measures its own from the
  * model.
  */
-export function boxesOf(groups: readonly PlayedGroup[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> {
-  const boxes = new Map<string, DrawnBox>();
-  for (const group of groups) {
-    if (group.kind !== "carried" && !group.carries) continue;
-    const box = boxAround(group.parts, parts);
-    if (box) boxes.set(group.id, box);
-  }
-  return boxes;
-}
+export const boxesOf = (groups: readonly PlayedGroup[], parts: readonly { path: string; box: DrawnBox }[]): Map<string, DrawnBox> =>
+  boxesAround(
+    groups.filter((group) => group.kind === "carried" || group.carries),
+    parts,
+  );
 
 /** The middle of a box as drawn. */
 export const boxMiddle = middle;
