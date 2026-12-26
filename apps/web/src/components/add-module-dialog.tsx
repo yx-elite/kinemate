@@ -1,6 +1,6 @@
 "use client";
 
-import { moduleIdFor, moduleNameProblem } from "@kinemate/schema";
+import { moduleIdFor, moduleNameProblem, NAME_MAX } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type ReactElement, useState } from "react";
 import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
@@ -17,7 +17,7 @@ import { isStepFile, nameFromFile } from "@/lib/import-step";
 
 export function AddModuleDialog({ workspaceId, trigger }: { workspaceId: string; trigger: ReactElement }) {
   return (
-    <AppDialog trigger={trigger} split>
+    <AppDialog trigger={trigger} size="form">
       {(_, goTo) => <AddModuleForm workspaceId={workspaceId} goTo={goTo} />}
     </AppDialog>
   );
@@ -56,7 +56,7 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
       }}
     >
       <SplitSheet
-        side={<StepPicker title={file?.name ?? t("shell.addModule.drop")} detail={file ? t("shell.addModule.chosen", { size: fileSize(file.size) }) : t("shell.addModule.orClick")} disabled={action.pending} onFile={choose} className="dialog-drop min-h-[212px]" />}
+        side={<StepPicker title={file?.name ?? t("shell.addModule.drop")} detail={file ? t("shell.addModule.chosen", { size: fileSize(file.size) }) : t("shell.addModule.orClick")} disabled={action.pending} onFile={choose} className="dialog-drop min-h-[212px] px-3" />}
         title={t("shell.addModule.title")}
         description={t("shell.addModule.about")}
       >
@@ -70,6 +70,7 @@ export function AddModuleForm({ workspaceId, goTo }: { workspaceId: string; goTo
             }}
             problem={problem ?? action.error}
             placeholder={t("shell.addModule.nameExample")}
+            most={NAME_MAX}
             disabled={action.pending || made}
           />
           <ErrorNote>{refused}</ErrorNote>

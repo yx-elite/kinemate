@@ -92,7 +92,7 @@ export function UsagePage({ initial, pageSize }: { initial: UsageReport; pageSiz
         {report.byProvider.length > 0 && <ByProvider rows={report.byProvider} chosen={keep.provider} />}
       </SectionCard>
 
-      <SectionCard title={t("usage.chart.title")} description={t(`usage.chart.about.${range}`)} actions={<Segmented label={t("usage.chart.count")} size="sm" value={metric} onChange={setMetric} choices={metrics()} />}>
+      <SectionCard title={t("usage.chart.title")} actions={<Segmented label={t("usage.chart.count")} size="sm" value={metric} onChange={setMetric} choices={metrics()} />}>
         <div className="p-4">
           <UsageChart range={report.range} buckets={report.buckets} metric={metric} />
         </div>

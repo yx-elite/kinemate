@@ -5,7 +5,7 @@
 export const provider = {
   // The AI that {{agent}} runs on: one choice of several.
   name: "AI provider",
-  runsOn: "{{agent}} runs on {{program}}, your own copy on this computer.",
+  runsOn: "{{agent}} runs on your own {{program}}.",
   notSetUp: "Not set up yet. Pick the AI that runs {{agent}}.",
   // The AI you use in one line, in the side panel, its menu and Settings.
   line: {
@@ -14,10 +14,10 @@ export const provider = {
     setUp: "Set up AI",
     // `program` is its name, often with its version, such as "Claude Code 2.1.337".
     ready: "{{program}} · ready",
-    problem: "{{program}} · needs a fix",
+    problem: "{{program}} · needs attention",
   },
   // The small menu of the AI: its title, and the line under it.
-  menu: { title: "AI", notSetUp: "AI not set up", choose: "Choose how Kinemate talks to the AI." },
+  menu: { title: "AI", notSetUp: "AI not set up", choose: "Choose how Kinemate connects to the AI." },
   // A way to the AI, listed beside programs such as Codex: you pay with a key instead of a plan.
   apiKey: "API key",
   // How an AI is doing, in a word or two.
@@ -33,7 +33,7 @@ export const provider = {
     missing: "Not installed",
     "signed-out": "Not signed in",
     "too-old": "Needs an update",
-    problem: "Needs a fix",
+    problem: "Needs attention",
   },
   // One line under the status.
   detail: {
@@ -57,7 +57,7 @@ export const provider = {
     paste: "Paste your {{service}} API key",
     field: "Your API key",
     check: "Check key",
-    about: "Saved in your keychain once it answers a test question.",
+    about: "Saved in your keychain once it passes a test.",
     kept: "Kept in this computer's keychain, never in a file.",
     saved: "Saved in your keychain",
     // Two buttons: from now on the AI gets in with your key, or with your sign-in.
@@ -77,7 +77,7 @@ export const provider = {
   model: {
     name: "Model",
     // The bar is the row under the chat, with the box you write in.
-    about: "What {{agent}} runs on. The chat's bar changes it too.",
+    about: "You can also change it in the chat.",
     noList: "{{program}} can't list its models, so it picks one itself.",
     ownDefault: "Its own default",
     asking: "Asking {{program}}…",
@@ -93,15 +93,15 @@ export const provider = {
     browser: "Finish signing in in your browser.",
     // The spoken name of the turning ring beside it.
     waiting: "Waiting",
-    timedOut: "Kinemate stopped waiting after 5 minutes. Sign in again when you are ready.",
+    timedOut: "Sign-in timed out after 5 minutes. Sign in again.",
     // Under the Sign in button. `command` is a command to copy.
     orRun: "Or open a terminal and run {{command}}",
   },
   signOut: {
     name: "Sign out",
     ask: "Sign out of {{program}}?",
-    about: "Kinemate runs {{command}} in your own {{program}}.",
-    warning: "This signs {{program}} out on this computer, including in your terminal and other apps. You can sign in again any time.",
+    about: "Runs {{command}}.",
+    warning: "Also signs you out in the terminal and other apps.",
     done: "Signed out of {{program}}",
   },
   // The checks of an AI, one line each with a tick.

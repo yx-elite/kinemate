@@ -16,7 +16,7 @@ export const ai = {
     // `time` is a weekday and a time, such as "Monday 3:00 PM".
     resetsOn: "It resets on {{time}}.",
     billing: "Your API account has no credit.",
-    tooOld: "Your {{program}} is too old for Kinemate.",
+    tooOld: "Kinemate doesn't support your version of {{program}}.",
     update: "Update {{program}} to version {{version}} or newer.",
     updateFrom: "Update {{program}} to version {{version}} or newer. This one is {{found}}.",
     keychain: "The keychain didn't let Kinemate save or read your key.",
@@ -26,7 +26,7 @@ export const ai = {
     testKeyFirst: "Test the key before Kinemate saves it.",
     takesNoKey: "This AI takes no API key.",
     noCheck: '{{program}} has no "{{check}}" check.',
-    notAsAsked: "{{program}} answered, but not as asked: {{words}}",
+    notAsAsked: "{{program}} gave an unexpected answer: {{words}}",
     noAnswer: "{{program}} couldn't answer.",
     noAnswerWithin: "{{program}} didn't answer within {{seconds}} seconds.",
     stoppedWithoutAnswer: "{{program}} stopped without an answer.",
@@ -83,8 +83,8 @@ export const ai = {
     installFirst: "Kinemate can't find {{program}} on this computer. Install it, then try again.",
     signInFirst: "{{program}} is installed, but you are not signed in. Open a terminal, run {{command}}, then try again.",
     signInAgain: "{{program}} says you are not signed in. Sign in, then try again.",
-    noPrice: "Kinemate has no price for the model {{model}}, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.",
-    noPriceForDefault: "Kinemate has no price for this AI's default model, so it can't stop a run at your spending limit. Pick a model it knows, or turn the limit off in Settings › AI.",
+    noPrice: "No price is known for {{model}}, so the spending limit can't work. Choose another model, or turn the limit off in Settings › AI.",
+    noPriceForDefault: "No price is known for this AI's default model, so the spending limit can't work. Choose another model, or turn the limit off in Settings › AI.",
     // `why` is another program's own words.
     proposalNotSaved: "Kinemate couldn't save the proposal: {{why}}",
     notStopped: "Kinemate couldn't end the program: {{why}}",
@@ -92,20 +92,20 @@ export const ai = {
     // {{agent}} looks at the machine and changes its motion through a small program of Kinemate's own, its tools.
     toolboxMissing: "{{agent}}'s tools didn't start. Restart Kinemate. If it happens again, install it again.",
     refused: "The model refused the request.",
-    tooLong: "The model reached the most it may write in one answer.",
+    tooLong: "The model reached its output limit for one answer.",
     tooManySteps: "{{agent}} took too many steps in one turn.",
     unknownEnd: "The turn ended for a reason Kinemate doesn't know: {{reason}}.",
     noReason: "{{program}} ended the turn without saying how.",
     withError: "{{program}} ended the turn with an error.",
     stoppedWithError: "{{program}} stopped with an error.",
     noThread: "{{program}} opened no thread.",
-    noResume: "{{program}} can't go on from a session.",
+    noResume: "{{program}} can't resume a session.",
     noInstructions: "This version of {{program}} can't take {{agent}}'s instructions. Update {{program}}, then try again.",
   },
   // Why something in the chat with {{agent}} can't be done now.
   chat: {
     setUpFirst: "Set up the AI in Settings first.",
-    writeFirst: "Write something for {{agent}} first.",
+    writeFirst: "Type a message for {{agent}} first.",
     // `module` is the name of a part of the machine someone builds, such as "Infeed".
     busy: "{{agent}} is already working in {{module}}. This computer runs one at a time.",
     stillWorking: "{{agent}} is still working in this chat. Stop it first, then delete the chat.",
@@ -118,14 +118,14 @@ export const ai = {
     answeredLate: "Your answer came too late: {{agent}} went on without it.",
     nothingToUndo: "There is no change of {{agent}}'s left to undo in this chat.",
     // `names` are steps or camera shots, and `count` how many.
-    undoClash_one: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change it by hand instead.",
-    undoClash_other: "Nothing was undone: {{names}} changed after {{agent}}'s change, and undoing it would lose that edit. Change them by hand instead.",
+    undoClash_one: "Not undone: {{names}} changed after {{agent}}'s change, and that edit would be lost. Change it manually instead.",
+    undoClash_other: "Not undone: {{names}} changed after {{agent}}'s change, and those edits would be lost. Change them manually instead.",
     // The person deleted the showcase tour that {{agent}} had changed.
-    tourGone: "Nothing was undone: you deleted the tour {{agent}} changed. Undo that first.",
+    tourGone: "Not undone: you deleted the tour {{agent}} changed. Undo that first.",
     // A version was restored, or the module was updated to another STEP file, since that change.
-    undoOutdated: "Nothing was undone: {{agent}} made this change on an earlier version or STEP file.",
+    undoOutdated: "Not undone: {{agent}} made this change on an earlier version or STEP file.",
     // Stands for a message with no words that asked {{agent}} to find what moves.
-    findWhatMoves: "Find what moves",
+    findWhatMoves: "Detect motion",
   },
   // What {{agent}} does now, one line in the chat for each step. "Step" and "shot" as on the timeline.
   doing: {
@@ -135,7 +135,7 @@ export const ai = {
     searching: 'Searching for "{{words}}"',
     onePlace: "Looking at the parts in one place",
     asking: "Asking you a question",
-    handingIn: "Handing in what moves",
+    handingIn: "Submitting the detected motion",
     readingCycle: "Reading the cycle",
     changingSteps_one: "Changing a step",
     changingSteps_other: "Changing {{count}} steps",
@@ -161,7 +161,7 @@ export const ai = {
     addingShot: "Adding a shot",
     removingShot: "Removing a shot",
     // Out of the film of the tour, or in it again.
-    hidingParts: "Changing what the film hides",
+    hidingParts: "Changing what the tour hides",
     searchingWeb: "Searching the web",
     searchingWebFor: "Searching the web for {{words}}",
     // `site` is a website, such as "example.com".
@@ -178,7 +178,7 @@ export const ai = {
     run: "go to {{from}} → {{to}}",
     // Who holds a carried thing, such as a pallet: a belt, a moving group or the ground.
     pass: "who holds it {{from}} → {{to}}",
-    at: "show up at {{from}} → {{to}}",
+    at: "appear at {{from}} → {{to}}",
     time: "time {{from}} s → {{to}} s",
     profile: "profile {{from}} → {{to}}",
     axis: "its group's axis {{from}} → {{to}}",
@@ -189,9 +189,9 @@ export const ai = {
     // A point or a way in 3D.
     point: "({{x}}, {{y}}, {{z}})",
     // How a move speeds up and slows down, as the person drew it.
-    ownProfile: "own ({{up}}% speeding up, {{down}}% slowing down)",
+    ownProfile: "custom ({{up}}% accelerating, {{down}}% decelerating)",
     // With soft corners: each change of speed is an S-curve and not a straight ramp.
-    ownSoftProfile: "own ({{up}}% speeding up, {{down}}% slowing down, {{soft}}% soft)",
+    ownSoftProfile: "custom ({{up}}% accelerating, {{down}}% decelerating, {{soft}}% S-curve)",
   },
   // What changes of a belt or a moving group. `id` is its name, or the word `it`.
   group: {
@@ -199,7 +199,7 @@ export const ai = {
     on: "what {{id}} is mounted on",
     carries: "what {{id}} carries",
     startsAt: "where {{id}} starts",
-    spins: "whether {{id}} spins",
+    spins: "whether {{id}} rotates continuously",
     drivenBy: "what drives {{id}}",
     pinnedTo: "what {{id}} is pinned to",
     speed: "the speed of {{id}}",

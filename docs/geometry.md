@@ -79,13 +79,13 @@ first, `cut`:
 
 | Step | On screen | What it does | Progress |
 |---|---|---|---|
-| `cut` | Cutting into pieces | Only for a file too big to read whole: cuts it into pieces (see [Piece by piece](#piece-by-piece)) | A real count of pieces |
+| `cut` | Splitting the file | Only for a file too big to read whole: cuts it into pieces (see [Piece by piece](#piece-by-piece)) | A real count of pieces |
 | `read` | Reading the file | OpenCascade reads the STEP text | An estimate |
 | `shapes` | Building shapes | OpenCascade builds every shape | An estimate |
-| `triangles` | Making triangles | OpenCascade turns each different shape into triangles, within 0.6 mm | A real count, in 20 batches |
-| `parts` | Making the part list | Kinemate measures each different shape | A real count, such as "412 of 991 shapes" |
-| `model` | Making the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | A moving bar, with no count or time |
-| `far` | Making the far view | The pack program makes a lighter copy for far away | A moving bar, with no count or time |
+| `triangles` | Creating the mesh | OpenCascade turns each different shape into triangles, within 0.6 mm | A real count, in 20 batches |
+| `parts` | Creating the part list | Kinemate measures each different shape | A real count, such as "412 of 991 shapes" |
+| `model` | Creating the 3D model | The worker writes a raw GLB, then the pack program compresses it and shares repeated parts | A moving bar, with no count or time |
+| `far` | Creating the low-detail model | The pack program makes a lighter copy for far away | A moving bar, with no count or time |
 
 When this computer has processed the same STEP file before, `read` opens the
 [fast reopen copy](#the-fast-reopen-copy) instead, and `shapes` is skipped.
@@ -198,7 +198,7 @@ one line, such as "This file needs about 19 GB of memory and this computer has 1
 is the same part list and the same 3D model as a whole read, with `"mode": "pieces"` in
 `model.json`.
 
-1. **Cut** (`cut`, "Cutting into pieces"). The worker reads the STEP text, without OpenCascade,
+1. **Cut** (`cut`, "Splitting the file"). The worker reads the STEP text, without OpenCascade,
    and plans the pieces. A piece holds whole sub-assemblies. Each piece may hold as many bytes of
    STEP as the largest file that fits whole, by the memory rule: about 1.47 GB on 16 GB. A
    sub-assembly too big for one piece is split one level deeper, into its own sub-assemblies, as

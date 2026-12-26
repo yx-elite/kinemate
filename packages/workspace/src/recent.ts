@@ -1,12 +1,14 @@
 import { createHash, randomUUID } from "node:crypto";
 import { stat } from "node:fs/promises";
 import os from "node:os";
+import path from "node:path";
 import { type RecentWorkspace, WorkspaceFile } from "@kinemate/schema";
 import { catchKinemateError, KinemateError, WorkspaceNotFoundError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
+import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { driveOf } from "./location.ts";
-import { workspacePaths } from "./paths.ts";
+import { isWorkspaceFolder, workspacePaths } from "./paths.ts";
 import { loadSettings, updateSettings } from "./settings-store.ts";
 
 const MAX_RECENT = 100;
@@ -65,7 +67,7 @@ async function compare(entry: RecentWorkspace, root: string): Promise<Found> {
 }
 
 /** True when both paths lead to one folder on the disk, such as a drive letter and its network path, or a link. */
-async function sameFolder(a: string, b: string): Promise<boolean> {
+export async function sameFolder(a: string, b: string): Promise<boolean> {
   const [one, two] = await Promise.all([a, b].map((folder) => stat(folder, { bigint: true }).catch(() => undefined)));
   // A few network drives give every folder the number 0, which says nothing.
   return one !== undefined && two !== undefined && one.ino > 0 && one.ino === two.ino && one.dev === two.dev;
@@ -88,7 +90,7 @@ export async function idOnList(root: string, fileId: string): Promise<string> {
  * drive that comes back shows its workspaces again.
  */
 export async function listRecent(): Promise<RecentWorkspace[]> {
-  const { recentWorkspaces } = await loadSettings();
+  const recentWorkspaces = await Promise.all((await loadSettings()).recentWorkspaces.map(whereNow));
   const present = await Promise.all(recentWorkspaces.map((entry) => exists(workspacePaths(entry.path).file)));
   return recentWorkspaces
     .filter((_, index) => present[index])
@@ -109,5 +111,40 @@ export async function clearRecent(): Promise<void> {
 export async function findWorkspacePath(id: string): Promise<string> {
   const entry = (await loadSettings()).recentWorkspaces.find((candidate) => candidate.id === id);
   if (!entry) throw new WorkspaceNotFoundError();
-  return entry.path;
+  return (await whereNow(entry)).path;
+}
+
+/** When each entry whose folder is gone was last looked for, by its path, and how long it then rests, in milliseconds: a page asks every few seconds. */
+const looked = new Map<string, number>();
+const LOOK_AGAIN = 10_000;
+
+/**
+ * The entry with the place its folder has now. A teammate who renames a workspace in Kinemate renames its folder too, so it
+ * is gone from the place this computer knows. The folder beside it that lists the old name (`folders` of workspace.json)
+ * is the same one, and the list follows it. Its folder may not have its newest name yet, so of the listed names the last one that is
+ * there counts. A copy lists the old name too, but has a name of its own, so it is never taken.
+ */
+async function whereNow(entry: RecentWorkspace): Promise<RecentWorkspace> {
+  const there = await readJson(workspacePaths(entry.path).file, WorkspaceFile).catch(() => "unreadable" as const);
+  if (there === "unreadable" || (there && holds(entry, there.id))) {
+    looked.delete(entry.path);
+    return entry;
+  }
+  if (Date.now() - (looked.get(entry.path) ?? -Infinity) < LOOK_AGAIN) return entry;
+  looked.set(entry.path, Date.now());
+  const [parent, was] = [path.dirname(entry.path), path.basename(entry.path)];
+  const beside = (await readFolder(parent).catch(() => [])).filter(({ name }) => name !== was && isWorkspaceFolder(name));
+  for (const { name } of beside) {
+    const folder = path.join(parent, name);
+    const file = await readJson(workspacePaths(folder).file, WorkspaceFile).catch(() => undefined);
+    if (!file || !holds(entry, file.id) || !file.folders?.includes(was)) continue;
+    if (file.folders.findLast((listed) => beside.some((each) => each.name === listed)) !== name) continue;
+    const { recentWorkspaces } = await updateSettings((settings) => {
+      // Opened by its new path already: that entry stands for it.
+      const taken = settings.recentWorkspaces.some(({ path: known }) => known === folder);
+      return taken ? settings : { ...settings, recentWorkspaces: settings.recentWorkspaces.map((each) => (each.id === entry.id ? { ...each, path: folder } : each)) };
+    });
+    return recentWorkspaces.find(({ id }) => id === entry.id) ?? entry;
+  }
+  return entry;
 }

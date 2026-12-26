@@ -73,13 +73,10 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
     );
   };
   return (
-    <SectionCard titleId="history-title" title={t("versions.history.title")} description={t("versions.history.about")}>
+    <SectionCard titleId="history-title" title={t("versions.history.title")}>
       {list &&
         (list.events.length === 0 ? (
-          <div className="flex flex-col items-center gap-1 px-card py-10 text-center">
-            <h3 className="text-sm font-medium">{t("versions.history.none")}</h3>
-            <p className="max-w-[46ch] text-sm text-pretty text-muted-foreground">{t("versions.history.noneAbout")}</p>
-          </div>
+          <h3 className="px-card py-10 text-center text-sm font-medium">{t("versions.history.none")}</h3>
         ) : (
           <>
             <div className="divide-y divide-border/50">

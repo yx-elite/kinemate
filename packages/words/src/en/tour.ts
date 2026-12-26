@@ -75,9 +75,9 @@ export const tour = {
     // What moves at this moment. `step` is a step of the motion, such as "Lift to 40 mm".
     now: "Now · {{step}}",
     // The buttons. To the shot before this one, and to the next.
-    before: "Shot before",
+    before: "Previous shot",
     next: "Next shot",
-    look: "Look of the tour",
+    look: "Text style",
     fullScreen: "Full screen",
     leaveFullScreen: "Leave full screen",
   },
@@ -90,11 +90,11 @@ export const tour = {
     title: "Camera",
     lookThrough: "Look through the camera",
     // While a change of {{agent}} waits for an answer you can look at two films: the one as it is now, and {{agent}}'s.
-    film: "The film to look at",
-    films: { now: "Now", kinora: "{{agent}}’s" },
+    film: "Displayed tour",
+    films: { now: "Current", kinora: "{{agent}}’s" },
     // You turned the 3D view by hand. The second sentence is left out in a small window.
-    moved: "You moved the view.",
-    movedShot: "The shot is as it was.",
+    moved: "View moved.",
+    movedShot: "The shot is unchanged.",
     // Two buttons: the shot then starts, or ends, with the view you have now.
     setStart: "Set start",
     setEnd: "Set end",
@@ -105,10 +105,10 @@ export const tour = {
   card: {
     // Names the card, for screen readers.
     label: "Shot: {{title}}",
-    close: "Close the shot",
-    delete: "Delete the shot",
+    close: "Close shot",
+    delete: "Delete shot",
     // Names the box with the title you type over, for screen readers.
-    title: "Title of the shot",
+    title: "Shot title",
     // Why nothing can be changed now. Accept and Reject are buttons in the chat.
     waits: "Accept or reject {{agent}}’s change first.",
     // Which shot it is, such as "3 of 8", and in which cycle it starts, such as "cycle 2". They stand in one line: "3 of 8, cycle 2".
@@ -126,19 +126,19 @@ export const tour = {
     followsPart: "Follows a part",
     // A small button under the shot's first and last picture: takes the view you have now for it. The hints say it in full.
     set: "Set",
-    setHints: { start: "Set the start to the view now", end: "Set the end to the view now" },
+    setHints: { start: "Set start to current view", end: "Set end to current view" },
     // Opens the rest of the settings. Beside it stands what they are.
     more: "More",
-    moreHolds: "Length, see through, view",
-    moreHoldsWalk: "Starts, way in, length",
+    moreHolds: "Length, transparency, view",
+    moreHoldsWalk: "Start, transition, length",
     play: "Play shot",
     // The step of the motion that the shot starts together with.
     startsWith: "Starts with",
     startsWithLabel: "The step the shot starts with",
     noStep: "No step",
     // How the film goes from the shot before into this one.
-    wayIn: "Way in",
-    wayInLabel: "How the film goes into the shot",
+    wayIn: "Transition",
+    wayInLabel: "Transition into the shot",
     // What the film says under the title of the shot: the small name over its box, the box for screen readers, and grey words in it while it is empty.
     words: "Description",
     wordsLabel: "Description of the shot",
@@ -147,15 +147,15 @@ export const tour = {
     length: "Length",
     // The view of the shot was set by hand. The button takes the one that Kinemate makes. "Framing" is what a picture shows and what it leaves out.
     view: "View",
-    framing: "Kinemate’s framing",
-    // The side the camera looks from. Under it stands one of the sides below, or "its own side" for one that is none of them.
-    seenFrom: "Seen from",
+    framing: "Reset framing",
+    // The side the camera looks from. Under it stands one of the sides below, or "Custom" for one that is none of them.
+    seenFrom: "View from",
     seenFromLabel: "Side the camera looks from",
-    ownSide: "its own side",
+    ownSide: "Custom",
     // Parts of the machine that are drawn like glass, so you see what is behind them. The name of a setting.
-    seeThrough: "See through",
-    seeThroughInfo: "Auto turns what stands in the way see-through.",
-    seeThroughLabel: "What the shot draws see-through",
+    seeThrough: "Transparency",
+    seeThroughInfo: "Auto makes obstructing parts transparent.",
+    seeThroughLabel: "Parts the shot makes transparent",
     seeThroughChoices: {
       off: "Off",
       // Short for automatic.
@@ -175,8 +175,8 @@ export const tour = {
     // The name of the list of hidden parts, on the card of a shot and in the menu of a tour. With none, it says "Nothing".
     title: "Hidden",
     // `key` is the key on the keyboard that hides a part.
-    info: "These parts are not in the picture. In Camera view, choose a part and press {{key}} to hide it.",
-    nothing: "Nothing",
+    info: "In Camera view, select a part and press {{key}} to hide it.",
+    nothing: "None",
     // Over the parts that this one shot hides, and beside a part that shows in this shot while the rest of the tour hides it.
     onlyShot: "Only this shot",
     shownHere: "Shown here",
@@ -201,17 +201,17 @@ export const tour = {
     // Shows every part again, in one of the two scopes.
     showEvery: { tour: "Show all in whole tour", shot: "Show all in this shot" },
     // In the menu of a part, while you look at the machine and not at the film. It opens a smaller menu with the two scopes. `number` is that of a shot.
-    film: "Hide in film",
+    film: "Hide in tour",
     shotNumber: "Shot {{number}}",
     // In the menu of a tour. The first takes the parts that you hid for yourself in Free view, in place of the tour's list. "None" stands beside it while there are none, and the last line says what to do then.
-    useMine: "Use my hidden parts",
+    useMine: "Copy from Free view",
     showEverything: "Show all",
     showOne: "Show",
     none: "None",
     noneYet: "Hide parts in Free view first",
     // Screws, nuts and the like hide all together, with a button of their own.
-    fasteners: "Fasteners hide all together",
-    fastenersAbout: "Show them at the foot of the parts list.",
+    fasteners: "Fasteners are hidden together",
+    fastenersAbout: "Show them below the parts tree.",
   },
   // The sides of the machine, as you stand before it. "Back" is the side behind it, and "Top" is from above.
   sides: {
@@ -234,7 +234,7 @@ export const tour = {
     looksAtLabel: "What the camera looks at from point {{number}}",
     // It looks at nothing, only where it goes.
     ahead: "Straight ahead",
-    add: "Add a point",
+    add: "Add point",
     show: "Show point {{number}} on the machine",
     remove: "Remove point {{number}}",
     // How high over the floor the camera is, as the eyes of someone who walks.
@@ -244,7 +244,7 @@ export const tour = {
     goesThroughMore_one: "Goes through {{thing}} and {{count}} more",
     goesThroughMore_other: "Goes through {{thing}} and {{count}} more",
     // A button beside that: draws those parts like glass.
-    seeThrough: "See through",
+    seeThrough: "Make transparent",
     // The points on the machine itself. `before` and `after` are the numbers of two points.
     point: "Point {{number}} of the walk",
     movePoint: "Drag to move the point",
@@ -269,7 +269,7 @@ export const tour = {
     // The machine has it as a tour now.
     used: "In use",
     // What Undo does, for screen readers.
-    undoLabel: "Take the tour away again",
+    undoLabel: "Remove the tour",
     playFrom: "Play from “{{title}}”",
     // When you point at a shot: its title and its words.
     shot: "{{title}}: {{words}}",
@@ -278,12 +278,12 @@ export const tour = {
   // The film that Kinemate makes from the motion: its first and its last shot. `cycle` is how long a cycle is, in seconds.
   made: {
     // Things that move by themselves, such as a lift or a belt.
-    moves_one: "{{count}} thing moves in one cycle of {{cycle}} s.",
-    moves_other: "{{count}} things move in one cycle of {{cycle}} s.",
+    moves_one: "{{count}} motion in one {{cycle}} s cycle.",
+    moves_other: "{{count}} motions in one {{cycle}} s cycle.",
     // For a machine that has no motion yet.
     still: "The whole machine.",
     cycle: "One full cycle",
-    cycleWords: "It all comes round again every {{cycle}} s.",
+    cycleWords: "The cycle repeats every {{cycle}} s.",
   },
 
   // What a change of {{agent}} does to a shot. Each says one thing about the shot, in a few words, and stands after its name:
@@ -307,7 +307,7 @@ export const tour = {
     closer: "closer",
     further: "further away",
     distance: "{{from}} to {{to}} m away",
-    anotherView: "another view",
+    anotherView: "new view",
     follows: "follows {{thing}}",
     // What the camera does now, and what it did before: "push in, was slide". The same moves as in `tour.moves`, inside a line.
     moves: { hold: "hold", push: "push in", pull: "pull back", orbit: "orbit", slide: "slide", crane: "crane up", follow: "follow", walk: "walk", way: "start to end" },
@@ -316,7 +316,7 @@ export const tour = {
     walks: "walks now",
     higher: "higher",
     lower: "lower",
-    anotherWay: "another way",
+    anotherWay: "new path",
     // From what to what, in metres.
     metres: "{{from}} to {{to}} m",
     // How high the camera is over the floor.
@@ -336,10 +336,10 @@ export const tour = {
     // How the film goes from the shot before into it: see `tour.waysIn`.
     waysIn: { glide: "glides in", cut: "cuts in", fade: "fades in" },
     // What it draws like glass, to see what is behind.
-    throughNothing: "looks through nothing",
-    throughWay: "looks through what is in the way",
-    throughParts_one: "looks through {{count}} part",
-    throughParts_other: "looks through {{count}} parts",
+    throughNothing: "nothing transparent",
+    throughWay: "obstructing parts transparent",
+    throughParts_one: "{{count}} part transparent",
+    throughParts_other: "{{count}} parts transparent",
     // Which parts are out of the picture from now on, and which are in it again. `part` is the name of a part, or of several copies of one: "Roof panel ×4".
     hides: "hides {{part}}",
     hidesParts_one: "hides {{count}} part",

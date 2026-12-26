@@ -25,12 +25,12 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | part, parts | 零件 | |
 | assembly, group (of parts) | 装配体、组 | One inside the machine is 子装配体 |
 | fastener | 紧固件 | |
-| copy (of a part) | 相同件 | Two parts of one shape. A copy of a file, or of a carried thing, is 副本 |
+| copy (of a part) | 相同件 | Two parts of one shape. A copy of a file, or of a carried item, is 副本 |
 | STEP file | STEP 文件 | |
 | revision (rev01) | 修订版 | Only where the English says revision |
 | version (v001) | 版本 | |
 | save a version, restore a version | 保存版本、恢复版本 | |
-| point you can go back to | 保存点 | What a version is |
+| restore point | 保存点 | What a version is |
 | reset (settings) | 还原 | Never 恢复: that is for a version. A plan limit resets with 重置 |
 | pin (a workspace, a module), pin (a tab) | 置顶、固定 | |
 | note | 备注 | |
@@ -57,12 +57,12 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | Usage | 用量 | |
 | Voice | 语音 | |
 | panel, side panel, sidebar | 面板、侧面板、侧边栏 | |
-| See-through (the app's cards) | 透明效果 | |
-| see-through (a part) | 半透明 | |
+| Transparency (the app's cards) | 透明效果 | |
+| transparent, Transparency (a part) | 半透明 | |
 | hide, show | 隐藏、显示 | To mark parts in 3D is 突出显示 |
 | Display (the card) | 显示设置 | Never 显示 alone: that is Show |
 | Set up AI | 接入 AI | Never 设置 AI: that is the page AI 设置 |
-| fold, open (a panel, a row) | 收起、展开 | |
+| collapse, expand (a panel, a row) | 收起、展开 | |
 | stage, 3D view | 3D 视图 | |
 | Fit to screen | 适合屏幕 | |
 | view (a saved view, a view of the machine) | 视图 | To view a version is 查看 |
@@ -73,6 +73,9 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 
 | English | Chinese | Note |
 |---|---|---|
+| Set up motion | 设置运动 | |
+| Add motion | 添加运动 | |
+| New motion | 新建运动 | |
 | step | 步骤 | |
 | cycle | 循环 | The work a machine repeats |
 | cycle time | 循环时间 | Not 节拍: the time between two products can differ from it |
@@ -89,10 +92,10 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | station | 工位 | |
 | sensor | 传感器 | |
 | gripper, lift, stopper, cylinder | 夹爪、升降机、挡停器、气缸 | |
-| carried thing | 物料 | A carton, a pallet |
-| carries, lifts, pushes | 带动、托起、推送 | What a moving group does with a carried thing |
-| meets it at, passes to | 接触位置、转移到 | |
-| the ground, away (where a carried thing goes) | 地面、设备外 | |
+| carried item | 物料 | A carton, a pallet. Never 物体 |
+| carries, lifts, pushes | 带动、托起、推送 | What a moving group does with a carried item |
+| contact at, passes to | 接触位置、转移到 | |
+| the ground, away (where a carried item goes) | 地面、设备外 | |
 | carton, pallet | 纸箱、托盘 | |
 | pin, pinned | 铰接 | Two parts that turn about one point |
 | drawn at | 建模位置 | Where the STEP file has a moving part |
@@ -103,7 +106,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 
 | English | Chinese | Note |
 |---|---|---|
-| Find what moves, what moves | 识别运动部件、运动部件 | |
+| Detect motion, detected motion | 识别运动部件、运动部件 | |
 | proposal | 方案 | |
 | draft | 草稿 | |
 | suggest, suggestion | 建议 | |
@@ -129,17 +132,16 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 
 | English | Chinese | Note |
 |---|---|---|
-| Showcase tour, tour | 展示导览、导览 | |
+| Showcase tour, tour | 展示导览、导览 | Also what its shots show together, never 影片. A recorded file is 视频 |
 | main tour, Set as main | 默认导览、设为默认 | The one that plays where nobody picked one. Never 主导览 |
 | shot | 镜头 | |
 | whole tour, this shot | 整个导览、这个镜头 | Where a part is hidden |
 | description (of a shot) | 说明 | The words under its title |
 | camera | 相机 | Never 镜头 |
 | Hold, Push in, Pull back, Orbit, Slide, Crane up, Follow, Walk | 固定、推近、拉远、环绕、平移、升高、跟随、漫游 | |
-| way in (to a shot) | 转场 | |
+| transition (into a shot) | 转场 | |
 | Glide, Cut, Fade | 平滑过渡、硬切、淡入淡出 | |
-| the camera's row (on the timeline) | 相机轨道 | |
-| film (what the shots make together) | 影片 | A recorded file is 视频 |
+| camera row (on the timeline) | 相机轨道 | |
 | start view, first view | 初始视图 | |
 | caption | 字幕 | |
 | video, frame, frames per second | 视频、帧、帧/秒 | The picture itself is 画面, to frame it is 取景 |

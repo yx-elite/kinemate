@@ -32,7 +32,7 @@ describe("a text that is written later", () => {
 
   it("picks the form of a count, and names the agent by itself", () => {
     const clash = (names: string, count: number) => told(say("ai.chat.undoClash", { names, count }));
-    expect(clash("Lift", 1)).toBe("Nothing was undone: Lift changed after Kinora's change, and undoing it would lose that edit. Change it by hand instead.");
-    expect(clash("Lift and Gripper", 2)).toContain("Change them by hand");
+    expect(clash("Lift", 1)).toBe("Not undone: Lift changed after Kinora's change, and that edit would be lost. Change it manually instead.");
+    expect(clash("Lift and Gripper", 2)).toContain("Change them manually");
   });
 });

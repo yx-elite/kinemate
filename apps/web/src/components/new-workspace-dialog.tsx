@@ -1,6 +1,6 @@
 "use client";
 
-import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { NAME_MAX, OpenedWorkspace, workspaceNameProblem } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { type ReactElement, useState } from "react";
@@ -20,7 +20,7 @@ import { shortPath } from "@/lib/short-path";
 export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
   const [browsing, setBrowsing] = useState(false);
   return (
-    <AppDialog trigger={trigger} split wide={browsing} onOpenChange={(open) => open && setBrowsing(false)}>
+    <AppDialog trigger={trigger} size={browsing ? "list" : "form"} onOpenChange={(open) => open && setBrowsing(false)}>
       {(_, goTo) => <NewWorkspaceForm goTo={goTo} browsing={browsing} setBrowsing={setBrowsing} />}
     </AppDialog>
   );
@@ -31,7 +31,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
   const [name, setName] = useState("");
   const [parent, setParent] = useParentFolder();
   const action = useAction();
-  const problem = name.trim() ? nameProblem(name) : null;
+  const problem = name.trim() ? workspaceNameProblem(name) : null;
   return (
     <div className="overflow-clip">
       <Slide id={browsing ? "folders" : "name"} direction={browsing ? 1 : -1}>
@@ -40,7 +40,6 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
           {browsing ? (
             <FolderBrowser
               title={t("shell.newWorkspace.folder.title")}
-              description={t("shell.newWorkspace.folder.about")}
               mode="choose"
               start={parent || undefined}
               cancelLabel={t("common.back")}
@@ -61,7 +60,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                 });
               }}
             >
-              <SplitSheet side={<FolderPicture name={name} />} title={t("shell.newWorkspace.title")} description={t("shell.newWorkspace.about")}>
+              <SplitSheet side={<FolderPicture name={name} />} title={t("shell.newWorkspace.title")}>
                 <DialogBody>
                   <NameField
                     label={t("shell.newWorkspace.name")}
@@ -72,23 +71,20 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                     }}
                     problem={problem ?? action.error}
                     placeholder={t("shell.newWorkspace.nameExample")}
+                    most={NAME_MAX}
                   />
-                </DialogBody>
-              </SplitSheet>
-              <FormFooter
-                submitLabel={t("shell.newWorkspace.submit")}
-                disabled={!name.trim() || !!problem || !parent || action.pending}
-                note={
-                  <>
+                  <div className="-mt-1 flex min-h-7 min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span title={parent} className="truncate">
                       {parent === undefined ? t("shell.newWorkspace.findingFolder") : parent ? t("shell.newWorkspace.savedIn", { folder: shortPath(parent) }) : t("shell.newWorkspace.noFolder")}
                     </span>
-                    <Button type="button" variant="link" size="sm" className="px-1 text-xs text-foreground" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
+                    {/* Pulled out by its padding, so its word ends where the field does. */}
+                    <Button type="button" variant="link" size="sm" className="-mr-1 px-1 text-xs text-foreground" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
                       {t("common.change")}
                     </Button>
-                  </>
-                }
-              />
+                  </div>
+                </DialogBody>
+              </SplitSheet>
+              <FormFooter submitLabel={t("shell.newWorkspace.submit")} disabled={!name.trim() || !!problem || !parent || action.pending} />
             </form>
           )}
         </div>

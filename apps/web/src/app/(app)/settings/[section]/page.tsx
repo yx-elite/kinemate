@@ -52,15 +52,11 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
       if (settings instanceof KinemateError) return <SettingsProblem message={settings.message} />;
       const languages = offeredLanguages();
       return (
-        <SettingsCard title={t("settings.appearance.display.title")} description={t("settings.appearance.display.about")}>
-          <SettingsRow label={t("settings.appearance.theme.name")} description={t("settings.appearance.theme.about")}>
-            <ThemePicker />
-          </SettingsRow>
-          <SettingsRow label={t("settings.appearance.seeThrough.name")} description={t("settings.appearance.seeThrough.about")} action={<SeeThroughSwitch />} />
-          <SettingsRow label={t("settings.appearance.panels.name")} description={t("settings.appearance.panels.about")}>
-            <PanelPlacesPicker />
-          </SettingsRow>
+        <SettingsCard title={t("settings.appearance.display.title")}>
+          <SettingsRow label={t("settings.appearance.theme.name")} action={<ThemePicker />} wide />
+          <SettingsRow label={t("settings.appearance.panels.name")} description={t("settings.appearance.panels.about")} action={<PanelPlacesPicker />} wide />
           <SettingsRow label={t("settings.appearance.textSize.name")} description={t("settings.appearance.textSize.about")} action={<TextSizeChoice />} />
+          <SettingsRow label={t("settings.appearance.seeThrough.name")} description={t("settings.appearance.seeThrough.about")} action={<SeeThroughSwitch />} />
           {languages.length > 1 && <SettingsRow label={t("settings.appearance.language.name")} description={t("settings.appearance.language.about")} action={<LanguageChoice saved={settings.language} offered={languages} />} />}
         </SettingsCard>
       );
@@ -69,7 +65,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
   about: {
     about: () => t("settings.about.about"),
     content: async () => (
-      <SettingsCard title={t("settings.about.app.title")} description={t("settings.about.app.about")}>
+      <SettingsCard title={t("settings.about.app.title")}>
         <SettingsRow label={t("settings.about.version")}>{VERSION}</SettingsRow>
         <SettingsRow label={t("settings.about.licence")}>Apache 2.0</SettingsRow>
         <SettingsRow label={t("settings.about.source")}>

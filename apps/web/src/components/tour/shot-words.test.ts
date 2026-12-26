@@ -29,31 +29,31 @@ describe("a change of one shot, in words", () => {
   it.each<[string, string]>([
     [said({ camera: ends(1900) }, { stood: ends(3200) }), "Shot 2: closer, 3.2 to 1.9 m away"],
     [said({ camera: ends(3200) }, { before: { camera: ends(800) } }), "Shot 2: further away, 0.8 to 3.2 m away"],
-    [said({ camera: ends(3200) }, { stood: ends(3200) }), "Shot 2: another view"],
+    [said({ camera: ends(3200) }, { stood: ends(3200) }), "Shot 2: new view"],
     // Where the camera stood isn't known.
-    [said({ camera: ends(1900) }), "Shot 2: another view"],
+    [said({ camera: ends(1900) }), "Shot 2: new view"],
     [said({ move: "push" }), "Shot 2: push in, was slide"],
     [said({ seconds: 3 }), "Shot 2: shorter, 5 to 3 s"],
     [said({ at: 11 }), "Shot 2: later, 8 to 11 s"],
     [said({ cycle: 2 }), "Shot 2: in cycle 2, at 8 s"],
     [said({ step: "up", at: undefined }), "Shot 2: starts with Lift to 100 mm"],
     [said({ transition: "cut" }), "Shot 2: cuts in"],
-    [said({ seeThrough: "auto" }), "Shot 2: looks through what is in the way"],
-    [said({ seeThrough: undefined }, { before: { seeThrough: ["/m/guard"] } }), "Shot 2: looks through nothing"],
+    [said({ seeThrough: "auto" }), "Shot 2: obstructing parts transparent"],
+    [said({ seeThrough: undefined }, { before: { seeThrough: ["/m/guard"] } }), "Shot 2: nothing transparent"],
     [said({ title: "Up" }), "Shot 2: named “Up”"],
     [said({ words: "It goes up." }), "Shot 2: new description"],
     [said({ camera: { ...ends(3000), follow: "box" } }, { stood: ends(3000) }), "Shot 2: follows Carton"],
     // Its camera only went along with the carton.
     [said({ step: "up", at: undefined, camera: { ...ends(3000), follow: "box" } }, { before: { camera: { start: { position: [2000, 0, 0], target: [-1000, 0, 0] }, end: { position: [-1000, 3000, 0], target: [-1000, 0, 0] }, follow: "box" } } }), "Shot 2: starts with Lift to 100 mm"],
     [said({ camera: walk(4.6) }), "Shot 2: walks now, 4.6 m"],
-    [said({ camera: walk(6.2, 1200) }, { before: { camera: walk(4.6) } }), "Shot 2: lower (1.6 to 1.2 m), another way (4.6 to 6.2 m)"],
+    [said({ camera: walk(6.2, 1200) }, { before: { camera: walk(4.6) } }), "Shot 2: lower (1.6 to 1.2 m), new path (4.6 to 6.2 m)"],
     [said({ camera: ends(1900), seconds: 3, transition: "cut" }, { stood: ends(3200) }), "Shot 2: closer (3.2 to 1.9 m away), shorter (5 to 3 s), cuts in"],
     // No longer a walk.
-    [said({ camera: ends(3200, 1900) }, { before: { camera: walk(4.6) } }), "Shot 2: another view"],
+    [said({ camera: ends(3200, 1900) }, { before: { camera: walk(4.6) } }), "Shot 2: new view"],
     // Numbers that lie close together don't read as the same.
     [said({ camera: walk(4.6, 1640) }, { before: { camera: walk(4.6) } }), "Shot 2: higher, 1.6 to 1.64 m"],
     [said({ camera: ends(1120) }, { stood: ends(1060) }), "Shot 2: further away, 1.06 to 1.12 m away"],
-    [said({}), "Shot 2: set again, as it was"],
+    [said({}), "Shot 2: unchanged"],
   ])("%s", (words, expected) => {
     expect(words).toBe(expected);
   });

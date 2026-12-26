@@ -6,6 +6,8 @@ export const common = {
   back: "Back",
   save: "Save",
   rename: "Rename",
+  // Over the box where you type the name of a module or a workspace.
+  name: "Name",
   // To see or go into something, such as a module. Not the state of being open.
   open: "Open",
   // To copy words, such as an address, so they can be pasted elsewhere.
@@ -42,7 +44,7 @@ export const common = {
     exact: "{{from}} s → {{to}} s ({{long}} s)",
   },
   // Said of a change that made nothing different.
-  asItWas: "set again, as it was",
+  asItWas: "unchanged",
   // On the edge of a panel.
   resizeEdge: "Drag to resize · Double-click to reset",
 } as const;

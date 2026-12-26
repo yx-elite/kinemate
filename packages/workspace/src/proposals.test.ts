@@ -98,7 +98,7 @@ describe("saveProposal", () => {
   it("refuses a proposal that doesn't fit together, and saves nothing", async () => {
     const wrong = { ...file(), proposal: { ...PROPOSAL, groups: [{ id: "pallets", name: "Pallets", parts: ["Unit/Pallet:1"], kind: "carried", on: "nowhere", evidence: "On the belt", sure: "high" }] } } as ProposalFile;
 
-    await expect(saveProposal(held, wrong)).rejects.toThrow(/which is no belt/);
+    await expect(saveProposal(held, wrong)).rejects.toThrow(/which is not a belt/);
     expect(await tree(root)).not.toContain("modules/infeed/proposals/p001/");
   });
 });

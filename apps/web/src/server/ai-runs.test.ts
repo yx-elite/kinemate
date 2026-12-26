@@ -427,12 +427,12 @@ describe("AI runs", () => {
       const response = await route(new Request("http://127.0.0.1:3000/api/x", { method: "POST", headers: { host: "127.0.0.1:3000", origin: "http://127.0.0.1:3000" } }), { params: Promise.resolve({}) });
       return ((await response.json()) as { error: { message: string } }).error.message;
     };
-    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^Kinemate has no price for the model gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
+    expect(await answered(helper({ setup: codexWithKey }))).toMatch(/^No price is known for gpt-7-new, .+ turn the limit off in Settings › AI\.$/);
 
     // A fault of the computer's names files of yours: that stays in the terminal.
     const logged = vi.spyOn(console, "error").mockImplementation(() => {});
     const full = new Error("ENOSPC: no space left on device, mkdir '/Users/engineer-a/kinemate/runs/run-1/questions'");
-    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("Kinemate hit a problem it didn't expect. Try again, or restart Kinemate.");
+    expect(await answered(helper({ launch: () => Promise.reject(full) }))).toBe("An unexpected error occurred. Try again, or restart Kinemate.");
     expect(logged).toHaveBeenCalledWith(full);
     logged.mockRestore();
   });
@@ -649,6 +649,56 @@ describe("chats with more than one turn", () => {
     expect(asked).toMatch(/^The timeline now \(motion.json, accepted from proposal p001\): 1 steps, a cycle of 0.4 s.\n- s1: Stopper \(stop1\) moves from 0 to 20 mm \(travel 0 to 25 mm\); first; 0.4 s, at 0 to 0.4 s; air profile; set by the engineer\n/);
   });
 
+  describe("a timeline the chat was told before", () => {
+    const whole = /^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves/;
+    let record: string;
+    beforeEach(async () => {
+      record = path.join(scratch, "runs.jsonl");
+      vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+      await savedMotion();
+    });
+    /** Sends `message`, in the chat `chat` when there is one, and gives the chat and what its run was told. */
+    const ask = async (message: string, chat?: string, steps: Step[] = [{ say: "Yes." }]) => {
+      const { id } = await start(steps, message, { find: false, ...(chat && { chat }) });
+      await follow();
+      await settled();
+      return { id, asked: (await prompts(record)).at(-1)! };
+    };
+
+    it("goes as one line while it is the same, and whole again once it changed", async () => {
+      const { id, asked: first } = await ask("what moves?");
+      expect(first).toMatch(whole);
+      const { asked: again } = await ask("sure?", id);
+      expect(again).toMatch(/^The timeline now: exactly the one you were last given in this chat[^\n]*\n\n/);
+      expect(again).not.toContain("- s1:");
+      // The cycle tool can't give the saved proposal again, so it always goes whole.
+      expect(again).toContain("What moves in this machine, from the module's newest saved proposal");
+      expect(again).toMatch(/Now: The engineer says: sure\?$/);
+
+      await changeMotion(held, [{ change: "step", step: { ...PROPOSAL.cycle[0]!, do: "move", group: "stop1", to: 20, time: 0.4, by: "you", profile: "air" } as never }]);
+      expect((await ask("and now?", id)).asked).toMatch(/^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 20 mm/);
+    });
+
+    it("goes whole after a turn you stopped, whose words the session may not hold", async () => {
+      const { id } = await ask("what moves?");
+      const { id: going } = await start([{ say: "Looking" }, { hang: true }], "wait", { find: false, chat: id });
+      await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events).slice(-2)).toContain("text"), { timeout: 10_000 });
+      runs.stop(infeed(), going);
+      await follow();
+      await settled();
+      expect((await ask("go on", id)).asked).toMatch(whole);
+    });
+
+    it("goes whole while a draft waits beside it, as the cycle tool gives only the draft then", async () => {
+      const { id } = await ask("slower", undefined, [{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: [{ ...PROPOSAL.cycle[0]!, time: 0.9 }] } } }]);
+      for (const message of ["which is faster?", "sure?"]) {
+        const { asked } = await ask(message, id);
+        expect(asked).toMatch(whole);
+        expect(asked).toContain("Your newest draft, proposal p002, not accepted yet");
+      }
+    });
+  });
+
   it("gives a run going on the check of the motion as the engineer changes it, and the next turn reads the change too", async () => {
     const record = path.join(scratch, "runs.jsonl");
     vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
@@ -746,7 +796,7 @@ describe("chats with more than one turn", () => {
     // Kinemate starts again, with an AI that can't start on the model picked now.
     runs = helper({ setup: () => connect() });
     for (const from of [1, 0]) {
-      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("no price for the model");
+      await expect(runs.start(held, "how high?", NO_PRICE, { chat: id, find: false, from })).rejects.toThrow("No price is known for");
       expect(await runs.news(infeed())).toMatchObject({ run: { id, ended: true }, events: whole.events });
       expect(await readChat(workspace, "infeed", id)).toEqual(whole);
       // Nothing of the try stays beside it, and Claude Code still has the chat's session.
@@ -922,7 +972,7 @@ describe("Kinora's changes to the motion", () => {
     await settled();
     await saveVersion(held);
     await restoreVersion(held, "v001");
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Kinora made this change on an earlier version or STEP file.");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: Kinora made this change on an earlier version or STEP file.");
     expect(await timeOf("s1")).toBe(0.1);
 
     // What it changes from here on can be undone again, one by one.
@@ -956,7 +1006,7 @@ describe("Kinora's changes to the motion", () => {
     await expect(runs.undo(held, workspace, id, "1.c1")).rejects.toThrow(UndoClashError);
     const motion = await readMotion(root, "infeed");
     await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]!, time: 0.5, by: "you" } }]);
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: Stopper changed after Kinora's change");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: Stopper changed after Kinora's change");
     expect(await timeOf("s1")).toBe(0.5);
 
     await changeMotion(held, [{ change: "step", step: { ...motion!.steps[0]! } }]);
@@ -1089,7 +1139,7 @@ describe("Kinora's changes to the showcase tour", () => {
     expect((await readLook(root, "infeed")).tours).toMatchObject([{ look: "caption" }]);
 
     await changeLook(held, (look) => ({ ...look, tours: [{ id: FIRST_TOUR, shots: [shot("whole", 0, 6), shot("mine", 8, 4)] }] }));
-    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Nothing was undone: mine changed after Kinora's change");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: mine changed after Kinora's change");
     expect(await tour()).toEqual([["whole", 6], ["mine", 4]]);
   });
 
@@ -1253,7 +1303,7 @@ describe("Kinora's changes with several showcase tours", () => {
 describe("AI runs and the builder lock", () => {
   /** You build the Infeed in a window, through the registry of locks as the app does. */
   async function buildInAWindow() {
-    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
+    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { busy: () => false, start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
     await releaseLock(held);
     const window = crypto.randomUUID();
     await builders.act(infeed(), window, "take");

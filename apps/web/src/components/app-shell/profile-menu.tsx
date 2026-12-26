@@ -45,10 +45,11 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
       <SideTip label={label}>
         <DropdownMenuTrigger
           render={
-            <button type="button" aria-label={label} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className="side-row h-11! max-md:h-9!">
+            <button type="button" aria-label={label} aria-current={pathname.startsWith("/settings") ? "page" : undefined} className="side-row">
               <span className="relative grid size-9 place-items-center">
-                <PersonAvatar person={person} className="size-7" />
-                {update && <span aria-hidden data-update-dot className="absolute top-0.5 right-0.5 box-content size-[7px] rounded-full border-2 border-app bg-primary" />}
+                {/* A little bigger than an icon, so the name stands as far from it as the names above from theirs. */}
+                <PersonAvatar person={person} className="size-[22px] max-md:size-7" />
+                {update && <span aria-hidden data-update-dot className="absolute top-1 right-1 box-content max-md:top-0.5 max-md:right-0.5 size-[7px] rounded-full border-2 border-app bg-primary" />}
               </span>
               <span className="side-words">
                 <span className="min-w-0 flex-1 truncate">{shownName(person)}</span>

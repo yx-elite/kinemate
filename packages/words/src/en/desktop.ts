@@ -10,17 +10,17 @@ export const desktop = {
     // What it does now, beside the bar. The engine is the part of Kinemate that does the work.
     engine: "Starting the engine",
     workspaces: "Opening your workspaces",
-    page: "Drawing the first page",
+    page: "Loading the first page",
     // When one of the three takes more than 8 seconds.
-    slow: "This start takes a little longer",
+    slow: "Starting takes longer than usual",
   },
   // What a person can do now, one short line each. The words between ** stand out: what you do.
   news: {
     share: "**Share** a machine as one file",
     video: "**Record** a video of the cycle",
     tabs: "**Group** and pin your tabs",
-    panels: "**Place** the panels your way",
-    versions: "**Save** versions and go back",
+    panels: "**Arrange** the panels",
+    versions: "**Save** and restore versions",
     voice: "**Speak** instead of typing",
     programs: "**Choose** from five AI programs",
   },
@@ -63,6 +63,6 @@ export const desktop = {
     signal: "The helper stopped ({{signal}}).",
     late: "The helper did not answer within 3 minutes.",
     // The place of a file stands on the next line.
-    log: "What it said is in:",
+    log: "See the log file:",
   },
 } as const;

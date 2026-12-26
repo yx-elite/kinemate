@@ -1,13 +1,10 @@
-import { ImportResult } from "@kinemate/schema";
+import { ImportResult, NAME_MAX } from "@kinemate/schema";
 import { api } from "./api";
 import { moduleApi } from "./hrefs";
 import { windowId } from "./window-id";
 
 /** Whether a file is a STEP file by its name. The helper looks inside it too. */
 export const isStepFile = (name: string) => /\.(step|stp)$/i.test(name);
-
-/** The longest name taken from a file: a folder gets it too. */
-const NAME_MAX = 60;
 
 /** "Line_4 conveyor.step" gives "Line 4 conveyor". Signs a folder can't have become spaces. */
 export const nameFromFile = (file: string) =>
@@ -16,7 +13,10 @@ export const nameFromFile = (file: string) =>
     .replace(/[_<>:"/\\|?*.]+/g, " ")
     .replace(/\s+/g, " ")
     .trim()
-    .slice(0, NAME_MAX);
+    .slice(0, NAME_MAX)
+    // Half of a sign that takes two places.
+    .replace(/[\uD800-\uDBFF]$/, "")
+    .trim();
 
 /** Sends a STEP file to the module as its next revision, for this window, which must build. `onProgress` hears how much has gone, from 0 to 1. */
 export function importStep(workspaceId: string, moduleId: string, file: File, options: { onProgress: (sent: number) => void; signal: AbortSignal }) {

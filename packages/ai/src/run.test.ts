@@ -49,8 +49,8 @@ describe("the shared run", () => {
   it("refuses a spending limit when the AI says no price and Kinemate has none for the model, and starts nothing", async () => {
     const folder = await runFolder();
     const { settings } = settingsFor(folder, { spendingLimitUsd: 2 });
-    await expect(startRunWith(talkOf([]), settings)).rejects.toThrow("Kinemate has no price for the model a-model");
-    await expect(startRunWith(talkOf([]), { ...settings, model: "" })).rejects.toThrow("Pick a model it knows, or turn the limit off");
+    await expect(startRunWith(talkOf([]), settings)).rejects.toThrow("No price is known for a-model");
+    await expect(startRunWith(talkOf([]), { ...settings, model: "" })).rejects.toThrow("Choose another model, or turn the limit off");
     // A program that says its price, or a model Kinemate can estimate, starts.
     await expect(startRunWith({ ...talkOf([]), capabilities: { ...CAPABILITIES, exactCost: true } }, settings)).rejects.toThrow("No more starts.");
     await expect(startRunWith(talkOf([]), { ...settings, model: "gpt-6.2-sol" })).rejects.toThrow("No more starts.");

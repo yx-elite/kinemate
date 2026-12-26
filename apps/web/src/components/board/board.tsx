@@ -25,7 +25,7 @@ export type BoardModule = { workspace: BoardWorkspace; module: ModuleCard };
 const keyOf = ({ workspace, module }: BoardModule) => `${workspace.id}/${module.id}`;
 
 type BoardState = {
-  /** The module the board is on: the one whose details show, or the one the Showroom shows. */
+  /** The module the board is on: the one whose details show. */
   chosen: BoardModule | null;
   choose: (thing: BoardModule) => void;
   /** Whether the details of this module show. */
@@ -47,8 +47,6 @@ const WIDTH = { least: 300, start: 340, most: 480 };
 type Props = {
   /** Every module of the board, in the order they show. */
   modules: BoardModule[];
-  /** One machine shows big, so the details leave out its picture and its cycle. */
-  showroom?: boolean;
   children: ReactNode;
 };
 
@@ -56,7 +54,7 @@ type Props = {
  * A page of modules, with the details of one beside it when you ask for them. In a narrow window they come up over the
  * page instead, from below on a phone. Escape puts them away.
  */
-export function Board({ modules, showroom = false, children }: Props) {
+export function Board({ modules, children }: Props) {
   const [key, setKey] = useState<string>();
   const [open, setOpen] = useState(false);
   // While the details glide away they still show, and go once they are out of sight.
@@ -82,11 +80,13 @@ export function Board({ modules, showroom = false, children }: Props) {
     if (event.key === "Escape" && !event.defaultPrevented && hasRoom && open && !(event.target as HTMLElement).closest?.("[role=menu], [role=dialog]")) close();
   });
   const state: BoardState = { chosen, choose, isShown, toggleDetails };
-  const details = chosen && <ModuleDetails key={keyOf(chosen)} {...chosen} bare={showroom} onClose={close} />;
+  const details = chosen && <ModuleDetails key={keyOf(chosen)} {...chosen} onClose={close} />;
   return (
     <BoardContext value={state}>
       <div className="flex min-h-0 max-md:min-h-[calc(100%-var(--spacing-band))] md:h-full">
-        <div className="relative min-w-0 flex-1">{showroom ? children : <ScrollArea className="md:h-full">{children}</ScrollArea>}</div>
+        <div className="relative min-w-0 flex-1">
+          <ScrollArea className="md:h-full">{children}</ScrollArea>
+        </div>
         {chosen && open && (
           <div className="relative z-20 w-0 shrink-0 max-[1179px]:hidden">
             <div {...edge} className="pull-edge focus-ring absolute inset-y-0 -left-1.5 w-3" />

@@ -1,5 +1,6 @@
 export { addModule } from "./add-module.ts";
 export { renameModule } from "./rename-module.ts";
+export { moveWorkspaceFolder, renameWorkspace } from "./rename-workspace.ts";
 export { aboutModuleNow, chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
@@ -16,7 +17,7 @@ export { listModules, moduleChangedAt } from "./list-modules.ts";
 export { makeLocalJobFolder, removeLocalJobFolders, removeUnfinishedSaves } from "./local-jobs.ts";
 export { displayPath } from "./location.ts";
 export { startHeartbeat, type Heartbeat } from "./lock/heartbeat.ts";
-export { assertStillMine, type HeldLock, lockStanding, type LockTiming } from "./lock/lock.ts";
+export { assertStillMine, type HeldLock, lockStanding, movedLock, type LockTiming } from "./lock/lock.ts";
 export { releaseLock, takeLock, takeOver } from "./lock/take-lock.ts";
 export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";

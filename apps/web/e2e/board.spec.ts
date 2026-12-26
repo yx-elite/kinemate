@@ -9,7 +9,7 @@ const details = (page: Page) => page.getByRole("complementary", { name: "Details
 const detailsOf = (page: Page, module: string) => page.getByRole("main").getByRole("button", { name: `Details of ${module}`, exact: true });
 const modules = (page: Page) => page.getByRole("region", { name: "Modules" });
 const names = (page: Page) => modules(page).getByRole("article").getByRole("heading").allInnerTexts();
-const view = (page: Page, name: "Grid" | "Showroom" | "List") => page.getByRole("radiogroup", { name: "Show modules as" }).getByRole("radio", { name }).click();
+const view = (page: Page, name: "Grid" | "List") => page.getByRole("radiogroup", { name: "Show modules as" }).getByRole("radio", { name }).click();
 
 test.beforeEach(async ({ baseURL }) => {
   // The line has an Infeed. The module added last changed last, so it stands first until one is opened.
@@ -53,7 +53,18 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await tile(page, "Gripper").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Pin to the top" }).click();
   await expect.poll(async () => (await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
-  await expect(tileCard(page, "Gripper").getByRole("img", { name: "Pinned" })).toBeVisible();
+  await expect(modules(page).getByRole("heading", { level: 2 })).toHaveText(["Pinned", "Recent", "Other modules"]);
+  // The push pin on its picture pulls it out again, and another push puts it back.
+  await tileCard(page, "Gripper").getByRole("button", { name: "Unpin Gripper" }).click();
+  await expect.poll(async () => (await names(page))[0]).toBe("Infeed");
+  await tile(page, "Gripper").hover();
+  // The page shows a pin before it is saved, so wait for that before the page loads again.
+  const saved = page.waitForResponse((answer) => answer.url().includes("/api/settings") && answer.request().postData()?.includes('"on":true') === true);
+  await tileCard(page, "Gripper").getByRole("button", { name: "Pin Gripper to the top" }).click();
+  await expect.poll(async () => (await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
+  // It moved to its group, and the keyboard is still on its pin.
+  await expect(tileCard(page, "Gripper").getByRole("button", { name: "Unpin Gripper" })).toBeFocused();
+  await saved;
   await page.reload();
   expect((await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
   await expect(sidePanel(page).getByRole("link", { name: /^(Gripper|Infeed|Outfeed)/ }).first()).toHaveAccessibleName(/^Gripper/);
@@ -70,7 +81,40 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await expect(page).toHaveURL(/\/modules\/infeed$/);
 });
 
-test("a workspace comes back in the view you left it in, and the Showroom goes through its machines", { tag: ["@home"] }, async ({ page }) => {
+test("a module pinned from its menu in the side panel keeps its pin in sight", { tag: ["@home"] }, async ({ page }) => {
+  await page.goto(here());
+  await sidePanel(page).getByRole("link", { name: "Outfeed" }).hover();
+  await sidePanel(page).getByRole("button", { name: "More actions for Outfeed" }).click();
+  await page.getByRole("menuitem", { name: "Pin to the top" }).click();
+  await page.mouse.move(700, 500);
+  // The menu gives the focus back to its button, which must not hide the pin.
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(sidePanel(page).getByRole("button", { name: "More actions for Outfeed" })).toBeFocused();
+  await expect(sidePanel(page).getByRole("img", { name: "Pinned" }).locator("..")).toHaveCSS("opacity", "1");
+});
+
+test("the side panel comes back as wide as you left it, and a double-click sets it back", { tag: ["@home"] }, async ({ page }) => {
+  await page.goto(here());
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const edge = page.getByRole("separator", { name: "Resize side panel" });
+  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  const box = (await edge.boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 66, box.y + 200, { steps: 4 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", "340");
+  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("340");
+  await page.reload();
+  await expect(nav).toHaveCSS("width", "340px");
+  await edge.dblclick();
+  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("");
+  await page.reload();
+  await expect(nav).toHaveCSS("width", "280px");
+});
+
+test("a workspace comes back in the view you left it in", { tag: ["@home"] }, async ({ page }) => {
   await page.goto(here());
   await view(page, "List");
   const rows = modules(page).getByRole("listitem");
@@ -79,24 +123,7 @@ test("a workspace comes back in the view you left it in, and the Showroom goes t
   await page.reload();
   await expect(rows.first()).toContainText("No motion yet");
 
-  // The Showroom gives one machine the whole page: the side panel glides away, and the arrow keys go through them.
-  await view(page, "Showroom");
-  await expect(sidePanel(page)).toBeHidden();
-  const shown = page.getByRole("main").getByRole("heading", { level: 2 });
-  const strip = page.getByRole("group", { name: "Modules" });
-  const first = await shown.innerText();
-  await page.getByRole("button", { name: "Module after" }).click();
-  await expect(shown).not.toHaveText(first);
-  // The view's own choice hears the arrow keys while it has the focus, so give it to the page.
-  await page.getByRole("heading", { level: 1 }).click();
-  await page.keyboard.press("ArrowLeft");
-  await expect(shown).toHaveText(first);
-  await expect(strip.locator('[aria-current="true"]')).toContainText(first);
-  await page.reload();
-  await expect(strip).toBeVisible();
-  await expect(sidePanel(page)).toBeHidden();
   await view(page, "Grid");
-  await expect(sidePanel(page)).toBeVisible();
   await expect(tile(page, "Infeed")).toBeVisible();
 });
 

@@ -19,7 +19,6 @@ export const look = {
     title: "Scene",
     reset: "Reset scene",
     background: "Background",
-    backgroundInfo: "What stands behind the machine.",
     backdrops: {
       // The app's own light or dark ground.
       page: "Default",
@@ -74,8 +73,8 @@ export const look = {
     fillLight: "Fill light",
     // How strong the colours of the whole picture are.
     colours: "Colours",
-    coloursInfo: "Punchy has more contrast.",
-    tones: { punchy: "Punchy", natural: "Natural" },
+    coloursInfo: "Vivid has more contrast.",
+    tones: { punchy: "Vivid", natural: "Natural" },
   },
 
   // The factory hall round the machine.
@@ -90,7 +89,7 @@ export const look = {
     // A crane that runs under the roof of the hall.
     crane: "Overhead crane",
     layout: "Layout",
-    layoutInfo: "What stands on each side of the machine. It turns with the machine's front.",
+    layoutInfo: "Equipment on each side of the machine.",
     // The four sides of the machine, on a small plan seen from above. "Back" is the side behind it.
     sides: { back: "Back", left: "Left", right: "Right", front: "Front" },
     // In the middle of the plan, on a drawn machine. Keep it as short as you can: there is room for about 9 letters.
@@ -123,16 +122,16 @@ export const look = {
     // How many shelves a rack has, one over the other.
     levels: "Shelf levels",
     // How much stands on the shelves.
-    fill: "How full",
+    fill: "Fill level",
     fills: { empty: "Empty", half: "Half", full: "Full" },
     // Why the two settings above may be grey.
-    racksOnly: "For the racks on the plan. Put racks on a side to use it.",
+    racksOnly: "Place racks on a side first.",
   },
 
   // What the parts of the machine are made of.
   materials: {
     title: "Materials",
-    info: "Guessed from each colour. Click a part to change only that part and its copies.",
+    info: "Assigned by colour. Click a part to change it and its copies.",
     reset: "Reset materials",
     resetPart: "Reset this part",
     // While Kinemate reads the materials from the 3D model, for screen readers.
@@ -168,19 +167,19 @@ export const look = {
     // On a dot beside a material: someone chose another one than Kinemate guessed.
     changed: "Changed",
     // Where a material comes from. "Its colour" is the colour the part has in the STEP file.
-    guessed: "Guessed from its colour",
-    byHand: "Chosen by hand",
-    clear: "Clear my choice",
+    guessed: "Assigned by colour",
+    byHand: "Set manually",
+    clear: "Reset material",
     selected: "Selected part",
-    selectedInfo: "A finish here is for this part and every copy of it. Press Esc or click empty space to see all materials.",
+    selectedInfo: "Applies to this part and its copies. Press Esc to see all materials.",
     // Where the material of the selected part comes from. It stands after the finish: "Steel · Same as its colour".
     from: {
       colour: "Same as its colour",
       // The part has several colours.
       colours: "From its colours",
-      chosen: "Chosen for this part",
-      copies_one: "Chosen for {{count}} copy",
-      copies_other: "Chosen for all {{count}} copies",
+      chosen: "Set for this part",
+      copies_one: "Set for {{count}} copy",
+      copies_other: "Set for all {{count}} copies",
       // A sub-assembly is a group of parts that belong together.
       assembly: "Same as its sub-assembly",
       // `assembly` is the name of another sub-assembly.
@@ -205,12 +204,12 @@ export const look = {
     // Names the line that says what the picture is drawn at now, for screen readers.
     drawnAt: "Drawn at",
     // The computer has no chip that draws 3D.
-    noChip: "No graphics chip: no shadows or reflections.",
-    // "Itself" is the quality.
-    lowers: "Lowers itself when the view gets slow.",
+    noChip: "No GPU: no shadows or reflections.",
+    // The quality.
+    lowers: "Lowered automatically when the view is slow.",
     // `level` is one of the levels above.
     now: "Now: {{level}}.",
-    nowLowers: "Now: {{level}}. Lowers itself when the view gets slow.",
+    nowLowers: "Now: {{level}}. Lowered automatically when the view is slow.",
     nowLowered: "Now: {{level}}. Lowered because the view was slow.",
     floorShadow: "Shadow on the floor",
     sharpness: "Sharpness",

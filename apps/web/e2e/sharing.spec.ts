@@ -24,7 +24,7 @@ const openShare = (page: Page) =>
     await expect(shareWindow(page)).toBeVisible({ timeout: 2_000 });
   }).toPass();
 /** The customer's page in the Share window. */
-const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="What your customer sees"]');
+const customerPage = (page: Page) => shareWindow(page).frameLocator('iframe[title="Customer preview"]');
 const exportsFolder = () => path.join(line.workspace.path, "exports");
 
 /** Imports the conveyor, which the real worker then processes. */
@@ -238,7 +238,7 @@ test("someone who only watches opens another tour, can't change any, and picks i
   const menu = watcher.getByRole("menu", { name: "Tours" });
   await expect(menu.getByRole("menuitemradio")).toHaveText([/^Showcase tour/, /^Short clip/, /^Nothing yet/]);
   // With no part hidden there is nothing to look at, so that row is off.
-  await expect(menu.getByRole("menuitem")).toHaveText([/^Play tour/, /^Words/, /^HiddenNothing$/]);
+  await expect(menu.getByRole("menuitem")).toHaveText([/^Play tour/, /^Text style/, /^HiddenNone$/]);
   await expect(menu.getByRole("menuitem", { name: /^Hidden/ })).toBeDisabled();
   await menu.getByRole("menuitemradio", { name: "Short clip" }).click();
   await expect(row.getByRole("button", { name: /^Shot 1: The rod, / })).toBeVisible();

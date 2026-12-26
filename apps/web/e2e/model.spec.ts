@@ -67,7 +67,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
   // The arrow label sits inside each belt module. Close the pallets so its row has room.
   await tree.getByRole("button", { name: /^Pallet \(SUB\)/ }).first().click();
   await tree.getByRole("button", { name: /^Belt Module \(SUB\) ×2/ }).click();
-  await tree.getByRole("button", { name: "Open Belt Module (SUB):1" }).click();
+  await tree.getByRole("button", { name: "Expand Belt Module (SUB):1" }).click();
   for (const name of truth.specialNames as string[]) await expect(tree.getByText(`${name}:1`, { exact: true })).toBeVisible();
 
   // On a phone the tree is a drawer, which Escape closes.
@@ -133,7 +133,7 @@ test("the machine stands upright by the program its STEP file names, and the bui
   // Each counter shows in the note under the view cube, and only while its switch is on.
   await page.getByRole("button", { name: "Display" }).click();
   await displayCard(page).getByRole("switch", { name: "Frame rate" }).click();
-  await expect(page.getByRole("status", { name: "Frame rate" })).toHaveText(/^(\d+ fps|still)$/);
+  await expect(page.getByRole("status", { name: "Frame rate" })).toHaveText(/^(\d+ fps|idle)$/);
   await expect(page.getByRole("status", { name: "Draws" })).toHaveCount(0);
   await displayCard(page).getByRole("switch", { name: "Draws" }).click();
   await displayCard(page).getByRole("switch", { name: "Triangles" }).click();
@@ -214,16 +214,16 @@ async function openPlacement(page: Page): Promise<Locator> {
 }
 
 /** The question of the Placement menu that clicks a face for the front or the floor. */
-const QUESTIONS = { Front: "Which side is the front", Floor: "Where the floor is" };
+const QUESTIONS = { Front: "Front side", Floor: "Floor height" };
 
 /** Starts clicking a face for the front or the floor from the Placement menu, and waits until the menu has closed, so the view keys work. */
 async function pickFaceFor(page: Page, row: keyof typeof QUESTIONS) {
   const card = await openPlacement(page);
-  await card.getByRole("group", { name: QUESTIONS[row] }).getByRole("button", { name: "Click a face" }).click();
+  await card.getByRole("group", { name: QUESTIONS[row] }).getByRole("button", { name: "Pick face" }).click();
   await expect(card).toBeHidden();
 }
 
-test("the machine stands on a floor grid that says how big a square is, until you hide it, you may turn below the floor, and See-through can be turned off", { tag: ["@model"] }, async ({ page }) => {
+test("the machine stands on a floor grid that says how big a square is, until you hide it, you may orbit below the floor, and Transparency can be turned off", { tag: ["@model"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await openAndBuild(page, line.workspace.id, { floorGrid: true });
   await choose(page, conveyor);
@@ -257,7 +257,7 @@ test("the machine stands on a floor grid that says how big a square is, until yo
 
   // Turning below the floor is off until you turn it on.
   await page.keyboard.press("Escape");
-  const below = page.getByRole("button", { name: "Turn below the floor" });
+  const below = page.getByRole("button", { name: "Orbit below floor" });
   await expect(below).toHaveAttribute("aria-pressed", "false");
   await below.click();
   await expect(below).toHaveAttribute("aria-pressed", "true");
@@ -270,8 +270,8 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await page.getByRole("button", { name: "Display" }).click();
   await expect(displayCard(page).getByRole("switch", { name: "Floor grid" })).not.toBeChecked();
 
-  // See-through off makes the frosted cards solid at once, as Settings does, and is saved there.
-  const seeThrough = displayCard(page).getByRole("switch", { name: "See-through" });
+  // Transparency off makes the frosted cards solid at once, as Settings does, and is saved there.
+  const seeThrough = displayCard(page).getByRole("switch", { name: "Transparency" });
   const blur = () => displayCard(page).evaluate((card) => getComputedStyle(card.closest(".menu") ?? card).backdropFilter);
   await expect(seeThrough).toBeChecked();
   await seeThrough.click();
@@ -507,10 +507,10 @@ test("the search pops open below the parts title, finds rows with the levels abo
   // The filter keeps the hidden parts: the fasteners, which the conveyor opens with hidden.
   await search.fill("");
   const hidden = (await parts(page).getByRole("status", { name: "Hidden parts" }).textContent())!.match(/([\d,]+) fasteners hidden/)![1];
-  await parts(page).getByRole("radiogroup", { name: "Keep" }).getByRole("radio", { name: "Hidden" }).click();
+  await parts(page).getByRole("radiogroup", { name: "Filter" }).getByRole("radio", { name: "Hidden" }).click();
   await expect(parts(page).getByText(`${hidden} found`)).toBeVisible();
   await search.fill("no such part");
-  await expect(parts(page).getByText("No part named “no such part”.")).toBeVisible();
+  await expect(parts(page).getByText("No parts match “no such part”.")).toBeVisible();
 
   // Escape clears the words, then shuts the box and forgets the filter, and the tree is as it was.
   await search.fill("roller");
@@ -613,9 +613,9 @@ test("the Look page keeps the model on the stage, and the builder's light and qu
   await expect.poll(savedQuality).toEqual({ preset: "standard" });
   // With a graphics chip the "i" beside Quality says the level; without one, that the picture is plain.
   await lookPanel(page).getByRole("button", { name: "About Quality" }).click();
-  await expect(page.getByRole("status", { name: "Drawn at" })).toHaveText(/Now: Standard\.|No graphics chip/);
+  await expect(page.getByRole("status", { name: "Drawn at" })).toHaveText(/Now: Standard\.|No GPU/);
   // Over the plain picture the menus and stage cards stay solid: their blur would be drawn again with every picture.
-  if (/No graphics chip/.test((await page.getByRole("status", { name: "Drawn at" }).textContent()) ?? "")) await expect(page.locator("html")).not.toHaveAttribute("data-frost");
+  if (/No GPU/.test((await page.getByRole("status", { name: "Drawn at" }).textContent()) ?? "")) await expect(page.locator("html")).not.toHaveAttribute("data-frost");
   await page.keyboard.press("Escape");
   // A sharpness set by hand stays with the level, and the floor's shadow has a switch.
   await lookPanel(page).getByRole("button", { name: "Advanced" }).click();
@@ -829,7 +829,7 @@ test("the builder changes the material of every part in a colour, or of one part
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
   await expect(first).toContainText("rubber");
   await expect(first).toContainText("Changed");
-  await lookPanel(page).getByRole("button", { name: "Clear my choice" }).click();
+  await lookPanel(page).getByRole("button", { name: "Reset material", exact: true }).click();
   await expect.poll(savedMaterials).toBeUndefined();
   await pick("Rubber");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
@@ -845,7 +845,7 @@ test("the builder changes the material of every part in a colour, or of one part
   await expect(lookPanel(page).getByText(tray.split("/").at(-1)!, { exact: true })).toBeVisible();
   await pick("Polished");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } }, byPart: { [tray]: { finish: "polished" } } });
-  await expect(lookPanel(page)).toContainText("Polished · Chosen for this part");
+  await expect(lookPanel(page)).toContainText("Polished · Set for this part");
 
   // With a part selected, Reset takes back that part's choice only.
   await lookPanel(page).getByRole("button", { name: "Reset this part" }).click();
@@ -871,11 +871,11 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   const unselectedPlate = tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true, pressed: false });
   const toModel = () => page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
   const toMaterial = () => page.getByRole("region", { name: "Selected part" }).getByRole("link", { name: "Open in Look" }).click();
-  const copies = `Glass · Chosen for all ${truth.pallets.length} copies`;
+  const copies = `Glass · Set for all ${truth.pallets.length} copies`;
 
   // Glass on the plate of one pallet changes every plate, and is saved under that plate.
   await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
-  await tree.getByRole("button", { name: `Open ${palletA}` }).click();
+  await tree.getByRole("button", { name: `Expand ${palletA}` }).click();
   await unselectedPlate.click();
   await toMaterial();
   await lookPanel(page).getByRole("radio", { name: "Glass", exact: true }).click();
@@ -885,7 +885,7 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
   // The plate of another pallet shows the same glass, and Reset there takes it back from every plate.
   // The tree opens at the plate still selected, so the other pallet's plate is the one not pressed.
   await toModel();
-  await tree.getByRole("button", { name: `Open ${palletB}` }).click();
+  await tree.getByRole("button", { name: `Expand ${palletB}` }).click();
   await unselectedPlate.click();
   await toMaterial();
   await expect(preview(page)).toHaveAttribute("data-selected", plateOf(palletB));
@@ -1018,7 +1018,7 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
   const chips = page.getByRole("list", { name: "Chosen for the message" });
   await expect(chips.getByRole("listitem")).toHaveText(["1Pallet (SUB):6"]);
   await expect(page.getByRole("textbox", { name: "Message Kinora" })).toBeFocused();
-  await expect(page.getByRole("button", { name: "Close the chat" })).toHaveCount(0);
+  await expect(page.getByRole("button", { name: "Close chat" })).toHaveCount(0);
   await expect(preview(page)).toHaveAttribute("data-pins", "1");
   // While you write on the bar, the cards step aside; leave it and they come back. The same part again
   // stays one chip. Take it off and its pin goes.
@@ -1033,7 +1033,7 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
     await page.getByRole("menuitem", { name: "Add to chat" }).click();
   }
   await expect(chips.getByRole("listitem")).toHaveText(["2Pallet (SUB):5", "1Pallet (SUB):6"]);
-  for (const pallet of ["Pallet (SUB):5", "Pallet (SUB):6"]) await chips.getByRole("button", { name: `Take off ${pallet}` }).click();
+  for (const pallet of ["Pallet (SUB):5", "Pallet (SUB):6"]) await chips.getByRole("button", { name: `Remove ${pallet}` }).click();
   await expect(preview(page)).not.toHaveAttribute("data-pins");
 });
 
@@ -1089,7 +1089,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   const views = page.getByRole("dialog", { name: "Views" });
   const saveView = async (name: string) => {
     await page.getByRole("button", { name: "Views" }).click();
-    await views.getByLabel("Name of the view").fill(name);
+    await views.getByLabel("View name").fill(name);
     await views.getByRole("button", { name: "Save view" }).click();
     await page.keyboard.press("Escape");
     await expect(views).toBeHidden();
@@ -1144,7 +1144,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
   await views.getByRole("button", { name: "Rename Right end" }).click();
   await views.getByLabel("New name for Right end").fill("Mine");
   await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
-  await expect(views.getByLabel("Name of the view")).toBeHidden({ timeout: 10_000 });
+  await expect(views.getByLabel("View name")).toBeHidden({ timeout: 10_000 });
   await expect(views.getByLabel("New name for Right end")).toBeHidden();
   await expect(views.getByRole("listitem")).toContainText(["From above", "Right end"]);
 });
@@ -1159,7 +1159,7 @@ test("a view that says its parts frames them afresh from its own side, and from 
   await page.keyboard.press("4");
   await page.getByRole("button", { name: "Views" }).click();
   const views = page.getByRole("dialog", { name: "Views" });
-  await views.getByLabel("Name of the view").fill("Foot");
+  await views.getByLabel("View name").fill("Foot");
   await views.getByRole("button", { name: "Save view" }).click();
   await expect.poll(async () => (await savedLook()).views?.length).toBe(1);
   const look = await savedLook();
@@ -1189,7 +1189,7 @@ test("a view that says its parts frames them afresh from its own side, and from 
   await find.fill("View 10");
   await views.getByRole("button", { name: "Delete View 10" }).click();
   await page.getByRole("dialog", { name: "Delete View 10?" }).getByRole("button", { name: "Delete view" }).click();
-  await expect(views.getByRole("listitem")).toHaveText("No view has that name.");
+  await expect(views.getByRole("listitem")).toHaveText("No matching views.");
   await find.fill("");
   await expect(views.getByRole("listitem")).toHaveCount(9);
 });
@@ -1213,7 +1213,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   // The part's side folds again, so the machine has the same room as before.
-  await page.getByRole("button", { name: "Fold the panel" }).click();
+  await page.getByRole("button", { name: "Collapse panel" }).click();
   await page.keyboard.press("f");
   await expect.poll(async () => drift((await drawnModel(page))!, framed)).toBeLessThanOrEqual(2);
 });
@@ -1226,7 +1226,7 @@ test("someone who isn't building can try a light, it is never saved, and Reset o
   await expect(lookPanel(page)).toBeVisible({ timeout: 30_000 });
 
   await lookPanel(page).getByRole("radio", { name: "Side" }).click();
-  const banner = page.getByRole("status").filter({ hasText: "Trying a look" });
+  const banner = page.getByRole("status").filter({ hasText: "Look preview" });
   await expect(banner).toContainText("Only the builder can save it.");
   await expect(lookPanel(page).getByRole("status", { name: "Look" })).toHaveText("Only the builder can save");
   // Longer than a save takes to start: nothing was written.
@@ -1372,7 +1372,7 @@ test("the parts fold to their name on the edge: a reload keeps them folded, and 
 
   // Folded, the model is framed in the whole stage, and beside the parts again once they open.
   const name = sideOf(page, "Left").getByRole("button", { name: "Parts" });
-  await page.getByRole("button", { name: "Fold the parts" }).click();
+  await page.getByRole("button", { name: "Collapse parts tree" }).click();
   await expect(parts(page).getByRole("list")).toBeHidden();
   await expectFramed(page, []);
   await page.reload();
@@ -1458,7 +1458,7 @@ test("you drag a panel by its upright name too, a slip on the name moves nothing
 test("a camera you moved stays put when the parts fold", { tag: ["@model"] }, async ({ browser }) => {
   const page = await onModelPage(browser);
   const turned = await turnModel(page);
-  await page.getByRole("button", { name: "Fold the parts" }).click();
+  await page.getByRole("button", { name: "Collapse parts tree" }).click();
   await expect(parts(page).getByRole("list")).toBeHidden();
   expect(drift(await stillModel(page), turned)).toBeLessThanOrEqual(2);
 });
@@ -1531,7 +1531,7 @@ test("the floor stands on the flat face you pick, is saved for everyone, and goe
   await page.keyboard.press("Escape");
   await expect(hint).toBeHidden();
   const card = await openPlacement(page);
-  const lowest = card.getByRole("group", { name: "Where the floor is" }).getByRole("button", { name: "Lowest point" });
+  const lowest = card.getByRole("group", { name: "Floor height" }).getByRole("button", { name: "Lowest point" });
   await expect(card).toContainText("10 mm");
   await lowest.click();
   await expect.poll(savedPlacement).toEqual({ format: 1, up: "z" });
@@ -1589,7 +1589,7 @@ test("the switch beside the module's name says no version keeps the module any m
   await expect.poll(savedPlacement).toMatchObject({ front: "+x" });
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  await expect(shows("with changes no version keeps")).toBeVisible();
+  await expect(shows("with changes not in a version")).toBeVisible();
 });
 
 test("Section cuts along the face you click, kept with Done or Enter, undone with Escape, and a saved view keeps it for everyone", { tag: ["@model"] }, async ({ browser }) => {
@@ -1651,7 +1651,7 @@ test("Section cuts along the face you click, kept with Done or Enter, undone wit
   // Saved with a view, in look.json: going there cuts again, after the cut was removed.
   await page.getByRole("button", { name: "Views" }).click();
   const views = page.getByRole("dialog", { name: "Views" });
-  await views.getByLabel("Name of the view").fill("Inside");
+  await views.getByLabel("View name").fill("Inside");
   await views.getByRole("button", { name: "Save view" }).click();
   await expect.poll(async () => (await savedLook()).views?.[0]?.cut).toEqual({ normal: [0, 0, -1], at: -0.006 });
   await expect(views.getByRole("button", { name: /^Inside with a section/ })).toBeVisible();
@@ -1659,14 +1659,14 @@ test("Section cuts along the face you click, kept with Done or Enter, undone wit
   await expect(views).toBeHidden();
   // Remove keeps the card open with no section, so Escape can bring the cut back. Done keeps it removed.
   await section.click();
-  await card.getByRole("button", { name: "Remove the section" }).click();
+  await card.getByRole("button", { name: "Remove section" }).click();
   await expect(card).toContainText("No section");
   await expect(cut).not.toHaveAttribute("data-cut");
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
   await expect(cut).toHaveAttribute("data-cut", "");
   await section.click();
-  await card.getByRole("button", { name: "Remove the section" }).click();
+  await card.getByRole("button", { name: "Remove section" }).click();
   await card.getByRole("button", { name: "Done" }).click();
   await expect(card).toBeHidden();
   await expect(cut).not.toHaveAttribute("data-cut");
@@ -1770,7 +1770,7 @@ test("parts dragged wide leave the model framed beside them, a double-click sets
   await page.getByRole("button", { name: "Show side panel" }).first().click();
   await expect(page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Overview" })).toBeVisible();
   const stage = (await preview(page).boundingBox())!;
-  const fold = (await page.getByRole("button", { name: "Fold the parts" }).boundingBox())!;
+  const fold = (await page.getByRole("button", { name: "Collapse parts tree" }).boundingBox())!;
   expect(fold.x + fold.width).toBeLessThanOrEqual(stage.x + stage.width);
 });
 

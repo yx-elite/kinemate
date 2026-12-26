@@ -20,7 +20,7 @@ import { folderName } from "@/lib/module-facts";
 
 type Props = {
   title: string;
-  description: string;
+  description?: string;
   /** "open" picks a workspace folder. "choose" picks the folder a new workspace goes into. */
   mode: "open" | "choose";
   /** Where to start. Without it, the default folder from Settings. */

@@ -1,16 +1,16 @@
 /** The saved versions of a module, and saving, bringing back and deleting one. `version` is a version's number, such as "v003", and `revision` a STEP file's, such as "rev01". */
 export const versions = {
   // Under the title of the Versions page.
-  about: "Fixed points of {{module}} you can go back to.",
+  about: "Saved versions of {{module}}.",
   // The list of every version.
   saved: "Saved versions",
-  savedAbout: "View a version, or bring it back. Restore saves your work first.",
+  savedAbout: "Restoring saves your current work first.",
   // What the list says before the first version.
   none: {
     title: "No versions yet",
     // For the person who builds the module, and for one who only looks at it.
-    builder: "A version keeps the machine as it is now: its STEP file, motion and look. Save one before a big change, and you can always go back.",
-    viewer: "A version keeps the machine as it is now: its STEP file, motion and look. Start building to save the first one.",
+    builder: "A version stores the STEP file, motion and look.",
+    viewer: "Start building to save the first version.",
   },
   // One version in a list.
   noNote: "No note",
@@ -18,13 +18,12 @@ export const versions = {
   broken: "Can't read this version",
   madeFrom: "Made from {{revision}}",
   current: "Current",
-  currentHint: "The module is just like this version now.",
+  currentHint: "The module is identical to this version.",
   // After the note of a version, or alone. `date` is a day.
   savedBy: "saved by {{person}}, {{date}}",
   // The card on a module's Overview, with the newest versions.
   card: {
     title: "Versions",
-    about: "Each version is a fixed point you can go back to.",
     none: "No saved versions yet",
     first: "Your first save becomes {{version}}.",
     // Leads to the Versions page.
@@ -33,10 +32,10 @@ export const versions = {
   save: {
     action: "Save version",
     saved: "Saved as {{version}}",
-    same: "This is saved already, as {{version}}. Nothing new was saved.",
+    same: "Already saved as {{version}}. No new version was created.",
     failed: "Kinemate couldn't save the version.",
     // When someone presses the save keys of other programs. `keys` are the keys that save a version.
-    byItself: "Kinemate saves every change by itself. To keep a point you can go back to, save a version ({{keys}}).",
+    byItself: "Changes are saved automatically. Save a version to keep a restore point ({{keys}}).",
     startFirst: "Start building to save a version.",
   },
   // A note is one line someone writes beside a version.
@@ -48,9 +47,8 @@ export const versions = {
     edit: "Edit note…",
     add: "Add note…",
     title: "Note for {{version}}",
-    about: "One line that says what this version is.",
     emptyRemoves: "Leave it empty to remove the note.",
-    suchAs: "Such as what you were about to change.",
+    suchAs: "One line about this version.",
     save: "Save note",
     saved: "Saved the note of {{version}}",
     removed: "Removed the note of {{version}}",
@@ -64,12 +62,12 @@ export const versions = {
     menu: "Restore…",
     one: "Restore {{version}}",
     title: "Restore {{version}}?",
-    savesFirst: "Your work is saved first. You can go back any time.",
+    savesFirst: "Your current work is saved as a version first.",
     // Shown only while a draft waits: a whole motion of {{agent}}'s that waits for your Accept.
     draft: "{{agent}}’s draft isn’t kept.",
     // `before` is the version that keeps your work: a new one, or the newest one, which had it already.
-    doneSaved: "Restored {{version}}. Your work from before is saved as {{before}}.",
-    doneKept: "Restored {{version}}. Your work from before is in {{before}}.",
+    doneSaved: "Restored {{version}}. Your previous work is saved as {{before}}.",
+    doneKept: "Restored {{version}}. Your previous work is in {{before}}.",
   },
   // The "..." menu of a version.
   more: "More actions for {{version}}",
@@ -79,17 +77,15 @@ export const versions = {
     one: "Delete {{version}}",
     title: "Delete {{version}}?",
     about: "Made from {{revision}}, saved by {{person}}.",
-    what: "It is gone for everyone who opens this workspace, and its number is never used again.",
+    what: "Deletes it for everyone who opens this workspace.",
     done: "Deleted {{version}}",
   },
   // What happened to a module, by day. Building is changing it, and only one person at a time can.
   history: {
     title: "History",
-    about: "Who built, saved and restored, newest first.",
     // `day` is such as "Today" or "Dec 12".
     day: "History, {{day}}",
-    none: "Nothing happened yet",
-    noneAbout: "When someone builds, saves a version or restores one, it shows here with their name and the time.",
+    none: "No activity yet",
     started: "{{person}} started building",
     // `time` is such as "24 min" or "less than a minute".
     built: "{{person}} built for {{time}}",
@@ -101,7 +97,7 @@ export const versions = {
     deleted: "{{person}} deleted {{version}}",
     restored: "{{person}} restored {{version}}",
     // `before` is the version that keeps the work from before.
-    restoredKept: "{{person}} restored {{version}} (the work before is in {{before}})",
+    restoredKept: "{{person}} restored {{version}} (previous work in {{before}})",
     // In place of the number of a version, when it isn't known.
     unknownVersion: "a version",
     // After what happened: the name of the computer it happened on.

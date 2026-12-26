@@ -22,7 +22,7 @@ const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
 const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Viewing ·)/ });
 const startBuilding = (page: Page) => main(page).getByRole("button", { name: "Start building" });
-const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can look, but not change." });
+const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can only view it." });
 // Another window or computer shows a change on its next ask, a few seconds later.
 const soon = { timeout: 10_000 };
 

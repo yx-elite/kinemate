@@ -3,11 +3,11 @@ export const runs = {
   // How a run ended, as a whole line.
   end: {
     done: "Done",
-    stopped: "You stopped it",
+    stopped: "Stopped by you",
     "spending-limit": "Stopped at the spending limit",
-    "time-limit": "Stopped: {{agent}} did nothing for 10 minutes",
+    "time-limit": "Stopped: no activity for 10 minutes",
     "plan-limit": "Your plan's usage limit is reached",
-    "lock-lost": "Stopped: this window doesn't build the module any more",
+    "lock-lost": "Stopped: this window is no longer building the module",
     failed: "Something went wrong",
     "app-closed": "Stopped when Kinemate closed",
   },
@@ -16,7 +16,7 @@ export const runs = {
     done: "Done",
     stopped: "Stopped by you",
     "spending-limit": "Spending limit",
-    "time-limit": "Went quiet",
+    "time-limit": "Timed out",
     "plan-limit": "Plan limit",
     "lock-lost": "Lock lost",
     failed: "Failed",
@@ -29,7 +29,7 @@ export const runs = {
     unpriced_one: "{{count}} run with no price, not counted",
     unpriced_other: "{{count}} runs with no price, not counted",
     // Where the price comes from: each AI said it, at the prices its maker asks for API keys.
-    asSaid: "As each AI said, at API prices",
+    asSaid: "As reported by each AI, at API prices",
     none: "No runs yet",
     estimated: "Estimated from the tokens",
     partly: "Partly estimated from the tokens",

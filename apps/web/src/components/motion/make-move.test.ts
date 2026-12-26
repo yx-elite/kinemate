@@ -55,9 +55,9 @@ describe("making a move by hand", () => {
   });
 
   it("keeps a part out that moves already, holds a part that moves, or is in the move already", () => {
-    expect(cantJoin("Line/Infeed/Roller:3", [], motion, nameOf)).toBe("Roller:3 moves with Infeed belt already.");
-    expect(cantJoin("Line/Stop unit", [], motion, nameOf)).toBe("Stop unit holds parts of Stopper, which moves on its own.");
-    expect(cantJoin("Line/Lift/Plate", ["Line/Lift"], motion, nameOf)).toBe("Plate is in Lift, which is in this move already.");
+    expect(cantJoin("Line/Infeed/Roller:3", [], motion, nameOf)).toBe("Roller:3 already moves with Infeed belt.");
+    expect(cantJoin("Line/Stop unit", [], motion, nameOf)).toBe("Stop unit contains parts of Stopper, which has its own motion.");
+    expect(cantJoin("Line/Lift/Plate", ["Line/Lift"], motion, nameOf)).toBe("Plate is in Lift, which is already in this motion.");
     expect(cantJoin("Line/Lift", ["Line/Lift/Plate"], null, nameOf)).toBeNull();
   });
 

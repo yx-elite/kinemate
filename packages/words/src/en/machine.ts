@@ -10,16 +10,15 @@ export const machine = {
   sending: "Adding the file, {{percent}} %",
   opening: "Opening…",
   // What a 3D picture shows, for screen readers. Running: its cycle plays.
-  running: "{{module}}, running",
   runningUnnamed: "The machine, running",
-  takingPictures: "Taking pictures of the machine",
+  takingPictures: "Creating machine previews",
   // The numbers of a machine, one to a line, each with its name before it. `…Hint` shows when you point at the line.
   facts: {
     parts: "Parts",
-    // How many of its parts are no copy of another one. It stands after how many there are: "748 · 312 different".
-    different_one: "{{count}} different",
-    different_other: "{{count}} different",
-    differentHint: "Copies of a part count once as different",
+    // How many of its parts are no copy of another one. It stands after how many there are: "748 · 312 unique".
+    different_one: "{{count}} unique",
+    different_other: "{{count}} unique",
+    differentHint: "Copies of a part count as one",
     // Parts of the STEP file that the 3D model doesn't have.
     leftOut_one: "{{count}} left out",
     leftOut_other: "{{count}} left out",
@@ -27,12 +26,12 @@ export const machine = {
     sizeHint: "Long × wide × high",
     // Before the name of the design program that made the STEP file.
     drawnIn: "Drawn in",
-    drawnInHint: "The design program its STEP file names",
+    drawnInHint: "CAD program named in the STEP file",
     // How long the machine takes to do its work once.
     cycle: "Cycle",
     // How often the cycle runs in an hour.
-    anHour: "{{times}} an hour",
-    anHourHint: "How often it runs in an hour without a stop",
+    anHour: "{{times}} per hour",
+    anHourHint: "Cycles per hour without stops",
     movingGroups: "Moving groups",
     movingGroupsHint: "Belts, slides and turns",
     // The steps of the machine's motion.

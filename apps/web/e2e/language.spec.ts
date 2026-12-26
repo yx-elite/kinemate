@@ -185,7 +185,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
         if (missed(text)) missing.add(text);
         // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
-        if (!/^\[[^/\\]*\]$/.test(text) || parent.closest("[title]")?.getAttribute("title")!.includes(text)) continue;
+        if (!/^\[[^/\\]*\]$/.test(text) || [parent.closest("[title]")?.getAttribute("title"), parent.closest("[data-tip]")?.getAttribute("data-tip")].some((whole) => whole?.includes(text))) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         const { right } = range.getBoundingClientRect();
@@ -419,7 +419,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await checkOpened(page, "A row's menu", "menu", () => dock.getByRole("list", { name: inTest("Rows") }).getByText("Stopper 1").click({ button: "right" }), names);
     await page.getByRole("region", { name: inTest("Parts tree"), exact: true }).getByText("Cable Tray").click({ button: "right" });
     await check(page, "A part's menu on Motion", names, page.getByRole("menu"));
-    await page.getByRole("menuitem", { name: inTest("Make this move") }).click();
+    await page.getByRole("menuitem", { name: inTest("Add motion") }).click();
     await check(page, "Motion, while you make a move", names);
     await button(page, "Cancel").last().click();
     await checkOpened(page, "The cycle's target", "dialog", () => dock.getByRole("button", { name: inTest("Cycle time") }).click(), names);
@@ -436,7 +436,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await check(page, "Motion, in the camera's view", names);
     await button(page, "Walk").click();
     await check(page, "Motion, with a shot that walks", names);
-    await checkOpened(page, "A new shot", "dialog", () => button(dock, "Add a shot here").click(), names);
+    await checkOpened(page, "A new shot", "dialog", () => button(dock, "Add shot here").click(), names);
     await page.keyboard.press("s");
     await check(page, "The tour as it plays", names);
     await page.keyboard.press("Escape");
@@ -457,10 +457,10 @@ test.describe("in the test language, no text is missed or cut off", () => {
       await check(page, `The list after ${typed}`, names);
     }
     await box.fill("");
-    await button(page, "Open the chat").first().click();
+    await button(page, "Open chat").first().click();
     const chat = chatOf(page);
     await check(page, "The chat, before the first message", names);
-    await button(chat, "Find what moves").click();
+    await button(chat, "Detect motion").click();
     await expect(button(chat, "Allow")).toBeVisible({ timeout: 30_000 });
     await check(page, "The chat, while Kinora asks to use a tool", names);
     await button(chat, "Allow").click();

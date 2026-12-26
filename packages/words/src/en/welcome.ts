@@ -7,30 +7,30 @@ export const welcome = {
   // One line on the film, beside each step.
   picture: {
     you: "Your STEP file, in motion.",
-    ai: "{{agent}} finds what moves.",
+    ai: "{{agent}} detects the motion.",
     machine: "Your file stays on this computer.",
   },
   you: {
-    title: "What should we call you?",
-    text: "Your team sees this name and face.",
+    title: "Set up your profile",
+    text: "Teammates see this name and picture.",
     name: "Display name",
     // To go on without a name.
     skip: "Skip",
   },
   ai: {
-    title: "Which AI runs {{agent}}?",
+    title: "Choose your AI provider",
     text: "Use one you already have.",
     later: "Set up later",
   },
   machine: {
     title: "Open your first machine",
-    text: "A STEP file from any design program.",
-    drop: "Drop your file here",
+    text: "A STEP file from any CAD program.",
+    drop: "Drop a STEP file here",
     // The line under it.
-    choose: "or click to choose it",
+    choose: "or click to browse",
     shared: "Open a shared folder",
     // To see the app before you open a machine.
-    lookAround: "Look around first",
+    lookAround: "Skip for now",
   },
   workspace: {
     title: "Name your workspace",

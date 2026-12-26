@@ -5,6 +5,8 @@
 export const PAGE_COOKIES = {
   /** Whether the side panel stands beside the page: "open", or away as at first. */
   panel: "km-side-panel",
+  /** How wide you dragged the side panel, in pixels. Nothing while it has its usual width. */
+  panelWidth: "km-side-width",
   /** Whether the side panel is open over a 3D stage: "open" or "shut". */
   stagePanel: "km-stage-panel",
   /** How a workspace shows its modules. */

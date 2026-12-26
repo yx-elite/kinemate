@@ -6,8 +6,8 @@ export const workspace = {
     workspace: "Kinemate can't open this workspace",
     module: "Kinemate can't open this module",
     page: "Kinemate can't show this page",
-    noPage: "There is no page here",
-    noPageAbout: "The address may have a typo, or be from another version of Kinemate.",
+    noPage: "Page not found",
+    noPageAbout: "Check the address.",
     back: "Back to all workspaces",
   },
   modules: "Modules",
@@ -16,19 +16,14 @@ export const workspace = {
   empty: {
     title: "No modules yet",
     // Infeed and Gripper are names someone could give.
-    detail: "A module is one section of the machine, such as Infeed or Gripper. Add one, then import its STEP file on its page.",
+    detail: "A module is one section of the machine, such as Infeed.",
   },
   // The ways to show the modules.
   views: {
     label: "Show modules as",
     grid: "Grid",
-    // One big machine at a time.
-    showroom: "Showroom",
     list: "List",
   },
-  // The arrows of the Showroom.
-  moduleBefore: "Module before",
-  moduleAfter: "Module after",
   // The heads of the columns in the list.
   columns: {
     module: "Module",
@@ -39,8 +34,11 @@ export const workspace = {
     // When someone last changed the module.
     changed: "Changed",
   },
-  // It stays in front of the others.
-  pinned: "Pinned",
+  // The headings over a workspace's modules: the ones that stay in front, the ones opened in the last week, and the rest.
+  groups: { pinned: "Pinned", recent: "Recent", others: "Other modules" },
+  // The push pin on a module's picture.
+  pinOne: "Pin {{module}} to the top",
+  unpinOne: "Unpin {{module}}",
   // Modules whose file is damaged. `problem` says what is wrong with the one in `folder`.
   broken: {
     file: "Can't read module.json",
@@ -61,13 +59,12 @@ export const workspace = {
   rename: {
     title: "Rename module",
     about: "Its folder stays modules/{{folder}}.",
-    name: "Name",
     done: "Renamed to {{module}}",
   },
   delete: {
     title: "Delete {{module}}?",
-    about: "Its folder is modules/{{folder}}.",
-    what: "This deletes the module with all its STEP files and versions, for everyone who opens this workspace. Your chats about it on this computer go too. It can't be undone.",
+    about: "Folder: modules/{{folder}}",
+    what: "Deletes all its STEP files and versions for everyone, and your chats about it on this computer. This can't be undone.",
     action: "Delete module",
     done: "Deleted {{module}}",
   },
@@ -96,14 +93,14 @@ export const workspace = {
   },
   // A module's own page, with its machine. `revision` is the number of a STEP file, such as "rev01".
   overview: {
-    about: "A module of {{workspace}}. Its folder is modules/{{folder}}.",
-    notReady: "The 3D preview shows here once {{revision}} is processed.",
+    about: "{{workspace}} · modules/{{folder}}",
+    notReady: "The 3D preview appears once {{revision}} is processed.",
     // The place for the first STEP file. The second line goes on from the first.
     dropTitle: "Drop a STEP file here",
-    dropDetail: "or click to choose one. The machine shows here once it is processed.",
+    dropDetail: "or click to browse",
     dropLabel: "Import a STEP file",
     noMachine: "No machine yet",
-    noMachineDetail: "It shows here once a STEP file is imported and processed.",
+    noMachineDetail: "Available once a STEP file is imported and processed.",
     openOne: "Open {{revision}} in 3D",
     preview: "3D preview of {{revision}}",
     previewFailed: "This browser couldn't show the 3D preview.",
@@ -121,7 +118,6 @@ export const workspace = {
   // The STEP files of a module. Each one is a revision.
   files: {
     title: "Source files",
-    about: "Each STEP file you import is kept as a revision.",
     import: "Import STEP",
     list: "Revisions",
     first: "Your first import becomes {{revision}}.",
@@ -139,21 +135,21 @@ export const workspace = {
     // The names of the steps, in the order they run.
     steps: {
       scan: "Reading the parts tree",
-      cut: "Cutting into pieces",
+      cut: "Splitting the file",
       read: "Reading the file",
       shapes: "Building shapes",
-      parts: "Making the part list",
-      triangles: "Making triangles",
-      model: "Making the 3D model",
+      parts: "Creating the part list",
+      triangles: "Creating the mesh",
+      model: "Creating the 3D model",
       // A lighter model, for a machine that is far away.
-      far: "Making the far view",
+      far: "Creating the low-detail model",
     },
     stepList: "Steps",
     // A step before the others, which has run already.
     contents: "Table of contents",
     stepDone: "Done",
     // Other files are processed first.
-    waiting: "Waiting its turn",
+    waiting: "Queued",
     reading: "Reading the parts tree of {{revision}}",
     working: "Processing {{revision}}",
     // `person` works on another computer.

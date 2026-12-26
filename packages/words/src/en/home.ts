@@ -9,9 +9,8 @@ export const home = {
   newWorkspace: "New workspace",
   // Before the first workspace.
   empty: {
-    about: "Start with your first machine.",
     title: "No workspaces yet",
-    detail: "A workspace is one folder for one machine. It holds the machine's modules, their STEP files and saved versions. Make one, or open a folder a colleague shared.",
+    detail: "A workspace is one folder for one machine. It holds the machine's modules, STEP files and saved versions. Create a workspace, or open one that a colleague shared.",
   },
   // One workspace, drawn as a folder.
   folder: {

@@ -11,21 +11,39 @@ from typing import Any
 
 from .messages import JobError, keep_output_for_messages, say
 from .peak_memory import peak_memory
-from .pieces import cut_job
-from .process import process_job
-from .scan import scan_job
 from .shapes import shape_problem
+
+# Each job loads its own code when it runs: OpenCascade takes over half a second to load, and only
+# `process` needs it. The engineer waits for `scan`, which reads the parts tree without it.
 
 
 def _hello(_: dict[str, Any]) -> None:
     """Does nothing, for checking the plumbing."""
 
 
+def _scan(request: dict[str, Any]) -> None:
+    from .scan import scan_job
+
+    scan_job(request)
+
+
+def _process(request: dict[str, Any]) -> None:
+    from .process import process_job
+
+    process_job(request)
+
+
+def _cut(request: dict[str, Any]) -> None:
+    from .pieces import cut_job
+
+    cut_job(request)
+
+
 JOBS: dict[str, Callable[[dict[str, Any]], None]] = {
     "hello": _hello,
-    "scan": scan_job,
-    "process": process_job,
-    "cut": cut_job,
+    "scan": _scan,
+    "process": _process,
+    "cut": _cut,
 }
 
 

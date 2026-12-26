@@ -45,7 +45,7 @@ export function VoiceSettings({ initial }: { initial: SpeechState }) {
   return (
     <div className="flex flex-col gap-stack">
       <ErrorNote>{speech.error}</ErrorNote>
-      <SettingsCard title={t("voice.talk.title")} description={t("voice.talk.about")}>
+      <SettingsCard title={t("voice.talk.title")}>
         <SettingsRow label={t("voice.talk.on.name")} description={t("voice.talk.on.about")} action={<Switch label={t("voice.talk.on.name")} checked={voice.on} onChange={(on) => change({ on })} />} />
         <SettingsRow label={t("voice.talk.shortcut.name")} description={t("voice.talk.shortcut.about")} action={<Keys id="talk" />} />
         <SettingsRow label={t("voice.mode.name")} description={t(`voice.mode.about.${voice.mode}`)} action={<Segmented label={t("voice.mode.name")} size="sm" value={voice.mode} onChange={(mode) => change({ mode })} choices={modes()} />} />
