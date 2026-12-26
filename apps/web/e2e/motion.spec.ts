@@ -633,6 +633,30 @@ test("you edit a motion from its row: its step that went to the end goes to the 
   expect(await savedMotion((motion) => motion.steps[1].to === 25)).toEqual(before);
 });
 
+test("on a phone the card of a motion takes the timeline's place, and the parts drawer makes room for it", { tag: ["@motion"] }, async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: /^Parts/ }).click();
+  const drawer = page.getByRole("dialog", { name: "Parts tree" });
+  await drawer.getByRole("button", { name: "Search parts" }).click();
+  await drawer.getByRole("searchbox", { name: "Search parts" }).fill("stopper roller");
+  await drawer.getByRole("button", { name: "Stopper Unit (SUB) ×2", exact: true }).click();
+  await drawer.getByRole("listitem", { name: "Stopper Roller:1", exact: true }).first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Edit motion" }).click();
+
+  // Nothing stands over the card or behind it, and its buttons can be reached.
+  const card = page.getByRole("region", { name: "Edit motion" });
+  await expect(card.getByLabel("Motion name")).toHaveValue("Stopper 1");
+  await expect(drawer).toBeHidden();
+  await expect(dock).toBeHidden();
+  await expect(page.getByRole("group", { name: "View cube" })).toBeHidden();
+  await card.getByRole("textbox", { name: "Max stroke" }).fill("40");
+  await card.getByRole("button", { name: "Save motion" }).click();
+  await expect(card).toBeHidden();
+  await expect(dock).toBeVisible();
+  await savedMotion((motion) => motion.steps[1].to === 40);
+});
+
 test("Home goes to the start of the cycle, and ? lists the Motion page's shortcuts first", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });

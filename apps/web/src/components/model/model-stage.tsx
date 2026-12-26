@@ -171,6 +171,9 @@ export function ModelStage({
   const [preview, setPreview] = useState<PreviewState>("loading");
   const dark = useDark();
   const phone = usePhone();
+  /** Whether the drawers of the chat and of the parts are open, on a phone. */
+  const [phoneChat, setPhoneChat] = useState(false);
+  const [phoneParts, setPhoneParts] = useState(false);
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
   const lookApi = { path: moduleApi(workspaceId, moduleId, "look"), on: savedPlacement.on };
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
@@ -348,6 +351,7 @@ export function ModelStage({
     setStepArrow(null);
     setClears((count) => count + 1);
     open();
+    setPhoneParts(false);
     showDetails();
   };
   const startMove = (path: string) => openMove(() => makeMove.start(path));
@@ -385,7 +389,6 @@ export function ModelStage({
   /** The motion as you drag a bar on the timeline, or as Kinora's cursor acts it out: the 3D view plays it meanwhile. */
   const [trying, setTrying] = useState<MotionFile | null>(null);
   const { flush, dock: dockRoom } = panels;
-  const [phoneChat, setPhoneChat] = useState(false);
   /** Whether you use the bar on the dock now. */
   const [engaged, setEngaged] = useState(false);
   /** Whether a card of Kinora's that waits for you stands over that bar. */
@@ -437,7 +440,7 @@ export function ModelStage({
     view.current?.seeThrough(null);
     setClears((count) => count + 1);
   };
-  /** The card of the move you make, on the stage's right, or under the bar on a phone. Away while you pick a face for it, so the hint shows. */
+  /** The card of the move you make, on the stage's right, or in the timeline's place on a phone. Away while you pick a face for it, so the hint shows. */
   const moveCard = makeMove.draft && !facePick.picking && (
     <MakeMoveCard
       key="new-move"
@@ -454,6 +457,8 @@ export function ModelStage({
       readOnlyWhy={canEdit ? undefined : (viewingWhy ?? t("timeline.locked.motion"))}
     />
   );
+  /** Whether that card stands at the foot of a phone's stage now, where the timeline and the tools make room for it. */
+  const moveAtFoot = phone && Boolean(moveCard);
   /** The Display card's switches, saved on this computer. */
   const { choices } = useSavedChoices();
   const { counters, floorGrid: grid, motionArrows, arrowSize, motionLabels } = choices;
@@ -629,7 +634,7 @@ export function ModelStage({
     />
   );
   const partsTree = tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} drawerOpen={phoneParts} onDrawer={setPhoneParts} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
@@ -676,7 +681,7 @@ export function ModelStage({
             onDrawn={setDrawn}
             covered={touring ? 0 : besideLeft}
             coveredRight={touring ? 0 : besideRight}
-            coveredBottom={touring ? 0 : dockRoom}
+            coveredBottom={touring ? 0 : moveAtFoot ? (panels.box?.height ?? 0) / 2 : dockRoom}
             grid={grid}
             arrows={motionArrows ? arrowSize : null}
             arrowChoices={arrowChoices.chosen}
@@ -735,7 +740,6 @@ export function ModelStage({
           {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions === undefined || versions.live === version.id} />}
           {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
           {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
-          {shown && phone && <AnimatePresence>{moveCard}</AnimatePresence>}
           {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
@@ -756,7 +760,7 @@ export function ModelStage({
         </div>
       )}
       {shown && (
-        <Away away={(!phone && engaged && ask.overTools) || touring || filming}>
+        <Away away={(!phone && engaged && ask.overTools) || touring || filming || moveAtFoot}>
           <StageTools
             box={tools}
             style={keepRight}
@@ -795,7 +799,7 @@ export function ModelStage({
       {shown && (
         <div style={{ transform: `translate(${left}px, ${-dockRoom}px)` }} className={cn("flow pointer-events-none absolute bottom-3 left-3 max-md:bottom-16", (touring || filming) && "invisible")}>
           <div style={phone ? undefined : { transform: `translateY(${-ask.cubeLift}px)` }} className="flow">
-            <Away away={!phone && ((engaged && ask.overCube) || (asks && ask.cardOverCube))}>
+            <Away away={moveAtFoot || (!phone && ((engaged && ask.overCube) || (asks && ask.cardOverCube)))}>
               <div className="flex flex-col items-start gap-2">
                 <ViewCube view={view} dark={backdrop.dark} glass={choices.seeThrough} className="pointer-events-auto ml-2" />
                 <Readouts square={square} cost={counting ? cost : undefined} counters={counters} />
@@ -809,7 +813,7 @@ export function ModelStage({
         <>
           {/* Their buttons stand over the tools, so none covers another. */}
           <div style={keepRight} className="flow absolute right-3 bottom-16 flex gap-2">
-            <Away away={touring}>{partsTree}</Away>
+            <Away away={touring || moveAtFoot}>{partsTree}</Away>
             {page === "look" && shown && (
               <Away away={touring}>
                 <StageDrawer label={t("pages.look")} close={t("model.panels.closeLook")} trigger={t("pages.look")} title={<LookTitle />}>
@@ -892,7 +896,7 @@ export function ModelStage({
         </>
       )}
       {page === "motion" && shown && motionFile.motion && (
-        <DockPlace nav={panels.nav} flush={flush} away={touring}>
+        <DockPlace nav={panels.nav} flush={flush} away={touring || moveAtFoot}>
           <TimelineDock
             view={view}
             state={motionFile}
@@ -926,6 +930,8 @@ export function ModelStage({
           />
         </DockPlace>
       )}
+      {/* On a phone the card of a move takes the timeline's place, so the machine stays in sight over it and a tap still adds a part. */}
+      {phone && shown && <AnimatePresence>{moveCard && <div key="new-move" className="pointer-events-none absolute inset-x-3 bottom-3 flex h-1/2 flex-col justify-end *:w-full">{moveCard}</div>}</AnimatePresence>}
       {!phone && grips.layer}
       <AnimatePresence>
         {touring && (
@@ -1208,6 +1214,8 @@ function TreePlace({
   nodes,
   revision,
   phone,
+  drawerOpen,
+  onDrawer,
   away,
   look,
   change,
@@ -1227,6 +1235,9 @@ function TreePlace({
   nodes: TreeFile["nodes"];
   revision: string;
   phone: boolean;
+  /** Whether the drawer is open, on a phone. */
+  drawerOpen: boolean;
+  onDrawer: (open: boolean) => void;
   /** True while the parts step aside, such as during a tour: then ⌘F is the browser's own search again. */
   away: boolean;
   look: TreeLook;
@@ -1343,6 +1354,8 @@ function TreePlace({
       label={t("model.tree.name")}
       close={t("model.panels.closeTree")}
       trigger={<><span>{t("model.panels.parts")}</span><Tag>{parts}</Tag></>}
+      open={drawerOpen}
+      onOpenChange={onDrawer}
       title={
         <>
           {title}
