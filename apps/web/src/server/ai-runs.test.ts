@@ -30,12 +30,14 @@ import {
   restoreVersion,
   saveSettings,
   saveVersion,
+  showRevision,
   takeLock,
+  updateRevision,
   usagePath,
 } from "@kinemate/workspace";
 import { setLocale } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, TourGoneError, UndoClashError } from "./ai-runs";
+import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, TourGoneError, UndoClashError, UndoOutdatedError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { defineRoute } from "./define-route";
 import { makeLine } from "./run-test-line";
@@ -937,6 +939,50 @@ describe("Kinora's changes to the motion", () => {
     });
     const s1 = (await readMotion(root, "infeed"))?.steps[0];
     expect(s1).toMatchObject({ to: 20, time: 0.3 });
+  });
+
+  /** Imports another STEP file, and with `update` puts the module on it with its work carried over. */
+  const nextFile = async (update = false) => {
+    const { revision } = await importStep(held, { name: "next.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\n/* next */\r\nEND-ISO-10303-21;\r\n")]) }, undefined, { waits: update });
+    if (update) await updateRevision(held, revision.id, (machine) => machine);
+  };
+
+  it("makes no change you accept once the module was updated to another STEP file, whose parts Kinora didn't look at", async () => {
+    await savedMotion();
+    await start([faster(0.2)], "faster", { find: false });
+    await refusedAfter(() => nextFile(true), "has changed to another version or STEP file");
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
+  it("undoes a change after a plain import, and never after an update or a restore: its parts have other names there", async () => {
+    await savedMotion();
+    await saveSettings({ askBeforeChange: false });
+    // A plain import leaves its Undo, as ever.
+    const { id } = await start([faster(0.2)], "faster", { find: false });
+    await follow();
+    await settled();
+    await nextFile();
+    await runs.undo(held, workspace, id);
+    expect(await timeOf("s1")).toBe(0.3);
+
+    // Back on the first file, as by importing it again.
+    await showRevision(held, "rev01");
+    await start([faster(0.1)], "faster", { chat: id, find: false });
+    await follow();
+    await settled();
+    await saveVersion(held);
+    await restoreVersion(held, "v001");
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow("Not undone: Kinora made this change on an earlier version or STEP file.");
+    expect(await timeOf("s1")).toBe(0.1);
+
+    // What it changes from here on can be undone again, one by one.
+    const again = await start([faster(0.4)], "slower", { chat: id, find: false });
+    const events = await follow();
+    await settled();
+    expect(events.findLast((event) => event.type === "change-end")).toMatchObject({ result: "applied", mark: expect.any(String) });
+    await expect(runs.undo(held, workspace, again.id)).rejects.toThrow(UndoOutdatedError);
+    await runs.undo(held, workspace, again.id, "3.c1");
+    expect(await timeOf("s1")).toBe(0.1);
   });
 
   it("leaves the motion as it was when you reject, and tells Kinora", async () => {

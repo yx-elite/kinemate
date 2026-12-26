@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import type { UsageLine } from "@kinemate/schema";
+import { EMPTY_MOTION, type UsageLine } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
 import { readChat, readModuleChat, startChat } from "./chats.ts";
 import { createWorkspace } from "./create-workspace.ts";
-import { NoSourceRevisionError, PartListMissingError } from "./errors.ts";
+import { LockLostError, NoSourceRevisionError, PartListMissingError } from "./errors.ts";
 import type { HeldLock } from "./lock/lock.ts";
-import { takeLock } from "./lock/take-lock.ts";
+import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { openWorkspace } from "./open-workspace.ts";
 import { localRunsFolder, modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
@@ -48,7 +48,7 @@ describe("runInputs", () => {
     const { revision, cache } = await imported();
     await savePlacement(held, { format: 1, up: "y" });
 
-    expect(await runInputs(root, "infeed")).toEqual({
+    expect(await runInputs(held)).toEqual({
       workspace: { id: workspace, name: "Line A" },
       module: { id: "infeed", name: "Infeed" },
       moduleMadeAt: expect.any(String),
@@ -65,9 +65,26 @@ describe("runInputs", () => {
   });
 
   it("fails before the first import, and while the part list isn't made yet", async () => {
-    await expect(runInputs(root, "infeed")).rejects.toBeInstanceOf(NoSourceRevisionError);
+    await expect(runInputs(held)).rejects.toBeInstanceOf(NoSourceRevisionError);
     await imported({ listed: false });
-    await expect(runInputs(root, "infeed")).rejects.toBeInstanceOf(PartListMissingError);
+    await expect(runInputs(held)).rejects.toBeInstanceOf(PartListMissingError);
+  });
+
+  it("finishes a switch that stopped halfway first, as the tool box reads the module's own files, and no run starts when that can't be", async () => {
+    const { revision } = await imported();
+    const { current, motion } = modulePaths(root, "infeed");
+    const machine = { motion: { ...EMPTY_MOTION, target: 9 }, look: { format: 1 }, placement: { format: 1, up: "y" } };
+    const stopped = () => writeFile(current, JSON.stringify({ format: 1, revision: revision.id, newest: revision.id, machine }));
+
+    await stopped();
+    expect(await runInputs(held)).toMatchObject({ motion, up: "y" });
+    expect(JSON.parse(await readFile(motion, "utf8"))).toEqual(machine.motion);
+    expect(await readFile(current, "utf8")).not.toContain("machine");
+
+    await stopped();
+    await releaseLock(held);
+    await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    await expect(runInputs(held)).rejects.toBeInstanceOf(LockLostError);
   });
 });
 
@@ -77,7 +94,7 @@ it("keeps the chats of a copied workspace apart from the first one's", async () 
   await cp(root, copy, { recursive: true });
   const { id } = await openWorkspace(copy);
   const chatOn = async (folder: string, hint: string) => {
-    const { workspace, module, revision } = await runInputs(folder, "infeed");
+    const { workspace, module, revision } = await runInputs({ ...held, root: folder });
     await startChat(workspace.id, module.id, randomUUID(), { format: 1, startedAt: new Date().toISOString(), workspace, module, revision, hint, find: true, adapter: "claude-code" });
     return workspace.id;
   };

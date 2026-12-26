@@ -43,7 +43,7 @@ async function filmPage(tour: Partial<Tour>, { canEdit = true, fasteners = [] as
   let clears = 0;
   const page = await openPage(() => {
     const history = useHistory(true);
-    const showcase = useShowcase({ view, motion, placement, name: "Cell", saved, lookApi: "look", canEdit, history, ready: true, boxes, fasteners });
+    const showcase = useShowcase({ view, motion, placement, name: "Cell", saved, lookApi: { path: "look" }, canEdit, history, ready: true, boxes, fasteners });
     const camera = useCameraLine({ view, showcase, on: true, selected: null, clears, look: "", nameOf: (path) => path, asked: null, leads: false });
     return { history, showcase, camera, film: useFilmHiding({ showcase, camera, nodes, mine, canEdit }) };
   });

@@ -21,6 +21,8 @@ export const RevisionFile = z.object({
   importedBy: Person,
   /** The design program the STEP file says it came from, such as "Autodesk Inventor 2025". Absent when it names none, and in older files. */
   program: z.string().min(1).optional(),
+  /** It was imported to look at first: the module stays on the file it is on until someone updates it to this one. */
+  waits: z.literal(true).optional(),
 });
 export type RevisionFile = z.infer<typeof RevisionFile>;
 

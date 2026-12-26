@@ -6,18 +6,21 @@ import { readFolder } from "./fs/read-folder.ts";
 import { PUBLISHING_PREFIX } from "./fs/publish-folder.ts";
 import { isTemporary } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
+import { settle } from "./machine.ts";
 import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { removeImportLeftovers } from "./revisions.ts";
 import { removeProposalLeftovers } from "./proposals.ts";
 import { removeVersionLeftovers } from "./versions.ts";
 
 /**
- * Deletes what cancelled or crashed imports, saves, proposals and jobs left in a module, files a crash left
- * half-written, and cache files made by an older recipe. Only the builder writes into a module, so call it
+ * Finishes a switch to another STEP file that a crash stopped halfway, then deletes what cancelled or crashed
+ * imports, saves, proposals and jobs left in a module, files a crash left half-written, and cache files made
+ * by an older recipe. Only the builder writes into a module, so call it
  * right after you become the builder: then nobody else can still be writing.
  */
 export async function cleanLeftovers(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
+  await settle(held);
   await Promise.all([removeImportLeftovers(paths), removeVersionLeftovers(paths), removeProposalLeftovers(paths), removeCacheLeftovers(paths), removeHalfWritten(paths, held.lock.token)]);
 }
 

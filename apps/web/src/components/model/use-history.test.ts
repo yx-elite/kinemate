@@ -49,7 +49,7 @@ async function stage({ canEdit = true } = {}) {
   const sent = { canEdit, look: file.look };
   const page = await openPage(() => {
     const history = useHistory(sent.canEdit);
-    const choices = Object.fromEntries((Object.keys(GROUPS) as Group[]).map((name) => [name, useChoice<object>("look", name, sent.look[name] as object, sent.canEdit, history)]));
+    const choices = Object.fromEntries((Object.keys(GROUPS) as Group[]).map((name) => [name, useChoice<object>({ path: "look" }, name, sent.look[name] as object, sent.canEdit, history)]));
     return { history, choices: choices as Record<Group, ReturnType<typeof useChoice<object>>> };
   });
   const lands = () => page.does(() => vi.advanceTimersByTimeAsync(1000));

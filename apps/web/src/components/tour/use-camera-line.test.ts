@@ -63,7 +63,7 @@ async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tour
   const page = await openPage(() => {
     const history = useHistory(true);
     const motion = useMotion("w", "m", helper.draft, true, history, "Ben", undefined, (...change) => goesAlong.current?.(...change));
-    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tours, lookApi: "look", canEdit: true, history, ready: true, boxes, fasteners });
+    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tours, lookApi: { path: "look" }, canEdit: true, history, ready: true, boxes, fasteners });
     goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, asked: null, leads: false });
     return { history, motion, showcase, line };

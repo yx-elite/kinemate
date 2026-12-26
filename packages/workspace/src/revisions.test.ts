@@ -195,6 +195,22 @@ describe("currentRevision", () => {
     expect(await currentRevision(root, "infeed")).toBe("rev02");
   });
 
+  it("stays when a file is imported only to look at, which a module's first file never is", async () => {
+    const look = (seed: string) => importStep(held, incoming(stepText(seed)), undefined, { waits: true });
+    await look("a");
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    await look("b");
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    expect(await listRevisions(root, "infeed")).toMatchObject([{ id: "rev02", waits: true }, { id: "rev01" }]);
+    // The same file again is no news either, but importing it as ever puts the module on it.
+    expect(await look("b")).toMatchObject({ kind: "same", revision: { id: "rev02" } });
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+    await importSeed("b");
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+    await look("c");
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+  });
+
   it("counts a current.json that can't be read, or names a revision that is gone, as no choice", async () => {
     for (const seed of ["a", "b"]) await importSeed(seed);
     const current = modulePaths(root, "infeed").current;

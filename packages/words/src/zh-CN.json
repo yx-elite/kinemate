@@ -98,6 +98,7 @@
       "nothingToUndo": "此对话中没有可撤销的 {{agent}} 更改。",
       "undoClash_other": "没有撤销：{{names}} 在 {{agent}} 更改之后又被改动过，撤销会丢失那次改动。请手动更改。",
       "tourGone": "没有撤销：你删除了 {{agent}} 更改过的导览。先撤销删除。",
+      "undoOutdated": "没有撤销：{{agent}} 的这项更改是在较早的版本或 STEP 文件上进行的。",
       "findWhatMoves": "识别运动部件"
     },
     "doing": {
@@ -798,6 +799,7 @@
     "nothingToShare": "所有零件都被排除，文件会是空的。",
     "exportNotFound": "此文件已不在导出文件夹中。",
     "stillChanging": "此模块正在更改中。请稍后重试。",
+    "moduleSwitched": "此模块已切换到其他版本或 STEP 文件。重新加载页面后继续。",
     "noSourceRevision": "先导入 STEP 文件，才能保存版本。",
     "revisionNotFound": "此模块中没有该 STEP 文件。",
     "stepChanged": "工作区中缺少此 STEP 文件，或者它在导入后被改动过。重新导入此文件即可。",
@@ -3321,7 +3323,9 @@
     "pinOne": "置顶 {{module}}",
     "unpinOne": "取消置顶 {{module}}",
     "broken": {
-      "file": "无法读取 module.json"
+      "file": "无法读取 module.json",
+      "modules_other": "无法读取 {{count}} 个模块",
+      "why": "{{folder}}：{{problem}}"
     },
     "openIn3d": "在 3D 中打开",
     "copyPath": "复制文件夹路径",

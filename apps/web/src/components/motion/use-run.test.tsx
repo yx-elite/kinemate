@@ -15,7 +15,7 @@ let run: ReturnType<typeof useRun>;
 let done: string[];
 
 function Stage() {
-  const now = { tour: useChoice<Tour>("look", "tours", undefined, true, useHistory(true)), run: useRun("w", "infeed") };
+  const now = { tour: useChoice<Tour>({ path: "look" }, "tours", undefined, true, useHistory(true)), run: useRun("w", "infeed") };
   useEffect(() => void ({ tour, run } = now));
   return null;
 }

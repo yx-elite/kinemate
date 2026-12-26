@@ -230,19 +230,19 @@ export function moveItem(state: Tabs, held: string, order: readonly string[]): T
   return changed(state, { tabs: mine.group === group ? tabs : tabs.map((tab) => (tab === mine ? { ...tab, group } : tab)) });
 }
 
-/** A workspace as the helper lists it. `problem` is set when it can't be read now, such as a share that is away. */
-type Listed = { id: string; name: string; problem: string | null; modules: { id: string; name: string }[] };
+/** A workspace as the helper lists it. `problem` is set when it can't be read now, such as a share that is away, and `broken` are its modules that can't. */
+type Listed = { id: string; name: string; problem: string | null; broken: { folder: string }[]; modules: { id: string; name: string }[] };
 
 /**
  * Makes the tabs follow what is on disk now: a renamed module or workspace gets its new name, and the
- * tab of a deleted module, or of a workspace taken off your list, closes. A workspace that can't be
- * read now keeps its tabs: it may only be away. So does a tab that is not among `asked`, the tabs
- * open when the list was asked for: its module may be newer than the list.
+ * tab of a deleted module, or of a workspace taken off your list, closes. A workspace or module that
+ * can't be read now keeps its tabs: it may only be away. So does a tab that is not among `asked`, the
+ * tabs open when the list was asked for: its module may be newer than the list.
  */
 export function followDisk(state: Tabs, listed: Listed[], asked?: string[]): Tabs {
   const tabs = state.tabs.flatMap((tab) => {
     const workspace = listed.find((candidate) => candidate.id === tab.workspace);
-    if (workspace?.problem || (asked && !asked.includes(tabKey(tab)))) return [tab];
+    if (workspace?.problem || workspace?.broken.some(({ folder }) => folder === tab.module) || (asked && !asked.includes(tabKey(tab)))) return [tab];
     const found = workspace?.modules.find((candidate) => candidate.id === tab.module);
     if (workspace && found && found.name === tab.name && workspace.name === tab.workspaceName) return [tab];
     return workspace && found ? [{ ...tab, name: found.name, workspaceName: workspace.name }] : [];

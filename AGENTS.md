@@ -33,7 +33,8 @@ libraries that apps import.
   `startProgram` (output line by line) and `stopProgram` (ends a program and all its children)
 - `packages/geometry/`: geometry jobs (`@kinemate/geometry`): finds the worker, runs one job
   in a job folder and saves its result in the workspace cache. `matchParts` says which part of an older
-  revision is which part of a newer one. See `docs/geometry.md`
+  revision is which part of a newer one, and `keepWork` carries the motion, the look and the tours
+  over. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
   showcase tour, also through the tour's camera. It never touches the disk. Its scene is

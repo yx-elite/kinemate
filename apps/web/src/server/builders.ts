@@ -247,10 +247,10 @@ export function createBuilders({
 
     /**
      * Saves a STEP file into the module, for the window that builds. The upload runs outside the
-     * module's queue, so a long one never holds up the lock. `importStep` checks the lock again
-     * right before it saves. Closing the request, or building ending here, cancels it. Once it is
-     * saved, the scan for its parts tree is queued, so the tree shows within seconds, and then its
-     * processing.
+     * module's queue, so a long one never holds up the lock. Only what it changes at its end goes in the
+     * queue, never beside a restore or an update. `importStep` checks the lock again right before it saves.
+     * Closing the request, or building ending here, cancels it. Once it is saved, the scan for its parts
+     * tree is queued, so the tree shows within seconds, and then its processing.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const building = await inOrder(module, async (entry) => {
@@ -259,7 +259,7 @@ export function createBuilders({
         return found;
       });
       const { held, imports } = building;
-      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal])).finally(() => (building.importing -= 1));
+      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]), { inTurn: (work) => inOrder(module, () => work()) }).finally(() => (building.importing -= 1));
       // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
       // is saved either way.
       await inOrder(module, async (entry) => {
@@ -320,12 +320,12 @@ export function createBuilders({
     /** Gives version `id` a note, or takes it away (null), for the window that builds. */
     setVersionNote: (module: ModuleRef, window: string, id: string, note: string | null) => inOrder(module, async (entry) => setVersionNote((await buildingIn(entry, window)).held, id, note)),
 
-    /** Changes the module's look.json, for the window that builds. */
-    changeLook: (module: ModuleRef, window: string, change: (look: LookFile) => LookFile) =>
-      inOrder(module, async (entry) => changeLook((await buildingIn(entry, window)).held, change)),
+    /** Changes the module's look.json, for the window that builds. `madeOn` is the module's last switch when its page read it (`switchMark`). */
+    changeLook: (module: ModuleRef, window: string, change: (look: LookFile) => LookFile, madeOn?: string) =>
+      inOrder(module, async (entry) => changeLook((await buildingIn(entry, window)).held, change, madeOn)),
 
-    /** Saves the module's placement.json, for the window that builds. */
-    savePlacement: (module: ModuleRef, window: string, file: PlacementFile) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file)),
+    /** Saves the module's placement.json, for the window that builds. `madeOn` as for `changeLook`. */
+    savePlacement: (module: ModuleRef, window: string, file: PlacementFile, madeOn?: string) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file, madeOn)),
 
     /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. `madeOn` is the motion they were made on (`motionStamp`). */
     changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, window)).held, changes, madeOn)),

@@ -141,6 +141,35 @@ def test_the_cycle_is_the_restored_motion_not_a_proposal_from_before_the_restore
     assert said["steps"][1]["approved"] == APPROVED
 
 
+def test_the_cycle_is_a_proposal_only_until_the_next_restore_or_update(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, waiting=True)
+    imported = {"format": 1, "revision": "rev02", "newest": "rev02"}
+    # A plain import leaves the draft, and p002 has no mark, so its run started before the update.
+    write_json(tmp_path / "current.json", imported)
+    assert call(server, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    write_json(tmp_path / "current.json", imported | {"mark": "m1"})
+    assert call(server, "cycle").structured_content["cycle"] == "Saved by the engineer"
+
+
+def test_the_cycle_is_the_one_of_a_switch_that_is_still_being_written(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    motion = json.loads((tmp_path / "motion.json").read_text(encoding="utf-8"))
+    motion["steps"][0]["time"] += 1
+    rest = {"look": {"format": 1}, "placement": {"format": 1}}
+    current = {
+        "format": 1,
+        "revision": "rev01",
+        "newest": "rev01",
+        "machine": {"motion": motion} | rest,
+    }
+    write_json(tmp_path / "current.json", current)
+    assert call(server, "cycle").structured_content["cycleTime"] == 4.3
+
+
 def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_it_touches(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
@@ -695,3 +724,14 @@ def test_a_tour_waits_only_for_steps_the_cycle_has_and_follows_only_what_it_move
         lost = {**follows, "camera": {**follows["camera"], "follow": follow}}
         refused = error(server, "suggest_tour", shots=[whole, lost])
         assert f'follows "{follow}"' in refused and "the path of a part inside" in refused
+
+
+@pytest.mark.parametrize("held", [{"look": {"format": 1}}, {"motion": {"format": 1}}, []])
+def test_a_damaged_current_json_leaves_the_saved_motion(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, held: Any
+) -> None:
+    server = _server(conveyor, tmp_path)
+    before = call(server, "cycle").structured_content["cycleTime"]
+    current = {"format": 1, "revision": "rev01", "newest": "rev01", "machine": held}
+    write_json(tmp_path / "current.json", current)
+    assert call(server, "cycle").structured_content["cycleTime"] == before

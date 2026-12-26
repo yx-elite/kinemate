@@ -10,7 +10,7 @@ import { isClaude, ProviderKind } from "./provider.ts";
 import { RevisionId } from "./revision.ts";
 import { addProblem } from "./said.ts";
 
-export { turnsRound } from "./linkage.ts";
+export { pinLoops, turnsRound } from "./linkage.ts";
 
 // An AI run: Claude looks at a module's part list through Kinemate's tool box, asks the engineer
 // when it is unsure, and hands in a proposal of what moves. The tool box is in Python, so the
@@ -532,6 +532,8 @@ export const ProposalFile = z.object({
   ...madeFrom,
   madeAt: z.iso.datetime(),
   madeBy: Person,
+  /** The module's last restore or update when the run started (`mark` in `CurrentFile`), none before the first. After another one it is no draft any more. */
+  mark: z.string().min(1).optional(),
   run: z.object({ adapter: ProviderKind, model: z.string().min(1).optional(), ...RunCost.pick({ usd: true, usdExact: true, unpriced: true }).shape, seconds: z.number().nonnegative() }),
   /** What the engineer told Claude before the run. */
   hint: z.string(),
@@ -646,9 +648,10 @@ export const RunEvent = z.discriminatedUnion("type", [
    * or no answer in time. An applied one has its steps or shots as they went in, which Undo puts back: the
    * engineer may have changed them while the card waited. `made` is the tour made from the motion that a
    * change of shots wrote down, as an edit by hand does: with that change undone, the tour is made from the
-   * motion again.
+   * motion again. `mark` is the module's last restore or update as it went in (see `CurrentFile`), none before
+   * the first: after another one, Undo would bring back names of the other STEP file, so it is refused.
    */
-  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), hides: ChangedHides.optional(), tourId: TourId.optional(), made: z.array(TourShot).optional() }),
+  z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), hides: ChangedHides.optional(), tourId: TourId.optional(), made: z.array(TourShot).optional(), mark: z.string().min(1).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
 ]);
@@ -938,7 +941,7 @@ export type ChatListed = z.infer<typeof ChatListed>;
 export const Chat = z.object({ head: ChatListed, events: z.array(RunEvent) });
 export type Chat = z.infer<typeof Chat>;
 
-/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: a restore came after it, so it is no draft (see `CurrentFile`). */
+/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: it is no draft, as a restore or an update came after its run started (see `CurrentFile`). */
 export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId, past: z.literal(true).optional() });
 export type ProposalListed = z.infer<typeof ProposalListed>;
 

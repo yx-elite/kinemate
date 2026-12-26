@@ -7,7 +7,7 @@ import { useReducedMotion } from "motion/react";
 import { useSearchParams } from "next/navigation";
 import { type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useState } from "react";
 import { toast } from "sonner";
-import { useChoice } from "@/components/look/use-choice";
+import { type LookApi, useChoice } from "@/components/look/use-choice";
 import type { History } from "@/components/model/use-history";
 import { newId } from "@/components/model/views-card";
 import type { TourAct } from "@/components/motion/kinora-act";
@@ -40,7 +40,7 @@ type Input = {
   name: string;
   /** The tours in look.json, if the builder kept any. */
   saved?: Tours;
-  lookApi: string;
+  lookApi: LookApi;
   canEdit: boolean;
   history: History;
   /** Whether the 3D view shows the machine, so a tour can be filmed. */

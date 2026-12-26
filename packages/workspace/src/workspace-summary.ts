@@ -14,9 +14,9 @@ async function readWorkspaceOverview({ id, path: root }: RecentWorkspace) {
   const base = { id, path: root };
   const fallbackName = path.basename(root, WORKSPACE_SUFFIX);
   const read = await catchKinemateError(Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), listModules(root)]));
-  if (read instanceof KinemateError) return { ...base, name: fallbackName, modules: [], problem: read.message };
-  const [file, { modules }] = read;
-  return { ...base, name: file?.name ?? fallbackName, modules, problem: null };
+  if (read instanceof KinemateError) return { ...base, name: fallbackName, modules: [], broken: [], problem: read.message };
+  const [file, listed] = read;
+  return { ...base, name: file?.name ?? fallbackName, ...listed, problem: null };
 }
 
 /**

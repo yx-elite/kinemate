@@ -8,6 +8,8 @@ import { exists } from "./fs/exists.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
+import type { HeldLock } from "./lock/lock.ts";
+import { settle, switchMark } from "./machine.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
 import { idOnList } from "./recent.ts";
@@ -21,6 +23,8 @@ export type RunInputs = {
   /** When the module was made, for the chat's first line. */
   moduleMadeAt: string;
   revision: string;
+  /** The module's last restore or update as the run starts, or none: what the run makes names the parts of before the next one. */
+  mark?: string;
   sha256: string;
   recipe: number;
   /** Which axis of the drawing is up, as the builder chose or Kinemate guessed. */
@@ -35,14 +39,19 @@ export type RunInputs = {
 };
 
 /**
- * What a run on the module would look at. Fails with `NoSourceRevisionError` before the first
- * import, and with `PartListMissingError` while the part list of the STEP file it is on isn't made yet.
+ * What a run on the module would look at, for its builder. The tool box reads the module's own files, so
+ * a switch that stopped halfway is finished first, and when that can't be, no run starts. Fails with
+ * `NoSourceRevisionError` before the first import, and with `PartListMissingError` while the part list of
+ * the STEP file it is on isn't made yet.
  */
-export async function runInputs(root: string, moduleId: string): Promise<RunInputs> {
+export async function runInputs(held: HeldLock): Promise<RunInputs> {
+  const { root, moduleId } = held;
   const paths = modulePaths(root, moduleId);
+  await settle(held);
   const [workspace, module] = await Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readJson(paths.file, ModuleFile)]);
   if (!workspace) throw new NotAWorkspaceError(root);
   if (!module) throw new ModuleNotFoundError();
+  const mark = await switchMark(root, moduleId);
   const revision = await currentRevision(root, moduleId);
   const file = revision && (await readRevision(root, moduleId, revision));
   if (!revision || !file) throw new NoSourceRevisionError();
@@ -54,6 +63,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
     module: { id: moduleId, name: module.name },
     moduleMadeAt: module.createdAt,
     revision,
+    ...(mark && { mark }),
     sha256: file.sha256,
     recipe: CACHE_RECIPE,
     up,

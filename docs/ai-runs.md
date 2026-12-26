@@ -83,9 +83,10 @@ minutes for each answer. The chat file keeps the model you chose. The usage line
 run used (`usedModel`): the one you chose, or the program's own when it kept it, such as Codex's
 default or the model Gemini CLI on Auto answered with.
 
-1. **Start.** The helper makes a run folder on this computer (`runs/run-<id>/` in the local cache)
-   with the tool box's `request.json`, starts the run's chat file, and starts the AI you picked in
-   Settings with `startRun`, with your sign-in or your API key.
+1. **Start.** A restore or an update that stopped halfway is finished first, because the tool box reads
+   the module's own files. When that can't be, no run starts. Then the helper makes a run folder on this
+   computer (`runs/run-<id>/` in the local cache) with the tool box's `request.json`, starts the run's
+   chat file, and starts the AI you picked in Settings with `startRun`, with your sign-in or your API key.
 2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
    happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
    rewrites `note.json` in the run folder: the usage line so far, and which chat is the run's.
@@ -488,8 +489,8 @@ folder, and the helper saves each into the module as its own proposal.
 
 To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
 `remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
-else the module's newest proposal while it is not accepted whole and no version was restored after it, else
-the saved `motion.json`.
+else the module's newest proposal while it is not accepted whole and no restore or update came after
+its run started, else the saved `motion.json`.
 They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
 depends on whose the cycle is:
 
@@ -526,7 +527,8 @@ chat's end takes back every change Kinora made in that chat. Both go to the help
 (`POST …/ai/chats/<chat>/undo`, `undo` in `ai-runs.ts`), which puts each step back as it was before
 the first of those changes, in one write, and adds an `undone` event. When a step changed since,
 by the engineer or by a later change of Kinora's, it refuses in words ("Not undone: Top belt
-changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
+changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`). It refuses too
+once the module was restored or updated to another STEP file since, because the change names parts from before.
 
 **Changing one group or belt.** `change_group(id, change, why)` changes only the fields of one
 group or belt that say how it holds and moves, so Kinora doesn't hand in a whole new proposal for

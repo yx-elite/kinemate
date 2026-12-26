@@ -1,7 +1,10 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { ProposalId } from "./ai-run.ts";
+import { LookFile } from "./look.ts";
+import { MotionFile } from "./motion.ts";
 import { Person } from "./person.ts";
+import { PlacementFile } from "./placement.ts";
 import { RevisionId } from "./revision.ts";
 import { refusing } from "./said.ts";
 
@@ -60,11 +63,23 @@ export type RestoreResult = z.infer<typeof RestoreResult>;
 
 /**
  * <workspace>/modules/<module>/current.json: the STEP file the module is on (`revision`), as after a
- * restore. `newest` is the newest STEP file when it was chosen: once a newer one is imported, the
- * choice ends and the module is on the newest again. `pastProposal` is Kinora's newest proposal when a
- * version's motion was last brought back: it and the ones before it never play as a draft again.
+ * restore or an update. `newest` is the newest STEP file when it was chosen, but for one that waits for
+ * its update: once a newer one is imported, the choice ends and the module is on the newest again.
+ * `pastProposal` is Kinora's newest proposal when the motion was last brought back or carried over: it
+ * and the ones before it never play as a draft again. `machine` is the motion, the look and the
+ * placement that belong to `revision`, from the moment the module went to it until each is in its own
+ * file. While it is there it counts, and not those files. `mark` is another one for each restore and update,
+ * and a plain import leaves it: a save made on a page from before it is refused, and so are a draft and an
+ * Undo of Kinora's.
  */
-export const CurrentFile = z.object({ format: z.literal(1), revision: RevisionId, newest: RevisionId, pastProposal: ProposalId.optional() });
+export const CurrentFile = z.object({
+  format: z.literal(1),
+  revision: RevisionId,
+  newest: RevisionId,
+  pastProposal: ProposalId.optional(),
+  mark: z.string().min(1).optional(),
+  machine: z.object({ motion: MotionFile.nullable(), look: LookFile, placement: PlacementFile }).optional(),
+});
 export type CurrentFile = z.infer<typeof CurrentFile>;
 
 /** What happened to a module, for its history. */

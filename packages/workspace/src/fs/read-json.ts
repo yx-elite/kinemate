@@ -3,6 +3,7 @@ import { problemsOf } from "@kinemate/schema";
 import { say } from "@kinemate/words";
 import type { z } from "zod";
 import { InvalidFileError, NewerFormatError } from "../errors.ts";
+import { retryWhileBusy } from "./retry-while-busy.ts";
 
 type FileShape = z.ZodObject<{ format: z.ZodLiteral<number> }>;
 /** A file shape with a `format` number, so old and new files can be told apart, or a `z.preprocess` that first puts an older file into that shape. */
@@ -49,6 +50,20 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
   if (typeof found === "number" && found > known) throw new NewerFormatError(path, found, known);
 
   return parseFile(path, schema, data);
+}
+
+/**
+ * As `readJson`, for a file the module goes on without: a damaged one counts as `broken`. That is the only
+ * error that does. A file the disk is busy with is waited for, and one that still can't be read fails, as
+ * does one of a newer Kinemate: nobody knows what is in it.
+ */
+export async function readUnlessBroken<S extends FileSchema, B>(path: string, schema: S, broken: B): Promise<z.infer<S> | B | undefined> {
+  try {
+    return await retryWhileBusy(() => readJson(path, schema));
+  } catch (error) {
+    if (error instanceof InvalidFileError) return broken;
+    throw error;
+  }
 }
 
 /** Checks `data` against its shape, or throws an error that names the first wrong field. */

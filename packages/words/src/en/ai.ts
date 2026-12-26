@@ -122,6 +122,8 @@ export const ai = {
     undoClash_other: "Not undone: {{names}} changed after {{agent}}'s change, and those edits would be lost. Change them manually instead.",
     // The person deleted the showcase tour that {{agent}} had changed.
     tourGone: "Not undone: you deleted the tour {{agent}} changed. Undo that first.",
+    // A version was restored, or the module was updated to another STEP file, since that change.
+    undoOutdated: "Not undone: {{agent}} made this change on an earlier version or STEP file.",
     // Stands for a message with no words that asked {{agent}} to find what moves.
     findWhatMoves: "Detect motion",
   },

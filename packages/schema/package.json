@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./moves": "./src/moves.ts"
   },
   "scripts": {
     "build": "tsc --noEmit",

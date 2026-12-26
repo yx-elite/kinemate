@@ -12,7 +12,7 @@ import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { recordEvent } from "./history.ts";
 import { assertStillMine, type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
-import { type Machine, readMachine, writeMachine, writeMachineCopy } from "./machine.ts";
+import { type Machine, readMachine, writeMachineCopy } from "./machine.ts";
 import { machineFiles, type ModulePaths, modulePaths } from "./paths.ts";
 import { newestProposal } from "./proposals.ts";
 import { currentRevision, showRevision } from "./revisions.ts";
@@ -78,7 +78,7 @@ export async function versionLike(paths: ModulePaths, versions: Version[], revis
 /**
  * Brings version `id` back, for the builder. The work as it is now is saved first, with the note
  * "Before restoring vNNN", unless a version keeps it already, so nothing is lost. Then the
- * version's motion, look and placement take the place of the module's, and the module is on the
+ * version's motion, look and placement take the place of the module's, in one step with the
  * STEP file the version was made from. The proposals so far are no draft any more. A version from before Kinemate kept those brings back only
  * its STEP file. Fails with `VersionNotFoundError`, `RevisionNotFoundError` when its STEP file is
  * gone, and `LockLostError`; a failure after the save first leaves that save, so the work from
@@ -89,11 +89,27 @@ export async function restoreVersion(held: HeldLock, id: string): Promise<Restor
   const restored = await findVersion(held.root, held.moduleId, id);
   if (!(await exists(paths.revision(restored.revision).file))) throw new RevisionNotFoundError();
   const before = await saveVersion(held, `Before restoring ${id}`);
-  if (restored.full) await writeMachine(held, paths, await readMachine(paths.version(id)));
   // The proposals so far belong to the work from before, so none of them plays over the motion that is back.
-  await showRevision(held, restored.revision, restored.full && (await newestProposal(paths)));
+  await showRevision(held, restored.revision, restored.full ? { machine: await readMachine(paths.version(id)), pastProposal: await newestProposal(paths) } : {});
   await recordEvent(held.root, held.moduleId, { kind: "restore", by: held.lock.builder, version: id, before: before.version.id });
   return { before, restored };
+}
+
+/**
+ * Puts the module on revision `id`, for the builder, with its work carried over: `carry` gets its motion,
+ * look and placement and hands back the ones for the new revision. The work as it is now is saved first,
+ * with the note "Before revNN", unless a version keeps it already, so a restore brings it all back. All of
+ * it changes in one step, or nothing does. The proposals so far are no draft any more: they name the parts
+ * of the older revision. Gives the version that keeps the work from before. Fails with
+ * `RevisionNotFoundError`, `LockLostError` and whatever `carry` throws; only that save is left then.
+ */
+export async function updateRevision(held: HeldLock, id: string, carry: (machine: Machine) => Machine): Promise<SaveResult> {
+  const paths = modulePaths(held.root, held.moduleId);
+  if (!(await exists(paths.revision(id).file))) throw new RevisionNotFoundError();
+  const machine = carry(await readMachine(paths));
+  const before = await saveVersion(held, `Before ${id}`);
+  await showRevision(held, id, { machine, pastProposal: await newestProposal(paths) });
+  return before;
 }
 
 /**

@@ -32,6 +32,8 @@ export type Node = {
   swapped?: true;
   /** Nobody can say which of a few it is in the other part list. */
   unsure?: true;
+  /** Someone said it is in the other part list no more. */
+  gone?: true;
 };
 /** Parts with the same number in `equal` have the same measures to the last digits, and with the same `kind` nearly the same. */
 export type Leaf = Node & { part: Part; shape: Shape; kind: number; equal: number };
@@ -49,6 +51,13 @@ export const ALIKE = 0.01;
 /** A name that only holds a number the program gave the copy, which can be another one in the next export. */
 const ONLY_AN_ID = /^(NAUO)?\d+$/i;
 const COPY_NUMBER = /(:\d+)?( #\d+)?$/;
+/** The name of the part at `path` without its copy number, or its shape's when it has only a number the program gave it. A sub-assembly has no shape. */
+export const nameOf = (path: string, shape?: Shape) => {
+  const name = path.slice(path.lastIndexOf("/") + 1).replace(COPY_NUMBER, "");
+  return ONLY_AN_ID.test(name) ? (shape?.name ?? "") : name;
+};
+/** A name with every number in it left open, so "Cable Tray L3000" and "Cable Tray L3300" are the same. */
+export const sizeless = (label: string) => label.replace(/\d+([.,]\d+)*/g, "#");
 
 const measures = (shape: Shape) => [shape.volume, shape.area, ...shape.moments];
 
@@ -77,6 +86,12 @@ function groupsOf(shapes: Shape[], share: number): { of: number[]; firsts: Shape
     of[at] = near.group >= 0 ? near.group : firsts.push(shape) - 1;
   }
   return { of, firsts };
+}
+
+/** The group of equal shapes each shape of a part list is in, by its key: some programs write every copy of a part as a part of its own. */
+export function equalShapes({ shapes }: PartList): Map<string, number> {
+  const { of } = groupsOf(Object.values(shapes), NOISE);
+  return new Map(Object.keys(shapes).map((key, at) => [key, of[at]!]));
 }
 
 /** The trees of two part lists, each under a top node of its own with no name. A shape has the same `kind` in both. */

@@ -43,6 +43,8 @@ export const errors = {
   nothingToShare: "Every part is left out, so the file would be empty.",
   exportNotFound: "This file isn't in the exports folder any more.",
   stillChanging: "This module is being changed right now. Try again in a moment.",
+  // A version was restored, or the module was updated to another STEP file, since the page was opened.
+  moduleSwitched: "This module has changed to another version or STEP file. Reload the page to continue.",
   noSourceRevision: "Import a STEP file before you save a version.",
   revisionNotFound: "This module has no such STEP file.",
   stepChanged: "This STEP file is missing from the workspace, or someone changed it after the import. Import the file again.",

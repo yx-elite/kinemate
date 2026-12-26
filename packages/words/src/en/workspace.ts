@@ -42,6 +42,9 @@ export const workspace = {
   // Modules whose file is damaged. `problem` says what is wrong with the one in `folder`.
   broken: {
     file: "Can't read module.json",
+    modules_one: "Can't read {{count}} module",
+    modules_other: "Can't read {{count}} modules",
+    why: "{{folder}}: {{problem}}",
   },
   // Opens the module's Model page.
   openIn3d: "Open in 3D",

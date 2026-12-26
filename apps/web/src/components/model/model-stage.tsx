@@ -130,7 +130,7 @@ export function ModelStage({
   revision: string | null;
   /** The module's STEP files, newest first, for the switch beside its name. */
   revisions: StepFile[];
-  /** How the builder placed the machine, and the up axis guessed from the STEP file's design program. */
+  /** How the builder placed the machine, the up axis guessed from the STEP file's design program, and the module's last switch, which each save of the page goes with. */
   placement: SavedPlacement;
   /** The light the builder chose, if any. */
   light?: Light;
@@ -173,7 +173,7 @@ export function ModelStage({
   const dark = useDark();
   const phone = usePhone();
   const [look, changeLook] = useTreeLook(page === "model" ? undefined : page);
-  const lookApi = moduleApi(workspaceId, moduleId, "look");
+  const lookApi = { path: moduleApi(workspaceId, moduleId, "look"), on: savedPlacement.on };
   const placement = usePlacement(moduleApi(workspaceId, moduleId, "placement"), savedPlacement, canEdit);
   /** Kinora's change that waits for your Accept: the timeline and the 3D view play it as a preview meanwhile. */
   const [pending, setPending] = useState<PendingChange | null>(null);

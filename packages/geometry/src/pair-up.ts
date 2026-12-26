@@ -15,11 +15,11 @@ const CELL = 8;
 export type Cost = (old: Node, now: Node) => number;
 export type Pair = <N extends Node>(olds: N[], news: N[], apart: Cost, rule?: { by?: (node: Node) => string; far?: "always" | "alone" | "never" }) => N[];
 
-const isFree = (node: Node) => !node.partner && !node.unsure;
+const isFree = (node: Node) => !node.partner && !node.unsure && !node.gone;
 /** Two copies of one thing: nobody can tell them apart, so it never matters which one is taken. */
 const areCopies = (a: Node, b: Node) => a.label === b.label && a.contents === b.contents;
 const areEqual = (a: Node, b: Node) => isLeaf(a) && isLeaf(b) && a.equal === b.equal;
-const join = (old: Node, now: Node) => {
+export const join = (old: Node, now: Node) => {
   old.partner = now;
   now.partner = old;
 };
@@ -219,8 +219,9 @@ function onlyOnes(nodes: Node[], by: (node: Node) => string): Map<string, Node> 
 /** The middle one of each coordinate, so one that lies a little off doesn't count. */
 const middleOf = (ways: Point[]) => tidy([0, 1, 2].map((axis) => ways.map((way) => way[axis]!).sort((a, b) => a - b)[ways.length >> 1]!) as Point);
 
+type Standing = Pick<Node, "contents" | "center">;
 /** Looks up what has the same contents as `node` and stands where it would be after `shift`, the nearest first. */
-export function placesOf<N extends Node>(nodes: N[]): (node: Node, shift: Point) => N[] {
+export function placesOf<N extends Standing>(nodes: N[]): (node: Standing, shift: Point) => N[] {
   const cells = Map.groupBy(nodes, (node) => cellOf(node, node.center.map((value) => Math.floor(value / CELL)) as Point));
   return (node, shift) => {
     const place = node.center.map((value, axis) => value + shift[axis]!) as Point;
@@ -231,4 +232,4 @@ export function placesOf<N extends Node>(nodes: N[]): (node: Node, shift: Point)
   };
 }
 
-const cellOf = (node: Node, [x, y, z]: Point) => `${x},${y},${z},${node.contents}`;
+const cellOf = (node: Standing, [x, y, z]: Point) => `${x},${y},${z},${node.contents}`;

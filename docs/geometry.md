@@ -355,7 +355,8 @@ tours still name the parts of the old one. `matchParts` in `packages/geometry/sr
 says which old part is which new part, and what changed. It is a plain function: two part lists go
 in, one answer comes out. It reads no file and starts no program, and no AI has a part in it. It
 refuses two part lists of different recipes, because their numbers can't be compared: process both
-revisions with the same Kinemate first. No screen uses it yet.
+revisions with the same Kinemate first. No screen uses it yet. "Keeping your work" below is what it
+is for.
 
 Its answer is a `PartsMatch` (`packages/schema/src/parts-match.ts`):
 
@@ -419,9 +420,152 @@ way: under 2 s for 5,000 and about 20 s for 16,000.
 - Whether a part with a new shape, or one drawn anew, is turned too.
 - Whether a part is a mirror image, when two sides of its box are equal or its volume leans to no
   corner. When it can tell, the part is `reshaped` with `mirrored`.
-- That a whole machine is turned. It only finds how far it went.
+- That a whole machine is turned. It only finds how far it went. "Keeping your work" sees the turn when
+  every part that is still the same made it.
 - What became of a part with no solid shape, such as a sketch. It is where its sub-assembly is.
 - That a part is a sub-assembly now, or the other way round. It counts as removed and added.
+
+## Keeping your work
+
+A new revision must not cost you your work. `keepWork` in `packages/geometry/src/keep-work.ts` puts
+the motion, the look, the saved views, the showcase tours and the placement of the old revision onto
+the parts of the new one. It is a plain function too, with no AI: the match, both part lists and the
+saved work go in. Out come the new files, a few questions, and a list of what else changed. No
+screen uses it yet.
+
+`previewUpdate(root, moduleId, "rev02", answers)` does this for a module and saves nothing, so anyone can
+look. Its `draft` says that a draft of Kinora's waits, which the update would end. `updateModule` does the same and saves it (see "Updating to a new STEP file" in
+[workspace-files.md](workspace-files.md)). Both need the part lists of both revisions, so they wait until
+the new file is processed. The match is worked out each time: for 10,000 parts that and the rest take
+about 0.2 s, less than reading it from a slow drive.
+
+### What goes where
+
+- **Names.** Every list of parts gets the new names (`keep-names.ts`). Each part keeps what was said of
+  it, wherever it is now: also when its sub-assembly was dissolved, or another one holds it. Nothing is
+  said of a part it wasn't said of before. A list that named a sub-assembly still names it, while all that
+  is in it goes the same way, and a new part in it goes along. A part that is gone leaves its list.
+- **What is hidden** stays hidden, and in doubt a part is hidden too, because it must not come back in a
+  file for a customer. So a new part is hidden when it may be what a hidden one became that is gone: it
+  stands where that stood, or has its name but for the numbers in the same sub-assembly, such as a drive in
+  its next size at another place. It is hidden too when all else in its sub-assembly is, and when it may be
+  a hidden one and nobody said which. The parts beside a slide use the same rule (`heirsOf`).
+- **What moves** goes where its own parts went, turned too: its axis, its pivot, its pins and the
+  top of a belt. Its travel, its steps, your times and your approvals stay. When more than half of
+  its parts went one way, that is its way. What is mounted on it goes along. How a slide or a turn went is
+  worked out with what holds it (see "How a slide or a turn went" below).
+- **A station** goes with the belt or the lift that holds things there, else with the thing that is drawn
+  at it, else with the fixed part right under it, such as a nest, else with the whole machine.
+- **Cameras** of views and tours go with what they show: the parts they were made for, what they
+  follow, or what the shot's step moves. A camera that shows more than one place goes with the whole
+  machine, and so do a walk and the floor.
+- **A whole machine that turned**, as in a file saved another way up, takes the views, the floor, its
+  front and its up axis along. It counts as turned when 90% of its parts turned the same way, so a designer
+  can move a few parts as well.
+- **Materials** stay on their parts. When the one copy you chose a material on is gone, another copy
+  of the same shape keeps it. Your answers about **fasteners** go by a part's name, so they need no
+  change, and a part with a new name takes its answer along.
+
+### How a slide or a turn went
+
+A part list only says where each part lies, never why. A block looks the same after half a turn, and a slide
+drawn at the other end of its rail went just as far as one whose whole unit moved. So `part-stories.ts` has one
+rule. It takes the parts of the slide and what holds it, and tries every simple story of how they all came
+to lie where they are:
+
+- What holds the slide went one way: with the machine, as some of its parts did, or turned or mirrored.
+- The slide stands on it where it stood, elsewhere on its travel, or off its travel.
+
+Each story costs one for each thing the designer must have done for it:
+
+| What | Costs |
+|---|---|
+| A part the story doesn't explain | 1 each |
+| A turn that keeps the machine's top up, or a mirror from side to side | 1 |
+| Any other turn or mirror | 2 |
+| What holds the slide left the rest of its sub-assembly behind | 1 |
+| Another sub-assembly of the machine that the story doesn't explain, when the slide is in none of its own | 1, however many parts it has |
+| The slide is drawn elsewhere on its travel | 1 |
+| The slide is off its travel | 2 |
+
+The cheapest story counts. When several cost the least, nobody can tell which one is true, and what they
+don't agree on is a question: `way` for where it goes, `place` for where it stands. The answers of all of
+them are offered. A slide that is unchanged, or that moved whole with its unit, costs nothing, so it
+asks nothing.
+
+What holds a slide is what its parts touch at the start, in the middle and at the end of its travel, such as
+its rails. What only rides on it or lies beside one end is left out. When nothing touches it so, it is
+all that is fixed in the smallest sub-assembly around it.
+
+`known-units.test.ts` makes units from a seed: slides and turns with 1 to 6 parts of their own and 1 to 6 fixed
+ones, with screws in one plane and loose riders, redrawn, mirrored, turned round or moved whole. It knows what was
+done to each. It fails when something else comes out and nobody was asked, when the truth is not among the
+answers, or when an unchanged one asks.
+
+### The questions
+
+Only what a part list can't tell becomes a question (`UpdateQuestion` in
+`packages/schema/src/keep-work.ts`), and only for what moves. Each says what it is about, has the
+old and the new value to show, and an answer Kinemate suggests. They come in this order:
+
+| `asks` | When | Suggested |
+|---|---|---|
+| `which` | All parts of something that moves are gone, or several parts fit equally well | It keeps its old names and its steps, and nothing you see moves. For parts that fit equally well: in their order |
+| `way` | Its unit was turned or mirrored and no part of it shows that, or several ways fit as well | The axis of the likeliest story. More that fit as well are in `others` |
+| `place` | It is drawn past the end of its travel now | `moved`: its motion moved along with it |
+| `travel` | A part of it, or a fixed part that touches it, such as its cylinder, has a new size or shape, or a new one is in its place | The same travel. `named` is only a hint: the number in the new name, where the old name had the travel |
+| `place` | It is drawn at another point of its travel, and what holds it stayed | `same`: its motion stays where it was, and `modelledAt` says where it is drawn now. When it may stand at more than one point, the rest are in `others`, and a number from there is an answer too |
+| `reach` | The new file moved a place it takes something from, or puts it down at, and its steps still end where they did | The end that brings it there |
+| `joins` | New parts are in a sub-assembly that moves as one, or touch only things of one slide or turn | They move along |
+
+Among equals, what has the most steps comes first. Things that are drawn alike and changed alike,
+such as four stops with the same new cylinder, share one question. A new screw asks nothing. An
+answer that doesn't fit its question counts as none.
+
+With another travel, a step that went to the end goes to the new end, and none goes past it. A step whose
+place changed so loses its approval, because you approved the old one.
+
+**`reach`** plays the old and the new cycle and compares each `pass` step to or from a slide or turn
+(`ask-reach.ts`). In the old one the thing and what takes it met at one point. That point goes with the
+thing on one side and with the slide or turn on the other, each in its own frame, so a unit that turned
+counts right. When the two are more than 1 mm apart in the new one, `off` says how far, and `steps` which
+steps of which slide or turn would bring it there. Hand-overs that miss by the same share one question. When no
+one step can do it, such as past the end of the travel, sideways, or with an arm of several joints, `steps` is
+empty: the answer changes nothing, and the question only says that you must look at that place. What a slide
+holds from the start has no `pass` step. When only the slide is drawn elsewhere, and not what it holds, that is
+a `reach` question too, with `passes` empty. What takes things by itself (`carries`), and what lies on a belt
+or the ground at no station, isn't looked at.
+
+Every question without an answer gets the suggested one, and stays in the motion as `toCheck` (see
+[motion.md](motion.md)). The next update takes it along: its names, and its axes when its unit turned.
+
+### The list of changes
+
+All that no question is about is in the list (`ChangeLine`), so that a sub-assembly that moved is
+one line and not 200:
+
+- **Moved:** parts that went the same way, by the same distance, are one line, wherever they are in
+  the machine. Equal copies stand in for each other here. The 20 ways that most parts went have a
+  line each, and the rest share one.
+- **New shape, new name, in another sub-assembly:** one line for each sub-assembly.
+- **Removed, added:** one line for all that touch each other or were in the same sub-assembly, such as a
+  lamp with its bracket and its screws.
+
+A line names a sub-assembly in place of its parts when more than half of them changed that way.
+`parts` says how many parts it is about.
+
+### What it can't tell
+
+- That a unit changed in a harder way than the file shows. When a simpler story draws the very same file,
+  that one counts, and there may be no question. An example is a unit of plain blocks that was mirrored, with its
+  slide redrawn too, that looks just like one that only moved. It happens most for a slide in no sub-assembly
+  of its own, because parts of the machine that stayed then say nothing.
+- That something that takes things by itself (`carries`) should go to another place now, or that something
+  must stop elsewhere on a belt or the ground with no station there.
+- Where to take a thing that got bigger. A gripper that takes it at its top may need another height.
+- That a move goes through something now. It only looks at where things are taken and put down.
+- That a belt runs at another speed over a drive pulley of another size. `drivenBy.diameter` stays.
+- That a belt got thicker. Its top goes with its parts, not with their new size.
 
 ## Where results are kept
 

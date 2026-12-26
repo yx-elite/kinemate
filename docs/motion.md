@@ -200,8 +200,9 @@ cycle plays (`mergeProposal`, see below) and the timeline says **Kinora's draft*
 window that builds, saves everything it found as `motion.json`: its belts, groups and stations, and
 its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
-newer proposal plays as a draft again until you accept it. Restoring a version ends the draft too: a proposal
-from before the restore never plays over the motion you brought back (see "Versions and restore" in
+newer proposal plays as a draft again until you accept it. Restoring a version or updating to a new STEP
+file ends the draft too: a proposal from before that never plays over the motion you brought back or carried over,
+and can't be accepted. A plain import of a STEP file ends no draft (see "Versions and restore" in
 [workspace-files.md](workspace-files.md#versions-and-restore)).
 
 The draft is always the saved motion with Kinora's proposal laid over it (`mergeProposal`): a step
@@ -213,6 +214,20 @@ accept step by step it is left out.
 You can also accept one step at a time: approving a step of the draft takes it into `motion.json`,
 approved, with the steps it waits for (unapproved), so it never waits for a step that isn't there
 (`acceptSteps`). Once every step of the draft is in, the draft is gone.
+
+## After an update to a new STEP file
+
+An update puts the motion on the parts of the new file (see "Keeping your work" in
+[geometry.md](geometry.md)). What only you can tell, such as whether a longer cylinder also goes
+further, or where a gripper must stop once the nest it takes from moved, is a question with a suggested
+answer. A step that ends somewhere else after an answer loses its approval. If you update without an
+answer, the motion has the suggested one, and the question stays in `toCheck` until someone checked it.
+Files without it have nothing to check.
+
+The change `{ "change": "toCheck", "toCheck": [...] }` puts the questions that are left there, and
+undo brings one back. A question goes away by itself when Kinora's next proposal, taken whole, no
+longer has the thing it is about. A later update gives its parts their new names, and asks the same
+question anew only when something changed again.
 
 ## Approving steps
 

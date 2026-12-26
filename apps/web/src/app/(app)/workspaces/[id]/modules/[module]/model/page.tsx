@@ -1,6 +1,6 @@
 import { guessUp, type ModuleSummary, type OpenedWorkspace } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { listRevisions, readLook, readPlacement, readVersion, VersionNotFoundError } from "@kinemate/workspace";
+import { currentRevision, listRevisions, readLook, readPlacement, readVersion, switchMark, VersionNotFoundError } from "@kinemate/workspace";
 import { redirect } from "next/navigation";
 import { ModelStage } from "@/components/model/model-stage";
 import { modulePageHref } from "@/lib/hrefs";
@@ -41,10 +41,14 @@ export default async function ModelPage({ params, searchParams }: PageProps<"/wo
 async function stageOf({ workspace, module, page, asked }: { workspace: OpenedWorkspace; module: ModuleSummary; page: StagePage; asked: { revision?: string; part?: string; version?: string } }) {
   const viewing = asked.version === undefined ? null : await readVersion(workspace.path, module.id, asked.version).catch(notFound);
   if (asked.version !== undefined && !viewing) redirect(modulePageHref(page, workspace.id, module.id));
+  // Before the rest: when the module is switched while this reads, the page's saves are refused until it reads again.
+  const on = await switchMark(workspace.path, module.id);
+  // The page was read before that, so which STEP file the module is on is read again.
+  const now = { ...module, revision: await currentRevision(workspace.path, module.id) };
   const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), viewing?.machine.look ?? readLook(workspace.path, module.id), viewing?.machine.placement ?? readPlacement(workspace.path, module.id)]);
   // A version shows its own STEP file or none, never another one under its name.
-  const shown = viewing ? revisions.find((revision) => revision.id === viewing.version.revision) : (revisions.find((revision) => revision.id === asked.revision) ?? revisions.find((revision) => revision.id === module.revision));
+  const shown = viewing ? revisions.find((revision) => revision.id === viewing.version.revision) : (revisions.find((revision) => revision.id === asked.revision) ?? revisions.find((revision) => revision.id === now.revision));
   // The stage starts anew when it goes from a version to the module as it is now, or to another version: nothing of the one stays in the other.
   const files = revisions.map(({ id, fileName, importedAt, importedBy }) => ({ id, fileName, importedAt, importedBy }));
-  return <ModelStage key={viewing?.version.id ?? "now"} workspace={workspace} module={module} revision={shown?.id ?? null} revisions={files} placement={{ chosen: placement, guess: guessUp(shown?.program) }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} views={look.views} arrows={look.arrows} tours={look.tours} part={asked.part} view={page} version={viewing?.version} />;
+  return <ModelStage key={viewing?.version.id ?? "now"} workspace={workspace} module={now} revision={shown?.id ?? null} revisions={files} placement={{ chosen: placement, guess: guessUp(shown?.program), on }} light={look.light} quality={look.quality} background={look.background} materials={look.materials} views={look.views} arrows={look.arrows} tours={look.tours} part={asked.part} view={page} version={viewing?.version} />;
 }

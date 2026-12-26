@@ -3,6 +3,7 @@ export * from "./answers.ts";
 export * from "./cache.ts";
 export * from "./commands.ts";
 export * from "./film-hiding.ts";
+export * from "./keep-work.ts";
 export * from "./lock.ts";
 export * from "./look.ts";
 export * from "./module.ts";

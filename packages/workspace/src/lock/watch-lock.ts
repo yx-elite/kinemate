@@ -1,8 +1,7 @@
 import { stat } from "node:fs/promises";
 import { type BrokenLock, HeartbeatFile, type LockFile, type LockState, type Person } from "@kinemate/schema";
-import { InvalidFileError, WorkspaceAwayError } from "../errors.ts";
-import { readJson } from "../fs/read-json.ts";
-import { retryWhileBusy } from "../fs/retry-while-busy.ts";
+import { WorkspaceAwayError } from "../errors.ts";
+import { readUnlessBroken } from "../fs/read-json.ts";
 import { modulePaths } from "../paths.ts";
 import { currentPerson, isSamePerson } from "../person.ts";
 import { claimsOn, type HeldLock, LOCK_TIMING, lockStanding, type LockTiming, readLock } from "./lock.ts";
@@ -63,12 +62,7 @@ export function watchLock(
  * none, so its lock goes stale like any quiet one. One of a newer Kinemate still fails: that builder may be alive.
  */
 async function readBeat(file: string): Promise<number | undefined> {
-  try {
-    return (await retryWhileBusy(() => readJson(file, HeartbeatFile)))?.beat;
-  } catch (error) {
-    if (error instanceof InvalidFileError) return undefined;
-    throw error;
-  }
+  return (await readUnlessBroken(file, HeartbeatFile, undefined))?.beat;
 }
 
 /**

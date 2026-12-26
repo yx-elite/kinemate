@@ -76,6 +76,8 @@ export const WorkspaceCard = z.object({
   count: z.number().int(),
   /** Its first modules, in their usual order. */
   modules: z.array(ModuleCard),
+  /** Its modules that can't be read now. They are not in `count`. */
+  broken: z.array(BrokenModule),
   /** Set when workspace.json can't be read. */
   problem: z.string().nullable(),
 });
@@ -125,6 +127,8 @@ export const SearchWorkspace = z.object({
   folder: z.string(),
   network: z.boolean(),
   modules: z.array(ModuleSummary),
+  /** Its modules that can't be read now: they are not gone. */
+  broken: z.array(BrokenModule),
   /** Why the workspace can't be read now, such as a share that is away. Its modules are then not known, not gone. */
   problem: z.string().nullable(),
 });
