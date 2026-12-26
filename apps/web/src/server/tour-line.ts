@@ -1,5 +1,5 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { above, boxAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, toursOf, type TourShot } from "@kinemate/schema";
+import { above, boxAround, boxesAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, toursOf, type TourShot } from "@kinemate/schema";
 import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
 import { type FilmLists, tourHiding } from "@/lib/film-hiding";
 import { childrenOver } from "@/lib/hidden-paths";
@@ -38,13 +38,7 @@ export async function tourNow(held: HeldLock, motion: MotionFile | null, sent: S
 }
 
 /** Where each thing `motion` moves stands as the cycle plays, from the part list's boxes. */
-function followIn(motion: MotionFile, parts: PartBoxes): Follow {
-  const boxes = motion.groups.flatMap((group) => {
-    const box = boxAround(group.parts, parts);
-    return box ? [[group.id, box] as const] : [];
-  });
-  return followOf(motion, new Map(boxes), (path) => boxAround([path], parts) ?? null);
-}
+const followIn = (motion: MotionFile, parts: PartBoxes): Follow => followOf(motion, boxesAround(motion.groups, parts), (path) => boxAround([path], parts) ?? null);
 
 /** The camera line of `tour`, as Kinora reads it. */
 export const lineOf = (tour: TourNow, sent: SentLine | undefined): CameraLine => cameraLineOf(tour.shots, tour.timing, { name: tour.name, made: tour.made, sent, hides: tour.hides });
