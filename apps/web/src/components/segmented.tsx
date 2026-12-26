@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { useThumb } from "@/hooks/use-thumb";
 
 export type Choice<V extends string> = { value: V; label: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string };
@@ -66,12 +67,12 @@ const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
 function Segment({ value, label, icon: Icon, soon, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
-  return (
+  const tip = soon ?? (icons ? label : undefined);
+  const part = (
     <Radio.Root
       value={value}
       disabled={soon !== undefined}
       onClick={onAgain}
-      title={soon ?? (icons ? label : undefined)}
       className={cn(segment, sizing, flat && "segment-flat", soon && "gap-1.5")}
       {...hover}
     >
@@ -80,4 +81,5 @@ function Segment({ value, label, icon: Icon, soon, onAgain, sizing, flat, narrow
       {soon && <Tag>{t("shell.soon")}</Tag>}
     </Radio.Root>
   );
+  return tip === undefined ? part : <Tip label={tip}>{part}</Tip>;
 }

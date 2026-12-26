@@ -4,6 +4,7 @@ import type { BrokenModule } from "@kinemate/schema";
 import { t, numberText } from "@kinemate/words";
 import { motion } from "motion/react";
 import Link from "next/link";
+import { Fragment } from "react";
 import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { type BoardModule, DetailsButton, useBoard } from "@/components/board/board";
@@ -12,6 +13,7 @@ import { MachinePicture } from "@/components/machine/machine-picture";
 import { FLUID } from "@/components/reveal";
 import { StatusDot } from "@/components/status-dot";
 import { moduleHref } from "@/lib/hrefs";
+import { type ModuleGroup, namesGroups } from "@/lib/module-groups";
 import { seconds } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import { ModuleMenu } from "./module-menu";
@@ -22,7 +24,9 @@ const COLUMNS =
 const FROM = { md: "hidden @md:block", "2xl": "hidden @2xl:block", "3xl": "hidden @3xl:block" } as const;
 
 /** The modules as a list, to compare them: how many parts, how long each cycle is beside the others, its newest version and STEP file, and when it changed. */
-export function ModuleTable({ things, broken }: { things: BoardModule[]; broken: BrokenModule[] }) {
+export function ModuleTable({ groups, broken }: { groups: ModuleGroup[]; broken: BrokenModule[] }) {
+  const things = groups.flatMap((group) => group.things);
+  const named = namesGroups(groups);
   const longest = Math.max(0, ...things.map(({ module }) => module.cycle ?? 0));
   return (
     <div className="tray @container">
@@ -36,10 +40,19 @@ export function ModuleTable({ things, broken }: { things: BoardModule[]; broken:
         <span />
       </div>
       <ul className="sheet divide-y divide-border/50 overflow-hidden">
-        {things.map((thing) => (
-          <motion.li key={thing.module.id} layout="position" transition={FLUID}>
-            <Row thing={thing} longest={longest} />
-          </motion.li>
+        {groups.map(({ name, things: own }) => (
+          <Fragment key={name}>
+            {named && (
+              <motion.li layout="position" transition={FLUID} className="flex h-8 items-center bg-muted/40 px-4">
+                <h2 className="text-xs font-medium text-muted-foreground">{t(`workspace.groups.${name}`)}</h2>
+              </motion.li>
+            )}
+            {own.map((thing) => (
+              <motion.li key={thing.module.id} layout="position" transition={FLUID}>
+                <Row thing={thing} longest={longest} />
+              </motion.li>
+            ))}
+          </Fragment>
         ))}
         {broken.map(({ folder, problem }) => (
           <li key={folder} className="flex min-h-12 items-center gap-4 px-4 py-2 text-[13px]">
@@ -63,7 +76,7 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
     <ModuleMenu workspace={workspace} module={module} className={dotsOnHover}>
       {(dots) => (
         <article data-turns="" className={cn(COLUMNS, "group relative h-12 text-[13px] tabular-nums transition-colors hover:bg-muted/60", shown && "bg-muted hover:bg-muted")}>
-          <Link href={moduleHref(workspace.id, module.id)} draggable={false} aria-label={module.name} title={module.name} className="covers" />
+          <Link href={moduleHref(workspace.id, module.id)} draggable={false} aria-label={module.name} className="covers" />
           <span className="flex min-w-0 items-center gap-3">
             <MachinePicture workspaceId={workspace.id} module={module} className="h-8 w-12 [--studio-corner:6px]" />
             <span className="min-w-0 truncate font-medium">{module.name}</span>

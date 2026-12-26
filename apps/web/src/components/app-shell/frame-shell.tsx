@@ -24,16 +24,13 @@ let shownBefore: boolean | null = null;
  * The sidebar, then the shell with the page. On a `stage` page, such as the 3D model, the sidebar is shut and the page
  * gets the whole shell. Coming from another page by a link it glides shut, and going back it opens again. You can open it
  * on the stage: it lies over the page instead of pushing it aside, so the 3D model never moves. A reload shows it as you
- * left it, with no motion. A page can become a stage and stop being one while it shows (`useFrameStage`), and the sidebar
- * glides the same way. On a `menu` page, such as the settings, its list is the way from page to page, so it always comes open.
+ * left it, with no motion. On a `menu` page, such as the settings, its list is the way from page to page, so it always comes open.
  */
 export function FrameShell({ panel, title, current, you, stage, menu = false, children }: { panel: ReactNode; title: string; current: SideWorkspace | null; you: You; stage?: { panelOpen: boolean }; menu?: boolean; children: ReactNode }) {
   const fold = useFold();
   const { width, setWidth, resetWidth } = fold;
   const [before] = useState(shownBefore);
-  const [onStage, setStage] = useState(stage !== undefined);
-  /** Whether the sidebar was open just before this page came, or before it became a stage or stopped being one. A new one plays the glide. */
-  const [came, setCame] = useState({ shown: before });
+  const onStage = stage !== undefined;
   // A link into a stage page, such as "Open in 3D", always gives the whole stage. Only a reload
   // brings the sidebar back as you left it.
   const [laidOver, setLaidOver] = useState(before === null && (stage?.panelOpen ?? false));
@@ -57,12 +54,6 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
       },
     }),
     ...(menu && { toggle: () => setMenuAway(!menuAway) }),
-    setStage: (on: boolean) => {
-      if (on === onStage) return;
-      setCame({ shown: !folded });
-      setStage(on);
-      setLaidOver(false);
-    },
   };
   const pathname = usePathname();
   // The drawer belongs to the page it was opened on, so moving to another page closes it.
@@ -91,23 +82,22 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
   }, [animateFrame, frameScope, reduceMotion]);
 
   const side = useRef<HTMLElement>(null);
-  // The page before had the sidebar open and this one has it shut, or the other way round, or this page just became a stage
-  // or stopped being one. The sidebar then stands for a moment as it stood before, and glides from there like any other time.
+  // The page before had the sidebar open and this one has it shut, or the other way round. The sidebar then stands for a moment as it stood before, and glides from there like any other time.
   const glideThere = useEffectEvent(() => {
     const nav = side.current;
-    if (came.shown === null || came.shown === !folded || !nav) return;
+    if (before === null || before === !folded || !nav) return;
     const stand = (open: boolean) => {
       nav.toggleAttribute("data-open", open);
       nav.style.width = `${open && !onStage ? width : SIDE_SHUT}px`;
     };
     nav.dataset.still = "";
-    stand(came.shown);
+    stand(before);
     // Read, so the browser takes it as where it starts from.
     nav.getBoundingClientRect();
     delete nav.dataset.still;
     stand(!folded);
   });
-  useLayoutEffect(() => glideThere(), [came]);
+  useLayoutEffect(() => glideThere(), []);
 
   return (
     <IssueUrl value={you.issueUrl}>

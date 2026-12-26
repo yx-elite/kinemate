@@ -10,7 +10,6 @@ export const machine = {
   sending: "Adding the file, {{percent}} %",
   opening: "Opening…",
   // What a 3D picture shows, for screen readers. Running: its cycle plays.
-  running: "{{module}}, running",
   runningUnnamed: "The machine, running",
   takingPictures: "Taking pictures of the machine",
   // The numbers of a machine, one to a line, each with its name before it. `…Hint` shows when you point at the line.

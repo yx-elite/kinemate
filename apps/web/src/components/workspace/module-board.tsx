@@ -2,45 +2,40 @@
 
 import { type BrokenModule, type ModuleCard, pinOf, usualOrder } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { GalleryHorizontalEnd, List } from "lucide-react";
+import { LayoutGrid, List } from "lucide-react";
 import { motion } from "motion/react";
-import { useState } from "react";
-import { useFrameStage } from "@/components/app-shell/app-shell";
-import { Board, type BoardModule, type BoardWorkspace } from "@/components/board/board";
+import { Fragment, useState } from "react";
+import { Board, type BoardWorkspace } from "@/components/board/board";
 import { ModuleTile } from "@/components/board/module-tile";
-import { LayoutGridIcon } from "@/components/icons/layout-grid";
 import { Shelf } from "@/components/page/shelf";
 import { FLUID } from "@/components/reveal";
 import { type Choice, Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { WorkspaceTitle } from "@/components/workspace-title";
+import { groupsOf, type ModuleGroup, namesGroups } from "@/lib/module-groups";
 import { usePins } from "@/hooks/use-pins";
 import { remember } from "@/lib/page-cookies";
 import { BrokenNote, ModuleTable } from "./module-table";
 import type { ModuleView } from "./module-views";
-import { Showroom } from "./showroom";
 import { AddModuleButton } from "./workspace-actions";
 
-const ShowroomIcon = still(GalleryHorizontalEnd);
+const GridIcon = still(LayoutGrid);
 const ListIcon = still(List);
 const viewChoices = (): Choice<ModuleView>[] => [
-  { value: "grid", label: t("workspace.views.grid"), icon: LayoutGridIcon },
-  { value: "showroom", label: t("workspace.views.showroom"), icon: ShowroomIcon },
+  { value: "grid", label: t("workspace.views.grid"), icon: GridIcon },
   { value: "list", label: t("workspace.views.list"), icon: ListIcon },
 ];
 
 /**
- * A workspace's modules: as tiles, as one big machine at a time (the Showroom), or as a list. The pinned ones come first,
- * then the ones you opened last. The view you leave it in is remembered. A module whose module.json can't be read is shown too.
+ * A workspace's modules: as tiles or as a list. They stand in groups: the pinned
+ * ones, the ones you opened lately, and the others. The view you leave it in is remembered. A module whose module.json can't be read is shown too.
  */
 export function ModuleBoard({ workspace, modules, broken, view: left }: { workspace: BoardWorkspace; modules: ModuleCard[]; broken: BrokenModule[]; view: ModuleView }) {
   const { isPinned } = usePins();
-  const [kept, setView] = useState(left);
-  // The Showroom shows machines, so it needs one.
-  const view = kept === "showroom" && modules.length === 0 ? "grid" : kept;
-  useFrameStage(view === "showroom");
+  const [view, setView] = useState(left);
   const placed = (module: ModuleCard) => ({ ...module, pinned: isPinned(pinOf(workspace.id, module.id)) });
   const things = modules.toSorted((a, b) => usualOrder(placed(a), placed(b))).map((module) => ({ workspace, module }));
+  const groups = groupsOf(things, ({ module }) => isPinned(pinOf(workspace.id, module.id)));
   const views = (
     <Segmented
       label={t("workspace.views.label")}
@@ -53,13 +48,6 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
       }}
     />
   );
-  if (view === "showroom") {
-    return (
-      <Board showroom modules={things}>
-        <Showroom workspace={workspace} modules={things} broken={broken} views={views} />
-      </Board>
-    );
-  }
   return (
     <Board modules={things}>
       <Shelf
@@ -72,29 +60,41 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
         }
       >
         <section key={view} aria-label={t("workspace.modules")} className="arrive pt-2">
-          {view === "grid" ? <Tiles things={things} broken={broken} /> : <ModuleTable things={things} broken={broken} />}
+          {view === "grid" ? <Tiles groups={groups} broken={broken} /> : <ModuleTable groups={groups} broken={broken} />}
         </section>
       </Shelf>
     </Board>
   );
 }
 
-/** The modules as tiles, all of one size. */
-function Tiles({ things, broken }: { things: BoardModule[]; broken: BrokenModule[] }) {
+/** The modules as tiles, all of one size, in their groups. All stand in one grid, so a tile you pin glides to its new group. */
+function Tiles({ groups, broken }: { groups: ModuleGroup[]; broken: BrokenModule[] }) {
+  const named = namesGroups(groups);
   return (
-    <ul className="shelf-row gap-y-7 sm:gap-y-10">
-      {things.map((thing) => (
-        <motion.li key={thing.module.id} data-reflow="" layout="position" transition={FLUID} className="min-w-0">
-          <ModuleTile thing={thing} />
-        </motion.li>
+    <ul className="shelf-row gap-y-5 [--shelf-gap:12px] sm:[--shelf-gap:20px]">
+      {groups.map(({ name, things }) => (
+        <Fragment key={name}>
+          {named && (
+            <motion.li layout="position" transition={FLUID} className="col-span-full -mb-2 not-first:mt-3">
+              <h2 className="text-[13px] font-medium text-muted-foreground">{t(`workspace.groups.${name}`)}</h2>
+            </motion.li>
+          )}
+          {things.map((thing) => (
+            <motion.li key={thing.module.id} data-reflow="" layout="position" transition={FLUID} className="min-w-0">
+              <ModuleTile thing={thing} />
+            </motion.li>
+          ))}
+        </Fragment>
       ))}
       {broken.map(({ folder, problem }) => (
         <li key={folder} data-reflow="" className="min-w-0">
-          <article>
-            <span className="slot grid aspect-[16/10] place-items-center p-3 text-center text-xs text-muted-foreground">
-              <BrokenNote />
+          <article className="module-tile">
+            <span className="studio aspect-[16/10]" data-empty="">
+              <span className="absolute inset-0 grid place-items-center p-3 text-center text-xs text-muted-foreground">
+                <BrokenNote />
+              </span>
             </span>
-            <h3 title={problem} className="mt-2 flex h-7 items-center text-sm font-semibold tracking-tight">
+            <h3 title={problem} className="mt-1 flex h-8 items-center px-2 text-[13px] font-semibold tracking-tight">
               <span className="truncate">{folder}</span>
             </h3>
           </article>

@@ -294,8 +294,12 @@ truth files say what moves and where each pin is; the score can't score them yet
     sidebar keeps its icons colourless: its AI row shows the mark in one colour (`mono`).
   - The pages outside the 3D workspace are calm, and the machines are the only thing in colour on them:
     - Home shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
-      tiles, as one big machine at a time (the Showroom) or as a list, with one switch that is remembered. The order is
-      the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
+      tiles or as a list, with one switch that is remembered. They stand in groups (`groupsOf`): Pinned, Recent (opened in the last week) and
+      Other modules. The order is the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
+    - A machine is a picture until you point at its tile. Then it turns slowly all the way round, live, and goes back to its front
+      when you leave (`MachinePicture`). On the Overview and in the details it goes round all the time. It never follows the
+      pointer and never swings back and forth. Only one tile is live at a time.
+    - The name of a workspace or a module has at most 40 characters (`NAME_MAX`), so it fits on its folder, tile and tab.
     - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
       puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
     - There is one sidebar (`Sidebar` in `components/app-shell/sidebar.tsx`), never two side by side. Shut, it is a slim
@@ -432,7 +436,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       the playhead: a chip in the live colour with a slim 4 px corner. Play and Pause is a quiet button like the ones beside it.
       `tl-mark` is the one mark before a row's name: the icon of its kind while it rests, which turns into the moving dots
       (`tl-wave`) while the cycle plays and the row moves. The place is never empty and no name moves.
-    - `tip`: tooltips.
+    - `tip`: tooltips, through `<Tip>` in `components/tip.tsx`. A button with only an icon always has one, never the browser's
+      `title`.
     - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,
       ring or fill, the same in a menu row, a tooltip, a sentence and the shortcuts panel. On a tooltip
       they take the tooltip's own muted words. A Mac's signs (⌘ ⌃ ⌥ ⇧) are drawn as icons, never
@@ -454,16 +459,18 @@ truth files say what moves and where each pin is; the score can't score them yet
       while the sidebar is open every limit rises from behind it as you point at it.
     - `page-wide`, `shelf` and `shelf-row` (`apps/web/src/app/folders.css`): the column of a page that uses the room it
       has. Home, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
-      from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row, 40 px apart.
+      from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row. Folders stand 40 px
+      apart, because they open; the tiles of modules, which have a frame, 20 px.
     - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
       papers in it and its name on a high, solid cover that leans a little. Point at it and the cover leans further, and the
       papers spring out and float over it. A module with no picture is a plain paper, and a folder with no machine has two
       blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 14 px and its papers' 10 px, because it
       is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its corners shrink
       with it, such as the one in New workspace (`FolderPicture`).
-    - `studio`, `turntable`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
-      the light a machine stands in, its picture that turns with the pointer (drawn once on this computer, `machine-shots.tsx`),
-      its tile, its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats
+    - `studio`, `machine-still`, `push-pin`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
+      the light a machine stands in, its picture (drawn once on this computer, `machine-shots.tsx`), the push pin in the corner of a pinned tile,
+      its tile (a `tray` with the studio raised in it, its name at the foot, and when it changed, in whose place its buttons show while
+      you point at it), its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats
       on a machine's stage, such as the facts on the Overview. A module with no motion keeps that card, with a blank cycle.
     - `dark-island`: something of the page that stands on a dark background while the page is light, such as that card.
       It wears the dark theme's colours, as a `menu` does over a dark stage.

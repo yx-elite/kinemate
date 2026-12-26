@@ -10,9 +10,9 @@ import { ActionButton, ActionLink } from "@/components/action-button";
 import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
 import { LiveMachine } from "@/components/machine/live-machine";
-import { useMachineShots } from "@/components/machine/machine-shots";
+import { useMachineShot } from "@/components/machine/machine-shots";
+import { MachineStill } from "@/components/machine/machine-still";
 import { type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
-import { Turntable } from "@/components/machine/turntable";
 import { type MachineNow, useMachine } from "@/components/machine/use-machine";
 import { Skel } from "@/components/skel";
 import { Button } from "@/components/ui/button";
@@ -36,10 +36,9 @@ const NEWEST = 4;
 
 /**
  * Everything about one module beside the list it is in: its machine running its cycle, the ways into it, its numbers, its
- * cycle as a small timeline, where its folder is, and its newest versions and STEP files. `bare` leaves out the machine
- * and its cycle, where they show big already.
+ * cycle as a small timeline, where its folder is, and its newest versions and STEP files.
  */
-export function ModuleDetails({ workspace, module, bare = false, onClose }: { workspace: BoardWorkspace; module: ModuleCard; bare?: boolean; onClose: () => void }) {
+export function ModuleDetails({ workspace, module, onClose }: { workspace: BoardWorkspace; module: ModuleCard; onClose: () => void }) {
   const machine = useMachine(workspace.id, module);
   const clock = useRef<ClockHandle>(null);
   const ready = module.revision !== null && machine?.shown !== null && machine !== null;
@@ -61,9 +60,9 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
         </span>
       </div>
       <ScrollArea fade className="flex-1" viewportClassName="px-4 pb-6">
-        {!bare && <Live workspace={workspace} module={module} machine={machine} onTime={(at) => clock.current?.(at)} />}
+        <Live workspace={workspace} module={module} machine={machine} onTime={(at) => clock.current?.(at)} />
         <div className="arrive flex flex-col">
-          <div className={cn("grid grid-cols-2 gap-2", !bare && "mt-3.5")}>
+          <div className={"mt-3.5 grid grid-cols-2 gap-2"}>
             {ready ? (
               <ActionLink icon={BoxIcon} href={modelHref(workspace.id, module.id)}>
                 {t("workspace.openIn3d")}
@@ -87,7 +86,7 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
             )}
           </div>
           <Facts module={module} machine={machine} />
-          {!bare && machine?.motion && (
+          {machine?.motion && (
             <Part title={t("workspace.details.cycle")} detail={`${seconds(module.cycle ?? 0)} · ${t("counts.steps", { count: machine.motion.steps.length })}`}>
               <MiniCycle motion={machine.motion} ref={clock} />
             </Part>
@@ -98,7 +97,7 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
           {machine && machine.versions.versions.length > 0 && (
             <Part title={t("workspace.details.versions")} detail={<AllLink href={versionsHref(workspace.id, module.id)} all={machine.versions.versions.length} />}>
               <ul aria-label={t("workspace.details.newestVersions")}>
-                {machine.versions.versions.slice(0, bare ? 6 : NEWEST).map(({ id, note, savedAt }) => (
+                {machine.versions.versions.slice(0, NEWEST).map(({ id, note, savedAt }) => (
                   <Line key={id} id={id} title={note ?? t("versions.noNote")} faint={!note} at={savedAt} tag={id === machine.versions.live && <CurrentTag />} />
                 ))}
               </ul>
@@ -121,15 +120,15 @@ export function ModuleDetails({ workspace, module, bare = false, onClose }: { wo
 
 /** The machine in its studio, running its cycle. Its picture stands there until the live one is drawn. */
 function Live({ workspace, module, machine, onTime }: { workspace: BoardWorkspace; module: ModuleCard; machine: MachineNow | null | undefined; onTime: (seconds: number) => void }) {
-  const shots = useMachineShots(workspace.id, module);
+  const shot = useMachineShot(workspace.id, module);
   const dark = useDark();
   const settled = useSettled(SETTLE_MS);
   const words = !module.revision || (machine && !machine.shown) ? missingText(module.revision) : null;
   return (
-    <Link href={moduleHref(workspace.id, module.id)} aria-label={t("workspace.details.open", { module: module.name })} data-turns="" data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
+    <Link href={moduleHref(workspace.id, module.id)} aria-label={t("workspace.details.open", { module: module.name })} data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
       {words && <span className="absolute inset-0 grid place-items-center text-[13px] text-muted-foreground">{words}</span>}
-      {!words && shots && !(settled && machine?.shown) && <Turntable shots={shots} />}
-      {settled && machine?.shown && <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shots={shots} dark={dark} onTime={onTime} className="absolute inset-0" />}
+      {!words && shot && !(settled && machine?.shown) && <MachineStill shot={shot} />}
+      {settled && machine?.shown && <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shot={shot} dark={dark} onTime={onTime} className="absolute inset-0" />}
     </Link>
   );
 }

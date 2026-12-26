@@ -2,7 +2,7 @@
 
 import { MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, use, useLayoutEffect, useState } from "react";
+import { createContext, type ReactNode, use, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { DesktopRow } from "@/components/desktop/desktop-row";
 import type { TabPlace } from "@/components/desktop/use-tabs";
@@ -32,8 +32,6 @@ type PanelState = {
   resetWidth: () => void;
   /** Opens Search, or with `newTab` its list of modules, to open one in a new tab there. */
   openSearch: (newTab?: TabPlace) => void;
-  /** Tells the frame whether the page is a 3D stage now: see `useFrameStage`. */
-  setStage: (on: boolean) => void;
 };
 
 const clampWidth = (width: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)));
@@ -46,20 +44,10 @@ export const FoldContext = createContext<PanelState>({
   setWidth: () => {},
   resetWidth: () => {},
   openSearch: () => {},
-  setStage: () => {},
 });
 
 /** Side panel fold and width state. Persists while you move between pages. */
 export const useFold = () => use(FoldContext);
-
-/**
- * For a page that is a 3D stage only at times, such as a workspace in its Showroom: the side panel glides away while it is
- * `on`, and back after. The page tells `Frame` too, so the first HTML is right.
- */
-export function useFrameStage(on: boolean) {
-  const { setStage } = useFold();
-  useLayoutEffect(() => setStage(on), [on]); // eslint-disable-line react-hooks/exhaustive-deps
-}
 
 /** What every app screen shares. Each page draws its own `Frame`, with its own panel. `panelOpen` is how you left the side panel; it starts away. */
 export function AppShell({ panelOpen, children }: { panelOpen: boolean; children: ReactNode }) {
@@ -81,7 +69,6 @@ export function AppShell({ panelOpen, children }: { panelOpen: boolean; children
         setWidth: (next) => setRawWidth(clampWidth(next)),
         resetWidth: () => setRawWidth(PANEL_DEFAULT),
         openSearch: (newTab) => setSearch({ open: true, newTab }),
-        setStage: () => {},
       }}
     >
       <MotionConfig reducedMotion="user" transition={{ duration: 0.25, ease }}>

@@ -1082,7 +1082,6 @@
     "notStep": "这不是 STEP 文件，只能选择 .step 或 .stp 文件。",
     "sending": "正在添加文件，{{percent}}%",
     "opening": "正在打开…",
-    "running": "{{module}}，运行中",
     "runningUnnamed": "设备，运行中",
     "takingPictures": "正在生成设备图片",
     "facts": {
@@ -3326,11 +3325,8 @@
     "views": {
       "label": "模块的显示方式",
       "grid": "网格",
-      "showroom": "展厅",
       "list": "列表"
     },
-    "moduleBefore": "上一个模块",
-    "moduleAfter": "下一个模块",
     "columns": {
       "module": "模块",
       "parts": "零件",
@@ -3338,11 +3334,15 @@
       "version": "版本",
       "changed": "更改时间"
     },
-    "pinned": "已置顶",
+    "groups": {
+      "pinned": "已置顶",
+      "recent": "最近打开",
+      "others": "其他模块"
+    },
+    "pinOne": "置顶 {{module}}",
+    "unpinOne": "取消置顶 {{module}}",
     "broken": {
-      "file": "无法读取 module.json",
-      "modules_other": "无法读取 {{count}} 个模块",
-      "why": "{{folder}}：{{problem}}"
+      "file": "无法读取 module.json"
     },
     "openIn3d": "在 3D 中打开",
     "copyPath": "复制文件夹路径",

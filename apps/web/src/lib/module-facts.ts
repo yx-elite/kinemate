@@ -1,4 +1,4 @@
-import type { ModuleCard, MotionFile } from "@kinemate/schema";
+import type { MotionFile } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
 
 /** A cycle time, such as "70.7 s". */
@@ -6,12 +6,6 @@ export const seconds = (value: number) => t("when.seconds", { seconds: numberTex
 
 /** Why a module has no machine to show: it has no STEP file, or its newest one, `revision`, isn't processed. */
 export const missingText = (revision: string | null) => (revision ? t("machine.notProcessed", { revision }) : t("machine.noStepFile"));
-
-/** What a machine is, in one short line, such as "748 parts · 70.7 s". */
-export function factsLine({ revision, parts, cycle }: Pick<ModuleCard, "revision" | "parts" | "cycle">): string {
-  if (!revision || parts === null) return missingText(revision);
-  return `${t("counts.parts", { count: parts })} · ${cycle === null ? t("machine.noMotion") : seconds(cycle)}`;
-}
 
 /** The size of a machine along X, Y and Z, such as "1,740 × 1,750 × 2,171 mm". */
 export const sizeText = (size: readonly number[]) => `${size.map((side) => numberText(side)).join(" × ")} mm`;

@@ -9,7 +9,7 @@ const details = (page: Page) => page.getByRole("complementary", { name: "Details
 const detailsOf = (page: Page, module: string) => page.getByRole("main").getByRole("button", { name: `Details of ${module}`, exact: true });
 const modules = (page: Page) => page.getByRole("region", { name: "Modules" });
 const names = (page: Page) => modules(page).getByRole("article").getByRole("heading").allInnerTexts();
-const view = (page: Page, name: "Grid" | "Showroom" | "List") => page.getByRole("radiogroup", { name: "Show modules as" }).getByRole("radio", { name }).click();
+const view = (page: Page, name: "Grid" | "List") => page.getByRole("radiogroup", { name: "Show modules as" }).getByRole("radio", { name }).click();
 
 test.beforeEach(async ({ baseURL }) => {
   // The line has an Infeed. The module added last changed last, so it stands first until one is opened.
@@ -53,7 +53,16 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await tile(page, "Gripper").click({ button: "right" });
   await page.getByRole("menuitem", { name: "Pin to the top" }).click();
   await expect.poll(async () => (await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
-  await expect(tileCard(page, "Gripper").getByRole("img", { name: "Pinned" })).toBeVisible();
+  await expect(modules(page).getByRole("heading", { level: 2 })).toHaveText(["Pinned", "Recent", "Other modules"]);
+  // The push pin on its picture pulls it out again, and another push puts it back.
+  await tileCard(page, "Gripper").getByRole("button", { name: "Unpin Gripper" }).click();
+  await expect.poll(async () => (await names(page))[0]).toBe("Infeed");
+  await tile(page, "Gripper").hover();
+  // The page shows a pin before it is saved, so wait for that before the page loads again.
+  const saved = page.waitForResponse((answer) => answer.url().includes("/api/settings") && answer.request().method() !== "GET");
+  await tileCard(page, "Gripper").getByRole("button", { name: "Pin Gripper to the top" }).click();
+  await expect.poll(async () => (await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
+  await saved;
   await page.reload();
   expect((await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
   await expect(sidePanel(page).getByRole("link", { name: /^(Gripper|Infeed|Outfeed)/ }).first()).toHaveAccessibleName(/^Gripper/);
@@ -70,7 +79,7 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await expect(page).toHaveURL(/\/modules\/infeed$/);
 });
 
-test("a workspace comes back in the view you left it in, and the Showroom goes through its machines", { tag: ["@home"] }, async ({ page }) => {
+test("a workspace comes back in the view you left it in", { tag: ["@home"] }, async ({ page }) => {
   await page.goto(here());
   await view(page, "List");
   const rows = modules(page).getByRole("listitem");
@@ -79,24 +88,7 @@ test("a workspace comes back in the view you left it in, and the Showroom goes t
   await page.reload();
   await expect(rows.first()).toContainText("No motion yet");
 
-  // The Showroom gives one machine the whole page: the side panel glides away, and the arrow keys go through them.
-  await view(page, "Showroom");
-  await expect(sidePanel(page)).toBeHidden();
-  const shown = page.getByRole("main").getByRole("heading", { level: 2 });
-  const strip = page.getByRole("group", { name: "Modules" });
-  const first = await shown.innerText();
-  await page.getByRole("button", { name: "Module after" }).click();
-  await expect(shown).not.toHaveText(first);
-  // The view's own choice hears the arrow keys while it has the focus, so give it to the page.
-  await page.getByRole("heading", { level: 1 }).click();
-  await page.keyboard.press("ArrowLeft");
-  await expect(shown).toHaveText(first);
-  await expect(strip.locator('[aria-current="true"]')).toContainText(first);
-  await page.reload();
-  await expect(strip).toBeVisible();
-  await expect(sidePanel(page)).toBeHidden();
   await view(page, "Grid");
-  await expect(sidePanel(page)).toBeVisible();
   await expect(tile(page, "Infeed")).toBeVisible();
 });
 
