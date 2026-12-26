@@ -7,7 +7,7 @@ import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import Link from "next/link";
-import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
+import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Pencil, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -20,6 +20,7 @@ import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/co
 import { ViewsProvider } from "@/components/motion/suggested-views";
 import { pathsOf } from "@/components/motion/refs";
 import { TimelineDock } from "@/components/motion/timeline/dock";
+import { moverIn } from "@/components/motion/make-move";
 import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
 import { useMotion } from "@/components/motion/use-motion";
 import { useStageMarks } from "@/hooks/use-stage-marks";
@@ -265,6 +266,8 @@ export function ModelStage({
     }
   };
   const ghost = useMemo(() => (pending && !tourWaits && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, tourWaits, motionFile.motion, motionFile.draft]);
+  /** Whether you can edit a belt, slide or turn that is there: not over a change of Kinora's that waits, nor while another card of a move is open. */
+  const canEditMotion = canMake && !ghost && !makeMove.draft;
   /** What Kinora did on the timeline since this page opened, in order, for its cursor to act out. */
   const [acts, setActs] = useState<readonly KinoraAct[]>([]);
   const took = useRef(motionFile.took);
@@ -312,6 +315,7 @@ export function ModelStage({
       ...(facts && page === "model" ? [{ label: t(facts.fastener ? "model.menu.notFastener" : "model.menu.markFastener"), icon: Bolt, onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
       ...(mover ? [{ label: t("model.menu.showMover", { mover: mover.name }), icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
       ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove(path) }] : []),
+      ...(mover && canEditMotion && moverIn(motionFile.saved!, mover.id) ? [{ label: t("model.menu.editMove"), icon: Pencil, onClick: () => editMove(mover.id) }] : []),
       ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: t("model.menu.followShot"), icon: LocateFixed, onClick: () => filmPart(path, true) }] : []),
       ...(films && !cameraLine.waiting ? [{ label: t("model.menu.showShot"), icon: Clapperboard, onClick: () => filmPart(path, false) }] : []),
     ];
@@ -338,13 +342,27 @@ export function ModelStage({
     const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
     return mover ? t("model.menu.partIn", { part: nameOf(path), mover: mover.name }) : nameOf(path);
   };
-  /** Opens the card that makes a move of the part at `path`, in place of the chosen step's card. */
-  const startMove = (path: string) => {
+  /** Opens the card of a move with `open`, in place of the chosen step's card. */
+  const openMove = (open: () => void) => {
     select(null);
     setStepArrow(null);
     setClears((count) => count + 1);
-    makeMove.start(path);
+    open();
     showDetails();
+  };
+  const startMove = (path: string) => openMove(() => makeMove.start(path));
+  const editMove = (id: string) => openMove(() => makeMove.edit(id));
+  /** The same from its row on the timeline: its parts may be small or behind others, so the 3D view goes to them and sees through what stands before them, until the card closes. */
+  const editRow = (id: string) => {
+    editMove(id);
+    const paths = moverIn(motionFile.saved!, id)?.parts ?? [];
+    view.current?.fitParts(paths);
+    view.current?.seeThrough({ paths });
+  };
+  /** Closes the card of a move with `close`: nothing is see-through for it any more. */
+  const closeMove = (close: () => void) => {
+    close();
+    view.current?.seeThrough(null);
   };
   /** The belt or moving group a part belongs to on the timeline, if any. */
   const beltOrGroupOf = (path: string) => {
@@ -424,14 +442,15 @@ export function ModelStage({
     <MakeMoveCard
       key="new-move"
       draft={makeMove.draft}
+      edited={makeMove.edited}
       measured={makeMove.box !== null}
       nameOf={nameOf}
       onChange={makeMove.change}
       onKind={makeMove.kind}
       onPick={() => facePick.start("move")}
       onRemove={makeMove.toggle}
-      onMake={makeMove.make}
-      onCancel={makeMove.cancel}
+      onMake={() => closeMove(makeMove.make)}
+      onCancel={() => closeMove(makeMove.cancel)}
       readOnlyWhy={canEdit ? undefined : (viewingWhy ?? t("timeline.locked.motion"))}
     />
   );
@@ -900,6 +919,7 @@ export function ModelStage({
             onArrow={setStepArrow}
             arrows={arrowChoices.chosen}
             {...(canEdit && { onArrows: arrowChoices.change })}
+            {...(canEditMotion && { onEdit: editRow })}
             onTrying={setTrying}
             phone={phone}
             onHeight={setDockHeight}

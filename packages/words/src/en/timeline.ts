@@ -186,6 +186,8 @@ export const timeline = {
     unapprove: "Remove approval",
     showParts: "Show parts",
     addStep: "Add step here",
+    // Changes the slide, turn or belt itself: its way, how far it goes and its parts.
+    editMove: "Edit motion",
     // The tour's camera follows what moves on this row, in a new shot of the film.
     followInShot: "Follow in a new shot",
     chatAboutRow: "Chat with {{agent}}",

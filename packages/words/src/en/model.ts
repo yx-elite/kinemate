@@ -423,6 +423,8 @@ export const model = {
     showMover: "Show {{mover}}",
     // A move is a slide or a turn you make by hand.
     makeMove: "Add motion",
+    // Changes the slide, turn or belt the part moves with.
+    editMove: "Edit motion",
     // A new shot of the tour's camera, which goes along with the part or looks at it.
     followShot: "Follow in a new shot",
     showShot: "Show in a new shot",
