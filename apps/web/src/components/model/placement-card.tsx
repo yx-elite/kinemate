@@ -116,7 +116,7 @@ export function PlacementCard({ chosen, placed, onChange, onPick, view }: Props)
   const sides = SIDES[placed.up].map((side) => ({ value: side, label: sideText(side) }));
   return (
     <BarCard label={t("model.placement.name")} icon={<Rotate3d size={16} />} open={open} onOpenChange={setOpen} className="w-fit min-w-76">
-        <Question label={t("model.placement.up")} info={t("model.placement.upAbout")} value={chosen.up ? undefined : t("model.placement.upFromFile")}>
+        <Question label={t("model.placement.up")} value={chosen.up ? undefined : t("model.placement.upFromFile")}>
           <Segmented size="sm" label={t("model.placement.upAxis")} value={placed.up} onChange={(up) => onChange({ up })} choices={ups()} className={EVEN} />
         </Question>
         <Line />
@@ -157,7 +157,7 @@ const TWO = "flex flex-wrap gap-1.5 *:flex-1";
 const Line = () => <div aria-hidden className={separatorClass} />;
 
 /** One question of the menu: its name, an "i" and the current answer on the right, and its controls under it, full width. */
-function Question({ label, info, value, children }: { label: string; info: string; value?: string; children: ReactNode }) {
+function Question({ label, info, value, children }: { label: string; info?: string; value?: string; children: ReactNode }) {
   return (
     <div className="px-2 py-1.5">
       <Group label={label} info={info} action={value && <span className="text-xs text-muted-foreground tabular-nums">{value}</span>}>

@@ -100,7 +100,6 @@ export function SourceFiles({
     <SectionCard
       titleId="source-files-title"
       title={t("workspace.files.title")}
-      description={t("workspace.files.about")}
       actions={
         <>
           <input

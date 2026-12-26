@@ -47,7 +47,7 @@ describe("an AI in a few words", () => {
     expect(summaryOf(broken("signed-out"), true)).toEqual({ dot: "bad", text: "Not signed in" });
     expect(summaryOf(broken("missing"), true)).toEqual({ dot: "empty", text: "Not installed" });
     expect(summaryOf(broken("too-old"), false).text).toBe("Needs an update");
-    expect(summaryOf(broken("failed"), true)).toEqual({ dot: "bad", text: "Needs a fix" });
+    expect(summaryOf(broken("failed"), true)).toEqual({ dot: "bad", text: "Needs attention" });
   });
 
   it("says where it runs before who is signed in", () => {

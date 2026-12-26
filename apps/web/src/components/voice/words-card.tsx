@@ -26,7 +26,7 @@ export function WordsCard({ voice, change }: { voice: VoiceSettings; change: (ch
   };
 
   return (
-    <SettingsCard title={t("voice.words.title")} description={t("voice.words.about")}>
+    <SettingsCard title={t("voice.words.title")}>
       <SettingsRow label={t("voice.words.fillers.name")} description={t("voice.words.fillers.about")} action={<Switch label={t("voice.words.fillers.name")} checked={voice.removeFillers} onChange={(removeFillers) => change({ removeFillers })} />} />
       <SettingsRow label={t("voice.words.vocabulary.name")} description={t("voice.words.vocabulary.about")}>
         <form

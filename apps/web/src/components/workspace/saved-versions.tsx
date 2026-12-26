@@ -96,7 +96,7 @@ export const deleteVersion = (workspaceId: string, moduleId: string, version: Ve
 export function SavedVersions({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
   const [list, read] = useVersions(workspaceId, moduleId);
   return (
-    <SectionCard titleId="versions-title" title={t("versions.card.title")} description={t("versions.card.about")} actions={<SaveVersionButton onSaved={read} />}>
+    <SectionCard titleId="versions-title" title={t("versions.card.title")} actions={<SaveVersionButton onSaved={read} />}>
       <RecordList
         label={t("versions.saved")}
         items={list && versionsShown(list)}

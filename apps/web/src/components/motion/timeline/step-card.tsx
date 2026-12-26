@@ -234,7 +234,7 @@ export function StepCard({
                 <Info label={t("timeline.step.profile.name")}>{t("timeline.step.profile.info")}</Info>
                 <span className="ml-auto truncate text-(length:--fs-note) tabular-nums">{speeds.speedUp ? t(turns ? "timeline.step.profile.speedsUpTurn" : "timeline.step.profile.speedsUp", { speed: round(speeds.speedUp) }) : t("timeline.step.profile.oneSpeed")}</span>
               </div>
-              <Segmented size="sm" label={t("timeline.step.profile.name")} value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES.map((value) => ({ value, label: t(`timeline.step.profile.${value}`) }))} disabled={off} />
+              <Segmented size="sm" label={t("timeline.step.profile.name")} value={named} onChange={(next) => next !== "own" && edit({ profile: next })} className={EVEN} choices={PROFILE_CHOICES.map((value) => ({ value, label: t(`timeline.step.profile.${value}`), title: t(`timeline.step.profile.${value}`) }))} disabled={off} />
               <div className="pt-2.5">
                 <ProfileGraph profile={profile} time={step.time} distance={distance} turns={turns} disabled={off} start={start} onFrame={onFrame} onChange={(own) => edit({ profile: own })} />
               </div>

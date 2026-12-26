@@ -7,26 +7,26 @@
  */
 export const model = {
   // What the 3D view shows and how to move in it, for screen readers.
-  preview: "3D preview of {{revision}}: drag to turn, right-drag to move, scroll or pinch to zoom",
+  preview: "3D preview of {{revision}}: drag to rotate, right-drag to pan, scroll or pinch to zoom",
 
   // In the middle of the stage while there is no 3D view: a title, a line under it and maybe a button.
   waiting: {
     // The parts tree is the list of the parts, each under the sub-assembly it is in.
-    noFileDetail: "Import one on the Overview page. Its parts tree shows here within seconds.",
+    noFileDetail: "Import one on the Overview page.",
     toOverview: "Go to Overview",
-    versionGone: "This version's STEP file is gone",
-    versionGoneDetail: "Someone deleted it from the module's folder. The version can't show or come back.",
+    versionGone: "This version's STEP file is missing",
+    versionGoneDetail: "It was deleted from the module's folder. This version can't be viewed or restored.",
     treeFailed: "Kinemate couldn't read the parts tree",
     stopped: "Processing stopped",
     // The 3D model is being made.
-    onItsWay: "3D model on its way",
+    onItsWay: "Preparing the 3D model",
     treeNotRead: "The parts tree of {{revision}} hasn't been read yet.",
     readTree: "Read the parts tree",
     // For everyone but the builder, whose own Kinemate does the work.
-    treeByBuilder: "The parts tree of {{revision}} shows once the builder's Kinemate has read it.",
+    treeByBuilder: "It appears once the builder's Kinemate has read {{revision}}.",
     noModel: "No 3D model yet",
     notProcessed: "{{revision}} hasn't been processed.",
-    modelByBuilder: "It shows once the builder's Kinemate has processed {{revision}}.",
+    modelByBuilder: "It appears once the builder's Kinemate has processed {{revision}}.",
     opening: "Opening the 3D model",
     cannotOpen: "Kinemate couldn't open the 3D model",
     cannotOpenDetail: "This browser couldn't show it. Reload to try again.",
@@ -44,9 +44,9 @@ export const model = {
     // To make the chosen part fill the screen.
     fitPart: "Fit selected part",
     // To let the camera go under the floor and look up.
-    belowFloor: "Turn below the floor",
+    belowFloor: "Orbit below floor",
     // The showcase tour: a film of the machine, made of shots.
-    playTour: "Play the tour",
+    playTour: "Play tour",
   },
 
   // Small see-through notes at the foot of the stage, with what the picture costs the computer. They change all the time and have little room.
@@ -58,7 +58,7 @@ export const model = {
     // fps is short for frames per second: how many pictures a second. `rate` is how many.
     fps: "{{rate}} fps",
     // In place of the frame rate while the picture stands still. Not "yet".
-    still: "still",
+    still: "idle",
     // How many times the computer draws something for one picture. `draws` and `triangles` are how many.
     draws_one: "{{draws}} draw",
     draws_other: "{{draws}} draws",
@@ -72,19 +72,19 @@ export const model = {
   // The Display card: how the stage shows the machine to you.
   display: {
     name: "Display",
-    // The cards beside the 3D view: parts, details and chat. The choices are "Both sides", "Floating" and "All right".
+    // The cards beside the 3D view: parts, details and chat. The choices are "Both sides", "Floating" and "Right side".
     panels: "Panels",
-    panelsAbout: "Where they stand. Drag a panel by its title to move just that one.",
+    panelsAbout: "Drag a panel's title to move it.",
     // In place of one of the ready-made layouts: you put the panels somewhere yourself.
-    panelsOwn: "Your own",
+    panelsOwn: "Custom",
     // The lines on the floor under the machine.
     grid: "Floor grid",
     // The cards let the machine shine through.
-    seeThrough: "See-through",
-    seeThroughAbout: "Frosted cards. Off is lighter for a slow computer.",
+    seeThrough: "Transparency",
+    seeThroughAbout: "Frosted cards over the 3D view. Off is faster.",
     arrows: "Motion arrows",
     // A move is a slide or a turn of a part of the machine.
-    arrowsAbout: "Which way belts and long moves go.",
+    arrowsAbout: "Direction of belts and long motions.",
     arrowSize: "Arrow size",
     arrowSizes: { small: "Small", medium: "Medium", large: "Large" },
     // The names that stand on the machine in 3D.
@@ -92,7 +92,7 @@ export const model = {
     // A station is a place where the machine does something, such as pressing.
     labelsAbout: "Names of belts, moving groups and stations.",
     smallParts: "Hide small parts",
-    smallPartsAbout: "Hides parts smaller than this. Only on this browser.",
+    smallPartsAbout: "In this browser only.",
     // The size under which parts hide, or none.
     under: "Under {{size}} mm",
     off: "Off",
@@ -104,15 +104,15 @@ export const model = {
   views: {
     name: "Views",
     title: "Saved views",
-    about: "The builder saves them for everyone. Press Shift and a view's number to go there.",
+    about: "Saved for everyone. Press Shift and a number to open a view.",
     none: "No saved views yet.",
     find: "Find a view",
-    noneFound: "No view has that name.",
-    nameField: "Name of the view",
+    noneFound: "No matching views.",
+    nameField: "View name",
     // The name a view gets when nobody types one.
     newName: "View {{number}}",
     save: "Save view",
-    notReady: "The view can be saved once the model shows.",
+    notReady: "Views can be saved once the model is loaded.",
     // A mark on a view that also cuts the machine open.
     withSection: "with a section",
     rename: "Rename {{view}}",
@@ -122,7 +122,7 @@ export const model = {
       action: "Delete view",
       title: "Delete {{view}}?",
       about: "A saved camera view of this module.",
-      what: "It is gone for everyone who opens this module. Undo brings it back.",
+      what: "Deletes it for everyone who opens this module. Undo restores it.",
       done: "Deleted {{view}}",
     },
   },
@@ -133,22 +133,21 @@ export const model = {
   placement: {
     name: "Placement",
     onlyYou: "Only you see this. The builder can save it for everyone.",
-    up: "Which way is up",
-    upAbout: "The axis of the drawing that points to the sky.",
+    up: "Up axis",
     // The answer Kinemate took from the STEP file.
     upFromFile: "From the file",
     upAxis: "Up axis",
     axes: { z: "Z points up", y: "Y points up" },
-    front: "Which side is the front",
-    frontAbout: "The side of the machine people work at.",
+    front: "Front side",
+    frontAbout: "The operator side of the machine.",
     frontSide: "Front side",
     // Takes the side the camera looks at now.
     useView: "Use this view",
-    turnCamera: "Turn the camera to look at a side of the machine, not from above or below.",
+    turnCamera: "Look at a side of the machine first, not from above or below.",
     // To click on a flat face of the machine in 3D.
-    clickFace: "Click a face",
-    floor: "Where the floor is",
-    floorAbout: "The flat face the machine stands on, such as the bottom of its feet.",
+    clickFace: "Pick face",
+    floor: "Floor height",
+    floorAbout: "The flat face the machine stands on.",
     floorAt: "{{height}} mm",
     // The answer when you chose no face, and the button that goes back to it.
     lowest: "Lowest point",
@@ -161,14 +160,14 @@ export const model = {
       // The front side of the machine.
       front: "Front",
       cut: "Section",
-      move: "Way it moves",
+      move: "Direction",
     },
     ask: {
       floor: "Click a flat face the machine stands on.",
       front: "Click a face on the front of the machine.",
       cut: "Click a face to cut along.",
       // The move goes straight out of the face, at a right angle.
-      move: "Click a face the move goes square to.",
+      move: "Click a face. Its normal sets the direction.",
     },
     missed: {
       floor: "That face isn't flat. Click one that faces up or down.",
@@ -184,14 +183,14 @@ export const model = {
     none: "No section",
     // To show the other half of the machine.
     flip: "Flip",
-    pick: "Pick a face",
+    pick: "Pick face",
     pickAnother: "Pick another face",
-    remove: "Remove the section",
+    remove: "Remove section",
     // Before the number that says where the cut is, for a slanted cut, which is on no axis: how far along its own way. There is little room.
-    along: "Along",
+    along: "Normal",
     // The name of the field with that number. `axis` is X, Y or Z.
     at: "Section at {{axis}}",
-    atSlant: "Section at Along",
+    atSlant: "Section along normal",
   },
 
   // A note over the 3D view while it shows a saved version or another STEP file. Current is the module as it is now, as the menu beside its name calls it.
@@ -201,7 +200,7 @@ export const model = {
     // Stands before one of the next three.
     readOnly: "Read-only",
     versionAbout: "A saved version never changes.",
-    versionSame: "The module is just like this now.",
+    versionSame: "Identical to the current module.",
     fileAbout: "Not the STEP file in use.",
     back: "Back to current",
     backToChange: "Go back to Current to change it.",
@@ -209,7 +208,7 @@ export const model = {
   },
   // A note over the 3D view while you try colours or light on the Look page that aren't saved. `why` is a whole sentence.
   trying: {
-    note: "Trying a look. {{why}}",
+    note: "Look preview. {{why}}",
     onlyBuilder: "Only the builder can save it.",
     // To go back to the saved look.
     reset: "Reset",
@@ -217,18 +216,18 @@ export const model = {
 
   // The menu that opens from the module's name: what the stage can show.
   switch: {
-    menu: "What the stage shows",
+    menu: "Displayed version",
     // The button, for screen readers. `shown` is one of the next five, or "Viewing STEP file rev01".
     label: "{{module}}. Showing: {{shown}}",
     version: "Viewing {{version}}, read-only",
     // The module as it is now, not an old version.
     current: "Current",
     currentSameAs: "Current, same as {{version}}",
-    currentChanged: "Current, with changes no version keeps",
-    currentHint: "The module as it is now, with changes no version keeps yet",
+    currentChanged: "Current, with changes not in a version",
+    currentHint: "Includes changes not saved in a version",
     // Beside "Current": the module has changes that are in no version.
     changed: "Changed",
-    none: "No versions yet. Save one to go back to it later.",
+    none: "No versions yet.",
     all: "All versions",
     save: "Save version…",
     files: "STEP files",
@@ -248,8 +247,8 @@ export const model = {
     chat: "Chat",
     // `panel` is one of those names. Fold: to put it away at the side.
     open: "Open {{panel}}",
-    fold: "Fold {{panel}}",
-    foldThis: "Fold the panel",
+    fold: "Collapse {{panel}}",
+    foldThis: "Collapse panel",
     leftNames: "Left panels",
     rightNames: "Right panels",
     // The places a panel can go to, in its menu and on the box where it will land while you drag it.
@@ -258,10 +257,10 @@ export const model = {
     floating: "Floating",
     topHalf: "Top half",
     bottomHalf: "Bottom half",
-    beside: "Beside {{panel}}, as a tab",
+    beside: "Tab beside {{panel}}",
     // Two panels on one side: each gets half of it, or they share it and one shows at a time.
-    split: "Split the side in half",
-    share: "Share a place with {{panel}}",
+    split: "Split side",
+    share: "Combine with {{panel}}",
     // The edges you drag, for screen readers.
     resize: "Resize the panel",
     resizeLeft: "Resize the left side",
@@ -278,14 +277,14 @@ export const model = {
   // What a panel says while it has nothing to show: a title and a line under it.
   empty: {
     parts: "No parts yet",
-    partsDetail: "They show once the STEP file is read.",
-    part: "No part chosen",
+    partsDetail: "They appear once the STEP file is read.",
+    part: "No part selected",
     // A row of the list of parts.
-    partDetail: "Click a part of the machine, or a row of the parts.",
-    step: "No step chosen",
-    stepDetail: "Click a step or a shot on the timeline to see and change it.",
+    partDetail: "Click a part in the 3D view or the parts tree.",
+    step: "No step selected",
+    stepDetail: "Click a step or a shot on the timeline.",
     // Before the machine has any motion.
-    motionDetail: "Ask {{agent}} to find what moves. Its steps show on the timeline.",
+    motionDetail: "Ask {{agent}} to detect motion.",
   },
 
   // To hide parts in the 3D view and show them again, on buttons and in menus.
@@ -308,16 +307,16 @@ export const model = {
     found_one: "{{count}} found",
     found_other: "{{count}} found",
     // Which parts the search looks at: all of them, those that show in 3D, or the hidden ones.
-    keep: "Keep",
-    filters: { all: "All", visible: "Showing", hidden: "Hidden" },
-    noneNamed: "No part named “{{words}}”.",
+    keep: "Filter",
+    filters: { all: "All", visible: "Visible", hidden: "Hidden" },
+    noneNamed: "No parts match “{{words}}”.",
     // No part shows, or none is hidden.
     noneHere: "No part here.",
     // One row that holds the fasteners of a sub-assembly: bolts, nuts and washers.
     fasteners: "Fasteners",
     // The buttons of a row, for screen readers. `part` is its name, such as "Leg 870" or "Leg 870 ×4" for four copies.
-    openPart: "Open {{part}}",
-    closePart: "Close {{part}}",
+    openPart: "Expand {{part}}",
+    closePart: "Collapse {{part}}",
     showPart: "Show {{part}}",
     hidePart: "Hide {{part}}",
     // Opens the row's menu.
@@ -334,12 +333,12 @@ export const model = {
     hideCopies_one: "Hide {{count}} copy",
     hideCopies_other: "Hide {{count}} copies",
     // To show what is inside a row of the list, or put it away again.
-    open: "Open",
-    close: "Close",
-    openInside: "Open all inside",
+    open: "Expand",
+    close: "Collapse",
+    openInside: "Expand all",
     // To fold the whole list down to its title, and back.
-    fold: "Fold the parts",
-    unfold: "Show the parts",
+    fold: "Collapse parts tree",
+    unfold: "Expand parts tree",
   },
 
   // The foot of the parts: what is hidden now. The number, the parts or the name in each is drawn bold.
@@ -368,7 +367,7 @@ export const model = {
     // Opens the list of parts to answer for.
     check: "Check",
     title: "Check fasteners",
-    about: "Kinemate thinks these may be fasteners. One answer covers all copies of a part.",
+    about: "One answer applies to all copies of a part.",
     list: "Parts to check",
     copies_one: "{{count}} copy",
     copies_other: "{{count}} copies",
@@ -380,7 +379,7 @@ export const model = {
   // The card of the chosen part: facts, one to a line, each with its name before it.
   part: {
     name: "Selected part",
-    unselect: "Clear the selection",
+    unselect: "Clear selection",
     // The link named a part this STEP file doesn't have.
     notHere: "Not in this revision",
     notHereDetail: "{{revision}} has no part with this path. It may be from another revision.",
@@ -397,10 +396,10 @@ export const model = {
     oneOf: "One of {{all}}",
     // A bolt, a nut or a washer. The answers under it say who said so.
     fastener: "Fastener",
-    yesBuilder: "Yes, the builder said",
-    noBuilder: "No, the builder said",
-    maybe: "Maybe, not checked yet",
-    yesByName: "Yes, by its name",
+    yesBuilder: "Yes, set by the builder",
+    noBuilder: "No, set by the builder",
+    maybe: "Possibly, not checked yet",
+    yesByName: "Yes, based on its name",
     // The sub-assembly it is in.
     parent: "Parent",
     // What it is made of. The link goes to the Look page.
@@ -417,13 +416,13 @@ export const model = {
     // Its title when the part moves with a belt or group.
     partIn: "{{part}} · in {{mover}}",
     material: "Open material in Look",
-    changeMaterial: "Change its material",
+    changeMaterial: "Change material",
     markFastener: "Mark as fastener",
     notFastener: "Not a fastener",
     // Marks all that moves with the part.
     showMover: "Show {{mover}}",
     // A move is a slide or a turn you make by hand.
-    makeMove: "Make this move",
+    makeMove: "Add motion",
     // A new shot of the tour's camera, which goes along with the part or looks at it.
     followShot: "Follow in a new shot",
     showShot: "Show in a new shot",
@@ -434,7 +433,7 @@ export const model = {
     copiedNumber: "Copied {{number}}",
     notCopied: "Kinemate couldn't copy the part number.",
     // Opens a list of the six sides under it: from which side the camera looks at the machine.
-    lookFrom: "Look from",
+    lookFrom: "View from",
   },
   sides: { front: "Front", back: "Back", left: "Left", right: "Right", top: "Top", bottom: "Bottom" },
 } as const;

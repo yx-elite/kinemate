@@ -7,6 +7,9 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
+/** How wide a dialog is: `quick` for a question or one field, `form` for a side or several fields, `list` for the folders of this computer. */
+const widths = { quick: "sm:max-w-[380px]", form: "sm:max-w-[460px]", list: "sm:max-w-[640px]" };
+
 /** Makes a function that closes the dialog and goes to `href`. */
 export type GoTo = (href: string) => () => void;
 
@@ -17,17 +20,13 @@ export type GoTo = (href: string) => () => void;
 export function AppDialog({
   trigger,
   open: openFromOutside,
-  wide,
-  split,
+  size = "quick",
   onOpenChange,
   children,
 }: {
   trigger?: ReactElement;
   open?: boolean;
-  /** Room for a list, such as the folders of this computer. */
-  wide?: boolean;
-  /** Room for a side next to what you fill in (`SplitSheet`). */
-  split?: boolean;
+  size?: keyof typeof widths;
   onOpenChange?: (open: boolean) => void;
   children: (close: () => void, goTo: GoTo) => ReactNode;
 }) {
@@ -56,7 +55,7 @@ export function AppDialog({
   return (
     <Dialog open={open} onOpenChange={handleOpenChange}>
       {trigger && <DialogTrigger render={trigger} />}
-      <DialogContent className={wide ? "sm:max-w-[640px]" : split ? "sm:max-w-[500px]" : "sm:max-w-[440px]"}>{children(close, goTo)}</DialogContent>
+      <DialogContent className={widths[size]}>{children(close, goTo)}</DialogContent>
     </Dialog>
   );
 }

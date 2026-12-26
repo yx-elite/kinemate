@@ -4,16 +4,14 @@ import { Reveal } from "@/components/reveal";
 import { SelectMenu } from "@/components/select-menu";
 import type { HiddenRow } from "@/components/tour/hidden-rows";
 import { Button } from "@/components/ui/button";
-import { shortcutText, useMac } from "@/lib/shortcuts";
 import { Field } from "./fields";
 import type { Share } from "./use-share";
 
 /** How many rows of the list show before the rest is one click away. */
 const LISTED = 3;
 
-/** Which parts stay out of the HTML file, and under it their names. With nothing hidden anywhere there is nothing to choose, and the "i" says how to hide parts. */
+/** Which parts stay out of the HTML file, and under it their names. With nothing hidden anywhere there is nothing to choose. */
 export function LeaveOutField({ share: { leaveOut, leftOut } }: { share: Share }) {
-  const mac = useMac();
   const { chosen } = leaveOut;
   // The main tour stands for nothing while it hides nothing.
   const value = chosen === "tour" && !leftOut.tour.any ? "nothing" : chosen;
@@ -24,7 +22,7 @@ export function LeaveOutField({ share: { leaveOut, leftOut } }: { share: Share }
   };
   return (
     <>
-      <Field label={t("share.leaveOut.name")} info={t("share.leaveOut.info", { key: shortcutText("hide", mac) })}>
+      <Field label={t("share.leaveOut.name")} info={t("share.leaveOut.info")}>
         <SelectMenu size="default" wide label={t("share.leaveOut.name")} value={value} onChange={leaveOut.choose} disabled={!leftOut.tour.any && !leftOut.mine.any} options={[{ value: "nothing", label: t("share.leaveOut.nothing") }, option("tour"), option("mine")]} />
       </Field>
       <Reveal show={rows.length > 0}>

@@ -23,7 +23,7 @@ describe("changeLines", () => {
       "Stopper: time 0.2 → 0.15 s",
       "Stopper: new step, Stopper to 0 mm, 0.3 s, after Stopper",
       "Stopper: step removed (Stopper to 25 mm)",
-      "Stopper: to 25 → 20 mm, air → smooth profile, 1 part see-through while it plays",
+      "Stopper: to 25 → 20 mm, air → smooth profile, 1 part transparent during the step",
     ]);
   });
 
@@ -54,9 +54,9 @@ describe("changeLines", () => {
       "Pop-up: carries from 10 → 12 mm",
       "Gripper: now mounted on Lift",
       "Pusher: pushes from 20 mm",
-      "Pop-up: carries nothing now",
+      "Pop-up: no longer carries anything",
       "Pusher: lifts from 20 mm",
-      "Gripper: mounted on nothing now",
+      "Gripper: no longer mounted",
       "Part: starts on Pallet 1",
       "Lift belt: now mounted on Lift",
     ]);
@@ -81,7 +81,7 @@ describe("changeLines", () => {
     expect(lines).toEqual([
       "Pallet 1: new step, Pallet 1 passes to Stopper, 0.5 s, first",
       "Pallet 1: passes to Stopper → away",
-      "Pallet 1: passes to away → Top belt, shows up at Station 1",
+      "Pallet 1: passes to away → Top belt, appears at Station 1",
       "Top belt: runs to Station 2",
       "Part: new step, Part goes onto Pallet 1, 0.5 s, first",
       "Part: passes to Pallet 1 → Stopper",
@@ -105,10 +105,10 @@ describe("changeLines", () => {
     expect(lines).toEqual([
       "Top belt: runs at 200 mm/s",
       "Stopper: starts at 0 → 25 mm",
-      "Table: spins round and round now",
+      "Table: rotates continuously now",
       "Pulley: turns with Top belt (pulley 50 mm)",
       "Pallet 1: adds pallet-2 at Station 1, pallet-3 at Station 2",
-      "Pallet 1: takes away pallet-2",
+      "Pallet 1: removes pallet-2",
     ]);
   });
 
@@ -119,7 +119,7 @@ describe("changeLines", () => {
       { id: "rod", before: { pinnedTo: { group: "lever", at: [0.2, 0, 0] } }, after: { pinnedTo: { group: "lever", at: [0.3, 0, 0] } } },
       { id: "rod", before: { pinnedTo: { group: "lever", at: [10, 0, 0] } }, after: {} },
     ]);
-    expect(lines).toEqual(["Rod: pinned to Lever at [52.4, -73, 0] mm", "Rod: pinned to Lever at [0.2, 0, 0] → [0.3, 0, 0] mm", "Rod: pinned to nothing now"]);
+    expect(lines).toEqual(["Rod: pinned to Lever at [52.4, -73, 0] mm", "Rod: pinned to Lever at [0.2, 0, 0] → [0.3, 0, 0] mm", "Rod: no longer pinned"]);
   });
 
   describe("says every change you are asked to accept", () => {
@@ -127,10 +127,10 @@ describe("changeLines", () => {
     const of = (before: Partial<MotionStep>, after: Partial<MotionStep>, steps: MotionStep[] = []) => changeLines({ ...motion, steps } as never, [{ id: "s1", before: { ...step, ...before } as MotionStep, after: { ...step, ...after } as MotionStep }])[0];
 
     it("a profile's own corners, and how soft they are", () => {
-      expect(of({ profile: own }, { profile: { speedUp: 0.4, slowDown: 0.4 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (40% speeding up, 40% slowing down) profile");
-      expect(of({ profile: own }, { profile: { ...own, soft: 0.5 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (10% speeding up, 10% slowing down, 50% soft) profile");
-      expect(of({ profile: own }, { profile: { ...own, slowDown: 0.104 } })).toBe("Stopper: own (10% speeding up, 10% slowing down) → own (10% speeding up, 10.4% slowing down) profile");
-      expect(of({}, { profile: { speedUp: 0.3, slowDown: 0.2 } })).toBe("Stopper: air → own (30% speeding up, 20% slowing down) profile");
+      expect(of({ profile: own }, { profile: { speedUp: 0.4, slowDown: 0.4 } })).toBe("Stopper: custom (10% accelerating, 10% decelerating) → custom (40% accelerating, 40% decelerating) profile");
+      expect(of({ profile: own }, { profile: { ...own, soft: 0.5 } })).toBe("Stopper: custom (10% accelerating, 10% decelerating) → custom (10% accelerating, 10% decelerating, 50% S-curve) profile");
+      expect(of({ profile: own }, { profile: { ...own, slowDown: 0.104 } })).toBe("Stopper: custom (10% accelerating, 10% decelerating) → custom (10% accelerating, 10.4% decelerating) profile");
+      expect(of({}, { profile: { speedUp: 0.3, slowDown: 0.2 } })).toBe("Stopper: air → custom (30% accelerating, 20% decelerating) profile");
     });
 
     it("a wait to 0.01 s, and which step of the same group it starts after", () => {
@@ -157,7 +157,7 @@ describe("changeLines", () => {
       expect(copies([copy], [{ ...copy, at: "Station 5" }])).toBe("Pallet 1: pallet-2 starts at Station 1 → Station 5");
       expect(copies([copy], [{ ...copy, on: "ground" }])).toBe("Pallet 1: pallet-2 starts on the ground");
       expect(copies([{ ...copy, on: "ground" }], [copy])).toBe("Pallet 1: pallet-2 starts on Stopper");
-      expect(copies([copy], [{ ...copy, name: "Spare" }])).toBe("Pallet 1: pallet-2 has the name Spare now");
+      expect(copies([copy], [{ ...copy, name: "Spare" }])).toBe("Pallet 1: pallet-2 is now named Spare");
       expect(copies([], [{ ...copy, on: "ground" }])).toBe("Pallet 1: adds pallet-2 at Station 1 on the ground");
     });
   });

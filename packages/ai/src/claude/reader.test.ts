@@ -101,7 +101,7 @@ describe("the run reader", () => {
     expect(group("popup", { carries: null })).toBe("Changing what popup carries");
     expect(group("arm", { on: "lift", carries: { from: 1 } })).toBe("Changing what arm is mounted on and what it carries");
     expect(group("top", { speed: 200 })).toBe("Changing the speed of top");
-    expect(group("stop1", { startsAt: 20, spins: null })).toBe("Changing where stop1 starts and whether it spins");
+    expect(group("stop1", { startsAt: 20, spins: null })).toBe("Changing where stop1 starts and whether it rotates continuously");
     expect(group("pulley", { drivenBy: { belt: "top", diameter: 50 } })).toBe("Changing what drives pulley");
     expect(group("pallet1", { copies: [] })).toBe("Changing the copies of pallet1");
     expect(group("arm", {})).toBe("Changing arm");

@@ -182,7 +182,7 @@ test("Settings has no tab, the tabs stay as they were, and their shortcuts are l
   // The tabs' shortcuts are in the list of shortcuts, only in the desktop app.
   await page.getByRole("button", { name: "Your profile and settings" }).click();
   await page.getByRole("menuitem", { name: "Keyboard shortcuts" }).click();
-  for (const words of ["New tabCtrl+T", "Close tabCtrl+W", "Reload the tabCtrl+R", "Next tabCtrl+Tab", "Reopen the closed tabCtrl+Shift+T"]) await expect(page.getByRole("dialog")).toContainText(words);
+  for (const words of ["New tabCtrl+T", "Close tabCtrl+W", "Reload tabCtrl+R", "Next tabCtrl+Tab", "Reopen closed tabCtrl+Shift+T"]) await expect(page.getByRole("dialog")).toContainText(words);
 });
 
 test("a tab closes by its x, the middle button or Ctrl+W, and the last one leaves the page you came from", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
@@ -265,14 +265,14 @@ test("the menu of a tab pins it first, and closes the others but never a pinned 
   await expect.poll(() => tabNames(page)).toEqual(["Lift, Line", "Infeed, Line", "Outfeed, Line", "Gripper, Line"]);
   await expect(tab(page, "Lift").getByRole("button")).toHaveCount(0);
 
-  await pick(page, tab(page, "Outfeed"), "Close those to the right");
+  await pick(page, tab(page, "Outfeed"), "Close tabs to the right");
   await expect.poll(() => tabNames(page)).toEqual(["Lift, Line", "Infeed, Line", "Outfeed, Line"]);
   await shows(page, "Infeed, Line");
   // The tab you looked at goes with the others, so the one you asked from shows.
-  await pick(page, tab(page, "Outfeed"), "Close the others");
+  await pick(page, tab(page, "Outfeed"), "Close other tabs");
   await shows(page, "Outfeed, Line");
   await expect.poll(() => tabNames(page)).toEqual(["Lift, Line", "Outfeed, Line"]);
-  await pick(page, tab(page, "Outfeed"), "Reopen the closed tab");
+  await pick(page, tab(page, "Outfeed"), "Reopen closed tab");
   await shows(page, "Infeed, Line");
 
   await pick(page, tab(page, "Lift"), "Unpin");
@@ -283,7 +283,7 @@ test("a group of tabs gets a name, folds away with a click, and is there again a
   await openTabs(page, baseURL!, "darwin", "Infeed", "Outfeed", "Lift", "Gripper");
   // A new group starts with its workspace's name, ready to be written over.
   await pick(page, tab(page, "Infeed"), "Add to new group");
-  const name = row(page).getByLabel("Name of the group");
+  const name = row(page).getByLabel("Group name");
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("Line");
   await page.keyboard.type("Pallets");
@@ -310,9 +310,9 @@ test("a group of tabs gets a name, folds away with a click, and is there again a
   await page.keyboard.press("Escape");
   await expect(group(page, "Pallets")).toBeVisible();
 
-  await pick(page, tab(page, "Infeed"), "Take out of the group");
+  await pick(page, tab(page, "Infeed"), "Remove from group");
   await expect(group(page, "Pallets")).toHaveAccessibleName("Group Pallets, 1 tab");
-  await pick(page, group(page, "Pallets"), "Undo the group");
+  await pick(page, group(page, "Pallets"), "Ungroup");
   await expect(group(page, "Pallets")).toHaveCount(0);
   expect((await tabNames(page)).toSorted()).toEqual(["Gripper, Line", "Infeed, Line", "Lift, Line", "Outfeed, Line"]);
 });
@@ -330,7 +330,7 @@ test("the tabs sort into a group per workspace and by name", { tag: ["@desktop"]
   await expect(group(page, "Cell")).toHaveAccessibleName("Group Cell, 2 tabs");
   await pick(page, tab(page, "Infeed"), "Arrange tabs", "Sort by name");
   await expect.poll(() => tabNames(page)).toEqual(["Buffer, Cell", "Robot, Cell", "Conveyor, Line", "Infeed, Line"]);
-  await pick(page, tab(page, "Infeed"), "Arrange tabs", "Undo all groups");
+  await pick(page, tab(page, "Infeed"), "Arrange tabs", "Ungroup all");
   await expect(row(page).getByRole("button", { name: /^Group / })).toHaveCount(0);
 });
 

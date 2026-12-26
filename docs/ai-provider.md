@@ -69,13 +69,13 @@ the middle first, then land on the film. A click or a key skips that, and with l
 the page opens without it. Three small bars at the foot say how far you are, and the arrow at the top
 left goes back.
 
-1. **What should we call you?** Your picture and your name, as your team sees them. A click on the
+1. **Set up your profile.** Your picture and your name, as your team sees them. A click on the
    picture draws another. **Skip** keeps your user name.
-2. **Which AI runs Kinora?** The five AIs as logos in a row, in their own colours, with a green dot on
+2. **Choose your AI provider.** The five AIs as logos in a row, in their own colours, with a green dot on
    each that is ready on this computer.
 3. **Open your first machine.** Drop a STEP file, and it asks for one more thing: the name of the
    workspace. **Open machine** then makes the workspace, adds the file as its first module and opens
-   it. You can also open a shared folder, or look around first.
+   it. You can also open a shared folder, or choose **Skip for now**.
 
 The AI step looks at every AI at once. The first on the list that works is picked and its three ticks
 start, with its own sign-in, without waiting for slower AIs further down. Under the logos stand the

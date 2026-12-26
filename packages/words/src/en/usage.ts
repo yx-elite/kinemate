@@ -16,7 +16,7 @@ export const usage = {
     anyResult: "Any result",
   },
   // The numbers on the page don't belong to what you just chose. `why` is a whole sentence.
-  notRead: "These are still the numbers from before. {{why}}",
+  notRead: "Showing earlier numbers. {{why}}",
   totals: {
     name: "Totals",
     cost: "Cost",
@@ -36,11 +36,6 @@ export const usage = {
   },
   chart: {
     title: "Activity",
-    about: {
-      "7d": "The last 7 days.",
-      "30d": "The last 30 days. A stronger square is a busier day.",
-      "12m": "The last 12 months.",
-    },
     // What the chart counts: a choice of three.
     count: "Count",
     metrics: { runs: "Runs", usd: "Cost", tokens: "Tokens" },
@@ -51,7 +46,7 @@ export const usage = {
     busiest: "Busiest day",
     noneYet: "None yet",
     // How many days had a run, out of all the days shown.
-    activeDays: "Days with runs",
+    activeDays: "Active days",
     activeOf: "{{active}} of {{days}}",
     // At the two ends of a row of squares that get darker: fewer runs, and more.
     less: "Less",
@@ -61,11 +56,11 @@ export const usage = {
   },
   runs: {
     title: "Runs",
-    about: "Newest first. A plan run shows its value at API prices. ≈ marks a cost estimated from the tokens.",
+    about: "Plan runs show their value at API prices. ≈ means estimated.",
     none: "No runs in this time.",
     columns: {
       when: "When",
-      where: "Where, and what you asked",
+      where: "Location and request",
       model: "Provider and model",
       // Tokens the AI read, and tokens it wrote.
       in: "In",
@@ -73,7 +68,7 @@ export const usage = {
       cacheRead: "Cache read",
       cost: "Cost",
       // How long the run took.
-      took: "Took",
+      took: "Duration",
       // How the run ended.
       result: "Result",
     },

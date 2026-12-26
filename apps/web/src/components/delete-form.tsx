@@ -10,7 +10,7 @@ import { useAction } from "@/hooks/use-action";
 
 type Props = {
   title: string;
-  description: string;
+  description?: string;
   /** What deleting does, in a sentence or two. */
   children: ReactNode;
   submitLabel: string;
@@ -35,7 +35,7 @@ export function DeleteForm({ title, description, children, submitLabel, typeToCo
       <DialogSheet>
         <DialogHeading title={title} description={description} />
         <DialogBody>
-          <p className="text-sm">{children}</p>
+          <p className="text-sm text-pretty">{children}</p>
           {typeToConfirm !== undefined && (
             <NameField label={t("shell.typeToConfirm", { name: typeToConfirm })} value={typed} onChange={setTyped} placeholder={typeToConfirm} />
           )}

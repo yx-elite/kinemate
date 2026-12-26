@@ -6,7 +6,7 @@ Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
 
 ## Where it comes from
 
-Find what moves hands in a proposal: belts, moving groups, stations, and a first draft of the
+**Detect motion** hands in a proposal: belts, moving groups, stations, and a first draft of the
 cycle. `mergeProposal`, with nothing saved yet, turns it into the first `motion.json`. Every step
 starts as Kinora's (`by: "kinora"`), with its reason and its time marked as a guess, and moves with
 the `smooth` profile.
@@ -71,7 +71,7 @@ place each time, so it goes on from where it was left:
   "to": "gripper" }`. To a slide or turn, it then moves with it (a gripper, a clamp, a vacuum
   cup); to a belt, the belt's runs carry it; to `"ground"`, it stays put. To `"away"`, it leaves
   the machine: it fades out where it stands over the step's time. A pass from away brings it back, and
-  `at` names the station it shows up at (its middle goes to the station, turned as drawn). This is
+  `at` names the station it appears at (its middle goes to the station, turned as drawn). This is
   how a pallet goes from the end of one belt to the start of another.
 
 A slide or turn can be mounted on another one: `on: "lift"`. It then moves with it, as a gripper
@@ -113,7 +113,7 @@ the name of who holds it is written along the row from when they take it. Add a 
 on its row. In a pass step's card, **Passes to** lists the belts, slides and turns, the other
 carried things, the ground and away; a pass to a carried thing reads "Part goes onto Pallet 1". A
 move's card also shows what its group is mounted on, and what it carries: **None**, **Lifts**
-or **Pushes**, with **Meets it at** under it. Both hold for the group in all its steps. A run's
+or **Pushes**, with **Contact at** under it. Both hold for the group in all its steps. A run's
 card shows what its belt is mounted on the same way.
 
 ## Real speeds, start places, endless turns and copies
@@ -183,9 +183,9 @@ time is not on the chain. 300 steps in a row take well under a frame (a unit tes
 
 A move's **profile** says how it speeds up and slows down: `air` (leaves fast, cushioned at the
 end: 10% of the time speeding up, 30% slowing down, on straight ramps), `smooth` (40% and 40%, on
-S-curves), `even` (one speed), or your own shares. In between it keeps its top speed. Your own
-profile may also say how `soft` its ramps are, from 0 (straight, the default) to 1 (a full S-curve,
-as a servo drive makes: each ramp starts and ends gently). A soft ramp takes the same time and
+S-curves), `even` (one speed, **Constant** on screen), or your own shares (**Custom**). In between it keeps
+its top speed. Your own profile may also say how `soft` its ramps are, from 0 (straight, the default)
+to 1 (a full S-curve, as a servo drive makes: each ramp starts and ends gently). A soft ramp takes the same time and
 reaches the same top speed; only the fastest speed-up grows, by half for a full S-curve. A free
 curve with points anywhere is left out on purpose: a real cylinder or drive is set by these few
 numbers, and so is a PLC program. `along(u, profile)` gives how far along the move is at `u` of its
@@ -247,9 +247,9 @@ to its bar; this browser keeps both. The 3D view frames the machine in the free 
 view cube, the tools bar and the chat's bar move up out of its way.
 
 - **The bar:** to the start, Play and Pause, **Next step** (plays the next step and stops at its end),
-  **Go round again**, **Pause after each step**, the speed (a menu, 0.25× to 2×), the time, and what the
+  **Loop**, **Pause after each step**, the speed (a menu, 0.25× to 2×), the time, and what the
   chosen step does and when. At its right: **Critical path** (kept in this browser), which makes the steps on
-  the longest chain stand out, **Show every line between steps**, the cycle time, **Timeline** or **Steps**, and
+  the longest chain stand out, **Show dependency lines**, the cycle time, **Timeline** or **Steps**, and
   the zoom. A tag says how many steps Kinora's draft or change has.
 - **Find a part**, over the names, keeps the rows whose name or parts match.
 - **The rows:** the belts first, then each station with the groups nearest to it (by the group's middle as
@@ -307,18 +307,18 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   moves, Kinora's reason when it is short, what the step does and when in the cycle, from where the
   group stood before: "Extends 0 → 25 mm", "Turns 0° → 90°" or "Runs forward to Station 1". Then when it starts
   (**First**, **After** or **With** a step you pick from a menu), how long it waits, its time, how far
-  it goes and its top speed, two in a row, and its profile. **What it starts** lists the steps that wait for
+  it goes and its top speed, two in a row, and its profile. **Dependent steps** lists the steps that wait for
   this one, and a click on one chooses it (`timeline/step-facts.ts`). Settings of the group itself, such
-  as what it is mounted on, stand last under "This group, in all its steps". A **guess** mark
+  as what it is mounted on, stand last under "Group, all steps". An **est.** mark
   stands on a time Kinora guessed: confirm it with the tick, or type your own. What is in the card
   fades softly from one step to the next, and the card stays where it is.
 - **The speed graph**, in the card: speed over the move's time, on a faint grid (quarters of the
   top speed, and even times), with the top speed over the line and the times where the move stops
   speeding up and starts slowing down under it. While the step plays, a live line and dot run over
-  it. Drag a corner to set how long the move speeds up or slows down for (**Own**). The corner follows the pointer with no
+  it. Drag a corner to set how long the move speeds up or slows down for (**Custom**). The corner follows the pointer with no
   steps and lands on a hundredth of the move; an arrow key moves it by a twentieth. A click on it, or
-  a drag of the other corner, leaves its number as it is. **Soft
-  corners**, under the graph, bends both ramps from straight lines to S-curves. The part you change
+  a drag of the other corner, leaves its number as it is. **S-curve**,
+  under the graph, bends both ramps from straight lines to S-curves. The part you change
   lights up in the live colour (lime in dark mode; carbon with a lime heart in the corner's dot in
   light mode) and shows its share of the move. A profile you choose, or an undo, glides in
   (`timeline/profile-graph.tsx`).
@@ -327,7 +327,7 @@ Once you accepted a proposal, the window that builds can change the cycle on the
   cards to chat about several steps; the cross on a chip takes it off. The message carries the
   steps, and Kinora is told to change only them, with its step tools (see
   [ai-runs.md](ai-runs.md#changing-single-steps)).
-- **See-through while it plays**, in the card, when Kinora named parts that hide the step: the
+- **Transparent during this step**, in the card, when Kinora named parts that hide the step: the
   parts, its reason, and **Accept** and **Remove**.
 - **A step's arrow in 3D:** while a step is chosen, a see-through lime arrow on its group shows which
   way it moves and how far: a straight arrow for a slide, an arc for a turn (`move-arrow.ts` in
@@ -366,8 +366,8 @@ saved can be pressed again (`found` and `forget` in `use-history.ts`).
 ## Making a move by hand
 
 When Kinora missed something that moves, make it yourself. On the Motion page, a part's menu (a
-right-click on its row or in 3D, a long press on a touch screen, or the row's "...") has **Make this
-move**, for a part that moves with nothing yet. The builder's window only, and not while a draft of
+right-click on its row or in 3D, a long press on a touch screen, or the row's "...") has **Add
+motion**, for a part that moves with nothing yet. The builder's window only, and not while a draft of
 Kinora's is open. A card opens on the stage's right (under the top bar on a phone,
 `make-move-card.tsx`), and it starts as a slide of that part, 100 mm up, named after the part. Each
 choice has its name above it, top to bottom in the order you decide them:
@@ -376,23 +376,23 @@ choice has its name above it, top to bottom in the order you decide them:
   move, and a click on it again takes it out. So do the crosses in the card's list. A part that
   already moves with another group, that holds parts of one that moves on its own, or whose
   assembly is in the move already can't join, and a note says why (`cantJoin` in `make-move.ts`).
-- **Kind:** Slide, Turn or Belt. A slide and a turn start again from their own first travel
+- **Motion type:** Slide, Turn or Belt. A slide and a turn start again from their own first travel
   (100 mm, 90°), as mm and degrees don't mix. A belt runs across the floor, so a belt that would go
   up runs along the longer side of its parts instead.
-- **Way:** − or + along X, Y or Z in the drawing, or **Pick face**: the move goes square to the face
-  you click, the same pick as for the front or the cut. A slanted face gives a slanted way, shown as
+- **Direction:** − or + along X, Y or Z in the drawing, or **Pick face**: the move goes square to the face
+  you click, the same pick as for the front or the cut. A slanted face gives a slanted direction, shown as
   **Face**, with **Flip** in place of − and +. For a turn this is the axis it turns about, and the face's middle
   is the point it turns about (**Pivot**). Without a face it turns about the middle of its parts.
 - **Stroke** or **Angle**, and **Drawn at**: how far it goes, and where it stands in the drawing
   (`modelledAt`). The bar under them drags Drawn at from one end of the stroke to the other. A belt has a **Speed** instead, in mm/s, left out when 0.
 
 Meanwhile the stage shows the new move as it would be: its parts in lime and the arrow of its whole
-travel, as a chosen step's. A belt's arrow runs the length of its parts. **Make move** (or Enter)
+travel, as a chosen step's. A belt's arrow runs the length of its parts. **Add** (or Enter)
 adds it to the motion as one change (`adding` in `make-move.ts`), so **Undo** takes it away. It is
 made by hand, sure, with no steps yet: its row on the timeline is where you add them. Its id comes
 from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it, and
 so does going to another page. When someone else starts to build, the card keeps the move and says
-why **Make move** is off.
+why **Add** is off.
 
 ## Kinora's changes
 
@@ -489,7 +489,7 @@ Not yet: see-through glass doesn't follow moving parts.
 ## The showcase tour
 
 The tour shows the machine at work, as a short film to show a customer or a team: the camera goes
-from shot to shot while the cycle plays, and skips what no shot shows. **Play the tour** in the stage's bar,
+from shot to shot while the cycle plays, and skips what no shot shows. **Play tour** in the stage's bar,
 or S, plays it on the whole stage of the Motion page. On Model and Look the same button takes you to
 Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
 timeline, in the camera's row (below).
@@ -503,7 +503,7 @@ camera's row opens the menu of the tours, with how long each film is:
   stays open while you are on Model or Look, and nothing is saved: the next time you open the module it is the main
   one again. An undo or a redo that changes another tour opens that one, so you see what came back.
 - **New tour** adds a copy of the open one, one made from the motion, or an empty one. It opens at once, with
-  its name ready to type over. **Ask Kinora for one** writes `/tour` for you.
+  its name ready to type over. **Ask Kinora** writes `/tour` for you.
 - **Rename**, **Set as main** and **Delete…** are for the open one. Delete asks first, and says which tour becomes the
   main one. The only tour can't be deleted. Each of these is one undo step.
 - **Someone who only watches** can open and play every tour, and try how its words look for themselves.
@@ -564,7 +564,7 @@ camera on the draft or on the saved motion, and the tour doesn't say which.
 - **What it goes through.** The 3D view looks for what a person as tall as the eye height and 10 cm would walk
   into, 45 cm wide, with the machine as it stands when the walk is there (`walksInto`, `bumpsOf`). A cable duct
   you step over doesn't count. A red dot on the way and a line in the Shot panel say "Goes through Gate", and
-  **See through** there has the shot look through it. With **See through** on Auto the shot looks through all of it
+  **Make transparent** there has the shot look through it. With **Transparency** on Auto the shot looks through all of it
   by itself, but never through what it looks at.
 
 **The way into a shot.** Each shot says how the tour goes into it from the shot before, or from
@@ -577,14 +577,14 @@ controls (`momentOf` in `tour-path.ts`, `dark` on each frame). With less motion 
 a fade still fades, as it moves nothing. A shot that follows something is aimed at where it is at
 that moment, so the way in lands on a moving thing without a jump.
 
-**See through.** A shot may draw parts see-through while it shows, so a gripper inside a guard or a
+**Transparency.** A shot may draw parts see-through while it shows, so a gripper inside a guard or a
 pallet behind a frame stays in sight (`seeThrough`). Left out, nothing turns see-through, which suits
 most shots. `auto` finds the parts in the way once, as the tour starts: rays from where the camera
 stands as it arrives, halfway and at its end to what the shot looks at (what it follows or a walk
 looks at, else its parts or its step's parts), with the cycle where it will be then, and turns the parts they meet to
 glass while the shot shows (`inTheWayOf` on the 3D view, `glassOf` in
 `apps/web/src/components/tour/tour-set.ts`). A list of paths turns those parts to glass instead.
-**See through** in the Shot panel picks Off, Auto or the part selected on the stage;
+**Transparency** in the Shot panel picks Off, Auto or the part selected on the stage;
 while some are chosen, **+** adds the selected part to them. The glass fades in as the shot starts
 and out as it ends, or once the camera has glided away from it (`glassAt`), and is gone when the tour stops. It stays where the parts were found: a moving
 part's glass doesn't move with it (see below).
@@ -608,12 +608,12 @@ In **Camera view** the parts tree is about the film, not about what you hid for 
   small button in the title of the parts, "Whole tour" or "This shot", says where. This shot is the one at the playhead,
   so the button is back on Whole tour where none is, and when you leave Camera view.
 - **A note** over the film says what you did and where, and has a button that does it in the other place instead.
-- **Shift+H** shows all again in the place you chose. I (**Show only this**) is off, as it is only a look for yourself.
+- **Shift+H** shows all again in the place you chose. I (**Show only**) is off, as it is only a look for yourself.
 - **After you turned the view by hand** the film's parts stay hidden, until you click **Free view**.
 
-**Free view** shows what you hid for yourself, and that never changes a film. From there, **Hide in film** in a part's
+**Free view** shows what you hid for yourself, and that never changes a film. From there, **Hide in tour** in a part's
 menu hides it in the whole tour or in the shot at the playhead. **Hidden** in the menu of the tours lists what the whole
-tour hides. Its **Use my hidden parts** takes over what you hid in Free view, in place of that list, and **Show all**
+tour hides. Its **Copy from Free view** takes over what you hid in Free view, in place of that list, and **Show all**
 empties it, also in every shot.
 
 The **fasteners** hide all together, by the switch at the foot of the parts tree, and in a shared file by the one in the
@@ -719,7 +719,7 @@ Folded it is 32 px, room enough for that choice, and each shot keeps the icon of
   **Follow in a new shot** when the cycle moves it, and **Show in a new shot**, which holds still on it. The menu
   of a group's row on the timeline has **Follow in a new shot** too, also for a copy. The shot looks from the side
   you look from now, and what is in its way turns see-through (`filmThing` in `use-camera-line.ts`). The shot keeps
-  the thing's `parts`, so they stay solid, and **Kinemate's framing** frames them.
+  the thing's `parts`, so they stay solid, and **Reset framing** frames them.
 - A right-click on a shot plays from it, splits it at the playhead (⌘B), makes a second one of it, sets its
   way in and what it looks through, and deletes it (Delete). Shift and an arrow key move the chosen one.
 - The tour's name opens the menu of the tours (above). It also plays the tour, sets how its words look and adds a
@@ -767,7 +767,7 @@ Neither redraws the page as the film plays: what follows it asks the line itself
 **The Shot panel.** The panel a chosen step opens in, called Shot while a shot is chosen (`tour/shot-card.tsx`): the title, which you
 type over, its **Description**, the few words the film shows under the title, what the camera does (**Hold**, **Push
 in**, **Pull back**, **Orbit**, **Slide**, **Crane up**,
-**Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **way in** (**Glide**, **Cut** or
+**Follow** or **Walk**), its first and last pictures, the step it **starts with**, and its **transition** (**Glide**, **Cut** or
 **Fade**). **Set** under a picture keeps where the 3D view's camera stands now as that end of the shot's own
 camera; the other end stays where it was. For a camera that follows something, the pose is set back to where
 that thing stood as the step starts. **Follow** rides along with what the shot's step moves, or the part chosen on
@@ -775,7 +775,7 @@ the stage when a group moves it; a list then picks another. The shot starts from
 thing from there. **Walk** shows the points of the walk in place of the two pictures, each with what the camera
 looks at there, **+** for one more a few steps on, and the eye height. **Hidden** lists what this shot hides: the parts
 only it hides, then those of the whole tour. The eye of a row shows its part again in this shot. Under **More** are its
-length, what it looks through, the side it looks from, and **Kinemate's framing**, which takes its own camera off again.
+length, what it looks through, the side it looks from, and **Reset framing**, which takes its own camera off again.
 **Play shot** plays it alone.
 
 **Looks.** Three ways to show the words, picked in the menu of the tours or while the tour plays, and saved
@@ -807,11 +807,11 @@ card says what changes, such as "Shot 6: closer, 3.1 to 1.9 m away" or "3 shots:
 for each (`shotsAsk` in `tour/shot-words.ts`). Until you accept or reject it, there are two versions of that tour
 (`version` in `use-camera-line.ts`):
 
-- **Now / Kinora's**, on the film in Camera view, picks the one you see: the film, the row, the pictures and
+- **Current / Kinora's**, on the film in Camera view, picks the one you see: the film, the row, the pictures and
   the Shot panel all follow it. The playhead stays as far into the shot. Free view shows Kinora's.
 - **On the row** a changed shot is washed out, with an edge in the live colour and its number (`shot-ghost`). Its old place
   is a dashed outline (`bar-was`).
-- **A change of what the whole tour hides** ("hide the fence in the video") opens Camera view, where Now / Kinora's
+- **A change of what the whole tour hides** ("hide the fence in the video") opens Camera view, where Current / Kinora's
   shows the film with the parts and without them.
 - **What opens by itself, once:** the tour it is for, if you have another one open. Then one changed shot opens in
   Camera view, a new walk in Free view with its way on

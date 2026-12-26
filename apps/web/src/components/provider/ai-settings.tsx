@@ -241,7 +241,7 @@ function SignOut({ onSignedOut, after }: { onSignedOut: () => void; after: () =>
     <AskFirst
       label={t("provider.signOut.name")}
       title={t("provider.signOut.ask", { program })}
-      description={t("provider.signOut.about", { program, command: "claude auth logout" })}
+      description={t("provider.signOut.about", { command: "claude auth logout" })}
       done={t("provider.signOut.done", { program })}
       run={async () => {
         const check = await api.post("provider/sign-out", CheckResult, {});
@@ -250,7 +250,7 @@ function SignOut({ onSignedOut, after }: { onSignedOut: () => void; after: () =>
       }}
       after={after}
     >
-      {t("provider.signOut.warning", { program })}
+      {t("provider.signOut.warning")}
     </AskFirst>
   );
 }

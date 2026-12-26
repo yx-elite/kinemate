@@ -27,7 +27,7 @@ screen: it loads native code and reads the keychain. The shapes it hands to scre
    32-bit samples, about every 0.3 s, one request at a time: sound that comes while one is on its
    way waits and goes with the next. Each answer is the words so far, `{ committed, tentative }`.
 5. When you are done, `POST /api/speech/live/<id>/end` writes down the rest and answers all of it.
-   Only this short last step shows "Writing down what you said…". Throwing it away sends `DELETE`.
+   Only this short last step shows "Transcribing…". Discarding it sends `DELETE`.
 6. The helper keeps one dictation at a time: a new one ends the one before, and one that gets no
    sound for a minute ends by itself, such as when its page was closed.
 
@@ -128,7 +128,7 @@ An older one makes the model fail to load; the bar then says to install the newe
 
 Each recording goes to the service as a 16-bit WAV file, with the language if you picked one. As a
 hint it also gets your **Vocabulary**, and the names of the workspace and module you are in while
-**Use workspace and module names as a hint** is on. A key goes only to its own service, and is never
+**Use workspace and module names** is on. A key goes only to its own service, and is never
 written to the log.
 
 ## Privacy
@@ -149,7 +149,7 @@ choices send your audio, words and names, and the Voice page says so on each of 
 - **Vocabulary**: words the model should know, such as part names. Models that take a word list
   get them. If a model writes a word wrong, add what it writes in **Heard as**, and the helper
   changes it to your word each time.
-- **Use workspace and module names as a hint** adds the names of the workspace and module you are
+- **Use workspace and module names** adds the names of the workspace and module you are
   in to the words.
 
 ## Tests

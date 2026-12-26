@@ -110,7 +110,7 @@ test("Settings › Usage adds up the runs, splits them by provider, and keeps wh
   await page.getByRole("button", { name: "Provider: All providers" }).click();
   await page.getByRole("menuitemradio", { name: "API key" }).click();
   await expect(totals).toContainText("Cost$0.50");
-  await expect(totals).toContainText("As each AI said");
+  await expect(totals).toContainText("As reported by each AI");
   await expect(runs).toHaveCount(2);
 
   await page.getByRole("radio", { name: "12 months" }).click();
