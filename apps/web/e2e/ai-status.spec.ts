@@ -67,7 +67,7 @@ test("Test again shows a new problem everywhere, with its fix, and its ticks nev
   await page.waitForTimeout(1500);
   await expect(page.getByRole("main").locator('[data-state="failed"]')).toBeVisible();
   await expect(ticksPassed(page)).toHaveCount(0);
-  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "AI: Claude Code · needs a fix" })).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("button", { name: "AI: Claude Code · needs attention" })).toBeVisible();
 });
 
 test("Settings signs you in with one click after Test again finds you signed out", { tag: ["@settings"] }, async ({ page }) => {
@@ -84,7 +84,7 @@ test("Sign out asks first, signs Claude Code out, and Sign in brings it back", {
   await main.getByRole("button", { name: "Sign out" }).click();
   const dialog = page.getByRole("dialog");
   await expect(dialog.getByRole("heading", { name: "Sign out of Claude Code?" })).toBeVisible();
-  await expect(dialog).toContainText("including in your terminal and other apps");
+  await expect(dialog).toContainText("Also signs you out in the terminal and other apps.");
   await dialog.getByRole("button", { name: "Cancel" }).click();
   await expect(dialog).toBeHidden();
   await page.reload();
@@ -145,7 +145,7 @@ test("Settings shows every AI as a tab, and one that isn't ready shows its next 
   await expect(ais(page)).toHaveText(["Claude Code", "Codex", "Antigravity", "Gemini CLI", "OpenCode"]);
   await expect(ai(page, "Claude Code")).toBeChecked();
   await expect(card(page)).toContainText("Active");
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Claude Code");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on your own Claude Code");
 
   // An AI that isn't on this computer says how to get it, and can't be used yet.
   await ai(page, "Codex").click();
@@ -222,7 +222,7 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
   answer();
   await answered;
 
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Codex");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on your own Codex");
   expect(saves).toEqual([]);
   expect((await readSettings()).provider).toEqual({ kind: "codex" });
 
@@ -233,7 +233,7 @@ test("a ready tab you only looked at never becomes the AI you use, however late 
   // The card's own actions wait too, so nothing signs the AI out under the save.
   await expect(card(page).getByRole("button", { name: "Sign out" })).toBeDisabled();
   answerSave();
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Claude Code");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on your own Claude Code");
   await expect(ai(page, "Codex")).toBeEnabled();
   await expect(card(page).getByRole("button", { name: "Sign out" })).toBeEnabled();
   expect((await readSettings()).provider).toEqual({ kind: "claude-code" });
@@ -262,7 +262,7 @@ test("Check again on a tab that wasn't ready asks the test question once, though
   installed = true;
   await card(page).getByRole("button", { name: "Check again" }).click();
   await expect(card(page)).toContainText("Codex 0.178.0 · ready");
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Codex");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on your own Codex");
   // A second run would open the ticks again, so once they fold every run is done.
   await expect(ticksPassed(page)).toBeVisible();
   expect(questions).toBe(1);
@@ -289,7 +289,7 @@ test("after a switch to another AI on a plan, Account and limits shows its plan 
   await expect(account).toContainText("Claude Max");
 
   await ai(page, "Codex").click();
-  await expect(page.getByRole("main")).toContainText("Kinora runs on Codex");
+  await expect(page.getByRole("main")).toContainText("Kinora runs on your own Codex");
   // No click on Read: the new AI's plan comes by itself.
   const signedIn = account.locator("dl > div").filter({ has: page.getByText("Signed in as", { exact: true }) });
   await expect(signedIn).toContainText("ChatGPT Pro");

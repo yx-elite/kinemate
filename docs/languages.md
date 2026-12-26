@@ -26,7 +26,7 @@ A new choice shows at once, with no reload. Another open window follows when you
   of the app.
 - **A video** keeps the language it was recorded in.
 - **Kinora** answers in the language you write in. The language of the app is only its first guess, when your message
-  has no words of its own, such as after "Find what moves". When you ask for a language, such as "answer in
+  has no words of its own, such as after "Detect motion". When you ask for a language, such as "answer in
   Chinese", it keeps to that one for the rest of the chat. Names, reasons and questions come in it too. A
   chat is never translated.
 
@@ -55,6 +55,8 @@ import { t } from "@kinemate/words";
   `t("…notSaved", { why })`. TypeScript asks for every blank.
 - **A count has two forms**, `parts_one` and `parts_other`, and both are shown with
   `t("…parts", { count })`. A language with other forms, such as Polish, adds its own.
+- **The words are professional:** short, and the ones engineers know from CAD programs. The rules are under "UI" in
+  `AGENTS.md`.
 - **A comment above a text is for the translator.** Write one when a word can mean two things.
   "Appearance" is how the app looks, and "Look" is how the machine looks.
 - **Write the whole key** in the code. Only the last piece may come from a value that TypeScript knows, such

@@ -107,7 +107,7 @@ describe("a model the program keeps", () => {
     ];
     // The model chosen has a price, but the program doesn't offer it and keeps its own, which has none.
     const { end, sent } = await playTurn("gemini-cli", entries, { model: "gemini-4-neon", spendingLimitUsd: 2 });
-    expect(end).toMatchObject({ end: "failed", message: expect.stringContaining("no price for the model gemini-4-argon") });
+    expect(end).toMatchObject({ end: "failed", message: expect.stringContaining("No price is known for gemini-4-argon") });
     expect(sent.some((frame) => (frame as { method?: string }).method === "session/prompt")).toBe(false);
   });
 });

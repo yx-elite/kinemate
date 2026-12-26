@@ -28,7 +28,7 @@ export const SHARED_CHAT = {
     { name: "submit_proposal", args: { proposal } },
   ] satisfies ToolboxCall[],
   /** The rows the chat shows for them. */
-  rows: ["Looking at the whole machine", 'Searching for "Stopper"', "Asking you a question", "Handing in what moves"],
+  rows: ["Looking at the whole machine", 'Searching for "Stopper"', "Asking you a question", "Submitting the detected motion"],
   question,
   answer: "Up",
   proposal: Proposal.parse(proposal),

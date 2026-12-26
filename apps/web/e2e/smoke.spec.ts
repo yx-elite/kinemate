@@ -16,8 +16,8 @@ test("an address with no page says so inside the app, with the way back, and lea
   await inDesktopApp(page);
   for (const address of ["/nothing/here", "/settings/nothing"]) {
     // The page comes whole from the server: drawn in the browser, <html> would lose what the first script says on it.
-    expect(await (await page.goto(address))!.text(), address).toContain("There is no page here</h2>");
-    await expect(page.getByRole("heading", { name: "There is no page here" })).toBeVisible();
+    expect(await (await page.goto(address))!.text(), address).toContain("Page not found</h2>");
+    await expect(page.getByRole("heading", { name: "Page not found" })).toBeVisible();
     await expect(page.locator("html")).toHaveAttribute("data-desktop", "darwin");
     await page.getByRole("button", { name: "Back to all workspaces" }).click();
     await expect(page).toHaveURL("/");
@@ -27,7 +27,7 @@ test("an address with no page says so inside the app, with the way back, and lea
   // A phone held sideways: the bar at the top never covers the card.
   await page.setViewportSize({ width: 568, height: 300 });
   await page.goto("/nothing/here");
-  const [bar, card] = [await page.getByRole("banner").boundingBox(), await page.getByRole("alert").filter({ hasText: "There is no page here" }).boundingBox()];
+  const [bar, card] = [await page.getByRole("banner").boundingBox(), await page.getByRole("alert").filter({ hasText: "Page not found" }).boundingBox()];
   expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
 });
 
@@ -44,7 +44,7 @@ test("a page that fails while it is drawn says so in Kinemate's own words, keeps
       await page.goto(`/workspaces/${workspace.id}`);
       await page.getByRole("main").getByRole("link", { name: "Infeed", exact: true }).click();
     }
-    const problem = page.getByRole("alert").filter({ hasText: "Kinemate hit a problem it didn't expect." });
+    const problem = page.getByRole("alert").filter({ hasText: "An unexpected error occurred." });
     await expect(problem, way).toBeVisible();
     await page.getByRole("button", { name: "Minimise" }).click();
     expect(await (await fakeApp(page)).evaluate((app) => app.asked), way).toEqual(["minimise"]);

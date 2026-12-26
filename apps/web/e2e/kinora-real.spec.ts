@@ -9,7 +9,7 @@ import { closeWindows, makeLine, preview } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreProposal, sendButton, steps, welcome } from "./motion-page";
 import { changeSettings } from "./provider";
 
-// Costs real money: your own Claude Code takes the test conveyor from "find what moves" to a cycle
+// Costs real money: your own Claude Code takes the test conveyor from "Detect motion" to a cycle
 // you approved, through the Motion page as an engineer would, one request at a time (see "Real tries
 // on the Motion page" in docs/ai-runs.md). CI never runs it. Run it with
 //
@@ -151,8 +151,8 @@ type Seen = { changes: string[]; asked: string[]; questions: string[]; end: stri
 
 /**
  * Waits for the run that answers the message just sent, as the engineer would sit with it: Accept or
- * Reject each change card, Allow or Deny each request to change an approved step, and "use your best
- * guess" for each question. Then adds the run's usage to `result` and to the ledger.
+ * Reject each change card, Allow or Deny each request to change an approved step, and "Let
+ * Kinora decide" for each question. Then adds the run's usage to `result` and to the ledger.
  */
 async function answerRun(page: Page, result: Result, { changes = "Accept", approved = "Deny" }: { changes?: "Accept" | "Reject"; approved?: "Allow" | "Deny" } = {}): Promise<Seen> {
   const motion = card(page);
@@ -163,7 +163,7 @@ async function answerRun(page: Page, result: Result, { changes = "Accept", appro
   for (;;) {
     const change = waiting("Kinora asks to change the motion", true, "Accept");
     const allow = waiting("Kinora asks first", true, "Deny");
-    const question = waiting("Kinora asks", true, "Skip, use your best guess");
+    const question = waiting("Kinora asks", true, "Let Kinora decide");
     if (await change.count()) {
       seen.changes.push(await change.innerText());
       await change.getByRole("button", { name: changes }).click();
@@ -172,7 +172,7 @@ async function answerRun(page: Page, result: Result, { changes = "Accept", appro
       await allow.getByRole("button", { name: approved }).click();
     } else if (await question.count()) {
       seen.questions.push(await question.innerText());
-      await question.getByRole("button", { name: "Skip, use your best guess" }).click();
+      await question.getByRole("button", { name: "Let Kinora decide" }).click();
     } else if (!(await stop.isVisible())) break;
     await page.waitForTimeout(700);
   }
@@ -262,10 +262,10 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
   const groupOf = (found: MotionFile, id: string) => found.groups.find((group) => truthOf(group, truth) === id);
 
   try {
-    // 1. Find what moves, through the welcome's quick button; the draft cycle plays; Accept all.
-    await request(1, "Find what moves", async (result, note) => {
+    // 1. Detect motion, through the welcome's quick button; the draft cycle plays; Accept all.
+    await request(1, "Detect motion", async (result, note) => {
       await hintBox(page).click();
-      await bar(page).getByRole("button", { name: "Open the chat" }).click();
+      await bar(page).getByRole("button", { name: "Open chat" }).click();
       await findButton(welcome(motion)).click();
       const seen = await answerRun(page, result);
       note(seen.end.includes("Done"), `the run ended: ${seen.end}`);

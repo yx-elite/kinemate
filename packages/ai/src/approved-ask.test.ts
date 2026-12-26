@@ -21,13 +21,13 @@ describe("the question to change an approved step", () => {
         { what: "travel", from: 25, to: 30 },
         { what: "axis", from: [0, 1, 0], to: [0, 0, 1] },
       ]),
-    ).toContain(": move to 25 mm → 30 mm, profile smooth → own (30% speeding up, 20% slowing down), its group's travel 25 mm → 30 mm, its group's axis (0, 1, 0) → (0, 0, 1). ");
+    ).toContain(": move to 25 mm → 30 mm, profile smooth → custom (30% accelerating, 20% decelerating), its group's travel 25 mm → 30 mm, its group's axis (0, 1, 0) → (0, 0, 1). ");
     expect(asks({ do: "move", name: "Arm", turns: true, to: 90 }, [{ what: "to", from: 90, to: 45 }])).toContain('"Arm to 90°": move to 90° → 45°.');
   });
 
   it("says how soft the corners of your own profile get", () => {
     const own = { speedUp: 0.3, slowDown: 0.2 };
-    expect(asks(STOPPER, [{ what: "profile", from: own, to: { ...own, soft: 0.5 } }])).toContain(": profile own (30% speeding up, 20% slowing down) → own (30% speeding up, 20% slowing down, 50% soft). ");
+    expect(asks(STOPPER, [{ what: "profile", from: own, to: { ...own, soft: 0.5 } }])).toContain(": profile custom (30% accelerating, 20% decelerating) → custom (30% accelerating, 20% decelerating, 50% S-curve). ");
   });
 
   it("says what a belt's run and a carried thing's pass would do, and that a step would go", () => {

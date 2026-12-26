@@ -198,7 +198,7 @@ def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_i
     assert taken[1]["steps"] == [{"id": "s3", "step": back}]
     assert taken[1]["why"] == "Lets the pallet go."
     assert 'There is no step "s9"' in error(server, "remove_step", step="s9")
-    assert 'waits for "s1", which is no step' in error(server, "remove_step", step="s1")
+    assert 'waits for "s1", which is not a step' in error(server, "remove_step", step="s1")
     assert len(taken) == 2
 
 
@@ -595,7 +595,7 @@ def test_changes_how_one_group_carries_or_is_mounted_through_the_same_change_pat
     assert "past its travel" in error(server, "change_group", id="stop1", change=far, why="?")
     belt = {"on": "top"}
     message = error(server, "change_group", id="stop1", change=belt, why="?")
-    assert '"stop1" is mounted on "top", which is no slide or turn.' in message
+    assert '"stop1" is mounted on "top", which is not a slide or turn.' in message
     assert 'There is no group or belt "lift"' in error(
         server, "change_group", id="lift", change=pushes, why="?"
     )

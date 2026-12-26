@@ -27,7 +27,7 @@ describe("a question you never answered", () => {
     // Kinemate closed in the middle of the turn, so its chat holds no end.
     ["in a chat that doesn't say how the turn ended", [...old, ...next]],
   ])("can't be answered in the next turn, %s", (_, events) => {
-    expect(drawn(events)).toEqual(["Check the stopper", "How far does the stopper go?", "No answer: the run ended first.", "Now look at the lift", "How far does the lift go?", "100 mm", "120 mm", "Skip, use your best guess"]);
+    expect(drawn(events)).toEqual(["Check the stopper", "How far does the stopper go?", "No answer: the run ended first.", "Now look at the lift", "How far does the lift go?", "100 mm", "120 mm", "Let Kinora decide"]);
     expect(allAsked(chatOf(events))).toMatchObject([{ question: "How far does the lift go?" }]);
   });
 
@@ -46,5 +46,5 @@ describe("a question you never answered", () => {
 
 it("counts the questions of a set that are still on their way, so you can't send the first one alone", () => {
   const first = asks("q1", "How fast do the belts run?", { options: ["200 mm/s"], set: { id: "q1", place: 0, of: 2 } });
-  expect(drawn([turn("Find what moves"), first])).toEqual(["Find what moves", "How fast do the belts run?", "200 mm/s", "Back", "1 of 2", "Skip", "Next"]);
+  expect(drawn([turn("Detect motion"), first])).toEqual(["Detect motion", "How fast do the belts run?", "200 mm/s", "Back", "1 of 2", "Skip", "Next"]);
 });

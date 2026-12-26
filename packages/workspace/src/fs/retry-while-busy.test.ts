@@ -27,7 +27,7 @@ describe("retryWhileBusy", () => {
   it.each(["EPERM", "EACCES"])("names both reasons when %s lasts on Windows", async (code) => {
     runOn("win32");
     const { action } = failing([code, code, code]);
-    await expect(retryWhileBusy(action, { tries: 3, delayMs: 1 })).rejects.toThrow(/^Another program may be using a file here, or you don't have the right/);
+    await expect(retryWhileBusy(action, { tries: 3, delayMs: 1 })).rejects.toThrow(/^A file here is in use, or you don't have permission/);
   });
 
   it.each([
@@ -39,7 +39,7 @@ describe("retryWhileBusy", () => {
     runOn(system);
     const { action } = failing([code, code, code]);
     const failure = await retryWhileBusy(action, { tries: 3, delayMs: 1 }).catch((error: Error) => error.message);
-    expect(failure).toMatch(/^You don't have the right to read and write/);
+    expect(failure).toMatch(/^You don't have permission for this folder/);
     expect(failure).not.toMatch(/program/);
   });
 

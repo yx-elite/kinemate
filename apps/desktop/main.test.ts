@@ -22,7 +22,7 @@ describe("when the helper stops by itself", () => {
     const app = openApp(SILENT);
     (await app.helper()).kill("SIGKILL");
     await app.quits();
-    expect(app.seen.box).toMatchObject({ title: "Kinemate could not start", words: `The helper stopped (SIGKILL).\n\nWhat it said is in:\n${app.logFile}` });
+    expect(app.seen.box).toMatchObject({ title: "Kinemate could not start", words: `The helper stopped (SIGKILL).\n\nSee the log file:\n${app.logFile}` });
   });
 
   it("says so while the app is open, and quits", async () => {
@@ -30,7 +30,7 @@ describe("when the helper stops by itself", () => {
     await app.shows();
     (await app.helper()).kill("SIGKILL");
     await app.quits();
-    expect(app.seen.box).toMatchObject({ title: "Kinemate has to close", words: `The helper stopped (SIGKILL).\n\nWhat it said is in:\n${app.logFile}` });
+    expect(app.seen.box).toMatchObject({ title: "Kinemate has to close", words: `The helper stopped (SIGKILL).\n\nSee the log file:\n${app.logFile}` });
   });
 
   it("writes its exit code as Windows does, so it can be looked up", async () => {

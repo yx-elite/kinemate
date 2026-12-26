@@ -226,7 +226,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
 
 - **The dock.** While the chat is shut, a small bar waits at the bottom middle of the stage: "Ask
   Kinora about this machine", with the **/** key at its end. Click it or press **/** and it opens wide, with room for three lines.
-  Open, its hint adds ", or type / for commands and @ for parts", because a / typed there lists the
+  Open, its hint is "Ask Kinora, / for commands, @ for parts", because a / typed there lists the
   commands below and an @ the parts.
   What it then covers, such as the tools bar or the view cube, fades away. Escape or a click elsewhere makes
   it small again and brings them back. While you write, a thin light runs round the bar (`glow-ring`): lime in
@@ -238,9 +238,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
   cycle repeats cleanly and fix every Wrong line), `/fill` (ask how many pallets or parts are in
   the machine at once, and add copies), `/views` (suggest views of the machine at work) and `/tour`
   (suggest a showcase tour).
-  Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, or type / for commands"),
+  Once a turn ended, the next message goes on in the same chat ("Ask a follow-up, / for commands, @ for parts"),
   until **New chat**. The bar flows in a soft arc into the chat's own bar, at the foot of its
-  panel. **Open the chat**, in the wide bar, opens the chat without sending, for past chats.
+  panel. **Open chat**, in the wide bar, opens the chat without sending, for past chats.
 - **Under each message**, while you point at it: the time it was sent and **Copy**. Your own
   messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
   (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
@@ -261,7 +261,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   chat, so that page shows its own panels. A reload opens with the chat shut.
 - **News on the dock.** While Kinora works and the chat is shut, the dock says "Kinora is working"
   with the seconds. When the run ends while the chat is shut, it says how it ended until you open
-  the chat. Clicking it opens the chat. Someone who isn't the builder sees "See what Kinora found"
+  the chat. Clicking it opens the chat. Someone who isn't the builder sees "View detected motion"
   once there is a proposal.
 - **Model and effort.** The wide bar, and the bar in the card, show the provider's mark and the
   model and effort of the next run, such as "Opus 5.5 · High". It opens a card with a search box,
@@ -282,11 +282,11 @@ going between them never loads the model again (`apps/web/src/components/motion/
   use. This browser remembers the effort and the tool use (`agent-choice.tsx`). The model is saved
   for each AI in `models` of `settings.json`.
 - **Voice.** The microphone writes down what you say. While it listens the bar shows a red dot, the
-  time and a wave, with **Throw away** and **Use what I said**, which leaves your words in the box.
+  time and a wave, with **Discard** and **Use recording**, which leaves your words in the box.
   See [voice.md](voice.md).
 - **Skills.** A skill is a hint you keep, to ask again. Ask the same thing three times in a week
   (the chats on this computer, the same words whatever the case and punctuation) and a note slides out
-  from behind the top of the bar: "Turn this into a skill?", with **Not now** and **Yes**. Yes
+  from behind the top of the bar: "Save as skill?", with **Not now** and **Yes**. Yes
   names it from its first words, such as `/belts-run-right`, saves it and says "Saved. Type / to
   use it." Only chats that start by finding what moves count, by their hint. Not now never offers
   that hint again, on this browser. Type **/** in the bar and the commands show above it: `/find`,
@@ -296,19 +296,19 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Skills live in `settings.json` (see [workspace-files.md](workspace-files.md)) and
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
 - **On a phone** there is no dock: **Chat** in the top bar opens the chat as a drawer.
-- **Before a chat**, the card says what Kinora does, with a **Find what moves** button that sends
+- **Before a chat**, the card says what Kinora does, with a **Detect motion** button that sends
   what is in the box as a hint, and the builder has the bar at its foot.
   Under it, everyone sees the newest proposal. Everyone but the builder sees no bar.
 - **While it runs**, the card shows what you sent on the right, then Kinora's words and each tool use in plain words, with how long
   it took, a bar that fills on the one that goes on, what it cost so far and **Stop**. A question
-  shows as a card with its options as buttons, a box for your own words and "Skip, use your best
-  guess". A request to use a tool outside the tool box shows **Allow** and **Deny**.
+  shows as a card with its options as buttons, a box for your own words and "Let Kinora
+  decide". A request to use a tool outside the tool box shows **Allow** and **Deny**.
 - **Kinora's words** show as Markdown (bold, lists, headings, tables, code) with maths in LaTeX
   (`rich-text.tsx`). Anything wider than the chat, such as a table, scrolls sideways in its own
   box. Raw HTML shows as text, and only `https://` links open, in a new tab.
 - **Answers from the dock.** While the chat is shut, what Kinora waits on rises from the dock as a
-  card (`ask-card.tsx`): a question with its options, a box for your own words and "Skip, use your
-  best guess", or Allow and Deny. More than one waits as a stack, the oldest in front and "1 of 3"
+  card (`ask-card.tsx`): a question with its options, a box for your own words and "Let Kinora
+  decide", or Allow and Deny. More than one waits as a stack, the oldest in front and "1 of 3"
   in its corner. Answer one and the next comes forward.
 - **The camera follows** what Kinora looks at while the chat is open (`use-follow.ts`): the parts
   of a tool use, or the space `parts_in_region` looks at. It glides at most once every 1.5 s and
@@ -317,7 +317,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   Fit takes 0.45 s. Replay glides the same way. The parts
   it looks at are marked, and the parts in front of them turn see-through once the camera rests
   (see "See through what is in the way" in `viewer.md`). **Follow** in the card's title turns
-  following off, and **See through what's in the way** beside it the see-through, each on this
+  following off, and **Make obstructing parts transparent** beside it the see-through, each on this
   browser.
 - **What it handed in** shows as a list: belts, moving groups, stations, then the first draft of
   the cycle. Click a belt or a group, or a tool use that looked at parts, and its parts are marked
@@ -325,7 +325,7 @@ going between them never loads the model again (`apps/web/src/components/motion/
   the timeline (see [motion.md](motion.md)).
 - **Past chats** (the clock in the card's title) is the chat's history: a search box, then this
   computer's chats of the module grouped by day (Today, Yesterday, then dates), each day with what
-  its chats cost. A chat is named by its first message ("Find what moves: …" for one that found
+  its chats cost. A chat is named by its first message ("Detect motion: …" for one that found
   what moves), with a dot for how its newest turn ended, its time and what all its turns cost. One
   opens read-only in the same view as the live chat, every turn in it, its tool uses still
   clickable, and **Replay** walks the camera through what Kinora looked at, one look every 1.5 s.
@@ -520,7 +520,7 @@ nothing changed.", or "Nothing changed:" and why. No proposal is saved for it.
 chat's end takes back every change Kinora made in that chat. Both go to the helper
 (`POST …/ai/chats/<chat>/undo`, `undo` in `ai-runs.ts`), which puts each step back as it was before
 the first of those changes, in one write, and adds an `undone` event. When a step changed since,
-by the engineer or by a later change of Kinora's, it refuses in words ("Nothing was undone: Top belt
+by the engineer or by a later change of Kinora's, it refuses in words ("Not undone: Top belt
 changed after Kinora's change …"), so no edit of the engineer's is ever lost (`undoChanges`).
 
 **Changing one group or belt.** `change_group(id, change, why)` changes only the fields of one
@@ -538,7 +538,7 @@ changed on it. Change "on" or "speed", or hand in a whole new proposal.` A belt'
 as a step change: into the draft while Kinora's draft waits; else a change with a `groups` part,
 each group with only these fields as they are after. The helper turns that into each group's
 `before` and `after` (`ChangedGroup`), the change card says it in words ("Pop-up: carries from 10 →
-12 mm", "Gripper: now mounted on Lift", "Pusher: pushes from 20 mm", "Pop-up: carries nothing now"),
+12 mm", "Gripper: now mounted on Lift", "Pusher: pushes from 20 mm", "Pop-up: no longer carries anything"),
 and the timeline and the 3D view play it while the card waits. A change to a group always asks
 first when Ask before is on, and Undo and Undo all put the group back, unless it changed since. A
 wrong change, such as a meeting point past its travel or a mount on a belt, comes back with the
@@ -779,8 +779,8 @@ question gets no answer, so Kinora goes with its evidence.
 pnpm --filter @kinemate/ai score:real -- --program agy
 ```
 
-The same run through the page is one browser test. It imports the test conveyor, presses Find what
-moves in the chat, answers every question with "use your best guess", and checks that the camera
+The same run through the page is one browser test. It imports the test conveyor, presses **Detect
+motion** in the chat, answers every question with "Let Kinora decide", and checks that the camera
 followed, the proposal is listed, every point is right and the run cost under US $1. Then it asks a
 follow-up in the same chat, which Kinora answers from its resumed session without handing in another
 proposal: two runs. It keeps the
@@ -873,7 +873,7 @@ Kinora** on a step's card, Accept on change cards, the row's approval check, All
 and a restart of the helper. Each request is checked against the truth file and motion.json, never
 against fixed numbers:
 
-1. Find what moves: the proposal gets every point, the draft plays, Accept all.
+1. Detect motion: the proposal gets every point, the draft plays, Accept all.
 2. On the slowest step of a slide, "This step is too slow, make it 0.3 s": one change card, and only
    that step's time changed.
 3. One row approved, then "Make the whole cycle about 20% faster": Deny when Kinora asks to change an
@@ -914,7 +914,7 @@ resumed session, so most of its input is cache reads:
 
 | Request | Medium runs | Passed | Seconds | US dollars | Output tokens |
 | --- | --- | --- | --- | --- | --- |
-| 1. Find what moves | 5 | 3 (11/12 twice) | 74 to 113 | 0.28 to 0.54 | 8,019 to 12,814 |
+| 1. Detect motion | 5 | 3 (11/12 twice) | 74 to 113 | 0.28 to 0.54 | 8,019 to 12,814 |
 | 2. One step to 0.3 s | 3 | 3 | 6 to 9 | 0.03 to 0.05 | 194 to 314 |
 | 3. 20% faster, a row approved | 3 | 3 | 21 to 24 | 0.07 to 0.09 | 1,604 to 1,758 |
 | 4. Stop before the lift | 3 | 3 (one read by hand: the test then picked the wrong step) | 11 to 20 | 0.06 to 0.10 | 481 to 1,399 |
@@ -986,7 +986,7 @@ each its own group; the pop-up carries from 10 mm), 135 s. Asked a question next
 
 **A machine that is no conveyor, tried for real** (Claude Opus 5.5, the default effort, 13 December
 2026). `e2e/kinora-cell.spec.ts` imports the test cell through the page, asks Kinora to find what
-moves, answers every question with "use your best guess", and scores the hand-in with the cell's
+moves, answers every question with "Let Kinora decide", and scores the hand-in with the cell's
 19 points:
 
 ```sh

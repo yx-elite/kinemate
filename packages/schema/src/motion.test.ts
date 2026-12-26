@@ -43,7 +43,7 @@ describe("MotionFile", () => {
     expect(MotionFile.safeParse(loop).error?.issues.map((issue) => issue.message)).toEqual(["Steps wait for each other in a loop: s1 → s3 → s2 → s1."]);
     const nowhere = structuredClone(motion);
     nowhere.steps[0] = { ...nowhere.steps[0], do: "run", belt: "top", to: "Station 9" } as MotionStep;
-    expect(MotionFile.safeParse(nowhere).error?.issues.map((issue) => issue.message)).toEqual(['Step "s1" runs to "Station 9", which is no station.']);
+    expect(MotionFile.safeParse(nowhere).error?.issues.map((issue) => issue.message)).toEqual(['Step "s1" runs to "Station 9", which is not a station.']);
   });
 
   it("refuses an own profile that speeds up and slows down for more than the whole move", () => {

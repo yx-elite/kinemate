@@ -172,7 +172,7 @@ function NoteForm({ path, version, close, onSaved }: { path: string; version: Ve
       }}
     >
       <DialogSheet>
-        <DialogHeading title={t("versions.note.title", { version: version.id })} description={t("versions.note.about")} />
+        <DialogHeading title={t("versions.note.title", { version: version.id })} />
         <DialogBody>
           <NoteField typed={typed} onTyped={setTyped} hint={t(version.note ? "versions.note.emptyRemoves" : "versions.note.suchAs")} />
           <ErrorNote>{action.error}</ErrorNote>

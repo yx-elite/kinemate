@@ -85,7 +85,7 @@ test("a workspace comes back in the view you left it in, and the Showroom goes t
   const shown = page.getByRole("main").getByRole("heading", { level: 2 });
   const strip = page.getByRole("group", { name: "Modules" });
   const first = await shown.innerText();
-  await page.getByRole("button", { name: "Module after" }).click();
+  await page.getByRole("button", { name: "Next module" }).click();
   await expect(shown).not.toHaveText(first);
   // The view's own choice hears the arrow keys while it has the focus, so give it to the page.
   await page.getByRole("heading", { level: 1 }).click();

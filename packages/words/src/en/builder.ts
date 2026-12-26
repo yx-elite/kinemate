@@ -14,31 +14,31 @@ export const builder = {
   free: {
     chip: "Nobody is building",
     title: "Nobody is building",
-    detail: "Start building to make changes. Others can still look.",
+    detail: "Start building to make changes.",
     reason: "Nobody is building this module.",
   },
   you: {
     chip: "Building: you",
     title: "You are building",
-    detail: "Since {{time}}. Others can look, but not change.",
+    detail: "Since {{time}}. Others can only view.",
   },
   otherWindow: {
     chip: "Building: you, in another window",
     title: "You are building in another window",
-    detail: "Only one window can make changes. Move building here to make them in this window.",
+    detail: "Only one window can make changes at a time.",
     reason: "You are building in another window.",
   },
   // Kinemate closed while you were building, and now looks whether another Kinemate of yours still builds.
   yourLast: {
     chip: "Building: you, checking",
     title: "Checking your last session",
-    detail: "Your name is on this lock, on {{computer}}, but this Kinemate doesn't hold it. Kinemate is making sure no other Kinemate of yours still builds.",
+    detail: "Kinemate is checking that your last session on {{computer}} has ended.",
     reason: "Kinemate is checking your last session.",
   },
   yourLastStopped: {
     chip: "Building: you, stopped",
     title: "Your last session stopped",
-    detail: "Kinemate on {{computer}} closed before you stopped building. Resume to carry on. Otherwise others can take over about 2 minutes after it closed.",
+    detail: "Kinemate closed on {{computer}}. Others can take over about 2 minutes after that.",
     reason: "Your last session stopped while you were building.",
   },
   other: {
@@ -46,25 +46,25 @@ export const builder = {
     title: "{{person}} is building",
     detail: "On {{computer}}, since {{time}}.",
     // Their computer is quiet for a while. A timer runs beside this.
-    detailQuiet: "On {{computer}}. Kinemate is checking that their Kinemate still runs. If it stays quiet, you can take over when the timer ends.",
+    detailQuiet: "On {{computer}}, not responding. You can take over when the timer ends.",
     reason: "{{person}} is building this module.",
   },
   otherStopped: {
-    title: "{{person}} stopped answering",
-    detail: "On {{computer}}. Their Kinemate stopped answering, so you can take over.",
-    reason: "{{person}} stopped answering. You can take over.",
+    title: "{{person}} is not responding",
+    detail: "On {{computer}}. You can take over.",
+    reason: "{{person}} is not responding. You can take over.",
   },
   // Someone builds, but the file that says who is damaged.
   unknown: {
     chip: "Building: unknown",
     title: "Someone is building",
-    detail: "Kinemate can't read who, because the lock file is damaged. If it stays like this, you can take over when the timer ends.",
+    detail: "The lock file is damaged. You can take over when the timer ends.",
     reason: "Someone is building this module.",
   },
   unknownStopped: {
-    title: "Nobody can tell who is building",
-    detail: "The lock file stayed damaged, so you can take over.",
-    reason: "Nobody can tell who is building. You can take over.",
+    title: "Builder unknown",
+    detail: "The lock file is damaged. You can take over.",
+    reason: "The builder is unknown. You can take over.",
   },
 
   // What you can do about it, on a button. `time` is how long you still have to wait, such as "1:05".
@@ -80,7 +80,7 @@ export const builder = {
   },
 
   // The strip over a module that someone else builds. A `reason` from above stands right after the first sentence.
-  banner: { look: "You can look, but not change.", checking: "Kinemate is checking who builds this module." },
+  banner: { look: "You can only view it.", checking: "Kinemate is checking who builds this module." },
 
   // Saving a version of the module from the card.
   saveVersion: { title: "Save version", row: "Save version…" },
@@ -88,8 +88,8 @@ export const builder = {
   // Asked when you stop building and no version keeps your changes.
   stop: {
     title: "Save a version before you stop?",
-    about: "You made changes that no version keeps yet.",
-    hint: "A version is a point you can go back to.",
+    about: "Your latest changes are not in a version.",
+    hint: "You can restore a version at any time.",
     // Stops building without saving a version.
     dontSave: "Don't save",
   },
