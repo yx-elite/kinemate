@@ -61,7 +61,7 @@ export function RenameField({ label, name, maxLength, back, className, problemOf
         event.preventDefault();
         event.stopPropagation();
         const typed = event.currentTarget.value.trim();
-        const problem = event.key === "Enter" && typed ? (problemOf?.(typed) ?? null) : null;
+        const problem = event.key === "Enter" && typed && typed !== name ? (problemOf?.(typed) ?? null) : null;
         if (problem) return say(problem);
         refocus.current = true;
         done(event.key === "Enter" ? event.currentTarget.value : name);

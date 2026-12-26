@@ -59,9 +59,11 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await expect.poll(async () => (await names(page))[0]).toBe("Infeed");
   await tile(page, "Gripper").hover();
   // The page shows a pin before it is saved, so wait for that before the page loads again.
-  const saved = page.waitForResponse((answer) => answer.url().includes("/api/settings") && answer.request().method() !== "GET");
+  const saved = page.waitForResponse((answer) => answer.url().includes("/api/settings") && answer.request().postData()?.includes('"on":true') === true);
   await tileCard(page, "Gripper").getByRole("button", { name: "Pin Gripper to the top" }).click();
   await expect.poll(async () => (await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);
+  // It moved to its group, and the keyboard is still on its pin.
+  await expect(tileCard(page, "Gripper").getByRole("button", { name: "Unpin Gripper" })).toBeFocused();
   await saved;
   await page.reload();
   expect((await names(page)).slice(0, 2)).toEqual(["Gripper", "Infeed"]);

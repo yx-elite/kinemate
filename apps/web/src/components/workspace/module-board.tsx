@@ -4,7 +4,7 @@ import { type BrokenModule, type ModuleCard, pinOf, usualOrder } from "@kinemate
 import { t } from "@kinemate/words";
 import { LayoutGrid, List } from "lucide-react";
 import { motion } from "motion/react";
-import { Fragment, useState } from "react";
+import { useState } from "react";
 import { Board, type BoardWorkspace } from "@/components/board/board";
 import { ModuleTile } from "@/components/board/module-tile";
 import { Shelf } from "@/components/page/shelf";
@@ -67,25 +67,23 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
   );
 }
 
-/** The modules as tiles, all of one size, in their groups. All stand in one grid, so a tile you pin glides to its new group. */
+/** The modules as tiles, all of one size, in their groups. All stand in one list, so a tile you pin glides to its new group and its pin keeps the focus. */
 function Tiles({ groups, broken }: { groups: ModuleGroup[]; broken: BrokenModule[] }) {
   const named = namesGroups(groups);
   return (
     <ul className="shelf-row gap-y-5 [--shelf-gap:12px] sm:[--shelf-gap:20px]">
-      {groups.map(({ name, things }) => (
-        <Fragment key={name}>
-          {named && (
-            <motion.li layout="position" transition={FLUID} className="col-span-full -mb-2 not-first:mt-3">
+      {groups.flatMap(({ name, things }) => [
+          named && (
+            <motion.li key={`group ${name}`} layout="position" transition={FLUID} className="col-span-full -mb-2 not-first:mt-3">
               <h2 className="text-[13px] font-medium text-muted-foreground">{t(`workspace.groups.${name}`)}</h2>
             </motion.li>
-          )}
-          {things.map((thing) => (
+          ),
+          ...things.map((thing) => (
             <motion.li key={thing.module.id} data-reflow="" layout="position" transition={FLUID} className="min-w-0">
               <ModuleTile thing={thing} />
             </motion.li>
-          ))}
-        </Fragment>
-      ))}
+          )),
+        ])}
       {broken.map(({ folder, problem }) => (
         <li key={folder} data-reflow="" className="min-w-0">
           <article className="module-tile">

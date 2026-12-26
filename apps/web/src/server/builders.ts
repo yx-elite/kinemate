@@ -427,6 +427,8 @@ export function createBuilders({
         left.length === 0 ? work(found) : inOrder({ root, moduleId: left[0].id }, (entry) => inAll(left.slice(1), [...found, entry], work));
       return inAll(moduleIds, [], async (found) => {
         const mine = found.flatMap(({ building }) => building ?? []);
+        // Someone may have started while this waited for the queues.
+        for (const entry of found) if (someoneMayBuild(await check(entry))) return false;
         if (mine.length > 0 && (jobs.busy() || runs.busy() || mine.some(({ importing }) => importing > 0))) return false;
         await Promise.all(mine.map(({ heartbeat }) => heartbeat.stop()));
         let now = root;
@@ -443,8 +445,10 @@ export function createBuilders({
             if (now === root) continue;
             const moduleId = moduleIds[index].id;
             entries.delete(moduleKey({ root, moduleId }));
-            // A watch looks at one folder, so the new place gets its own.
-            if (building) entries.set(moduleKey({ root: now, moduleId }), { watch: watchLock(now, moduleId, { ...options, you }), building: entry.building, queue: Promise.resolve() });
+            if (!building) continue;
+            // The same entry goes on, so what waits in its queue still comes before anything asked for by the new place. A watch looks at one folder, so it gets a new one.
+            entry.watch = watchLock(now, moduleId, { ...options, you });
+            entries.set(moduleKey({ root: now, moduleId }), entry);
           }
         }
         return true;

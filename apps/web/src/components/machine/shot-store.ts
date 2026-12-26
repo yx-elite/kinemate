@@ -17,8 +17,14 @@ const open = () =>
       if (asked.result.objectStoreNames.contains(STORE)) asked.result.deleteObjectStore(STORE);
       asked.result.createObjectStore(STORE).createIndex("usedAt", "usedAt");
     };
-    asked.onsuccess = () => resolve(asked.result);
+    asked.onsuccess = () => {
+      // A newer Kinemate in another tab may change the store.
+      asked.result.onversionchange = () => asked.result.close();
+      resolve(asked.result);
+    };
     asked.onerror = () => reject(asked.error);
+    // An older Kinemate in another tab holds it. Pictures are then taken, but not kept.
+    asked.onblocked = () => reject(new Error("The store of the pictures is in use."));
   }));
 
 const answer = <T>(asked: IDBRequest<T>) =>

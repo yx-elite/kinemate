@@ -666,6 +666,25 @@ describe("moveWorkspace", () => {
     expect((await theirs.check({ root: moved, moduleId: "infeed" })).kind).toBe("free");
   });
 
+  it("keeps the order of what is asked for before and after the folder moved", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    const order: string[] = [];
+    let early: Promise<unknown> | undefined;
+    // Asked for by the old place while the folder moves, so it waits behind the move. It takes a moment.
+    const asked = async () => {
+      early = helper.asBuilder(infeed, "window-a", async (held) => {
+        await new Promise((done) => setTimeout(done, 50));
+        order.push(held.root === moved ? "first in the new place" : `first in ${held.root}`);
+      });
+      await move();
+    };
+    expect(await helper.moveWorkspace(root, moved, modules, asked)).toBe(true);
+    await helper.asBuilder({ root: moved, moduleId: "infeed" }, "window-a", () => void order.push("second"));
+    await early;
+    expect(order).toEqual(["first in the new place", "second"]);
+  });
+
   it("leaves the folder while a teammate builds in it, or while a job of yours runs", async () => {
     const [mine, theirs] = [startHelper(), startHelper({ you: { user: "Engineer B", computer: "Computer B" } })];
     await theirs.act({ root, moduleId: "gripper" }, "window-b", "take");

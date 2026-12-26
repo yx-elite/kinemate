@@ -193,9 +193,10 @@ or an import of yours works in it, and while another program holds a file in it 
 renaming it to the same name again tries the folder again. A module you only have open for building goes on in
 the new place, with the same lock. A link, or a folder without `.kinemate` at its end, never changes.
 
-`workspace.json` then lists the names the folder had in `folders`, the one it has now last. When a
+`workspace.json` then lists the names the folder had in `folders`, the newest one last. While the folder waits for
+its new name, it still has the one before. When a
 workspace is gone from the place a computer knows, Kinemate looks at the `.kinemate` folders beside it. It
-follows the one with the same id that lists the old name and is still called by the last one. So the lists
+follows the one with the same id that lists the old name, and whose own name is the last of the listed ones that is there. So the lists
 and open windows of your teammates find the folder again. A copy has a name of its own, so it is never taken.
 
 **A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type

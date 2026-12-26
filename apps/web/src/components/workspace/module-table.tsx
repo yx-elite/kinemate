@@ -4,7 +4,6 @@ import type { BrokenModule } from "@kinemate/schema";
 import { t, numberText } from "@kinemate/words";
 import { motion } from "motion/react";
 import Link from "next/link";
-import { Fragment } from "react";
 import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { type BoardModule, DetailsButton, useBoard } from "@/components/board/board";
@@ -40,20 +39,18 @@ export function ModuleTable({ groups, broken }: { groups: ModuleGroup[]; broken:
         <span />
       </div>
       <ul className="sheet divide-y divide-border/50 overflow-hidden">
-        {groups.map(({ name, things: own }) => (
-          <Fragment key={name}>
-            {named && (
-              <motion.li layout="position" transition={FLUID} className="flex h-8 items-center bg-muted/40 px-4">
+        {groups.flatMap(({ name, things: own }) => [
+            named && (
+              <motion.li key={`group ${name}`} layout="position" transition={FLUID} className="flex h-8 items-center bg-muted/40 px-4">
                 <h2 className="text-xs font-medium text-muted-foreground">{t(`workspace.groups.${name}`)}</h2>
               </motion.li>
-            )}
-            {own.map((thing) => (
+            ),
+            ...own.map((thing) => (
               <motion.li key={thing.module.id} layout="position" transition={FLUID}>
                 <Row thing={thing} longest={longest} />
               </motion.li>
-            ))}
-          </Fragment>
-        ))}
+            )),
+          ])}
         {broken.map(({ folder, problem }) => (
           <li key={folder} className="flex min-h-12 items-center gap-4 px-4 py-2 text-[13px]">
             <span className="flex min-w-0 flex-1 flex-col">

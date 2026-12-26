@@ -75,11 +75,12 @@ function usePointedAt(box: RefObject<HTMLElement | null>, on: boolean) {
 /** The live machine over its picture. One you leave before it is there goes at once: its picture never went. */
 function Turning({ workspaceId, module, leaving, onDrawn, onHome }: { workspaceId: string; module: ModuleSummary; leaving: boolean; onDrawn: () => void; onHome: () => void }) {
   const machine = useMachine(workspaceId, module);
+  const shown = Boolean(machine?.shown);
   const dark = useDark();
   const [live, setLive] = useState(false);
   useEffect(() => {
-    if (leaving && !live) onHome();
-  }, [leaving, live, onHome]);
+    if (leaving && !(live && shown)) onHome();
+  }, [leaving, live, shown, onHome]);
   if (!machine?.shown) return null;
   return <LiveMachine workspaceId={workspaceId} moduleId={module.id} revision={machine.shown} look={machine.look} motion={null} dark={dark} leaving={leaving} onHome={onHome} onLive={setLive} onState={(state) => state === "ready" && onDrawn()} className="absolute inset-0" />;
 }

@@ -63,6 +63,15 @@ describe("renameWorkspace", () => {
     expect(await findWorkspacePath(line.id)).toBe(line.path);
   });
 
+  it("is found again while its folder still waits for its newest name", async () => {
+    const old = line.path;
+    await renameBoth("Test Line", "Line 4");
+    // Someone builds in it, so its folder stays for now.
+    await renameWorkspace(line.id, "Line 4", "Line 5");
+    await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.map((entry) => ({ ...entry, path: old })) }));
+    expect(await findWorkspacePath(line.id)).toBe(line.path);
+  });
+
   it("saves nothing when someone renamed it after you saw its name", async () => {
     await renameWorkspace(line.id, "Test Line", "Line 4");
     await expect(renameWorkspace(line.id, "Test Line", "Line 5")).rejects.toBeInstanceOf(RenamedMeanwhileError);

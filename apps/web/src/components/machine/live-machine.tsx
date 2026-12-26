@@ -76,6 +76,10 @@ function Machine({ workspaceId, moduleId, revision, look, motion, shot, dark, ar
   useEffect(() => tellLive(live), [live]);
   const [turn] = useState(() => turning());
   useEffect(() => turn.goHome(leaving), [turn, leaving]);
+  // Out of sight nothing is drawn, so it is home at once.
+  useEffect(() => {
+    if (leaving && !seen) tellHome();
+  }, [leaving, seen]);
 
   useEffect(() => {
     const shown = view.current;

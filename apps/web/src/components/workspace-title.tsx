@@ -11,6 +11,7 @@ import { RenameField } from "@/components/rename-field";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { useAction } from "@/hooks/use-action";
+import { useNewSaved } from "@/hooks/use-new-saved";
 import { renamedWords, useRename } from "@/hooks/use-rename";
 import { workspaceHref } from "@/lib/hrefs";
 
@@ -23,9 +24,12 @@ export function WorkspaceTitle({ workspace: { id, name }, className = PAGE_TITLE
   const [problem, setProblem] = useState<string | null>(null);
   // The new name, until the page brings it. Tied to the old one, so a later rename by someone else shows too.
   const [next, setNext] = useState<{ from: string; to: string }>();
+  useNewSaved(name, () => setNext(undefined));
   const pencil = useRef<HTMLButtonElement>(null);
   const action = useAction();
-  const rename = useRename({ route: workspaceHref(id).slice(1), name, said: renamedWords });
+  /** The name as you clicked the pencil. A name someone else gives it while you type is never overwritten unseen. */
+  const [seen, setSeen] = useState(name);
+  const rename = useRename({ route: workspaceHref(id).slice(1), name: seen, said: renamedWords });
   const [typed, setTyped] = useState("");
   const wrong = problem ?? action.error;
   const save = (to?: string) => {
@@ -71,9 +75,11 @@ export function WorkspaceTitle({ workspace: { id, name }, className = PAGE_TITLE
               size="icon-sm"
               aria-label={t("shell.renameWorkspace.action", { name })}
               disabled={action.pending}
+              focusableWhenDisabled
               className="opacity-0 group-hover/title:opacity-100 focus-visible:opacity-100 pointer-coarse:opacity-100"
               onClick={() => {
                 action.clearError();
+                setSeen(name);
                 setTyped(name);
                 setEditing(true);
               }}

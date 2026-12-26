@@ -103,8 +103,10 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
 /** Renames a workspace and its folder on the disk, with the new name on its picture as you type it. A folder that couldn't follow last time can be tried again with the same name. */
 function RenameWorkspace({ workspace: { id, name, path }, close }: { workspace: Props["workspace"]; close: () => void }) {
   const rename = useRename({ route: workspaceHref(id).slice(1), name, said: renamedWords });
-  const folder = path.split(/[\\/]/).at(-1);
-  return <RenameForm title={t("shell.renameWorkspace.title")} describe={(typed) => t("shell.renameWorkspace.about", { folder: `${typed.trim() || name}.kinemate` })} name={name} problemOf={workspaceNameProblem} again={folder !== `${name}.kinemate`} rename={rename} close={close} side={(typed) => <FolderPicture name={typed} />} />;
+  const folder = path.split(/[\\/]/).at(-1)!;
+  // A folder someone named without .kinemate keeps its name.
+  const follows = /\.kinemate$/i.test(folder);
+  return <RenameForm title={t("shell.renameWorkspace.title")} describe={(typed) => t("shell.renameWorkspace.about", { folder: follows ? `${typed.trim() || name}.kinemate` : folder })} name={name} problemOf={workspaceNameProblem} again={follows && folder !== `${name}.kinemate`} rename={rename} close={close} side={(typed) => <FolderPicture name={typed} />} />;
 }
 
 /** The menu row that pins a workspace or a module to the top of its list, or takes it off again. */

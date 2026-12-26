@@ -121,7 +121,8 @@ const LOOK_AGAIN = 10_000;
 /**
  * The entry with the place its folder has now. A teammate who renames a workspace in Kinemate renames its folder too, so it
  * is gone from the place this computer knows. The folder beside it that lists the old name (`folders` of workspace.json)
- * is the same one, and the list follows it. A copy lists the old name too, but has a name of its own, so it is never taken.
+ * is the same one, and the list follows it. Its folder may not have its newest name yet, so of the listed names the last one that is
+ * there counts. A copy lists the old name too, but has a name of its own, so it is never taken.
  */
 async function whereNow(entry: RecentWorkspace): Promise<RecentWorkspace> {
   const there = await readJson(workspacePaths(entry.path).file, WorkspaceFile).catch(() => "unreadable" as const);
@@ -136,7 +137,8 @@ async function whereNow(entry: RecentWorkspace): Promise<RecentWorkspace> {
   for (const { name } of beside) {
     const folder = path.join(parent, name);
     const file = await readJson(workspacePaths(folder).file, WorkspaceFile).catch(() => undefined);
-    if (!file || !holds(entry, file.id) || file.folders?.at(-1) !== name || !file.folders.includes(was)) continue;
+    if (!file || !holds(entry, file.id) || !file.folders?.includes(was)) continue;
+    if (file.folders.findLast((listed) => beside.some((each) => each.name === listed)) !== name) continue;
     const { recentWorkspaces } = await updateSettings((settings) => {
       // Opened by its new path already: that entry stands for it.
       const taken = settings.recentWorkspaces.some(({ path: known }) => known === folder);

@@ -43,8 +43,12 @@ export async function renameWorkspace(id: string, seen: string, name: string): P
   return { name: cleanName, root, folder: moves ? wanted : null };
 }
 
-/** Renames the folder of a workspace in one step, and points the recent list at it. Nobody may build in it meanwhile. Fails while another program holds a file in it open, and then nothing changes. */
+/**
+ * Renames the folder of a workspace in one step, and points the recent list at it. Nobody may build in it meanwhile. Fails while
+ * another program holds a file in it open, and then nothing changes. Once the folder moved it never fails: a list that couldn't be
+ * saved finds the folder again by itself (`whereNow`).
+ */
 export async function moveWorkspaceFolder(root: string, folder: string): Promise<void> {
   await retryWhileBusy(() => rename(root, folder));
-  await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.map((entry) => (entry.path === root ? { ...entry, path: folder } : entry)) }));
+  await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.map((entry) => (entry.path === root ? { ...entry, path: folder } : entry)) })).catch((error: unknown) => console.error("Kinemate couldn't save the new place of a workspace:", error));
 }

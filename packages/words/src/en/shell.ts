@@ -168,7 +168,7 @@ export const shell = {
     // The name changed, but the folder on the disk couldn't follow yet.
     kept: {
       building: "Renamed to {{name}}. The folder is in use and keeps its old name. Rename it again later to update it.",
-      open: "Renamed to {{name}}. Another program is using the folder, so it keeps its old name. Close that program, then rename again.",
+      open: "Renamed to {{name}}. The folder keeps its old name: a file in it is in use, or you don't have permission. Close the other program or ask the folder's owner, then rename again.",
     },
     // The pencil beside the workspace's name, and the field it opens.
     action: "Rename {{name}}",

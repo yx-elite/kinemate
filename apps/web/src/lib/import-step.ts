@@ -14,6 +14,8 @@ export const nameFromFile = (file: string) =>
     .replace(/\s+/g, " ")
     .trim()
     .slice(0, NAME_MAX)
+    // Half of a sign that takes two places.
+    .replace(/[\uD800-\uDBFF]$/, "")
     .trim();
 
 /** Sends a STEP file to the module as its next revision, for this window, which must build. `onProgress` hears how much has gone, from 0 to 1. */
