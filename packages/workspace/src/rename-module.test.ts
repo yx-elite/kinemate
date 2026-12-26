@@ -1,12 +1,13 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
+import { say } from "@kinemate/words";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
-import { InvalidNameError, LockLostError, ModuleExistsError } from "./errors.ts";
+import { InvalidNameError, LockLostError, ModuleExistsError, RenamedMeanwhileError } from "./errors.ts";
 import { listModules } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { RenamedMeanwhileError, renameModule } from "./rename-module.ts";
+import { renameModule } from "./rename-module.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 
 useTempHome();
@@ -30,7 +31,7 @@ describe("renameModule", () => {
   it("saves nothing when someone renamed it after you saw its name", async () => {
     const held = await takeLock(root, "infeed");
     await renameModule(held, "Infeed", "Outfeed");
-    await expect(renameModule(held, "Infeed", "Feeder")).rejects.toThrow(new RenamedMeanwhileError("Outfeed"));
+    await expect(renameModule(held, "Infeed", "Feeder")).rejects.toThrow(new RenamedMeanwhileError(say("errors.moduleRenamed", { name: "Outfeed" })));
     expect(await names()).toContain("infeed: Outfeed");
   });
 

@@ -24,6 +24,8 @@ let infeed: ModuleRef;
 let helpers: Builders[];
 /** What the helpers asked of the job queue, instead of running real jobs. "by itself" when no person asked. */
 let asked: string[];
+/** Whether a job runs on this computer. */
+let working = false;
 /** Cancelling a job waits for this, so a test can hold up the module's queue. */
 let cancelling: Promise<void>;
 const jobs = {
@@ -32,6 +34,7 @@ const jobs = {
   cancel: () => cancelling,
   cancelModule: async (module: ModuleRef) => void asked.push(`cancel ${module.moduleId}`),
   forgetModule: async () => {},
+  busy: () => working,
 };
 
 beforeEach(async () => {
@@ -41,6 +44,7 @@ beforeEach(async () => {
   infeed = { root, moduleId: "infeed" };
   helpers = [];
   asked = [];
+  working = false;
   cancelling = Promise.resolve();
   // Imports keep a local copy. Inside `root`, so it goes with it after the test.
   process.env.KINEMATE_HOME = path.join(root, "home");
@@ -237,7 +241,7 @@ describe("a network drive that drops while you build", () => {
   async function buildOverDrive() {
     const drive = path.join(root, "Z");
     await symlink(root, drive, "junction");
-    const runs = { stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
+    const runs = { busy: () => false, stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
     const helper = createBuilders({ timing: FAST_BEATS, you: { user: "Ada", computer: "Computer A" }, jobs, runs });
     helpers.push(helper);
     const line = { root: drive, moduleId: "infeed" };
@@ -637,6 +641,49 @@ describe("deleting a module or a workspace", () => {
     await theirs.act(infeed, "window-b", "take");
 
     await expect(mine.nobodyElseBuilds(root, modules)).rejects.toThrow("Engineer B on Computer B is building");
+  });
+});
+
+describe("moveWorkspace", () => {
+  const modules = [{ id: "infeed", name: "Infeed" }, { id: "gripper", name: "Gripper" }];
+  let moved: string;
+  let move: () => Promise<void>;
+  beforeEach(() => {
+    moved = `${root}-moved`;
+    move = () => rename(root, moved);
+  });
+  afterEach(() => rm(moved, { recursive: true, force: true }));
+
+  it("goes on building in the folder's new place, with the same lock", async () => {
+    const helper = startHelper();
+    const before = await helper.act(infeed, "window-a", "take");
+    expect(await helper.moveWorkspace(root, moved, modules, move)).toBe(true);
+    expect(await helper.state({ root: moved, moduleId: "infeed" }, "window-a")).toEqual(before);
+    // Its beat goes on there, so others still see it building.
+    const theirs = startHelper({ you: { user: "Engineer B", computer: "Computer B" } });
+    await expect.poll(async () => (await theirs.check({ root: moved, moduleId: "infeed" })).kind).toBe("theirs-alive");
+    await helper.act({ root: moved, moduleId: "infeed" }, "window-a", "stop");
+    expect((await theirs.check({ root: moved, moduleId: "infeed" })).kind).toBe("free");
+  });
+
+  it("leaves the folder while a teammate builds in it, or while a job of yours runs", async () => {
+    const [mine, theirs] = [startHelper(), startHelper({ you: { user: "Engineer B", computer: "Computer B" } })];
+    await theirs.act({ root, moduleId: "gripper" }, "window-b", "take");
+    expect(await mine.moveWorkspace(root, moved, modules, move)).toBe(false);
+    await theirs.act({ root, moduleId: "gripper" }, "window-b", "stop");
+    await mine.act(infeed, "window-a", "take");
+    working = true;
+    expect(await mine.moveWorkspace(root, moved, modules, move)).toBe(false);
+    expect((await mine.state(infeed, "window-a")).kind).toBe("mine");
+  });
+
+  it("goes on building in the old place when the folder can't move", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await expect(helper.moveWorkspace(root, moved, modules, () => Promise.reject(new Error("open")))).rejects.toThrow("open");
+    expect((await helper.state(infeed, "window-a")).kind).toBe("mine");
+    await helper.act(infeed, "window-a", "stop");
+    expect((await helper.state(infeed, "window-a")).kind).toBe("free");
   });
 });
 

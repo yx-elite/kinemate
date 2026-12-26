@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { mkdir } from "node:fs/promises";
-import { nameProblem, type OpenedWorkspace, WorkspaceFile } from "@kinemate/schema";
+import { type OpenedWorkspace, WorkspaceFile, workspaceNameProblem } from "@kinemate/schema";
 import { WorkspaceExistsError } from "./errors.ts";
 import { createNewFolder } from "./fs/create-new.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -15,7 +15,7 @@ import { workspaceFolder, workspacePaths } from "./paths.ts";
  * Fails with `WorkspaceExistsError` when the folder exists, and leaves that folder as it was.
  */
 export async function createWorkspace(parent: string, name: string): Promise<OpenedWorkspace> {
-  const cleanName = checkName(name, nameProblem);
+  const cleanName = checkName(name, workspaceNameProblem);
   const paths = workspacePaths(workspaceFolder(resolveTypedPath(parent), cleanName));
 
   // workspace.json comes first: from then on the folder opens as a workspace, even if Kinemate

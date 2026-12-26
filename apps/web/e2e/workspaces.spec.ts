@@ -410,3 +410,54 @@ test("a module whose look can't be read says which file and why, on its Overview
   await page.getByRole("link", { name: "Versions", exact: true }).click();
   await expect(main(page).getByRole("heading", { name: "Versions", exact: true })).toBeVisible();
 });
+
+test("a workspace is renamed from its menu on Home, and its folder shows the name as you type", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Test Line");
+  await page.goto("/");
+  await page.getByRole("link", { name: "Open Test Line" }).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Rename…" }).click();
+  await dialog(page).getByLabel("Name").fill("Line/4");
+  await expect(dialog(page).getByRole("alert")).toBeVisible();
+  await expect(dialog(page).getByRole("button", { name: "Rename", exact: true })).toBeDisabled();
+  await dialog(page).getByLabel("Name").fill("Line 4");
+  await expect(dialog(page).getByText("Line 4", { exact: true })).toBeVisible();
+  await expect(dialog(page)).toContainText("Its folder becomes Line 4.kinemate.");
+  await dialog(page).getByLabel("Name").press("Enter");
+  await expect(page.getByRole("link", { name: "Open Line 4" })).toBeVisible();
+  await expect(dialog(page)).toHaveCount(0);
+  await expect.poll(() => onDisk(path.join(parent, "Line 4.kinemate", "workspace.json"))).toBe(true);
+  expect(await onDisk(workspace.path)).toBe(false);
+});
+
+test("a workspace is renamed in its own title, and never over a name someone else gave it", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  const workspace = await makeWorkspace(request, baseURL!, "Packer");
+  await page.goto(`/workspaces/${workspace.id}`);
+  const title = (name: string) => main(page).getByRole("heading", { name, exact: true });
+  const edit = async (from: string) => {
+    await title(from).hover();
+    await main(page).getByRole("button", { name: `Rename ${from}` }).click();
+    return main(page).getByRole("textbox", { name: `New name for ${from}` });
+  };
+
+  await (await edit("Packer")).press("Escape");
+  await expect(title("Packer")).toBeVisible();
+
+  const box = await edit("Packer");
+  await box.fill("Pack/er");
+  await box.press("Enter");
+  await expect(main(page).getByRole("alert")).toBeVisible();
+  await box.fill("Packer 2");
+  await expect(main(page).getByRole("alert")).toHaveCount(0);
+  await box.press("Enter");
+  await expect(title("Packer 2")).toBeVisible();
+  await expect(page.getByText("Renamed to Packer 2")).toBeVisible();
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Current workspace: Packer 2" })).toBeVisible();
+
+  // Someone else renames it while this page still shows the old name.
+  await send(request, baseURL!, "POST", `workspaces/${workspace.id}`, { seen: "Packer 2", name: "Theirs" });
+  const late = await edit("Packer 2");
+  await late.fill("Mine");
+  await late.press("Enter");
+  await expect(main(page).getByRole("alert")).toContainText("Theirs");
+  await expect(title("Theirs")).toBeVisible();
+});

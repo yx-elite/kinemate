@@ -94,6 +94,13 @@ export class NotAWorkspaceError extends KinemateError {
 }
 
 /** No workspace on the recent list has this id. */
+/** Someone renamed the module or the workspace after you last saw its name, so nothing was saved. `message` says its name now. */
+export class RenamedMeanwhileError extends KinemateError {
+  constructor(message: Said) {
+    super("RENAMED_MEANWHILE", message);
+  }
+}
+
 export class WorkspaceNotFoundError extends KinemateError {
   constructor() {
     super("WORKSPACE_NOT_FOUND", say("errors.workspaceNotFound"));

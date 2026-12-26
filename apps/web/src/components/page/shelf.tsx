@@ -10,7 +10,7 @@ import { WidePage } from "./wide-page";
  * row as fit with air round them, and stands in the middle. When the side panel or the details take some of the room,
  * the things glide to their new places. Its lists are `shelf-row`, and what glides in them has `data-reflow`.
  */
-export function Shelf({ title, actions, children }: { title: string; actions: ReactNode; children: ReactNode }) {
+export function Shelf({ title, actions, children }: { title: ReactNode; actions: ReactNode; children: ReactNode }) {
   const box = useReflow<HTMLDivElement>();
   return (
     <WidePage ref={box} className="shelf">

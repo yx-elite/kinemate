@@ -633,6 +633,7 @@
     "back": "返回",
     "save": "保存",
     "rename": "重命名",
+    "name": "名称",
     "open": "打开",
     "copy": "复制",
     "copied": "已复制",
@@ -767,6 +768,7 @@
     "notAllowedOrBusy": "可能有其他程序正在使用这里的文件，或者你没有此文件夹的读写权限。关闭该程序，或联系文件夹的所有者，然后重试。",
     "workspaceExists": "此文件夹中已有“{{name}}”。换一个名称或文件夹。",
     "moduleExists": "此工作区中已有名为“{{name}}”的模块。名称不区分大小写。",
+    "workspaceRenamed": "有人已将此工作区重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
     "moduleRenamed": "有人已将此模块重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
     "notAWorkspace": "{{folder}} 不是 Kinemate 工作区：其中没有 workspace.json。",
     "notAModule": "其中没有 module.json。",
@@ -2167,6 +2169,7 @@
       "addModule": "添加模块…",
       "pin": "置顶",
       "unpin": "取消置顶",
+      "rename": "重命名…",
       "copyPath": "复制路径",
       "pathCopied": "路径已复制",
       "pathNotCopied": "Kinemate 无法复制路径。",
@@ -2175,6 +2178,17 @@
       "remove": "从列表中移除",
       "removed": "{{name}} 已从列表中移除。它的文件夹仍在原处。",
       "delete": "删除工作区"
+    },
+    "renameWorkspace": {
+      "title": "重命名工作区",
+      "about": "它的文件夹将改为 {{folder}}。",
+      "done": "已重命名为 {{name}}",
+      "kept": {
+        "building": "已重命名为 {{name}}。有人正在其中工作，文件夹暂时保留旧名称。稍后再次重命名即可更改。",
+        "open": "已重命名为 {{name}}。另一个程序正在使用其中的文件，文件夹暂时保留旧名称。关闭该程序后再次重命名。"
+      },
+      "action": "重命名 {{name}}",
+      "field": "{{name}} 的新名称"
     },
     "deleteWorkspace": {
       "title": "删除 {{name}}？",
@@ -3340,7 +3354,6 @@
     "rename": {
       "title": "重命名模块",
       "about": "它的文件夹仍为 modules/{{folder}}。",
-      "name": "名称",
       "done": "已重命名为 {{module}}"
     },
     "delete": {

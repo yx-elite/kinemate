@@ -61,7 +61,6 @@ export const workspace = {
   rename: {
     title: "Rename module",
     about: "Its folder stays modules/{{folder}}.",
-    name: "Name",
     done: "Renamed to {{module}}",
   },
   delete: {

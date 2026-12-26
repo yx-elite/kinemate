@@ -149,6 +149,7 @@ export const shell = {
     addModule: "Add module…",
     pin: "Pin to the top",
     unpin: "Unpin",
+    rename: "Rename…",
     copyPath: "Copy path",
     pathCopied: "Path copied",
     pathNotCopied: "Kinemate couldn't copy the path.",
@@ -159,6 +160,20 @@ export const shell = {
     remove: "Remove from list",
     removed: "{{name}} is off your list. Its folder is still there.",
     delete: "Delete workspace",
+  },
+  renameWorkspace: {
+    title: "Rename workspace",
+    // The folder on the disk as it will be called, such as "Line 4.kinemate".
+    about: "Its folder becomes {{folder}}.",
+    done: "Renamed to {{name}}",
+    // The name changed, but the folder on the disk couldn't follow yet.
+    kept: {
+      building: "Renamed to {{name}}. Its folder keeps the old name while someone works in it. Rename again later to change it.",
+      open: "Renamed to {{name}}. Its folder keeps the old name because another program uses a file in it. Close it and rename again.",
+    },
+    // The pencil beside the workspace's name, and the field it opens.
+    action: "Rename {{name}}",
+    field: "New name for {{name}}",
   },
   deleteWorkspace: {
     title: "Delete {{name}}?",

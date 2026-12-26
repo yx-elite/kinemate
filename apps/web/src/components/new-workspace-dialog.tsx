@@ -1,6 +1,6 @@
 "use client";
 
-import { nameProblem, OpenedWorkspace } from "@kinemate/schema";
+import { NAME_MAX, OpenedWorkspace, workspaceNameProblem } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { type ReactElement, useState } from "react";
@@ -31,7 +31,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
   const [name, setName] = useState("");
   const [parent, setParent] = useParentFolder();
   const action = useAction();
-  const problem = name.trim() ? nameProblem(name) : null;
+  const problem = name.trim() ? workspaceNameProblem(name) : null;
   return (
     <div className="overflow-clip">
       <Slide id={browsing ? "folders" : "name"} direction={browsing ? 1 : -1}>
@@ -72,6 +72,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                     }}
                     problem={problem ?? action.error}
                     placeholder={t("shell.newWorkspace.nameExample")}
+                    most={NAME_MAX}
                   />
                   <div className="-mt-1 flex min-h-7 min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
                     <span title={parent} className="truncate">

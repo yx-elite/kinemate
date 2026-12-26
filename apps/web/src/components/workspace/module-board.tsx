@@ -13,6 +13,7 @@ import { Shelf } from "@/components/page/shelf";
 import { FLUID } from "@/components/reveal";
 import { type Choice, Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
+import { WorkspaceTitle } from "@/components/workspace-title";
 import { usePins } from "@/hooks/use-pins";
 import { remember } from "@/lib/page-cookies";
 import { BrokenNote, ModuleTable } from "./module-table";
@@ -62,7 +63,7 @@ export function ModuleBoard({ workspace, modules, broken, view: left }: { worksp
   return (
     <Board modules={things}>
       <Shelf
-        title={workspace.name}
+        title={<WorkspaceTitle workspace={workspace} />}
         actions={
           <>
             {views}

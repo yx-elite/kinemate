@@ -13,6 +13,7 @@ export const errors = {
   notAllowedOrBusy: "Another program may be using a file here, or you don't have the right to read and write in this folder. Close the program or ask the folder's owner, then try again.",
   workspaceExists: '"{{name}}" already exists in this folder. Choose another name or another folder.',
   moduleExists: 'This workspace already has a module called "{{name}}". Upper and lower case count as the same.',
+  workspaceRenamed: 'Someone renamed this workspace to "{{name}}". Save again to rename it anyway.',
   moduleRenamed: 'Someone renamed this module to "{{name}}". Save again to rename it anyway.',
   notAWorkspace: "{{folder}} is not a Kinemate workspace: it has no workspace.json.",
   notAModule: "It has no module.json.",
