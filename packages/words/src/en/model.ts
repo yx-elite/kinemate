@@ -237,11 +237,13 @@ export const model = {
 
   // The panels beside the 3D view. They stand on its left or right side, or float over it.
   panels: {
-    // Their names, on a strip at the side: the list of parts, the details of the chosen part, step or shot, and the chat with {{agent}}.
+    // Their names, on a strip at the side: the list of parts, the details of the chosen part, step, motion or shot, and the chat with {{agent}}.
     parts: "Parts",
     part: "Part",
     // One step of the machine's motion.
     step: "Step",
+    // The motion you add or edit.
+    motion: "Motion",
     // One shot of the camera in the tour.
     shot: "Shot",
     chat: "Chat",

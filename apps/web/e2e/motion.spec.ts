@@ -561,8 +561,8 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("100");
   await drawnAt.press("Home");
   await expect(card.getByRole("textbox", { name: "Drawn at" })).toHaveValue("0");
-  await card.getByRole("textbox", { name: "Stroke" }).fill("80");
-  await card.getByRole("textbox", { name: "Stroke" }).press("Enter");
+  await card.getByRole("textbox", { name: "Max stroke" }).fill("80");
+  await card.getByRole("textbox", { name: "Max stroke" }).press("Enter");
 
   const saved = await savedMotion((motion) => motion.groups.length === 1);
   expect(saved.groups[0]).toEqual({ id: "pop-up", name: "Pop-up", parts: expect.arrayContaining(popup), evidence: "Made by hand on the Motion page.", sure: "high", kind: "slide", axis: [0, 1, 0], travel: 80, modelledAt: 0 });
@@ -594,6 +594,43 @@ test("you make a move by hand from a part's menu: click parts to add them, pick 
   await pages.getByRole("link", { name: "Model", exact: true }).click();
   await expect(pages.getByRole("link", { name: "Model", exact: true })).toHaveAttribute("aria-current", "page");
   await expect(hint).toBeHidden();
+});
+
+test("you edit a motion from its row: its step that went to the end goes to the new end, a cancel changes nothing, and Undo puts both back", { tag: ["@motion"] }, async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  const before = await savedMotion((motion) => motion.steps.length === 2);
+  const card = page.getByRole("region", { name: "Edit motion" });
+  const stroke = card.getByRole("textbox", { name: "Max stroke" });
+  const edit = async () => {
+    await dock.getByRole("list", { name: "Rows" }).getByText("Stopper 1", { exact: true }).click({ button: "right" });
+    await page.getByRole("menuitem", { name: "Edit motion" }).click();
+    await expect(stroke).toHaveValue("25");
+  };
+
+  // The card holds what is there. Its tab says what it is, and its kind stays, as a step uses it.
+  await edit();
+  await expect(card.getByLabel("Motion name")).toHaveValue("Stopper 1");
+  await expect(rightPanel(page, "Motion")).toBeVisible();
+  await expect(card.getByRole("radio", { name: "Belt" })).toBeDisabled();
+  await stroke.fill("40");
+  await stroke.press("Tab");
+  await expect(card).toContainText("was 25 mm");
+  await expect(card).toContainText("1 step now ends at 40 mm.");
+  await card.getByRole("button", { name: "Cancel", exact: true }).click();
+  await expect(card).toBeHidden();
+  await expect(rightPanel(page, "Step")).toBeVisible();
+  expect(await savedMotion(() => true)).toEqual(before);
+
+  // Enter saves. The step goes all the way still, and needs a new check.
+  await edit();
+  await stroke.fill("40");
+  await stroke.press("Enter");
+  await expect(card).toBeHidden();
+  const saved = await savedMotion((motion) => motion.steps[1].to === 40);
+  expect(saved.groups).toEqual([{ ...before.groups[0], travel: 40 }]);
+  expect(saved.steps[0]).toEqual(before.steps[0]);
+  await page.getByRole("button", { name: "Undo" }).click();
+  expect(await savedMotion((motion) => motion.steps[1].to === 25)).toEqual(before);
 });
 
 test("Home goes to the start of the cycle, and ? lists the Motion page's shortcuts first", { tag: ["@motion"] }, async ({ page }) => {
@@ -1118,7 +1155,7 @@ test("@ adds a moving group and a part to the message with numbers, pins stand o
 });
 
 /** The upright names of the panels that share the right side: a click brings one to the front. */
-const rightPanel = (page: Page, name: "Step" | "Look" | "Chat") => page.getByRole("navigation", { name: "Right panels" }).getByRole("button", { name });
+const rightPanel = (page: Page, name: "Step" | "Motion" | "Look" | "Chat") => page.getByRole("navigation", { name: "Right panels" }).getByRole("button", { name });
 
 /** Kinora's step tool that changes how long step `step` takes. */
 const timeOf = (step: string, time: number, why: string): Step => ({ call: "change_steps", args: { changes: [{ step, time, why }] } });

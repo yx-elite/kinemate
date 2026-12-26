@@ -398,8 +398,9 @@ choice has its name above it, top to bottom in the order you decide them:
   you click, the same pick as for the front or the cut. A slanted face gives a slanted direction, shown as
   **Face**, with **Flip** in place of − and +. For a turn this is the axis it turns about, and the face's middle
   is the point it turns about (**Pivot**). Without a face it turns about the middle of its parts.
-- **Stroke** or **Angle**, and **Drawn at**: how far it goes, and where it stands in the drawing
-  (`modelledAt`). The bar under them drags Drawn at from one end of the stroke to the other. A belt has a **Speed** instead, in mm/s, left out when 0.
+- **Max stroke** or **Max angle**, and **Drawn at**: the furthest it can go, and where it stands in the
+  drawing (`modelledAt`). How far it goes in one step is that step's own **Stroke**. The bar under them drags
+  Drawn at from one end to the other. A belt has a **Speed** instead, in mm/s, left out when 0.
 
 Meanwhile the stage shows the new move as it would be: its parts in lime and the arrow of its whole
 travel, as a chosen step's. A belt's arrow runs the length of its parts. **Add** (or Enter)
@@ -408,6 +409,19 @@ made by hand, sure, with no steps yet: its row on the timeline is where you add 
 from its name (`idFor`), and a belt's top is the top of its parts. Escape or **Cancel** drops it, and
 so does going to another page. When someone else starts to build, the card keeps the move and says
 why **Add** is off.
+
+### Editing a motion
+
+**Edit motion**, in the menu of a row on the timeline and of each of its parts, opens the same card for a
+moving group or a belt that is there, with the values it has. It changes what the thing is: its name, parts,
+direction, max stroke and where it is drawn. When it moves is in its steps, and the camera is in the tour. While
+the card is open its tab says **Motion**. The rules are in `make-move.ts`:
+
+- **The type stays** once a step or another motion uses it, or it carries something (`kindStays`): a step in mm means nothing to a turn.
+- **Steps that went to the old end go to the new one.** Every other step keeps its number. The card says
+  how many change, before you save. A step that is now too long for its motion ends at the new end too.
+  A changed step you had approved needs a new approval (`editStep`).
+- **Save** (or Enter) makes one change, so one **Undo** puts the motion and its steps back.
 
 ## Kinora's changes
 

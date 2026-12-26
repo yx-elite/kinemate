@@ -911,7 +911,7 @@ the model is framed in the free part above it, as beside the side cards.
 ## The panels
 
 Three panels stand beside the 3D view: **Parts**, the details of what you chose (**Part** on Model,
-**Step** on Motion, **Look** on Look) and **Chat**. Each stands on the left, on the right, or floats:
+**Step** on Motion, or **Motion** while you add or edit one, **Look** on Look) and **Chat**. Each stands on the left, on the right, or floats:
 
 - Drag a panel by its title, or by its upright name on the strip. A box shows where it lands: a whole side,
   the top or bottom half of a side, or beside another panel, where they share a place and you switch between

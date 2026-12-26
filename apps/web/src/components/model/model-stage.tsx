@@ -537,7 +537,7 @@ export function ModelStage({
   /** How wide the panels at each side are now, for everything that keeps to the stage's free part. */
   const [left, right] = touring ? [0, 0] : [panels.left + panels.nav, panels.right];
   const free = (panels.box?.width ?? 1388) - left - right;
-  const names = panelNames(page === "motion" && cameraLine.chosenShot ? "shot" : page);
+  const names = panelNames(page !== "motion" ? page : makeMove.draft ? "move" : cameraLine.chosenShot ? "shot" : "motion");
   const grips = usePanelGrips(panels, stageBox, names);
   /** The module's name stands on top of the parts while they are open at the left. */
   const nameDocked = panels.docks && panels.sides.left.open && !touring;
@@ -963,11 +963,11 @@ export function ModelStage({
 
 /** The icons of the panels. Each is made once here: made anew, it would be another icon to React. */
 const PARTS_ICON = still(ListTree);
-const DETAILS_ICONS = { model: still(Box), look: still(Palette), motion: still(ChartNoAxesGantt), shot: still(Clapperboard) };
-const DETAILS_NAMES = { model: "model.panels.part", look: "pages.look", motion: "model.panels.step", shot: "model.panels.shot" } as const;
+const DETAILS_ICONS = { model: still(Box), look: still(Palette), motion: still(ChartNoAxesGantt), move: still(Move), shot: still(Clapperboard) };
+const DETAILS_NAMES = { model: "model.panels.part", look: "pages.look", motion: "model.panels.step", move: "model.panels.motion", shot: "model.panels.shot" } as const;
 /**
- * What the panels are called on each page: the details are of a part, of the look or of a step. On Motion while a
- * shot of the tour is chosen (`shot`), its settings stand in the step's place.
+ * What the panels are called on each page: the details are of a part, of the look or of a step. On Motion the
+ * card of a motion you add or edit (`move`), or of a chosen shot of the tour (`shot`), stands in the step's place.
  */
 const panelNames = (on: keyof typeof DETAILS_NAMES): PanelNames => ({
   parts: { label: t("model.panels.parts"), icon: PARTS_ICON },

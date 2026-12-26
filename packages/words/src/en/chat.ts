@@ -423,11 +423,11 @@ export const chat = {
     },
     // How fast a belt runs. The run is the time of the step.
     speed: { name: "Speed", about: "At 0, each item takes the whole run to reach its station." },
-    // How far it goes from one end to the other: the stroke of a slide in mm, the angle of a turn in degrees.
-    stroke: { name: "Stroke", about: "How far it goes, end to end." },
-    angle: { name: "Angle", about: "How far it turns, end to end." },
+    // The furthest it can go from one end to the other: a slide in mm, a turn in degrees. How far it goes in one step is the step's own stroke or angle.
+    stroke: { name: "Max stroke", about: "The limit for the stroke of its steps." },
+    angle: { name: "Max angle", about: "The limit for the angle of its steps." },
     // Where on its stroke the drawing shows it.
-    drawnAt: { name: "Drawn at", about: "Its position in the drawing, from 0 to the full stroke." },
+    drawnAt: { name: "Drawn at", about: "Its position in the drawing, from 0 to the max stroke." },
     // How far a turn goes, such as "90 °".
     degrees: "{{angle}} °",
     parts: "Parts",
