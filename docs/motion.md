@@ -384,8 +384,8 @@ When Kinora missed something that moves, make it yourself. On the Motion page, a
 right-click on its row or in 3D, a long press on a touch screen, or the row's "...") has **Add
 motion**, for a part that moves with nothing yet. The builder's window only, and not while a draft of
 Kinora's is open. A card opens on the stage's right (`make-move-card.tsx`; on a phone at the
-foot, in the timeline's place until you close it), and it starts as a slide of that part, 100 mm up, named after the part. Each
-choice has its name above it, top to bottom in the order you decide them:
+foot, in the timeline's place until you close it), and it starts as a slide of that part, 100 mm up,
+named after the part. Each choice has its name above it, top to bottom in the order you decide them:
 
 - **Parts:** while the card is open, a click on a part, in 3D or in the parts tree, adds it to the
   move, and a click on it again takes it out. So do the crosses in the card's list. A part that
