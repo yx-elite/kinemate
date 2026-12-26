@@ -48,7 +48,7 @@ export function PanelPlacesPicker() {
           </Radio.Root>
         ))}
       </RadioGroup>
-      <ErrorNote>{error}</ErrorNote>
+      <ErrorNote className="max-w-full wrap-anywhere">{error}</ErrorNote>
     </div>
   );
 }
