@@ -12,12 +12,13 @@ import { PulseDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
+import { compareHref, modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
+import { waitingFile } from "@/lib/waiting-file";
 import { Keys } from "@/components/keys";
 import { askToSaveVersion } from "@/lib/module-signals";
 
 /** A STEP file of the module, as the switch lists it. */
-export type StepFile = Pick<Revision, "id" | "fileName" | "importedAt" | "importedBy">;
+export type StepFile = Pick<Revision, "id" | "fileName" | "importedAt" | "importedBy" | "waits">;
 
 /** What the stage can show, for the switch: the module, the page, its STEP files and its versions. */
 export type SwitchProps = {
@@ -79,6 +80,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
   /** What the name says after it, only when it matters: the saved version or the other STEP file on the stage. */
   const other = version?.id ?? file;
   const files = <Files revisions={revisions} on={on} shown={version ? null : revision} to={to} />;
+  const waiting = waitingFile(revisions, on);
   const said = version ? t("model.switch.version", { version: version.id }) : file ? t("model.viewing.file", { revision: file }) : live ? t("model.switch.currentSameAs", { version: live }) : t(all.length > 0 ? "model.switch.currentChanged" : "model.switch.current");
 
   return (
@@ -133,6 +135,13 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
               </DropdownMenuSub>
             </>
           ))}
+        {/* A newer STEP file waits: the way to look at what changed and to update. */}
+        {waiting && (
+          <DropdownMenuLinkItem render={<Link href={compareHref(workspaceId, moduleId)} />}>
+            {t("compare.openWith", { revision: waiting.id })}
+            <span aria-hidden className="ml-auto size-2 rounded-full bg-busy-dot" />
+          </DropdownMenuLinkItem>
+        )}
         <DropdownMenuSeparator />
         <DropdownMenuLinkItem render={<Link href={versionsHref(workspaceId, moduleId)} />}>
           {t("model.switch.all")}

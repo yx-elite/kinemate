@@ -9,7 +9,6 @@ import {
   Group,
   HemisphereLight,
   InstancedMesh,
-  LoadingManager,
   type Material,
   Matrix4,
   Mesh,
@@ -17,11 +16,9 @@ import {
   PCFShadowMap,
   PerspectiveCamera,
   Plane,
-  PlaneGeometry,
   PMREMGenerator,
   Raycaster,
   Scene,
-  ShadowMaterial,
   SRGBColorSpace,
   type Texture,
   Vector2,
@@ -30,13 +27,11 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { GLTFLoader } from "three/addons/loaders/GLTFLoader.js";
-import { MeshoptDecoder } from "three/addons/libs/meshopt_decoder.module.js";
 import { type CameraPose, type CutPose, placeOf, poseIn, samePose, type ViewPose } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
 import { createFarShapes, type Standing, standingOf } from "./far-shapes.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
-import { createFloorGrid } from "./floor-grid.ts";
+import { createFloorGrid, createShadowFloor } from "./floor-grid.ts";
 import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
@@ -51,13 +46,14 @@ import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
-import { directionOf, easeInOut, leaning, turnToward, type ViewSide } from "./views.ts";
+import { directionOf, easeInOut, leaning, newAxes, turnToward, type ViewSide } from "./views.ts";
 import { createEase, createPace, sharpnessOf } from "./pace.ts";
 import { betweenFrames, FILM_SHAPE, type Frame, inBoxOf, pictureBeside, sameCover, sameFrame, toward, viewOffset } from "./picture-frame.ts";
 import { placedIn } from "./placed.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
 import { inSpareMoments } from "./spare-moments.ts";
 import { createShades, SUN_ONLY } from "./shades.ts";
+import { loadModel } from "./load-model.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
@@ -768,9 +764,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // The sun sees what everyone does, and the shades that cast the shadow while a cycle plays.
   key.shadow.camera.layers.enable(SUN_ONLY);
   const fill = new DirectionalLight(FILL_LIGHT.colour);
-  const floorShadow = new ShadowMaterial({ opacity: dark ? SHADOW.dark : SHADOW.light });
-  const floor = new Mesh(new PlaneGeometry(1, 1), floorShadow);
-  floor.receiveShadow = true;
+  const { mesh: floor, material: floorShadow } = createShadowFloor(dark ? SHADOW.dark : SHADOW.light);
   const grid = createFloorGrid(dark);
   let gridOn = false;
   let tellSquare: ((metres: number | null) => void) | undefined;
@@ -1625,14 +1619,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (pins.shown) pins.draw(camera, boxSize.width, boxSize.height);
     if (labels.shown) labels.draw(camera, boxSize.width, boxSize.height);
     dirty = glowed = viewed = false;
-    if (tellView) {
-      const at = camera.matrixWorld.elements;
-      const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
-      if (toldView.length === 0 || axes.some((value, index) => Math.abs(value - toldView[index]) > 1e-6)) {
-        toldView = axes;
-        tellView(axes);
-      }
-    }
+    const axes = tellView && newAxes(camera, toldView);
+    if (axes) tellView?.((toldView = axes));
   };
   const draw = (now: number) => {
     frame = requestAnimationFrame(draw);
@@ -2459,17 +2447,13 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
 
 /** Puts the model at `src` on the stage. */
 async function show(src: string, sameMachine: boolean) {
-    // The model file and the pictures packed inside it load. Anything else it points at, such as
-    // a web address in a file a teammate changed, never does: the loader gets an empty picture.
-    const inside = new LoadingManager().setURLModifier((url) => (url === src || url.startsWith("blob:") || url.startsWith("data:") ? url : "data:,"));
-    const loader = new GLTFLoader(inside).setMeshoptDecoder(MeshoptDecoder);
     const ticket = ++loads;
     const newest = (made: Object3D) => {
       if (ticket === loads) return;
       drop(made);
       throw new Error("A newer model, or none, took this one's place while it loaded.");
     };
-    const { scene: made } = await loader.loadAsync(src);
+    const made = await loadModel(src);
     newest(made);
     // Each mesh, shared or not, is one draw call for the graphics chip.
     let drawings = 0;

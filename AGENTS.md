@@ -37,9 +37,9 @@ libraries that apps import.
   over. See `docs/geometry.md`
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
-  showcase tour, also through the tour's camera. It never touches the disk. Its scene is
-  the workspace's frame: Z up, metres. See `docs/viewer.md`, also for how fast it is and how to
-  measure that again (`pnpm e2e:local`)
+  showcase tour, also through the tour's camera. `<ComparePreview>` shows two revisions of it in one
+  view. It never touches the disk. Its scene is the workspace's frame: Z up, metres. See
+  `docs/viewer.md`, also for how fast it is and how to measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
   what stays, and short codes in place of part names. See `docs/share.md`
 - `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
@@ -294,10 +294,11 @@ truth files say what moves and where each pin is; the score can't score them yet
     CAD program (`viewCube` in `@kinemate/design`). The other place blue is used is the motion
     arrows on the Motion page: see-through blue chevrons that flow along each belt and an arrow along
     each long slide or turn while it moves, with a soft glow, as in the product prototype (`stageArrow`).
-    They are drawn from the motion, never by hand, and never pass for the selection's lime. The rows of the
-    motion timeline have a colour each, soft tints of six hues (`--km-row-*`), so you can tell one row's steps from
-    its neighbour's. They say which row, never good or bad: its icons are in the text colour. The one other place
-    they show is the small dot of a tab group in the desktop app. The
+    They are drawn from the motion, never by hand, and never pass for the selection's lime. On the compare
+    page the parts that changed are amber, green or red on a plain clay machine (`stageCompare`), the same as the dots
+    in its list: pale, and in full only the one you chose. The rows of the motion timeline have a colour each,
+    soft tints of six hues (`--km-row-*`), so you can tell one row's steps from its neighbour's. They say which
+    row, never good or bad: its icons are in the text colour. The one other place they show is the small dot of a tab group in the desktop app. The
     Custom background tile shows a colour wheel with every hue, because it picks any colour.
   - The AI providers' logos keep their own brand colours, in light and dark, ready or not
     (`ProviderMark` in `components/provider-mark.tsx`, colours in `providerColours`). It is the one
@@ -544,7 +545,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     something that small into a pill), the time chip on the timeline 4 px, a step's bar on the
     timeline (`--radius-bar`), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`: buttons and fields), tab groups 10 px with
-    7 px parts (`choices`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
+    7 px parts (`choices`), a list's rows of two lines or more 10 px too (`row-tall`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
     padding), cards, floats and the shell 16 px (`--radius-xl`).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:

@@ -1,6 +1,5 @@
 "use client";
 
-import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tours, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
@@ -29,11 +28,9 @@ import { useChoice } from "@/components/look/use-choice";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
 import { RefreshCWIcon } from "@/components/icons/refresh-cw";
-import { XIcon } from "@/components/icons/x";
 import { Tag } from "@/components/tag";
 import { keysForFilm, useShortcut } from "@/lib/shortcuts";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from "@/components/ui/dialog";
 import { useDark } from "@/hooks/use-dark";
 import { barMoves } from "@/components/motion/prompt-bar";
 import { SparklesIcon } from "@/components/icons/sparkles";
@@ -56,10 +53,11 @@ import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart } from "./selected-part";
 import { OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { CARD_TITLE, STAGE_NOTE, STAGE_TOP } from "./stage-card";
-import { PanelEmpty, PanelHead, PanelProvider, usePanel } from "./panel";
+import { EmptyPanel, PanelHead, PanelProvider, usePanel } from "./panel";
 import { DockPlace, PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "./panel-frame";
 import { EDGE, shareStack } from "./panels";
 import { usePanels } from "./use-panels";
+import { StageDrawer } from "./stage-drawer";
 import { StageNav } from "./stage-nav";
 import type { StepFile } from "./version-switch";
 import { DisplayMenu } from "./display-menu";
@@ -438,7 +436,7 @@ export function ModelStage({
     />
   );
   /** The Display card's switches, saved on this computer. */
-  const { choices, choose } = useSavedChoices();
+  const { choices } = useSavedChoices();
   const { counters, floorGrid: grid, motionArrows, arrowSize, motionLabels } = choices;
   const counting = Object.values(counters).some(Boolean);
   /** What the picture costs, null until the first count comes. Only counted while a counter shows. */
@@ -446,7 +444,6 @@ export function ModelStage({
   /** Whether you may turn the camera below the floor, on this browser. Off until you turn it on. */
   const [belowKept, keepBelow] = useKept("km-below-floor");
   const belowFloor = belowKept === "on";
-  const showGrid = (on: boolean) => choose({ floorGrid: on });
   /** How wide the grid's smallest squares are that you can see, in metres. */
   const [square, setSquare] = useState<number | null>(null);
   const modelSrc = (file: "model.glb" | "model-far.glb", made: string) => `/api/${revisionApi(`model/${file}`)}?made=${encodeURIComponent(made)}`;
@@ -772,16 +769,7 @@ export function ModelStage({
               </Tool>
             )}
             <PlacementCard chosen={placement.chosen} placed={placement.placed} onChange={(change) => void placement.change(change)} onPick={facePick.start} view={view} />
-            <DisplayMenu
-              counters={counters}
-              onCounters={(next) => choose({ counters: next })}
-              grid={grid}
-              onGrid={showGrid}
-              smaller={hiding.smaller}
-              small={hiding.small}
-              onSmaller={hiding.hideSmaller}
-              onMotion={page === "motion"}
-            />
+            <DisplayMenu counts smallParts={{ under: hiding.smaller, hidden: hiding.small, onChange: hiding.hideSmaller }} onMotion={page === "motion"} />
           </StageTools>
         </Away>
       )}
@@ -971,18 +959,6 @@ const panelNames = (on: keyof typeof DETAILS_NAMES): PanelNames => ({
 const [TOP_ROOM, NOTE_ROOM, FOOT_ROOM] = [60, 44, 62];
 /** How wide the floating card of a step or a shot is, and the least free part that has room for the tour's small picture. */
 const [DETAILS_WIDTH, LEAST_FOR_PICTURE] = [300, 560];
-
-/** The title row and words of a docked panel while it has nothing to show, such as before you choose a part. */
-function EmptyPanel({ title, children }: { title: string; children: ReactNode }) {
-  return (
-    <>
-      <PanelHead>
-        <span className="flex-1" />
-      </PanelHead>
-      <PanelEmpty title={title}>{children}</PanelEmpty>
-    </>
-  );
-}
 
 /** The chat's bar as it waits and wide open: its width. And the room the readouts and the cube over them take at the stage's left. */
 const ASK_WIDE = 340;
@@ -1436,33 +1412,6 @@ function Away({ away, children }: { away: boolean; children: ReactNode }) {
     <div inert={away} className={cn("transition-[opacity,visibility]", GLIDE, away && "invisible opacity-0")}>
       {children}
     </div>
-  );
-}
-
-/**
- * A drawer over the stage on a phone, opened by a button over the tools, or by something else
- * through `open`. `close` names the button that shuts it. A dialog, so Escape closes it and focus stays inside while it is open.
- */
-function StageDrawer({ label, close, trigger, title, open, onOpenChange, children }: { label: string; close: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
-  return (
-    <Dialog open={open} onOpenChange={onOpenChange}>
-      {trigger && <DialogTrigger render={<Button variant="raised" size="sm" />}>{trigger}</DialogTrigger>}
-      <DialogPortal>
-        <DialogOverlay />
-        <DialogPrimitive.Popup
-          aria-label={label}
-          className="float fixed inset-x-2 bottom-2 z-50 flex max-h-[75dvh] flex-col overflow-hidden outline-none transition-transform duration-300 ease-out data-ending-style:translate-y-full data-starting-style:translate-y-full"
-        >
-          <div className="flex items-center pr-2.5">
-            <div className="flex h-band min-w-0 flex-1 items-center gap-2 px-4">{title}</div>
-            <DialogClose render={<Button variant="quiet" size="icon-sm" aria-label={close} />}>
-              <XIcon size={16} />
-            </DialogClose>
-          </div>
-          {children}
-        </DialogPrimitive.Popup>
-      </DialogPortal>
-    </Dialog>
   );
 }
 

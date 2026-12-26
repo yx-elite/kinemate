@@ -1,12 +1,12 @@
-import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { dot, type Move, movedPoint, type Point, turned } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
-import { changeCounts, changeLines } from "./change-lines.ts";
+import { changeCounts, changeLines, partChanges } from "./change-lines.ts";
 import { keepLook } from "./keep-look.ts";
 import { type KeptMotion, keepMotion, type Revisions, UPWARD } from "./keep-motion.ts";
 
-/** A person's work on a newer revision: the files, the questions with their suggested answers, and what else changed. */
-export type KeptWork = { machine: Machine; questions: UpdateQuestion[]; changes: ChangeLine[]; counts: ChangeCounts };
+/** A person's work on a newer revision: the files, the questions with their suggested answers, what else changed, each changed part by its path, and where the whole machine went in its file. */
+export type KeptWork = { machine: Machine; questions: UpdateQuestion[]; changes: ChangeLine[]; counts: ChangeCounts; parts: PartChanges; went: Move };
 
 /**
  * Carries the work on a machine onto a newer revision of it: its motion, look, saved views, tours and
@@ -21,6 +21,8 @@ export function keepWork(revisions: Revisions, { motion, look, placement }: Mach
     questions: kept.questions,
     changes: changeLines(kept),
     counts: changeCounts(kept),
+    parts: partChanges(kept),
+    went: kept.machineWent,
   };
 }
 

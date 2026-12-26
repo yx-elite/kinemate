@@ -20,9 +20,9 @@ function NumberChip({ id, tone }: { id: string; tone: "latest" | "older" | "wait
  * One revision or version in a list: its number chip, a title, a detail line, a tinted tag on the
  * newest, and an optional button after it. `below` is a line under it all, such as how far processing is.
  * A `faint` title stands for one that isn't there, such as "No note". `now` adds the accent tag of
- * the record the module is just like now. A `bad` one can't be read: its detail says why, in full.
+ * the record the module is just like now, and `inUse` a plain one for the STEP file the module is on while a newer one waits. A `bad` one can't be read: its detail says why, in full.
  */
-export function RecordRow({ id, title, faint, bad, detail, latest, now, action, below }: { id: string; title: string; faint?: boolean; bad?: boolean; detail: string; latest: boolean; now?: boolean; action?: ReactNode; below?: ReactNode }) {
+export function RecordRow({ id, title, faint, bad, detail, latest, now, inUse, action, below }: { id: string; title: string; faint?: boolean; bad?: boolean; detail: string; latest: boolean; now?: boolean; inUse?: boolean; action?: ReactNode; below?: ReactNode }) {
   return (
     <li className="flex flex-col gap-1.5 px-4 py-3">
       <div className="flex items-center gap-3.5">
@@ -42,6 +42,7 @@ export function RecordRow({ id, title, faint, bad, detail, latest, now, action, 
           </Tag>
         )}
         {now && <CurrentTag />}
+        {inUse && <Tag className="h-5 px-2 text-[11px] font-medium">{t("model.switch.inUse")}</Tag>}
         {action}
       </div>
       {below && <div className="pl-17.5 empty:hidden">{below}</div>}

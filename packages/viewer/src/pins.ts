@@ -14,6 +14,8 @@ export type Label = { text: string; paths: readonly string[]; at?: readonly [num
 /** A pin's round head and the stem under it, in pixels on screen. */
 const HEAD = 20;
 const STEM = 9;
+/** How high a pin stands over the point it marks. */
+export const PIN_HEIGHT = HEAD + STEM;
 
 /**
  * One marker's picture: the element laid over the 3D picture, where its foot is in it, in pixels
@@ -39,7 +41,7 @@ function element(style: Partial<CSSStyleDeclaration>): HTMLElement {
  * The page finds a pin by its number, such as to drop the number into the chat from it.
  */
 function pinPicture(pin: Pin): Picture {
-  const whole = element({ position: "absolute", left: "0", top: "0", width: `${HEAD}px`, height: `${HEAD + STEM}px`, willChange: "transform" });
+  const whole = element({ position: "absolute", left: "0", top: "0", width: `${HEAD}px`, height: `${PIN_HEIGHT}px`, willChange: "transform" });
   const stem = element({ position: "absolute", left: `${HEAD / 2 - 1}px`, top: `${HEAD - 2}px`, width: "2px", height: `${STEM + 2}px` });
   const head = element({ position: "absolute", left: "0", top: "0", width: `${HEAD}px`, height: `${HEAD}px`, borderRadius: "50%", display: "grid", placeItems: "center", fontWeight: "600", fontSize: `${pin.n > 9 ? 10 : 11}px`, lineHeight: "1", fontVariantNumeric: "tabular-nums", letterSpacing: "0" });
   head.textContent = String(pin.n);
@@ -50,7 +52,7 @@ function pinPicture(pin: Pin): Picture {
   whole.append(stem, head);
   return {
     whole,
-    foot: [HEAD / 2, HEAD + STEM],
+    foot: [HEAD / 2, PIN_HEIGHT],
     paint(dark) {
       const colours = stagePin[pin.lit ? "lit" : dark ? "dark" : "light"];
       head.style.background = stem.style.background = colours.disc;
@@ -164,18 +166,19 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
     /**
      * Moves each marker to where `camera` sees its point, on a picture `width` by `height` pixels.
      * Call it after every picture drawn. A marker stands on whole pixels, so its words never blur,
-     * and keeps its size however far the camera is. One behind the camera hides.
+     * and keeps its size however far the camera is. One behind the camera hides, and so
+     * does one `shows` says no to, by how far from the left and the top of the picture its point is.
      */
-    draw(camera: Camera, width: number, height: number) {
+    draw(camera: Camera, width: number, height: number, shows?: (item: T, x: number, y: number) => boolean) {
       /** The boxes of the pictures that step apart, placed so far: left, right, top, bottom. */
       const taken: [number, number, number, number][] = [];
-      for (const { picture, at, seen } of shown) {
+      for (const { item, picture, at, seen } of shown) {
         spot.copy(at).project(camera);
-        const inSight = seen && spot.z > -1 && spot.z < 1;
-        picture.whole.style.visibility = inSight ? "visible" : "hidden";
-        if (!inSight) continue;
         const x = Math.round(((spot.x + 1) / 2) * width);
         let y = Math.round(((1 - spot.y) / 2) * height);
+        const inSight = seen && spot.z > -1 && spot.z < 1 && (shows?.(item, x, y) ?? true);
+        picture.whole.style.visibility = inSight ? "visible" : "hidden";
+        if (!inSight) continue;
         const [wide, high] = picture.size?.() ?? [0, 0];
         if (wide > 0) {
           // A label that would cover one before it steps up over it, until it is clear, or down

@@ -7,17 +7,18 @@ import { type ReactNode, useRef } from "react";
 import { Button } from "@/components/ui/button";
 import { drawn } from "@/lib/drawn";
 import { CheckList, type Fasteners } from "./fasteners";
+import { FOOT_LINES } from "./stage-card";
 import { Tool } from "./stage-tools";
 import type { ShownHiding } from "./use-hidden-parts";
 
 /** The small button at the end of a line. */
-const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coarse:h-7";
+export const SLIM = "btn-slim h-5.5 shrink-0 px-1.5 text-(length:--fs-row) pointer-coarse:h-7";
 
 /** A number of parts in the full text colour, so it stands out from the words round it. */
-const strong = (words: string) => <span className="text-foreground tabular-nums">{words}</span>;
+export const strong = (words: string) => <span className="text-foreground tabular-nums">{words}</span>;
 
 /** One line of the foot, 27 px: an icon, the words, and the button that undoes it. `sub` lines up under the line above it. */
-function Line({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons?: ReactNode }) {
+export function FootLine({ icon, sub = false, children, buttons }: { icon?: ReactNode; sub?: boolean; children: ReactNode; buttons?: ReactNode }) {
   return (
     <div className={cn("flex min-h-6.75 items-center gap-2 pointer-coarse:min-h-9", sub && "pl-5")}>
       {icon}
@@ -45,7 +46,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
   const lines: ReactNode[] = [];
   if (hiding.only !== null) {
     lines.push(
-      <Line
+      <FootLine
         key="only"
         icon={icon(Focus)}
         buttons={
@@ -63,14 +64,14 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
             ),
           })}
         </span>
-      </Line>,
+      </FootLine>,
     );
   } else {
     // The parts you hid yourself, beside the fasteners, get their own line first.
     const yours = hiding.count > hiding.fasteners;
     if (yours)
       lines.push(
-        <Line
+        <FootLine
           key="yours"
           icon={icon(EyeOff)}
           buttons={
@@ -82,12 +83,12 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           }
         >
           {drawn("model.hidden.parts", { count: hiding.count, parts: strong(t("counts.parts", { count: hiding.count })) })}
-        </Line>,
+        </FootLine>,
       );
     if (hasFasteners) {
       const hidden = hiding.fasteners > 0;
       lines.push(
-        <Line
+        <FootLine
           key="fasteners"
           sub={yours && hidden}
           icon={yours && hidden ? undefined : icon(hidden ? EyeOff : Eye)}
@@ -98,20 +99,20 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
           }
         >
           {hidden ? drawn(yours ? "model.hidden.ofThem" : "model.hidden.fasteners", { count: hiding.fasteners, number: strong(numberText(hiding.fasteners)) }) : t("model.hidden.shown")}
-        </Line>,
+        </FootLine>,
       );
     }
     // The parts Kinemate isn't sure of, on a line of their own, so the line above keeps its words.
     if (checkButton)
       lines.push(
-        <Line key="check" icon={icon(CircleHelp)} buttons={checkButton}>
+        <FootLine key="check" icon={icon(CircleHelp)} buttons={checkButton}>
           {drawn("model.hidden.maybe", { count: check.length, number: strong(numberText(check.length)) })}
-        </Line>,
+        </FootLine>,
       );
   }
   if (lines.length === 0) return null;
   return (
-    <div ref={foot} role="status" aria-label={t("model.hidden.name")} className="flex shrink-0 flex-col border-t py-1 pr-2 pl-3 text-(length:--fs-row) text-muted-foreground">
+    <div ref={foot} role="status" aria-label={t("model.hidden.name")} className={FOOT_LINES}>
       {lines}
     </div>
   );

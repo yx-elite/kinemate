@@ -9,11 +9,12 @@ import { useBox } from "@/hooks/use-box";
 import { useKept } from "@/hooks/use-kept";
 import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useRoomy } from "@/hooks/use-roomy";
-import { CORNERS_KEY, type Drop, EDGE, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP } from "./panels";
+import { CORNERS_KEY, type Drop, EDGE, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP, without } from "./panels";
 
-export type StagePage = "model" | "look" | "motion";
+export type StagePage = "model" | "look" | "motion" | "compare";
 export type Point = { x: number; y: number };
 const SIDES = ["left", "right"] as const;
+const ALL_HERE: readonly PanelId[] = [];
 
 const parsed = <T,>(text: string | null, or: T): T => {
   try {
@@ -31,15 +32,17 @@ const parsed = <T,>(text: string | null, or: T): T => {
  * places wait for a wider one.
  *
  * `here` says which panels have something to show now. `bottom` is how much of the stage the
- * timeline takes. `linked`: the page opened from a link to one part, whose details then show.
+ * timeline takes. `linked`: the page opened from a link to one part, whose details then show. `lacks`:
+ * the panels this page never has. They take no room here, and keep their places on the other pages. Give the same list each time.
  */
-export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }: { page: StagePage; linked: boolean; phone: boolean; stage: RefObject<HTMLElement | null>; bottom: number; here: (id: PanelId) => boolean; /** Hears that you let a panel float. */ onFloat?: (id: PanelId) => void }) {
+export function usePanels({ page, linked, phone, stage, bottom, here, lacks = ALL_HERE, onFloat }: { page: StagePage; linked: boolean; phone: boolean; stage: RefObject<HTMLElement | null>; bottom: number; here: (id: PanelId) => boolean; lacks?: readonly PanelId[]; /** Hears that you let a panel float. */ onFloat?: (id: PanelId) => void }) {
   const { choices, choose } = useSavedChoices();
   const { covers } = useFold();
   const roomy = useRoomy();
   const docks = roomy && !phone;
   const saved = choices.panels;
-  const places = useMemo(() => (docks ? saved : placesFor("float")), [docks, saved]);
+  const all = useMemo(() => (docks ? saved : placesFor("float")), [docks, saved]);
+  const places = useMemo(() => without(all, lacks), [all, lacks]);
   /** The panels you opened, the last one first: of the panels that share a place, the first of these is in front. */
   const [recent, setRecent] = useState<readonly PanelId[]>(page === "look" || linked ? ["details"] : []);
   const [chatFloats, setChatFloats] = useState(false);
@@ -111,7 +114,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
     if (drop.to === "stay") return;
     // The page is drawn anew before the next picture, so a floating card never shows at its old place for a moment.
     flushSync(() => {
-      const next = moved(places, id, drop);
+      const next = moved(all, id, drop);
       if (drop.to === "float") {
         keepAt(JSON.stringify({ ...at, [id]: corner }));
         if (id === "chat") setChatFloats(true);
@@ -120,7 +123,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, onFloat }:
         fold(drop.to, false);
         setRecent((now) => [id, ...now.filter((other) => other !== id)]);
       }
-      if (JSON.stringify(next) !== JSON.stringify(places)) choose({ panels: next });
+      if (JSON.stringify(next) !== JSON.stringify(all)) choose({ panels: next });
     });
   };
   return {

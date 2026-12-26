@@ -1,4 +1,4 @@
-import type { ChangeCounts, ChangeLine } from "@kinemate/schema";
+import type { ChangeCounts, ChangeLine, PartChanges } from "@kinemate/schema";
 import { movedPoint, type Move } from "@kinemate/schema/moves";
 import type { KeptMotion } from "./keep-motion.ts";
 import { placesOf } from "./pair-up.ts";
@@ -37,7 +37,7 @@ const groupAround = (path: string) => (holderOf(path)?.includes("/") ? holderOf(
 export function changeLines({ match, older, newer, fates, asked, drawnElsewhere, machineWent }: KeptMotion): ChangeLine[] {
   const lines: ChangeLine[] = [];
   const told = Map.groupBy([...fates.values()].filter(({ old, now }) => !asked.has(old.path) && !asked.has(now?.path ?? "")), saidOf);
-  const line = (kind: Kind, parts: readonly Fate[], more: Pick<ChangeLine, "by" | "turned"> = {}) => {
+  const line = (kind: Kind, parts: readonly Fate[], more: Pick<ChangeLine, "by" | "turned" | "grew"> = {}) => {
     const [old, now] = [named(parts.map((fate) => fate.old.path), older, { most: true }), named(parts.map((fate) => fate.now!.path), newer, { most: true })];
     lines.push({ kind, old, new: now, parts: parts.length, ...more });
   };
@@ -62,7 +62,10 @@ export function changeLines({ match, older, newer, fates, asked, drawnElsewhere,
     const parts = new Map((told.get(kind) ?? []).map((fate) => [fate.now!.path, fate]));
     // A sub-assembly has a line of its own, and so has a part that is in none.
     const names = named(parts.keys(), newer, { most: true });
-    for (const same of Map.groupBy(names, (name) => (newer.part.has(name) ? (groupAround(name) ?? name) : name)).values()) line(kind, same.flatMap(newer.under).flatMap((part) => parts.get(part) ?? []));
+    for (const same of Map.groupBy(names, (name) => (newer.part.has(name) ? (groupAround(name) ?? name) : name)).values()) {
+      const alike = same.flatMap(newer.under).flatMap((part) => parts.get(part) ?? []);
+      line(kind, alike, kind === "reshaped" && alike.length === 1 ? grownBy(alike[0]!) : {});
+    }
   }
 
   const said = new Set(lines.flatMap((one) => one.new));
@@ -74,6 +77,13 @@ export function changeLines({ match, older, newer, fates, asked, drawnElsewhere,
   for (const parts of clusters(match.removed.parts.filter((part) => !asked.has(part)), older)) lines.push({ kind: "removed", old: named(parts, older), new: [], parts: parts.length });
   for (const parts of clusters(match.added.parts.filter((part) => !asked.has(part)), newer)) lines.push({ kind: "added", old: [], new: named(parts, newer), parts: parts.length });
   return lines.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.parts - a.parts);
+}
+
+/** How much longer the box of a part with a new shape got, when a side of it did by a tenth of a millimetre or more. */
+function grownBy({ old, now }: Fate): Pick<ChangeLine, "grew"> {
+  const side = ({ box: [least, most] }: Fate["old"], axis: 0 | 1 | 2) => most[axis] - least[axis];
+  const by = tidy(([0, 1, 2] as const).map((axis) => side(now!, axis) - side(old, axis)) as unknown as Point);
+  return by.some((one) => Math.abs(one) >= 0.1) ? { grew: [...by] } : {};
 }
 
 /** `parts` that only one revision has, together when they touch or one sub-assembly holds them and others too. */
@@ -93,4 +103,11 @@ export function changeCounts({ match, older, fates }: KeptMotion): ChangeCounts 
   const count = (kind: Kind) => said.filter((one) => one === kind).length;
   const [moved, reshaped, removed] = [count("moved"), count("reshaped"), match.removed.parts.length];
   return { same: older.part.size - moved - reshaped - removed, moved, reshaped, added: match.added.parts.length, removed };
+}
+
+/** Each part that changed, by its path: the same parts that `changeCounts` counts. */
+export function partChanges({ match, fates }: KeptMotion): PartChanges {
+  const said = Map.groupBy(fates.values(), saidOf);
+  const pairs = (kind: Kind) => (said.get(kind) ?? []).map(({ old, now }): [string, string] => [old.path, now!.path]);
+  return { moved: pairs("moved"), reshaped: pairs("reshaped"), added: [...match.added.parts], removed: [...match.removed.parts] };
 }

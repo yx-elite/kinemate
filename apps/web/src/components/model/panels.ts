@@ -31,6 +31,14 @@ export function shareStack(places: PanelPlaces, one: PanelId, other: PanelId) {
   return side !== null && stackOf(places, side, one) === stackOf(places, side, other);
 }
 
+/** The places as a page shows them that has no panel of `ids`, such as one with no chat. The places themselves stay as they are, for the other pages. */
+export function without(places: PanelPlaces, ids: readonly PanelId[]): PanelPlaces {
+  if (ids.length === 0) return places;
+  const kept = (stack: readonly PanelId[]) => stack.filter((id) => !ids.includes(id));
+  const side = (stacks: PanelPlaces["left"]) => stacks.map(kept).filter((stack) => stack.length > 0);
+  return { left: side(places.left), right: side(places.right), float: kept(places.float) };
+}
+
 /** The ready-made places these are, or null for places of your own. */
 export function layoutOf(places: PanelPlaces): PanelLayout | null {
   const same = JSON.stringify(plain(places));

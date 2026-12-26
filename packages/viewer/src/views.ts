@@ -1,4 +1,4 @@
-import { Quaternion, Vector3 } from "three";
+import { type Camera, Quaternion, Vector3 } from "three";
 
 /**
  * A side to look at the model from, in the workspace's frame: X to the right, Y away from you,
@@ -53,4 +53,11 @@ export function turnToward(from: Vector3, to: Vector3, t: number): Vector3 {
   // the camera goes round the machine.
   if (from.dot(to) < -1 + 1e-9 && Math.abs(from.z) < 1) whole.setFromAxisAngle(UP.clone().addScaledVector(from, -from.z).normalize(), Math.PI);
   return from.clone().applyQuaternion(new Quaternion().slerp(whole, t));
+}
+
+/** Which way `camera` looks, as a view cube takes it: its three axes one after another. Null while they are still `told`, the ones the cube has. */
+export function newAxes(camera: Camera, told: readonly number[]): number[] | null {
+  const at = camera.matrixWorld.elements;
+  const axes = [at[0], at[1], at[2], at[4], at[5], at[6], at[8], at[9], at[10]];
+  return told.length === 0 || axes.some((value, index) => Math.abs(value - told[index]!) > 1e-6) ? axes : null;
 }

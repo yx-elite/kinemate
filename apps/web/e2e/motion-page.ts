@@ -8,8 +8,8 @@ import { choose, openAndBuild, preview, ready } from "./helpers";
 // The Motion page as the browser tests see it: the chat with Kinora, the timeline and the step card.
 // Shared by the stand-in tests (motion.spec.ts) and the real tries (kinora-real.spec.ts).
 
-/** A test machine built from code: "conveyor", or "cell", the pick-and-place cell that is no conveyor. */
-type Machine = "conveyor" | "cell";
+/** A test machine built from code: "conveyor", or "cell", the pick-and-place cell that is no conveyor. "cell-rev02" is that cell after a designer's changes. */
+type Machine = "conveyor" | "cell" | "cell-rev02";
 
 /** A test machine's STEP file and its truth file. */
 export const machineFiles = (machine: Machine) => ({ step: path.join(testMachines, `test-${machine}.step`), truth: path.join(testMachines, `test-${machine}.truth.json`) });

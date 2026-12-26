@@ -2,6 +2,7 @@
 
 import { type ModuleJob, RevisionRow } from "@kinemate/schema";
 import { t } from "@kinemate/words";
+import Link from "next/link";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -12,14 +13,18 @@ import { XIcon } from "@/components/icons/x";
 import { SectionCard } from "@/components/section-card";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
-import { moduleApi } from "@/lib/hrefs";
+import { compareHref, moduleApi } from "@/lib/hrefs";
 import { fileSize } from "@/lib/file-size";
 import { importStep, isStepFile } from "@/lib/import-step";
 import { onVersionsChanged } from "@/lib/module-signals";
+import { waitingFile } from "@/lib/waiting-file";
 import { useBuilder } from "@/components/builder-state";
+import { isProcessed } from "@/components/machine/processed";
+import { buttonVariants } from "@/components/ui/button";
 import { ProcessingCard } from "./processing-card";
 import { madeBy, RecordList, RecordRow } from "./record-row";
 import { RevisionStatus } from "./revision-status";
+import { WaitingFile } from "./waiting-file";
 import { isLive, revisionJob, useModuleJobs } from "./use-module-jobs";
 
 /** An import on its way: the file, how much has gone (0 to 1), and how to cancel it. */
@@ -69,6 +74,8 @@ export function SourceFiles({
     seen.current = ids;
   });
   const running = jobs.find(isLive);
+  const on = revisions?.find(({ current }) => current)?.id;
+  const waiting = revisions && waitingFile(revisions, on);
 
   async function importFile(file: File) {
     if (importing) return;
@@ -82,6 +89,7 @@ export function SourceFiles({
       const onProgress = (sent: number) => setImporting((current) => current && { ...current, sent });
       const result = await importStep(workspaceId, moduleId, file, { onProgress, signal: cancel.signal });
       if (result.kind === "same") toast(t("workspace.files.same", { revision: result.revision.id }));
+      else if (result.revision.waits && on) toast.success(t("compare.imported", { revision: result.revision.id, current: on }));
       else toast.success(t("workspace.files.imported", { revision: result.revision.id }));
       // The import queued the scan and the processing, so show them at once.
       void read();
@@ -131,8 +139,23 @@ export function SourceFiles({
               id={revision.id}
               title={revision.fileName}
               detail={`${fileSize(revision.bytes)} · ${madeBy(revision.importedBy, revision.importedAt)}`}
-              latest={latest}
-              below={<RevisionStatus revision={revision} job={revisionJob(jobs, revision.id)} canEdit={canEdit} busy={busy} onStart={(kind) => start(kind, revision.id)} onCancel={cancel} />}
+              latest={latest && !waiting}
+              inUse={waiting ? revision.current : undefined}
+              action={
+                revision === waiting &&
+                isProcessed(revision) && (
+                  <Link href={compareHref(workspaceId, moduleId)} className={buttonVariants({ size: "sm" })}>
+                    <span>{t("compare.open")}</span>
+                  </Link>
+                )
+              }
+              below={
+                revision === waiting && isProcessed(revision) ? (
+                  <WaitingFile workspaceId={workspaceId} moduleId={moduleId} revision={revision.id} />
+                ) : (
+                  <RevisionStatus revision={revision} job={revisionJob(jobs, revision.id)} canEdit={canEdit} busy={busy} onStart={(kind) => start(kind, revision.id)} onCancel={cancel} />
+                )
+              }
             />
           )}
         />

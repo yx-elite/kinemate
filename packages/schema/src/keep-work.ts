@@ -96,9 +96,36 @@ export const ChangeLine = z.object({
   /** For "moved": how far they went, in mm, and whether they look turned too. Left out of the line of those that each went another way. */
   by: Vector.optional(),
   turned: z.literal(true).optional(),
+  /** For one "reshaped" part: how much longer its box got along x, y and z, in mm. Left out when no side is longer or shorter. */
+  grew: Vector.optional(),
 });
 export type ChangeLine = z.infer<typeof ChangeLine>;
 
 /** How many parts are the same, went somewhere else, have a new shape, are new, and are gone. A part with a new shape in a new place counts once, as a new shape. */
 export const ChangeCounts = z.object({ same: z.int(), moved: z.int(), reshaped: z.int(), added: z.int(), removed: z.int() });
 export type ChangeCounts = z.infer<typeof ChangeCounts>;
+
+/** Two paths of one part: in the older revision, and in the newer one. */
+const Pair = z.tuple([Path, Path]);
+/** Each part that changed, by its path, for a 3D view that colours them one by one. Each part counts once, as in `ChangeCounts`. */
+export const PartChanges = z.object({ moved: z.array(Pair), reshaped: z.array(Pair), added: z.array(Path), removed: z.array(Path) });
+export type PartChanges = z.infer<typeof PartChanges>;
+
+/** What a module becomes on a newer revision, as the compare page shows it before anything is saved. */
+export const UpdatePreview = z.object({
+  /** The revision the module is on, and the newer one. */
+  from: z.string(),
+  to: z.string(),
+  questions: z.array(UpdateQuestion),
+  changes: z.array(ChangeLine),
+  counts: ChangeCounts,
+  parts: PartChanges,
+  /** Where the whole machine went in its file: a turn and a shift in mm, as the three rows of a matrix. */
+  went: z.array(z.number()).length(12),
+  /** How many things of the machine move, and how many of them carry over with no question. */
+  things: z.int(),
+  carried: z.int(),
+  /** Whether a draft of Kinora's waits to be accepted. The update ends it: only the accepted motion carries over. */
+  draft: z.boolean(),
+});
+export type UpdatePreview = z.infer<typeof UpdatePreview>;

@@ -54,12 +54,17 @@ export function PanelHead({ fold = t("model.panels.foldThis"), close, onClose, c
   );
 }
 
-/** What a docked panel says while it has nothing to show, such as before you choose a step. */
-export function PanelEmpty({ title, children }: { title: string; children: ReactNode }) {
+/** A docked panel while it has nothing to show, such as before you choose a part: its title row, and in the middle what to do. */
+export function EmptyPanel({ title, children }: { title: string; children: ReactNode }) {
   return (
-    <div className="m-auto flex max-w-56 flex-col gap-0.5 p-4 text-center text-(length:--fs-row) leading-4.5 text-muted-foreground">
-      <p className={cn(CARD_TITLE, "text-foreground")}>{title}</p>
-      <p>{children}</p>
-    </div>
+    <>
+      <PanelHead>
+        <span className="flex-1" />
+      </PanelHead>
+      <div className="m-auto flex max-w-56 flex-col gap-0.5 p-4 text-center text-(length:--fs-row) leading-4.5 text-muted-foreground">
+        <p className={cn(CARD_TITLE, "text-foreground")}>{title}</p>
+        <p>{children}</p>
+      </div>
+    </>
   );
 }

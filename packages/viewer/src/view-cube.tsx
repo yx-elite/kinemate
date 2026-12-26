@@ -20,7 +20,7 @@ const FACES = ["front", "back", "left", "right", "top", "bottom"] as const;
  * `glass` lets you see through it. For the keyboard and screen readers, each face is also a button
  * no one sees.
  */
-export function ViewCube({ view, dark, glass = true, className }: { view: RefObject<PreviewHandle | null>; dark: boolean; glass?: boolean; className?: string }) {
+export function ViewCube({ view, dark, glass = true, className }: { view: RefObject<Pick<PreviewHandle, "viewFrom" | "watchView"> | null>; dark: boolean; glass?: boolean; className?: string }) {
   const drawing = useRef<HTMLDivElement>(null);
   const widget = useRef<CubeWidget>(null);
   const atStart = useRef({ dark, glass });
