@@ -125,6 +125,12 @@
   }
 }
 
+/* An `item` of two lines or more, such as a change of a new STEP file: a rounder corner, as the corner of a
+   one-line row looks square on a box that tall. */
+@utility row-tall {
+  --item-corner: calc(var(--radius-lg) + 2px);
+}
+
 /* The button at the end of a slim line, such as those under the parts tree: 22 px high, with a corner to match. */
 @utility btn-slim {
   --btn-radius: var(--radius-md);

@@ -170,7 +170,7 @@ const Group = ({ head, children }: { head: ReactNode; children: ReactNode }) => 
 function Row({ on, lead, title, under, answer, aside, onClick }: { on: boolean; lead: ReactNode; title: string; under: string; answer?: string; aside?: string; onClick: () => void }) {
   return (
     <li>
-      <button type="button" aria-pressed={on} onClick={onClick} className="item grid w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-1.5 py-0.75 text-left text-(length:--fs-row) leading-4.5 text-muted-foreground tabular-nums">
+      <button type="button" aria-pressed={on} onClick={onClick} className="item row-tall grid w-full min-w-0 grid-cols-[1rem_minmax(0,1fr)] gap-x-2 px-1.5 py-0.75 text-left text-(length:--fs-row) leading-4.5 text-muted-foreground tabular-nums">
         <span className="grid h-5 place-items-center">{lead}</span>
         <span className="line-clamp-2 text-(length:--fs-name) leading-5 text-foreground">{title}</span>
         <span className="col-start-2 flex min-w-0 items-baseline gap-3">
