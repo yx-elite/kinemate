@@ -182,6 +182,18 @@ describe("changes", () => {
     const smaller = { ...proposal, groups: proposal.groups.filter(({ id }) => id !== "stop1"), cycle: [] };
     expect(mergeProposal(updated, "p002", proposal).toCheck).toEqual([stop, belt]);
     expect(mergeProposal(updated, "p002", smaller).toCheck).toEqual([belt]);
+    // Taking its steps one by one ends the same way as Accept all.
+    expect(acceptSteps(MotionFile.parse({ ...updated, steps: [] }), mergeProposal({ ...updated, steps: [] }, "p002", smaller), []).toCheck).toEqual([belt]);
+
+    // Where a slide must stop is about a hand-over: without its thing or its step, nothing is left to check.
+    const reach = { id: "reach:take:stop1", things: ["stop1"], asks: "reach" as const, does: "takes" as const, thing: "pallet", passes: ["take"], steps: [], travel: 20, to: 0, off: [3, 0, 0] as [number, number, number], suggested: 0 };
+    const pallet = { id: "pallet", name: "Pallet", parts: ["Line/Pallet"], evidence: "It stands on the belt.", sure: "high" as const, kind: "carried" as const };
+    const take = { id: "take", do: "pass" as const, thing: "pallet", to: "stop1", start: { first: true as const }, time: 0.1, why: "It takes the pallet." };
+    const handsOver = { ...proposal, groups: [...proposal.groups, pallet], cycle: [...proposal.cycle, take] };
+    const asked = { ...motion, toCheck: [reach] };
+    expect(mergeProposal(asked, "p002", handsOver).toCheck).toEqual([reach]);
+    expect(mergeProposal(asked, "p002", { ...handsOver, cycle: proposal.cycle }).toCheck).toBeUndefined();
+    expect(mergeProposal(asked, "p002", proposal).toCheck).toBeUndefined();
   });
 
   it("says where a group stands as a move starts, and which steps would wait in a loop", () => {

@@ -1,7 +1,8 @@
 import { type Group, LookFile, MotionFile, placesOf, type UpdateAnswers } from "@kinemate/schema";
+import type { Move } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { describe, expect, test } from "vitest";
-import { keepWork } from "./keep-work.ts";
+import { keepWork, placed } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
 import type { Point } from "./part-tree.ts";
 import { add, ARM, before, cell, type Change, film, known, machine, motion, move, moved, playsAsBefore, revised, screw, SLIDE, swung, update } from "./test-cell.ts";
@@ -275,4 +276,23 @@ test("a whole machine that turned in its file takes its views, its front and its
   // One cabinet that stayed where it was: then the machine didn't turn as one.
   const cabinet = turned.map((part, at) => (part.path.includes("Cabinet") ? cell[at]! : part));
   expect(update(cabinet, { work: { ...machine, look } }).machine.look.views).toEqual(look.views);
+});
+
+test("a very short travel that gets longer still starts at its start", () => {
+  const rail: Placed = { path: "Cell/Unit (SUB):1/Rail:1", shape: block([1000, 60, 40], { name: "Rail" }), at: [0, 0, 0] };
+  const pin = (long: number): Placed => ({ path: "Cell/Unit (SUB):1/Pin:1", shape: block([long, 20, 20], { name: "Pin" }), at: [0, 60, 0] });
+  const groups = [{ id: "pin", name: "Pin", kind: "slide", parts: [pin(80).path], axis: [1, 0, 0], travel: 0.5, modelledAt: 0 }];
+  const steps = [move("out", "pin", 0.5, { first: true }), move("back", "pin", 0, { after: "out" })];
+  const { motion: now } = carried([base, rail, pin(80)], [base, rail, pin(120)], groups, steps, { answers: { "travel:pin": 1 } });
+  expect(now.groups[0]).toMatchObject({ travel: 1, modelledAt: 0 });
+  expect(now.steps).toMatchObject([{ to: 1 }, { to: 0 }]);
+});
+
+test("a machine laid on its side keeps what is up, also when its front points between two sides", () => {
+  // Up is +Y in the newer file, and the front points halfway between -X and +Z.
+  const half = Math.SQRT1_2;
+  const kept = keepWork({ match: matchParts(before, before), before, after: before, up: "z" }, { ...machine, placement: { format: 1, up: "z", front: "-y", floor: 0 } });
+  expect(kept.machine.placement).toEqual({ format: 1, up: "z", front: "-y", floor: 0 });
+  const went: Move = [-half, half, 0, 0, 0, 0, 1, 0, half, half, 0, 0];
+  expect(placed({ format: 1, up: "z", front: "-y", floor: 0 }, "z", { machineWent: went, up: "y" })).toEqual({ format: 1, up: "y", floor: 0 });
 });

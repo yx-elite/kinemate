@@ -615,6 +615,7 @@ export function createRuns({
           if (ended.aborted) return null;
           // Its parts are those the run looks at. A restore or an update meanwhile can have others.
           if ((await switchMark(held.root, held.moduleId)) !== (inputs.mark ?? "")) throw new ModuleSwitchedError();
+          if (ended.aborted) return null;
           const work = made.write();
           applying.add(work);
           try {

@@ -25,13 +25,14 @@ export function keepWork(revisions: Revisions, { motion, look, placement }: Mach
 }
 
 /** The floor goes with the whole machine, and when the machine turned in its file, so do its front and what is up. */
-function placed(placement: PlacementFile, was: Up, { machineWent, up }: Pick<KeptMotion, "machineWent" | "up">): PlacementFile {
+export function placed(placement: PlacementFile, was: Up, { machineWent, up }: Pick<KeptMotion, "machineWent" | "up">): PlacementFile {
   const { floor, ...rest } = placement;
   const above = ([x, y, z]: Point): Point => [x * (floor ?? 0), y * (floor ?? 0), z * (floor ?? 0)];
   const stands: PlacementFile = { ...rest, ...(floor !== undefined && { floor: dot(movedPoint(machineWent, above(UPWARD[was])), UPWARD[up]) }) };
   const front = sideAfter(machineWent, placedBy(placement, was).front);
-  // The floor of a machine that lies on its side in the newer file isn't known.
-  if (!front || !SIDES[up].includes(front)) return stands;
+  if (front && !SIDES[up].includes(front)) return stands;
+  // Between two sides there is no front to name, but what is up is known.
+  if (!front) return up === was ? stands : { format: 1, up, ...(stands.floor !== undefined && { floor: stands.floor }) };
   return front === placedBy(placement, was).front && up === was ? stands : { ...stands, up, front };
 }
 

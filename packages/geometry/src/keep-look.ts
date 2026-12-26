@@ -80,17 +80,23 @@ function cutAfter(move: Move, { normal, at }: SectionCut): SectionCut {
 /** A part's material goes to every copy of its shape, so when the copy it was chosen on is gone, another one that is still there keeps it. */
 function byPartNow({ older, fates, say }: KeptMotion, byPart: NonNullable<Materials["byPart"]>): NonNullable<Materials["byPart"]> {
   const from = say(new Map(Object.keys(byPart).map((path) => [path, path])));
-  const now = Object.fromEntries([...from].map(([path, old]) => [path, byPart[old]!]));
-  const left = new Set(from.values());
-  for (const [path, choice] of Object.entries(byPart)) {
-    if (left.has(path)) continue;
+  const names = Map.groupBy(from.keys(), (path) => from.get(path)!);
+  /** Copies that are still there of the parts at `path`, with no choice of their own. */
+  const copiesOf = (path: string) => {
     const shapes = new Set(older.under(path).map((part) => older.part.get(part)!.shape));
-    for (const shape of shapes) {
-      const copy = [...fates.values()].find(({ old, now: is }) => is && old.shape === shape)?.now;
-      if (copy) now[copy.path] ??= choice;
+    return [...shapes].flatMap((shape) => [...fates.values()].find(({ old, now }) => now && old.shape === shape)?.now?.path ?? []).filter((copy) => !from.has(copy));
+  };
+  // The last choice for a shape shows, a sub-assembly's before a part's (`inDrawingOrder` in the viewer). One that
+  // came apart is a choice for parts now, so they are written in that order.
+  const depth = (path: string) => (older.part.has(path) ? Infinity : path.split("/").length);
+  const now = new Map<string, NonNullable<Materials["byPart"]>[string]>();
+  for (const path of Object.keys(byPart).sort((a, b) => (depth(a) === depth(b) ? 0 : depth(a) - depth(b)))) {
+    for (const name of names.get(path) ?? copiesOf(path)) {
+      now.delete(name);
+      now.set(name, byPart[path]!);
     }
   }
-  return now;
+  return Object.fromEntries(now);
 }
 
 /** The answers about fasteners go by a part's name, so a part with a new name takes its answer along. */
