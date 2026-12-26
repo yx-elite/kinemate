@@ -21,32 +21,35 @@ export function SettingsCard({ title, description, actions, turn, children }: { 
 /**
  * One column: a title (with optional tag and right-aligned quiet action), calm description, and the control or value underneath.
  * A row with only a title and an action is one line: the action sits beside the title, as tall as its line.
+ * A `wide` action, such as a row of pictures, starts level with the title, and goes under the words where there is no room beside them.
  */
 export function SettingsRow({
   label,
   tag,
   description,
   action,
+  wide = false,
   children,
 }: {
   label: string;
   tag?: ReactNode;
   description?: string;
   action?: ReactNode;
+  wide?: boolean;
   children?: ReactNode;
 }) {
   const short = !description && !children;
   return (
     <div className="flex flex-col gap-2.5 px-4 py-4">
-      <div className="flex items-center justify-between gap-4">
-        <div className="flex min-w-0 flex-col gap-0.5">
+      <div className={cn("flex justify-between gap-4", wide ? "flex-wrap items-start gap-y-2.5" : "items-center")}>
+        <div className={cn("flex min-w-0 flex-col gap-0.5", wide && "min-h-(--control) justify-center")}>
           <dt className="flex flex-wrap items-center gap-2 text-sm font-medium text-foreground">
             <span>{label}</span>
             {tag}
           </dt>
           {description && <p className="text-[13px] leading-5 text-muted-foreground">{description}</p>}
         </div>
-        {action && <div className={cn("shrink-0", short && "-my-1")}>{action}</div>}
+        {action && <div className={wide ? "max-w-full" : cn("shrink-0", short && "-my-1")}>{action}</div>}
       </div>
       {children && <dd className="min-w-0 text-sm break-words">{children}</dd>}
     </div>

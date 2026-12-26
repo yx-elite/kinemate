@@ -252,19 +252,50 @@
   }
 }
 
-/* A small picture of the stage and its panels, for the choice in Settings. */
-@utility tiny-stage {
-  overflow: hidden;
-  border-radius: var(--radius-md);
-  background-color: color-mix(in oklab, var(--km-hover) 70%, var(--km-surface));
-  box-shadow: 0 0 0 1px var(--edge);
+/* A small picture of the page and its panels, for the choice in Settings (`LayoutPicture`): the edge round it, and the colours in it. */
+@utility tiny-frame {
+  border-radius: var(--radius-lg);
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px var(--edge);
+  }
 }
-@utility tiny-panel {
-  background-color: var(--km-surface);
-  box-shadow: 0 0 0 1px var(--km-line-strong);
-}
-@utility tiny-float {
-  border-radius: 3px;
+@utility tiny-page {
+  clip-path: inset(0 round var(--radius-lg));
+  --tiny-ground: color-mix(in oklab, var(--km-line-strong) 30%, var(--km-bg));
+  --tiny-field: var(--fill-stage);
+  --tiny-panel: var(--km-surface);
+  --tiny-line: var(--km-line);
+  --tiny-title: var(--km-muted);
+  --tiny-word: color-mix(in oklab, var(--km-muted) 55%, var(--km-surface));
+  --tiny-faint: color-mix(in oklab, var(--km-muted) 28%, var(--km-surface));
+  --tiny-stage: var(--fill-stage);
+  --toy-top: color-mix(in oklab, var(--km-row-grey) 12%, var(--km-surface));
+  --toy-left: color-mix(in oklab, var(--km-row-grey) 24%, var(--km-surface));
+  --toy-right: color-mix(in oklab, var(--km-row-grey) 36%, var(--km-surface));
+  --toy-load-top: var(--km-surface);
+  --toy-load-left: color-mix(in oklab, var(--km-row-grey) 9%, var(--km-surface));
+  --toy-load-right: color-mix(in oklab, var(--km-row-grey) 18%, var(--km-surface));
+  --toy-line: color-mix(in oklab, var(--km-row-grey) 72%, var(--km-surface));
+  --toy-shadow: color-mix(in oklab, var(--km-row-grey) 14%, var(--fill-stage));
+  @variant dark {
+    --tiny-ground: var(--km-bg);
+    --tiny-panel: color-mix(in oklab, var(--km-hover) 30%, var(--km-surface));
+    --tiny-line: var(--km-divider);
+    --tiny-word: color-mix(in oklab, var(--km-muted) 45%, var(--km-surface));
+    --tiny-faint: color-mix(in oklab, var(--km-muted) 25%, var(--km-surface));
+    --toy-top: color-mix(in oklab, var(--km-row-grey) 52%, var(--fill-stage));
+    --toy-left: color-mix(in oklab, var(--km-row-grey) 37%, var(--fill-stage));
+    --toy-right: color-mix(in oklab, var(--km-row-grey) 24%, var(--fill-stage));
+    --toy-load-top: color-mix(in oklab, var(--km-row-grey) 74%, var(--fill-stage));
+    --toy-load-left: color-mix(in oklab, var(--km-row-grey) 56%, var(--fill-stage));
+    --toy-load-right: color-mix(in oklab, var(--km-row-grey) 40%, var(--fill-stage));
+    --toy-line: var(--km-bg);
+    --toy-shadow: color-mix(in oklab, var(--km-bg) 45%, var(--fill-stage));
+  }
 }
 
 /* The buttons of the chat's bar while it waits: 26 px in the 36 px bar, so 5 px stay all round them. */
