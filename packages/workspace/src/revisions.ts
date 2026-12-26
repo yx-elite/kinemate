@@ -5,8 +5,7 @@ import path from "node:path";
 import { pipeline } from "node:stream/promises";
 import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
 import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionNotFoundError } from "./errors.ts";
-import { exists } from "./fs/exists.ts";
-import { readJson } from "./fs/read-json.ts";
+import { readUnlessBroken } from "./fs/read-json.ts";
 import { listRecords, moveToNextNumberedFolder, namesIn, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
@@ -38,10 +37,13 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
  * step. So a cancel or a failure only ever deletes that folder, never a revision: not even one a
  * teammate imported after this helper stopped building.
  *
+ * The upload takes as long as it takes, and only then the module's list changes. That part runs in `inTurn`:
+ * never beside a restore or an update, which changes the same files.
+ *
  * Fails with `NotAStepFileError`, `LockLostError` or `ImportCancelledError`, and then nothing is
  * saved. A crash leaves only a temporary folder, which `removeImportLeftovers` deletes.
  */
-export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal, { waits = false } = {}): Promise<ImportResult> {
+export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal, { waits = false, inTurn = (work) => work() }: { waits?: boolean; inTurn?: (work: () => Promise<ImportResult>) => Promise<ImportResult> } = {}): Promise<ImportResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const temp = path.join(paths.source, `${IMPORTING}${randomUUID()}`);
   const local = new LocalCopy();
@@ -54,21 +56,23 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
     const { bytes, sha256, program } = await copyChecked(file, tempModel, local, signal);
     await local.finish(sha256);
 
-    const revisions = await listRevisions(held.root, held.moduleId);
-    const same = revisions.find((revision) => revision.sha256 === sha256);
-    if (same) {
-      // Importing a file it has already is putting the module back on it.
+    return await inTurn(async () => {
       signal?.throwIfAborted();
-      if (!waits) await showRevision(held, same.id);
-      return { kind: "same", revision: same };
-    }
+      const revisions = await listRevisions(held.root, held.moduleId);
+      const same = revisions.find((revision) => revision.sha256 === sha256);
+      if (same) {
+        // Importing a file it has already is putting the module back on it.
+        if (!waits) await showRevision(held, same.id);
+        return { kind: "same", revision: same };
+      }
 
-    const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program, ...(waits && revisions.length > 0 && { waits }) };
-    await writeAsBuilder(held, path.join(temp, "revision.json"), RevisionFile, saved);
-    signal?.throwIfAborted();
-    await assertStillMine(held);
-    const made = await moveToNextNumberedFolder(temp, revisionsIn(paths));
-    return { kind: "imported", revision: withId(made, saved) };
+      const saved: RevisionFile = { format: 1, fileName: file.name, bytes, sha256, importedAt: new Date().toISOString(), importedBy: held.lock.builder, program, ...(waits && revisions.length > 0 && { waits }) };
+      await writeAsBuilder(held, path.join(temp, "revision.json"), RevisionFile, saved);
+      signal?.throwIfAborted();
+      await assertStillMine(held);
+      const made = await moveToNextNumberedFolder(temp, revisionsIn(paths));
+      return { kind: "imported", revision: withId(made, saved) };
+    });
   } catch (error) {
     await local.discard();
     throw signal?.aborted ? new ImportCancelledError() : error;
@@ -104,8 +108,8 @@ async function programIn(file: string): Promise<string | undefined> {
 async function newestShown(paths: ModulePaths): Promise<string | null> {
   const records = revisionsIn(paths);
   for (const { name } of numbered(await namesIn(records.parent), records)) {
-    // One that can't be read is there, as far as anyone can say.
-    const saved = await readJson(records.record(name), RevisionFile).catch(() => ({ waits: undefined }));
+    // A damaged one is there, as far as anyone can say.
+    const saved = await readUnlessBroken(records.record(name), RevisionFile, { waits: undefined });
     if (saved && !saved.waits) return name;
   }
   return null;
@@ -114,14 +118,14 @@ async function newestShown(paths: ModulePaths): Promise<string | null> {
 /**
  * The STEP file the module is on, such as "rev02", or null before the first import: the one chosen
  * in current.json, as by a restore or an update, until a newer one is imported; else the newest that
- * doesn't wait for its update. A current.json that can't be read, or names a revision that is gone,
- * counts as no choice.
+ * doesn't wait for its update. A damaged current.json, or one that names a revision that is gone, counts as
+ * no choice. One the disk can't read just now is not that: then this fails.
  */
 export async function currentRevision(root: string, moduleId: string): Promise<string | null> {
   const paths = modulePaths(root, moduleId);
   const [chosen, newest] = await Promise.all([readCurrent(paths), newestShown(paths)]);
-  if (chosen && chosen.newest === newest && (await exists(paths.revision(chosen.revision).file))) return chosen.revision;
-  return newest;
+  if (!chosen || chosen.newest !== newest) return newest;
+  return (await readUnlessBroken(paths.revision(chosen.revision).file, RevisionFile, "damaged")) ? chosen.revision : newest;
 }
 
 /**

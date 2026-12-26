@@ -137,6 +137,8 @@ test("a cycle of the first revision plays on the second just as it did, and asks
     { asks: "travel", things: ["lift"], travel: 100, suggested: 100, parts: [{ old: before("Gantry (SUB):1/Z Lift (SUB):1/Lift Plate:1") }] },
     { asks: "travel", things: ["carriage"], travel: 300, suggested: 300, parts: [{ new: after("Gantry (SUB):1/Gantry Beam 900:1") }] },
     { asks: "place", suggested: "same", places: [{ thing: "clamp", travel: 90, from: 90, to: 0 }] },
+    // The cap stands 30 mm further out in its nest, past where the carriage starts.
+    { asks: "reach", does: "takes", things: ["lift"], thing: "cap", passes: ["s5"], steps: [], off: [-30, 0, 0] },
   ]);
   const now = MotionFile.parse(machine.motion);
   expect(now.steps).toEqual(motion.steps);
@@ -145,7 +147,7 @@ test("a cycle of the first revision plays on the second just as it did, and asks
   const [was, is] = [playing(motion, older!), playing(now, newer!)];
   const centers = [older!, newer!].map(({ parts }) => new Map(parts.map((part) => [part.path, part.center])));
   for (const [old, path] of Object.entries(truth.parts)) {
-    // The cap stands 30 mm further out in its nest, where the gripper doesn't go: see the docs.
+    // The gripper still goes where the cap was.
     if (path === null || old.startsWith("Cap")) continue;
     const by = truth.moved[old]?.turned ? [0, 0, 0] : [0, 1, 2].map((axis) => centers[1]!.get(after(path))![axis]! - centers[0]!.get(before(old))![axis]!);
     for (let t = 0; t <= 20; t += 0.5) {

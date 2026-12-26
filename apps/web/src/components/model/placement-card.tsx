@@ -19,8 +19,8 @@ import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { BarCard } from "./bar-card";
 
-/** The placement the builder chose, and the up axis Kinemate guessed from the STEP file's design program. */
-export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
+/** The placement the builder chose, the up axis Kinemate guessed from the STEP file's design program, and the module's last switch when both were read, as in `LookApi`. */
+export type SavedPlacement = { chosen: PlacementChoice; guess: Up; on?: string };
 
 /**
  * How the machine stands, and a way to change it, which takes effect at once. In the window that
@@ -28,7 +28,7 @@ export type SavedPlacement = { chosen: PlacementChoice; guess: Up };
  * Anyone else's lasts until they leave the page or build. When the builder saves a new placement
  * while you watch, it shows here too, unless you changed it yourself.
  */
-export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacement, canSave: boolean) {
+export function usePlacement(path: string, { chosen: saved, guess, on }: SavedPlacement, canSave: boolean) {
   const [chosen, setChosen] = useState(saved);
   /** What the module's file holds, as far as this window knows: what came, or what this window saved. */
   const [kept, setKept] = useState(saved);
@@ -58,7 +58,7 @@ export function usePlacement(path: string, { chosen: saved, guess }: SavedPlacem
       return void toast(t("model.placement.onlyYou"));
     }
     const placement = { ...next, format: 1 };
-    const body = { window: windowId(), placement };
+    const body = { window: windowId(), on, placement };
     unsent.holds(body);
     setSaving((count) => count + 1);
     sending.current = sending.current

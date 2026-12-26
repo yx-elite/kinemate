@@ -44,13 +44,39 @@ export const UpdateQuestion = z.discriminatedUnion("asks", [
    * takes the motion along with the drawing. A `to` outside the travel can only be "moved".
    */
   z.object({ ...question, asks: z.literal("place"), places: z.array(z.object({ thing: Id, travel: Place, from: Place, to: Place })).min(1), suggested: z.enum(["same", "moved"]) }),
+  /**
+   * Which way does it go now? Its parts went different ways, as when its unit was mirrored or turned half
+   * round while each part of it looks the same as before. `from` is its axis as it was, and `suggested` as
+   * the places of the parts say it is. The answer is an axis: a slide goes along it, and a turn goes round it.
+   */
+  z.object({ ...question, asks: z.literal("way"), from: Vector, suggested: Vector }),
+  /**
+   * Where must it stop now? A slide or turn takes `thing`, or puts it down, and the newer file moved one of
+   * the two, so it stops `off` away from where it must be, in mm. `passes` are the "pass" steps where
+   * that is so, the first one with this `thing` and this `off`. The motion in `things` ends at `to` before
+   * it, with the first of `steps`, and the answer is its new end. The other `steps` then end as much
+   * further. `to` itself leaves them. With no `steps`, no one step can bring it there: the answer
+   * changes nothing, and a person must look at the cycle.
+   */
+  z.object({
+    ...question,
+    asks: z.literal("reach"),
+    does: z.enum(["takes", "puts"]),
+    thing: Id,
+    passes: z.array(Id).min(1),
+    steps: z.array(Id),
+    travel: Place,
+    to: Place,
+    off: Vector,
+    suggested: Place,
+  }),
   /** What do these new `parts` move with? They are in or on a thing that moves. The answer is its id, or null when they stand still. */
   z.object({ ...question, asks: z.literal("joins"), parts: z.array(Path).min(1), suggested: Id.nullable() }),
 ]);
 export type UpdateQuestion = z.infer<typeof UpdateQuestion>;
 
 /** The answers so far, by the id of the question. One that doesn't fit its question counts as none. */
-export const UpdateAnswers = z.record(z.string(), z.union([z.array(Path.nullable()), z.number(), z.string(), z.null()]));
+export const UpdateAnswers = z.record(z.string(), z.union([z.array(Path.nullable()), z.array(z.number()), z.number(), z.string(), z.null()]));
 export type UpdateAnswers = z.infer<typeof UpdateAnswers>;
 
 /**

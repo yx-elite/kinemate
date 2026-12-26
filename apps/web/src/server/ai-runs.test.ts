@@ -889,6 +889,13 @@ describe("Kinora's changes to the motion", () => {
     expect(s1).toMatchObject({ to: 20, time: 0.3 });
   });
 
+  it("makes no change you accept once the module is on another STEP file, whose parts Kinora didn't look at", async () => {
+    await savedMotion();
+    await start([faster(0.2)], "faster", { find: false });
+    await refusedAfter(() => importStep(held, { name: "next.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\n/* next */\r\nEND-ISO-10303-21;\r\n")]) }), "was changed");
+    expect(await timeOf("s1")).toBe(0.3);
+  });
+
   it("leaves the motion as it was when you reject, and tells Kinora", async () => {
     await savedMotion();
     await start([faster(0.2)], "faster", { find: false });

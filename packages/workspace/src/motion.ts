@@ -5,6 +5,7 @@ import { readJson } from "./fs/read-json.ts";
 import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { motionIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
+import { pastProposals } from "./proposals.ts";
 
 /** A module's motion.json, or null before a proposal was accepted. Anyone can read it. */
 export function readMotion(root: string, moduleId: string): Promise<MotionFile | null> {
@@ -31,11 +32,13 @@ async function motionToChange(held: HeldLock, madeOn: string | undefined): Promi
 /**
  * Accepts everything proposal `id` found: its belts, groups and stations, and its cycle, saved as
  * the module's motion.json (`mergeProposal`). Steps it left as they were stay yours, and approved
- * steps hold. Gives the saved file.
+ * steps hold. Gives the saved file. Fails with `MotionChangedError` when it is no draft any more: it may name
+ * parts of another STEP file.
  */
 export async function acceptProposal(held: HeldLock, id: string, madeOn?: string): Promise<MotionFile> {
   const found = await readJson(modulePaths(held.root, held.moduleId).proposal(id).file, ProposalFile);
   if (!found) throw new ProposalNotFoundError(id);
+  if ((await pastProposals(held.root, held.moduleId))({ ...found, id })) throw new MotionChangedError();
   const motion = mergeProposal(await motionToChange(held, madeOn), id, found.proposal);
   await saveMotion(held, motion);
   return motion;

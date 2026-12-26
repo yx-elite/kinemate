@@ -8,6 +8,7 @@ import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { readCurrent } from "./machine.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
+import { currentRevision } from "./revisions.ts";
 
 /** proposals/p001/proposal.json, proposals/p002/proposal.json, … */
 const proposalsIn = (paths: ModulePaths): NumberedRecords => ({
@@ -47,12 +48,20 @@ export async function saveProposal(held: HeldLock, file: ProposalFile): Promise<
   }
 }
 
-/** Every proposal of a module, newest first, the ones from before the last restore or update marked `past`. Anyone can read them. */
+/** Every proposal of a module, newest first, the ones that are no draft any more marked `past`. Anyone can read them. */
 export async function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
-  const paths = modulePaths(root, moduleId);
-  const [proposals, current] = await Promise.all([listRecords(proposalsIn(paths), ProposalFile), readCurrent(paths)]);
+  const [proposals, isPast] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile), pastProposals(root, moduleId)]);
+  return proposals.map((proposal) => (isPast(proposal) ? { ...proposal, past: true } : proposal));
+}
+
+/**
+ * Says of a proposal whether it is no draft any more: it is from before the last restore or update, or it
+ * was made from another STEP file than the module is on, as by a run that started before either.
+ */
+export async function pastProposals(root: string, moduleId: string): Promise<(proposal: Pick<ProposalListed, "id" | "revision">) => boolean> {
+  const [current, on] = await Promise.all([readCurrent(modulePaths(root, moduleId)), currentRevision(root, moduleId)]);
   const last = current?.pastProposal ? numberOf(current.pastProposal) : 0;
-  return proposals.map((proposal) => (numberOf(proposal.id) <= last ? { ...proposal, past: true } : proposal));
+  return ({ id, revision }) => numberOf(id) <= last || (on !== null && revision !== on);
 }
 
 /** The number in a proposal's id: 12 in "p012". */

@@ -182,6 +182,22 @@ test("two parts of one shape in one place are told apart by their names or their
   expect(matchParts(list(sensor("Sensor A")), other)).toEqual({ ...nothing, parts: [{ old: a, new: c, renamed: true }], added: { parts: [b], assemblies: [] } });
 });
 
+test("what someone said of an unsure part or sub-assembly counts, also for all that is in it", () => {
+  const [box, lid] = [block([50, 60, 70], { name: "Box" }), block([50, 60, 5], { name: "Lid" })];
+  const unit = (name: string, x: number): Placed[] => [{ path: `Line/${name}:1/Box:1`, shape: box, at: [x, 0, 1000] }, { path: `Line/${name}:1/Lid:1`, shape: lid, at: [x, 0, 1040] }];
+  const [old, now] = [listOf([...conveyor, ...unit("Unit A", 0)]), listOf([...conveyor, ...unit("Unit B", 100), ...unit("Unit C", -100)])];
+  const [a, b, c] = ["A", "B", "C"].map((name) => `Line/Unit ${name}:1`) as [string, string, string];
+  expect(matchParts(old, now).unsure).toEqual([{ old: [a], new: [b, c] }]);
+  const by = { by: [-100, 0, 0], turned: false };
+  expect(matchParts(old, now, [[a, c]])).toEqual({
+    ...nothing,
+    parts: [{ old: `${a}/Box:1`, new: `${c}/Box:1`, moved: by }, { old: `${a}/Lid:1`, new: `${c}/Lid:1`, moved: by }],
+    assemblies: [{ old: a, new: c, renamed: true }],
+    added: { parts: [`${b}/Box:1`, `${b}/Lid:1`], assemblies: [b] },
+  });
+  expect(matchParts(old, now, [[a, null]])).toMatchObject({ parts: [], unsure: [], removed: { parts: [`${a}/Box:1`, `${a}/Lid:1`], assemblies: [a] }, added: { assemblies: [b, c] } });
+});
+
 test("a part with more equally good answers than it remembers is unsure too", () => {
   const box = block([50, 60, 70]);
   const round = (at: number): Point => [100 * Math.cos(at / 10), 100 * Math.sin(at / 10), 1000];

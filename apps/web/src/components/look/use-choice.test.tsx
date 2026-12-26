@@ -19,7 +19,7 @@ let refused: boolean[];
 let light: ReturnType<typeof useChoice<Light>>;
 
 function Stage({ saved, builds }: { saved: Light; builds: boolean }) {
-  const now = useChoice<Light>("look", "light", saved, builds, useHistory(builds));
+  const now = useChoice<Light>({ path: "look" }, "light", saved, builds, useHistory(builds));
   useEffect(() => void (light = now));
   return null;
 }
@@ -48,7 +48,7 @@ describe("a change you make while the save before it is on its way", () => {
   /** You chose the lab, whose save the slow helper hasn't answered, and then the hall, `ago` ms before you close the window. */
   const closedAfter = async (ago: number) => {
     const sent: string[] = [];
-    const page = await openPage(() => useChoice<Light>("look", "light", studio, true, useHistory(true)));
+    const page = await openPage(() => useChoice<Light>({ path: "look" }, "light", studio, true, useHistory(true)));
     vi.stubGlobal("fetch", (_: string, { body, keepalive }: RequestInit) => {
       sent.push(`${JSON.parse(body as string).light.scene}${keepalive ? " as the window closes" : ""}`);
       return new Promise(() => {});
@@ -67,6 +67,28 @@ describe("a change you make while the save before it is on its way", () => {
   it.each([100, 500])("is sent when you close the window %i ms later", async (ago) => {
     expect(await closedAfter(ago)).toEqual(["lab", "hall as the window closes"]);
   });
+});
+
+it("a change goes with the switch its page showed, also when the module is switched before it is sent", async () => {
+  const { show } = testPage();
+  function Page({ on, saved }: { on: string; saved: Light }) {
+    const now = useChoice<Light>({ path: "look", on }, "light", saved, true, useHistory(true));
+    useEffect(() => void (light = now));
+    return null;
+  }
+  const sent: string[] = [];
+  vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
+    sent.push(JSON.parse(init.body as string).on);
+    return Response.json({});
+  });
+  await show(<Page on="first" saved={studio} />);
+  await act(async () => light.change(lab));
+  // Such as Restore, pressed right after the change.
+  await show(<Page on="second" saved={hall} />);
+  await settle();
+  await act(async () => light.change(studio));
+  await settle();
+  expect(sent).toEqual(["first", "second"]);
 });
 
 describe("a page that was read before your last save and comes after it", () => {

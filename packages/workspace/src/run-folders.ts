@@ -8,6 +8,8 @@ import { exists } from "./fs/exists.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
+import type { HeldLock } from "./lock/lock.ts";
+import { settle } from "./machine.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
 import { idOnList } from "./recent.ts";
@@ -35,11 +37,15 @@ export type RunInputs = {
 };
 
 /**
- * What a run on the module would look at. Fails with `NoSourceRevisionError` before the first
- * import, and with `PartListMissingError` while the part list of the STEP file it is on isn't made yet.
+ * What a run on the module would look at, for its builder. The tool box reads the module's own files, so
+ * a switch that stopped halfway is finished first, and when that can't be, no run starts. Fails with
+ * `NoSourceRevisionError` before the first import, and with `PartListMissingError` while the part list of
+ * the STEP file it is on isn't made yet.
  */
-export async function runInputs(root: string, moduleId: string): Promise<RunInputs> {
+export async function runInputs(held: HeldLock): Promise<RunInputs> {
+  const { root, moduleId } = held;
   const paths = modulePaths(root, moduleId);
+  await settle(held);
   const [workspace, module] = await Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readJson(paths.file, ModuleFile)]);
   if (!workspace) throw new NotAWorkspaceError(root);
   if (!module) throw new ModuleNotFoundError();
@@ -70,7 +76,7 @@ export async function runInputs(root: string, moduleId: string): Promise<RunInpu
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, revision }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "revision">): Promise<{ folder: string; request: ToolboxRequest }> {
   await mkdir(localRunsFolder(), { recursive: true });
   const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
   const request: ToolboxRequest = {
@@ -88,6 +94,7 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
+    ...(revision && { revision }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };

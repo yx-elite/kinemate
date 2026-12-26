@@ -201,7 +201,8 @@ window that builds, saves everything it found as `motion.json`: its belts, group
 its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, through
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
 newer proposal plays as a draft again until you accept it. Restoring a version ends the draft too: a proposal
-from before the restore never plays over the motion you brought back (see "Versions and restore" in
+from before the restore never plays over the motion you brought back. And a proposal made from another STEP
+file than the module is on is never a draft, and can't be accepted: it names other parts (see "Versions and restore" in
 [workspace-files.md](workspace-files.md#versions-and-restore)).
 
 The draft is always the saved motion with Kinora's proposal laid over it (`mergeProposal`): a step
@@ -218,9 +219,10 @@ approved, with the steps it waits for (unapproved), so it never waits for a step
 
 An update puts the motion on the parts of the new file (see "Keeping your work" in
 [geometry.md](geometry.md)). What only you can tell, such as whether a longer cylinder also goes
-further, is a question with a suggested answer. If you update without an answer, the motion has the
-suggested one, and the question stays in `toCheck` until someone checked it. Files without it have
-nothing to check.
+further, or where a gripper must stop once the nest it takes from moved, is a question with a suggested
+answer. A step that ends somewhere else after an answer loses its approval. If you update without an
+answer, the motion has the suggested one, and the question stays in `toCheck` until someone checked it.
+Files without it have nothing to check.
 
 The change `{ "change": "toCheck", "toCheck": [...] }` puts the questions that are left there, and
 undo brings one back. A question goes away by itself when Kinora's next proposal, taken whole, no

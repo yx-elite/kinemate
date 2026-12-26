@@ -2,14 +2,17 @@ import type { PathLike } from "node:fs";
 import { mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
-import { EMPTY_MOTION, type MotionFile } from "@kinemate/schema";
+import { EMPTY_MOTION, type MotionFile, type ProposalFile } from "@kinemate/schema";
 import { beforeEach, expect, it, onTestFinished, vi } from "vitest";
 import type { Machine } from "./machine.ts";
 import { stepText, tempFolder, useTempHome } from "./test-helpers.ts";
 
 // An update changes a module's STEP file, motion, look and placement together. So this disk can stop at any
-// change of a file, as in a crash, and it can let something else happen right after one.
-const disk = vi.hoisted(() => ({ left: Infinity, after: undefined as ((file: string) => Promise<void> | undefined) | undefined }));
+// change of a file, as in a crash, and it can let something else happen right after one, or right before one is
+// read. It can also be busy with a file for the next few reads.
+type Then = (file: string) => Promise<void> | undefined;
+const calm = { left: Infinity, busy: { file: "", reads: 0 } };
+const disk = vi.hoisted(() => ({ left: Infinity, after: undefined as Then | undefined, reading: undefined as Then | undefined, busy: { file: "", reads: 0 } }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   const unlessStopped = async (work: () => Promise<void>) => {
@@ -19,6 +22,12 @@ vi.mock("node:fs/promises", async (original) => {
   };
   return {
     ...real,
+    open: async (...args: Parameters<typeof real.open>) => {
+      const file = path.basename(String(args[0]));
+      if (args[1] === "r" && file === disk.busy.file && disk.busy.reads-- > 0) throw Object.assign(new Error("EBUSY: the disk is busy"), { code: "EBUSY" });
+      if (args[1] === "r") await disk.reading?.(file);
+      return real.open(...args);
+    },
     rm: (target: PathLike, options?: object) => unlessStopped(() => real.rm(target, options)),
     rename: async (from: PathLike, to: PathLike) => {
       await unlessStopped(() => real.rename(from, to));
@@ -27,16 +36,18 @@ vi.mock("node:fs/promises", async (original) => {
   };
 });
 
-const { LockLostError, RevisionNotFoundError } = await import("./errors.ts");
+const { BusyError, LockLostError, MotionChangedError, RevisionNotFoundError, StillChangingError } = await import("./errors.ts");
 const { listHistory } = await import("./history.ts");
 const { cleanLeftovers } = await import("./leftovers.ts");
 const { releaseLock, takeLock } = await import("./lock/take-lock.ts");
 const { readLook, changeLook } = await import("./look.ts");
-const { readMotion, saveMotion } = await import("./motion.ts");
+const { readMachine, switchMark } = await import("./machine.ts");
+const { acceptProposal, readMotion, saveMotion } = await import("./motion.ts");
 const { modulePaths } = await import("./paths.ts");
 const { readPlacement, savePlacement } = await import("./placement.ts");
+const { listProposals, saveProposal } = await import("./proposals.ts");
 const { currentRevision, importStep } = await import("./revisions.ts");
-const { listVersions, restoreVersion, updateRevision } = await import("./versions.ts");
+const { listVersions, restoreVersion, saveVersion, updateRevision } = await import("./versions.ts");
 
 useTempHome();
 
@@ -76,7 +87,7 @@ async function start() {
   await importFile("b", { waits: true });
 }
 beforeEach(async () => {
-  Object.assign(disk, { left: Infinity, after: undefined });
+  Object.assign(disk, calm, { after: undefined, reading: undefined });
   await start();
 });
 
@@ -176,4 +187,88 @@ it("leaves everything as it was when the work can't be carried over, or the revi
   await expect(updateRevision(held, "rev07", () => after)).rejects.toBeInstanceOf(RevisionNotFoundError);
   expect(await files()).toEqual(kept);
   expect(await listVersions(root, "infeed")).toEqual([]);
+});
+
+it("waits for a file the disk is busy with, and refuses while it stays so: never the wrong STEP file with this work", { timeout: 20_000 }, async () => {
+  // The file the module is on is chosen in current.json, and the other one says in its revision.json that it waits.
+  for (const file of ["revision.json", "current.json"]) {
+    if (file === "current.json") await updateRevision(held, "rev02", () => after);
+    const on = await currentRevision(root, "infeed");
+    disk.busy = { file, reads: 2 };
+    expect([file, await currentRevision(root, "infeed")]).toEqual([file, on]);
+
+    await saveMotion(held, { ...before.motion, target: 7 });
+    const kept = await listVersions(root, "infeed");
+    disk.busy = { file, reads: Infinity };
+    await expect(saveVersion(held)).rejects.toBeInstanceOf(BusyError);
+    disk.busy = calm.busy;
+    expect(await listVersions(root, "infeed")).toEqual(kept);
+    expect(await saveVersion(held)).toMatchObject({ kind: "saved", version: { revision: on } });
+  }
+});
+
+it("a reader gets the work from before a switch or from after it, never some of each", async () => {
+  /** What a reader finds when the whole of `work` happens between two of its files. */
+  const readDuring = async (work: () => Promise<unknown>) => {
+    disk.reading = async (file) => {
+      if (file !== "look.json") return;
+      disk.reading = undefined;
+      await work();
+    };
+    return readMachine(modulePaths(root, "infeed"));
+  };
+  expect(await readDuring(() => updateRevision(held, "rev02", () => after))).toEqual(after);
+  expect(await readDuring(() => restoreVersion(held, "v001"))).toEqual(before);
+  // Back to the same version again: the STEP file stays the same, and only the work changes.
+  await saveMotion(held, after.motion);
+  await changeLook(held, () => after.look);
+  expect(await readDuring(() => restoreVersion(held, "v001"))).toEqual(before);
+});
+
+it("refuses a look or a placement from a page that shows the module as it was before a switch", async () => {
+  const saves = async (on: string) => [await changeLook(held, () => before.look, on).then(() => "saved", (error: Error) => error), await savePlacement(held, before.placement, on).then(() => "saved", (error: Error) => error)];
+  const refused = [expect.any(StillChangingError), expect.any(StillChangingError)];
+  const first = await switchMark(root, "infeed");
+  await updateRevision(held, "rev02", () => after);
+  expect(await saves(first)).toEqual(refused);
+  expect(await opened()).toEqual(updated);
+
+  const second = await switchMark(root, "infeed");
+  await restoreVersion(held, "v001");
+  expect(await saves(second)).toEqual(refused);
+  // The page reads the module again, and saves as ever.
+  expect(await saves(await switchMark(root, "infeed"))).toEqual(["saved", "saved"]);
+});
+
+it("a proposal made on another STEP file is no draft, whenever it comes in", async () => {
+  /** Hands in what a run found that began while the module was on `revision`. */
+  const handIn = (revision: string) =>
+    saveProposal(held, {
+      format: 1,
+      revision,
+      sha256: "a".repeat(64),
+      recipe: 1,
+      madeAt: "2026-12-26T10:00:00.000Z",
+      madeBy: held.lock.builder,
+      run: { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 },
+      hint: "",
+      proposal: { belts: [], groups: [], stations: [], cycle: [] },
+      questions: [],
+    } satisfies ProposalFile);
+  const drafts = async () => (await listProposals(root, "infeed")).filter(({ past }) => !past).map(({ id }) => id);
+
+  await updateRevision(held, "rev02", () => after);
+  await handIn("rev01");
+  expect(await drafts()).toEqual([]);
+  await expect(acceptProposal(held, "p001")).rejects.toBeInstanceOf(MotionChangedError);
+  expect(await opened()).toEqual(updated);
+  await handIn("rev02");
+  expect(await drafts()).toEqual(["p002"]);
+
+  await restoreVersion(held, "v001");
+  await handIn("rev02");
+  await handIn("rev01");
+  expect(await drafts()).toEqual(["p004"]);
+  await expect(acceptProposal(held, "p003")).rejects.toBeInstanceOf(MotionChangedError);
+  expect((await acceptProposal(held, "p004")).fromProposal).toBe("p004");
 });

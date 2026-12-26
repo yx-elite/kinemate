@@ -724,6 +724,8 @@ export const ToolboxRequest = z.object({
   answerWithin: z.number().positive(),
   motion: z.string().min(1).optional(),
   proposals: z.string().min(1).optional(),
+  /** The STEP file the part list is of, such as "rev02". A proposal made from another one is no draft. */
+  revision: RevisionId.optional(),
   check: z.string().min(1).optional(),
   /** Where the tour guide's facts are kept: where each thing that moves stands as each step starts. The helper writes them with the check. */
   tour: z.string().min(1).optional(),
@@ -938,7 +940,7 @@ export type ChatListed = z.infer<typeof ChatListed>;
 export const Chat = z.object({ head: ChatListed, events: z.array(RunEvent) });
 export type Chat = z.infer<typeof Chat>;
 
-/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: a restore came after it, so it is no draft (see `CurrentFile`). */
+/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: it is no draft, as a restore or an update came after it (see `CurrentFile`), or it was made from another STEP file than the module is on. */
 export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId, past: z.literal(true).optional() });
 export type ProposalListed = z.infer<typeof ProposalListed>;
 

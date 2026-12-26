@@ -420,7 +420,8 @@ way: under 2 s for 5,000 and about 20 s for 16,000.
 - Whether a part with a new shape, or one drawn anew, is turned too.
 - Whether a part is a mirror image, when two sides of its box are equal or its volume leans to no
   corner. When it can tell, the part is `reshaped` with `mirrored`.
-- That a whole machine is turned. It only finds how far it went.
+- That a whole machine is turned. It only finds how far it went. "Keeping your work" sees the turn when
+  every part that is still the same made it.
 - What became of a part with no solid shape, such as a sketch. It is where its sub-assembly is.
 - That a part is a sub-assembly now, or the other way round. It counts as removed and added.
 
@@ -440,17 +441,25 @@ about 0.2 s, less than reading it from a slow drive.
 
 ### What goes where
 
-- **Names.** Every list of parts gets the new names. A list that named a sub-assembly still names
-  it, while all that is in it goes the same way. A part that is gone leaves its list. A part that is
-  in another sub-assembly now still goes with what moved it before.
+- **Names.** Every list of parts gets the new names (`keep-names.ts`). Each part keeps what was said of
+  it, wherever it is now: also when its sub-assembly was dissolved, or another one holds it. Nothing is
+  said of a part it wasn't said of before. A list that named a sub-assembly still names it, while all that
+  is in it goes the same way, and a new part in it goes along. A part that is gone leaves its list.
+- **What is hidden** stays hidden, and in doubt a part is hidden too, because it must not come back in a
+  file for a customer. So a new part is hidden when it stands where a hidden one stood that is gone, when
+  all else in its sub-assembly is hidden, and when it may be a hidden one and nobody said which.
 - **What moves** goes where its own parts went, turned too: its axis, its pivot, its pins and the
   top of a belt. Its travel, its steps, your times and your approvals stay. When more than half of
-  its parts went one way, that is its way. What is mounted on it goes along.
+  its parts went one way, that is its way. What is mounted on it goes along. A part by itself can't say
+  that its unit was mirrored or turned half round, when it looks the same after it. So the places of all
+  parts of the unit say it, with the fixed ones beside them.
 - **A station** goes with the belt or the lift that holds things there, else with the thing that is drawn
-  at it, else with the whole machine.
+  at it, else with the fixed part right under it, such as a nest, else with the whole machine.
 - **Cameras** of views and tours go with what they show: the parts they were made for, what they
   follow, or what the shot's step moves. A camera that shows more than one place goes with the whole
   machine, and so do a walk and the floor.
+- **A whole machine that turned**, as in a file saved another way up, takes the views, the floor, its
+  front and its up axis along.
 - **Materials** stay on their parts. When the one copy you chose a material on is gone, another copy
   of the same shape keeps it. Your answers about **fasteners** go by a part's name, so they need no
   change, and a part with a new name takes its answer along.
@@ -464,9 +473,11 @@ old and the new value to show, and an answer Kinemate suggests. They come in thi
 | `asks` | When | Suggested |
 |---|---|---|
 | `which` | All parts of something that moves are gone, or several parts fit equally well | It keeps its old names and its steps, and nothing you see moves. For parts that fit equally well: in their order |
+| `way` | Its parts went different ways, as in a unit that was mirrored or turned half round | The axis the places of its parts say. When two ways fit as well, the axis it had |
 | `place` | It is drawn past the end of its travel now | `moved`: its motion moved along with it |
-| `travel` | A part of it, or a fixed part that touches it, such as its cylinder, has a new size or shape | The same travel. `named` is only a hint: the number in the new name, where the old name had the travel |
+| `travel` | A part of it, or a fixed part that touches it, such as its cylinder, has a new size or shape, or a new one is in its place | The same travel. `named` is only a hint: the number in the new name, where the old name had the travel |
 | `place` | It is drawn at another point of its travel, and what holds it stayed | `same`: its motion stays where it was, and `modelledAt` says where it is drawn now |
+| `reach` | The new file moved a place it takes something from, or puts it down at, and its steps still end where they did | The end that brings it there |
 | `joins` | New parts are in a sub-assembly that moves as one, or touch only things of one slide or turn | They move along |
 
 Among equals, what has the most steps comes first. Things that are drawn alike and changed alike,
@@ -475,6 +486,15 @@ answer that doesn't fit its question counts as none.
 
 With another travel, a step that went to the end goes to the new end, and none goes past it. A step whose
 place changed so loses its approval, because you approved the old one.
+
+**`reach`** plays the old and the new cycle and compares each `pass` step to or from a slide or turn
+(`ask-reach.ts`). In the old one the thing and what takes it met at one point. That point goes with the
+thing on one side and with the slide or turn on the other, each in its own frame, so a unit that turned
+counts right. When the two are more than 1 mm apart in the new one, `off` says how far, and `steps` which
+steps of which slide or turn would bring it there. Hand-overs that miss by the same share one question. When no
+one step can do it, such as past the end of the travel, sideways, or with an arm of several joints, `steps` is
+empty: the answer changes nothing, and the question only says that you must look at that place. What takes
+things by itself (`carries`), and what lies on a belt or the ground at no station, isn't looked at.
 
 Every question without an answer gets the suggested one, and stays in the motion as `toCheck` (see
 [motion.md](motion.md)).
@@ -496,8 +516,10 @@ A line names a sub-assembly in place of its parts when more than half of them ch
 
 ### What it can't tell
 
-- That something should go to another place now. When a nest moves 30 mm, the part in it and its station
-  go along, but the gripper still goes to the old place, and no question says so.
+- That something that takes things by itself (`carries`) should go to another place now, or that something
+  must stop elsewhere on a belt or the ground with no station there.
+- Where to take a thing that got bigger. A gripper that takes it at its top may need another height.
+- That a move goes through something now. It only looks at where things are taken and put down.
 - That a belt runs at another speed over a drive pulley of another size. `drivenBy.diameter` stays.
 - That a belt got thicker. Its top goes with its parts, not with their new size.
 

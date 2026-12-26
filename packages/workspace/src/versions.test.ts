@@ -325,7 +325,7 @@ describe("restoreVersion", () => {
 
   it("plays the motion it brought back, and no proposal from before the restore, until Kinora hands in a new one", async () => {
     const run = { adapter: "claude-code" as const, model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 };
-    const handIn = () => saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
+    const handIn = async () => saveProposal(held, { format: 1, revision: (await currentRevision(root, "infeed"))!, sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
     /** The proposal the Motion page plays as a draft over the saved motion, or null while the saved one plays. */
     const draft = async () => draftOf(await readMotion(root, "infeed"), (await listProposals(root, "infeed"))[0])?.fromProposal ?? null;
     await importFile("a");

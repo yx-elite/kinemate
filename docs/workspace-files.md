@@ -72,7 +72,7 @@ Line A.kinemate/
 | `placement.json` | How the module's machine stands in the world, as its builder chose it: which axis of the drawing is up (`up`: `y` or `z`), which side is its front (`front`: one of `+x`, `-x`, `+y`, `-y`, `+z`, `-z`, across the up axis), and the floor's height (`floor`: mm along the up axis, the face the machine stands on). The front and the floor are kept only with the `up` they were set with, so a file with either one always has `up`, and a new up axis drops both. What is absent is worked out: the up axis from the design program, the front that already faces the workspace's front, the floor at the lowest point. It is the module's own data, apart from its look, for a later layout of many modules. Before this file, `look.json` held the builder's `up`: while a module has no `placement.json`, that old `up` still counts, and the next save of the placement or the look writes it into `placement.json`. | When the builder changes the placement |
 | `motion.json` | What moves and the machine's cycle (the `MotionFile` shape): the belts, groups and stations accepted from proposal `fromProposal`, the cycle's `steps`, the cycle time you aim for (`target`, seconds), if any, and what an update to a new STEP file left to check (`toCheck`). A step moves a group to `to` (mm or degrees) with a motion profile, or runs a belt, carrying its pallets to the station `to` when it names one. Each starts first, after another step ends, or with another step, plus a wait; it records who set it last (`by`: `you` or `kinora`), Kinora's reason (`why`) and whether its time is still a guess (`guess`). Steps never wait for each other in a loop. See [motion.md](motion.md). | When the builder accepts a proposal or changes the cycle |
 | `source/revNN/revision.json` | The file's original name, its size, its SHA-256, who imported it and when, and the design program its header names, such as "Autodesk Inventor 2025". `waits` says it was imported to look at first: the module stays on its file until someone updates it to this one. The same file is never saved twice. | Once, with the STEP file |
-| `current.json` | The STEP file the module is on (`revision`) when a restore or an update chose one, and the newest STEP file at that moment (`newest`), not counting one that `waits`. Once a newer file is imported, the choice ends by itself and the module is on the newest again. After a restore or an update it also holds Kinora's newest proposal at that moment (`pastProposal`): that one and the ones before it never play as a draft again. Importing a file the module has already puts it back on that one. For a moment it also holds the new motion, look and placement (`machine`, see "All at once" below). Missing, or unreadable, means the newest. | When the builder restores a version, updates to a new STEP file, or imports a file the module has |
+| `current.json` | The STEP file the module is on (`revision`) when a restore or an update chose one, and the newest STEP file at that moment (`newest`), not counting one that `waits`. Once a newer file is imported, the choice ends by itself and the module is on the newest again. After a restore or an update it also holds Kinora's newest proposal at that moment (`pastProposal`): that one and the ones before it never play as a draft again. Importing a file the module has already puts it back on that one. `mark` is new each time the module goes to another file or version this way, see "All at once" below. For a moment it also holds the new motion, look and placement (`machine`, see "All at once" below). Missing, or damaged, means the newest. While the disk can't read it, nobody knows which file the module is on, so reading waits a moment and then fails. | When the builder restores a version, updates to a new STEP file, or imports a file the module has |
 | `versions/vNNN/version.json` | A saved version: which revision it was made from, who saved it and when, and `full: true` when its folder also keeps the module's files. Versions saved before Kinemate kept them have only this file. | Once, when you save a version |
 | `versions/vNNN/motion.json`, `look.json` and `placement.json` | Copies of the module's files as they were, so the version plays and looks the same years later. `motion.json` is missing when no proposal was accepted yet. A save makes the whole version in a `.saving-<id>/` folder inside `versions/` and renames it to `vNNN/` as its last step, so a version is there whole or not at all. Nothing is saved when the STEP file and all three files are as the newest version keeps them. | Once, when you save a version |
 | `versions/vNNN/note.json` | The version's note, one line of at most 120 characters, such as "Before the gripper change". The one part of a version that can change: the builder can write or clear it later. | When you save with a note, or change it |
@@ -142,14 +142,24 @@ the one it is on. No screen does that yet: today's import still puts the module 
 3. The new motion, look and placement and the new STEP file take their place, all at once.
 
 What Kinora handed in before is no draft any more, as after a restore: it names the parts of the old
-file.
+file. Neither is what a run hands in later that looked at the old file, and a change it makes to the
+motion or the tour is refused.
 
 **All at once.** A restore and an update change four files, and a crash or a takeover could stop
 between them. So `switchTo` writes everything into `current.json` first, in one safe write:
 `revision`, and `machine` with the motion, the look and the placement. Before that write nothing
 changed. From then on everyone reads what is in `machine`, and not the files. Then each goes into
 its own file, and `machine` is taken out again. When something stops that halfway, the next one who
-builds finishes it as they start, and so does the next save of any of these files (`settle`).
+builds finishes it as they start, and so does the next save of any of these files (`settle`), and the
+next run of Kinora's.
+
+Each switch has a `mark` of its own, a random text, which stays in `current.json`:
+
+- **Reading.** `readMachine` reads `current.json` before and after the three files. When it changed in
+  between, it reads them all again, so nobody gets the motion from before with the look from after.
+- **Saving the look or the placement.** A page is shown with the mark of that moment (`switchMark`), and
+  sends it along with each save. A save from a page that shows the module from before the switch is refused, so it
+  can't put the old parts back. The motion has its own stamp for this (see [motion.md](motion.md)).
 
 **Viewing.** The module's name on the 3D stage is the switch for what the stage shows. After the
 name comes only what matters: a green dot while the module has changes no version keeps, or, small

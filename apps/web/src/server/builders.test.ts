@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
 import type { Person } from "@kinemate/schema";
-import { addModule, createWorkspace, currentPerson, currentRevision, DeleteUnfinishedError, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readPlacement, saveSettings, settingsPath, takeLock } from "@kinemate/workspace";
+import { addModule, createWorkspace, currentPerson, currentRevision, DeleteUnfinishedError, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readLook, readPlacement, saveSettings, settingsPath, switchMark, takeLock } from "@kinemate/workspace";
 import { asIs } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { type Builders, createBuilders, NotBuildingError } from "./builders";
@@ -369,6 +369,29 @@ describe("importing a STEP file", () => {
   const open = new AbortController().signal;
   const step = (seed: string) => ({ name: `${seed}.stp`, body: Readable.from([Buffer.from(`ISO-10303-21;\nHEADER; /* ${seed} */\n`)]) });
 
+  /**
+   * An import that has begun, whose file comes only with `sends`: until then a test can hold up the module's
+   * queue, which the end of the import waits for. `sends` is done once all of the file came.
+   */
+  const slowImport = (helper: Builders, seed: string) => {
+    let send!: () => void;
+    const sending = new Promise<void>((resolve) => (send = resolve));
+    async function* body() {
+      await sending;
+      yield* step(seed).body;
+    }
+    const localCopies = () => readdir(path.join(root, "home", "cache", "steps")).then(({ length }) => length, () => 0);
+    return {
+      imported: helper.importStep(infeed, "window-a", { ...step(seed), body: body() }, open),
+      sends: async () => {
+        send();
+        // The local copy is moved into place once the whole file is there.
+        await expect.poll(localCopies).toBeGreaterThan(0);
+        await sleep(200);
+      },
+    };
+  };
+
   it("imports only for the window that builds", async () => {
     const helper = startHelper();
     await expect(helper.importStep(infeed, "window-a", step("a"), open)).rejects.toBeInstanceOf(NotBuildingError);
@@ -422,26 +445,34 @@ describe("importing a STEP file", () => {
     expect(asked).toEqual(["cancel infeed", "process infeed rev01"]);
   });
 
+  it("puts the module back on a file it has in the module's queue, never in the middle of a restore or another change", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    for (const seed of ["a", "b"]) await helper.importStep(infeed, "window-a", step(seed), open);
+    const { imported, sends } = slowImport(helper, "a");
+    let changed!: () => void;
+    const change = helper.asBuilder(infeed, "window-a", () => new Promise<void>((resolve) => (changed = resolve)));
+    await sends();
+    expect(await currentRevision(root, "infeed")).toBe("rev02");
+    changed();
+    await Promise.all([change, imported]);
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
+  });
+
   it("starts no job when you stopped building while the file was saved", async () => {
     const helper = startHelper();
     await helper.act(infeed, "window-a", "take");
-    let save!: () => void;
-    const saving = new Promise<void>((resolve) => (save = resolve));
-    async function* heldUpload() {
-      await saving;
-      yield Buffer.from("ISO-10303-21;\n");
-    }
-    const imported = helper.importStep(infeed, "window-a", { name: "a.stp", body: heldUpload() }, open);
-    // A cancel holds up the module's queue, so the stop waits behind it while the file is saved.
+    const { imported, sends } = slowImport(helper, "a");
+    // A cancel holds up the module's queue. The end of the import waits behind it, and the stop behind that.
     let cancelled!: () => void;
     cancelling = new Promise((resolve) => (cancelled = resolve));
     const cancel = helper.cancelJob(infeed, "window-a", "some-job");
+    await sends();
     const stopped = helper.act(infeed, "window-a", "stop");
-    save();
-    await expect.poll(async () => (await listRevisions(root, "infeed")).length).toBe(1);
     cancelled();
 
     await Promise.all([cancel, stopped, imported]);
+    expect(await listRevisions(root, "infeed")).toHaveLength(1);
     expect(asked).toEqual(["cancel infeed"]);
   });
 
@@ -467,11 +498,29 @@ describe("importing a STEP file", () => {
   });
 });
 
+/** A helper whose window-a builds the module and imported its first STEP file. */
+async function startWithFile() {
+  const helper = startHelper();
+  await helper.act(infeed, "window-a", "take");
+  await helper.importStep(infeed, "window-a", { name: "a.stp", body: Readable.from([Buffer.from("ISO-10303-21;\n")]) }, new AbortController().signal);
+  return helper;
+}
+
+it("saves no look and no placement of a page that shows the module as it was before a restore", async () => {
+  const helper = await startWithFile();
+  await helper.saveVersion(infeed, "window-a");
+  const on = await switchMark(root, "infeed");
+  const saves = (madeOn: string) => [helper.changeLook(infeed, "window-a", (look) => ({ ...look, light: { scene: "lab" } }), madeOn), helper.savePlacement(infeed, "window-a", { format: 1, up: "y" }, madeOn)];
+  await helper.restoreVersion(infeed, "window-a", "v001");
+  for (const save of saves(on)) await expect(save).rejects.toMatchObject({ code: "STILL_CHANGING" });
+  expect(await Promise.all([readLook(root, "infeed"), readPlacement(root, "infeed")])).toEqual([{ format: 1 }, { format: 1 }]);
+  await Promise.all(saves(await switchMark(root, "infeed")));
+  expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y" });
+});
+
 describe("saving and deleting a version", () => {
   it("saves and deletes only for the window that builds", async () => {
-    const helper = startHelper();
-    await helper.act(infeed, "window-a", "take");
-    await helper.importStep(infeed, "window-a", { name: "a.stp", body: Readable.from([Buffer.from("ISO-10303-21;\n")]) }, new AbortController().signal);
+    const helper = await startWithFile();
     await expect(helper.saveVersion(infeed, "window-b")).rejects.toBeInstanceOf(NotBuildingError);
     await expect(helper.saveVersion(infeed, "window-a")).resolves.toMatchObject({ kind: "saved", version: { id: "v001", revision: "rev01" } });
     await expect(helper.deleteVersion(infeed, "window-b", "v001")).rejects.toBeInstanceOf(NotBuildingError);

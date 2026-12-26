@@ -40,7 +40,7 @@ const REACH = 50;
 /** How near a station must be to a thing's path along its belt to be a stop on it, in mm: the next belt's stations are further off. */
 const BESIDE = 200;
 /** A thing this near a station stands at it, in mm. */
-const AT_STATION = 20;
+export const AT_STATION = 20;
 /** How far past its travel, in mm or degrees, the pin may take a group before it counts: the numbers Kinora reads off the drawing are near, not exact. */
 const PAST = 0.05;
 /** Two things whose boxes go this deep into each other, in mm, stand in the same place: drawings touch and overlap a little. */

@@ -15,11 +15,11 @@ const CELL = 8;
 export type Cost = (old: Node, now: Node) => number;
 export type Pair = <N extends Node>(olds: N[], news: N[], apart: Cost, rule?: { by?: (node: Node) => string; far?: "always" | "alone" | "never" }) => N[];
 
-const isFree = (node: Node) => !node.partner && !node.unsure;
+const isFree = (node: Node) => !node.partner && !node.unsure && !node.gone;
 /** Two copies of one thing: nobody can tell them apart, so it never matters which one is taken. */
 const areCopies = (a: Node, b: Node) => a.label === b.label && a.contents === b.contents;
 const areEqual = (a: Node, b: Node) => isLeaf(a) && isLeaf(b) && a.equal === b.equal;
-const join = (old: Node, now: Node) => {
+export const join = (old: Node, now: Node) => {
   old.partner = now;
   now.partner = old;
 };

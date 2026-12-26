@@ -24,7 +24,7 @@ export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localDataFolder, localPaths, modulePaths } from "./paths.ts";
 export { acceptProposal, changeMotion, readMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
-export { type Machine, readMachine } from "./machine.ts";
+export { type Machine, readMachine, switchMark } from "./machine.ts";
 export { listProposals, saveProposal } from "./proposals.ts";
 export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs, writeRunCheck } from "./run-folders.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";

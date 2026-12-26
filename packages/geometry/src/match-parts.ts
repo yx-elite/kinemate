@@ -1,7 +1,7 @@
 import type { PartsMatch } from "@kinemate/schema";
 import { changesOf } from "./part-pose.ts";
-import { type Cost, type Pair, pairing, wayOf } from "./pair-up.ts";
-import { isLeaf, isWrapper, type Leaf, type Node, type PartList, partTrees, type Point } from "./part-tree.ts";
+import { type Cost, join, type Pair, pairing, wayOf } from "./pair-up.ts";
+import { isLeaf, isWrapper, type Leaf, type Node, type PartList, partTrees, type Point, sizeless } from "./part-tree.ts";
 
 /** Two sub-assemblies that share more than this of their shapes can be one, and so can two things whose boxes share more than this of their length, width and height. */
 const HALF = 0.5;
@@ -26,10 +26,13 @@ type Held = { old: Node; now: Node; ways: Point[] };
  * 4. The parts that moved alone or have another name or shape, first inside their sub-assembly, then
  *    anywhere.
  *
+ * `known` is what someone already said of what is in `unsure`: old paths, each with its new path, or null for
+ * gone. It comes before every sign, so what is inside two of those sub-assemblies is paired too.
+ *
  * The order of the parts in the files changes nothing. Throws when the two lists were made by different
  * recipes: a shape can have other numbers in each, so nearly every part would look like a new shape.
  */
-export function matchParts(before: PartList, after: PartList): PartsMatch {
+export function matchParts(before: PartList, after: PartList, known: readonly (readonly [old: string, now: string | null])[] = []): PartsMatch {
   if (before.recipe !== after.recipe) throw new Error(`Part lists of recipe ${before.recipe} and recipe ${after.recipe} can't be matched. Process both revisions with the same Kinemate first.`);
   const [older, newer] = partTrees(before, after);
   const { pair, settle, unsure } = pairing();
@@ -56,6 +59,14 @@ export function matchParts(before: PartList, after: PartList): PartsMatch {
 
   const shift = wayOf(older.leaves, newer.leaves, [[0, 0, 0]], { name: belowTop, times: 2 })?.way ?? [0, 0, 0];
   older.partner = newer;
+  const [olds, news] = [older, newer].map((top) => new Map([...assembliesUnder(top), ...top.leaves].map((node) => [node.path, node]))) as [Map<string, Node>, Map<string, Node>];
+  const said = known.flatMap(([path, is]) => {
+    const [old, now] = [olds.get(path), is === null ? undefined : news.get(is)];
+    if (old && now) join(old, now);
+    else if (old) for (const node of isLeaf(old) ? [old] : [old, ...assembliesUnder(old), ...old.leaves]) node.gone = true;
+    return old && now && !isLeaf(old) ? [old] : [];
+  });
+  open(said, [shift]);
   open([older], [shift]);
   const anywhere = settle(assembliesUnder(older), assembliesUnder(newer), [shift]);
   open(anywhere.found, anywhere.ways);
@@ -63,7 +74,7 @@ export function matchParts(before: PartList, after: PartList): PartsMatch {
   // `held` grows on the way: what is found inside a new pair is looked at too.
   for (const { old, now, ways } of held) {
     const [olds, news, boxes] = [assembliesIn(old), assembliesIn(now), boxesApart(ways)];
-    open(pair(olds, news, boxes, { by: sizeless, far: "always" }), ways);
+    open(pair(olds, news, boxes, { by: sizelessName, far: "always" }), ways);
     const swapped = pair(olds, news, boxes, { far: "always" });
     for (const node of swapped) node.swapped = true;
     open(swapped, ways);
@@ -92,7 +103,7 @@ function pairMoved(pair: Pair, olds: Leaf[], news: Leaf[], ways: Point[], anywhe
   pair(olds, news, apart, { by: (node) => `${(node as Leaf).equal}`, far: anywhere ? "never" : "alone" });
   pair(olds, news, apart, { by: (node) => node.contents, far: anywhere ? "never" : "alone" });
   // Another size in the name, and at last another part in the same place.
-  pair(olds, news, boxes, { by: sizeless, far: "always" });
+  pair(olds, news, boxes, { by: sizelessName, far: "always" });
   if (!anywhere) pair(olds, news, boxes, { far: "always" });
 }
 
@@ -101,8 +112,7 @@ const assembliesIn = (node: Node) => node.kids.filter((kid) => !isLeaf(kid));
 const assembliesUnder = (node: Node): Node[] => assembliesIn(node).flatMap((kid) => [kid, ...assembliesUnder(kid)]);
 
 const withContents = (name: (node: Node) => string) => (node: Node) => name(node) && `${name(node)}\n${node.contents}`;
-/** A name with every number in it left open, so "Cable Tray L3000" and "Cable Tray L3300" are the same. */
-const sizeless = (node: Node) => node.label.replace(/\d+([.,]\d+)*/g, "#");
+const sizelessName = (node: Node) => sizeless(node.label);
 
 // These three run for every old thing and every new one it could be, so they make no lists on the way.
 

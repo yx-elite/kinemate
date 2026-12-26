@@ -1,6 +1,6 @@
 import { LookFile } from "@kinemate/schema";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
-import { lookIn, settle } from "./machine.ts";
+import { lookIn, settleFor } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { keepOldUp } from "./placement.ts";
 
@@ -11,12 +11,13 @@ export function readLook(root: string, moduleId: string): Promise<LookFile> {
 
 /**
  * Changes the module's look.json, for its builder: `change` gets what is saved and hands back what
- * to save. Fails with `LockLostError` when someone took over, and then nothing is written.
+ * to save. `madeOn` is the switch its page showed (`switchMark`). Fails with `LockLostError` when someone took over,
+ * and with `StillChangingError` when the module was switched since, and then nothing is written.
  */
-export async function changeLook(held: HeldLock, change: (look: LookFile) => LookFile): Promise<LookFile> {
-  const next = change(await readLook(held.root, held.moduleId));
+export async function changeLook(held: HeldLock, change: (look: LookFile) => LookFile, madeOn?: string): Promise<LookFile> {
   await assertStillMine(held);
-  await settle(held);
+  await settleFor(held, madeOn);
+  const next = change(await readLook(held.root, held.moduleId));
   await keepOldUp(held);
   await writeAsBuilder(held, modulePaths(held.root, held.moduleId).look, LookFile, next);
   return next;

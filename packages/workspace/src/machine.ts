@@ -1,6 +1,8 @@
+import { randomUUID } from "node:crypto";
+import { isDeepStrictEqual } from "node:util";
 import { CurrentFile, LookFile, MotionFile, OldLookFile, PlacementFile } from "@kinemate/schema";
-import { InvalidFileError } from "./errors.ts";
-import { readJson } from "./fs/read-json.ts";
+import { StillChangingError } from "./errors.ts";
+import { readJson, readUnlessBroken } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
 import { type machineFiles, type ModulePaths, modulePaths } from "./paths.ts";
@@ -14,39 +16,57 @@ export type Machine = { motion: MotionFile | null; look: LookFile; placement: Pl
 /** What nobody has chosen yet: no look.json, or no placement.json. */
 const NOTHING_CHOSEN = { format: 1 } as const;
 
-/** current.json, or undefined for none. One that can't be read counts as none: the module is then on its newest STEP file. */
-export const readCurrent = ({ current }: Pick<ModulePaths, "current">): Promise<CurrentFile | undefined> => readJson(current, CurrentFile).catch(() => undefined);
+/** current.json, or undefined for none. A damaged one counts as none too: the module is then on its newest STEP file. */
+export const readCurrent = ({ current }: Pick<ModulePaths, "current">): Promise<CurrentFile | undefined> => readUnlessBroken(current, CurrentFile, undefined);
 
-/** The machine of a switch that isn't in the module's own files yet (see `switchTo`): then it counts, and not those files. */
-const switched = async ({ current }: MachineFiles): Promise<Machine | undefined> => (current === undefined ? undefined : (await readCurrent({ current }))?.machine);
+const currentOf = async ({ current }: MachineFiles) => (current === undefined ? undefined : readCurrent({ current }));
+
+/** Reads each part of a machine from its own file. */
+const OWN: { [K in keyof Machine]: (files: MachineFiles) => Promise<Machine[K]> } = {
+  motion: async (files) => (await readJson(files.motion, MotionFile)) ?? null,
+  look: async (files) => (await readJson(files.look, LookFile)) ?? NOTHING_CHOSEN,
+  placement: async (files) => {
+    const file = await readJson(files.placement, PlacementFile);
+    if (file) return file;
+    const old = await readJson(files.look, OldLookFile);
+    return old?.up ? { format: 1, up: old.up } : NOTHING_CHOSEN;
+  },
+};
+
+/** Reads one part of a machine: from a switch that isn't in the module's own files yet (see `switchTo`), else from its own file. */
+const partOf = <K extends keyof Machine>(part: K) => async (files: MachineFiles): Promise<Machine[K]> => {
+  const machine = (await currentOf(files))?.machine;
+  return machine ? machine[part] : OWN[part](files);
+};
 
 /** The motion in `files`, or null before a proposal was accepted. */
-export async function motionIn(files: MachineFiles): Promise<MotionFile | null> {
-  const machine = await switched(files);
-  if (machine) return machine.motion;
-  return (await readJson(files.motion, MotionFile)) ?? null;
-}
+export const motionIn = partOf("motion");
 
 /** The look in `files`, or nothing chosen when there is no look.json. */
-export async function lookIn(files: MachineFiles): Promise<LookFile> {
-  return (await switched(files))?.look ?? (await readJson(files.look, LookFile)) ?? NOTHING_CHOSEN;
-}
+export const lookIn = partOf("look");
 
 /**
  * The placement in `files`, or nothing chosen. A module from before placement.json may have its up
  * axis in look.json: that counts until the builder saves a placement.
  */
-export async function placementIn(files: MachineFiles): Promise<PlacementFile> {
-  const file = (await switched(files))?.placement ?? (await readJson(files.placement, PlacementFile));
-  if (file) return file;
-  const old = await readJson(files.look, OldLookFile);
-  return old?.up ? { format: 1, up: old.up } : NOTHING_CHOSEN;
-}
+export const placementIn = partOf("placement");
 
-/** How the machine in `files` moves, looks and stands. */
+/** How often a machine is read again when a switch came in between. */
+const TRIES = 5;
+
+/**
+ * How the machine in `files` moves, looks and stands, all of it from before a switch or all from after:
+ * current.json is the same before and after the three files are read, or it holds all three. Fails
+ * with `StillChangingError` when the module is switched again and again.
+ */
 export async function readMachine(files: MachineFiles): Promise<Machine> {
-  const [motion, look, placement] = await Promise.all([motionIn(files), lookIn(files), placementIn(files)]);
-  return { motion, look, placement };
+  for (let tries = 0; tries < TRIES; tries++) {
+    const current = await currentOf(files);
+    if (current?.machine) return current.machine;
+    const [motion, look, placement] = await Promise.all([OWN.motion(files), OWN.look(files), OWN.placement(files)]);
+    if (isDeepStrictEqual(await currentOf(files), current)) return { motion, look, placement };
+  }
+  throw new StillChangingError();
 }
 
 /** Writes `machine` into a version's folder that is still being made, so nobody else reads it yet. */
@@ -65,8 +85,8 @@ export async function writeMachineCopy(files: MachineFiles, { motion, look, plac
  * everyone reads the new ones. Then each goes into its own file (`settle`). Fails with `LockLostError`
  * when someone took over before that write.
  */
-export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "format">): Promise<void> {
-  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, { format: 1, ...current });
+export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "format" | "mark">): Promise<void> {
+  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, { format: 1, ...current, mark: randomUUID() });
   // The switch is done. What stops this one, such as a full disk or a takeover, is left to the next write.
   await settle(held).catch(() => undefined);
 }
@@ -78,11 +98,8 @@ export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "forma
  */
 export async function settle(held: HeldLock): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
-  // A damaged current.json holds no switch. A disk that can't say is not the same: then nothing may be written.
-  const current = await readJson(paths.current, CurrentFile).catch((error: unknown) => {
-    if (error instanceof InvalidFileError) return undefined;
-    throw error;
-  });
+  // A disk that can't say whether there is a switch fails here: then nothing may be written.
+  const current = await readCurrent(paths);
   if (!current?.machine) return;
   const { machine, ...settled } = current;
   if (machine.motion) await writeAsBuilder(held, paths.motion, MotionFile, machine.motion);
@@ -90,4 +107,17 @@ export async function settle(held: HeldLock): Promise<void> {
   await writeAsBuilder(held, paths.look, LookFile, machine.look);
   await writeAsBuilder(held, paths.placement, PlacementFile, machine.placement);
   await writeAsBuilder(held, paths.current, CurrentFile, settled);
+}
+
+/** The mark of the module's last switch, or "" before the first one. What a page saves goes with the mark it was shown with (see `settleFor`). */
+export const switchMark = async (root: string, moduleId: string): Promise<string> => (await readCurrent(modulePaths(root, moduleId)))?.mark ?? "";
+
+/**
+ * As `settle`, before a save made on a page that showed the module with the switch `madeOn`. Fails with
+ * `StillChangingError` when another came since, such as a restore or an update in between: the save
+ * may name parts of the other STEP file. Without `madeOn`, what is saved was made on the module as it is.
+ */
+export async function settleFor(held: HeldLock, madeOn: string | undefined): Promise<void> {
+  if (madeOn !== undefined && madeOn !== (await switchMark(held.root, held.moduleId))) throw new StillChangingError();
+  await settle(held);
 }

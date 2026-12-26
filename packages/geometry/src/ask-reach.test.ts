@@ -1,0 +1,146 @@
+import { MotionFile, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { expect, test } from "vitest";
+import { keepWork } from "./keep-work.ts";
+import { matchParts } from "./match-parts.ts";
+import type { Point } from "./part-tree.ts";
+import { add, known, move } from "./test-cell.ts";
+import { block, listOf, type Placed, playing } from "./test-parts.ts";
+
+// A gantry with two slides takes a cap from a nest and puts it on a fixture, and an arm takes a second one
+// from a tray to a turntable. Then the designer moves one of the places.
+const parts: Placed[] = [
+  { path: "Line/Base:1", shape: block([3000, 2000, 20]), at: [0, 0, -10] },
+  { path: "Line/Gantry (SUB):1/Beam:1", shape: block([900, 60, 60]), at: [300, 0, 800] },
+  { path: "Line/Gantry (SUB):1/Carriage (SUB):1/Plate:1", shape: block([80, 20, 120]), at: [0, 40, 800] },
+  { path: "Line/Gantry (SUB):1/Carriage (SUB):1/Motor:1", shape: block([60, 70, 50]), at: [0, 80, 850] },
+  { path: "Line/Gantry (SUB):1/Carriage (SUB):1/Gripper:1", shape: block([40, 50, 200], { name: "Gripper" }), at: [0, 60, 600] },
+  { path: "Line/Nest:1", shape: block([120, 110, 100], { name: "Nest" }), at: [100, 60, 50] },
+  { path: "Line/Cap:1", shape: block([30, 35, 40], { name: "Cap" }), at: [100, 60, 380] },
+  { path: "Line/Fixture:1", shape: block([150, 140, 260], { name: "Fixture" }), at: [400, 60, 230] },
+  { path: "Line/Arm (SUB):1/Foot:1", shape: block([90, 95, 300]), at: [0, -600, 150] },
+  { path: "Line/Arm (SUB):1/Beam 300:1", shape: block([300, 40, 45], { lean: [20, 0, 3] }), at: [150, -600, 330] },
+  { path: "Line/Tray:1", shape: block([210, 205, 200], { name: "Tray" }), at: [290, -600, 100] },
+  { path: "Line/Lid:1", shape: block([55, 45, 20], { name: "Lid" }), at: [290, -600, 215] },
+  { path: "Line/Table (SUB):1/Drive:1", shape: block([130, 125, 160]), at: [0, -200, 80] },
+  { path: "Line/Table (SUB):1/Plate:1", shape: block([260, 260, 12], { name: "Table Plate", lean: [6, 4, 0] }), at: [0, -200, 190] },
+];
+const mover = (id: string, group: object) => ({ ...known, id, name: id, modelledAt: 0, ...group });
+const CARRIAGE = "Line/Gantry (SUB):1/Carriage (SUB):1";
+const pass = (id: string, thing: string, to: string, after: string) => ({ id, do: "pass", thing, to, start: { after }, time: 0.1, by: "you" });
+const motion = MotionFile.parse({
+  format: 1,
+  belts: [],
+  groups: [
+    mover("x", { kind: "slide", parts: [CARRIAGE], axis: [1, 0, 0], travel: 500 }),
+    mover("z", { kind: "slide", parts: [`${CARRIAGE}/Gripper:1`], axis: [0, 0, -1], travel: 200, on: "x" }),
+    mover("arm", { kind: "turn", parts: ["Line/Arm (SUB):1/Beam 300:1"], axis: [0, 0, 1], origin: [0, -600, 330], travel: 180 }),
+    mover("table", { kind: "turn", parts: ["Line/Table (SUB):1/Plate:1"], axis: [0, 0, 1], origin: [0, -200, 190], travel: 360, spins: true }),
+    { ...known, id: "cap", name: "cap", kind: "carried", parts: ["Line/Cap:1"] },
+    { ...known, id: "lid", name: "lid", kind: "carried", parts: ["Line/Lid:1"] },
+  ],
+  stations: [{ name: "Fixture", at: [400, 60, 380] }],
+  steps: [
+    move("x-pick", "x", 100, { first: true }, { approved: { by: "Engineer A", at: "2026-01-01T00:00:00.000Z" } }),
+    move("z-pick", "z", 100, { after: "x-pick" }),
+    pass("take", "cap", "z", "z-pick"),
+    move("z-up", "z", 0, { after: "take" }),
+    move("x-place", "x", 400, { after: "z-up" }),
+    move("z-place", "z", 100, { after: "x-place" }),
+    pass("put", "cap", "ground", "z-place"),
+    move("z-home", "z", 0, { after: "put" }),
+    pass("lift", "lid", "arm", "z-home"),
+    move("swing", "arm", 90, { after: "lift" }),
+    move("index", "table", 90, { after: "lift" }),
+    pass("drop", "lid", "table", "swing"),
+    move("back", "arm", 0, { after: "drop" }),
+    move("on", "table", 180, { after: "drop" }),
+  ],
+});
+const before = listOf(parts);
+
+function update(change: (part: Placed) => Partial<Placed> | undefined, answers?: UpdateAnswers) {
+  const after = listOf(parts.map((part) => ({ ...part, ...change(part) })));
+  const kept = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion, look: { format: 1 }, placement: { format: 1 } }, answers);
+  const now = MotionFile.parse(kept.machine.motion);
+  /** The new end of each step that has one. */
+  const ends = Object.fromEntries(now.steps.flatMap((step, at) => { const was = motion.steps[at]!; return step.do === "move" && was.do === "move" && step.to !== was.to ? [[step.id, step.to]] : []; }));
+  return { ...kept, motion: now, ends, plays: playing(now, after), ids: kept.questions.map(({ id }) => id) };
+}
+const by = (way: Point, ...names: string[]) => (part: Placed) => (names.some((name) => part.path.startsWith(`Line/${name}`)) ? { at: add(part.at, way) } : undefined);
+const reach = (questions: UpdateQuestion[]) => questions.filter((question) => question.asks === "reach");
+
+test("a nest that moved along a slide's way gives that slide a new end, as a question", () => {
+  const updated = update(by([30, 0, 0], "Nest", "Cap"));
+  expect(updated.questions).toEqual([{ id: "reach:take:x", things: ["x"], asks: "reach", does: "takes", thing: "cap", passes: ["take"], steps: ["x-pick"], travel: 500, to: 100, off: [30, 0, 0], suggested: 130 }]);
+  expect(updated.motion.toCheck).toEqual(updated.questions);
+  expect(updated.ends).toEqual({ "x-pick": 130 });
+  // Nobody approved that end.
+  expect(updated.motion.steps[0]).not.toHaveProperty("approved");
+  // It is put down where it was put before.
+  const was = playing(motion, before);
+  expect(updated.plays("Line/Cap:1", 9)).toEqual(was("Line/Cap:1", 9));
+
+  const left = update(by([30, 0, 0], "Nest", "Cap"), { "reach:take:x": 100 });
+  expect([left.ends, left.motion.toCheck, left.motion.steps[0]]).toEqual([{}, undefined, motion.steps[0]]);
+  // An end past the travel is no answer.
+  expect(update(by([30, 0, 0], "Nest", "Cap"), { "reach:take:x": 900 }).ends).toEqual({ "x-pick": 130 });
+});
+
+test("a place something is put down at is asked about too, also one that only a fixed part marks", () => {
+  const updated = update(by([-20, 0, 40], "Fixture"));
+  expect(updated.motion.stations).toEqual([{ name: "Fixture", at: [380, 60, 420] }]);
+  expect(updated.questions).toMatchObject([
+    { id: "reach:put:z", does: "puts", steps: ["z-place"], to: 100, off: [-20, 0, 40], suggested: 60 },
+    { id: "reach:put:x", does: "puts", steps: ["x-place"], to: 400, off: [-20, 0, 0], suggested: 380 },
+  ]);
+  expect(updated.plays("Line/Cap:1", 9)).toEqual([380, 60, 420]);
+});
+
+test("a turn gets a new end when that alone brings it there", () => {
+  // The arm puts the lid down 290 mm from its pivot. The table went where that is 10 degrees further round.
+  const [cos, sin] = [Math.cos(Math.PI / 18), Math.sin(Math.PI / 18)];
+  const updated = update(by([-290 * sin, 290 * (cos - 1), 0], "Table"));
+  expect(updated.questions).toMatchObject([{ id: "reach:drop:arm", does: "puts", steps: ["swing"], to: 90, suggested: 100 }]);
+  const off = update(by([0, 25, 0], "Tray", "Lid"));
+  // Nothing turned the arm yet when it takes the lid.
+  expect(off.questions).toMatchObject([{ id: "reach:lift", things: ["arm"], steps: [], off: [0, 25, 0] }]);
+});
+
+test("a place no one step can reach is one question that changes nothing", () => {
+  const updated = update(by([0, 25, 0], "Nest", "Cap"));
+  expect(updated.questions).toEqual([{ id: "reach:take", things: ["z"], asks: "reach", does: "takes", thing: "cap", passes: ["take"], steps: [], travel: 200, to: 100, off: [0, 25, 0], suggested: 100 }]);
+  expect(updated.motion.steps).toEqual(motion.steps);
+  expect(update(by([0, 25, 0], "Nest", "Cap"), { "reach:take": 100 }).motion.toCheck).toBeUndefined();
+  // Past the end of its travel is out of reach too.
+  expect(update(by([-150, 0, 0], "Nest", "Cap")).questions).toMatchObject([{ id: "reach:take", steps: [], off: [-150, 0, 0] }]);
+  // What one step can do is asked first, and what is left after it then.
+  expect(update(by([30, 25, 0], "Nest", "Cap")).questions).toMatchObject([{ id: "reach:take:x", suggested: 130 }, { id: "reach:take", steps: [], off: [0, 25, 0] }]);
+});
+
+test("what moved together, or only is drawn elsewhere on its travel, is no question", () => {
+  expect(update(() => undefined).ids).toEqual([]);
+  expect(update(by([200, 50, 10], "")).ids).toEqual([]);
+  expect(update(by([30, 0, 0], "Gantry", "Nest", "Cap", "Fixture")).ids).toEqual([]);
+  // The nest without its cap, and what nobody takes anything from.
+  expect(update(by([30, 0, 0], "Nest", "Arm (SUB):1/Foot")).ids).toEqual([]);
+  expect(update(by([50, 0, 0], "Gantry (SUB):1/Carriage")).ids).toEqual(["place:x"]);
+  // The table is drawn a quarter further, and its own frame turned with it.
+  expect(update(({ path }) => (path.endsWith("Table (SUB):1/Plate:1") ? { turn: 90 } : undefined)).ids).toEqual(["place:table"]);
+});
+
+test("many hand-overs that miss by as much are one question", () => {
+  const rows = [0, 1, 2].map((at) => 200 + at * 100);
+  const caps = rows.map((x, at): Placed => ({ path: `Line/Cap:${at + 1}`, shape: block([30, 35, 40], { name: "Cap" }), at: [x, 60, 380] }));
+  const many = [...parts.filter(({ path }) => !path.includes("Cap")), ...caps];
+  let last: object = { first: true };
+  const steps = rows.flatMap((x, at) => {
+    const made = [move(`x${at}`, "x", x, last as never), move(`z${at}`, "z", 100, { after: `x${at}` }), pass(`take${at}`, `cap${at}`, "z", `z${at}`), move(`up${at}`, "z", 0, { after: `take${at}` }), pass(`away${at}`, `cap${at}`, "away", `up${at}`)];
+    last = { after: `away${at}` };
+    return made;
+  });
+  const work = MotionFile.parse({ ...motion, stations: [], steps, groups: [...motion.groups.slice(0, 2), ...caps.map(({ path }, at) => ({ ...known, id: `cap${at}`, name: `Cap ${at}`, kind: "carried", parts: [path] }))] });
+  const [older, newer] = [listOf(many), listOf(many.map((part) => (part.path.includes("Cap") || part.path.includes("Nest") ? { ...part, at: add(part.at, [30, 0, 0]) } : part)))];
+  const { questions, machine } = keepWork({ match: matchParts(older, newer), before: older, after: newer, up: "z" }, { motion: work, look: { format: 1 }, placement: { format: 1 } });
+  expect(reach(questions)).toMatchObject([{ passes: ["take0", "take1", "take2"], steps: ["x0", "x1", "x2"], to: 200, suggested: 230 }]);
+  expect(machine.motion!.steps.flatMap((step) => (step.do === "move" && step.group === "x" ? [step.to] : []))).toEqual([230, 330, 430]);
+});

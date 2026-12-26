@@ -47,6 +47,7 @@ import {
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
+  currentRevision,
   deleteChat,
   type HeldLock,
   KinemateError,
@@ -57,6 +58,7 @@ import {
   lockStanding,
   makeChatFolder,
   makeRunFolder,
+  MotionChangedError,
   noteRun,
   readCache,
   readChat,
@@ -336,7 +338,7 @@ export function createRuns({
     let folder: string | undefined;
     let inputs: RunInputs | undefined;
     try {
-      inputs = await runInputs(held.root, held.moduleId);
+      inputs = await runInputs(held);
       current.moduleName = inputs.module.name;
       current.moduleMadeAt = inputs.moduleMadeAt;
       // The part list places what the machine carries, so the timeline and the check can say where each thing is.
@@ -591,6 +593,8 @@ export function createRuns({
         const done = await inTurn(held, async () => {
           // A run told to end while this waited its turn, such as one you stopped or rewound, changes nothing.
           if (ended.aborted) return null;
+          // Its parts are those of the STEP file the run looks at. The module may be on another one meanwhile.
+          if ((await currentRevision(held.root, held.moduleId)) !== inputs.revision) throw new MotionChangedError();
           const work = made.write();
           applying.add(work);
           try {

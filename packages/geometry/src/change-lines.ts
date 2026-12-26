@@ -2,7 +2,7 @@ import type { ChangeCounts, ChangeLine } from "@kinemate/schema";
 import { movedPoint, type Move } from "@kinemate/schema/moves";
 import type { KeptMotion } from "./keep-motion.ts";
 import { placesOf } from "./pair-up.ts";
-import { type Fate, follows, grouped, holderOf, named, type PartIndex, touch, waysOf } from "./part-fates.ts";
+import { type Fate, follows, grouped, holderOf, named, type PartIndex, touch, turns, waysOf } from "./part-fates.ts";
 import { minus, tidy } from "./part-pose.ts";
 import type { Point } from "./part-tree.ts";
 
@@ -34,7 +34,7 @@ const groupAround = (path: string) => (holderOf(path)?.includes("/") ? holderOf(
  *
  * A sub-assembly stands for its parts when more than half of them changed so.
  */
-export function changeLines({ match, older, newer, fates, asked, drawnElsewhere }: KeptMotion): ChangeLine[] {
+export function changeLines({ match, older, newer, fates, asked, drawnElsewhere, machineWent }: KeptMotion): ChangeLine[] {
   const lines: ChangeLine[] = [];
   const told = Map.groupBy([...fates.values()].filter(({ old, now }) => !asked.has(old.path) && !asked.has(now?.path ?? "")), saidOf);
   const line = (kind: Kind, parts: readonly Fate[], more: Pick<ChangeLine, "by" | "turned"> = {}) => {
@@ -42,7 +42,9 @@ export function changeLines({ match, older, newer, fates, asked, drawnElsewhere 
     lines.push({ kind, old, new: now, parts: parts.length, ...more });
   };
 
-  if (match.shift.some((by) => by !== 0)) line("moved", [...fates.values()].filter(({ now }) => now), { by: match.shift });
+  // A machine that turned as one is one of the ways below, with how far it went in it.
+  const shift: Point = turns(machineWent) ? [0, 0, 0] : match.shift;
+  if (shift.some((by) => by !== 0)) line("moved", [...fates.values()].filter(({ now }) => now), { by: shift });
   const copyAt = placesOf([...newer.part.values()].map(({ shape, center }) => ({ contents: shape, center })));
   /** Copies of one part stand in for each other: when one of them is where this one would have gone, this one went there. */
   const standsThere = ({ old, now }: Fate, way: Move) => copyAt({ contents: now!.shape, center: movedPoint(way, old.center) as Point }, [0, 0, 0]).length > 0;
@@ -53,7 +55,7 @@ export function changeLines({ match, older, newer, fates, asked, drawnElsewhere 
     left = others;
     const [{ old }] = went as [Fate, ...Fate[]];
     const turned = went.some(({ pair }) => pair!.moved!.turned);
-    line("moved", went, { by: tidy(minus(minus(movedPoint(way, old.center) as Point, old.center), match.shift)), ...(turned && { turned }) });
+    line("moved", went, { by: tidy(minus(minus(movedPoint(way, old.center) as Point, old.center), shift)), ...(turned && { turned }) });
   }
   if (left.length > 0) line("moved", left);
   for (const kind of ["reshaped", "regrouped", "renamed"] as const) {

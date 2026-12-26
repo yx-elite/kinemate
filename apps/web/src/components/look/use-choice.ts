@@ -13,17 +13,20 @@ import type { LookState } from "./parts";
 /** How long after the last change a choice is saved, in ms: a slider you drag saves once, when you stop. */
 const SAVE_AFTER = 400;
 
+/** Where a page saves the look: the route, and the module's last switch when the page read it (`switchMark`), so a save from before another one is refused. */
+export type LookApi = { path: string; on?: string };
+
 /**
  * One group of choices for how the module shows, such as its light, and a way to change it. `name`
- * is the group's key in look.json. In the window that builds (`canSave`), a change is saved to
- * `path` for everyone shortly after, and goes back when that fails. In any other window it is only
+ * is the group's key in look.json. In the window that builds (`canSave`), a change is saved for
+ * everyone shortly after, and goes back when that fails. In any other window it is only
  * tried: it shows here, is never saved, and goes back to the saved choices with `reset`, or once this
  * window builds. Each change goes into `history`, so you can undo it.
  * When the builder saves a new choice while you watch, it shows here too, unless you tried one of
  * your own: that stays until `reset`, which then brings back the new one, also when the builder
  * saved the same meanwhile. `onStep` hears of each undo and redo of the group, with what it was and is now.
  */
-export function useChoice<T extends object>(path: string, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History, onStep?: (was: T, now: T) => void) {
+export function useChoice<T extends object>({ path, on }: LookApi, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History, onStep?: (was: T, now: T) => void) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
   /** The choice as it is now, also between two changes that come before the page draws again: each starts from the one before. */
   const newest = useRef(chosen);
@@ -79,7 +82,7 @@ export function useChoice<T extends object>(path: string, name: Exclude<keyof Lo
     if (!canSave) return setTrying(true);
     if (waiting.current) clearTimeout(waiting.current.timer);
     else setSaving((count) => count + 1);
-    const body = { window: windowId(), [name]: Object.keys(next).length ? next : null };
+    const body = { window: windowId(), on, [name]: Object.keys(next).length ? next : null };
     unsent.holds(body);
     const send = () => {
       waiting.current = undefined;

@@ -14,10 +14,10 @@ const LEANS = 0.001;
 const AXES = [0, 1, 2] as const;
 type Axis = (typeof AXES)[number];
 
-export const minus = (a: Point, b: Point): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
-export const length = ([x, y, z]: Point) => Math.hypot(x, y, z);
+export const minus = (a: Readonly<Point>, b: Readonly<Point>): Point => [a[0] - b[0], a[1] - b[1], a[2] - b[2]];
+export const length = ([x, y, z]: Readonly<Point>) => Math.hypot(x, y, z);
 /** Rounded to a thousandth of a mm: past that, a number only says how the computer counted. */
-export const tidy = (point: Point) => point.map((value) => Math.round(value * 1000) / 1000 + 0) as Point;
+export const tidy = (point: Readonly<Point>) => point.map((value) => Math.round(value * 1000) / 1000 + 0) as Point;
 const equal = (a: number, b: number) => Math.abs(a - b) <= EQUAL * Math.max(Math.abs(a), Math.abs(b));
 
 /** What changed on a part, beyond its path, from the older revision to the newer one, whose whole machine went `shift`. */

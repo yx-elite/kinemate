@@ -316,8 +316,10 @@ same for 2 minutes counts as gone.
   a builder whose computer slept through a takeover never saves over the new builder's proposal.
 - **A restore or an update that crashed.** The new motion, look, placement and STEP file are first
   written together, in `current.json`, so everyone sees all of them or none. When you start
-  building, the app puts them into their own files if a crash or a takeover left that undone. See
-  "Versions and restore" in [workspace-files.md](workspace-files.md).
+  building, the app puts them into their own files if a crash or a takeover left that undone, and so does
+  the start of a Kinora run. See "Versions and restore" in [workspace-files.md](workspace-files.md).
+- **An import that ends during a restore or an update.** The upload runs beside your other changes, so a
+  long one holds up nothing. What it changes at its end waits in the module's queue, as every change does.
 - **An import while someone takes over.** The import checks the lock right before it moves its
   folder into place, like every write. It fails with `LockLostError` and saves nothing.
 

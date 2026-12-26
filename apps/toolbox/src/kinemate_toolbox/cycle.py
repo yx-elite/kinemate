@@ -168,14 +168,20 @@ def _newest_proposal(folder: Path) -> dict[str, Any] | None:
     return {"id": newest.name, **_read(newest / "proposal.json")}
 
 
-def _past_proposal(request: dict[str, Any]) -> int:
-    """The number of the newest proposal when the engineer last restored a version, or 0. No
-    proposal up to that one is a draft any more, as `listProposals` in packages/workspace says."""
+def _current(request: dict[str, Any]) -> dict[str, Any]:
+    """The module's current.json, or nothing for none and for a damaged one (see `CurrentFile`)."""
     try:
-        current = _read(Path(request["motion"]).with_name("current.json")) or {}
-        return int(current.get("pastProposal", "p0")[1:])
+        return _read(Path(request["motion"]).with_name("current.json")) or {}
     except ValueError:
-        return 0
+        return {}
+
+
+def _is_draft(proposal: dict[str, Any], current: dict[str, Any], request: dict[str, Any]) -> bool:
+    """False for a proposal from before the last restore or update, and for one made from another
+    STEP file than this run looks at, as `pastProposals` in packages/workspace says."""
+    past = int(current.get("pastProposal", "p0")[1:])
+    of = request.get("revision")
+    return int(proposal["id"][1:]) > past and (of is None or proposal["revision"] == of)
 
 
 def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
@@ -366,7 +372,10 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
     """The cycle as the engineer sees it now, read fresh: they may approve or edit mid-run."""
     if "motion" not in request or "proposals" not in request:
         raise CycleError("This run can't read the cycle.")
-    saved = _read(Path(request["motion"]), "MotionFile")
+    current = _current(request)
+    # A switch to another STEP file that isn't in the module's own files yet holds the motion.
+    held = current.get("machine")
+    saved = held["motion"] if held else _read(Path(request["motion"]), "MotionFile")
     newest = _newest_proposal(Path(request["proposals"]))
     # This run's own hand-in, which the helper may not have saved into the module yet.
     own = _read(Path(request["proposal"]))
@@ -374,7 +383,7 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
         return Cycle(saved, own, True, allowances)
     if (
         newest is not None
-        and int(newest["id"][1:]) > _past_proposal(request)
+        and _is_draft(newest, current, request)
         and (saved is None or saved.get("fromProposal") != newest["id"])
     ):
         return Cycle(saved, newest["proposal"], True, allowances)

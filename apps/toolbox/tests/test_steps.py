@@ -48,7 +48,8 @@ def _server(
     proposal = _proposal(conveyor[1])
     for id in ("p001", "p002") if waiting else ("p001",):
         (folder / "proposals" / id).mkdir(parents=True)
-        write_json(folder / "proposals" / id / "proposal.json", {"proposal": proposal})
+        saved = {"revision": "rev01", "proposal": proposal}
+        write_json(folder / "proposals" / id / "proposal.json", saved)
     write_json(folder / "motion.json", _motion(proposal))
     paths = {name: str(folder / name) for name in ("motion.json", "proposals", "questions")}
     return make_server_for(
@@ -139,6 +140,34 @@ def test_the_cycle_is_the_restored_motion_not_a_proposal_from_before_the_restore
     said = call(server, "cycle").structured_content
     assert said["cycle"] == "Saved by the engineer"
     assert said["steps"][1]["approved"] == APPROVED
+
+
+def test_the_cycle_is_no_proposal_made_from_another_step_file(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    same, other = tmp_path / "same", tmp_path / "other"
+    drafts = _server(conveyor, same, waiting=True, revision="rev01")
+    assert call(drafts, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    # p002 came from a run that looked at rev01, and the module is on rev02 now.
+    server = _server(conveyor, other, waiting=True, revision="rev02")
+    assert call(server, "cycle").structured_content["cycle"] == "Saved by the engineer"
+
+
+def test_the_cycle_is_the_one_of_a_switch_that_is_still_being_written(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, revision="rev01")
+    motion = json.loads((tmp_path / "motion.json").read_text(encoding="utf-8"))
+    motion["steps"][0]["time"] += 1
+    rest = {"look": {"format": 1}, "placement": {"format": 1}}
+    current = {
+        "format": 1,
+        "revision": "rev01",
+        "newest": "rev01",
+        "machine": {"motion": motion} | rest,
+    }
+    write_json(tmp_path / "current.json", current)
+    assert call(server, "cycle").structured_content["cycleTime"] == 4.3
 
 
 def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_it_touches(
