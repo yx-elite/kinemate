@@ -5,11 +5,13 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb" | "update" | "update/preview"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
 /** The Model page, which shows the revision the module is on, or `revision` when you name one. */
 export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;
 /** The Look page: the same stage as the Model page, with the look settings beside it, of `revision` when you name one. */
 export const lookHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model?view=look${revision ? `&revision=${revision}` : ""}`;
+/** The compare page: the STEP file the module is on beside a newer one that waits, and the way to update to it. */
+export const compareHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/compare`;
 /** The Versions page: every saved version of the module, to view or to bring back. */
 export const versionsHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/versions`;
 /** What the 3D stage shows in place of the module as it is now: a saved version, or one of its STEP files. Empty for the module as it is now. */

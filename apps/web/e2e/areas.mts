@@ -75,6 +75,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${app}(app)/workspaces/[id]/page.tsx`]: ["@home"],
   [`${app}(app)/workspaces/[id]/modules/[module]/`]: ["@model", "@look", "@motion", "@chat", "@versions", "@teamwork"],
   [`${app}(app)/workspaces/[id]/modules/[module]/page.tsx`]: ["@model", "@versions", "@teamwork"],
+  [`${app}(app)/workspaces/[id]/modules/[module]/compare/`]: ["@model", "@versions"],
   [`${app}(app)/workspaces/[id]/modules/[module]/versions/`]: ["@versions"],
   [`${app}welcome/`]: ["@welcome"],
 
@@ -106,6 +107,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // Components.
   [`${parts}app-shell/ai-row.tsx`]: ["@home", "@settings"],
   [`${parts}board/`]: ["@home"],
+  [`${parts}compare/`]: ["@model", "@versions"],
   [`${parts}desktop/`]: ["@desktop"],
   [`${parts}home/`]: ["@home"],
   [`${parts}look/`]: ["@look"],

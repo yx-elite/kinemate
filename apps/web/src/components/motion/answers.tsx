@@ -96,7 +96,7 @@ function Tick({ on }: { on: boolean }) {
 }
 
 /** A round you choose one of: a ring, with a full dot in it once chosen. */
-function Radio({ on }: { on: boolean }) {
+export function Radio({ on }: { on: boolean }) {
   return (
     <span aria-hidden className={cn("grid size-4 shrink-0 place-items-center rounded-full border-[1.5px]", on ? "border-foreground" : "border-muted-foreground")}>
       {on && <span className="size-2 rounded-full bg-foreground" />}

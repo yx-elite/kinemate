@@ -1,6 +1,9 @@
 /** The foot of a card on the 3D stage, with buttons on the card's own left and right lines. */
 export const CARD_FOOT = "flex shrink-0 flex-wrap items-center gap-1.5 border-t px-3 py-2";
 
+/** The foot of a panel that says what isn't in its list, one line for each fact (`FootLine`): it stays while the list scrolls. */
+export const FOOT_LINES = "flex shrink-0 flex-col border-t py-1 pr-2 pl-3 text-(length:--fs-row) text-muted-foreground";
+
 /** The name of a card or panel of the stage, the same on all. One step under the module's name, which is the title of them all. */
 export const CARD_TITLE = "text-(length:--fs-name) font-semibold";
 

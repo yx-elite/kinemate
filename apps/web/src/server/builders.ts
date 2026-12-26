@@ -13,6 +13,7 @@ import {
   currentRevision,
   LockHeldError,
   loadSettings,
+  listRevisions,
   movedLock,
   type LockTiming,
   type LockWatch,
@@ -22,6 +23,7 @@ import {
   deleteVersion,
   deleteWorkspace,
   forgetDeleted,
+  readMotion,
   releaseLock,
   renameModule,
   savePlacement,
@@ -177,6 +179,9 @@ export function createBuilders({
     // such as one OpenCascade can't read, keeps its failure until you press Try again.
     const current = await currentRevision(held.root, held.moduleId);
     if (current) await processRevision(held, current);
+    // The newer file that waits for its compare needs its parts and its 3D model too.
+    const [newest] = await listRevisions(held.root, held.moduleId);
+    if (newest?.waits && newest.id !== current) await processRevision(held, newest.id);
   }
 
   /** Queues the scan for a revision's parts tree, then its processing, unless their results are saved. */
@@ -250,7 +255,8 @@ export function createBuilders({
      * module's queue, so a long one never holds up the lock. Only what it changes at its end goes in the
      * queue, never beside a restore or an update. `importStep` checks the lock again right before it saves.
      * Closing the request, or building ending here, cancels it. Once it is saved, the scan for its parts
-     * tree is queued, so the tree shows within seconds, and then its processing.
+     * tree is queued, so the tree shows within seconds, and then its processing. A module that has a
+     * motion stays on its own file, and the new one waits until you compared the two.
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const building = await inOrder(module, async (entry) => {
@@ -259,7 +265,11 @@ export function createBuilders({
         return found;
       });
       const { held, imports } = building;
-      const result = await importStep(held, file, AbortSignal.any([signal, imports.signal]), { inTurn: (work) => inOrder(module, () => work()) }).finally(() => (building.importing -= 1));
+      const save = async () => {
+        const waits = (await readMotion(module.root, module.moduleId)) !== null;
+        return importStep(held, file, AbortSignal.any([signal, imports.signal]), { inTurn: (work) => inOrder(module, () => work()), waits });
+      };
+      const result = await save().finally(() => (building.importing -= 1));
       // In the queue, so a stop asked for meanwhile goes first, and its lock starts no job. The file
       // is saved either way.
       await inOrder(module, async (entry) => {

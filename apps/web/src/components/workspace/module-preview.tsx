@@ -12,14 +12,16 @@ import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
 import { LiveMachine, type Shown } from "@/components/machine/live-machine";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
-import { type Processed, shownOf } from "@/components/machine/processed";
+import { isProcessed, type Processed, shownOf } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
+import { StatusDot } from "@/components/status-dot";
 import { StepSlot } from "@/components/step-slot";
 import { Tag } from "@/components/tag";
 import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
-import { modelHref, motionHref } from "@/lib/hrefs";
+import { compareHref, modelHref, motionHref } from "@/lib/hrefs";
 import { moversOf, seconds, sizeText } from "@/lib/module-facts";
+import { waitingFile } from "@/lib/waiting-file";
 import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
 
@@ -59,7 +61,8 @@ export function ModulePreview({
       </div>
     );
   }
-  return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} look={look} motion={motion} shots={shots} />;
+  const waiting = waitingFile(revisions, shown.id);
+  return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} waiting={waiting && isProcessed(waiting) ? waiting.id : null} look={look} motion={motion} shots={shots} />;
 }
 
 /** The stage's height, shared with the empty place so the page doesn't jump when the model arrives. It grows with the card on it, in a language with longer words. */
@@ -93,7 +96,7 @@ const BESIDE = 768;
 /** How far the card stands from the stage's edges, in pixels. */
 const GAP = 12;
 
-function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { workspaceId: string; moduleId: string; revision: Processed; look: Shown; motion: MotionFile | null; shots: number }) {
+function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots }: { workspaceId: string; moduleId: string; revision: Processed; /** A newer STEP file that is ready to compare. */ waiting: string | null; look: Shown; motion: MotionFile | null; shots: number }) {
   const [state, setState] = useState<PreviewState>("loading");
   const [paused, setPaused] = useState(false);
   const [runs, setRuns] = useState(false);
@@ -147,7 +150,7 @@ function Stage({ workspaceId, moduleId, revision, look, motion, shots }: { works
         )}
       >
         <FileLine revision={revision} />
-        <Facts label={t("workspace.overview.modelFacts")} facts={machineFacts(revision)} />
+        <Facts label={t("workspace.overview.modelFacts")} facts={[...machineFacts(revision), ...(waiting ? [{ name: t("compare.ready.name"), value: t("compare.ready.value", { revision: waiting }), href: compareHref(workspaceId, moduleId) }] : [])]} />
         <div className="mt-auto flex flex-col gap-3">
           <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots)} />
           {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle />}
@@ -184,7 +187,7 @@ function FileLine({ revision: { id, fileName, model } }: { revision: Processed }
   );
 }
 
-type Fact = { name: string; value: string; /** Quieter words after the value. */ also?: string; hint?: string };
+type Fact = { name: string; value: string; /** Quieter words after the value. */ also?: string; hint?: string; /** Something waits for you there: the value leads to it, with a dot before it. */ href?: string };
 
 /** What the machine is: its parts, its size and the program that drew it. */
 function machineFacts({ parts, model, program }: Processed): Fact[] {
@@ -211,11 +214,17 @@ const NONE = "–";
 function Facts({ label, facts }: { label: string; facts: Fact[] }) {
   return (
     <dl aria-label={label} className="flex flex-col border-t border-foreground/10 pt-2">
-      {facts.map(({ name, value, also, hint }) => (
+      {facts.map(({ name, value, also, hint, href }) => (
         <div key={name} title={hint} className="flex h-6.5 items-center justify-between gap-4 text-[13px]">
           <dt className="shrink-0 text-muted-foreground">{name}</dt>
           <dd className={cn("truncate tabular-nums", value === NONE ? "text-muted-foreground" : "font-medium")}>
-            {value}
+            {href ? (
+              <Link href={href} className="focus-ring underline-offset-3 hover:underline">
+                <StatusDot state="busy">{value}</StatusDot>
+              </Link>
+            ) : (
+              value
+            )}
             {also && <span className="font-normal text-muted-foreground"> · {also}</span>}
           </dd>
         </div>

@@ -3,7 +3,7 @@ import { moduleApi } from "@/lib/hrefs";
 
 /** A revision that processing has finished, so it has a 3D model and part counts to show. */
 export type Processed = RevisionRow & { parts: NonNullable<RevisionRow["parts"]>; model: NonNullable<RevisionRow["model"]> };
-const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
+export const isProcessed = (revision: RevisionRow): revision is Processed => revision.parts !== null && revision.model !== null;
 
 /** The revision whose machine a page shows: the one the module is on, or the newest processed one while that one has no 3D model yet. `revisions` is newest first. */
 export function shownOf(revisions: RevisionRow[]): Processed | null {
