@@ -2,7 +2,7 @@
 
 import { MotionConfig } from "motion/react";
 import { useRouter } from "next/navigation";
-import { createContext, type ReactNode, use, useState } from "react";
+import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { DesktopRow } from "@/components/desktop/desktop-row";
 import type { TabPlace } from "@/components/desktop/use-tabs";
@@ -13,14 +13,14 @@ import { TooltipProvider } from "@/components/ui/tooltip";
 import { ShortcutsPanel } from "@/components/shortcuts-panel";
 import { remember } from "@/lib/page-cookies";
 import { useShortcut } from "@/lib/shortcuts";
+import { clampSideWidth, keptSideWidth, SIDE_WIDTH } from "@/lib/side-width";
 
 const ease = [0.37, 0, 0.63, 1] as const;
 
 /** How wide the sidebar is while it is shut: one icon and the air round it. */
 export const SIDE_SHUT = 52;
-export const PANEL_DEFAULT = 240;
-export const PANEL_MIN = 200;
-export const PANEL_MAX = 420;
+/** How long its width must rest before it is kept, in milliseconds. */
+const KEEP_AFTER_MS = 150;
 
 type PanelState = {
   folded: boolean;
@@ -34,12 +34,10 @@ type PanelState = {
   openSearch: (newTab?: TabPlace) => void;
 };
 
-const clampWidth = (width: number) => Math.min(PANEL_MAX, Math.max(PANEL_MIN, Math.round(width)));
-
 export const FoldContext = createContext<PanelState>({
   folded: false,
   toggle: () => {},
-  width: PANEL_DEFAULT,
+  width: SIDE_WIDTH.start,
   covers: 0,
   setWidth: () => {},
   resetWidth: () => {},
@@ -49,10 +47,15 @@ export const FoldContext = createContext<PanelState>({
 /** Side panel fold and width state. Persists while you move between pages. */
 export const useFold = () => use(FoldContext);
 
-/** What every app screen shares. Each page draws its own `Frame`, with its own panel. `panelOpen` is how you left the side panel; it starts away. */
-export function AppShell({ panelOpen, children }: { panelOpen: boolean; children: ReactNode }) {
+/** What every app screen shares. Each page draws its own `Frame`, with its own panel. `panelOpen` and `startWidth` are how you left the side panel; it starts away. */
+export function AppShell({ panelOpen, startWidth, children }: { panelOpen: boolean; startWidth: number; children: ReactNode }) {
   const [folded, setFolded] = useState(!panelOpen);
-  const [width, setRawWidth] = useState(PANEL_DEFAULT);
+  const [width, setRawWidth] = useState(startWidth);
+  // Kept once you stop dragging, not at every step of the way.
+  useEffect(() => {
+    const timer = setTimeout(() => remember("panelWidth", keptSideWidth(width)), KEEP_AFTER_MS);
+    return () => clearTimeout(timer);
+  }, [width]);
   const [search, setSearch] = useState<{ open: boolean; newTab?: TabPlace }>({ open: false });
   const router = useRouter();
   useShortcut("settings", () => router.push("/settings"));
@@ -66,8 +69,8 @@ export function AppShell({ panelOpen, children }: { panelOpen: boolean; children
         },
         width,
         covers: 0,
-        setWidth: (next) => setRawWidth(clampWidth(next)),
-        resetWidth: () => setRawWidth(PANEL_DEFAULT),
+        setWidth: (next) => setRawWidth(clampSideWidth(next)),
+        resetWidth: () => setRawWidth(SIDE_WIDTH.start),
         openSearch: (newTab) => setSearch({ open: true, newTab }),
       }}
     >

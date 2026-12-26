@@ -448,7 +448,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
-    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 240 px open. Everything in it is
+    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 280 px open until you drag it (the width is kept in a cookie, `lib/side-width.ts`). Everything in it is
       laid out for its open width and only shown or hidden (`side-words`, `side-shows`), so nothing moves inside it while
       it opens. Its rows, the raised row and the search field all take their width from `--side-row`, which glides with the
       sidebar, so they always end 8 px inside its edge. Never set or measure such a width by code.

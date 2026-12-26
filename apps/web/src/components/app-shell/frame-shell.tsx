@@ -11,12 +11,15 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { workspaceHref } from "@/lib/hrefs";
 import { remember } from "@/lib/page-cookies";
-import { FoldContext, PANEL_DEFAULT, PANEL_MAX, PANEL_MIN, SIDE_SHUT, useFold } from "./app-shell";
+import { SIDE_WIDTH } from "@/lib/side-width";
+import { FoldContext, SIDE_SHUT, useFold } from "./app-shell";
 import type { You } from "./profile-menu";
 import { Sidebar, type SideWorkspace } from "./sidebar";
 import { TopBar } from "./top-bar";
 import { UpdateCard } from "./update-card";
 
+/** How wide the drawer on a phone is, as its class says. */
+const DRAWER = 288;
 /** Whether the page before this one showed the sidebar open. Null on the first page after a load, so a reload never plays a slide. */
 let shownBefore: boolean | null = null;
 
@@ -60,7 +63,7 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
   const [drawerPage, setDrawerPage] = useState<string | null>(null);
   const drawerOpen = drawerPage === pathname;
 
-  const { dragging, edge } = useResizeEdge({ label: t("shell.sidePanel.resize"), width, least: PANEL_MIN, most: PANEL_MAX, onWidth: setWidth, onReset: resetWidth });
+  const { dragging, edge } = useResizeEdge({ label: t("shell.sidePanel.resize"), width, least: SIDE_WIDTH.least, most: SIDE_WIDTH.most, onWidth: setWidth, onReset: resetWidth });
 
   const [frameScope, animateFrame] = useAnimate<HTMLDivElement>();
   const reduceMotion = useReducedMotion();
@@ -122,9 +125,9 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
               <button type="button" aria-label={t("shell.sidePanel.close")} className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
               <motion.aside
                 aria-label={t("shell.sidePanel.name")}
-                initial={{ x: -PANEL_DEFAULT - 16 }}
+                initial={{ x: -DRAWER - 16 }}
                 animate={{ x: 0 }}
-                exit={{ x: -PANEL_DEFAULT - 16 }}
+                exit={{ x: -DRAWER - 16 }}
                 className="float absolute inset-y-2 left-2 flex w-[288px] flex-col overflow-hidden bg-app"
               >
                 <div className="min-h-0 flex-1 pt-1">{panel}</div>

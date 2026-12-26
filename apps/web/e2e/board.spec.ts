@@ -79,6 +79,39 @@ test("the one you opened last stands first, and a pinned one before it, for modu
   await expect(page).toHaveURL(/\/modules\/infeed$/);
 });
 
+test("a module pinned from its menu in the side panel keeps its pin in sight", { tag: ["@home"] }, async ({ page }) => {
+  await page.goto(here());
+  await sidePanel(page).getByRole("link", { name: "Outfeed" }).hover();
+  await sidePanel(page).getByRole("button", { name: "More actions for Outfeed" }).click();
+  await page.getByRole("menuitem", { name: "Pin to the top" }).click();
+  await page.mouse.move(700, 500);
+  // The menu gives the focus back to its button, which must not hide the pin.
+  await expect(page.getByRole("menu")).toBeHidden();
+  await expect(sidePanel(page).getByRole("button", { name: "More actions for Outfeed" })).toBeFocused();
+  await expect(sidePanel(page).getByRole("img", { name: "Pinned" }).locator("..")).toHaveCSS("opacity", "1");
+});
+
+test("the side panel comes back as wide as you left it, and a double-click sets it back", { tag: ["@home"] }, async ({ page }) => {
+  await page.goto(here());
+  const nav = page.getByRole("navigation", { name: "Main" });
+  const edge = page.getByRole("separator", { name: "Resize side panel" });
+  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  const box = (await edge.boundingBox())!;
+  await page.mouse.move(box.x + 6, box.y + 200);
+  await page.mouse.down();
+  await page.mouse.move(box.x + 66, box.y + 200, { steps: 4 });
+  await page.mouse.up();
+  await expect(edge).toHaveAttribute("aria-valuenow", "340");
+  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("340");
+  await page.reload();
+  await expect(nav).toHaveCSS("width", "340px");
+  await edge.dblclick();
+  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("");
+  await page.reload();
+  await expect(nav).toHaveCSS("width", "280px");
+});
+
 test("a workspace comes back in the view you left it in", { tag: ["@home"] }, async ({ page }) => {
   await page.goto(here());
   await view(page, "List");
