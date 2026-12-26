@@ -1253,7 +1253,7 @@ describe("Kinora's changes with several showcase tours", () => {
 describe("AI runs and the builder lock", () => {
   /** You build the Infeed in a window, through the registry of locks as the app does. */
   async function buildInAWindow() {
-    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
+    const builders = createBuilders({ you: held.lock.builder, runs, jobs: { busy: () => false, start: async () => {}, cancel: async () => {}, cancelModule: async () => {}, forgetModule: async () => {} } });
     await releaseLock(held);
     const window = crypto.randomUUID();
     await builders.act(infeed(), window, "take");

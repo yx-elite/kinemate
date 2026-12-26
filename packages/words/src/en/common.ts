@@ -6,6 +6,8 @@ export const common = {
   back: "Back",
   save: "Save",
   rename: "Rename",
+  // Over the box where you type the name of a module or a workspace.
+  name: "Name",
   // To see or go into something, such as a module. Not the state of being open.
   open: "Open",
   // To copy words, such as an address, so they can be pasted elsewhere.

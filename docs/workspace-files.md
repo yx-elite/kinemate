@@ -61,7 +61,7 @@ Line A.kinemate/
 
 | File or folder | What it holds | When it is written |
 |---|---|---|
-| `workspace.json` | A random id, the name, the units (always mm), and who made it and when. The id stays the same when the folder is copied or moved: see [Copies, moves and other paths](#copies-moves-and-other-paths). | Once, when the workspace is made |
+| `workspace.json` | A random id, the name, the units (always mm), who made it and when, and the names its folder had once it was renamed. The id stays the same when the folder is copied or moved: see [Copies, moves and other paths](#copies-moves-and-other-paths). | When the workspace is made, and when it is renamed |
 | `exports/` | Files made for use outside Kinemate, such as a machine as one HTML file or a video of it (MP4). A new one never takes the place of an old one. See [share.md](share.md). | When anyone saves a file in the Share window |
 | `modules/<id>/` | One machine part that one person builds at a time, such as an infeed. The folder name is the module's id. It comes from the name: "Pick & Place" gets `pick-place`. When a module of another name has that folder, a new one gets the next free one, such as `pick-place-2`. | When the module is added |
 | `module.json` | The id, the name as it was typed, and who made it and when. The name is unique in the workspace, upper and lower case alike, and it alone says whether a name is free. | When the module is added, and when it is renamed |
@@ -221,6 +221,20 @@ nothing of the old one.
 and open windows keep working. The same lock rule applies. The screen sends the name it showed, and
 when someone renamed the module first, nothing is saved: the page shows their name, and saving again
 renames it anyway.
+
+**A workspace** is renamed from its "..." menu or with the pencil beside its name on its page. The name in
+`workspace.json` changes and the folder gets the new name too, so "Line 4" is in `Line 4.kinemate`. It is
+refused when another folder there has that name. The screen sends the name it showed, as for a module.
+The folder keeps its old name while someone else may be building one of its modules, while a job, an AI run
+or an import of yours works in it, and while another program holds a file in it open. The app says so, and
+renaming it to the same name again tries the folder again. A module you only have open for building goes on in
+the new place, with the same lock. A link, or a folder without `.kinemate` at its end, never changes.
+
+`workspace.json` then lists the names the folder had in `folders`, the newest one last. While the folder waits for
+its new name, it still has the one before. When a
+workspace is gone from the place a computer knows, Kinemate looks at the `.kinemate` folders beside it. It
+follows the one with the same id that lists the old name, and whose own name is the last of the listed ones that is there. So the lists
+and open windows of your teammates find the folder again. A copy has a name of its own, so it is never taken.
 
 **A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type
 its name. It is refused while anyone else may be building one of its modules (see

@@ -185,7 +185,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
         if (missed(text)) missing.add(text);
         // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
-        if (!/^\[[^/\\]*\]$/.test(text) || parent.closest("[title]")?.getAttribute("title")!.includes(text)) continue;
+        if (!/^\[[^/\\]*\]$/.test(text) || [parent.closest("[title]")?.getAttribute("title"), parent.closest("[data-tip]")?.getAttribute("data-tip")].some((whole) => whole?.includes(text))) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         const { right } = range.getBoundingClientRect();

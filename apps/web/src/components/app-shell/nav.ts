@@ -4,9 +4,10 @@ import { ChartColumnIncreasingIcon } from "@/components/icons/chart-column-incre
 import { FolderOpenIcon } from "@/components/icons/folder-open";
 import { HistoryIcon } from "@/components/icons/history";
 import { InfoIcon } from "@/components/icons/info";
-import { LayoutGridIcon } from "@/components/icons/layout-grid";
+import { LayoutPanelTopIcon } from "@/components/icons/layout-panel-top";
 import { MicIcon } from "@/components/icons/mic";
 import { PaletteIcon } from "@/components/icons/palette";
+import { RouteIcon } from "@/components/icons/route";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { SunIcon } from "@/components/icons/sun";
 import { UserIcon } from "@/components/icons/user";
@@ -27,10 +28,10 @@ export type SettingsSlug = ReturnType<typeof settingsSections>[number]["slug"];
 
 /** The module pages you can open, in panel order. Each is named by its text, `pages.<page>`. */
 export const MODULE_PAGES = [
-  { page: "overview", icon: LayoutGridIcon },
+  { page: "overview", icon: LayoutPanelTopIcon },
   { page: "model", icon: BoxIcon },
   { page: "look", icon: PaletteIcon },
-  { page: "motion", icon: SparklesIcon },
+  { page: "motion", icon: RouteIcon },
   { page: "versions", icon: HistoryIcon },
 ] as const;
 

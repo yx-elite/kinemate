@@ -634,6 +634,7 @@
     "back": "返回",
     "save": "保存",
     "rename": "重命名",
+    "name": "名称",
     "open": "打开",
     "copy": "复制",
     "copied": "已复制",
@@ -920,6 +921,7 @@
     "notAllowedOrBusy": "这里有文件正在使用，或者你没有此文件夹的权限。关闭其他程序，或联系文件夹的所有者，然后重试。",
     "workspaceExists": "此文件夹中已有“{{name}}”。换一个名称或文件夹。",
     "moduleExists": "此工作区中已有名为“{{name}}”的模块。名称不区分大小写。",
+    "workspaceRenamed": "有人已将此工作区重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
     "moduleRenamed": "有人已将此模块重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
     "notAWorkspace": "{{folder}} 不是 Kinemate 工作区：其中没有 workspace.json。",
     "notAModule": "其中没有 module.json。",
@@ -1232,7 +1234,6 @@
     "notStep": "这不是 STEP 文件，只能选择 .step 或 .stp 文件。",
     "sending": "正在添加文件，{{percent}}%",
     "opening": "正在打开…",
-    "running": "{{module}}，运行中",
     "runningUnnamed": "设备，运行中",
     "takingPictures": "正在生成设备图片",
     "facts": {
@@ -2311,6 +2312,7 @@
       "addModule": "添加模块…",
       "pin": "置顶",
       "unpin": "取消置顶",
+      "rename": "重命名…",
       "copyPath": "复制路径",
       "pathCopied": "路径已复制",
       "pathNotCopied": "Kinemate 无法复制路径。",
@@ -2319,6 +2321,17 @@
       "remove": "从列表中移除",
       "removed": "{{name}} 已从列表中移除。它的文件夹没有删除。",
       "delete": "删除工作区"
+    },
+    "renameWorkspace": {
+      "title": "重命名工作区",
+      "about": "文件夹：{{folder}}",
+      "done": "已重命名为 {{name}}",
+      "kept": {
+        "building": "已重命名为 {{name}}。文件夹正在使用中，暂时保留旧名称。稍后再次重命名即可更新。",
+        "open": "已重命名为 {{name}}。文件夹保留旧名称：其中有文件正在使用，或你没有权限。请关闭其他程序或联系文件夹所有者，然后再次重命名。"
+      },
+      "action": "重命名 {{name}}",
+      "field": "{{name}} 的新名称"
     },
     "deleteWorkspace": {
       "title": "删除 {{name}}？",
@@ -3445,11 +3458,8 @@
     "views": {
       "label": "模块的显示方式",
       "grid": "网格",
-      "showroom": "展厅",
       "list": "列表"
     },
-    "moduleBefore": "上一个模块",
-    "moduleAfter": "下一个模块",
     "columns": {
       "module": "模块",
       "parts": "零件",
@@ -3457,7 +3467,13 @@
       "version": "版本",
       "changed": "更改时间"
     },
-    "pinned": "已置顶",
+    "groups": {
+      "pinned": "已置顶",
+      "recent": "最近打开",
+      "others": "其他模块"
+    },
+    "pinOne": "置顶 {{module}}",
+    "unpinOne": "取消置顶 {{module}}",
     "broken": {
       "file": "无法读取 module.json",
       "modules_other": "无法读取 {{count}} 个模块",
@@ -3473,7 +3489,6 @@
     "rename": {
       "title": "重命名模块",
       "about": "它的文件夹仍为 modules/{{folder}}。",
-      "name": "名称",
       "done": "已重命名为 {{module}}"
     },
     "delete": {

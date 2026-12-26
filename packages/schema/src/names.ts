@@ -1,6 +1,8 @@
 import { type Said, say } from "@kinemate/words";
 
 const MAX_LENGTH = 100;
+/** The most characters in the name of a workspace or a module: about what fits on its folder, its tile and its tab without a cut. */
+export const NAME_MAX = 40;
 const FORBIDDEN = /[<>:"/\\|?*]/;
 const CONTROL = /[\u0000-\u001f\u007f]/;
 // Windows keeps these names for devices, with or without an extension, such as "con" or "aux.txt".
@@ -22,6 +24,11 @@ export function nameProblem(typed: string): Said | null {
   return null;
 }
 
+/** Like `nameProblem`, for a workspace, whose name also has to fit on its folder. A longer name from before stays until it is changed. */
+export function workspaceNameProblem(typed: string): Said | null {
+  return typed.trim().length > NAME_MAX ? say("names.tooLong", { most: NAME_MAX }) : nameProblem(typed);
+}
+
 /** `name` with `ending` after it, such as "Conveyor v003". A long name is cut, so the whole still fits a file's name, but never through an emoji, which counts as two. */
 export const nameEnding = (name: string, ending: string) => `${name.trim().slice(0, MAX_LENGTH - ending.length - 1).replace(/[\uD800-\uDBFF]$/, "").trimEnd()} ${ending}`;
 
@@ -40,9 +47,9 @@ export function moduleIdFor(typed: string): string {
     .replace(/^[-\p{M}]+|-+$/gu, "");
 }
 
-/** Like `nameProblem`, and also checks the folder name the module would get. */
+/** Like `workspaceNameProblem`, for a module. It also checks the folder name the module would get. */
 export function moduleNameProblem(typed: string): Said | null {
-  const problem = nameProblem(typed);
+  const problem = workspaceNameProblem(typed);
   if (problem) return problem;
   const id = moduleIdFor(typed);
   if (!id) return say("names.needsLetter");

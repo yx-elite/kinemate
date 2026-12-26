@@ -232,7 +232,8 @@ truth files say what moves and where each pin is; the score can't score them yet
   then move the file from `components/ui` to `components/icons` and change its `cn` import
   to `"cn"`. Play them from the whole row with `useIconHover` in
   `components/animated-icon.tsx`. A Lucide icon with no animated version goes through
-  `still()` in `components/still-icon.tsx`.
+  `still()` in `components/still-icon.tsx`, and so does the grid icon, which never moves. Sparkles mean Kinora or
+  the AI, never motion: the Motion page has the route icon.
 - Add shadcn components only when a screen needs them:
   `pnpm dlx shadcn@latest add <name>`, run inside `apps/web`. Never add them all.
 - The main font goes in the `--font-sans` slot (Geist, set in `layout.tsx`). Components
@@ -305,8 +306,12 @@ truth files say what moves and where each pin is; the score can't score them yet
     sidebar keeps its icons colourless: its AI row shows the mark in one colour (`mono`).
   - The pages outside the 3D workspace are calm, and the machines are the only thing in colour on them:
     - Home shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
-      tiles, as one big machine at a time (the Showroom) or as a list, with one switch that is remembered. The order is
-      the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
+      tiles or as a list, with one switch that is remembered. They stand in groups (`groupsOf`): Pinned, Recent (opened in the last week) and
+      Other modules. The order is the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
+    - A machine is a picture until you point at its tile. Then it turns slowly all the way round, live, and goes back to its front
+      when you leave (`MachinePicture`). On the Overview and in the details it goes round all the time. It never follows the
+      pointer and never swings back and forth. Only one tile is live at a time.
+    - The name of a workspace or a module has at most 40 characters (`NAME_MAX`), so it fits on its folder, tile and tab.
     - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
       puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
     - There is one sidebar (`Sidebar` in `components/app-shell/sidebar.tsx`), never two side by side. Shut, it is a slim
@@ -358,6 +363,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       you point at it like `item`, but the chosen one is not raised: a 2 px ring in the main
       colour stands round its picture, 2 px away, with a check in the main colour.
       Square pictures are places (backgrounds); round ones are light (`<Tiles round>`).
+    - `tiny-page` and `tiny-frame` (`panels.css`): a small picture of a module's page, for the choice of the panels' places
+      (`LayoutPicture`), and the edge round it. Only quiet greys, the toy machine and the timeline too, so the panels stand
+      out. At full size its lines stand on whole pixels.
     - `field`: inputs.
     - `track`: a sunken holder, such as the thin read-only banner. `choices` is the same for a
       `<Segmented>` choice: its hairline stands outside, so a tab group, a field and a button side by
@@ -381,7 +389,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `dialog-split` with `dialog-side` (`apps/web/src/app/dialogs.css`): a dialog with a side (`SplitSheet` in
       `components/app-dialog.tsx`). At the left something to look at or to pick from: the new workspace's folder, a place for a
       file (`dialog-drop`), the places of this computer or the picture in the Share window. At the right the title and what you
-      fill in. The foot says where it goes (`FootNote`), beside the buttons. The side sits 5 px inside the sheet, as the sheet does
+      fill in. The foot says where it goes (`FootNote`), beside the buttons, but New workspace says it under the name. The side sits 5 px inside the sheet, as the sheet does
       in its tray, so the three corners are 16, 11 and 6 px. `size` of `AppDialog` sets the width, so a dialog is never flat, about twice as
       wide as high at most: `form`, 460 px, with a side or several fields, `list`, 640 px, with a list, and `quick`, 380 px, for a
       question or one field (rename, note, delete, restore), which has no side. `film-frame` is the video in the Share window, a print in its side.
@@ -444,7 +452,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       the playhead: a chip in the live colour with a slim 4 px corner. Play and Pause is a quiet button like the ones beside it.
       `tl-mark` is the one mark before a row's name: the icon of its kind while it rests, which turns into the moving dots
       (`tl-wave`) while the cycle plays and the row moves. The place is never empty and no name moves.
-    - `tip`: tooltips.
+    - `tip`: tooltips, through `<Tip>` in `components/tip.tsx`. A button with only an icon always has one, never the browser's
+      `title`.
     - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,
       ring or fill, the same in a menu row, a tooltip, a sentence and the shortcuts panel. On a tooltip
       they take the tooltip's own muted words. A Mac's signs (⌘ ⌃ ⌥ ⇧) are drawn as icons, never
@@ -455,7 +464,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
-    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 240 px open. Everything in it is
+    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 280 px open until you drag it (the width is kept in a cookie, `lib/side-width.ts`). Everything in it is
       laid out for its open width and only shown or hidden (`side-words`, `side-shows`), so nothing moves inside it while
       it opens. Its rows, the raised row and the search field all take their width from `--side-row`, which glides with the
       sidebar, so they always end 8 px inside its edge. Never set or measure such a width by code.
@@ -466,14 +475,18 @@ truth files say what moves and where each pin is; the score can't score them yet
       while the sidebar is open every limit rises from behind it as you point at it.
     - `page-wide`, `shelf` and `shelf-row` (`apps/web/src/app/folders.css`): the column of a page that uses the room it
       has. Home, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
-      from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row, 40 px apart.
+      from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row. Folders stand 40 px
+      apart, because they open; the tiles of modules, which have a frame, 20 px.
     - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
-      papers in it and a frosted flap with its name. Point at it and the flap leans, and the papers spring out and float
-      over it. It is drawn from shapes, by us. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its
-      corners shrink with it, such as the one in New workspace (`FolderPicture`).
-    - `studio`, `turntable`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
-      the light a machine stands in, its picture that turns with the pointer (drawn once on this computer, `machine-shots.tsx`),
-      its tile, its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats
+      papers in it and its name on a high, solid cover that leans a little. Point at it and the cover leans further, and the
+      papers spring out and float over it. A module with no picture is a plain paper, and a folder with no machine has two
+      blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 14 px and its papers' 10 px, because it
+      is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its corners shrink
+      with it, such as the one in New workspace (`FolderPicture`).
+    - `studio`, `machine-still`, `push-pin`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
+      the light a machine stands in, its picture (drawn once on this computer, `machine-shots.tsx`), the push pin in the corner of a pinned tile,
+      its tile (a `tray` with the studio raised in it, its name at the foot, and when it changed, in whose place its buttons show while
+      you point at it), its cycle as a small timeline, how long a cycle is beside the others, and the frosted card that floats
       on a machine's stage, such as the facts on the Overview. A module with no motion keeps that card, with a blank cycle.
     - `dark-island`: something of the page that stands on a dark background while the page is light, such as that card.
       It wears the dark theme's colours, as a `menu` does over a dark stage.

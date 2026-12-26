@@ -73,9 +73,9 @@ export function useThemeChoice() {
 export function ThemePicker() {
   const { theme, choose, error } = useThemeChoice();
   return (
-    <div className="flex flex-col items-start gap-2">
+    <div className="flex flex-col items-end gap-2">
       <Segmented label={t("settings.appearance.theme.name")} value={theme} onChange={choose} choices={themes()} />
-      <ErrorNote>{error}</ErrorNote>
+      <ErrorNote className="max-w-full wrap-anywhere">{error}</ErrorNote>
     </div>
   );
 }

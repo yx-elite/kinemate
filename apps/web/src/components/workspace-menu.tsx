@@ -1,8 +1,8 @@
 "use client";
 
-import { pinOf, type WorkspaceCard } from "@kinemate/schema";
+import { pinOf, type WorkspaceCard, workspaceNameProblem } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { ArrowUpRight, Copy, FolderOpen, Pin, PinOff, Plus, Trash2, X } from "lucide-react";
+import { ArrowUpRight, Copy, FolderOpen, Pencil, Pin, PinOff, Plus, Trash2, X } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
@@ -11,7 +11,10 @@ import { type Action, RowMenu } from "@/components/action-menu";
 import { AddModuleForm } from "@/components/add-module-dialog";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
+import { FolderPicture } from "@/components/home/folder-picture";
+import { RenameForm } from "@/components/rename-form";
 import { usePins } from "@/hooks/use-pins";
+import { renamedWords, useRename } from "@/hooks/use-rename";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 import { namesChanged } from "@/lib/module-signals";
@@ -32,6 +35,7 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
   const router = useRouter();
   const [deleting, setDeleting] = useState(false);
   const [adding, setAdding] = useState(false);
+  const [renaming, setRenaming] = useState(false);
   const pin = usePinAction(pinOf(workspace.id));
   const leave = () => {
     namesChanged();
@@ -56,7 +60,7 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
         label={t("shell.workspaceMenu.label", { name: workspace.name })}
         className={className}
         groups={[
-          [...open, { label: t("shell.workspaceMenu.addModule"), icon: Plus, onSelect: () => setAdding(true) }, pin],
+          [...open, { label: t("shell.workspaceMenu.addModule"), icon: Plus, onSelect: () => setAdding(true) }, pin, { label: t("shell.workspaceMenu.rename"), icon: Pencil, onSelect: () => setRenaming(true) }],
           [showAction(`workspaces/${workspace.id}/show`), { label: t("shell.workspaceMenu.copyPath"), icon: Copy, onSelect: () => copyPath(workspace.path) }],
           [
             { label: t("shell.workspaceMenu.remove"), icon: X, onSelect: remove },
@@ -68,6 +72,9 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       </RowMenu>
       <AppDialog open={adding} onOpenChange={setAdding} size="form">
         {(_, goTo) => <AddModuleForm workspaceId={workspace.id} goTo={goTo} />}
+      </AppDialog>
+      <AppDialog open={renaming} onOpenChange={setRenaming} size="form">
+        {(close) => <RenameWorkspace workspace={workspace} close={close} />}
       </AppDialog>
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
@@ -91,6 +98,15 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
       </AppDialog>
     </>
   );
+}
+
+/** Renames a workspace and its folder on the disk, with the new name on its picture as you type it. A folder that couldn't follow last time can be tried again with the same name. */
+function RenameWorkspace({ workspace: { id, name, path }, close }: { workspace: Props["workspace"]; close: () => void }) {
+  const rename = useRename({ route: workspaceHref(id).slice(1), name, said: renamedWords });
+  const folder = path.split(/[\\/]/).at(-1)!;
+  // A folder someone named without .kinemate keeps its name.
+  const follows = /\.kinemate$/i.test(folder);
+  return <RenameForm title={t("shell.renameWorkspace.title")} describe={(typed) => t("shell.renameWorkspace.about", { folder: follows ? `${typed.trim() || name}.kinemate` : folder })} name={name} problemOf={workspaceNameProblem} again={follows && folder !== `${name}.kinemate`} rename={rename} close={close} side={(typed) => <FolderPicture name={typed} />} />;
 }
 
 /** The menu row that pins a workspace or a module to the top of its list, or takes it off again. */

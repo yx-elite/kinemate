@@ -6,14 +6,12 @@ import { ArrowUpRight, Box, Copy, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { z } from "zod";
 import { type Action, RowMenu } from "@/components/action-menu";
-import { AppDialog, DialogHeading, FormFooter } from "@/components/app-dialog";
-import { NameField } from "@/components/name-field";
-import { DialogBody, DialogSheet } from "@/components/ui/dialog";
-import { useAction } from "@/hooks/use-action";
+import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
-import { ApiError, api } from "@/lib/api";
+import { RenameForm } from "@/components/rename-form";
+import { useRename } from "@/hooks/use-rename";
+import { api } from "@/lib/api";
 import { moduleHref, modulePageHref, workspaceHref } from "@/lib/hrefs";
 import { moduleFolder } from "@/lib/module-facts";
 import { namesChanged } from "@/lib/module-signals";
@@ -62,7 +60,7 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
         {children}
       </RowMenu>
       <AppDialog open={renaming} onOpenChange={setRenaming}>
-        {(close) => <RenameForm workspaceId={workspace.id} module={module} close={close} />}
+        {(close) => <RenameModule workspaceId={workspace.id} module={module} close={close} />}
       </AppDialog>
       <AppDialog open={deleting} onOpenChange={setDeleting}>
         {(close) => (
@@ -91,53 +89,8 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
   );
 }
 
-/**
- * Renames a module. It sends the name it showed, so a rename someone made first is never
- * overwritten: the helper refuses, the page loads the new name, and Save again renames it anyway.
- */
-function RenameForm({ workspaceId, module, close }: { workspaceId: string; module: { id: string; name: string }; close: () => void }) {
-  const router = useRouter();
-  const [name, setName] = useState(module.name);
-  const action = useAction();
-  const problem = name.trim() ? moduleNameProblem(name) : null;
-  const same = name.trim() === module.name;
-  return (
-    <form
-      onSubmit={(event) => {
-        event.preventDefault();
-        action.run(async () => {
-          try {
-            const renamed = await api.post(moduleHref(workspaceId, module.id).slice(1), z.object({ name: z.string() }), { seen: module.name, name, window: windowId() });
-            return () => {
-              toast.success(t("workspace.rename.done", { module: renamed.name }));
-              namesChanged();
-              close();
-              router.refresh();
-            };
-          } catch (failure) {
-            // The page shows the name someone else gave it, so the next Save goes ahead.
-            if (failure instanceof ApiError && failure.code === "RENAMED_MEANWHILE") router.refresh();
-            throw failure;
-          }
-        });
-      }}
-    >
-      <DialogSheet>
-        <DialogHeading title={t("workspace.rename.title")} description={t("workspace.rename.about", { folder: module.id })} />
-        <DialogBody>
-          <NameField
-            label={t("workspace.rename.name")}
-            value={name}
-            onChange={(value) => {
-              setName(value);
-              action.clearError();
-            }}
-            problem={problem ?? action.error}
-            placeholder={module.name}
-          />
-        </DialogBody>
-      </DialogSheet>
-      <FormFooter submitLabel={t("common.rename")} disabled={!name.trim() || same || !!problem || action.pending} />
-    </form>
-  );
+/** Renames a module. Its folder keeps its name. */
+function RenameModule({ workspaceId, module, close }: { workspaceId: string; module: { id: string; name: string }; close: () => void }) {
+  const rename = useRename({ route: moduleHref(workspaceId, module.id).slice(1), name: module.name, more: { window: windowId() }, said: (name) => t("workspace.rename.done", { module: name }) });
+  return <RenameForm title={t("workspace.rename.title")} describe={() => t("workspace.rename.about", { folder: module.id })} name={module.name} problemOf={moduleNameProblem} rename={rename} close={close} />;
 }

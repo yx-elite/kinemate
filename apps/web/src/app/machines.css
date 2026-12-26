@@ -1,5 +1,4 @@
-/* Machines on the pages outside the 3D workspace: the small studio each one stands in, the pictures that turn under the
-   pointer, the Showroom, and the small picture of a cycle. */
+/* Machines on the pages outside the 3D workspace: the small studio each one stands in, their pictures, the pin, and the small picture of a cycle. */
 
 :root {
   --studio-lit: var(--km-surface);
@@ -51,41 +50,55 @@
   }
 }
 
-/* The same light over a whole page, for the one machine of the Showroom. */
-@utility studio-stage {
-  background: radial-gradient(72% 64% at 50% 42%, var(--studio-lit), var(--studio-mid) 56%, var(--studio-far));
-}
-
-/* A module as a tile, which opens with a click. The one whose details show beside it wears a ring round its picture, a small gap
-   away, which grows out of the picture's edge, and so does the one you reached with the keyboard. */
+/* A module as a tile, which opens with a click: a `tray` with its machine's studio raised in it, as a `sheet` is, and its name at
+   the foot. The one whose details show beside it wears a ring, a small gap away, which grows out of its edge, and so does the one
+   you reached with the keyboard. */
 @utility module-tile {
+  @apply tray;
   position: relative;
   display: flex;
   min-width: 0;
   flex-direction: column;
+  outline: 2px solid transparent;
+  outline-offset: -1px;
+  transition:
+    outline-color 160ms ease-out,
+    outline-offset 220ms var(--ease-fluid);
   & .studio {
-    outline: 2px solid transparent;
-    outline-offset: -1px;
-    transition:
-      outline-color 160ms ease-out,
-      outline-offset 220ms var(--ease-fluid),
-      box-shadow 220ms ease-out;
+    --studio-corner: calc(var(--radius-xl) - var(--tray-inset));
+    box-shadow: var(--shadow-card);
+    transition: box-shadow 220ms ease-out;
   }
   &:hover .studio {
     box-shadow: var(--shadow-card-hover);
   }
-  &[data-chosen] .studio {
+  & .studio[data-empty] {
+    box-shadow: none;
+  }
+  &[data-chosen] {
     outline-color: var(--km-primary);
     outline-offset: 2px;
   }
-  &:has(> a:focus-visible) .studio {
+  &:has(> a:focus-visible) {
     outline-color: var(--ring);
     outline-offset: 2px;
   }
   @media (prefers-reduced-motion: reduce) {
+    &,
     & .studio {
       transition: none;
     }
+  }
+}
+
+/* When a module changed, at the foot of its tile. The tile's buttons show in its place, as a row's do in the parts tree. */
+@utility tile-when {
+  transition: opacity 150ms ease-out;
+  .module-tile:is(:hover, [data-chosen], :has(button:focus-visible, [data-popup-open])) & {
+    opacity: 0;
+  }
+  @media (hover: none) {
+    display: none;
   }
 }
 
@@ -102,12 +115,12 @@
   }
 }
 
-/* The machine in its studio: its still, and the board it turns on while you point at it, which takes the still's place. */
-@utility turntable {
+/* The picture of a machine in its studio, or in the place of a live one that is on its way. */
+@utility machine-still {
   position: absolute;
   inset: 0;
   pointer-events: none;
-  & > * {
+  & > img {
     position: absolute;
     inset: 0;
     width: 100%;
@@ -115,19 +128,76 @@
     object-fit: contain;
     user-select: none;
   }
-  & > canvas {
-    visibility: hidden;
-  }
-  & > canvas[data-on] {
-    visibility: visible;
-  }
-  &:has(> canvas[data-on]) > img {
-    visibility: hidden;
-  }
   @starting-style {
     opacity: 0;
   }
   transition: opacity 400ms ease-out;
+}
+
+/* A push pin in the top corner of a tile's picture: stuck in while the module is pinned. Else it hangs over the corner, faint,
+   while you point at the tile, and a click pushes it in. A finger pins from the menu. */
+@utility push-pin {
+  position: absolute;
+  z-index: 2;
+  top: -11px;
+  right: 6px;
+  width: 32px;
+  height: 32px;
+  border-radius: var(--radius-lg);
+  --pin: var(--km-primary);
+  & > svg {
+    width: 100%;
+    height: 100%;
+    overflow: visible;
+    transform-origin: 28% 92%;
+    filter: drop-shadow(-1px 2px 1.5px color-mix(in oklab, var(--km-carbon) 38%, transparent));
+    transition:
+      transform 260ms cubic-bezier(0.34, 1.7, 0.5, 1),
+      opacity 160ms ease-out;
+  }
+  & [data-part="head"] {
+    fill: color-mix(in oklab, var(--pin) 82%, var(--km-muted));
+  }
+  & [data-part="neck"] {
+    fill: var(--pin);
+  }
+  & [data-part="foot"] {
+    fill: color-mix(in oklab, var(--pin) 88%, var(--km-muted));
+  }
+  & [data-part="light"] {
+    fill: color-mix(in oklab, white 34%, transparent);
+  }
+  & [data-part="needle"] {
+    fill: var(--km-muted);
+  }
+  &:not([aria-pressed="true"]) > svg {
+    opacity: 0;
+    transform: translate(3px, -7px) rotate(9deg);
+  }
+  .group:hover &:not([aria-pressed="true"]) > svg,
+  &:not([aria-pressed="true"]):focus-visible > svg {
+    opacity: 0.5;
+  }
+  &:not([aria-pressed="true"]):hover > svg {
+    opacity: 1;
+    transform: translate(2px, -4px) rotate(5deg);
+  }
+  &[aria-pressed="true"]:hover > svg {
+    transform: translate(1px, -2px) rotate(4deg);
+  }
+  &:active > svg {
+    transform: translate(-0.5px, 1px);
+  }
+  @media (pointer: coarse) {
+    &:not([aria-pressed="true"]) {
+      display: none;
+    }
+  }
+  @media (prefers-reduced-motion: reduce) {
+    & > svg {
+      transition: none;
+    }
+  }
 }
 
 /* What stands over a machine that fills its place: frosted, so the studio glows through. Solid when See-through is off.
@@ -144,11 +214,6 @@
       backdrop-filter: none;
     }
   }
-}
-
-/* A row that scrolls sideways: what is past an end fades out there. The row's own ends stand 16 px in, clear of it. */
-@utility strip-fade {
-  mask-image: linear-gradient(to right, transparent, black 16px, black calc(100% - 16px), transparent);
 }
 
 /* A cycle as a small picture of its timeline: a thin row for each thing that moves, in the row's own colour, and a playhead. */
