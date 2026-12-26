@@ -59,7 +59,7 @@ export function WorkspaceFolder({ card, builders }: { card: WorkspaceCard; build
       {(dots, open) => (
         <article aria-label={card.name} data-open={open ? "" : undefined} className="folder group/folder">
           <Link href={workspaceHref(card.id)} aria-label={t("home.folder.open", { name: card.name })} title={card.problem ?? card.name} className="absolute inset-0 outline-none" />
-          <FolderBack />
+          <FolderBack blank={machines.length === 0} />
           {machines.map((module, i) => <Paper key={module.id} workspaceId={card.id} module={module} i={i} place={FLOATS[machines.length - 1][i]} />).reverse()}
           <div className="folder-front">
             <div className="min-w-0 flex-1">

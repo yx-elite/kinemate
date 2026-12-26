@@ -1,18 +1,19 @@
-/* A workspace on Home as a real folder: a back with a tab, its machines as papers in it, and a front flap with the name.
-   While you point at it the flap leans forward and the papers spring out and float over it. Only transforms move. */
+/* A workspace on Home as a real folder: a back with a tab, its machines as papers that look out of it, and a flap with the
+   name, which leans a little. While you point at it the flap leans further and the papers spring out and float over it. Only
+   transforms move. */
 
 :root {
-  --folder-back: color-mix(in oklab, var(--km-line-strong) 52%, var(--km-hover));
-  --folder-front: linear-gradient(180deg, var(--km-surface), color-mix(in oklab, var(--km-hover) 85%, var(--km-surface)));
-  --folder-frost: linear-gradient(180deg, color-mix(in oklab, var(--km-surface) 58%, transparent), color-mix(in oklab, var(--km-surface) 82%, transparent));
+  --folder-back: color-mix(in oklab, var(--km-line-strong) 60%, var(--km-hover));
+  --folder-front: linear-gradient(180deg, var(--km-hover), color-mix(in oklab, var(--km-line-strong) 7%, var(--km-hover)));
   --folder-light: color-mix(in oklab, var(--km-paper) 70%, transparent);
+  --folder-sheet: var(--km-surface);
   /* A soft spring: quick out, a little past the end, and back. */
   --ease-spring: linear(0, 0.07, 0.229, 0.421, 0.607, 0.765, 0.887, 0.973, 1.026, 1.054, 1.063, 1.06, 1.051, 1.039, 1.027, 1.017, 1.008, 1.003, 0.999, 0.997, 1);
   @variant dark {
     --folder-back: color-mix(in oklab, var(--km-paper) 15%, var(--km-surface));
     --folder-front: linear-gradient(180deg, color-mix(in oklab, var(--km-paper) 25%, var(--km-surface)), color-mix(in oklab, var(--km-paper) 17%, var(--km-surface)));
-    --folder-frost: linear-gradient(180deg, color-mix(in oklab, var(--km-paper) 17%, transparent), color-mix(in oklab, var(--km-paper) 9%, transparent));
     --folder-light: color-mix(in oklab, var(--km-paper) 20%, transparent);
+    --folder-sheet: color-mix(in oklab, var(--km-paper) 84%, var(--km-surface));
   }
 }
 
@@ -81,7 +82,7 @@
 
 @utility folder {
   /* How big it is beside a folder on Home. Its corners and paddings shrink with it, so a small one has the same shape. */
-  --folder-corner: calc(var(--radius-xl) * var(--folder-scale, 1));
+  --folder-corner: calc(12px * var(--folder-scale, 1));
   position: relative;
   display: block;
   aspect-ratio: 240 / 178;
@@ -109,20 +110,50 @@
   @media (prefers-reduced-motion: no-preference) {
     &:is(:hover, [data-open], :has(> a:focus-visible)) {
       & > .folder-front {
-        transform: rotateX(-24deg);
+        transform: rotateX(-34deg);
+      }
+      & > .folder-sheets {
+        transform: translateY(-4%);
       }
       & > .folder-paper {
         transform: translate(var(--x), var(--y)) rotate(var(--turn)) scale(var(--size));
         transition: transform 620ms var(--ease-spring) calc(var(--i) * 45ms);
         & > .studio {
           animation: folder-float 3.4s ease-in-out calc(500ms + var(--i) * 260ms) infinite alternate;
+          & > svg {
+            opacity: 1;
+          }
         }
       }
     }
   }
 }
 
-/* One machine as a paper. `--x` and `--y` say where it floats, in shares of its own size, and `--turn` how far it leans there. */
+/* Two blank sheets, for a folder with no machine yet, one a little askew behind the other. */
+@utility folder-sheets {
+  position: absolute;
+  inset: 15% 9% 30%;
+  pointer-events: none;
+  transition: transform 340ms var(--ease-fluid);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: calc(7px * var(--folder-scale, 1));
+    background: var(--folder-sheet);
+    /* An edge all round, so one white sheet shows on the other. */
+    box-shadow: 0 0 5px color-mix(in oklab, var(--km-carbon) 22%, transparent);
+  }
+  &::before {
+    transform: rotate(-2.5deg);
+  }
+  &::after {
+    transform: translateY(8%) rotate(2deg);
+  }
+}
+
+/* One machine as a paper. Closed, its top looks out over the flap. `--x` and `--y` say where it floats, in shares of its own size, and `--turn` how far it leans there. */
 @utility folder-paper {
   position: absolute;
   top: 11%;
@@ -132,34 +163,37 @@
   transform: translateY(var(--rest-y, 0%)) rotate(var(--rest-turn, 0deg));
   transition: transform 340ms var(--ease-fluid);
   & > .studio {
-    --studio-corner: calc(12px * var(--folder-scale, 1));
+    --studio-corner: calc(9px * var(--folder-scale, 1));
     box-shadow: var(--shadow-card-hover);
     transition: translate 340ms var(--ease-fluid);
+    /* A module whose picture isn't there is still a paper, not a hole in the folder. Its icon shows once the folder is open. */
+    &[data-empty] {
+      background: radial-gradient(85% 95% at 50% 28%, var(--studio-lit), var(--studio-mid) 58%, var(--studio-far));
+      &::after {
+        border-style: solid;
+      }
+      & > svg {
+        opacity: 0;
+        transition: opacity 200ms ease-out;
+      }
+    }
   }
 }
 
 @utility folder-front {
   position: absolute;
-  inset: 47% 0 0;
+  inset: 26% 0 0;
   display: flex;
   align-items: flex-end;
   gap: 8px;
   padding: 0 calc(10px * var(--folder-scale, 1)) calc(11px * var(--folder-scale, 1)) calc(14px * var(--folder-scale, 1));
   border-radius: var(--folder-corner);
   background: var(--folder-front);
-  /* Frosted, so the papers glow through it. Solid when See-through is off. */
-  :root:not([data-solid]) & {
-    background: var(--folder-frost);
-    backdrop-filter: blur(14px) saturate(1.5);
-    @media (prefers-reduced-transparency: reduce) {
-      background: var(--folder-front);
-      backdrop-filter: none;
-    }
-  }
   box-shadow:
     inset 0 1px 0 var(--folder-light),
     var(--shadow-card);
   pointer-events: none;
+  transform: rotateX(-18deg);
   transform-origin: 50% 100%;
   transition:
     transform 340ms var(--ease-fluid),
