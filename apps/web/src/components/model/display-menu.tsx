@@ -30,30 +30,23 @@ const arrowSizes = () => ArrowSize.options.map((value) => ({ value, label: t(`mo
 const SMALL_STEPS = [0, 5, 10, 20, 30, 50, 75, 100, 150, 200, 300, 500] as const;
 
 type Props = {
-  counters: Counters;
-  onCounters: (counters: Counters) => void;
-  grid: boolean;
-  onGrid: (shown: boolean) => void;
-  /** The size in mm below which parts hide, or 0. */
-  smaller: number;
-  /** How many parts hide for being small. */
-  small: number;
-  onSmaller: (mm: number) => void;
+  /** Whether the stage counts what its picture costs: the frame rate, draws and triangles may show then. */
+  counts?: boolean;
+  /** The size in mm below which parts hide (`under`, or 0), and how many hide for it now. Left out where the stage hides none. */
+  smallParts?: { under: number; hidden: number; onChange: (mm: number) => void };
   /** On the Motion page, where the cycle plays: its arrows and labels may show. */
   onMotion?: boolean;
 };
 
 /**
- * How the stage shows the model to you: the floor grid, see-through cards, on the Motion page the
- * cycle's arrows and labels, and the counters (frame rate, draws and triangles, each on its own),
- * saved on this computer; and the small parts hidden,
- * on this browser. Never saved for anyone else. Hiding small parts makes a big machine easier to
- * read and faster to turn.
+ * How the stage shows the model to you: where the panels stand, the floor grid, see-through cards, on the
+ * Motion page the cycle's arrows and labels, and the counters (frame rate, draws and triangles, each on its
+ * own), saved on this computer; and the small parts hidden, on this browser. Never saved for anyone else.
+ * Hiding small parts makes a big machine easier to read and faster to turn.
  */
-export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small, onSmaller, onMotion = false }: Props) {
-  /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
-  const step = SMALL_STEPS.findLastIndex((size) => size <= smaller);
+export function DisplayMenu({ counts = false, smallParts, onMotion = false }: Props) {
   const { choices, choose, errors } = useSavedChoices();
+  const { counters } = choices;
   const panels = usePanelLayout();
   const phone = usePhone();
   const roomy = useRoomy();
@@ -69,7 +62,7 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
             </div>
           )}
           <Row label={t("model.display.grid")}>
-            <Switch label={t("model.display.grid")} checked={grid} onChange={onGrid} />
+            <Switch label={t("model.display.grid")} checked={choices.floorGrid} onChange={(on) => choose({ floorGrid: on })} />
           </Row>
           <Row label={t("model.display.seeThrough")} info={t("model.display.seeThroughAbout")}>
             <Switch label={t("model.display.seeThrough")} checked={choices.seeThrough} onChange={(on) => choose({ seeThrough: on })} />
@@ -94,23 +87,35 @@ export function DisplayMenu({ counters, onCounters, grid, onGrid, smaller, small
               </Row>
             </>
           )}
-          {COUNTERS.map((key) => (
-            <Row key={key} label={t(`model.counters.${key}`)}>
-              <Switch label={t(`model.counters.${key}`)} checked={counters[key]} onChange={(on) => onCounters({ ...counters, [key]: on })} />
-            </Row>
-          ))}
+          {counts &&
+            COUNTERS.map((key) => (
+              <Row key={key} label={t(`model.counters.${key}`)}>
+                <Switch label={t(`model.counters.${key}`)} checked={counters[key]} onChange={(on) => choose({ counters: { ...counters, [key]: on } })} />
+              </Row>
+            ))}
           <ErrorNote className="pb-1">{notSaved(CHOICES.map((name) => errors[name]).find(Boolean))}</ErrorNote>
         </div>
-        <div aria-hidden className={separatorClass} />
-        <div className="flex flex-col gap-1.5 p-2">
-          <Setting label={t("model.display.smallParts")} value={smaller ? t("model.display.under", { size: smaller }) : t("model.display.off")} info={t("model.display.smallPartsAbout")}>
-            <Slider label={t("model.display.smallParts")} value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onSmaller(SMALL_STEPS[at])} />
-          </Setting>
-          {/* Always there, so a screen reader hears the first count too; empty at Off, where it takes no room. */}
-          <p role="status" className="text-xs text-muted-foreground tabular-nums empty:sr-only">
-            {smaller > 0 && t("model.display.hidden", { count: small })}
-          </p>
-        </div>
+        {smallParts && <SmallParts {...smallParts} />}
     </BarCard>
+  );
+}
+
+/** The slider that hides the parts under a size. */
+function SmallParts({ under, hidden, onChange }: NonNullable<Props["smallParts"]>) {
+  /** The stop at or just under the chosen size, so a size kept from before still lands on one. */
+  const step = SMALL_STEPS.findLastIndex((size) => size <= under);
+  return (
+    <>
+      <div aria-hidden className={separatorClass} />
+      <div className="flex flex-col gap-1.5 p-2">
+        <Setting label={t("model.display.smallParts")} value={under ? t("model.display.under", { size: under }) : t("model.display.off")} info={t("model.display.smallPartsAbout")}>
+          <Slider label={t("model.display.smallParts")} value={step} min={0} max={SMALL_STEPS.length - 1} step={1} onChange={(at) => onChange(SMALL_STEPS[at])} />
+        </Setting>
+        {/* Always there, so a screen reader hears the first count too; empty at Off, where it takes no room. */}
+        <p role="status" className="text-xs text-muted-foreground tabular-nums empty:sr-only">
+          {under > 0 && t("model.display.hidden", { count: hidden })}
+        </p>
+      </div>
+    </>
   );
 }

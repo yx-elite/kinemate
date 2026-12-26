@@ -1,94 +1,101 @@
 "use client";
 
-import { t } from "@kinemate/words";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
-import { ChevronLeft, PanelRightClose } from "lucide-react";
+import { ArrowRight, ChevronLeft, ChevronRight } from "lucide-react";
 import { Fragment } from "react";
-import { CARD_TITLE } from "@/components/model/stage-card";
-import { Tool } from "@/components/model/stage-tools";
+import { DetailsCard } from "@/components/model/details-card";
+import { PanelHead } from "@/components/model/panel";
+import { CARD_FOOT, CARD_TITLE } from "@/components/model/stage-card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CheckBadge, Dot } from "./changes-panel";
-import { type Before, changeFacts, DOT, type Fact, type Item, partNames, questionFacts } from "./compare-words";
+import { type Before, changeFacts, DOT, type Fact, type Item, nameCounts, questionFacts } from "./compare-words";
 import { type Asked, askText, QuestionAnswers } from "./question-answers";
 
-/** How many names of a change's parts its card lists. */
-const NAMES = 12;
-
 /**
- * One question or one change, docked at the right of the 3D view: its facts before and after, and for a question its answers.
- * The foot goes to the ones like it, one after the other.
+ * The question or the change you look at: what it was and what it is, its parts, and for a question its answers. It is one of
+ * several (`at` of `all`), and the two buttons at its foot go to the ones beside it.
  */
-export function ChangeCard({ item, all, from, to, before, answering, onStep, onClose }: { item: Item; all: number; from: string; to: string; before: Before; answering: Pick<Asked, "answer" | "own" | "disabled" | "onAnswer"> | null; onStep: (by: 1 | -1) => void; onClose: () => void }) {
+export function ChangeCard({ item, at, all, before, asked, onStep, onClose }: { item: Item; at: number; all: number; before: Before; asked: Asked | null; onStep: (by: 1 | -1) => void; onClose: () => void }) {
   return (
-    <>
-      <div className="flex min-h-10 shrink-0 items-start gap-2.5 py-1.5 pr-1.5 pl-3">
-        <span className="grid h-7 w-4 shrink-0 place-items-center">{"question" in item ? <CheckBadge n={item.at} on /> : <Dot state={DOT[item.change.kind]} />}</span>
-        <h2 className={cn(CARD_TITLE, "min-w-0 flex-1 py-1 leading-5 text-balance wrap-anywhere")}>{item.title}</h2>
-        <Tool label={t("compare.card.close")} side="bottom" render={<Button variant="quiet" size="icon-sm" onClick={onClose} />}>
-          <PanelRightClose />
-        </Tool>
-      </div>
-      <ScrollArea fade className="flex-auto" viewportClassName="px-3 pb-4">
-        <div key={item.key} className="card-fresh flex flex-col gap-5">
-          <Facts from={from} to={to} facts={"question" in item ? questionFacts(item.question, before) : changeFacts(item.change, before)} />
-          {"question" in item && answering && (
-            <section className="flex flex-col gap-2">
-              <h3 className={CARD_TITLE}>{askText(item.question)}</h3>
-              <QuestionAnswers question={item.question} before={before} {...answering} />
+    <DetailsCard aria-label={item.title}>
+      <PanelHead close={t("compare.card.close")} onClose={onClose} className="gap-2">
+        <span className="grid w-4 shrink-0 place-items-center">{"question" in item ? <CheckBadge n={item.at} on /> : <Dot state={DOT[item.change.kind]} />}</span>
+        <h2 title={item.title} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
+          {item.title}
+        </h2>
+      </PanelHead>
+      <ScrollArea fade className="min-h-0 flex-initial">
+        <div key={item.key} className="card-fresh flex flex-col">
+          <Facts facts={"question" in item ? questionFacts(item.question, before) : changeFacts(item.change, before)} />
+          {asked && (
+            <section className="flex flex-col gap-1.5 px-3 pt-2 pb-3">
+              <h3 className={CARD_TITLE}>{askText(asked.question)}</h3>
+              <QuestionAnswers {...asked} />
             </section>
           )}
-          {"change" in item && <PartNames count={item.change.parts} names={partNames(item.change)} />}
+          {"change" in item && <Names names={nameCounts(item.change)} parts={item.change.parts} />}
         </div>
       </ScrollArea>
-      <div className="flex shrink-0 items-center gap-2 border-t px-3 py-2.5">
-        <Button variant="raised" size="sm" disabled={item.at === 1} onClick={() => onStep(-1)}>
+      <div className={cn(CARD_FOOT, "mt-auto")}>
+        <Button variant="raised" size="sm" className="flex-1" disabled={at === 1} onClick={() => onStep(-1)}>
           <ChevronLeft />
-          {t("compare.card.back")}
+          {t("compare.card.previous")}
         </Button>
-        <span className="text-(length:--fs-row) text-muted-foreground tabular-nums">{t("compare.card.place", { at: item.at, all })}</span>
-        <Button variant="raised" size="sm" className="ml-auto" disabled={item.at === all} onClick={() => onStep(1)}>
-          {t("compare.card.next")}
+        <span className="min-w-14 text-center text-(length:--fs-row) text-muted-foreground tabular-nums">{t("compare.card.place", { at, all })}</span>
+        <Button variant="raised" size="sm" className="flex-1" disabled={at === all} onClick={() => onStep(1)}>
+          <span>{t("compare.card.next")}</span>
+          <ChevronRight />
         </Button>
       </div>
-    </>
+    </DetailsCard>
   );
 }
 
-/** Facts in three columns: what, before and after. A fact that is the same in both takes both columns. */
-function Facts({ from, to, facts }: { from: string; to: string; facts: Fact[] }) {
-  return (
-    <div className="grid grid-cols-[88px_minmax(0,1fr)_minmax(0,1fr)] gap-x-3 gap-y-2 text-(length:--fs-row) leading-4.5 tabular-nums">
-      <span />
-      <span className="text-muted-foreground">{from}</span>
-      <span className="text-muted-foreground">{to}</span>
-      {facts.map(({ name, was, is }, at) => (
-        <Fragment key={at}>
-          <span title={name} className="line-clamp-2 text-muted-foreground">
-            {name}
-          </span>
-          {was !== undefined && <span className="text-muted-foreground wrap-anywhere">{was}</span>}
-          <span className={cn("wrap-anywhere", was === undefined && "col-span-2")}>{is}</span>
-        </Fragment>
-      ))}
-    </div>
-  );
-}
-
-/** What is in a change, by name, when it is more than the one thing its title says. */
-function PartNames({ count, names }: { count: number; names: string[] }) {
+/** The names of all the parts of a change, each with how often it is there. One name is the title already. */
+function Names({ names, parts }: { names: ReturnType<typeof nameCounts>; parts: number }) {
   if (names.length < 2) return null;
   return (
-    <section className="flex flex-col gap-2">
-      <h3 className={CARD_TITLE}>{t("counts.parts", { count })}</h3>
-      <ul className="flex flex-col gap-1 text-(length:--fs-row) leading-4.5">
-        {names.slice(0, NAMES).map((name) => (
-          <li key={name} title={name} className="truncate">
-            {name}
+    <section className="flex flex-col gap-1 px-3 pt-2 pb-3">
+      <h3 className="flex items-center gap-2 font-semibold text-foreground">
+        {t("compare.facts.parts")}
+        <span className="font-normal text-muted-foreground tabular-nums">{numberText(parts)}</span>
+      </h3>
+      <ul className="flex flex-col">
+        {names.map(({ name, count }) => (
+          <li key={name} className="flex min-h-6 items-center gap-2">
+            <span title={name} className="min-w-0 flex-1 truncate text-foreground">
+              {name}
+            </span>
+            {count > 1 && <span className="text-muted-foreground tabular-nums">{numberText(count)}</span>}
           </li>
         ))}
-        {names.length > NAMES && <li className="text-muted-foreground">{t("compare.more", { count: names.length - NAMES })}</li>}
       </ul>
     </section>
+  );
+}
+
+/** Facts in two columns: what, and how it is now, with how it was before it where the two differ. */
+function Facts({ facts }: { facts: Fact[] }) {
+  return (
+    <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5 px-3 pt-0.5 pb-2 leading-4.5 tabular-nums">
+      {facts.map(({ name, was, is }, at) => (
+        <Fragment key={at}>
+          <dt title={name} className="line-clamp-2 text-muted-foreground">
+            {name}
+          </dt>
+          <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 self-start text-foreground">
+            {was !== undefined && (
+              <>
+                <span className="text-muted-foreground">{was}</span>
+                <ArrowRight aria-hidden size={12} className="shrink-0 text-muted-foreground" />
+              </>
+            )}
+            <span className="min-w-0 wrap-anywhere">{is}</span>
+          </dd>
+        </Fragment>
+      ))}
+    </dl>
   );
 }

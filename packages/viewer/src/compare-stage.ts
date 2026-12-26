@@ -21,7 +21,8 @@ import {
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
-import { changesOf, colourChanges, type ComparePlace, type CompareSide, createClay, GHOST_ORDER, piecesAt, type RevisionParts, takeApart, throughAll } from "./compare-parts.ts";
+import { type CompareMeasure, createMeasures } from "./compare-measure.ts";
+import { changesOf, colourChanges, type CompareKind, type ComparePlace, type CompareSide, createClay, GHOST_ORDER, piecesAt, type RevisionParts, takeApart, throughAll } from "./compare-parts.ts";
 import { clearestWay } from "./cover.ts";
 import { createFarShapes, standingOf } from "./far-shapes.ts";
 import { createFloorGrid, createShadowFloor } from "./floor-grid.ts";
@@ -40,9 +41,9 @@ import { directionOf, easeInOut, newAxes, turnToward, type ViewSide } from "./vi
 export type CompareMode = "overlay" | "slider" | "side";
 /** Where a revision's two model files are: the whole one, and the light one that shows first. */
 export type CompareFiles = { full: string; far: string };
-/** A numbered pin on a question's parts, and a name tag on a change's. */
+/** A numbered pin on a question's parts, and a name tag on a change's. A `spare` tag stands in for the dimension, and shows only while that can't. */
 export type ComparePin = ComparePlace & { n: number; lit?: boolean };
-export type CompareTag = ComparePlace & { text: string };
+export type CompareTag = ComparePlace & { text: string; spare?: boolean };
 /** How many pixels of the view's sides lie under cards and bars. */
 export type CompareCover = { left: number; right: number; top: number; bottom: number };
 
@@ -80,7 +81,7 @@ const forEach = <T>(make: (side: CompareSide) => T): Record<CompareSide, T> => (
 type Pane = { side: CompareSide | null; left: number; width: number; camera: PerspectiveCamera; picture: Frame };
 type Spot = { target: Vector3; position: Vector3 };
 /** What one revision has on the stage. */
-type Revision = { made: RevisionParts; kinds: ReadonlyMap<string, keyof PartChanges> };
+type Revision = { made: RevisionParts; kinds: ReadonlyMap<string, CompareKind> };
 
 /**
  * Two revisions of one machine in a 3D view, on one graphics context. Both stand in the older file's own
@@ -177,12 +178,22 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   let ready = false;
   const ease = createEase();
 
+  /** The dimension of what you look at, and whether it shows now. */
+  const measures = createMeasures();
+  let toMeasure: CompareMeasure | null = null;
+  let measured = false;
+  /** The one kind of change that has its colour, or all of them. */
+  let only: CompareKind | null = null;
+  let hidesSame = false;
+  let showsGrid = true;
   const pins = forEach(() => ({ pins: createPins(), tags: createLabels() }));
   let shownPins: readonly ComparePin[] = [];
   let shownTags: readonly CompareTag[] = [];
   /** The numbers of the pins on the newer file at the slider's right, and whether each shows. */
   const newPins = new Map<number, boolean>();
   if (getComputedStyle(container).position === "static") container.style.position = "relative";
+  container.append(measures.layer);
+  measures.setDark(dark);
   for (const side of SIDES) {
     container.append(pins[side].tags.layer, pins[side].pins.layer);
     pins[side].pins.setDark(dark);
@@ -267,8 +278,8 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const [old, now] = chosen ? [piecesPaths(before.made.parts, chosen.old), piecesPaths(after.made.parts, chosen.new)] : [null, null];
     // A chosen thing that looks the same in both files, such as one that only has a new name, takes nothing from the others.
     const some = old && now && ([...old].some((path) => before.kinds.has(path)) || [...now].some((path) => after.kinds.has(path)));
-    colourChanges(before.made.changed, before.kinds, some ? old : null);
-    colourChanges(after.made.changed, after.kinds, some ? now : null);
+    colourChanges(before.made.changed, before.kinds, { chosen: some ? old : null, only, dark });
+    colourChanges(after.made.changed, after.kinds, { chosen: some ? now : null, only, dark });
     unmark();
     if (some) through = { before: throughAll(before.made.changed, old, before.kinds, clay), after: throughAll(after.made.changed, now, after.kinds, clay) };
     for (const side of SIDES) if (through[side]) revisions[side].made.group.add(through[side]);
@@ -325,6 +336,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     renderer.setScissorTest(true);
     newPins.clear();
     for (const pane of panes().reverse()) drawPane(pane);
+    measures.draw(camera, size.width, size.height);
     // An overlay has one picture: the marks of the other half go.
     for (const { layer } of [pins.before.pins, pins.before.tags]) layer.style.visibility = mode === "overlay" ? "hidden" : "visible";
     const axes = tellView && newAxes(camera, toldView);
@@ -551,7 +563,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const { before, after } = revisions;
     const old = new Set(before.made.changed.children);
     const isOld = (piece: Piece) => old.has(piece.mesh);
-    const hides = ({ mesh }: Piece) => mesh.parent === through.before || mesh.parent === through.after || (side === "after" ? old.has(mesh) : side === "before" && mesh.parent === after.made.changed) || mesh.parent === before.made.near;
+    const hides = ({ mesh }: Piece) => mesh.parent === through.before || mesh.parent === through.after || (side === "after" ? old.has(mesh) : side === "before" && mesh.parent === after.made.changed) || mesh.parent === before.made.near || (hidesSame && mesh.parent === after.made.same);
     const parts: PartIndex = { ...after.made.parts, pathOf: (piece) => `${isOld(piece) ? "before" : "after"}:${(piece.mesh.userData.paths as string[])[piece.copy ?? 0]}` };
     const met = pick(upright, parts, ray, hides);
     if (!met) return null;
@@ -567,10 +579,18 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
 
   // ---- Marks ------------------------------------------------------------------------------------
 
+  /** Measures what you look at, in an overlay alone: elsewhere its two places are in two pictures. */
+  function placeMeasure({ before, after }: Record<CompareSide, Revision>) {
+    const what = mode === "overlay" ? toMeasure : null;
+    measured = measures.show(what, boxOf(piecesAt(before.made.parts, what?.old ?? [])), boxOf(piecesAt(after.made.parts, what?.new ?? [])));
+  }
+
   /** Stands the pins and tags on their parts: each side's on its own revision, and an overlay's where the part is now, or was. */
   function placeMarks() {
     if (!revisions) return;
     const { before, after } = revisions;
+    placeMeasure(revisions);
+    const tags = shownTags.filter(({ spare }) => !(spare && measured));
     const found = (index: PartIndex, paths: readonly string[], as: string) => (paths.some((path) => index.piecesOf(path).length > 0) ? paths.map((path) => as + path) : null);
     const both = { ...after.made.parts, piecesOf: (path: string) => (path.startsWith("<") ? before : after).made.parts.piecesOf(path.slice(1)) };
     const pathsOn = (side: CompareSide, { old, new: now }: ComparePlace) => {
@@ -583,7 +603,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
       const on = <T extends ComparePlace>(items: readonly T[]) => items.map((item) => ({ ...item, paths: pathsOn(side, item) })).filter(({ paths }) => paths.length > 0);
       pins[side].pins.show(on(shownPins));
       // A tag says what became of a part, so it stands once: where the part is now, or where it was when it is gone.
-      pins[side].tags.show(on(shownTags.filter((tag) => mode === "overlay" || (side === "after") === Boolean(found(after.made.parts, tag.new, "")))));
+      pins[side].tags.show(on(tags.filter((tag) => mode === "overlay" || (side === "after") === Boolean(found(after.made.parts, tag.new, "")))));
       for (const marks of [pins[side].pins, pins[side].tags]) marks.place(upright, both, () => false, UP);
     }
     dirty = true;
@@ -613,6 +633,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     upright.updateMatrixWorld(true);
     if (standing) farShapes.pair(standing, standingOf(after.made.same, after.made.parts));
     if (old) for (const side of SIDES) old[side].made.dispose();
+    after.made.same.visible = !hidesSame;
     dress();
     colour();
     measure();
@@ -654,7 +675,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     fill.target.position.copy(centre);
     floor.scale.setScalar(radius * 8);
     floor.position.set(centre.x, centre.y, box.min.z - radius * UNDER.shadow);
-    grid.mesh.visible = true;
+    grid.mesh.visible = showsGrid;
     grid.place(centre, box.min.z - radius * UNDER.grid, radius);
   }
 
@@ -743,14 +764,37 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
       if (next === dark) return;
       dark = next;
       clay.setDark(dark);
+      measures.setDark(dark);
+      colour();
       grid.setDark(dark);
       floorShadow.opacity = dark ? SHADOW.dark : SHADOW.light;
       for (const side of SIDES) for (const marks of [pins[side].pins, pins[side].tags]) marks.setDark(dark);
       dirty = true;
     },
-    setMarks(nextPins: readonly ComparePin[], nextTags: readonly CompareTag[]) {
+    /** Leaves its colour to one kind of change alone, or to all of them for null. */
+    setOnly(next: CompareKind | null) {
+      if (next === only) return;
+      only = next;
+      colour();
+    },
+    /** Hides every part that is the same in both files. */
+    setHidesSame(next: boolean) {
+      if (next === hidesSame) return;
+      hidesSame = next;
+      if (revisions) revisions.after.made.same.visible = !next;
+      for (const side of SIDES) stale.add(side);
+      dirty = true;
+    },
+    setGrid(next: boolean) {
+      showsGrid = next;
+      grid.mesh.visible = next && shape !== undefined;
+      dirty = true;
+    },
+    /** The numbers and names on the parts, and the dimension of the one you look at. */
+    setMarks(nextPins: readonly ComparePin[], nextTags: readonly CompareTag[], nextMeasure: CompareMeasure | null) {
       shownPins = nextPins;
       shownTags = nextTags;
+      toMeasure = nextMeasure;
       placeMarks();
     },
     /** Marks `place` as the chosen one and glides to it, from the side where the least stands in front of it. Null marks nothing, and the camera stays. */
@@ -805,6 +849,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
         revisions?.[side].made.dispose();
       }
       unmark();
+      measures.dispose();
       farShapes.forget();
       clay.dispose();
       grid.dispose();

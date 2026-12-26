@@ -3,7 +3,8 @@
 import type { PartChanges, Placement } from "@kinemate/schema";
 import type { Move } from "@kinemate/schema/moves";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
-import type { ComparePlace, CompareSide } from "./compare-parts.ts";
+import type { CompareMeasure } from "./compare-measure.ts";
+import type { CompareKind, ComparePlace, CompareSide } from "./compare-parts.ts";
 import { type CompareCover, type CompareFiles, type CompareMode, type ComparePin, type CompareStage, type CompareTag, createCompareStage } from "./compare-stage.ts";
 import type { PreviewState } from "./model-preview.tsx";
 
@@ -15,7 +16,9 @@ export type Compared = { files: Record<CompareSide, CompareFiles>; parts: PartCh
 
 /**
  * Two revisions of one machine in one 3D view. `compared` must be the same value until something else is to
- * show. `chosen` is the change you look at: the camera glides to it, and the other changes step back.
+ * show. `chosen` is the change you look at: the camera glides to it, and the other changes step back. `measure` is
+ * what a dimension on the machine says of it. `only` leaves its colour to one kind of change, and `hidesSame` hides
+ * all that didn't change.
  * The element carries `data-state` and, once ready, `data-detail`: "far" for the light models, then "full".
  */
 export function ComparePreview({
@@ -26,7 +29,11 @@ export function ComparePreview({
   covered,
   pins,
   tags,
+  measure,
   chosen,
+  only,
+  hidesSame,
+  grid,
   label,
   onPick,
   onSquare,
@@ -41,7 +48,11 @@ export function ComparePreview({
   covered: CompareCover;
   pins: readonly ComparePin[];
   tags: readonly CompareTag[];
+  measure: CompareMeasure | null;
   chosen: ComparePlace | null;
+  only: CompareKind | null;
+  hidesSame: boolean;
+  grid: boolean;
   label: string;
   onPick: (part: { side: CompareSide; path: string } | null) => void;
   onSquare: (metres: number) => void;
@@ -91,7 +102,10 @@ export function ComparePreview({
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setMode(mode), [mode]);
   useEffect(() => stage.current?.setTogether(together), [together]);
-  useEffect(() => stage.current?.setMarks(pins, tags), [pins, tags]);
+  useEffect(() => stage.current?.setMarks(pins, tags, measure), [pins, tags, measure]);
+  useEffect(() => stage.current?.setOnly(only), [only]);
+  useEffect(() => stage.current?.setHidesSame(hidesSame), [hidesSame]);
+  useEffect(() => stage.current?.setGrid(grid), [grid]);
   useEffect(() => stage.current?.choose(chosen), [chosen]);
 
   useImperativeHandle(ref, () => ({

@@ -9,20 +9,20 @@ export type CompareSide = "before" | "after";
 export type ComparePlace = { old: readonly string[]; new: readonly string[] };
 
 /** What happened to a part. One with none of these is the same in both files. */
-type Change = keyof PartChanges;
+export type CompareKind = keyof PartChanges;
 
 /** The changes of one revision's parts, by path. */
-export function changesOf(side: CompareSide, { moved, reshaped, added, removed }: PartChanges): Map<string, Change> {
+export function changesOf(side: CompareSide, { moved, reshaped, added, removed }: PartChanges): Map<string, CompareKind> {
   const at = side === "before" ? 0 : 1;
-  const kinds = new Map<string, Change>();
+  const kinds = new Map<string, CompareKind>();
   for (const pair of moved) kinds.set(pair[at], "moved");
   for (const pair of reshaped) kinds.set(pair[at], "reshaped");
   for (const path of side === "before" ? removed : added) kinds.set(path, side === "before" ? "removed" : "added");
   return kinds;
 }
 
-/** How much colour is left in a change while you look at another one: a dull shade of its own, so it still says what it is. */
-const ASIDE = 0.35;
+/** How much of its colour a change has while nothing is chosen, and while you look at another one: pale, so the one you choose stands out. */
+const PALE = { rest: 0.5, aside: 0.3 };
 
 /**
  * The materials both revisions share: plain clay for what is the same, one that takes each copy's own
@@ -76,7 +76,7 @@ export const GHOST_ORDER = { near: 1, ghost: 2, seen: 3, hidden: 4 };
  * parts that are the same, and one for those that changed. `keepSame` is off for the older revision: what
  * is the same is drawn from the newer one, for both, so a big machine costs once.
  */
-export function takeApart(model: Object3D, kinds: ReadonlyMap<string, Change>, clay: Clay, keepSame: boolean): RevisionParts {
+export function takeApart(model: Object3D, kinds: ReadonlyMap<string, CompareKind>, clay: Clay, keepSame: boolean): RevisionParts {
   model.updateMatrixWorld(true);
   const index = indexParts(model);
   const [same, changed, near, all] = [new Group(), new Group(), new Group(), new Group()];
@@ -135,18 +135,22 @@ export function takeApart(model: Object3D, kinds: ReadonlyMap<string, Change>, c
   };
 }
 
-/** Colours each changed part of `changed` by what happened to it. With `chosen`, the others are duller, so the chosen ones stand out. */
-export function colourChanges(changed: Group, kinds: ReadonlyMap<string, Change>, chosen: ReadonlySet<string> | null) {
+/** `share` of `colour`, from all of it down to none, which is the clay. The hue stays and only its strength and light go: a mix of amber and grey-blue would turn pink. */
+function paler(colour: Color, clay: Color, share: number): Color {
+  if (share === 0) return colour.copy(clay);
+  const [full, none] = [colour.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace), clay.getHSL({ h: 0, s: 0, l: 0 }, SRGBColorSpace)];
+  return colour.setHSL(full.h, full.s * share, none.l + (full.l - none.l) * share, SRGBColorSpace);
+}
+
+/** Colours each changed part of `changed` by what happened to it: pale, and the `chosen` ones in full. With `only`, the parts of every other kind are plain clay. */
+export function colourChanges(changed: Group, kinds: ReadonlyMap<string, CompareKind>, { chosen, only, dark }: { chosen: ReadonlySet<string> | null; only: CompareKind | null; dark: boolean }) {
   const colour = new Color();
-  const tone = { h: 0, s: 0, l: 0 };
+  const clay = new Color(stageCompare.clay[dark ? "dark" : "light"]);
+  const shareOf = (path: string, kind: CompareKind) => (chosen?.has(path) ? 1 : only && kind !== only ? 0 : chosen ? PALE.aside : PALE.rest);
   for (const drawn of changed.children as InstancedMesh[]) {
     (drawn.userData.paths as string[]).forEach((path, copy) => {
-      colour.set(stageCompare[kinds.get(path)!]);
-      if (chosen && !chosen.has(path)) {
-        colour.getHSL(tone, SRGBColorSpace);
-        colour.setHSL(tone.h, tone.s * ASIDE, tone.l, SRGBColorSpace);
-      }
-      drawn.setColorAt(copy, colour);
+      const kind = kinds.get(path)!;
+      drawn.setColorAt(copy, paler(colour.set(stageCompare[kind]), clay, shareOf(path, kind)));
     });
     drawn.instanceColor!.needsUpdate = true;
   }
@@ -156,7 +160,7 @@ export function colourChanges(changed: Group, kinds: ReadonlyMap<string, Change>
  * The parts of `changed` at `paths` once more, to show through whatever stands in front of them: a part
  * you chose is never out of sight. Null when none of them changed. Remove its drawings before the parts go.
  */
-export function throughAll(changed: Group, paths: ReadonlySet<string>, kinds: ReadonlyMap<string, Change>, clay: Clay): Group | null {
+export function throughAll(changed: Group, paths: ReadonlySet<string>, kinds: ReadonlyMap<string, CompareKind>, clay: Clay): Group | null {
   const through = new Group();
   const place = new Matrix4();
   const colour = new Color();

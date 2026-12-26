@@ -931,6 +931,52 @@ The rules, such as what a drop does, are in `components/model/panels.ts` (no scr
 tells it how much is covered (`covered`, `coveredRight`, `coveredBottom`), so Fit and the first
 picture keep the machine in the free part, and the camera glides along as a side opens.
 
+A page that has no use for one of the panels names it in `lacks` of `usePanels`: the compare page has no chat.
+It takes no room there and keeps its place on the other pages.
+
+## The compare page
+
+When a newer STEP file waits, **Compare** beside it opens both files in one 3D view (`<ComparePreview>`, drawn
+by `compare-stage.ts`). Nothing is saved there: the module stays on its file until **Update to rev02**. What
+changed, and what is asked, comes from `keepWork` (see "Keeping your work" in [geometry.md](geometry.md)). Its
+screens are in `components/compare/`.
+
+There are three views:
+
+- **Overlay:** both files on top of each other. What is the same is drawn once, from the newer file. The old
+  place of what changed is a pale ghost.
+- **Slider:** the older file at the left of a line you drag, and the newer one at its right.
+- **Side by side:** a half for each. The list becomes a table under them, and you answer in the table.
+
+In the other two views the list stands where Parts stands on the other pages, and the card of the change you
+chose where the details stand (`changes-panel.tsx`, `change-card.tsx`). So both follow the layout you picked.
+While they float in a narrow window, the list folds as long as a card is open. On a phone the list is a drawer.
+
+### Its colours
+
+The machine is plain clay, and only a change has a colour: amber for moved and for a new shape, green for added,
+red for removed (`stageCompare` in `@kinemate/design`).
+
+- With nothing chosen, each change has half of its colour. The one you choose gets all of it, and the others
+  step further back (`PALE` in `compare-parts.ts`). Only the strength and the light of a colour change, never its
+  hue: amber mixed with the grey of the clay turns pink.
+- The four sums over the list are switches. One leaves its colour to its own kind (`only`), and the list shows
+  only that kind. A question always stays: it waits for an answer.
+- **Hide** beside the unchanged parts takes them out of the view (`hidesSame`).
+
+### Its dimensions
+
+In Overlay, the change you look at has a dimension on the machine, as on a drawing (`compare-measure.ts`). It
+says how far a part went, or its new length with the old one under it. `measureOf` in `compare-words.ts` picks
+what to measure, and each line takes its length from the two models, so a line and its number always agree. Only
+a length the new name says too is written as there: a tray called L4050 whose wires make it 4,054.5 mm long says
+4,050 mm.
+
+- A move along the floor is measured over the top of the part, from the side it left. A move up or down is
+  measured beside it, at its top, where nothing hides it.
+- Several equal parts that moved alike, such as two stops, get one line, on the first of them.
+- A slanted move, a turn and a part with no other length have no line. A small tag says what became of them.
+
 ## Transparency
 
 **Transparency**, under **Display** on the stage and in Settings › Appearance, is one setting saved

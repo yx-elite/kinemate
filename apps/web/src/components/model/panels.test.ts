@@ -1,6 +1,6 @@
 import { type PanelId, PanelPlaces } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { dropAt, frontOf, type Ground, layoutOf, moved, placesFor, shareStack, sideOf } from "./panels";
+import { dropAt, frontOf, type Ground, layoutOf, moved, placesFor, shareStack, sideOf, without } from "./panels";
 
 const sides = placesFor("sides");
 const ground: Ground = { width: 1200, height: 600, open: { left: 260, right: 344 }, split: { left: 0.5, right: 0.5 }, strip: { left: 0, right: 32 } };
@@ -65,5 +65,12 @@ describe("the places of the panels", () => {
     expect(frontOf(["details", "chat"], ["details"], (id) => id !== "details")).toBe("chat");
     expect(sideOf(sides, "parts")).toBe("left");
     expect(sideOf(placesFor("float"), "chat")).toBeNull();
+  });
+
+  it("leaves out a panel a page doesn't have, and the side or half it had to itself", () => {
+    expect(without(sides, ["chat"])).toEqual({ left: [["parts"]], right: [["details"]], float: [] });
+    const alone = moved(moved(sides, "chat", { to: "left", at: "below" }), "parts", { to: "float" });
+    expect(without(alone, ["chat"])).toEqual({ left: [], right: [["details"]], float: ["parts"] });
+    expect(without(sides, [])).toBe(sides);
   });
 });

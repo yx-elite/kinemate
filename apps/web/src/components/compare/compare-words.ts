@@ -1,5 +1,5 @@
 import type { ChangeLine, Group, MotionFile, Placement, UpdateAnswers, UpdatePreview, UpdateQuestion } from "@kinemate/schema";
-import { type ComparePlace, inScene } from "@kinemate/viewer";
+import { type CompareMeasure, type ComparePlace, inScene } from "@kinemate/viewer";
 import { listText, numberText, t } from "@kinemate/words";
 import { designName } from "@/components/model/tree-rows";
 import { axisName, snapped } from "@/components/motion/make-move";
@@ -14,8 +14,6 @@ export type Fact = { name: string; was?: string; is: string };
 /** One question or one change, as the lists show it. `at` is its number among the ones like it, from 1. */
 export type Item = { key: string; at: number; title: string; place: ComparePlace } & ({ question: UpdateQuestion } | { change: ChangeLine });
 
-/** What stands for nothing. */
-export const NONE = "–";
 type Vec3 = readonly [number, number, number];
 
 // ---- Names ----------------------------------------------------------------------------------------
@@ -59,12 +57,16 @@ const turns = (before: Before, id: string) => (thingOf(before, id) as Group | un
 /** A place on a travel, or a length: millimetres, or degrees for a turn. */
 export const amount = (value: number, degrees = false) => t(degrees ? "common.degrees" : "common.mm", { value: numberText(value, 1) });
 
+/** Whether a way goes along one axis of the machine: more than this share of it does. */
+const STRAIGHT = 0.98;
+const straight = (by: Vec3) => by.some((part) => Math.abs(part) > STRAIGHT * Math.hypot(...by));
+
 /** How far something went and which way, seen from the machine's front, such as "20 mm up". Slanted ways only say how far. */
 function wentText(by: Vec3, { placed }: Before): string {
   const [x, y, z] = inScene(by, placed);
   const far = Math.hypot(x, y, z);
   const length = amount(far);
-  const along = (part: number) => Math.abs(part) > 0.98 * far;
+  const along = (part: number) => Math.abs(part) > STRAIGHT * far;
   if (along(z)) return t(z > 0 ? "compare.became.up" : "compare.became.down", { length });
   if (along(x)) return t(x > 0 ? "compare.became.right" : "compare.became.left", { length });
   if (along(y)) return t(y > 0 ? "compare.became.behind" : "compare.became.front", { length });
@@ -92,48 +94,89 @@ export const DOT: Record<ChangeLine["kind"], DotState> = { moved: "busy", reshap
 export function becameText({ kind, by, turned, grew, old, new: now }: ChangeLine, before: Before): string {
   if (kind === "moved") return by && by.some((part) => part !== 0) ? wentText(by, before) : t(turned ? "compare.became.turned" : "compare.became.moved");
   if (kind === "reshaped" && grew) return grewText(grew);
-  if (kind === "reshaped" && old.length === 1 && now.length === 1) {
-    const names = between(nameOf(old[0]!), nameOf(now[0]!));
-    if (names) return t("compare.fromTo", { from: names.was, to: names.is });
-  }
-  return t(`compare.became.${kind}`);
+  const names = kind === "reshaped" ? renamed(old, now) : null;
+  return names ? t("compare.fromTo", { from: names.was, to: names.is }) : t(`compare.became.${kind}`);
 }
+
+/** The words of its name that changed, for one part or assembly: "L3750" and "L4050". */
+const renamed = (old: readonly string[], now: readonly string[]) => (old.length === 1 && now.length === 1 ? between(nameOf(old[0]!), nameOf(now[0]!)) : null);
 
 const holderOf = (path: string) => nameOf(path.slice(0, path.lastIndexOf("/")));
-const partsText = (count: number) => t("counts.parts", { count });
 
-/** The two columns of a change in the table: how it was, and how it is now. */
-export function changeSides(line: ChangeLine, before: Before): [was: string, is: string] {
-  const { kind, old, new: now, parts } = line;
-  if (kind === "removed") return [partsText(parts), t("compare.became.removed")];
-  if (kind === "added") return [NONE, partsText(parts)];
-  if (kind === "renamed") return [titleOf(old), titleOf(now)];
-  if (kind === "regrouped") return [holderOf(old[0]!), holderOf(now[0]!)];
-  const names = kind === "reshaped" && old.length === 1 && now.length === 1 ? between(nameOf(old[0]!), nameOf(now[0]!)) : null;
-  return names ? [names.was, names.is] : [NONE, becameText(line, before)];
+/** What changed, as was and is, where a change has both: a size in its name, a new name, or another assembly. */
+export function turnOf({ kind, old, new: now }: ChangeLine): { was: string; is: string } | null {
+  if (kind === "reshaped") return renamed(old, now);
+  if (kind === "renamed") return { was: titleOf(old), is: titleOf(now) };
+  if (kind === "regrouped") return { was: holderOf(old[0]!), is: holderOf(now[0]!) };
+  return null;
 }
 
-/** The facts of a change in its card. */
+/** What happened, with how far it went: "Moved 300 mm right". */
+function happened(line: ChangeLine, before: Before): string {
+  const { kind, by, turned, grew } = line;
+  if (kind === "moved" && by?.some((part) => part !== 0)) {
+    const far = wentText(by, before);
+    if (!straight(by)) return far;
+    return t(turned ? "compare.became.wentTurned" : "compare.became.went", { far });
+  }
+  return kind === "reshaped" && !grew ? t("compare.became.reshaped") : becameText({ ...line, old: [], new: [] }, before);
+}
+
+/** The facts of a change in its card. Its parts are listed under them when they have several names. */
 export function changeFacts(line: ChangeLine, before: Before): Fact[] {
-  const { kind, old, new: now, parts, turned } = line;
-  const facts: Fact[] = [];
-  const [was, is] = [old[0] && titleOf(old), now[0] && titleOf(now)];
-  if (was && is && was !== is) facts.push({ name: t("compare.facts.name"), was, is });
-  if (kind === "moved") facts.push({ name: t("compare.facts.place"), was: NONE, is: [becameText(line, before), turned && line.by && t("compare.became.turned")].filter(Boolean).join(t("common.comma")) });
-  if (kind === "reshaped") facts.push({ name: t("compare.facts.size"), was: NONE, is: line.grew ? grewText(line.grew) : t("compare.became.reshaped") });
-  if (kind === "regrouped") facts.push({ name: t("compare.facts.inside"), was: holderOf(old[0]!), is: holderOf(now[0]!) });
-  if (kind === "added") facts.push({ name: t("compare.facts.parts"), was: NONE, is: numberText(parts) });
-  else if (kind === "removed") facts.push({ name: t("compare.facts.parts"), was: numberText(parts), is: t("compare.became.removed") });
-  // Its card lists them by name under this.
-  else if (partNames(line).length === 1) facts.push({ name: t("compare.facts.parts"), is: numberText(parts) });
+  const { kind, old, new: now, by, parts } = line;
+  const facts: Fact[] = [{ name: t("compare.facts.change"), is: happened(line, before) }];
+  if (kind === "moved" && by) {
+    const signed = inScene(by, before.placed).map((part) => Math.round(part * 10) / 10 || 0);
+    facts.push({ name: t("compare.facts.along"), is: t("common.mm", { value: signed.map((part) => (part > 0 ? "+" : "") + numberText(part, 1)).join(", ") }) });
+  }
+  const turn = turnOf(line);
+  // A number in the words that changed is a size.
+  if (turn) facts.push({ name: t(kind === "regrouped" ? "compare.facts.inside" : kind === "reshaped" && /\d/.test(turn.was) && /\d/.test(turn.is) ? "compare.facts.size" : "compare.facts.name"), ...turn });
+  const all = now.length > 0 ? now : old;
+  if (all.length === 1 && kind !== "regrouped" && all[0]!.includes("/")) facts.push({ name: t("compare.facts.inside"), is: holderOf(all[0]!) });
+  if (nameCounts(line).length === 1) facts.push({ name: t("compare.facts.parts"), is: numberText(parts) });
+  // What went took its motion with it, and a question asks when that isn't right.
+  if (kind !== "removed") facts.push({ name: t("compare.motion"), is: t(carriesMotion(line, before) ? "compare.carriesOver" : "compare.noMotion") });
   return facts;
 }
 
-/** The parts of a change by their names, each name once with how often it is there. */
-export function partNames({ old, new: now }: ChangeLine): string[] {
+/** Screws and the like. It only says what comes last in a list, so a ball screw among them does no harm. */
+const SMALL = /\b(screws?|bolts?|nuts?|washers?|rivets?)\b|\b(ISO|DIN) ?\d/i;
+
+/** The parts of a change by their names, each once with how often it is there. Screws and the like come after what they hold. */
+export function nameCounts({ old, new: now }: ChangeLine): { name: string; count: number }[] {
   const names = Map.groupBy((now.length > 0 ? now : old).map(nameOf), (name) => name);
-  return [...names].map(([name, all]) => (all.length > 1 ? t("compare.times", { name, count: all.length }) : name));
+  return [...names].map(([name, { length: count }]) => ({ name, count })).sort((a, b) => Number(SMALL.test(a.name)) - Number(SMALL.test(b.name)));
 }
+
+/** What a dimension on the machine says of the one you look at: how far it went, or how long it is and was. Null when no straight line can say it. */
+export function measureOf(item: Item, before: Before): CompareMeasure | null {
+  const is = (mm: number) => amount(mm);
+  const sizes = (place: ComparePlace): CompareMeasure => {
+    const names = renamed(place.old, place.new);
+    return { shows: "size", ...place, is: (mm) => amount(nominal(mm, names?.is)), was: (mm) => t("compare.was", { size: amount(nominal(mm, names?.was)) }) };
+  };
+  if ("change" in item) {
+    const { kind, by, old, new: now } = item.change;
+    if (kind === "moved" && by && straight(by)) return { shows: "went", ...oneOf(item.place), is };
+    return kind === "reshaped" && old.length === 1 && now.length === 1 ? sizes(item.place) : null;
+  }
+  const { question, place } = item;
+  if (question.asks === "travel") {
+    // The part whose size changed most says it best.
+    const grown = (part: (typeof question.parts)[number]) => Math.max(...part.is.map((side, at) => Math.abs(side - part.was[at]!)));
+    const most = question.parts.reduce((a, b) => (grown(b) > grown(a) ? b : a));
+    return sizes({ old: [most.old], new: [most.new] });
+  }
+  return question.asks === "place" && question.places.length === 1 && !turns(before, question.places[0]!.thing) ? { shows: "went", ...place, is } : null;
+}
+
+/** A length as the new words of a name give it, such as 4050 in "L4050" for a tray whose wires make it 4054.5: a drawing says that one too. */
+const nominal = (mm: number, words = "") => (words.match(/\d+(\.\d+)?/g) ?? []).map(Number).find((size) => Math.abs(size - mm) < 0.01 * mm) ?? mm;
+
+/** One of several things that are alike, such as the first of two stops: a line between all of them would stand in the air. */
+const oneOf = ({ old, new: now }: ComparePlace): ComparePlace => (old.length > 1 && old.length === now.length && new Set(now.map(nameOf)).size === 1 ? { old: [old[0]!], new: [now[0]!] } : { old, new: now });
 
 /** Whether a change touches something that moves: its motion then carries over. */
 export const carriesMotion = ({ old }: ChangeLine, { motion }: Before) => {
@@ -203,27 +246,16 @@ export function questionFacts(question: UpdateQuestion, before: Before): Fact[] 
     }
     case "joins":
       return [
-        { name: t("compare.facts.parts"), was: NONE, is: numberText(question.parts.length) },
-        { name: t("compare.facts.inside"), was: NONE, is: holderOf(question.parts[0]!) },
+        { name: t("compare.facts.parts"), is: numberText(question.parts.length) },
+        { name: t("compare.facts.inside"), is: holderOf(question.parts[0]!) },
       ];
     case "which":
       return [{ name: t("compare.facts.parts"), was: numberText(question.old.length), is: t("compare.ask.which.found", { found: question.suggested.filter(Boolean).length, all: question.old.length }) }];
     case "way":
       return [{ name: motion, was: axisText(question.from as Vec3, turn), is: axisText(question.suggested as Vec3, turn) }];
     case "reach":
-      return [{ name: t("compare.ask.reach.stopsAt"), was: amount(question.to, turn), is: NONE }, { name: motion, is: motionText(question.travel, turn) }];
+      return [{ name: t("compare.ask.reach.stopsAt"), is: amount(question.to, turn) }, { name: motion, is: motionText(question.travel, turn) }];
   }
-}
-
-/** How many facts fit one cell of the table. */
-const IN_A_CELL = 2;
-
-/** The two columns of a question in the table. A value for both, such as its motion, says nothing of the change. */
-export function questionSides(question: UpdateQuestion, before: Before): [was: string, is: string] {
-  if (question.asks === "joins") return [NONE, whyText(question, before)];
-  const facts = questionFacts(question, before).filter((fact) => fact.was !== undefined).slice(0, IN_A_CELL);
-  const side = (which: "was" | "is") => facts.map((fact) => (fact[which] === NONE ? NONE : `${fact.name} ${fact[which]}`)).join(t("common.comma"));
-  return [side("was"), side("is")];
 }
 
 /** One answer to choose. `answer` is what it says to the helper, and `own` stands for one you set yourself: a number, or another thing that moves. */

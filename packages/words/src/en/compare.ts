@@ -19,7 +19,6 @@ export const compare = {
   },
   // After an import that waits. `current` is the file the module stays on.
   imported: "Imported {{revision}}. The module stays on {{current}}.",
-  back: "Back to {{revision}}",
   modes: {
     label: "View",
     // Both files on top of each other.
@@ -39,18 +38,29 @@ export const compare = {
   line: "Line between {{from}} and {{to}}",
   // The list of what changed.
   changes: "Changes",
+  // The panel beside it, with the one you chose: a change, or a question to answer.
+  panel: {
+    change: "Change",
+    check: "Check",
+  },
+  empty: "No change selected",
+  emptyDetail: "Click a change in the list or the 3D view.",
   fromTo: "{{from}} → {{to}}",
   fold: "Collapse the changes",
   unfold: "Show the changes",
+  shut: "Close the changes",
   resize: "Resize the changes",
+  // The four sums, each a switch that leaves only its own kind in the list and in the 3D view.
+  only: "Show only",
   sums: {
     moved: "Moved",
     reshaped: "New shape",
     added: "Added",
     removed: "Removed",
   },
-  same_one: "{{all}} part is the same",
-  same_other: "{{all}} parts are the same",
+  // With a button beside it that hides them. `number` is the count, written out.
+  unchanged_one: "{{number}} unchanged part",
+  unchanged_other: "{{number}} unchanged parts",
   toCheck: "To check",
   suggestedAnswer: "Suggested answer",
   // The same, once you gave one of your own.
@@ -58,14 +68,17 @@ export const compare = {
   // On the answer Kinemate would give.
   suggested: "Suggested",
   others: "Other changes",
-  // Motions with no question.
-  carry_one: "{{count}} other motion carries over",
-  carry_other: "{{count}} other motions carry over",
-  carryAll_one: "{{count}} motion carries over",
-  carryAll_other: "{{count}} motions carry over",
+  // Motions with no question. `number` is the count, written out.
+  carry_one: "{{number}} other motion carries over",
+  carry_other: "{{number}} other motions carry over",
+  carryAll_one: "{{number}} motion carries over",
+  carryAll_other: "{{number}} motions carry over",
   carriesOver: "Carries over",
+  // What changed has nothing to do with the motion.
+  noMotion: "No motion",
   // The column for what a change means for the motion.
   motion: "Motion",
+  // On the button that updates.
   stays: "{{revision}} stays until you update",
   update: "Update to {{revision}}",
   startFirst: "Start building to update.",
@@ -73,13 +86,16 @@ export const compare = {
   card: {
     close: "Close",
     place: "{{at}} of {{all}}",
-    back: "Back",
+    previous: "Previous",
     next: "Next",
   },
   // What became of a part, in a word or two. `length` is written out, such as "20 mm".
   became: {
     moved: "Moved",
     movedBy: "Moved {{length}}",
+    // `far` is one of the ways below, such as "20 mm up".
+    went: "Moved {{far}}",
+    wentTurned: "Moved {{far}} and turned",
     turned: "Turned",
     up: "{{length}} up",
     down: "{{length}} down",
@@ -97,20 +113,22 @@ export const compare = {
   },
   // The names of what one question or one change is about.
   facts: {
+    // What became of it.
+    change: "Change",
+    // Over how far it went on each axis: "0, -230, +50 mm".
+    along: "Along X, Y, Z",
     name: "Name",
     parts: "Parts",
     size: "Size",
     inside: "Inside",
-    place: "Position",
     drawnAt: "Drawn at",
     // `at` and `travel` are written out, such as "30 mm" and "70 mm".
     of: "{{at}} of {{travel}}",
     slides: "Slide, travel {{travel}}",
     turns: "Turn, travel {{travel}}",
   },
-  // After the first names of a long list.
-  more_one: "{{count}} more",
-  more_other: "{{count}} more",
+  // Under the new size, on the machine itself.
+  was: "was {{size}}",
   // How often a part is there: "Side Stop × 2".
   times: "{{name}} × {{count}}",
   // "SC-20-40 is now SC-20-80".

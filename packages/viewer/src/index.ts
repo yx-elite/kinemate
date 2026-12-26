@@ -17,5 +17,6 @@ export { dollyPose, glidePose, SHOT_ROOM, shotPose } from "./tour-camera.ts";
 export { walkCamera, walked, type WalkWay, walkWay } from "./walk.ts";
 export { FILM_SHAPE, filmFrame, type Frame, frameToward, sameFrame } from "./picture-frame.ts";
 export { type Compared, type CompareHandle, ComparePreview } from "./compare-preview.tsx";
-export type { ComparePlace, CompareSide } from "./compare-parts.ts";
+export type { CompareMeasure } from "./compare-measure.ts";
+export type { CompareKind, ComparePlace, CompareSide } from "./compare-parts.ts";
 export type { CompareCover, CompareMode, ComparePin, CompareTag } from "./compare-stage.ts";
