@@ -87,7 +87,11 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
     <DropdownMenu onOpenChange={(open) => open && onRead()}>
       <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
         <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
-        {now && changed && <PulseDot state="ok" />}
+        {now && changed && (
+          <span className="mx-1 shrink-0">
+            <PulseDot state="ok" />
+          </span>
+        )}
         {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
         <ChevronDown className="-mr-1 size-3.5! text-muted-foreground" />
       </DropdownMenuTrigger>
@@ -123,7 +127,8 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
               <DropdownMenuSeparator />
               <DropdownMenuSub>
                 <DropdownMenuSubTrigger>
-                  {t("model.switch.files")}
+                  {/* Only the file's name gives way. */}
+                  <span className="shrink-0">{t("model.switch.files")}</span>
                   <span className="ml-auto min-w-0 truncate pl-6 text-xs text-muted-foreground">
                     <span className="tabular-nums">{revision}</span> {revisions.find((each) => each.id === revision)?.fileName}
                   </span>
