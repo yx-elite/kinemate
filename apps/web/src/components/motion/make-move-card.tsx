@@ -4,7 +4,7 @@ import type { DrawnBox, MotionChange, MotionFile, Up } from "@kinemate/schema";
 import type { DrawnFace, PreviewHandle } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
-import { type RefObject, useRef, useState } from "react";
+import { type RefObject, useEffect, useRef, useState } from "react";
 import { toast } from "sonner";
 import { Group, Info } from "@/components/look/parts";
 import { DetailsCard, ReadOnlyWhy } from "@/components/model/details-card";
@@ -15,25 +15,47 @@ import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { drawn } from "@/lib/drawn";
-import { adding, asKind, axisName, cantJoin, draftOf, idFor, madeOf, type MoveDraft, type MoveKind, namesIn, previewOf, snapped, toggled } from "./make-move";
+import { adding, asKind, axisName, cantJoin, draftFrom, draftOf, editing, idFor, kindStays, madeOf, type MoveDraft, type MoveKind, moverIn, namesIn, previewEdit, previewOf, snapped, toggled } from "./make-move";
 import { KIND_ICONS } from "./proposal-view";
 
-/** A move you make, with the box around its parts as drawn: null while none of them draws. */
-type Making = { draft: MoveDraft; box: DrawnBox | null };
+/** A move you make, or the one with the short name `id` as you edit it, with the box around its parts as drawn: null while none of them draws. */
+type Making = { id?: string; draft: MoveDraft; box: DrawnBox | null };
+
+/** What the card says about the move you edit: how far it went (`travel`, for the same kind of move), whether its kind has to stay, how many steps move it, and how many of those, and of the approved ones, go to its new end. */
+export type Edited = { travel?: number; kindStays: boolean; steps: number; follow: number; approved: number };
+
+const NO_CHANGES: readonly MotionChange[] = [];
+
+/**
+ * What is left of `making` as `motion` is now: nothing once Undo, Kinora or a teammate took away the move
+ * you edit. One that a new step leans on since then has its own kind again: only its name and parts stay as you have them.
+ */
+function standing(making: Making | undefined, motion: MotionFile | null): Making | undefined {
+  if (making?.id === undefined) return making;
+  const mover = motion && moverIn(motion, making.id);
+  if (!mover) return undefined;
+  const saved = draftFrom(mover);
+  const { kind, name, parts } = making.draft;
+  return kind !== saved.kind && kindStays(motion, mover.id) ? { ...making, draft: { ...saved, name, parts } } : making;
+}
 
 /**
  * Making a move by hand: `start` opens it for the part at `path`, a click on a part (`toggle`) adds
  * it or takes it away, and a picked face (`picked`) sets the way it goes, and for a turn the point it
  * turns about. Meanwhile the stage shows `preview`: the motion with the new move in it, and an arrow
  * for its way. `make` adds it to `motion`, the saved motion, through `change`, so Undo takes it back.
+ *
+ * `edit` opens the same card for the belt, slide or turn `id` that is there, yours or Kinora's:
+ * `make` then saves what you changed. It closes by itself once the motion has no such mover any more.
  */
 export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObject<PreviewHandle | null>; motion: MotionFile | null; change: (changes: readonly MotionChange[]) => boolean; up: Up; nameOf: (path: string) => string }) {
-  const [making, setShown] = useState<Making>();
+  const [shown, setShown] = useState<Making>();
   // The move as it is now, also within one key press: Enter in a field keeps its number, then makes
   // the move, before the page shows the number.
   const latest = useRef<Making>(undefined);
@@ -41,20 +63,47 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
     latest.current = next;
     setShown(next);
   };
+  const making = standing(shown, motion);
+  if (making !== shown) setShown(making);
+  useEffect(() => {
+    latest.current = making;
+  }, [making]);
   /** `draft` as it is now, measured again when its parts changed. */
   const withParts = (draft: MoveDraft): Making => {
     const before = latest.current;
-    return { draft, box: before?.draft.parts === draft.parts ? before.box : (view.current?.measure(draft.parts) ?? null) };
+    return { ...before, draft, box: before?.draft.parts === draft.parts ? before.box : (view.current?.measure(draft.parts) ?? null) };
   };
   const draft = making?.draft;
   const box = making?.box ?? null;
-  const id = draft ? idFor(draft.name, namesIn(motion)) : null;
-  const preview = draft && box && id ? previewOf(motion, draft, id, box, up) : null;
+  const was = making?.id !== undefined && motion ? moverIn(motion, making.id) : undefined;
+  const changes = motion && was && draft && box ? editing(motion, was.id, draft, box, up) : NO_CHANGES;
+  const preview = !draft || !box ? null : motion && was ? previewEdit(motion, was.id, draft, box, up) : previewOf(motion, draft, idFor(draft.name, namesIn(motion)), box, up);
+  const steps = changes.flatMap((change) => (change.change === "step" ? [change.step.id] : []));
+  const edited: Edited | undefined =
+    motion && was && draft
+      ? {
+          ...("travel" in was && was.kind === draft.kind && was.travel !== draft.travel && { travel: was.travel }),
+          kindStays: kindStays(motion, was.id),
+          steps: motion.steps.filter((step) => step.do === "move" && step.group === was.id).length,
+          follow: steps.length,
+          approved: motion.steps.filter((step) => step.approved && steps.includes(step.id)).length,
+        }
+      : undefined;
   return {
     draft,
     box,
     preview,
-    start: (path: string) => setMaking(withParts(draftOf(path, nameOf(path), up))),
+    edited,
+    start(path: string) {
+      latest.current = undefined;
+      setMaking(withParts(draftOf(path, nameOf(path), up)));
+    },
+    edit(id: string) {
+      const mover = motion && moverIn(motion, id);
+      if (!mover) return;
+      latest.current = undefined;
+      setMaking({ ...withParts(draftFrom(mover)), id });
+    },
     change: (next: MoveDraft) => setMaking(withParts(next)),
     /** Makes it another kind of move. */
     kind(kind: MoveKind) {
@@ -65,7 +114,7 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
     toggle(path: string) {
       const now = latest.current?.draft;
       if (!now) return;
-      const why = now.parts.includes(path) ? null : cantJoin(path, now.parts, motion, nameOf);
+      const why = now.parts.includes(path) ? null : cantJoin(path, now.parts, motion, nameOf, latest.current?.id);
       if (why) toast.error(why);
       else setMaking(withParts({ ...now, parts: toggled(now.parts, path) }));
     },
@@ -77,6 +126,11 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
     make() {
       const now = latest.current;
       if (!now?.box || now.draft.parts.length === 0) return;
+      if (now.id !== undefined) {
+        const changes = motion ? editing(motion, now.id, now.draft, now.box, up) : NO_CHANGES;
+        if (changes.length === 0 || change(changes)) setMaking(undefined);
+        return;
+      }
       const made = madeOf(now.draft, idFor(now.draft.name, namesIn(motion)), now.box, up);
       if (change([adding(motion, made)])) setMaking(undefined);
     },
@@ -105,6 +159,8 @@ const SIGNS = [
 
 type Props = {
   draft: MoveDraft;
+  /** Set while you edit a move that is there. */
+  edited?: Edited;
   /** Whether its parts draw, so it can be made. */
   measured: boolean;
   nameOf: (path: string) => string;
@@ -126,9 +182,11 @@ type Props = {
  * the drawing shows it, or a belt's speed, and its parts. A turn goes about the middle of its parts,
  * or about the middle of the face you picked, such as the end of its pin. Enter makes it and Escape
  * cancels it, unless a menu is open or a field has the keys.
+ *
+ * With `edited` it is the card of a move that is there: it says how far that went before, and how many
+ * steps go to its new end. Its kind stays once steps or other moves lean on it.
  */
-export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel, readOnlyWhy }: Props) {
-  const keys = useDoneKeys<HTMLElement>(onMake, onCancel);
+export function MakeMoveCard({ draft, edited, measured, nameOf, onChange, onKind, onPick, onRemove, onMake, onCancel, readOnlyWhy }: Props) {
   const named = axisName(draft.axis);
   const unit = t(draft.kind === "turn" ? "common.unit.degrees" : "common.unit.mm");
   const set = (next: Partial<MoveDraft>) => onChange({ ...draft, ...next });
@@ -144,21 +202,30 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
     return t("chat.move.pivot.point", { x: x!, y: y!, z: z! });
   };
   const Icon = KIND_ICONS[draft.kind];
+  const title = t(edited ? "chat.move.edit.title" : "chat.move.title");
+  const kinds = <Segmented size="sm" label={t("chat.move.kind")} value={draft.kind} onChange={onKind} disabled={edited?.kindStays} className="flex w-full *:flex-1 *:px-1" choices={KINDS.map((kind) => ({ ...kind, label: t(`chat.move.kinds.${kind.value}`) }))} />;
   const ready = measured && draft.parts.length > 0 && !readOnlyWhy;
+  const keys = useDoneKeys<HTMLElement>(() => ready && onMake(), onCancel);
   return (
-    <DetailsCard {...keys} aria-label={t("chat.move.title")}>
-      <PanelHead close={t("chat.move.close")} onClose={onCancel}>
+    <DetailsCard {...keys} aria-label={title}>
+      <PanelHead close={t(edited ? "chat.move.edit.close" : "chat.move.close")} onClose={onCancel}>
         <Icon aria-hidden size={14} className="shrink-0" />
-        <h2 className={CARD_TITLE}>{t("chat.move.title")}</h2>
+        <h2 className={CARD_TITLE}>{title}</h2>
         <span className="-ml-1 flex-1">
-          <Info label={t("chat.move.info")}>{t("chat.move.about")}</Info>
+          <Info label={t(edited ? "chat.move.edit.info" : "chat.move.info")}>{t(edited ? "chat.move.edit.about" : "chat.move.about")}</Info>
         </span>
       </PanelHead>
       <ScrollArea fade className="min-h-0 flex-auto">
         <div className="card-fields flex flex-col gap-3.5 px-3 pt-0.5 pb-3.5">
           <ReadOnlyWhy>{readOnlyWhy}</ReadOnlyWhy>
           <Input aria-label={t("chat.move.name")} value={draft.name} maxLength={80} onChange={(event) => set({ name: event.target.value })} className="h-7 w-full px-2" />
-          <Segmented size="sm" label={t("chat.move.kind")} value={draft.kind} onChange={onKind} className="flex w-full *:flex-1 *:px-1" choices={KINDS.map((kind) => ({ ...kind, label: t(`chat.move.kinds.${kind.value}`) }))} />
+          {edited?.kindStays ? (
+            <Tip label={t("chat.move.edit.kindStays")}>
+              <div>{kinds}</div>
+            </Tip>
+          ) : (
+            kinds
+          )}
           <Group label={t(turn ? "chat.move.turnsAbout.name" : "chat.move.way.name")} info={t(turn ? "chat.move.turnsAbout.about" : "chat.move.way.about")}>
             {() => (
               <div className="flex flex-col gap-1">
@@ -217,8 +284,14 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
               <Slider label={t("chat.move.drawnAt.name")} value={draft.drawnAt} min={0} max={draft.travel} step={0.1} onChange={(drawnAt) => set({ drawnAt })} valueText={far} />
               <p className="-mt-1 flex justify-between text-(length:--fs-note) text-muted-foreground tabular-nums">
                 <span>0</span>
+                {edited?.travel !== undefined && <span>{t("chat.move.edit.was", { travel: far(edited.travel) })}</span>}
                 <span>{far(draft.travel)}</span>
               </p>
+              {edited?.travel !== undefined && edited.steps > 0 && (
+                <p className="text-(length:--fs-note) text-muted-foreground tabular-nums">
+                  {edited.follow > 0 ? t(edited.approved > 0 ? "chat.move.edit.followApproved" : "chat.move.edit.follow", { count: edited.follow, end: far(draft.travel) }) : t("chat.move.edit.stay", { count: edited.steps })}
+                </p>
+              )}
             </div>
           )}
           <Group label={t("chat.move.parts")} action={<Tag>{draft.parts.length}</Tag>}>
@@ -244,8 +317,8 @@ export function MakeMoveCard({ draft, measured, nameOf, onChange, onKind, onPick
         <Tool label={t("common.cancel")} keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
           {t("common.cancel")}
         </Tool>
-        <Tool label={t("chat.move.makeName")} keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
-          {t("chat.move.make")}
+        <Tool label={t(edited ? "chat.move.edit.saveName" : "chat.move.makeName")} keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
+          {t(edited ? "common.save" : "chat.move.make")}
         </Tool>
       </div>
     </DetailsCard>

@@ -53,7 +53,7 @@ export const segment =
 export function Segmented<V extends string>({ label, value, onChange, onAgain, choices, className, disabled, size = "default", wide, floats, narrow, icons }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", disabled && "*:pointer-events-none", className)}>
       {thumb}
       {choices.map((choice) => (
         <Segment key={choice.value} {...choice} onAgain={choice.value === value ? onAgain : undefined} sizing={cn(size === "sm" && SEGMENT_SM, floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />

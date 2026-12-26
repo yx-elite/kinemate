@@ -1,6 +1,6 @@
-import { applyChanges, type DrawnBox, EMPTY_MOTION, MotionFile } from "@kinemate/schema";
+import { applyChanges, type DrawnBox, EMPTY_MOTION, type Group, MotionFile, type MotionStep } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { adding, asKind, axisName, cantJoin, draftOf, idFor, madeOf, namesIn, previewOf, snapped, toggled } from "./make-move";
+import { adding, asKind, axisName, cantJoin, draftFrom, draftOf, editing, idFor, kindStays, madeOf, type MoveDraft, moverIn, namesIn, previewEdit, previewOf, snapped, toggled } from "./make-move";
 
 /** A lift 200 × 100 × 50 mm whose bottom stands 300 mm up. */
 const box: DrawnBox = [
@@ -93,5 +93,84 @@ describe("making a move by hand", () => {
     const belt = previewOf(null, { ...draftOf("Line/Out", "Out", "z"), kind: "belt", axis: [1, 0, 0] }, "out", box, "z");
     expect(belt.motion.groups[0]).toMatchObject({ kind: "slide", axis: [1, 0, 0], travel: 200, modelledAt: 100 });
     expect(belt.arrow).toEqual({ group: "out", from: 0, to: 200, at: 0 });
+  });
+});
+
+describe("editing a move that is there", () => {
+  const step = (id: string, to: number, more: Partial<MotionStep> = {}): MotionStep => ({ id, start: { first: true }, time: 1, by: "kinora", why: "It stops the box", do: "move", group: "stopper", to, profile: "smooth", ...more }) as MotionStep;
+  const approved = { by: "Engineer A", at: "2026-12-26T10:00:00.000Z" };
+  const turn: Group = { id: "arm", name: "Arm", parts: ["Line/Arm"], evidence: "A shaft", sure: "medium", kind: "turn", axis: [0, 0, 1], origin: [10, 20, 30], travel: 90, modelledAt: 45, on: "stopper" };
+  const item: Group = { id: "box", name: "Box", parts: ["Line/Box"], evidence: "A box", sure: "high", kind: "carried", on: "infeed" };
+  const machine: MotionFile = { ...motion, groups: [...motion.groups, turn, item], steps: [step("up", 20, { approved } as Partial<MotionStep>), step("half", 8, { approved, start: { after: "up" } } as Partial<MotionStep>), step("down", 0, { start: { after: "half" } })] };
+  const edit = (id: string, next: Partial<MoveDraft>, from = machine) => editing(from, id, { ...draftFrom(moverIn(from, id)!), ...next }, box, "z");
+  const after = (id: string, next: Partial<MoveDraft>, from = machine) => MotionFile.parse(applyChanges(from, edit(id, next, from)));
+
+  it("finds a belt, a slide or a turn, never a thing the machine carries", () => {
+    expect(moverIn(machine, "infeed")?.name).toBe("Infeed belt");
+    expect(moverIn(machine, "arm")?.name).toBe("Arm");
+    expect(moverIn(machine, "box")).toBeUndefined();
+    expect(moverIn(null, "arm")).toBeUndefined();
+  });
+
+  it("opens with what is there, and changes nothing until you do", () => {
+    expect(draftFrom(turn as never)).toEqual({ name: "Arm", parts: ["Line/Arm"], kind: "turn", axis: [0, 0, 1], pivot: [10, 20, 30], travel: 90, drawnAt: 45, speed: 0 });
+    expect(draftFrom(machine.belts[0]!)).toMatchObject({ kind: "belt", axis: [1, 0, 0], speed: 0 });
+    for (const id of ["infeed", "stopper", "arm"]) expect(edit(id, {})).toEqual([]);
+    expect(edit("arm", { name: "  " })).toEqual([]);
+    expect(editing(machine, "gone", draftFrom(turn as never), box, "z")).toEqual([]);
+  });
+
+  it("takes the steps at the old end to a longer end, and leaves the others and their approval", () => {
+    const longer = after("stopper", { travel: 50 });
+    expect(longer.steps.map((found) => found.do === "move" && found.to)).toEqual([50, 8, 0]);
+    expect(longer.steps.map((found) => Boolean(found.approved))).toEqual([false, true, false]);
+    expect(longer.groups[0]).toMatchObject({ id: "stopper", travel: 50, modelledAt: 0, evidence: "A cylinder" });
+  });
+
+  it("lets no step go past a shorter end, nor what it carries or where it starts", () => {
+    const carrying: MotionFile = { ...machine, groups: machine.groups.map((found) => (found.id === "stopper" ? ({ ...found, startsAt: 20, carries: { from: 10 } } as Group) : found)) };
+    const shorter = after("stopper", { travel: 5 }, carrying);
+    expect(shorter.steps.map((found) => found.do === "move" && found.to)).toEqual([5, 5, 0]);
+    expect(shorter.groups[0]).toMatchObject({ travel: 5, startsAt: 5, carries: { from: 5 } });
+  });
+
+  it("keeps what a turn that spins round carries within its angle, though its steps may go past it", () => {
+    const spins = { ...turn, spins: true, travel: 90, carries: { from: 80 } } as Group;
+    const spinning: MotionFile = { ...machine, groups: [...motion.groups, spins, item], steps: [step("spin", 720, { group: "arm" } as Partial<MotionStep>)] };
+    const smaller = after("arm", { travel: 45 }, spinning);
+    expect(smaller.groups[1]).toMatchObject({ travel: 45, carries: { from: 45 } });
+    expect(smaller.steps[0]).toMatchObject({ to: 720 });
+  });
+
+  it("keeps what the card doesn't show, and the rows in their order", () => {
+    const turned = after("arm", { axis: [0, 1, 0], pivot: null, name: "Swing arm" });
+    expect(turned.groups.map((found) => found.id)).toEqual(["stopper", "arm", "box"]);
+    expect(turned.groups[1]).toMatchObject({ name: "Swing arm", axis: [0, 1, 0], origin: [100, 50, 325], on: "stopper", evidence: "A shaft", sure: "high" });
+    expect(after("infeed", { speed: 250 }).belts[0]).toMatchObject({ speed: 250, surface: 700, direction: [1, 0, 0] });
+    expect(after("infeed", { parts: ["Line/Infeed", "Line/Roller"] }).belts[0]).toMatchObject({ surface: 350 });
+  });
+
+  it("keeps the kind while steps or another move lean on it, and else changes it to a belt", () => {
+    expect(kindStays(machine, "stopper")).toBe(true);
+    expect(kindStays(machine, "infeed")).toBe(true);
+    expect(kindStays(machine, "arm")).toBe(false);
+    const belt = after("arm", { kind: "belt", axis: [1, 0, 0] });
+    expect(belt.belts.map((found) => found.id)).toEqual(["infeed", "arm"]);
+    expect(belt.groups.map((found) => found.id)).toEqual(["stopper", "box"]);
+  });
+
+  it("lets its own parts come back, but none that another one moves", () => {
+    expect(cantJoin("Line/Arm", [], machine, nameOf, "arm")).toBeNull();
+    expect(cantJoin("Line/Arm/Hand", [], machine, nameOf, "arm")).toBeNull();
+    expect(cantJoin("Line/Infeed", ["Line/Arm"], machine, nameOf, "arm")).toBe("Infeed already moves with Infeed belt.");
+  });
+
+  it("shows the changed motion with an arrow of the whole stroke, and a belt as a slide of its own", () => {
+    const shown = previewEdit(machine, "stopper", { ...draftFrom(moverIn(machine, "stopper")!), travel: 50 }, box, "z");
+    expect(shown.motion.groups[0]).toMatchObject({ travel: 50 });
+    expect(shown.arrow).toEqual({ group: "stopper", from: 0, to: 50, at: 0 });
+    const belt = previewEdit(machine, "infeed", draftFrom(machine.belts[0]!), box, "z");
+    expect(belt.motion.groups.at(-1)).toMatchObject({ id: "infeed-belt", kind: "slide", travel: 200 });
+    expect(belt.arrow.group).toBe("infeed-belt");
   });
 });

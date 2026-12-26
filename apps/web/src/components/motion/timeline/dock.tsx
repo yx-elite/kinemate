@@ -4,7 +4,7 @@ import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type Change
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
+import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Pencil, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
 import { Fragment, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
@@ -97,6 +97,8 @@ type Props = {
   arrows: ArrowChoices;
   /** Changes them, for the window that builds: each row's menu then has an Arrow line. */
   onArrows?: (arrows: ArrowChoices) => void;
+  /** Opens the card that edits a belt, slide or turn itself, while you can. */
+  onEdit?: (id: string) => void;
   /** Hears the motion as you drag a bar or as Kinora's cursor acts it out, for the 3D view to play; null once that ends. */
   onTrying: (motion: MotionFile | null) => void;
   /** On a phone the dock holds the step list only. */
@@ -183,7 +185,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * the arrow keys go to the step before or after, anywhere on the page but in a text field. Escape
  * closes the chosen step.
  */
-export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, film, onFindHidden, part, clears, onMark, onArrow, arrows, onArrows, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, film, onFindHidden, part, clears, onMark, onArrow, arrows, onArrows, onEdit, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -287,6 +289,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     onOpenCard?.();
   };
   const cameraRow = useCameraRow({ camera, showcase, film, onFindHidden: onFindHidden && (() => onFindHidden()), canEdit: canEdit && !viewingWhy, selected: part, onOpen: openShot, onPlay: () => camera.clock.play(speedOf(player.settings)), onPause: () => player.playing && player.toggle(), onAsk: onAskTour });
+  /** Opens the card of a row's belt, slide or turn itself. It can't be edited over the film. */
+  const editRow = (row: Row) => onEdit?.(row.id);
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
   const add = (row: Row, seconds = player.now()) => {
     const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
@@ -320,6 +324,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     return [
       { label: t("timeline.menu.showParts"), icon: Boxes, onClick: () => onMark(partsOf(row.id)) },
       ...(canChange ? [{ label: t("timeline.menu.addStep"), icon: Plus, onClick: () => add(row) }] : []),
+      ...(canChange && onEdit && row.kind !== "carried" ? [{ label: t("timeline.menu.editMove"), icon: Pencil, onClick: () => editRow(row) }] : []),
       ...(shotsChange && row.kind !== "belt" ? [{ label: t("timeline.menu.followInShot"), icon: LocateFixed, onClick: () => camera.filmThing({ id: row.id, name: row.name }, true) }] : []),
       ...(canEdit && row.steps.length > 0 ? [{ label: t("timeline.menu.chatAboutRow"), icon: MessageSquare, onClick: () => asking(row.steps) }] : []),
       ...(approves && row.steps.length > 0 ? [{ label: t(approvedOf(row.steps) === "all" ? "timeline.menu.unapproveRow" : "timeline.menu.approveRow"), icon: approvedOf(row.steps) === "all" ? Undo2 : Check, onClick: () => approveRow(row) }] : []),

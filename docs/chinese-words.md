@@ -84,7 +84,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | moving group | 运动组 | |
 | slide (a moving group) | 滑动 | As a kind: 滑动组 |
 | turn (a moving group) | 转动 | As a kind: 转动组 |
-| travel | 行程 | |
+| travel, max stroke | 行程、最大行程 | Max stroke is the furthest it can go; a step has its own 行程 |
 | speed, motion profile | 速度、速度曲线 | |
 | extend, retract | 伸出、缩回 | |
 | belt, conveyor | 输送带、输送机 | |

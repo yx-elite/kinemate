@@ -602,16 +602,16 @@
         "about": "设为 0 时，每个物料用整段运行时间到达工位。"
       },
       "stroke": {
-        "name": "行程",
-        "about": "从一端到另一端的距离。"
+        "name": "最大行程",
+        "about": "各步骤行程的上限。"
       },
       "angle": {
-        "name": "角度",
-        "about": "从一端到另一端的转角。"
+        "name": "最大角度",
+        "about": "各步骤转角的上限。"
       },
       "drawnAt": {
         "name": "建模位置",
-        "about": "它在 STEP 模型中的位置，从 0 到整个行程。"
+        "about": "它在 STEP 模型中的位置，从 0 到最大行程。"
       },
       "degrees": "{{angle}}°",
       "parts": "零件",
@@ -620,6 +620,18 @@
       "takeOut": "移除 {{part}}",
       "make": "添加",
       "makeName": "添加运动",
+      "edit": {
+        "title": "编辑运动",
+        "info": "编辑运动",
+        "about": "点击零件可加入或移出。",
+        "close": "取消编辑",
+        "saveName": "保存运动",
+        "kindStays": "已有步骤或其他运动用到此类型。",
+        "was": "原为 {{travel}}",
+        "follow_other": "{{count}} 个步骤的终点改为 {{end}}。",
+        "stay_other": "{{count}} 个步骤保持不变。",
+        "followApproved_other": "{{count}} 个步骤的终点改为 {{end}}，需重新批准。"
+      },
       "cantJoin": {
         "moves": "{{part}} 已经随 {{mover}} 运动。",
         "holds": "{{part}} 包含 {{mover}} 的零件，而 {{mover}} 有自己的运动。",
@@ -1462,6 +1474,7 @@
       "parts": "零件",
       "part": "详情",
       "step": "步骤",
+      "motion": "运动",
       "shot": "镜头",
       "chat": "对话",
       "open": "展开{{panel}}",
@@ -1588,6 +1601,7 @@
       "notFastener": "不是紧固件",
       "showMover": "突出显示 {{mover}}",
       "makeMove": "添加运动",
+      "editMove": "编辑运动",
       "followShot": "用新镜头跟随",
       "showShot": "用新镜头展示",
       "addToChat": "添加到对话",
@@ -2648,6 +2662,7 @@
       "unapprove": "取消批准",
       "showParts": "突出显示相关零件",
       "addStep": "在此添加步骤",
+      "editMove": "编辑运动",
       "followInShot": "用新镜头跟随",
       "chatAboutRow": "与 {{agent}} 对话",
       "approveRow": "批准所有步骤",

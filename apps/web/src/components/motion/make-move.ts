@@ -1,10 +1,12 @@
-import { AWAY, type Belt, boxMiddle, type DrawnBox, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type Up } from "@kinemate/schema";
+import { applyChanges, AWAY, type Belt, boxMiddle, changesBetween, type DrawnBox, editStep, EMPTY_MOTION, GROUND, type Group, inside, type MotionChange, type MotionFile, type MotionStep, turnsRound, type Up } from "@kinemate/schema";
 import type { MoveArrow } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
+import { without } from "@/lib/without";
 
 // A move you make by hand on the Motion page: a slide, a turn or a belt, from parts you pick. It
 // becomes a group or a belt in motion.json, as Kinora's findings do, through the same change and
-// Undo. Its steps come after, on the timeline. See docs/motion.md.
+// Undo. Its steps come after, on the timeline. One that exists, yours or Kinora's, is edited the
+// same way. See docs/motion.md.
 
 type Vec3 = [number, number, number];
 
@@ -25,6 +27,19 @@ export type MoveDraft = { name: string; parts: readonly string[]; kind: MoveKind
 
 /** The way up in the drawing, as an axis of length 1. */
 export const upAxis = (up: Up): Vec3 => (up === "z" ? [0, 0, 1] : [0, 1, 0]);
+
+/** What a card can edit: a belt, a slide or a turn. A thing the machine carries has no motion of its own. */
+export type Mover = Belt | Exclude<Group, { kind: "carried" }>;
+
+/** The belt, slide or turn of `motion` with the short name `id`, if any. */
+export const moverIn = (motion: MotionFile | null, id: string): Mover | undefined => [...(motion?.belts ?? []), ...(motion?.groups ?? [])].find((found): found is Mover => found.id === id && !("kind" in found && found.kind === "carried"));
+
+/** `mover` as its card holds it while you edit it. */
+export function draftFrom(mover: Mover): MoveDraft {
+  const { name, parts } = mover;
+  if ("direction" in mover) return { name, parts, kind: "belt", axis: snapped(mover.direction), pivot: null, travel: FIRST_TRAVEL.slide, drawnAt: 0, speed: mover.speed ?? 0 };
+  return { name, parts, kind: mover.kind, axis: snapped(mover.axis), pivot: mover.kind === "turn" ? mover.origin : null, travel: mover.travel, drawnAt: mover.modelledAt, speed: 0 };
+}
 
 /** A new slide of the part at `path`, named `name`, going up: the first thing most hand-made moves are. */
 export const draftOf = (path: string, name: string, up: Up): MoveDraft => ({ name, parts: [path], kind: "slide", axis: upAxis(up), pivot: null, travel: FIRST_TRAVEL.slide, drawnAt: 0, speed: 0 });
@@ -83,10 +98,14 @@ export function idFor(name: string, taken: ReadonlySet<string>): string {
 /**
  * Why the part or sub-assembly at `path` can't join a move made of `parts` in `motion`, or null when
  * it can: it moves with a belt or group already, or holds one that moves on its own, or it is in
- * the move already through the sub-assembly it is in.
+ * the move already through the sub-assembly it is in. `id` is the one you edit, if any: its own
+ * parts can always come back.
  */
-export function cantJoin(path: string, parts: readonly string[], motion: MotionFile | null, nameOf: (path: string) => string): string | null {
+export function cantJoin(path: string, parts: readonly string[], motion: MotionFile | null, nameOf: (path: string) => string, id?: string): string | null {
+  const own = motion && id !== undefined ? moverIn(motion, id) : undefined;
+  if (own?.parts.includes(path)) return null;
   for (const mover of motion ? [...motion.belts, ...motion.groups] : []) {
+    if (mover.id === id) continue;
     if (mover.parts.some((part) => inside(path, part))) return t("chat.move.cantJoin.moves", { part: nameOf(path), mover: mover.name });
     if (mover.parts.some((part) => inside(part, path))) return t("chat.move.cantJoin.holds", { part: nameOf(path), mover: mover.name });
   }
@@ -123,11 +142,74 @@ export function adding(motion: MotionFile | null, made: Belt | Group): MotionCha
   return "direction" in made ? { change: "found", belts: [...belts, made], groups, stations } : { change: "found", belts, groups: [...groups, made], stations };
 }
 
+/** Whether the kind of the belt, slide or turn `id` has to stay: steps move it, or another one is on it, pinned to it or driven by it, so mm and degrees can't change places. */
+export function kindStays(motion: MotionFile, id: string): boolean {
+  const mover = moverIn(motion, id);
+  if (!mover || "carries" in mover || "pinnedTo" in mover || "drivenBy" in mover) return true;
+  const named = motion.steps.some((step) => (step.do === "move" ? step.group : step.do === "run" ? step.belt : step.to) === id);
+  return named || [...motion.belts, ...motion.groups].some((other) => other.on === id || ("pinnedTo" in other && other.pinnedTo?.group === id) || ("drivenBy" in other && other.drivenBy?.belt === id) || ("copies" in other && other.copies?.some((copy) => copy.on === id)));
+}
+
+/** `mover` as `draft` has it now, for parts whose box as drawn is `box`. What the card doesn't show stays, such as what it is mounted on. */
+function editedOf(mover: Mover, draft: MoveDraft, box: DrawnBox, up: Up, place: (at: number) => number): Mover {
+  const was = draftFrom(mover);
+  const made = madeOf(draft, mover.id, box, up) as Mover;
+  const sameParts = String(draft.parts) === String(was.parts);
+  const kept = { name: draft.name.trim() || mover.name, parts: made.parts, sure: made.sure };
+  if (draft.kind !== was.kind) return { ...made, ...kept, ...(mover.on && { on: mover.on }) };
+  const turned = String(draft.axis) !== String(was.axis);
+  if ("direction" in mover) {
+    const { surface } = made as Belt;
+    return { ...without(mover, "speed"), ...kept, ...(turned && { direction: draft.axis }), ...(!sameParts && { surface }), ...(draft.speed > 0 && { speed: draft.speed }) };
+  }
+  const { travel, modelledAt } = made as Exclude<Mover, Belt>;
+  const moved = {
+    ...kept,
+    ...(turned && { axis: draft.axis }),
+    travel,
+    modelledAt,
+    ...(mover.startsAt !== undefined && { startsAt: place(mover.startsAt) }),
+    ...(mover.carries && { carries: { ...mover.carries, from: Math.min(place(mover.carries.from), travel) } }),
+  };
+  if (mover.kind === "slide") return { ...mover, ...moved };
+  const { origin } = made as Extract<Mover, { kind: "turn" }>;
+  return { ...mover, ...moved, ...(String(draft.pivot) !== String(was.pivot) && { origin }) };
+}
+
+/**
+ * The changes that make the belt, slide or turn `id` of `motion` what `draft` says, none when it says
+ * the same. With another stroke, a step that went to its end goes to its new end, and none goes past it.
+ */
+export function editing(motion: MotionFile, id: string, draft: MoveDraft, box: DrawnBox, up: Up): MotionChange[] {
+  const mover = moverIn(motion, id);
+  if (!mover) return [];
+  const was = draftFrom(mover);
+  if (JSON.stringify(was) === JSON.stringify({ ...draft, name: draft.name.trim() || mover.name })) return [];
+  const round = "kind" in mover && turnsRound(mover);
+  const place = (at: number) => (round || draft.travel === was.travel ? at : at === was.travel ? draft.travel : Math.min(at, draft.travel));
+  const next = editedOf(mover, draft, box, up, place);
+  const others = { belts: motion.belts.filter((belt) => belt.id !== id), groups: motion.groups.filter((group) => group.id !== id) };
+  const belt = "direction" in next;
+  return changesBetween(motion, {
+    ...motion,
+    // In its own place, so the rows of the timeline stay where they are.
+    belts: belt === "direction" in mover ? motion.belts.map((found) => (found.id === id ? (next as Belt) : found)) : belt ? [...others.belts, next] : others.belts,
+    groups: belt === "direction" in mover ? motion.groups.map((found) => (found.id === id ? (next as Group) : found)) : belt ? others.groups : [...others.groups, next],
+    steps: motion.steps.map((step): MotionStep => (step.do === "move" && step.group === id ? editStep(step, { ...step, to: place(step.to) }) : step)),
+  });
+}
+
 /** Every short name a belt, group, copy or step of `motion` has. */
 export function namesIn(motion: MotionFile | null): Set<string> {
   if (!motion) return new Set();
   const copies = motion.groups.flatMap((group) => (group.kind === "carried" ? (group.copies ?? []).map((copy) => copy.id) : []));
   return new Set([...motion.belts, ...motion.groups, ...motion.steps].map((found) => found.id).concat(copies));
+}
+
+/** `previewOf` while you edit the belt, slide or turn `id`: the motion with your changes in it. */
+export function previewEdit(motion: MotionFile, id: string, draft: MoveDraft, box: DrawnBox, up: Up): { motion: MotionFile; arrow: MoveArrow } {
+  const edited = applyChanges(motion, editing(motion, id, draft, box, up));
+  return draft.kind === "belt" ? previewOf(edited, draft, idFor(draft.name, namesIn(edited)), box, up) : { motion: edited, arrow: { group: id, from: 0, to: draft.travel, at: 0 } };
 }
 
 /**

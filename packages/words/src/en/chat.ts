@@ -423,11 +423,11 @@ export const chat = {
     },
     // How fast a belt runs. The run is the time of the step.
     speed: { name: "Speed", about: "At 0, each item takes the whole run to reach its station." },
-    // How far it goes from one end to the other: the stroke of a slide in mm, the angle of a turn in degrees.
-    stroke: { name: "Stroke", about: "How far it goes, end to end." },
-    angle: { name: "Angle", about: "How far it turns, end to end." },
+    // The furthest it can go from one end to the other: a slide in mm, a turn in degrees. How far it goes in one step is the step's own stroke or angle.
+    stroke: { name: "Max stroke", about: "The limit for the stroke of its steps." },
+    angle: { name: "Max angle", about: "The limit for the angle of its steps." },
     // Where on its stroke the drawing shows it.
-    drawnAt: { name: "Drawn at", about: "Its position in the drawing, from 0 to the full stroke." },
+    drawnAt: { name: "Drawn at", about: "Its position in the drawing, from 0 to the max stroke." },
     // How far a turn goes, such as "90 °".
     degrees: "{{angle}} °",
     parts: "Parts",
@@ -436,6 +436,27 @@ export const chat = {
     takeOut: "Remove {{part}}",
     make: "Add",
     makeName: "Add motion",
+    // The same card for a motion that is there.
+    edit: {
+      title: "Edit motion",
+      // After the word "About", on the button that shows `about`.
+      info: "editing a motion",
+      about: "Click parts to add or remove them.",
+      close: "Cancel editing",
+      saveName: "Save motion",
+      // Why Slide, Turn and Belt are off.
+      kindStays: "Steps or other motions use this type.",
+      // Under its new stroke or angle: the one before, such as "was 50 mm".
+      was: "was {{travel}}",
+      // What its steps on the timeline do with the new stroke. `end` is the new stroke, such as "100 mm".
+      follow_one: "{{count}} step now ends at {{end}}.",
+      follow_other: "{{count}} steps now end at {{end}}.",
+      // None of its steps went to the old end, so none changes.
+      stay_one: "Its {{count}} step stays the same.",
+      stay_other: "Its {{count}} steps stay the same.",
+      followApproved_one: "{{count}} step now ends at {{end}}. Approve it again.",
+      followApproved_other: "{{count}} steps now end at {{end}}. Approve them again.",
+    },
     // Why a part can't join the move. `mover` is a belt or a moving group, by its name.
     cantJoin: {
       moves: "{{part}} already moves with {{mover}}.",
