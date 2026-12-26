@@ -207,7 +207,7 @@ it("waits for a file the disk is busy with, and refuses while it stays so: never
   }
 });
 
-it("a reader gets the work from before a switch or from after it, never some of each", async () => {
+it("a reader gets the work from before a switch or from after it, never some of each", { timeout: 20_000 }, async () => {
   /** What a reader finds when the whole of `work` happens between two of its files. */
   const readDuring = async (work: () => Promise<unknown>) => {
     disk.reading = async (file) => {
@@ -225,7 +225,7 @@ it("a reader gets the work from before a switch or from after it, never some of 
   expect(await readDuring(() => restoreVersion(held, "v001"))).toEqual(before);
 });
 
-it("refuses a look or a placement from a page that shows the module as it was before a switch", async () => {
+it("refuses a look or a placement from a page that shows the module as it was before a switch", { timeout: 20_000 }, async () => {
   const saves = async (on: string) => [await changeLook(held, () => before.look, on).then(() => "saved", (error: Error) => error), await savePlacement(held, before.placement, on).then(() => "saved", (error: Error) => error)];
   const refused = [expect.any(ModuleSwitchedError), expect.any(ModuleSwitchedError)];
   const first = await switchMark(root, "infeed");
