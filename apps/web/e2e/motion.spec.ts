@@ -1986,6 +1986,27 @@ test("a quick look into Free view and back stays in Camera view: the camera draw
   }
 });
 
+test("back in Camera view right after a quick drag stays there, though the view would still glide on", { tag: ["@motion"] }, async ({ page }) => {
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  const { shots, film, view } = await onCameraRow(page);
+  await shots.nth(1).click();
+  await expect(film).toBeVisible();
+  const picture = await stillBox(film);
+  const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
+  for (const way of [1, -1]) {
+    await page.mouse.move(middle.x, middle.y);
+    await page.mouse.down();
+    await page.mouse.move(middle.x + 160 * way, middle.y, { steps: 3 });
+    await page.mouse.up();
+    await expect(view("Free view")).toBeChecked();
+    await view("Camera view").evaluate((camera: HTMLElement) => camera.click());
+    // Longer than the view takes to come to rest.
+    await page.waitForTimeout(700);
+    await expect(view("Camera view")).toBeChecked();
+    await expect(page.getByText("View moved.")).toBeHidden();
+  }
+});
+
 test("you chat about a shot from its card; Kinora's change waits: the film shows its shot or the one now, nothing of the tour can be changed meanwhile, Reject leaves the tour, Accept makes it yours, and Undo takes it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { dock, shots, shot, film, view } = await onCameraRow(page);

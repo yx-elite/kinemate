@@ -1763,7 +1763,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (turning && !grabbed && now - movedAt >= REST_MS) {
       turning = false;
       // It coasts on for seconds more, in steps nobody sees, and each would start a resting picture afresh.
-      endCoast();
+      // Not while a tour holds the camera again: that step would count as your hand, and take it back.
+      if (!steering) endCoast();
       if (!going) ease.rest();
       sharpen();
     }
