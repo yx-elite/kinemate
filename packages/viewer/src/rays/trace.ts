@@ -8,7 +8,7 @@ import { createGrade } from "./grade.ts";
 /** One lamp over the machine, by its middle, in metres. */
 export type Lamp = { x: number; y: number; z: number; long: number; wide: number };
 /** What a picture is made of. The lens is sharp at `focus` metres. */
-export type RaysParts = { things: readonly Object3D[]; lamps: readonly Lamp[]; camera: PerspectiveCamera; focus: number; exposure: number; width: number; height: number; samples: number };
+export type RaysParts = { things: readonly Object3D[]; lamps: readonly Lamp[]; camera: PerspectiveCamera; focus: number; exposure: number; width: number; height: number; passes: readonly number[] };
 
 const POWER = 170;
 const SKY = new Color(0.009, 0.0105, 0.0135);
@@ -22,23 +22,24 @@ export async function createRays(canvas: HTMLCanvasElement) {
   await renderer.init();
   const tracer = new WebGPUPathTracer(renderer);
   tracer.commonAttributes = ["normal", "tangent", "uv"];
-  tracer.maxBounces = 7;
+  tracer.maxBounces = 5;
   tracer.adaptiveFrameBudget = false;
   tracer.frameBudget = 2_000_000;
   tracer.renderDelay = 0;
   tracer.fadeDuration = 0;
   tracer.renderToCanvas = false;
   const { initUNetFromURL } = await import("oidn-webgpu");
-  tracer.setDenoiser(new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: "/rays/rt_hdr_alb_nrm.tza" }));
+  tracer.setDenoiser(new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: (window as { kmSmall?: boolean }).kmSmall ? "/rays/rt_hdr_alb_nrm_small.tza" : "/rays/rt_hdr_alb_nrm.tza" }));
   const copier = createCopier();
   const grade = createGrade(renderer);
   return {
     /** Draws one picture. Stops, and says false, once `stopped` says so. */
-    async draw({ things, lamps, camera, focus, exposure, width, height, samples }: RaysParts, stopped: () => boolean, tell: (share: number) => void): Promise<boolean> {
+    async draw({ things, lamps, camera, focus, exposure, width, height, passes }: RaysParts, stopped: () => boolean, tell: (pass: number, share: number) => void): Promise<boolean> {
+      const t0 = performance.now(); const mark = (what: string) => console.log("RAYS   ", what, ((performance.now() - t0) / 1000).toFixed(2));
       renderer.setSize(width, height, false);
-      tracer.maxSamples = samples;
       const scene = new Scene();
       scene.add(...copier.copy(things));
+      mark(`copied ${scene.children.length} meshes, ${Math.round(scene.children.reduce((sum, one) => sum + (one as unknown as { geometry: { index: { count: number } } }).geometry.index.count / 3, 0) / 1000)}k triangles`);
       for (const [at, { x, y, z, long, wide }] of lamps.entries()) {
         const light = new RectAreaLight(at % 3 ? 0xfff6e8 : 0xeaf4ff, POWER * (at % 2 ? 1.4 : 0.6), long, wide);
         light.position.set(x, y, z);
@@ -55,21 +56,26 @@ export async function createRays(canvas: HTMLCanvasElement) {
       let done = false;
       let share = 0;
       const finished = () => (done = true);
-      const progress = (event: { stage: string; progress: number | null }) => (console.log("RAYS", event.stage, event.progress), share = event.stage === "rendering" ? (event.progress ?? 0) * 0.9 : event.stage === "denoising" ? 0.95 : share);
+      const progress = (event: { stage: string; progress: number | null }) => (share = event.progress ?? share);
       await tracer.setScene(scene, eye);
+      mark("scene set");
       if (stopped()) return false;
       tracer.addEventListener("complete", finished);
       tracer.addEventListener("progress", progress as never);
       try {
-        while (!done) {
-          tracer.renderSample();
-          tell(share);
-          await new Promise((next) => requestAnimationFrame(next));
-          if (stopped()) return false;
+        for (const [at, many] of passes.entries()) {
+          tracer.maxSamples = many;
+          done = false;
+          while (!done) {
+            tracer.renderSample();
+            await new Promise((next) => requestAnimationFrame(next));
+            if (stopped()) return at > 0;
+          }
+          tracer.renderTo(grade.light);
+          grade.draw(exposure);
+          mark(`shown at ${many}`);
+          tell(at + 1, share);
         }
-        if ((window as { kmRaw?: number }).kmRaw === 1) { renderer.toneMappingExposure = exposure; renderer.toneMapping = 6; tracer.renderTo(null); return true; }
-        tracer.renderTo(grade.light);
-        grade.draw(exposure);
         return true;
       } finally {
         tracer.removeEventListener("complete", finished);

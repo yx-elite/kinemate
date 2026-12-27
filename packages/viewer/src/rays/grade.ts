@@ -5,7 +5,7 @@ import { AgXToneMapping, HalfFloatType, NoToneMapping, type Node, RenderPipeline
 /** Light spills round a lamp in a lens: how much of it, how far, and from how bright. */
 const SPILL = { strength: 0.09, wide: 0.55, from: 2.2 };
 /** What a photographer does last: a little more contrast and colour, darker corners, and the grain of film. */
-const FINISH = { contrast: 1.16, colour: 1.14, corners: 0.22, grain: 0.012 };
+const FINISH = { contrast: 1.26, colour: 1.1, corners: 0.22, middle: 0.42, grain: 0.012 };
 
 /** Turns traced light into a photo, in the picture itself, so a saved one looks the same. */
 export function createGrade(renderer: WebGPURenderer) {
@@ -18,7 +18,7 @@ export function createGrade(renderer: WebGPURenderer) {
   const grey = dot(colour, vec3(0.2126, 0.7152, 0.0722));
   colour = mix(vec3(grey), colour, FINISH.colour);
   // Round a middle grey, so that dark places get darker and light ones lighter.
-  colour = pow(colour.max(0), vec3(1)).sub(0.4).mul(FINISH.contrast).add(0.4);
+  colour = colour.sub(FINISH.middle).mul(FINISH.contrast).add(FINISH.middle);
   const out = screenUV.sub(0.5).mul(vec2(1.1, 1)).length();
   colour = colour.mul(float(1).sub(pow(out.mul(1.35), float(3)).mul(FINISH.corners)));
   const speck = fract(sin(dot(screenCoordinate.xy, vec2(12.9898, 78.233))).mul(43758.5453)).sub(0.5);

@@ -62,8 +62,10 @@ export function createSkins() {
     const { brushed, brushes, handled, peel, grain, faded, card, flutes } = made;
     // A map only ever takes some away, so what it multiplies starts a little higher.
     const rough = Math.min(1, roughness * 1.2);
-    if (finish === "polished") return { metalness: 1, roughness: 0.14, roughnessMap: handled };
-    if (metalness > 0.55) return { metalness: 1, roughness: rough, roughnessMap: brushed, normalMap: brushes, normalScale: near(0.05), anisotropy: 0.55, anisotropyRotation: Math.PI / 2 };
+    // A screen's grey is far darker than bare metal, which gives back most of the light that falls on it.
+    const bare = () => new Color(...(color.toArray().map((one) => one ** 0.66) as [number, number, number]));
+    if (finish === "polished") return { color: bare(), metalness: 1, roughness: 0.14, roughnessMap: handled };
+    if (metalness > 0.55) return { color: bare(), metalness: 1, roughness: roughness, roughnessMap: brushed, normalMap: brushes, normalScale: near(0.05), anisotropy: 0.55, anisotropyRotation: Math.PI / 2 };
     if (finish === "rubber" || roughness > 0.8) return { metalness: 0, roughness: 0.95, roughnessMap: handled, normalMap: grain, normalScale: near(0.1), map: faded };
     if (finish !== "plastic" && boardLike(color)) return { metalness: 0, roughness: 0.92, map: card, normalMap: flutes, normalScale: near(0.08), specularIntensity: 0.5 };
     if (finish === "plastic") return { metalness: 0, roughness: rough, roughnessMap: handled, normalMap: grain, normalScale: near(0.05), map: faded };

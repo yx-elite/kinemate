@@ -1685,7 +1685,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
         scene.updateMatrixWorld();
         const started = performance.now();
         await rays.draw(
-          { things: [upright, fading.group, factory.hall], lamps: [-1.5, -0.5, 0.5, 1.5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + i * 5.2, y: y + j * 4.6, z: z + 8, long: 2.6, wide: 0.4 }))), camera: eye, focus: eye.position.distanceTo(target), exposure: renderer.toneMappingExposure * (more.exposure ?? 0.42), width, height, samples },
+          { things: [upright, fading.group, factory.hall], lamps: [-1.5, -0.5, 0.5, 1.5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + i * 5.2, y: y + j * 4.6, z: z + 8, long: 2.6, wide: 0.4 }))), camera: eye, focus: eye.position.distanceTo(target), exposure: renderer.toneMappingExposure * (more.exposure ?? 0.42), width, height, passes: (more as { passes?: number[] }).passes ?? [samples] },
           () => performance.now() - started > 1000 * (((more as { limit?: number }).limit) ?? 40),
           () => {},
         );
