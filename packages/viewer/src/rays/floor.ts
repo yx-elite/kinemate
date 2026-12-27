@@ -68,6 +68,7 @@ export function createFloors() {
       if (!made.has(key)) made.set(key, graph(ground, line));
       return made.get(key)!;
     },
+    has: (material: unknown) => [...made.values()].some((one) => one === material),
     dispose() {
       for (const material of made.values()) material.dispose();
       made.clear();

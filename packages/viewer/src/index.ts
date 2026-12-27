@@ -6,6 +6,7 @@ export type { CameraPose, CutPose, ViewPose } from "./camera-pose.ts";
 export { type FaceKind, inScene } from "./placement.ts";
 export { lengthText } from "./floor-grid.ts";
 export type { Floor } from "./floor-disc.ts";
+export { canTrace, type RaysModule, type RaysState } from "./rays-view.ts";
 export type { FoundMaterials, UsedMaterial } from "./part-materials.ts";
 export { FINISHES } from "./materials.ts";
 export { VIEWS, type ViewSide } from "./views.ts";

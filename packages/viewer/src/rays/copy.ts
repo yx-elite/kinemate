@@ -1,7 +1,8 @@
 import { BufferAttribute, type BufferGeometry, Color, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Vector3 } from "three";
+import { MeshBVH, SAH } from "three-mesh-bvh";
 import { createFloors } from "./floor.ts";
 import { tracedShape } from "./shape.ts";
-import { createSkins } from "./skins.ts";
+import { boardLike, createSkins } from "./skins.ts";
 
 // What the ray tracer draws is a copy of the stage: it has a graphics device of its own, and turns each
 // solid's corners into an order that is quick to search. The copy holds only what shows.
@@ -29,22 +30,52 @@ function plainShape(shape: BufferGeometry, size: Vector3): BufferGeometry {
   return made;
 }
 
-/** Copies stage things for the ray tracer, and frees what it made. Shapes are copied once and kept. */
+/** How long the copy may hold the page up at a time. A frame has 16 ms. */
+const HOLD_MS = 10;
+
+/** What was found of each shape: it takes a look at every triangle. */
+const timbers = new WeakMap<BufferGeometry, boolean>();
+/** Whether a brown shape is made of wood: a plank is much longer than wide, and a pallet is mostly gaps. A box fills the room it takes. */
+function isTimber(shape: BufferGeometry): boolean {
+  const known = timbers.get(shape);
+  if (known !== undefined) return known;
+  if (!shape.boundingBox) shape.computeBoundingBox();
+  const size = shape.boundingBox!.getSize(new Vector3());
+  const [, wide, long] = size.toArray().sort((a, b) => a - b);
+  const position = shape.getAttribute("position");
+  const [a, b, c] = [new Vector3(), new Vector3(), new Vector3()];
+  const count = shape.index?.count ?? position.count;
+  const corner = (at: number, into: Vector3) => into.fromBufferAttribute(position, shape.index?.getX(at) ?? at);
+  // What each triangle spans with the origin adds up to what the shape holds.
+  let holds = 0;
+  for (let at = 0; at < count; at += 3) holds += corner(at, a).dot(corner(at + 1, b).cross(corner(at + 2, c))) / 6;
+  const timber = long! > 3 * wide! || Math.abs(holds) < 0.7 * size.x * size.y * size.z;
+  timbers.set(shape, timber);
+  return timber;
+}
+
+/** What a material looks like, so that one that changes gets a new copy. */
+const looksOf = (own: Material) => {
+  if (own instanceof MeshStandardMaterial) return [own.uuid, own.color.getHex(), own.roughness, own.metalness, own.opacity, own.transparent, own.side, own.userData.finish].join();
+  return own instanceof MeshBasicMaterial ? `${own.uuid} ${own.color.toArray()}` : own.uuid;
+};
+
+/** Copies stage things for the ray tracer, and frees what it made. A shape and a material are kept while they show. */
 export function createCopier() {
   const shapes = new Map<string, BufferGeometry>();
-  const materials = new Map<Material, Material | undefined>();
+  const materials = new Map<string, Material | undefined>();
   const skins = createSkins();
   const floors = createFloors();
   const place = new Matrix4();
   const own = new Matrix4();
   const big = new Vector3();
 
-  function materialOf(own: Material, ground: Color | undefined): Material | undefined {
+  function materialOf(own: Material, ground: Color | undefined, timber: boolean): Material | undefined {
     if (own instanceof MeshStandardMaterial) {
       if (own.name === "floor") return floors.of(ground);
       if (own.name === "yard") return floors.of();
       if (own.name === "paint") return floors.of(ground, own.color);
-      return skins.of(own);
+      return skins.of(own, timber);
     }
     // What glows, such as a lamp or a roof window.
     if (own instanceof MeshBasicMaterial && !own.transparent) return new MeshStandardMaterial({ color: 0, emissive: new Color(own.color) });
@@ -52,20 +83,33 @@ export function createCopier() {
   }
 
   return {
-    /** The solids of `things` that show, each where it stands in the scene. */
-    copy(things: readonly Object3D[]): Mesh[] {
+    /** `shape`, which lies in the scene as it is, of bare concrete. */
+    concrete: (shape: BufferGeometry) => floorOf(plainShape(shape, new Vector3(1, 1, 1)), floors.of(), [new Matrix4()])[0]!,
+    /** The solids of `things` that show, each where it stands in the scene. A copy that `stopped` has only some of them. */
+    async copy(things: readonly Object3D[], stopped: () => boolean): Promise<Mesh[]> {
+      let since = performance.now();
+      const used = new Set<string>();
       const pieces: { piece: Mesh; look: Material }[] = [];
       for (const thing of things)
         thing.traverseVisible((piece) => {
-          if (piece instanceof Mesh && !Array.isArray(piece.material)) pieces.push({ piece, look: piece.material as Material });
+          // What only the sun sees casts a shadow and isn't there.
+          if (piece instanceof Mesh && !Array.isArray(piece.material) && piece.layers.isEnabled(0)) pieces.push({ piece, look: piece.material as Material });
         });
       // Epoxy is the smooth floor of the two (`FLOORS` in `factory/hall.ts`).
       const floor = pieces.find(({ look }) => look.name === "floor")?.look as MeshStandardMaterial | undefined;
       const ground = floor && floor.roughness < 0.5 ? floor.color : undefined;
       const made: Mesh[] = [];
       for (const { piece, look } of pieces) {
-        if (!materials.has(look)) materials.set(look, materialOf(look, ground));
-        const material = materials.get(look);
+        if (performance.now() - since > HOLD_MS) {
+          await new Promise((next) => setTimeout(next));
+          if (stopped()) return made;
+          since = performance.now();
+        }
+        const timber = look instanceof MeshStandardMaterial && boardLike(look.color) && isTimber(piece.geometry);
+        const looks = `${looksOf(look)} ${timber}`;
+        used.add(looks);
+        if (!materials.has(looks)) materials.set(looks, materialOf(look, ground, timber));
+        const material = materials.get(looks);
         if (!material) continue;
         // Where its copies stand, by how big they are: one shape is often drawn in many sizes. A hidden copy is shrunk to a point.
         const sizes = new Map<string, { size: Vector3; stands: Matrix4[]; tints: Color[] }>();
@@ -91,10 +135,18 @@ export function createCopier() {
         const laid = look.name === "floor" || look.name === "yard" || look.name === "paint";
         const plain = laid || look instanceof MeshBasicMaterial || (look instanceof MeshStandardMaterial && !!(look.map || look.alphaMap || look.vertexColors || look.transparent));
         for (const [key, { size, stands, tints }] of sizes) {
-          if (!shapes.has(key)) shapes.set(key, plain ? plainShape(piece.geometry, size) : tracedShape(piece.geometry, size));
+          used.add(key);
+          if (!shapes.has(key)) {
+            const shape = plain ? plainShape(piece.geometry, size) : tracedShape(piece.geometry, size);
+            // The tracer would make every search tree at once, and hold the page up for it.
+            shape.boundsTree = new MeshBVH(shape, { strategy: SAH, targetLeafSize: 5 } as never);
+            shapes.set(key, shape);
+          }
           made.push(...(laid ? floorOf(shapes.get(key)!, material, stands) : [solidOf(shapes.get(key)!, material, stands, tints)]));
         }
       }
+      for (const [key, shape] of shapes) if (!used.has(key)) shape.dispose(), shapes.delete(key);
+      for (const [key, material] of materials) if (!used.has(key)) material && !floors.has(material) && material.dispose(), materials.delete(key);
       return made;
     },
     dispose() {

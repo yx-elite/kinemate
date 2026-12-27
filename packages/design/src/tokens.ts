@@ -267,6 +267,9 @@ export const viewCube = {
 const wall = (lit: string, edge: string) => `radial-gradient(120% 90% at 40% 30%, ${lit}, ${edge})`;
 /** The floor under a light studio is darker than it looks: the sun lights it almost white. */
 const studioFloor = { light: "#A4AAB2", dark: "#C9CDD1" };
+/** The paper of a ray traced machine on the page's own stage. */
+export const stagePaper: Record<UiMode, string> = { light: "#E3E6EB", dark: "#15171B" };
+
 /**
  * The ready-made backgrounds behind a 3D model. `css` is the wall, drawn behind the see-through 3D
  * view. The studios add a round floor under the machine, lit like it: seen at an angle its far edge
@@ -276,11 +279,11 @@ const studioFloor = { light: "#A4AAB2", dark: "#C9CDD1" };
  * grid and the view cube still show on it.
  */
 export const backdrops = {
-  studio: { css: wall(white, "#ECEDEF"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.75, soft: false } },
-  "studio-soft": { css: wall(white, "#E4E6EA"), tone: "light", floor: { colour: studioFloor.light, opacity: 0.9, soft: true } },
-  "studio-dark": { css: wall("#26282C", "#0A0B0D"), tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: false } },
-  "studio-dark-soft": { css: wall("#26282C", "#0A0B0D"), tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: true } },
-} as const satisfies Record<string, { css: string; tone: UiMode; floor?: { colour: string; opacity: number; soft: boolean } }>;
+  studio: { css: wall(white, "#ECEDEF"), paper: "#E9EBEE", tone: "light", floor: { colour: studioFloor.light, opacity: 0.75, soft: false } },
+  "studio-soft": { css: wall(white, "#E4E6EA"), paper: "#DADDE2", tone: "light", floor: { colour: studioFloor.light, opacity: 0.9, soft: true } },
+  "studio-dark": { css: wall("#26282C", "#0A0B0D"), paper: "#121316", tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: false } },
+  "studio-dark-soft": { css: wall("#26282C", "#0A0B0D"), paper: "#1C1E22", tone: "dark", floor: { colour: studioFloor.dark, opacity: 0.45, soft: true } },
+} as const satisfies Record<string, { css: string; /** The paper under and behind a ray traced machine. */ paper: string; tone: UiMode; floor?: { colour: string; opacity: number; soft: boolean } }>;
 
 /**
  * The factory the 3D view can build around the machine, like a real hall: a grey concrete floor

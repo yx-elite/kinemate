@@ -190,7 +190,7 @@ overrides:
   hono@<4.13.26: ^4.13.26
 
 patchedDependencies:
-  three-gpu-pathtracer@0.0.31: 8ab4269155493951c24ce59feadf4d0c351c8948a2e247e3b623364b17e7bcd7
+  three-gpu-pathtracer@0.0.31: 19525fcb825bf541d8ad58e5df24664947cc08167e59da639c41821ab9f18f81
 
 importers:
 
@@ -563,7 +563,7 @@ importers:
         version: 0.188.0
       three-gpu-pathtracer:
         specifier: 0.0.31
-        version: 0.0.31(patch_hash=8ab4269155493951c24ce59feadf4d0c351c8948a2e247e3b623364b17e7bcd7)(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.188.0))(three@0.188.0)
+        version: 0.0.31(patch_hash=19525fcb825bf541d8ad58e5df24664947cc08167e59da639c41821ab9f18f81)(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.188.0))(three@0.188.0)
       three-mesh-bvh:
         specifier: 0.10.1
         version: 0.10.1(three@0.188.0)
@@ -10482,7 +10482,7 @@ snapshots:
       mkdirp: 0.5.6
       rimraf: 2.6.3
 
-  three-gpu-pathtracer@0.0.31(patch_hash=8ab4269155493951c24ce59feadf4d0c351c8948a2e247e3b623364b17e7bcd7)(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.188.0))(three@0.188.0):
+  three-gpu-pathtracer@0.0.31(patch_hash=19525fcb825bf541d8ad58e5df24664947cc08167e59da639c41821ab9f18f81)(react@19.3.1)(three-mesh-bvh@0.10.1(three@0.188.0))(three@0.188.0):
     dependencies:
       three: 0.188.0
       three-mesh-bvh: 0.10.1(three@0.188.0)

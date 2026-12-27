@@ -1,7 +1,7 @@
 "use client";
 
 import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
-import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
+import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, type RaysState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { toast } from "sonner";
@@ -25,6 +25,8 @@ import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
 import { useMotion } from "@/components/motion/use-motion";
 import { useStageMarks } from "@/hooks/use-stage-marks";
 import { partCopies } from "@/components/look/part-copies";
+import { RaysNote } from "@/components/look/rays-note";
+import { loadRays, useCanTrace } from "@/components/look/use-can-trace";
 import { useChoice } from "@/components/look/use-choice";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
@@ -215,6 +217,16 @@ export function ModelStage({
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
   const backdrop = backdropOf(background.chosen, dark, drawn?.plain ? "shaded" : styledBy(style.chosen));
+  /** What the ray traced picture is doing. Only the Look page has one: a machine that plays is never still long enough. */
+  const [rays, setRays] = useState<RaysState>({ state: "off" });
+  const traces = useCanTrace() && page === "look" && styledBy(style.chosen) === "raytraced" && !drawn?.plain;
+  const saveRays = async () => {
+    const picture = await view.current?.saveRays();
+    if (!picture) return;
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(picture), download: `${module.name}.png` });
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
+  };
   useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
@@ -686,6 +698,9 @@ export function ModelStage({
             light={light.chosen}
             quality={quality.chosen}
             style={styledBy(style.chosen)}
+            paper={backdrop.paper}
+            rays={traces ? loadRays : undefined}
+            onRays={setRays}
             materials={materials.chosen}
             onMaterials={setFound}
             onDrawn={setDrawn}
@@ -753,6 +768,7 @@ export function ModelStage({
           {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
+          {shown && traces && rays.state !== "off" && !section.editing && !facePick.picking && <RaysNote rays={rays} why={selected !== null || pointed.length > 0 ? "selected" : section.cut ? "cut" : undefined} onSave={() => void saveRays()} />}
           {shown && page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
             <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
               {t("model.trying.note", { why: viewingWhy ?? t("model.trying.onlyBuilder") })}

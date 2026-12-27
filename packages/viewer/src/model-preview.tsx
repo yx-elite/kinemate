@@ -9,6 +9,7 @@ import type { FoundMaterials } from "./part-materials.ts";
 import type { FaceHit } from "./picking.ts";
 import type { ShownMotion } from "./poses.ts";
 import { type FaceKind, MM, pickedBy, sideToward } from "./placement.ts";
+import type { RaysModule, RaysState } from "./rays-view.ts";
 import { type Cost, createStage, type Drawn, type DrawnFace, MOST_WITHOUT_CHIP, type Stage } from "./stage.ts";
 
 /** What a click on a face picks: the floor or the front of the machine, or where to cut it. */
@@ -31,7 +32,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure" | "saveRays"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -59,7 +60,9 @@ export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" 
  * drawn at, whether the view lowered it by itself because the picture was slow, whether it is
  * the plain picture, and the style it is drawn in. `style` is how the machine is drawn: shaded, as an outline
  * or realistic. A computer without a graphics chip always draws shaded, and `data-style` says which one
- * shows. `materials` are the materials someone chose for parts or CAD colours; the rest
+ * shows. Ray traced draws realistic while anything moves; with `rays`, which loads the ray tracer, a ray traced
+ * picture takes its place once the view rests, as `data-rays` and `onRays` say, with `paper` behind the machine where no
+ * factory or room stands. The handle's `saveRays` gives that picture as a file. `materials` are the materials someone chose for parts or CAD colours; the rest
  * the CAD colour decides. `onMaterials` hears the CAD colours of the machine and of the selected part.
  * `onSizes` hears how big each part is, by its path: the longest side of its own box, in metres.
  *
@@ -110,6 +113,9 @@ export function ModelPreview({
   light,
   quality,
   style = "shaded",
+  paper,
+  rays,
+  onRays,
   materials,
   onMaterials,
   onSizes,
@@ -163,6 +169,11 @@ export function ModelPreview({
   light?: Light;
   quality?: Quality;
   style?: VisualStyle;
+  /** The colour of the paper behind a ray traced machine, as in a photo studio. */
+  paper?: string;
+  /** Loads the ray tracer, `@kinemate/viewer/rays`. Without it, ray traced shows as realistic. Give the same function each time. */
+  rays?: () => Promise<RaysModule>;
+  onRays?: (state: RaysState) => void;
   materials?: Materials;
   onMaterials?: (found: FoundMaterials) => void;
   onSizes?: (sizes: ReadonlyMap<string, number>) => void;
@@ -297,6 +308,7 @@ export function ModelPreview({
     },
     frontInView: () => (stage.current ? sideToward(stage.current.cameraFrom(), placement) : null),
     playhead: () => lastPlayhead.current[0],
+    saveRays: () => stage.current?.saveRays() ?? Promise.resolve(null),
   }));
   useEffect(() => stage.current?.setDark(dark), [dark]);
   useEffect(() => stage.current?.setMotion(motion, motionOf), [motion, motionOf]);
@@ -324,6 +336,17 @@ export function ModelPreview({
   useEffect(() => stage.current?.setLight(lit), [lit]);
   useEffect(() => stage.current?.setQuality(quality ?? {}), [quality]);
   useEffect(() => stage.current?.setStyle(style), [style]);
+  const tracing = style === "raytraced" ? rays : undefined;
+  const tellRays = useEffectEvent((state: RaysState) => {
+    if (state.state === "off") box.current?.removeAttribute("data-rays");
+    else box.current?.setAttribute("data-rays", state.state === "shown" && state.share === 1 ? "done" : state.state);
+    onRays?.(state);
+  });
+  useEffect(() => {
+    if (!tracing) return;
+    stage.current?.setRays(tracing, tellRays);
+    return () => stage.current?.setRays();
+  }, [tracing]);
   useEffect(() => stage.current?.setMaterials(materials ?? {}), [materials]);
   useEffect(() => {
     stage.current?.watchMaterials(onMaterials);
@@ -369,8 +392,8 @@ export function ModelPreview({
   const floorKey = floor && JSON.stringify(floor);
   const factoryKey = factory && JSON.stringify(factory);
   useEffect(
-    () => stage.current?.setBackdrop({ scene: backdrop, floor: floorKey ? (JSON.parse(floorKey) as Floor) : null, factory: factoryKey ? (JSON.parse(factoryKey) as FactoryLayout) : null }),
-    [backdrop, floorKey, factoryKey],
+    () => stage.current?.setBackdrop({ scene: backdrop, floor: floorKey ? (JSON.parse(floorKey) as Floor) : null, factory: factoryKey ? (JSON.parse(factoryKey) as FactoryLayout) : null, paper }),
+    [backdrop, floorKey, factoryKey, paper],
   );
   useEffect(() => stage.current?.setFactoryHandles(factoryHandles), [factoryHandles]);
   useEffect(() => {

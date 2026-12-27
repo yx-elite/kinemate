@@ -1029,6 +1029,16 @@
     "saved": "已保存",
     "saving": "正在保存…",
     "onlyBuilder": "只有编辑者可以保存",
+    "rays": {
+      "waiting": "光线追踪 · 视图静止后开始",
+      "selected": "光线追踪 · 清除选择后开始",
+      "cut": "光线追踪 · 移除剖切后开始",
+      "drawing": "光线追踪 · 正在绘制…",
+      "finer": "光线追踪 · {{percent}}%",
+      "done": "光线追踪 · 完成，用时 {{seconds}} 秒",
+      "failed": "光线追踪失败，已显示“真实”样式。",
+      "save": "保存图像"
+    },
     "scene": {
       "title": "场景",
       "reset": "还原场景",
@@ -1036,9 +1046,11 @@
       "styles": {
         "shaded": "着色",
         "outline": "轮廓",
-        "realistic": "真实"
+        "realistic": "真实",
+        "raytraced": "光线追踪"
       },
       "styleNoChip": "其他样式需要显卡",
+      "raysNoChip": "光线追踪需要 WebGPU 和较新的显卡",
       "background": "背景",
       "backdrops": {
         "page": "默认",

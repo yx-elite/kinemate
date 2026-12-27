@@ -1,5 +1,5 @@
 import { z } from "zod";
-import { Tours, VisualStyle } from "./look.ts";
+import { LiveStyle, Tours } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
 import { refusing } from "./said.ts";
@@ -7,7 +7,7 @@ import { refusing } from "./said.ts";
 // What you choose in the Share window, and what the helper answers. See docs/share.md.
 
 /** The visual style of what goes out. "own" is the one of the Look page. */
-const StyleChoice = z.enum(["own", ...VisualStyle.options]);
+const StyleChoice = z.enum(["own", ...LiveStyle.options]);
 export type StyleChoice = z.infer<typeof StyleChoice>;
 
 /** The choices kept for next time, for every module, in settings.json. */
@@ -74,7 +74,7 @@ export const ShareName = z.string().trim().superRefine(refusing(nameProblem));
  * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, its visual
  * style on the Look page, and its showcase tours, the main one first. It never leaves this computer, so its parts keep their own names.
  */
-export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, style: VisualStyle, tours: Tours });
+export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, style: LiveStyle, tours: Tours });
 export type FilmSet = z.infer<typeof FilmSet>;
 
 /** What the Share window shows before anything is saved: what there is to choose from, and what the player would get. */

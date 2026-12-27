@@ -50,16 +50,16 @@ function createTiles() {
 }
 
 /** Cardboard and raw wood have no finish of their own in a CAD file. Their colour says it. */
-const boardLike = ({ r, g, b }: Color) => g > 0.45 * r && g < 0.9 * r && b > 0.12 * r && b < 0.66 * r && r > 0.12;
+export const boardLike = ({ r, g, b }: Color) => g > 0.45 * r && g < 0.9 * r && b > 0.12 * r && b < 0.66 * r && r > 0.12;
 
 export function createSkins() {
   let made: ReturnType<typeof createTiles> | undefined;
   const near = (one: number) => new Vector2(one, one);
 
   /** How `finish` in `colour` meets light. */
-  function skin(finish: Finish | undefined, { color, roughness, metalness }: MeshStandardMaterial): MeshPhysicalMaterialParameters {
+  function skin(finish: Finish | undefined, { color, roughness, metalness }: MeshStandardMaterial, timber: boolean): MeshPhysicalMaterialParameters {
     made ??= createTiles();
-    const { brushed, brushes, handled, peel, grain, faded, card, flutes } = made;
+    const { brushed, brushes, handled, peel, grain, faded, card, flutes, wood } = made;
     // A map only ever takes some away, so what it multiplies starts a little higher.
     const rough = Math.min(1, roughness * 1.2);
     // A screen's grey is far darker than bare metal, which gives back most of the light that falls on it.
@@ -67,21 +67,22 @@ export function createSkins() {
     if (finish === "polished") return { color: bare(), metalness: 1, roughness: 0.14, roughnessMap: handled };
     if (metalness > 0.55) return { color: bare(), metalness: 1, roughness: roughness, roughnessMap: brushed, normalMap: brushes, normalScale: near(0.05), anisotropy: 0.55, anisotropyRotation: Math.PI / 2 };
     if (finish === "rubber" || roughness > 0.8) return { metalness: 0, roughness: 0.95, roughnessMap: handled, normalMap: grain, normalScale: near(0.1), map: faded };
+    if (finish !== "plastic" && boardLike(color) && timber) return { metalness: 0, roughness: 0.82, map: wood, normalMap: grain, normalScale: near(0.06), specularIntensity: 0.6 };
     if (finish !== "plastic" && boardLike(color)) return { metalness: 0, roughness: 0.92, map: card, normalMap: flutes, normalScale: near(0.08), specularIntensity: 0.5 };
     if (finish === "plastic") return { metalness: 0, roughness: rough, roughnessMap: handled, normalMap: grain, normalScale: near(0.05), map: faded };
     return { metalness: 0, roughness: Math.max(0.42, rough), roughnessMap: handled, map: faded, normalMap: peel, normalScale: near(0.05), clearcoat: 0.45, clearcoatRoughness: 0.2, clearcoatRoughnessMap: handled, clearcoatNormalMap: peel, clearcoatNormalScale: near(0.05) };
   }
 
   return {
-    /** `own` as light meets it. */
-    of(own: MeshStandardMaterial): Material {
+    /** `own` as light meets it, of wood if it is brown and `timber` says so, and of cardboard if it is any other brown part. */
+    of(own: MeshStandardMaterial, timber: boolean): Material {
       const { color, map, alphaMap, alphaTest, vertexColors, side, clippingPlanes, transparent } = own;
       const finish = own.userData.finish as Finish | undefined;
       if (transparent) return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
       const shown = clippingPlanes ? DoubleSide : side;
       // What brings a picture of its own, such as the slots of a rack, lies on it another way than our tiles do.
       if (map || alphaMap || vertexColors) return new MeshPhysicalMaterial({ color, map, alphaMap, alphaTest, vertexColors, roughness: own.roughness, metalness: own.metalness > 0.55 ? 1 : own.metalness * 0.3, side: shown });
-      return new MeshPhysicalMaterial({ color, side: shown, ...skin(finish, own) });
+      return new MeshPhysicalMaterial({ color, side: shown, ...skin(finish, own, timber) });
     },
     dispose() {
       for (const picture of Object.values(made ?? {})) picture.dispose();

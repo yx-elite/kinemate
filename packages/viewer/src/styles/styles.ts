@@ -1,4 +1,4 @@
-import type { Level, VisualStyle } from "@kinemate/schema";
+import type { Level, LiveStyle } from "@kinemate/schema";
 import { stageFactory } from "@kinemate/design/tokens";
 import { Matrix4, Mesh, MeshStandardMaterial, type Object3D, PlaneGeometry, type Texture, Vector2 } from "three";
 import { bareWith, createGuide, without, withoutShadow } from "./guide.ts";
@@ -15,7 +15,7 @@ import { COPY, OVER } from "./shaders.ts";
 // taken a part of a pixel aside, is added to those before it, until there are enough of them.
 
 /** A style that isn't three.js's own. */
-export type OwnStyle = Exclude<VisualStyle, "shaded">;
+export type OwnStyle = Exclude<LiveStyle, "shaded">;
 
 /** How many pictures a resting view adds up. */
 const RESTS: Record<OwnStyle, Record<Level, number>> = {
