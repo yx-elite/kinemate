@@ -100,7 +100,9 @@ export function createStyles(parts: StageParts) {
   return {
     /** Gets the shaders of `style` made beside the page, so its first picture doesn't hold the page up. `made` is a model that isn't on the stage yet. */
     async warm(style: OwnStyle, made?: Object3D) {
+      screen.warm([copy, mix], [copy, laid]);
       if (style === "realistic") realistic.warm(made);
+      else await outline.warm(made);
       const programs = (renderer.info.programs ?? []) as unknown as { isReady(): boolean }[];
       const until = performance.now() + LONGEST_WARM_MS;
       while (performance.now() < until && !programs.every((program) => program.isReady())) await new Promise((resolve) => setTimeout(resolve, 15));

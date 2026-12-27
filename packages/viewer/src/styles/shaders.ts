@@ -99,7 +99,9 @@ void main() {
 /** An edge as a strip turned to the camera, a pixel or two wide however far away it is. One that is no line now has no size. */
 export const LINES_VERTEX = /* glsl */ `
 #include <common>
-#include <clipping_planes_pars_vertex>
+#if NUM_CLIPPING_PLANES > 0
+  varying vec4 vCut;
+#endif
 attribute vec4 kmEnd;
 attribute float kmCorner;
 attribute vec4 kmLookA;
@@ -135,7 +137,7 @@ void main() {
   vRound = 1.0 - kmLookA.w;
   vNumber = numberOf();
   #if NUM_CLIPPING_PLANES > 0
-    vClipPosition = -mix(a, b, kmCorner);
+    vCut = vec4(0.0);
     bool back = false;
   #else
     bool back = kmLookB.w < 0.5 && one < 0.0 && two < 0.0;
@@ -154,6 +156,10 @@ void main() {
   way = vLong > 1e-3 ? way / vLong : vec2(1.0, 0.0);
   float reach = uWide * 0.5 + 0.85;
   bool last = kmCorner > 0.5;
+  #if NUM_CLIPPING_PLANES > 0
+    // The strip lies flat on the screen, where places along a line that runs away from the camera are not evenly far apart: each is divided by how far away it is.
+    vCut = vec4(last ? -b : -a, 1.0) / (last ? -b.z : -a.z);
+  #endif
   float side = kmEnd.w;
   // An outline lies on its thing, not half beside it: the two of a thin wire become one.
   vec3 out3 = mat3(toView) * (kmLookA.xyz + kmLookB.xyz) * up;
@@ -183,6 +189,9 @@ export const LINES_FRAGMENT = /* glsl */ `
 ${GUIDE}
 #include <common>
 #include <clipping_planes_pars_fragment>
+#if NUM_CLIPPING_PLANES > 0
+  varying vec4 vCut;
+#endif
 uniform mat4 uFromStraight;
 uniform vec2 uGuide;
 uniform vec2 uSize;
@@ -198,6 +207,9 @@ flat varying float vHard;
 flat varying float vRound;
 flat varying float vNumber;
 void main() {
+  #if NUM_CLIPPING_PLANES > 0
+    vec3 vClipPosition = vCut.xyz / vCut.w;
+  #endif
   #include <clipping_planes_fragment>
   float past = max(max(-vOff.x, vOff.x - vLong), 0.0);
   // It fades over more than a pixel on each side: a slanted line shows no stairs, on a plain screen either.

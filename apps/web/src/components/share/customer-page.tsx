@@ -36,7 +36,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
   const [drawn, setDrawn] = useState<Drawn>();
   const dark = useDark();
   const phone = usePhone();
-  const backdrop = backdropOf(playback.background, dark, style);
+  const backdrop = backdropOf(playback.background, dark, drawn?.plain ? "shaded" : style);
   useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
   useEffect(() => {
     document.documentElement.dataset.theme = theme ?? "system";

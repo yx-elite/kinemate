@@ -117,8 +117,9 @@ does.
 
 ### Visual style
 
-**Visual style** on the Scene tab says how the machine is drawn. It is saved in `look.json` under `style`, and shows on every
-page of the module, in a shared file and in a video.
+**Visual style** on the Scene tab says how the machine is drawn. It is saved in `look.json` under `style`, and shows on
+Model, Look and Motion, in a shared file and in a video. The Overview, the tiles and Compare are always shaded: they show
+which machine it is, or what changed.
 
 | Style | What you see | What the settings change |
 | --- | --- | --- |

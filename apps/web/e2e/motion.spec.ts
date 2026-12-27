@@ -1788,6 +1788,15 @@ test("a shot that follows a thing keeps it in sight as you delete the step it st
   await expect.poll(camera).toEqual([x, y, z]);
 });
 
+/** Drags from the middle of `film`, `by` pixels to the side. */
+async function dragOn(page: Page, film: Locator, by: number) {
+  const { x, y, width, height } = await stillBox(film);
+  await page.mouse.move(x + width / 2, y + height / 2);
+  await page.mouse.down();
+  await page.mouse.move(x + width / 2 + by, y + height / 2 + 20, { steps: 4 });
+  await page.mouse.up();
+}
+
 test("Camera view shows the film on the stage beside the parts: your hand on the view goes to Free view with a small picture and a way back, a shot plays alone, and S plays the whole tour", { tag: ["@motion"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { shots, shot, film, view, dock } = await onCameraRow(page);
@@ -1806,11 +1815,7 @@ test("Camera view shows the film on the stage beside the parts: your hand on the
   expect(picture.y + picture.height).toBeLessThan(below.y);
 
   // Your hand on the view takes it to Free view, from where the camera stood. The shot stays as it was.
-  const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
-  await page.mouse.move(middle.x, middle.y);
-  await page.mouse.down();
-  await page.mouse.move(middle.x + 80, middle.y + 20, { steps: 5 });
-  await page.mouse.up();
+  await dragOn(page, film, 80);
   await expect(view("Free view")).toBeChecked();
   const note = page.getByRole("status").filter({ hasText: "View moved." });
   await expect(note).toBeVisible();
@@ -1967,11 +1972,17 @@ async function chatWhenDone(page: Page) {
   await runDone(card(page));
 }
 
-test("a quick look into Free view and back stays in Camera view: the camera drawn on the machine doesn't move the view any more as it goes", { tag: ["@motion"] }, async ({ page }) => {
+/** The camera's row, with the second shot chosen and its film on the stage. */
+async function onSecondShot(page: Page) {
   await page.emulateMedia({ reducedMotion: "reduce" });
-  const { shots, film, view } = await onCameraRow(page);
-  await shots.nth(1).click();
-  await expect(film).toBeVisible();
+  const row = await onCameraRow(page);
+  await row.shots.nth(1).click();
+  await expect(row.film).toBeVisible();
+  return row;
+}
+
+test("a quick look into Free view and back stays in Camera view: the camera drawn on the machine doesn't move the view any more as it goes", { tag: ["@motion"] }, async ({ page }) => {
+  const { view } = await onSecondShot(page);
   // It brings itself into sight 0.4 s after Free view opens, and fades for 0.2 s: the clicks in between are the ones that count.
   for (const after of [250, 300, 350]) {
     await view("Free view").evaluate((free, { after }) => {
@@ -1987,17 +1998,9 @@ test("a quick look into Free view and back stays in Camera view: the camera draw
 });
 
 test("back in Camera view right after a quick drag stays there, though the view would still glide on", { tag: ["@motion"] }, async ({ page }) => {
-  await page.emulateMedia({ reducedMotion: "reduce" });
-  const { shots, film, view } = await onCameraRow(page);
-  await shots.nth(1).click();
-  await expect(film).toBeVisible();
-  const picture = await stillBox(film);
-  const middle = { x: picture.x + picture.width / 2, y: picture.y + picture.height / 2 };
-  for (const way of [1, -1]) {
-    await page.mouse.move(middle.x, middle.y);
-    await page.mouse.down();
-    await page.mouse.move(middle.x + 160 * way, middle.y, { steps: 3 });
-    await page.mouse.up();
+  const { film, view } = await onSecondShot(page);
+  for (const by of [160, -160]) {
+    await dragOn(page, film, by);
     await expect(view("Free view")).toBeChecked();
     await view("Camera view").evaluate((camera: HTMLElement) => camera.click());
     // Longer than the view takes to come to rest.

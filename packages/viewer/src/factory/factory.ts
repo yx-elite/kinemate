@@ -123,7 +123,9 @@ export function createFactory() {
     if (!found) kits.set(key, (found = make(patterns)));
     return found;
   };
-  let built: (Built & { key: string; kits: Kits }) | undefined;
+  let built: (Built & { key: string; kits: Kits; number: number }) | undefined;
+  /** How many halls were built. */
+  let halls = 0;
   let layout: FactoryLayout | null = null;
   /** The floor print of the machine on the stage, from its middle, rounded to 1 cm. */
   let machine: Reach = { x: 1, y: 1 };
@@ -164,7 +166,7 @@ export function createFactory() {
     free();
     const made = { hall: kit(`hall ${floor}`, (patterns) => hallKit(patterns, floor)), rack: kit(`rack ${levels}`, (patterns) => rackKit(patterns, levels)), crane: kit("crane", craneLooks) };
     if (floor === "epoxy") paintFloor(made.hall, epoxy);
-    built = { key, kits: made, ...build(hall, made, machine, layout) };
+    built = { key, kits: made, number: ++halls, ...build(hall, made, machine, layout) };
   };
 
   return {
@@ -172,9 +174,9 @@ export function createFactory() {
     /** The hall alone, and the handles alone: a style may draw them apart. */
     hall,
     handles,
-    /** What stands now and where, as one text: another one once the hall was built again or moved. Undefined while there is none. */
+    /** What stands now and where, as one text: another one once the hall was built again, painted or moved, also when it looks like one before. Undefined while there is none. */
     get standing() {
-      return group.visible && built ? `${built.key} ${layout?.epoxy} ${group.position.toArray().join()}` : undefined;
+      return group.visible && built ? `${built.number} ${layout?.epoxy} ${group.position.toArray().join()}` : undefined;
     },
     /** The air far away, which the far end of the hall fades into. */
     haze: new Color(stageFactory.haze),

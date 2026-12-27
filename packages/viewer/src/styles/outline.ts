@@ -1,8 +1,8 @@
 import { stageOutline } from "@kinemate/design/tokens";
-import { Color, LinearFilter, LinearMipmapLinearFilter, type Matrix4, RedFormat, UnsignedByteType } from "three";
-import { type Guide, KIND } from "./guide.ts";
+import { Color, LinearFilter, LinearMipmapLinearFilter, type Matrix4, type Object3D, RedFormat, UnsignedByteType } from "three";
+import { type Guide, type Guided, KIND } from "./guide.ts";
 import type { Ground, StageParts } from "./parts.ts";
-import type { Lines } from "./lines.ts";
+import type { Lined, Lines } from "./lines.ts";
 import type { Screen } from "./screen.ts";
 import { DRAWING } from "./shaders.ts";
 
@@ -24,19 +24,28 @@ const INKS = {
 /** The outline: a drawing of the machine in thin lines, dark on a light ground or light on a dark one. It has no light and no shadow. */
 export function createOutline({ renderer, camera, target, machine, fading, factory, dark }: StageParts, ground: Ground, screen: Screen, guide: Guide, lines: Lines) {
   const drawing = screen.pass(DRAWING, { tGuide: null, tEdges: null, ...INKS.light });
+  /** What the guide shows, and what has lines. `made` is a model that isn't on the stage yet, in the machine's place. */
+  const guided = (made: Object3D = machine): Guided[] => [
+    { thing: made, kind: KIND.machine },
+    { thing: fading, kind: KIND.machine, whole: true },
+    // The hall has a floor of its own, with lines on it.
+    factory.group.visible ? { thing: factory.group, kind: KIND.hall } : { thing: ground, kind: KIND.floor },
+  ];
+  const lined = (made: Object3D = machine): Lined[] => [{ thing: made, strength: 1 }, { thing: fading, strength: 1, whole: true }, ...(factory.group.visible ? [{ thing: factory.group, strength: HALL, flat: true }] : [])];
   return {
+    /** Gets the lines and the shaders ready beside the page. */
+    async warm(made?: Object3D) {
+      guide.warm(camera, guided(made));
+      screen.warm([drawing], []);
+      await lines.warm(camera, lined(made));
+    },
     /** Draws the picture. `straight` is what the camera sees when no pixel is taken aside: the lines stay on it. A `filmed` one has lines as wide as on a fine screen: it is shown smaller than it is drawn. */
     draw(filmed: boolean, straight: Matrix4) {
-      guide.draw(camera, [
-        { thing: machine, kind: KIND.machine },
-        { thing: fading, kind: KIND.machine, whole: true },
-        // The hall has a floor of its own, with lines on it.
-        factory.group.visible ? { thing: factory.group, kind: KIND.hall } : { thing: ground, kind: KIND.floor },
-      ]);
+      guide.draw(camera, guided());
       const edges = screen.picture("edges", () => ({ type: UnsignedByteType, format: RedFormat, depthBuffer: true, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter }));
       const drawn = screen.picture("outline");
       const away = camera.position.distanceTo(target);
-      lines.draw(camera, straight, [{ thing: machine, strength: 1 }, { thing: fading, strength: 1, whole: true }, ...(factory.group.visible ? [{ thing: factory.group, strength: HALL, flat: true }] : [])], edges, {
+      lines.draw(camera, straight, lined(), edges, {
         wide: filmed ? Math.max(1.2, screen.size.height / 850) : Math.max(1.15, 1.15 * renderer.getPixelRatio() * Math.min(1, screen.size.height / renderer.getPixelRatio() / SMALL)),
         near: away * FAINTER.from,
         far: away * FAINTER.to,

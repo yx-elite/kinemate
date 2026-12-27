@@ -5,8 +5,8 @@ import { Color, CustomBlending, type Material, Matrix4, MeshStandardMaterial, On
 // never has: uneven roughness, faces that are not perfectly flat, edges that are a little round, and
 // shade in its gaps. In the factory the lamps light it in pools, and the floor mirrors what stands on it.
 
-/** What the lines read, shared by every material: a pass sets it once. */
-export const surfaceUniforms = {
+/** What the lines read, shared by every material of one stage: a pass sets it once. Two stages may show side by side, such as the page and the film in the Share window. */
+const surfaceUniforms = () => ({
   kmReal: { value: 0 },
   /** 1 while the floor's mirror picture or the hall's room map is drawn: those have no guide to read. */
   kmMirror: { value: 0 },
@@ -48,7 +48,7 @@ export const surfaceUniforms = {
   kmWalls: { value: new Vector2(10, 10) },
   /** Where the picture of the hall's light was taken from. */
   kmMapAt: { value: new Vector3() },
-};
+});
 
 const VERTEX_HEAD = /* glsl */ `
 varying vec3 vKmOn;
@@ -347,19 +347,19 @@ if (kmReal > 0.5) {
 /** The lines each material wears, and its own way to name its shader. */
 const worn = new WeakMap<Material, { lines: Material["onBeforeCompile"]; nameOf: Material["customProgramCacheKey"] }>();
 
-/** Has `material` run `change` on its shader after its own lines, unless it does so already. `name` tells its shader from the others. */
-function put(material: Material, name: string, change: (shader: WebGLProgramParametersWithUniforms) => void) {
+/** Has `material` run `change` on its shader after its own lines, unless it does so already, with `uniforms` for them to read. `name` tells its shader from the others. */
+function put(uniforms: ReturnType<typeof surfaceUniforms>, material: Material, name: string, change: (shader: WebGLProgramParametersWithUniforms) => void) {
   const before = worn.get(material);
   const own = material.onBeforeCompile;
   if (before?.lines === own) return;
   // A finish chosen since then has put its own lines in their place: they go under these ones.
   const nameOf = before?.nameOf ?? material.customProgramCacheKey;
   const ownName = nameOf.call({ onBeforeCompile: own } as Material);
-  const real = () => surfaceUniforms.kmReal.value === 1;
+  const real = () => uniforms.kmReal.value === 1;
   const lines: Material["onBeforeCompile"] = (shader, renderer) => {
     own.call(material, shader, renderer);
     // Both shaders of a material read one set of values.
-    Object.assign(shader.uniforms, surfaceUniforms);
+    Object.assign(shader.uniforms, uniforms);
     // A copy that fades brings the lines of the material it copies.
     if (real() && !shader.fragmentShader.includes("kmReal")) change(shader);
   };
@@ -375,23 +375,8 @@ function after(text: string, chunks: Record<string, string>) {
 }
 
 /** How a solid takes the realistic style: `floor` mirrors, `worn` is paint on the floor. All others go by their colour and metal. */
-export type Surface = "floor" | "worn" | "solid";
-const DEFINES: Record<Surface, string> = { floor: "#define KM_FLOOR\n", worn: "#define KM_WORN\n", solid: "" };
-
-/** Has a solid's `material` wear the lines. What is see-through keeps its own look: the guide shows what is behind it. */
-export function wear(material: Material, surface: Surface = "solid") {
-  if (!(material instanceof MeshStandardMaterial) || material.transparent) return;
-  put(material, surface, (shader) => {
-    shader.vertexShader = after(shader.vertexShader, { common: VERTEX_HEAD, begin_vertex: VERTEX_BODY });
-    shader.fragmentShader = after(shader.fragmentShader, {
-      common: DEFINES[surface] + FRAGMENT_HEAD,
-      metalnessmap_fragment: SURFACE,
-      normal_fragment_maps: NORMAL,
-      lights_fragment_maps: FLOOR_MIRROR,
-      aomap_fragment: SHADE,
-    }).replace("#include <tonemapping_fragment>", "if (kmReal > 0.5) gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(24.0));\n#include <tonemapping_fragment>");
-  });
-}
+type Worn = "floor" | "worn" | "solid";
+const DEFINES: Record<Worn, string> = { floor: "#define KM_FLOOR\n", worn: "#define KM_WORN\n", solid: "" };
 
 // The picture is light until its last pass turns it into colours, but the shaded style lays its shadow over
 // colours. On a floor that is partly see-through, light and colours don't darken alike, so the shadow says by
@@ -415,10 +400,32 @@ gl_FragColor = vec4(vec3(kmAfter / kmThere * pow(kmThere * (1.0 - kmDark) / kmAf
 /** How the shadow meets what is there while it says what is left of its light. */
 export const SHADOW_MEETS = { blending: CustomBlending, blendSrc: ZeroFactor, blendDst: SrcColorFactor, blendSrcAlpha: OneFactor, blendDstAlpha: OneMinusSrcAlphaFactor, depthWrite: false } as const;
 
-/** Has the floor that shows only shadows show the soft shade under what stands on it too. It is drawn with `SHADOW_MEETS` then. */
-export function wearShade(material: ShadowMaterial) {
-  put(material, "shade", (shader) => {
-    shader.vertexShader = after(shader.vertexShader, { common: "varying vec2 vKmFloor;", begin_vertex: "vKmFloor = (modelMatrix * vec4(position, 1.0)).xy;" });
-    shader.fragmentShader = after(shader.fragmentShader, { common: SHADOW_HEAD, fog_fragment: SHADOW });
-  });
+/** What the solids of one stage wear, and the values it reads. */
+export function createSurface() {
+  const uniforms = surfaceUniforms();
+  return {
+    uniforms,
+    /** Has a solid's `material` wear the lines. What is see-through keeps its own look: the guide shows what is behind it. */
+    wear(material: Material, how: Worn = "solid") {
+      if (!(material instanceof MeshStandardMaterial) || material.transparent) return;
+      put(uniforms, material, how, (shader) => {
+        shader.vertexShader = after(shader.vertexShader, { common: VERTEX_HEAD, begin_vertex: VERTEX_BODY });
+        shader.fragmentShader = after(shader.fragmentShader, {
+          common: DEFINES[how] + FRAGMENT_HEAD,
+          metalnessmap_fragment: SURFACE,
+          normal_fragment_maps: NORMAL,
+          lights_fragment_maps: FLOOR_MIRROR,
+          aomap_fragment: SHADE,
+        }).replace("#include <tonemapping_fragment>", "if (kmReal > 0.5) gl_FragColor.rgb = min(gl_FragColor.rgb, vec3(24.0));\n#include <tonemapping_fragment>");
+      });
+    },
+    /** Has the floor that shows only shadows show the soft shade under what stands on it too. It is drawn with `SHADOW_MEETS` then. */
+    wearShade(material: ShadowMaterial) {
+      put(uniforms, material, "shade", (shader) => {
+        shader.vertexShader = after(shader.vertexShader, { common: "varying vec2 vKmFloor;", begin_vertex: "vKmFloor = (modelMatrix * vec4(position, 1.0)).xy;" });
+        shader.fragmentShader = after(shader.fragmentShader, { common: SHADOW_HEAD, fog_fragment: SHADOW });
+      });
+    },
+  };
 }
+export type Surface = ReturnType<typeof createSurface>;

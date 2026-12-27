@@ -1,4 +1,4 @@
-import { BackSide, type Material, Mesh, type MeshStandardMaterial, NoBlending, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, type WebGLRenderer } from "three";
+import { BackSide, Group, type Material, Mesh, type MeshStandardMaterial, NoBlending, type Object3D, type PerspectiveCamera, type Scene, ShaderMaterial, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import type { Screen } from "./screen.ts";
 import { GUIDE_FRAGMENT, GUIDE_VERTEX } from "./shaders.ts";
 
@@ -37,6 +37,8 @@ export const seeThrough = (material: Material) => (material.transparent && !mate
 
 /** Something whose solids are drawn in a way of its own. With `whole` its see-through ones too. */
 type Drawn = { thing: Object3D; whole?: boolean };
+/** One of the guide's, with what it belongs to. */
+export type Guided = Drawn & { kind: number };
 
 /** Hands every solid of `things` that `camera` sees to `visit`, with its material, and puts what can't be drawn so in `hidden`. */
 export function eachSolid<T extends Drawn>(things: readonly T[], camera: PerspectiveCamera, hidden: Object3D[], visit: (piece: Mesh, own: Material, of: T) => void) {
@@ -47,6 +49,25 @@ export function eachSolid<T extends Drawn>(things: readonly T[], camera: Perspec
       if (Array.isArray(own) || (!of.whole && seeThrough(own))) hidden.push(piece);
       else visit(piece, own, of);
     });
+}
+
+/** Has the graphics chip make the shaders of the solids of `things` beside the page, each in the material `materialOf` gives it, for pictures such as `into`. */
+export function compileAs<T extends Drawn>(renderer: WebGLRenderer, scene: Scene, camera: PerspectiveCamera, things: readonly T[], into: WebGLRenderTarget, materialOf: (piece: Mesh, own: Material, of: T) => Material | undefined) {
+  const swapped: [Mesh, Material][] = [];
+  eachSolid(things, camera, [], (piece, own, of) => {
+    const made = materialOf(piece, own, of);
+    if (!made) return;
+    swapped.push([piece, own]);
+    piece.material = made;
+  });
+  try {
+    renderer.setRenderTarget(into);
+    // They stay where they are: the group only names them.
+    renderer.compile(Object.assign(new Group(), { children: swapped.map(([piece]) => piece) }), camera, scene);
+  } finally {
+    renderer.setRenderTarget(null);
+    for (const [piece, own] of swapped) piece.material = own;
+  }
 }
 
 /** Runs `draw` while only `things` show, with nothing behind them, no haze and no light from round them. */
@@ -92,8 +113,12 @@ export function createGuide(renderer: WebGLRenderer, scene: Scene, screen: Scree
   };
 
   return {
+    /** Has the shaders it draws `things` with made beside the page. */
+    warm(camera: PerspectiveCamera, things: readonly Guided[]) {
+      compileAs(renderer, scene, camera, things, screen.guide, (_, own, { kind }) => materialFor(own, kind));
+    },
     /** Draws the solids of `things`, each with its kind, as `camera` sees them. What is see-through is left out, unless the thing says `whole`. */
-    draw(camera: PerspectiveCamera, things: readonly { thing: Object3D; kind: number; whole?: boolean }[]) {
+    draw(camera: PerspectiveCamera, things: readonly Guided[]) {
       // The ground shows in the guide only.
       const grounds = things.filter(({ kind }) => kind === KIND.floor).map(({ thing }) => thing);
       for (const ground of grounds) ground.visible = true;

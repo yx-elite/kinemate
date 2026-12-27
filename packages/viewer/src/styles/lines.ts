@@ -1,6 +1,6 @@
 import { type BufferGeometry, CustomBlending, DoubleSide, InstancedMesh, type Material, Matrix4, MaxEquation, Mesh, type Object3D, OneFactor, type PerspectiveCamera, type Scene, ShaderMaterial, Vector2, Vector3, type WebGLRenderer, type WebGLRenderTarget } from "three";
 import { edgesOf } from "./edges.ts";
-import { bareWith, eachSolid, without, withoutShadow } from "./guide.ts";
+import { bareWith, compileAs, eachSolid, without, withoutShadow } from "./guide.ts";
 import type { Screen } from "./screen.ts";
 import { DEPTHS, LINES_FRAGMENT, LINES_VERTEX } from "./shaders.ts";
 
@@ -10,6 +10,8 @@ export type Lined = { thing: Object3D; strength: number; whole?: boolean; flat?:
 /** A line shorter than this many pixels, and any line of a thing with a smaller radius than that, is left out. */
 const SHORTEST = 0.8;
 const SMALLEST = 2.2;
+/** How long the page waits for lines that are worked out beside it, in milliseconds. */
+const SLICE_MS = 8;
 
 const place = new Matrix4();
 const spot = new Vector3();
@@ -50,8 +52,7 @@ function seenOf(mesh: Mesh, shape: BufferGeometry, eye: Vector3, perMetre: numbe
 /** Draws the edges of solids as real lines, as wide on every screen: hidden where the guide has something before them. */
 export function createLines(renderer: WebGLRenderer, scene: Scene, screen: Screen) {
   const depths = screen.pass(DEPTHS, { tDepth: null }, "depth");
-  const strips = new WeakMap<BufferGeometry, BufferGeometry>();
-  const made: BufferGeometry[] = [];
+  const strips = new Map<BufferGeometry, BufferGeometry>();
   const shared = {
     tDepth: { value: null as unknown },
     tGuide: { value: null as unknown },
@@ -90,16 +91,40 @@ export function createLines(renderer: WebGLRenderer, scene: Scene, screen: Scree
     found.clippingPlanes = own.clippingPlanes;
     return found;
   };
+  /** The strips of a shape go with it. */
+  const drop = ({ target }: { target: BufferGeometry }) => {
+    target.removeEventListener("dispose", drop);
+    strips.get(target)?.dispose();
+    strips.delete(target);
+  };
   /** The strips of `shape`, worked out the first time they are asked for. */
   const stripsOf = (shape: BufferGeometry) => {
     let found = strips.get(shape);
     if (!found) {
       strips.set(shape, (found = edgesOf(shape)));
-      made.push(found);
+      shape.addEventListener("dispose", drop);
     }
     return found;
   };
+  const lineOf = (own: Material, { strength, flat = false }: Lined, shape: BufferGeometry) => materialFor(own, strength, flat, shape.userData.far as number);
   return {
+    /** Works the lines of `things` out a few at a time, so the page never stands still for them, and has their shaders made. */
+    async warm(camera: PerspectiveCamera, things: readonly Lined[]) {
+      const shapes = new Set<BufferGeometry>();
+      eachSolid(things, camera, [], ({ geometry }) => geometry.getAttribute("normal") && shapes.add(geometry));
+      let since = performance.now();
+      for (const shape of shapes) {
+        stripsOf(shape);
+        if (performance.now() - since < SLICE_MS) continue;
+        await new Promise((resolve) => setTimeout(resolve));
+        since = performance.now();
+      }
+      compileAs(renderer, scene, camera, things, screen.guide, (piece, own, thing) => {
+        const shape = strips.get(piece.geometry);
+        return shape && lineOf(own, thing, shape);
+      });
+      screen.warm([depths], []);
+    },
     draw(camera: PerspectiveCamera, straight: Matrix4, things: readonly Lined[], into: WebGLRenderTarget, look: { wide: number; near: number; far: number }) {
       shared.tDepth.value = screen.guide.depthTexture;
       shared.tGuide.value = screen.guide.texture;
@@ -117,7 +142,7 @@ export function createLines(renderer: WebGLRenderer, scene: Scene, screen: Scree
       const ranges = new Map<BufferGeometry, number>();
       const eye = camera.getWorldPosition(new Vector3());
       const perMetre = (camera.projectionMatrix.elements[5]! * screen.size.height) / 2;
-      eachSolid(things, camera, hidden, (piece, own, { strength, flat = false }) => {
+      eachSolid(things, camera, hidden, (piece, own, thing) => {
         if (!piece.geometry.getAttribute("normal")) return void hidden.push(piece);
         const shape = stripsOf(piece.geometry);
         const seen = seenOf(piece, shape, eye, perMetre);
@@ -128,7 +153,7 @@ export function createLines(renderer: WebGLRenderer, scene: Scene, screen: Scree
         if (seen === 0) return void hidden.push(piece);
         swapped.push([piece, piece.geometry, own]);
         piece.geometry = shape;
-        piece.material = materialFor(own, strength, flat, shape.userData.far as number);
+        piece.material = lineOf(own, thing, shape);
       });
       screen.cover(depths, into, { tDepth: screen.guide.depthTexture });
       try {
@@ -142,7 +167,7 @@ export function createLines(renderer: WebGLRenderer, scene: Scene, screen: Scree
     },
     dispose() {
       for (const material of materials.values()) material.dispose();
-      for (const shape of made) shape.dispose();
+      for (const shape of [...strips.keys()]) drop({ target: shape });
     },
   };
 }

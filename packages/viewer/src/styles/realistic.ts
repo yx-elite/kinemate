@@ -19,12 +19,12 @@ import {
   WebGLRenderTarget,
 } from "three";
 import { createDusk } from "./dusk.ts";
-import { type Guide, KIND, onlyWith, without } from "./guide.ts";
+import { type Guide, type Guided, KIND, onlyWith, without } from "./guide.ts";
 import type { Ground, StageParts } from "./parts.ts";
 import { inDisc } from "./scatter.ts";
 import type { Screen } from "./screen.ts";
 import { BIGGER, FINISH, NOISE, SHADE, SHADE_BLUR, SMALLER, STEADY } from "./shaders.ts";
-import { SHADOW_MEETS, surfaceUniforms, wear, wearShade } from "./surface.ts";
+import { createSurface, SHADOW_MEETS } from "./surface.ts";
 
 /** How far a gap's shade reaches, and how round an edge is: a share of the machine's radius, and at most, in metres. */
 const REACH = { share: 0.3, most: 0.9 };
@@ -45,9 +45,11 @@ export type Realistic = { turn: number; mirror: boolean; samples: number; saw?: 
 /** The realistic style: worn metal, paint and floors, edges a little round, shade in each gap, and in the factory the light of its lamps at dusk. */
 export function createRealistic(parts: StageParts, ground: Ground, screen: Screen, guide: Guide) {
   const { renderer, scene, camera, machine, fading, factory, disc, shadowFloor, key, radius } = parts;
+  const surface = createSurface();
+  const { uniforms, wear, wearShade } = surface;
   wear(ground.material, "floor");
   wearShade(shadowFloor.material);
-  const dusk = createDusk(parts, ground);
+  const dusk = createDusk(parts, ground, surface);
 
   const reads = { tDepth: null, tGuide: null, uToView: new Matrix4(), uPixel: new Vector2() };
   const shade = screen.pass(SHADE, { ...reads, uReach: REACH.most, uScale: 1, uTurn: 0 });
@@ -74,11 +76,11 @@ export function createRealistic(parts: StageParts, ground: Ground, screen: Scree
     const uPixel = pixelOf(rough);
     screen.cover(shade, rough, { tDepth: screen.guide.depthTexture, tGuide: screen.guide.texture, uToView: camera.projectionMatrixInverse, uPixel, uReach: Math.min(REACH.most, radius() * REACH.share), uScale: camera.projectionMatrix.elements[5]! * rough.height * 0.5, uTurn: turn });
     screen.cover(shadeBlur, even, { tShade: rough.texture, uPixel });
-    surfaceUniforms.kmShade.value = even.texture;
-    surfaceUniforms.kmGuide.value = screen.guide.texture;
-    surfaceUniforms.kmPixel.value = 2 / (camera.projectionMatrix.elements[5]! * screen.size.height);
-    surfaceUniforms.kmRound.value = Math.min(ROUND.most, radius() * ROUND.share);
-    surfaceUniforms.kmTurn.value = turn;
+    uniforms.kmShade.value = even.texture;
+    uniforms.kmGuide.value = screen.guide.texture;
+    uniforms.kmPixel.value = 2 / (camera.projectionMatrix.elements[5]! * screen.size.height);
+    uniforms.kmRound.value = Math.min(ROUND.most, radius() * ROUND.share);
+    uniforms.kmTurn.value = turn;
   }
 
   // The mirror in the floor: what the camera would see from below it.
@@ -113,15 +115,15 @@ export function createRealistic(parts: StageParts, ground: Ground, screen: Scree
     under.projectionMatrixInverse.copy(under.projectionMatrix).invert();
     const { background } = scene;
     scene.background = null;
-    surfaceUniforms.kmMirror.value = 1;
+    uniforms.kmMirror.value = 1;
     without([ground, ...dusk.strips, ...tooSmall(machine), ...tooSmall(factory.hall)], () => screen.draw(scene, under, mirror));
-    surfaceUniforms.kmMirror.value = 0;
+    uniforms.kmMirror.value = 0;
     scene.background = background;
-    surfaceUniforms.kmMirrored.value = mirror.texture;
-    surfaceUniforms.kmMirroredDepth.value = mirror.depthTexture;
-    surfaceUniforms.kmMirrorSize.value.set(mirror.width, mirror.height);
-    surfaceUniforms.kmMirrorSpan.value.set(camera.near, camera.far);
-    surfaceUniforms.kmMirrorPlace.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
+    uniforms.kmMirrored.value = mirror.texture;
+    uniforms.kmMirroredDepth.value = mirror.depthTexture;
+    uniforms.kmMirrorSize.value.set(mirror.width, mirror.height);
+    uniforms.kmMirrorSpan.value.set(camera.near, camera.far);
+    uniforms.kmMirrorPlace.value.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(under.projectionMatrix).multiply(under.matrixWorldInverse);
   }
 
   /** Moves the light that casts the shadows a little aside: the sum of many such pictures has wide soft shadows. Gives the way back. */
@@ -144,7 +146,7 @@ export function createRealistic(parts: StageParts, ground: Ground, screen: Scree
     if (!noise) {
       noise = new WebGLRenderTarget(1024, 1024, { depthBuffer: false, generateMipmaps: true, minFilter: LinearMipmapLinearFilter, magFilter: LinearFilter, wrapS: RepeatWrapping, wrapT: RepeatWrapping, anisotropy: 8, type: UnsignedByteType });
       screen.cover(noisy, noise);
-      surfaceUniforms.kmNoise.value = noise.texture;
+      uniforms.kmNoise.value = noise.texture;
     }
     for (const thing of machines)
       thing.traverse((piece) => {
@@ -154,17 +156,22 @@ export function createRealistic(parts: StageParts, ground: Ground, screen: Scree
     if (inHall()) dusk.dress();
   }
 
+  /** What the guide shows. `made` is a model that isn't on the stage yet, in the machine's place. */
+  const guided = (made: Object3D = machine): Guided[] => [{ thing: made, kind: KIND.machine }, ...(inHall() ? [{ thing: factory.group, kind: KIND.hall }] : []), { thing: ground, kind: KIND.floor }];
+
   return {
     /** Has the graphics chip make every shader of this style beside the page. `made` is a model that isn't on the stage yet. */
     warm(made?: Object3D) {
       dress(made ? [machine, fading, made] : [machine, fading]);
       const undo = inHall() ? dusk.light() : undefined;
-      surfaceUniforms.kmReal.value = 1;
-      renderer.setRenderTarget(noise!);
+      uniforms.kmReal.value = 1;
+      renderer.setRenderTarget(screen.guide);
       for (const thing of [machine, fading, ...(made ? [made] : []), ...(inHall() ? [factory.hall, ground, ...dusk.strips] : [disc, shadowFloor])]) renderer.compile(thing, camera, scene);
       renderer.setRenderTarget(null);
-      surfaceUniforms.kmReal.value = 0;
+      uniforms.kmReal.value = 0;
       undo?.();
+      guide.warm(camera, guided(made));
+      screen.warm([shade, shadeBlur, steady, smaller, bigger], [finish]);
     },
     /** Gets everything ready for a picture: what the solids wear, and the hall's light. Says whether that changed the picture. */
     prepare(resting: boolean) {
@@ -173,39 +180,33 @@ export function createRealistic(parts: StageParts, ground: Ground, screen: Scree
     },
     /** Draws the light of one picture, before a lens and a film turn it into colours: packed when it was steadied, else bare. */
     draw({ turn, mirror, samples, saw }: Realistic): Texture {
-      without(inHall() ? dusk.floors : [], () =>
-        guide.draw(camera, [
-          { thing: machine, kind: KIND.machine },
-          ...(inHall() ? [{ thing: factory.group, kind: KIND.hall }] : []),
-          { thing: ground, kind: KIND.floor },
-        ]),
-      );
+      without(inHall() ? dusk.floors : [], () => guide.draw(camera, guided()));
       drawShade(turn);
       const undo = inHall() ? dusk.light() : undefined;
-      surfaceUniforms.kmReal.value = 1;
+      uniforms.kmReal.value = 1;
       const back = turn > 0 ? lightAside(turn) : undefined;
       if (back || !shadowIsOurs) renderer.shadowMap.needsUpdate = true;
       shadowIsOurs = !back;
       const lit = samples ? screen.picture(`lit ${samples}`, () => ({ depthBuffer: true, samples })) : screen.picture("lit", () => ({ depthBuffer: true, depthTexture: screen.guide.depthTexture! }));
       const shown = inHall() ? [machine, fading, factory.group, ground, ...dusk.strips] : [machine, fading, disc, shadowFloor];
       // Concrete is too dull to mirror the machine: that drawing is saved.
-      const mirrors = mirror && inHall() && surfaceUniforms.kmCoated.value === 1;
-      surfaceUniforms.kmMirrors.value = mirrors ? 1 : 0;
+      const mirrors = mirror && inHall() && uniforms.kmCoated.value === 1;
+      uniforms.kmMirrors.value = mirrors ? 1 : 0;
       without([factory.handles], () =>
         onlyWith(scene, shown, () => {
           if (mirrors) drawMirror();
           const own = Object.fromEntries(Object.keys(SHADOW_MEETS).map((name) => [name, shadowFloor.material[name as keyof typeof SHADOW_MEETS]]));
           Object.assign(shadowFloor.material, SHADOW_MEETS);
-          surfaceUniforms.kmDisc.value = disc.material.alphaMap;
-          surfaceUniforms.kmDiscAt.value.set(disc.position.x, disc.position.y, disc.scale.x, disc.visible ? disc.material.opacity : 0);
-          surfaceUniforms.kmBacked.value = scene.background ? 1 : 0;
+          uniforms.kmDisc.value = disc.material.alphaMap;
+          uniforms.kmDiscAt.value.set(disc.position.x, disc.position.y, disc.scale.x, disc.visible ? disc.material.opacity : 0);
+          uniforms.kmBacked.value = scene.background ? 1 : 0;
           screen.draw(scene, camera, lit, !samples);
           Object.assign(shadowFloor.material, own);
         }),
       );
       back?.();
       undo?.();
-      surfaceUniforms.kmReal.value = 0;
+      uniforms.kmReal.value = 0;
       if (!saw) return lit.texture;
       const into = screen.picture(before?.picture === screen.picture("steady 0").texture ? "steady 1" : "steady 0");
       screen.cover(steady, into, { tDepth: screen.guide.depthTexture, tGuide: screen.guide.texture, uToView: camera.projectionMatrixInverse, uPixel: pixelOf(screen.size), tFrom: lit.texture, tBefore: before?.picture ?? null, uToWorld: camera.matrixWorld, uNow: saw, uThen: before?.saw ?? saw, uFresh: before ? 0 : 1 });

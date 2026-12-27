@@ -3,7 +3,7 @@ import { Box3, BoxGeometry, Color, Fog, InstancedMesh, type Material, Matrix4, M
 import type { HallKit } from "../factory/hall.ts";
 import { without } from "./guide.ts";
 import type { Ground, StageParts } from "./parts.ts";
-import { surfaceUniforms, wear } from "./surface.ts";
+import type { Surface } from "./surface.ts";
 
 // The factory at dusk: the same hall, lit only by the lamps under its roof, so the machine stands out.
 // The hall itself is drawn once, from its middle, as the light that falls on the machine and shows in its metal.
@@ -15,7 +15,7 @@ const STRIP = { alongX: 5.2, alongY: 4.6, long: 2.6, wide: 0.26, high: 8 };
 /** The room map: from how high it is taken, in metres, how many pixels wide it is, and the light the first bounce starts from and the second keeps. */
 const MAP = { high: 1.9, size: 512, first: 1.1, second: 0.12 };
 
-export function createDusk({ renderer, scene, camera, machine, fading, over, factory, disc, shadowFloor, key, sky, fill }: StageParts, ground: Ground) {
+export function createDusk({ renderer, scene, camera, machine, fading, over, factory, disc, shadowFloor, key, sky, fill }: StageParts, ground: Ground, { uniforms, wear }: Surface) {
   const box = new BoxGeometry(1, 1, 1);
   const glow = new MeshBasicMaterial({ color: new Color(stageDusk.lamp).multiplyScalar(DUSK.lamp) });
   const casing = new MeshStandardMaterial({ color: stageFactory.lampHousing, roughness: 0.5, metalness: 0.4 });
@@ -48,14 +48,14 @@ export function createDusk({ renderer, scene, camera, machine, fading, over, fac
       if (named(material, "floor", "yard")) floors.push(piece);
       if (named(material, "floor") && material instanceof MeshStandardMaterial) {
         laid.expandByObject(piece);
-        surfaceUniforms.kmCoated.value = material.roughness < 0.5 ? 1 : 0;
-        surfaceUniforms.kmPaint.value.copy(material.color);
+        uniforms.kmCoated.value = material.roughness < 0.5 ? 1 : 0;
+        uniforms.kmPaint.value.copy(material.color);
       }
       if (named(material, "wall")) walls.expandByObject(piece);
       if (material instanceof MeshBasicMaterial && named(material, "lampLight", "skylight")) found.set(material, material);
       wear(material, named(material, "paint") ? "worn" : "solid");
     });
-    surfaceUniforms.kmLaid.value.set(laid.min.x, laid.min.y, laid.max.x, laid.max.y);
+    uniforms.kmLaid.value.set(laid.min.x, laid.min.y, laid.max.x, laid.max.y);
     lamps = [...found.values()].map((material) => ({ material, own: material.color.clone() }));
     const { x, y, z } = group.position;
     const reach = new Vector2(walls.max.x - walls.min.x, walls.max.y - walls.min.y).divideScalar(2);
@@ -73,10 +73,10 @@ export function createDusk({ renderer, scene, camera, machine, fading, over, fac
     strips = [many(glow, 0, STRIP.long, STRIP.wide, 0.03), many(casing, 0.06, STRIP.long + 0.08, STRIP.wide + 0.07, 0.09)];
     scene.add(...strips);
     // The pools of light on the floor lie under the strips.
-    surfaceUniforms.kmHall.value.set(first.x, first.y, z);
-    surfaceUniforms.kmLamps.value = STRIP.high;
-    surfaceUniforms.kmPitch.value.set(STRIP.alongX, STRIP.alongY);
-    surfaceUniforms.kmWalls.value.copy(reach);
+    uniforms.kmHall.value.set(first.x, first.y, z);
+    uniforms.kmLamps.value = STRIP.high;
+    uniforms.kmPitch.value.set(STRIP.alongX, STRIP.alongY);
+    uniforms.kmWalls.value.copy(reach);
   }
   const clear = () => {
     scene.remove(...strips);
@@ -95,14 +95,14 @@ export function createDusk({ renderer, scene, camera, machine, fading, over, fac
     const maker = new PMREMGenerator(renderer);
     const position = factory.group.position.clone();
     position.z += MAP.high;
-    surfaceUniforms.kmMapAt.value.copy(position);
+    uniforms.kmMapAt.value.copy(position);
     factory.facing(position);
     const undo = light();
     // Too far away to see: with no air at all, every solid would need another shader.
     if (scene.fog instanceof Fog) scene.fog = new Fog(air, 1e5, 1e6);
     key.intensity = fill.intensity = 0;
     for (const strip of strips) strip.visible = true;
-    surfaceUniforms.kmMirror.value = 1;
+    uniforms.kmMirror.value = 1;
     let made: WebGLRenderTarget | undefined;
     without([machine, fading, ...over, factory.handles], () => {
       for (const strength of [MAP.first, MAP.second]) {
@@ -114,7 +114,7 @@ export function createDusk({ renderer, scene, camera, machine, fading, over, fac
         made = next;
       }
     });
-    surfaceUniforms.kmMirror.value = 0;
+    uniforms.kmMirror.value = 0;
     undo();
     factory.facing(camera.position);
     maker.dispose();
@@ -137,12 +137,12 @@ export function createDusk({ renderer, scene, camera, machine, fading, over, fac
     sky.intensity = 0;
     for (const thing of hidden) thing.visible = false;
     // Seen from over them, they would stand before the machine.
-    for (const strip of strips) strip.visible = camera.position.z < surfaceUniforms.kmHall.value.z + STRIP.high;
+    for (const strip of strips) strip.visible = camera.position.z < uniforms.kmHall.value.z + STRIP.high;
     for (const { material, own } of lamps) material.color.copy(own).multiplyScalar(DUSK.lamp);
     ground.visible = true;
-    surfaceUniforms.kmReal.value = surfaceUniforms.kmHallOn.value = 1;
+    uniforms.kmReal.value = uniforms.kmHallOn.value = 1;
     return () => {
-      surfaceUniforms.kmReal.value = surfaceUniforms.kmHallOn.value = 0;
+      uniforms.kmReal.value = uniforms.kmHallOn.value = 0;
       Object.assign(scene, was);
       scene.environmentRotation.copy(turned);
       key.intensity = lit.key;

@@ -788,7 +788,9 @@ test("a visual style draws the machine in another way, shows only the settings i
   const trouble: string[] = [];
   page.on("console", (message) => message.type() === "error" && trouble.push(message.text()));
   await reportGraphics(page, "Test graphics chip");
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ format: 1, quality: { sharpness: 0.5 } }));
   const { pick } = await onLookPage(page);
+  const wide = () => preview(page).locator("canvas").evaluate((canvas: HTMLCanvasElement) => canvas.width / canvas.clientWidth);
   const savedStyle = async () => (await savedLook()).style;
   const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" });
   const backgrounds = lookPanel(page).getByRole("radiogroup", { name: "Background" }).getByRole("radio");
@@ -797,6 +799,7 @@ test("a visual style draws the machine in another way, shows only the settings i
   await expect(styles.getByRole("radio", { name: "Shaded" })).toBeChecked();
   await expect(backgrounds).toHaveCount(8);
   const shaded = await brightness(page);
+  await expect.poll(wide).toBeCloseTo(0.5, 1);
 
   // An outline is a drawing: it has no light, and a ground of its own or the factory's lines.
   await pick("Outline");
@@ -812,6 +815,8 @@ test("a visual style draws the machine in another way, shows only the settings i
   await expect(backgrounds).toHaveCount(8);
   await expect(settings("Lighting")).toHaveCount(1);
   await expect(settings("Main light")).toHaveCount(1);
+  // The sharpness set by hand, which has no setting here, waits for the shaded style. A slow computer goes down to Standard by itself.
+  await expect.poll(wide).toBeGreaterThan(LEVELS.standard.sharpness - 0.05);
 
   await lookPanel(page).getByRole("button", { name: "Reset scene" }).click();
   await expect(styles.getByRole("radio", { name: "Shaded" })).toBeChecked();

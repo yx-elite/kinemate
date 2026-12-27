@@ -270,7 +270,7 @@ describe("createFactory", () => {
   it("paints the epoxy floor in the colour you choose, with lines that show on it, and builds nothing anew for it", () => {
     const factory = built({ floor: "epoxy" });
     const floor = drawn(factory.group, { picture: pictures.concrete })[0]!;
-    const pieces = [...factory.group.children];
+    const pieces = [...factory.hall.children];
     for (const colour of ["#ffffff", "#111111", stageFactory.walkway, stageFactory.lane]) {
       factory.show({ ...FACTORY_DEFAULTS, floor: "epoxy", epoxy: colour });
       expect((floor.material as MeshStandardMaterial).color.equals(new Color(colour))).toBe(true);
@@ -278,7 +278,18 @@ describe("createFactory", () => {
       expect(lines.some((line) => drawn(factory.group, { colour: line }).some((piece) => (piece.material as Material).name === "paint")), colour).toBe(true);
       expect(drawn(factory.group, { colour }).some((piece) => (piece.material as Material).name === "paint"), colour).toBe(false);
     }
-    expect(factory.group.children).toEqual(pieces);
+    expect(pieces.length).toBeGreaterThan(0);
+    expect(factory.hall.children.length).toBe(pieces.length);
+    factory.hall.children.forEach((piece, at) => expect(piece).toBe(pieces[at]));
+  });
+
+  it("names a hall that was built again as another one, also when it looks like one before", () => {
+    const factory = built({ space: 2 });
+    const first = factory.standing;
+    expect(factory.standing).toBe(first);
+    factory.show({ ...FACTORY_DEFAULTS, space: 3 });
+    factory.show({ ...FACTORY_DEFAULTS, space: 2 });
+    expect(factory.standing).not.toBe(first);
   });
 
   it("runs the crane's bridge over the tallest racks and their loads", () => {

@@ -72,6 +72,17 @@ export function createScreen(renderer: WebGLRenderer) {
       passes.push(made);
       return made;
     },
+    /** Has the graphics chip make the shaders of `drawn`, which draw into pictures, and of `shown`, which draw on the canvas, beside the page. */
+    warm(drawn: readonly ShaderMaterial[], shown: readonly ShaderMaterial[]) {
+      for (const [some, into] of [[drawn, this.guide], [shown, null]] as const) {
+        renderer.setRenderTarget(into);
+        for (const pass of some) {
+          mesh.material = pass;
+          renderer.compile(alone, flat);
+        }
+      }
+      renderer.setRenderTarget(null);
+    },
     /** Draws `pass` over all of `into`, or the canvas, with `values` for what it reads. */
     cover(pass: ShaderMaterial, into: WebGLRenderTarget | null, values: Record<string, unknown> = {}) {
       for (const [name, value] of Object.entries(values)) pass.uniforms[name]!.value = value;

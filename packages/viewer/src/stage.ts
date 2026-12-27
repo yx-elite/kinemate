@@ -1578,9 +1578,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const cap = isSmall(pixels) ? 2 : 1;
     return Math.min(styleNow() === "outline" ? sharpnessOf(cap, pixels, { moving: false, busy: false, share: 1 }) : most, cap);
   };
+  /** What the picture is drawn at now. A sharpness set by hand is for the shaded style: the others have no setting for it. */
+  const gradedNow = () => {
+    const heeded = { ...quality };
+    if (styleNow() !== "shaded") delete heeded.sharpness;
+    return gradedBy(heeded, lowered);
+  };
   /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
-    const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
+    const ratio = screenPixels * sharpness(gradedNow());
     if (renderer.getPixelRatio() === ratio) return;
     renderer.setPixelRatio(ratio);
     viewed = true;
@@ -1589,7 +1595,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Draws at the chosen quality. */
   const grade = () => {
     ease.again();
-    const graded = gradedBy(quality, lowered);
+    const graded = gradedNow();
     renderer.setPixelRatio(screenPixels * sharpness(graded));
     if (key.shadow.mapSize.x !== graded.shadowDetail) {
       key.shadow.mapSize.set(graded.shadowDetail, graded.shadowDetail);
@@ -1681,7 +1687,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!styled) styles.restart();
     styled = true;
     const moving = turning || going;
-    const { level, sharpness } = gradedBy(quality, lowered);
+    const { level, sharpness } = gradedNow();
     const drawing = { style: now, level, moving, filming: filming !== null, share: Math.min(1, sharpness) * (moving ? ease.share : 1) };
     camera.updateMatrixWorld();
     // The realistic style draws the machine three times: while it moves, less of it has to be fine.
@@ -1837,7 +1843,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!live || !width || !height || filming) return;
     if (Math.abs((width * height) / (made.width * made.height || Infinity) - 1) > OTHER_SIZE) ease.again();
     made = { width, height };
-    renderer.setPixelRatio(screenPixels * sharpness(gradedBy(quality, lowered)));
+    renderer.setPixelRatio(screenPixels * sharpness(gradedNow()));
     renderer.setSize(width, height, false);
     if (model) drawAll();
   };
