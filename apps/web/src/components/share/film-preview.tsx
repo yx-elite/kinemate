@@ -2,7 +2,7 @@
 
 import { Mark } from "@kinemate/design";
 import { uiColors } from "@kinemate/design/tokens";
-import type { DrawnBox, FilmSet, Timing, VideoChoices, VisualStyle } from "@kinemate/schema";
+import type { DrawnBox, FilmSet, LiveStyle, Timing, VideoChoices } from "@kinemate/schema";
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
@@ -39,7 +39,7 @@ type Props = {
   set: FilmSet;
   video: VideoChoices;
   /** How the film is drawn. */
-  style: VisualStyle;
+  style: LiveStyle;
   /** Says whether this computer has no graphics chip, and so draws every film shaded. */
   onPlain: (plain: boolean) => void;
   camera: FilmCamera;

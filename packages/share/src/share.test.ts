@@ -182,6 +182,9 @@ test("the file is in the visual style of the Look page, or in the one you chose 
   const styleOf = (asked: MachineToShare, change: Parameters<typeof chosen>[0] = {}) => playbackOf(asked, chosen(change), createRenamer()).style;
   expect(styleOf(styled)).toBe("outline");
   expect(styleOf(styled, { style: "realistic" })).toBe("realistic");
+  // A ray traced picture is a still, so realistic goes out in its place.
+  const traced = { ...machine(), machine: { motion, look: { ...look, style: { visual: "raytraced" } } } } as MachineToShare;
+  expect(styleOf(traced)).toBe("realistic");
   // Nobody chose one: the file says nothing, and is shaded.
   expect(styleOf(machine())).toBeUndefined();
 });

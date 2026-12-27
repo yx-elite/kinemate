@@ -1,5 +1,5 @@
 import { isDeepStrictEqual } from "node:util";
-import { above, AWAY, boxesOf, filmHides, GROUND, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareRequest, type Start, toursOf } from "@kinemate/schema";
+import { above, AWAY, boxesOf, filmHides, GROUND, liveStyle, type LookFile, type MotionFile, type Placement, Playback, type PlayedGroup, type PlayedMotion, type PlayedStep, playedOf, type SavedView, type ShareRequest, type Start, toursOf } from "@kinemate/schema";
 import type { DrawnPart } from "./model.ts";
 import { createRenamer, type Rename } from "./renamer.ts";
 
@@ -38,7 +38,7 @@ export function playbackOf(machine: MachineToShare, asked: Asked, rename: Rename
     motion: choices.motion ? moves : null,
     plays: choices.plays,
     ...(choices.colours !== "own" && { theme: choices.colours }),
-    style: choices.style === "own" ? look.style?.visual : choices.style,
+    style: choices.style === "own" ? look.style?.visual && liveStyle(look.style.visual) : choices.style,
     light: look.light,
     quality: look.quality,
     ...(asInLook && { background }),

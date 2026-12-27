@@ -824,21 +824,42 @@ test("a visual style draws the machine in another way, shows only the settings i
   expect(trouble).toEqual([]);
 });
 
-test("a computer with no graphics chip draws every style shaded, says why, and leaves the choice as it is", { tag: ["@look"] }, async ({ page }) => {
-  await reportGraphics(page, "SwiftShader");
+/** Opens the Scene tab of the test conveyor, whose saved look is `look`. */
+async function onSceneOf(page: Page, look: object) {
   await processed(page, conveyor);
-  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ format: 1, style: { visual: "outline" } }));
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ format: 1, ...look }));
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
   await lookPanel(page).getByRole("radio", { name: "Scene", exact: true }).click();
+}
+
+test("a computer with no graphics chip draws every style shaded, says why, and leaves the choice as it is", { tag: ["@look"] }, async ({ page }) => {
+  await reportGraphics(page, "SwiftShader");
+  await onSceneOf(page, { style: { visual: "outline" } });
   const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" }).getByRole("radio");
-  await expect(styles).toHaveCount(3);
+  await expect(styles).toHaveCount(4);
   for (const style of await styles.all()) await expect(style).toBeDisabled();
   await expect(styles.first()).toBeChecked();
   await expect(lookPanel(page).getByText("Other styles need a graphics chip")).toBeVisible();
   // Another change of the look keeps the style for the computers that can draw it.
   await lookPanel(page).getByRole("radio", { name: "Dark studio" }).click();
   await expect.poll(savedLook).toMatchObject({ style: { visual: "outline" }, background: { backdrop: "studio-dark" } });
+});
+
+test("a browser with no WebGPU keeps the ray traced style off, says why, and offers the others", { tag: ["@look"] }, async ({ page }) => {
+  // The processor draws in place of the graphics chip the page is told about, so the picture is small.
+  await page.setViewportSize({ width: 1100, height: 460 });
+  await reportGraphics(page, "Test graphics chip");
+  await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
+  await onSceneOf(page, { style: { visual: "raytraced" } });
+  const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" });
+  const traced = styles.getByRole("radio", { name: "Ray traced" });
+  await expect(traced).toBeChecked();
+  await expect(traced).toBeDisabled();
+  await expect(lookPanel(page).getByText("Ray traced needs WebGPU and a newer graphics chip")).toBeVisible();
+  await expect(page.getByRole("button", { name: "Save image" })).toHaveCount(0);
+  await styles.getByRole("radio", { name: "Shaded" }).click();
+  await expect.poll(async () => (await savedLook()).style).toEqual({ visual: "shaded" });
 });
 
 test("undo and redo step through look changes, by button and by key, and the look settings never cover the view tools", { tag: ["@look"] }, async ({ page }) => {

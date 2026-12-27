@@ -5,7 +5,8 @@
   "private": true,
   "type": "module",
   "exports": {
-    ".": "./src/index.ts"
+    ".": "./src/index.ts",
+    "./rays": "./src/rays/index.ts"
   },
   "scripts": {
     "build": "tsc --noEmit"
@@ -23,7 +24,9 @@
     "@kinemate/schema": "workspace:*",
     "@kinemate/words": "workspace:*",
     "@pmndrs/assets": "1.7.0",
+    "oidn-webgpu": "0.7.1",
     "three": "0.188.0",
+    "three-gpu-pathtracer": "0.0.31",
     "three-mesh-bvh": "0.10.1"
   }
 }

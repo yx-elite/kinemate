@@ -1,9 +1,10 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up, type VisualStyle } from "@kinemate/schema";
+import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, liveStyle, type LiveStyle, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up, type VisualStyle } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
   Box3,
+  Color,
   DirectionalLight,
   Fog,
   Group,
@@ -59,6 +60,7 @@ import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, turnOf } from "./placement.ts";
+import { createRaysView, type RaysModule, type RaysState, type RaysView } from "./rays-view.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -230,7 +232,7 @@ export type Cost = { fps: number | null; drawings: number; triangles: number };
  * the picture was slow, and whether it is the `plain` picture of a browser without a graphics chip.
  * `style` is the one it is drawn in, which is always shaded in the plain picture, whichever was asked for.
  */
-export type Drawn = { level: Level; lowered: boolean; plain: boolean; style: VisualStyle };
+export type Drawn = { level: Level; lowered: boolean; plain: boolean; style: LiveStyle };
 
 /** A press that moves the pointer by more than this many pixels is a drag, not a click. */
 const CLICK_WITHIN = 4;
@@ -311,6 +313,13 @@ export type Stage = {
   setQuality(quality: Quality): void;
   /** Draws in another style, at once: the machine, the camera and everything on the stage stay as they are. The plain picture stays shaded. */
   setStyle(style: VisualStyle): void;
+  /**
+   * Lays a ray traced picture over the machine each time the view rests, with the ray tracer that `load` brings, or stops
+   * that with nothing. `tell` hears what it is doing. Only over the realistic style, which shows while the view moves.
+   */
+  setRays(load?: () => Promise<RaysModule>, tell?: (state: RaysState) => void): void;
+  /** The ray traced picture that shows, as a PNG file, or null while none does. */
+  saveRays(): Promise<Blob | null>;
   /**
    * Tells `listener` how the picture is drawn, each time that changes. Until it is called with nothing.
    */
@@ -700,7 +709,7 @@ export type DrawnCamera = { at: Point; target: Point | null; corners: Point[]; c
 type Mirror = { picture: CanvasRenderingContext2D; pose: CameraPose | null; hiding?: FilmHiding; changed: number; drawn: number };
 
 /** What stands around the machine: see `Stage.setBackdrop`. */
-export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: FactoryLayout | null };
+export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: FactoryLayout | null; /** The colour of the paper behind a ray traced machine, for a background that is no place. */ paper?: string };
 
 /**
  * A 3D stage in `container`: a see-through canvas, so the page's own stage shows behind the
@@ -748,6 +757,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let wanted: SceneName | undefined;
   /** Whether the scene shows behind the machine too. */
   let backdrop = false;
+  /** The colour of the paper behind a ray traced machine. */
+  let paper = "#ffffff";
   /** Where the sun stands, as a direction from the model's centre. */
   const sunFrom = new Vector3(1, -1.4, 2.4).normalize();
   /** Where the fill light stands: across from the sun, low. */
@@ -1559,9 +1570,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let beatAt = -Infinity;
   let beating = false;
   /** The style the picture is drawn in. */
-  const styleNow = (): VisualStyle => (plain ? "shaded" : filming ? style : styleReady);
+  const styleNow = (): LiveStyle => (plain ? "shaded" : filming ? liveStyle(style) : styleReady);
   /** The style whose shaders are ready. The one before it stays while those of a new one are made. */
-  let styleReady: VisualStyle = "shaded";
+  let styleReady: LiveStyle = "shaded";
   /** What draws the styles that three.js doesn't, once one of them showed. */
   let styles: Styles | undefined;
   /** Whether the last picture was one of theirs, so its shadow, if any, is no use for a shaded one. */
@@ -1667,11 +1678,32 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       radius: () => shape!.radius,
       dark: () => darkNow,
     }));
+  /** The ray traced picture over the live one, while someone wants it. */
+  let rays: RaysView | undefined;
+  /** What a ray traced picture shows now. None while something shows that only the live view has: a mark, a cut, a handle, or anything that moves. */
+  const raysPicture = () => {
+    if (!model || !shape || loading || playing || glide || styleNow() !== "realistic" || marks.shown || cut.cut || faceMarker.shown || factory.handles.visible) return undefined;
+    scene.updateMatrixWorld();
+    camera.updateMatrixWorld();
+    const { centre, radius } = shape;
+    return {
+      things: [upright, fading.group],
+      around: laidOut ? ({ kind: "hall", hall: factory.hall, middle: factory.group.position } as const) : backdrop ? ({ kind: "room" } as const) : ({ kind: "studio", paper: new Color(paper) } as const),
+      room: wanted ?? "studio",
+      lit: { sun: { from: sunFrom, colour: key.color, strength: key.intensity, soft: key.shadow.radius }, fill: { from: fillFrom, strength: fill.intensity }, reflections: scene.environmentIntensity },
+      floor: disc.mesh.position,
+      middle: centre,
+      radius,
+      camera,
+      focus: camera.position.distanceTo(controls.target),
+      exposure: renderer.toneMappingExposure,
+    };
+  };
   /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
   async function readyStyle(made?: Object3D) {
-    const wanted = style;
+    const wanted = liveStyle(style);
     if (!plain && wanted !== "shaded" && (made || model)) await ownStyles().warm(wanted, made);
-    if (style !== wanted || styleReady === wanted) return;
+    if (liveStyle(style) !== wanted || styleReady === wanted) return;
     styleReady = wanted;
     ease.again();
     sharpen();
@@ -1807,8 +1839,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // Without a graphics chip the time goes into triangles, never into pixels.
     if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds, styleNow() === "realistic" ? DETAILED : SMOOTH)) sharpen();
     if (mirror) mirrorOn(mirror, now);
-    // A view that rests gets finer, picture by picture.
-    if (styled && styles?.unfinished && !turning && !going) viewed = true;
+    if (rays) {
+      if (dirty || viewed || turning || going || marks.shown) rays.changed();
+      else rays.rest();
+    }
+    // A view that rests gets finer, picture by picture. Not under a ray traced one: it needs the whole graphics chip.
+    if (styled && styles?.unfinished && !turning && !going && !rays?.busy) viewed = true;
     if (dirty || glowed || viewed) {
       drawAll();
       counted.drawn++;
@@ -1843,6 +1879,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!live || !width || !height || filming) return;
     if (Math.abs((width * height) / (made.width * made.height || Infinity) - 1) > OTHER_SIZE) ease.again();
     made = { width, height };
+    rays?.changed();
     renderer.setPixelRatio(screenPixels * sharpness(gradedNow()));
     renderer.setSize(width, height, false);
     if (model) drawAll();
@@ -1855,6 +1892,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     boxSize = { width: container.clientWidth, height: container.clientHeight };
     const { width, height } = boxSize;
     if (!width || !height || filming) return;
+    rays?.changed();
     // The frame that your hand took the camera out of goes with the box: `steer` gives its own a new one.
     if (framed && !steering) framed = inBoxOf(framed, sized, boxSize);
     sized = boxSize;
@@ -3133,6 +3171,7 @@ async function show(src: string, sameMachine: boolean) {
     },
     setBackdrop(next) {
       backdrop = next.scene;
+      paper = next.paper ?? "#ffffff";
       // A handle you are dragging has moved the racks already.
       laidOut = next.factory && held && laidOut ? { ...next.factory, space: laidOut.space } : next.factory;
       disc.show(laidOut ? null : next.floor);
@@ -3160,6 +3199,14 @@ async function show(src: string, sameMachine: boolean) {
       style = next;
       void readyStyle();
     },
+    setRays(load, tell) {
+      rays?.dispose();
+      rays = load && tell && !plain ? createRaysView(container, load, raysPicture, tell) : undefined;
+      // Under the pins and labels, over the live picture.
+      if (rays) renderer.domElement.after(rays.canvas);
+      dirty = true;
+    },
+    saveRays: () => rays?.save() ?? Promise.resolve(null),
     watchLevel(listener) {
       tellLevel = listener;
       if (listener) tellDrawn();
@@ -3250,6 +3297,8 @@ async function show(src: string, sameMachine: boolean) {
       controls.dispose();
       if (model) looks.restore(model);
       dropCutShaders();
+      rays?.dispose();
+      rays = undefined;
       styles?.dispose();
       release(scene);
       for (const made of scenes.values()) made.dispose();

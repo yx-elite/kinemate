@@ -11,6 +11,7 @@ import { Slider } from "@/components/ui/slider";
 import { useDark } from "@/hooks/use-dark";
 import { FactorySettings } from "./factory-settings";
 import { ColourInput } from "./colour-picker";
+import { useCanTrace } from "./use-can-trace";
 import { Advanced, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, Tiles, type LookState } from "./parts";
 
 /** A picture from `public/tiles/`, filling its tile. */
@@ -21,6 +22,7 @@ const STYLES: Record<VisualStyle, Record<UiMode, string>> = {
   shaded: { light: "style-shaded.webp", dark: "style-shaded.webp" },
   outline: { light: "style-outline-light.webp", dark: "style-outline-dark.webp" },
   realistic: { light: "style-realistic.webp", dark: "style-realistic.webp" },
+  raytraced: { light: "style-raytraced.webp", dark: "style-raytraced.webp" },
 };
 
 /** Each lighting room as a shiny ball that reflects it. Round, so it never reads as a background. */
@@ -62,13 +64,15 @@ type Props = {
 /**
  * How the machine is drawn, and the scene around it: what stands behind it, the room that lights it, the
  * sun and the brightness. Everything else about the light is folded under "Advanced". Each change shows at once.
- * An outline has no light, so nothing about it shows then.
+ * An outline has no light, so nothing about it shows then. A ray traced picture keeps every colour true, or
+ * graded as the photo of its place, so it has no choice of colours.
  */
 export function SceneSettings({ light, onLight, background, onBackground, style, onStyle, plain, factoryOpen, onFactoryOpen, state }: Props) {
   const lit = litBy(light);
   const backed = backedBy(background);
   const visual = plain ? "shaded" : styledBy(style);
   const dark = useDark();
+  const noRays = useCanTrace() === false;
   const set = (change: Light) => onLight({ ...light, ...change });
   /** A ready-made sun stands where it stands: a direction or height set by hand goes. */
   const chooseSun = (sun: Sun) => {
@@ -87,7 +91,7 @@ export function SceneSettings({ light, onLight, background, onBackground, style,
   const degrees = (value: number) => t("common.degrees", { value: Math.round(value) });
   const percent = (value: number) => t("common.percent", { value: Math.round(value * 100) });
   const rooms: TileChoice<Scene>[] = ROOMS.map((room) => ({ ...room, label: t(`look.scene.rooms.${room.value}`) }));
-  const styles: TileChoice<VisualStyle>[] = VisualStyle.options.map((value) => ({ value, label: t(`look.scene.styles.${value}`), picture: tile(STYLES[value][dark ? "dark" : "light"]) }));
+  const styles: TileChoice<VisualStyle>[] = VisualStyle.options.map((value) => ({ value, label: t(`look.scene.styles.${value}`), picture: tile(STYLES[value][dark ? "dark" : "light"]), disabled: value === "raytraced" && noRays }));
   /** Of all backgrounds, an outline shows only the factory: any other is the ground of the drawing. */
   const shownBackdrops = visual === "outline" ? BACKDROPS.filter(({ value }) => value === "page" || value === "factory") : BACKDROPS;
   const backdrop = visual === "outline" && backed.backdrop !== "factory" ? "page" : backed.backdrop;
@@ -124,14 +128,16 @@ export function SceneSettings({ light, onLight, background, onBackground, style,
         {(labelId) => (
           <>
             <Tiles labelId={labelId} value={visual} onChange={(visual) => onStyle({ visual })} choices={styles} disabled={plain} />
-            {plain && <p className="mt-2 text-xs text-muted-foreground">{t("look.scene.styleNoChip")}</p>}
+            {(plain || noRays) && <p className="mt-2 text-xs text-muted-foreground">{t(plain ? "look.scene.styleNoChip" : "look.scene.raysNoChip")}</p>}
           </>
         )}
       </Group>
       <Group label={t("look.scene.background")} action={backgroundAction()}>
         {(labelId) => <Tiles labelId={labelId} value={backdrop} onChange={(backdrop) => onBackground({ ...background, backdrop })} choices={backdrops} />}
       </Group>
-      {visual !== "outline" && (
+      {/* In a ray traced hall its own lamps are all the light there is. */}
+      {visual === "raytraced" && backed.backdrop === "factory" && number("brightness", t("look.scene.brightness"), percent)}
+      {visual !== "outline" && !(visual === "raytraced" && backed.backdrop === "factory") && (
         <>
           {/* At dusk the hall's own lamps are the light: no room is needed. */}
           {!(visual === "realistic" && backed.backdrop === "factory") && (
@@ -149,9 +155,11 @@ export function SceneSettings({ light, onLight, background, onBackground, style,
             <ColourRow label={t("look.scene.lightColour")} value={lit.sunColour} onChange={(sunColour) => set({ sunColour })} />
             {number("reflections", t("look.scene.reflections"), strength)}
             {number("fill", t("look.scene.fillLight"), strength)}
-            <Group label={t("look.scene.colours")} info={t("look.scene.coloursInfo")}>
-              {() => <Segmented size="sm" label={t("look.scene.colours")} value={lit.tone} onChange={(tone) => set({ tone })} choices={tones()} className={EVEN} />}
-            </Group>
+            {visual !== "raytraced" && (
+              <Group label={t("look.scene.colours")} info={t("look.scene.coloursInfo")}>
+                {() => <Segmented size="sm" label={t("look.scene.colours")} value={lit.tone} onChange={(tone) => set({ tone })} choices={tones()} className={EVEN} />}
+              </Group>
+            )}
           </Advanced>
         </>
       )}

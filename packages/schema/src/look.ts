@@ -219,9 +219,10 @@ export const backedBy = (background: Background = {}): Required<Omit<Background,
 
 /**
  * How the machine is drawn: `shaded` in the colours and light of the Look page, `outline` as a line drawing,
- * or `realistic` as in a photo, with soft shadows, worn surfaces and a floor that mirrors.
+ * `realistic` as in a photo, with soft shadows, worn surfaces and a floor that mirrors, or `raytraced`, a still
+ * picture made by following light, over the realistic one each time the view rests. Where that can't be, it is realistic.
  */
-export const VisualStyle = z.enum(["shaded", "outline", "realistic"]);
+export const VisualStyle = z.enum(["shaded", "outline", "realistic", "raytraced"]);
 export type VisualStyle = z.infer<typeof VisualStyle>;
 
 /** The visual style someone chose. Absent, `styledBy` says which one shows. */
@@ -230,6 +231,11 @@ export type Style = z.infer<typeof Style>;
 
 /** The visual style that shows: the choice, or shaded. */
 export const styledBy = (style: Style = {}): VisualStyle => style.visual ?? "shaded";
+
+/** A style that can follow a view that moves. A ray traced picture takes seconds: realistic stands in for it, and also in what is shared. */
+export const LiveStyle = VisualStyle.exclude(["raytraced"]);
+export type LiveStyle = z.infer<typeof LiveStyle>;
+export const liveStyle = (style: VisualStyle): LiveStyle => (style === "raytraced" ? "realistic" : style);
 
 /** What a part is made of, as someone chose it. Kinemate's own guess from the CAD colour is never saved. */
 export const Finish = z.enum(["aluminium", "steel", "polished", "paint", "plastic", "rubber", "glass", "checker-plate", "light-beam"]);

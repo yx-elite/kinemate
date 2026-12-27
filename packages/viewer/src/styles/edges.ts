@@ -24,11 +24,10 @@ const mixed = (a: number, b: number, c = 0) => {
 };
 
 /**
- * The edges of `shape` where a line may run, as thin strips that the shader turns to the camera: a sharp edge
- * always, one between two triangles of a round face only while it is the shape's outline. A strip has both ends of
- * its edge, which way the faces on both sides look, and which of its four corners it is.
+ * Every edge of `shape` once, with the triangles on both of its sides. Corners at one place count as one, for faces
+ * don't share theirs.
  */
-export function edgesOf(shape: BufferGeometry): BufferGeometry {
+export function meetsOf(shape: BufferGeometry) {
   const places = placesOf(shape);
   const normal = shape.getAttribute("normal") as BufferAttribute | InterleavedBufferAttribute;
   const corners = places.length / 3;
@@ -116,21 +115,53 @@ export function edgesOf(shape: BufferGeometry): BufferGeometry {
     }
     flat[triangle] = least > EVEN ? 1 : 0;
   }
+  return {
+    count: made,
+    /** The corners at both ends of an edge, in the triangle at its left. */
+    from,
+    to,
+    /** The same two in the triangle at its right. */
+    otherFrom,
+    otherTo,
+    /** The triangle on each side; the right one is -1 where nothing is. */
+    left,
+    right,
+    index,
+    places,
+    /** Where each corner is, as whole numbers: `far` is 32767. */
+    packed,
+    far,
+    /** Which way each triangle looks. */
+    looks,
+    flat,
+    /** Whether the surface breaks at an edge that has both sides: a line in a drawing. */
+    sharp: (edge: number) => Math.max(alike(from[edge]!, otherFrom[edge]!), alike(to[edge]!, otherTo[edge]!)) < SHARP,
+    /** How alike the triangles on both sides look: 1 for one flat face. */
+    turn: (edge: number) => looks[left[edge]! * 3]! * looks[right[edge]! * 3]! + looks[left[edge]! * 3 + 1]! * looks[right[edge]! * 3 + 1]! + looks[left[edge]! * 3 + 2]! * looks[right[edge]! * 3 + 2]!,
+  };
+}
+
+/**
+ * The edges of `shape` where a line may run, as thin strips that the shader turns to the camera: a sharp edge
+ * always, one between two triangles of a round face only while it is the shape's outline. A strip has both ends of
+ * its edge, which way the faces on both sides look, and which of its four corners it is.
+ */
+export function edgesOf(shape: BufferGeometry): BufferGeometry {
+  const meets = meetsOf(shape);
+  const { count: made, from, to, left, right, places, packed, far, looks, flat } = meets;
   let kept: number[] = [];
   /** How strong the line of each edge is: 0 for one that shows only as an outline. */
   let hard: number[] = [];
   for (let edge = 0; edge < made; edge++) {
-    const [l, r] = [left[edge]! * 3, right[edge]! * 3];
-    if (r < 0) {
+    if (right[edge]! < 0) {
       kept.push(edge);
       hard.push(1);
       continue;
     }
-    const turn = looks[l]! * looks[r]! + looks[l + 1]! * looks[r + 1]! + looks[l + 2]! * looks[r + 2]!;
-    const sharp = Math.max(alike(from[edge]!, otherFrom[edge]!), alike(to[edge]!, otherTo[edge]!)) < SHARP;
+    const sharp = meets.sharp(edge);
     // Where a flat face runs into a round one, such as at a rounded corner: a fainter line, as in a CAD program.
     const soft = !sharp && flat[left[edge]!] !== flat[right[edge]!];
-    if (!sharp && !soft && turn > FLAT) continue;
+    if (!sharp && !soft && meets.turn(edge) > FLAT) continue;
     kept.push(edge);
     hard.push(sharp ? 1 : soft ? SOFT : 0);
   }

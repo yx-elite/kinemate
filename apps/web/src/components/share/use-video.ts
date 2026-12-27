@@ -1,6 +1,6 @@
 "use client";
 
-import { SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices, type VisualStyle } from "@kinemate/schema";
+import { type LiveStyle, SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fixed } from "@/components/motion/timeline/words";
@@ -50,7 +50,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const seconds = !camera ? 0 : camera.shots ? secondsOf(camera.shots) : times.cycle * Number(kept.cycles);
   const { shape, quality, frames } = kept;
   /** The style of the Look page, which the film has too until you choose another one, and the style it has now. */
-  const own: VisualStyle = set?.style ?? "shaded";
+  const own: LiveStyle = set?.style ?? "shaded";
   const shown = plain ? "shaded" : kept.style === "own" ? own : kept.style;
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 

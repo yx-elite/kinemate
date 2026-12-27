@@ -14,15 +14,36 @@ export const look = {
   // The builder is the one person who changes the machine now. Everyone else can only try a look.
   onlyBuilder: "Only the builder can save",
 
+  // A short note on the 3D view while the visual style is Ray traced: a picture that takes some seconds, made each time the view stands still.
+  rays: {
+    // The view moves, or has just stopped.
+    waiting: "Ray traced · starts when the view rests",
+    // Something shows that a ray traced picture can't have, so the usual view stays.
+    selected: "Ray traced · clear the selection to start",
+    cut: "Ray traced · remove the section to start",
+    // The handles on the factory's floor show while its settings are open.
+    factory: "Ray traced · close Factory settings to start",
+    // The first picture is on its way.
+    drawing: "Ray traced · drawing…",
+    // A picture shows, and a finer one is on its way.
+    finer: "Ray traced · {{percent}}%",
+    done: "Ray traced · done in {{seconds}} s",
+    failed: "Ray tracing failed. Realistic shows instead.",
+    // Saves the picture as a file.
+    save: "Save image",
+  },
+
   // What stands round the machine: its background and its light.
   scene: {
     title: "Scene",
     reset: "Reset scene",
-    // How the machine is drawn: in its colours with plain shading, as a line drawing, or as in a photo.
+    // How the machine is drawn: in its colours with plain shading, as a line drawing, as in a photo, or as a photo-like still that takes some seconds to draw.
     style: "Visual style",
-    styles: { shaded: "Shaded", outline: "Outline", realistic: "Realistic" },
-    // Under the three pictures, which can't be chosen then. A graphics chip is the part of a computer that draws 3D.
+    styles: { shaded: "Shaded", outline: "Outline", realistic: "Realistic", raytraced: "Ray traced" },
+    // Under the pictures, which can't be chosen then. A graphics chip is the part of a computer that draws 3D.
     styleNoChip: "Other styles need a graphics chip",
+    // Under the pictures too. WebGPU is how a browser gives a page the whole graphics chip; its name stays as it is.
+    raysNoChip: "Ray traced needs WebGPU and a newer graphics chip",
     background: "Background",
     backdrops: {
       // The app's own light or dark ground.
