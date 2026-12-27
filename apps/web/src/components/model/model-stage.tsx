@@ -223,7 +223,7 @@ export function ModelStage({
   const saveRays = async () => {
     const picture = await view.current?.saveRays();
     if (!picture) return;
-    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(picture), download: `${module.name}.png` });
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(picture), download: [module.name, "png"].join(".") });
     link.click();
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };

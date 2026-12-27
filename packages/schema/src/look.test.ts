@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filmHides } from "./film-hiding.ts";
-import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FACTORY_DEFAULTS, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, styledBy, SUNS, toursOf, walkOf } from "./look.ts";
+import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FACTORY_DEFAULTS, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, liveStyle, LookFile, Quality, styledBy, SUNS, toursOf, VisualStyle, walkOf } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -137,6 +137,12 @@ describe("styledBy", () => {
   it("is saved in the look file, and a style nobody made is refused", () => {
     expect(styledBy(LookFile.parse({ format: 1, style: { visual: "outline" } }).style)).toBe("outline");
     expect(LookFile.safeParse({ format: 1, style: { visual: "sketch" } }).success).toBe(false);
+  });
+});
+
+describe("liveStyle", () => {
+  it("has realistic stand in for ray traced, and leaves every other style as it is", () => {
+    expect(VisualStyle.options.map(liveStyle)).toEqual(["shaded", "outline", "realistic", "realistic"]);
   });
 });
 

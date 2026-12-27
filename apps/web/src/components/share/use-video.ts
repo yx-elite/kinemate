@@ -1,6 +1,6 @@
 "use client";
 
-import { type LiveStyle, SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices, } from "@kinemate/schema";
+import { type LiveStyle, SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fixed } from "@/components/motion/timeline/words";

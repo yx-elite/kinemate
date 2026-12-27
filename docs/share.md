@@ -19,7 +19,7 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Choice | What it does | At first |
 |---|---|---|
 | Version | The module as it is now, or a saved version | What the stage shows |
-| Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked. A computer with no graphics chip shows the file shaded | The Look page's |
+| Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked; Ray traced, which is a still, goes out as Realistic. A computer with no graphics chip shows the file shaded | The Look page's |
 | First view | The view the file opens on | The whole machine |
 | Motion | The cycle, with its player | On |
 | Saved views | The views you saved, with their names | On |

@@ -36,7 +36,7 @@ const HOLD_MS = 10;
 /** What was found of each shape: it takes a look at every triangle. */
 const timbers = new WeakMap<BufferGeometry, boolean>();
 /** Whether a brown shape is made of wood: a plank is much longer than wide, and a pallet is mostly gaps. A box fills the room it takes. */
-function isTimber(shape: BufferGeometry): boolean {
+export function isTimber(shape: BufferGeometry): boolean {
   const known = timbers.get(shape);
   if (known !== undefined) return known;
   if (!shape.boundingBox) shape.computeBoundingBox();

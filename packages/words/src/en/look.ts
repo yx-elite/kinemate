@@ -35,10 +35,10 @@ export const look = {
   scene: {
     title: "Scene",
     reset: "Reset scene",
-    // How the machine is drawn: in its colours with plain shading, as a line drawing, or as in a photo.
+    // How the machine is drawn: in its colours with plain shading, as a line drawing, as in a photo, or as a photo-like still that takes some seconds to draw.
     style: "Visual style",
     styles: { shaded: "Shaded", outline: "Outline", realistic: "Realistic", raytraced: "Ray traced" },
-    // Under the three pictures, which can't be chosen then. A graphics chip is the part of a computer that draws 3D.
+    // Under the pictures, which can't be chosen then. A graphics chip is the part of a computer that draws 3D.
     styleNoChip: "Other styles need a graphics chip",
     // Under the pictures too. WebGPU is how a browser gives a page the whole graphics chip; its name stays as it is.
     raysNoChip: "Ray traced needs WebGPU and a newer graphics chip",

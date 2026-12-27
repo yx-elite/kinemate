@@ -38,7 +38,8 @@ libraries that apps import.
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
   showcase tour, also through the tour's camera. `<ComparePreview>` shows two revisions of it in one
-  view. It draws in three visual styles (`src/styles`): shaded, outline and realistic. It never
+  view. It draws in four visual styles: shaded, outline and realistic (`src/styles`), and ray traced, a
+  still on the Look page (`@kinemate/viewer/rays`, which loads only when someone looks at one). It never
   touches the disk. Its scene is the workspace's frame: Z up, metres. See
   `docs/viewer.md`, also for how fast it is and how to measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,

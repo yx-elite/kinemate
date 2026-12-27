@@ -363,6 +363,9 @@ importers:
       eslint-plugin-i18next:
         specifier: ^6.1.5
         version: 6.1.5
+      oidn-weights:
+        specifier: 2.3.0-1
+        version: 2.3.0-1
       tailwindcss:
         specifier: 4.3.5
         version: 4.3.5
@@ -552,9 +555,6 @@ importers:
       oidn-webgpu:
         specifier: 0.7.1
         version: 0.7.1
-      oidn-weights:
-        specifier: 2.3.0-1
-        version: 2.3.0-1
       react:
         specifier: ^19
         version: 19.3.1

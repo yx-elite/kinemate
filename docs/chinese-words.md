@@ -67,7 +67,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | Fit to screen | 适合屏幕 | |
 | view (a saved view, a view of the machine) | 视图 | To view a version is 查看 |
 | background, lighting, material, quality | 背景、光照、材质、画质 | Quality of a voice model is 质量 |
-| visual style: shaded, outline, realistic | 视觉样式：着色、轮廓、真实 | |
+| visual style: shaded, outline, realistic, ray traced | 视觉样式：着色、轮廓、真实、光线追踪 | |
 | resolution (of a video) | 分辨率 | Never 画质: that is Quality on the Look page |
 | placement, section | 摆放、剖切 | |
 

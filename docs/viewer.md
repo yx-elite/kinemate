@@ -126,8 +126,9 @@ which machine it is, or what changed.
 | Shaded | The machine in its colours and materials, in the light you set | Everything |
 | Outline | A line drawing: the edges and outlines of every part, with hidden lines left out | The theme says light or dark. Of the backgrounds only Default and Factory. No light, no shadow |
 | Realistic | As in a photo: soft shadows, worn paint and metal, a floor that mirrors | Everything but the sharpness, which it sets itself. In the factory it is evening and the hall's own lamps are the light, so **Lighting** hides |
+| Ray traced | A still photo, made by following light. Only on the Look page, once the view rests | In the factory only **Brightness**. Elsewhere all but **Colours**. No quality setting |
 
-A setting a style has no use for doesn't show, and is kept for the other styles. Both new styles are Kinemate's own
+A setting a style has no use for doesn't show, and is kept for the other styles. Outline and Realistic are Kinemate's own
 shaders on three.js, in `packages/viewer/src/styles`: no other program and no download. That folder in short:
 
 - **The guide** (`guide.ts`) is drawn first: for each pixel, which part shows there, which way its face looks and how
@@ -157,6 +158,38 @@ Measured on 2026-12-27 with a palletizing cell of 10,264 parts in the factory, o
 | Realistic, Ultra | 2900 px wide, Retina | 39 | 79% |
 
 No weak PC has been measured yet.
+
+#### Ray traced
+
+A ray traced picture takes seconds, so it can't follow a camera that moves. The live view is drawn as Realistic all the time.
+Once it has rested for 0.35 s, a ray traced picture is laid over it. It is one click on the tile: the picture then gets finer by
+itself, three times (`PASSES` in `rays/index.ts`: 8, 32 and 80 rays a pixel).
+
+- **A note on the stage** says how far it is. **Save image** keeps the picture that shows as a PNG, as big as the 3D view.
+- **The live view comes back** as soon as anything changes, and stays while something shows that only it can draw: a selected
+  part, a section, a face marker, the factory's handles or a cycle that plays. The note says what to clear.
+- **What it needs:** WebGPU, and a graphics chip that gives a program 256 MB at once (`canTrace`). Without them the tile is off
+  and says why, and the machine shows as Realistic. If the chip refuses halfway, the note says so and Realistic stays.
+- **Everywhere else** it is Realistic (`liveStyle` in `@kinemate/schema`): on Model and Motion, in a shared file and in a video.
+- **Where the machine stands:** in the factory, lit by the hall's own lamps. In a room, on a round concrete stand in the photo of
+  it. With any other background, on paper in that background's colour (`paper` of `backdropOf`), as in a photo studio.
+
+`rays-view.ts` decides when to draw and lays the picture over the stage. It is small and part of the viewer. The ray tracer,
+`packages/viewer/src/rays`, is big, so it is a door of its own (`@kinemate/viewer/rays`) that only the Look page opens. In short:
+
+- **`copy.ts`** copies what shows, for the tracer has a graphics device of its own. **`shape.ts`** rounds sharp edges a little, so
+  they catch the light. **`skins.ts`** and **`floor.ts`** turn each finish into a surface, with no pictures to load. A brown part
+  is wood when it is long or full of gaps, and cardboard when not (`isTimber`).
+- **`grade.ts`** turns light into colours. A place is graded as a photo; a studio keeps every colour true.
+- **Three packages** do the rest: `three-gpu-pathtracer` follows the light, and `oidn-webgpu` takes the noise out, with weights of
+  `oidn-weights` that the app serves itself from `public/rays`. A test fails when those differ from the package's.
+- **`patches/three-gpu-pathtracer@0.0.31.patch`** mends two things that break with this three.js: shader code that got lost, and
+  pictures of materials that were packed again for every ray. Look at both when you update either package.
+- **A browser may empty a WebGPU canvas** once it is on the screen, as Safari does. So saving draws the picture again and
+  copies it in one go.
+
+On an Apple M4 in Chrome, the palletizing cell in the factory at 1920 × 1000 shows its first picture after 12 s and is done after
+50 s. No Windows PC has been measured yet.
 
 ### Background
 
