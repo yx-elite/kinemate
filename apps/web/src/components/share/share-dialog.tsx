@@ -86,7 +86,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
             ) : !film ? (
               <LivePreview share={share} />
             ) : (
-              video.set && video.camera && <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} camera={video.camera} timing={video.timing} onTourSeconds={video.tellTourSeconds} closed={closed} />
+              video.set && video.camera && <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} style={video.style.shown} onPlain={video.tellPlain} camera={video.camera} timing={video.timing} onTourSeconds={video.tellTourSeconds} closed={closed} />
             )}
           </div>
         }

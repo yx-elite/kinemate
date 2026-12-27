@@ -12,7 +12,7 @@ const motion = {
   ],
 } as unknown as PlayedMotion;
 const times = timing(motion.steps);
-const set: FilmSet = { revision: "rev01", tours: [{ id: "film" }], playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" }, views: [{ id: "film", name: "Drive end" }] } as unknown as FilmSet["playback"] };
+const set: FilmSet = { revision: "rev01", style: "shaded", tours: [{ id: "film" }], playback: { motion, name: "Lifter", placement: { up: "z", front: "-y" }, views: [{ id: "film", name: "Drive end" }] } as unknown as FilmSet["playback"] };
 const hidingOf = (shot?: TourShot) => filmHides({ hides: ["Line/Fence"] }, shot);
 const own: TourShot[] = [
   { id: "a", title: "All", from: [0, -1, 1], move: "orbit", seconds: 3.5, at: 0 },

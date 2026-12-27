@@ -31,12 +31,12 @@ type View = RefObject<PreviewHandle | null>;
  * `playback` and in the 3D model at `src`, which is there once it is unpacked.
  */
 export function CustomerPage({ playback, src, state, onState }: { playback: Playback; src: string | undefined; state: PreviewState; onState: (state: PreviewState) => void }) {
-  const { name, version, motion, grid, plays, opens, views, watermark, theme } = playback;
+  const { name, version, motion, grid, plays, opens, views, watermark, theme, style } = playback;
   const view = useRef<PreviewHandle>(null);
   const [drawn, setDrawn] = useState<Drawn>();
   const dark = useDark();
   const phone = usePhone();
-  const backdrop = backdropOf(playback.background, dark);
+  const backdrop = backdropOf(playback.background, dark, drawn?.plain ? "shaded" : style);
   useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
   useEffect(() => {
     document.documentElement.dataset.theme = theme ?? "system";
@@ -67,6 +67,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
               src={src}
               label={t("share.page.machine", { name })}
               playback={playback}
+              style={style}
               backdrop={backdrop}
               // What a preview hides is not in the file.
               gone
@@ -105,7 +106,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
           </div>
         )}
         {watermark && (
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className={cn("on-stage focus-ring absolute right-4 bottom-3 flex h-9 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground", player && "max-md:bottom-17")}>
+          <a href={REPO_URL} target="_blank" rel="noreferrer" className={cn("on-stage veil focus-ring absolute right-3 bottom-4 flex h-7 items-center gap-1.5 px-2.5 text-xs", player && "max-md:bottom-17")}>
             <Mark theme={backdrop.dark ? "dark" : "light"} size={14} decorative />
             {t("share.page.madeWith")}
           </a>

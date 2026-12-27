@@ -1,4 +1,4 @@
-import { ArrowChoices, Background, Light, Materials, Quality, SavedViews, Tours } from "@kinemate/schema";
+import { ArrowChoices, Background, Light, Materials, Quality, SavedViews, Style, Tours } from "@kinemate/schema";
 import { readLook } from "@kinemate/workspace";
 import { z } from "zod";
 import { keptTours } from "@/lib/tours";
@@ -14,13 +14,13 @@ const chosen = <T extends z.ZodType>(shape: T) => shape.nullable().optional();
 
 /**
  * Saves what the builder chose for how the module shows, for the window that builds: the light,
- * the quality, the background, the materials, the saved views, the arrow choices, the tours, or several. Null
- * takes a choice back. What the request leaves out stays as it is. `on` is the module's last switch when
+ * the quality, the background, the visual style, the materials, the saved views, the arrow choices, the tours, or
+ * several. Null takes a choice back. What the request leaves out stays as it is. `on` is the module's last switch when
  * the page read it (`switchMark`): a save made before a restore or an update is refused after it. A run of
  * Kinora's going on there gets the camera line of a changed tour.
  */
 export const POST = builderChangeRoute(
-  { on: z.string().optional(), light: chosen(Light), quality: chosen(Quality), background: chosen(Background), materials: chosen(Materials), views: chosen(SavedViews), arrows: chosen(ArrowChoices), tours: chosen(Tours) },
+  { on: z.string().optional(), light: chosen(Light), quality: chosen(Quality), background: chosen(Background), style: chosen(Style), materials: chosen(Materials), views: chosen(SavedViews), arrows: chosen(ArrowChoices), tours: chosen(Tours) },
   async (module, window, { on, tours, ...others }) => {
     const change = { ...others, tours: tours && (keptTours(tours) ?? null) };
     const saved = await helperBuilders().changeLook(module, window, (look) => ({

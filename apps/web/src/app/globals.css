@@ -322,6 +322,10 @@
 @utility pick {
   @apply focus-ring;
   border-radius: var(--radius-lg);
+  /* Its own corner is 4 px further out than its picture's, so the two stay parallel. */
+  &:has(.tile-picture) {
+    border-radius: var(--radius-xl);
+  }
   &:hover {
     background-color: var(--km-hover);
   }
@@ -849,6 +853,12 @@
   width: 24px;
   height: 24px;
   border-radius: var(--radius-md);
+  background-color: var(--km-hover);
+}
+
+/* A square picture you choose, such as a background or a visual style. Rounder than a small tile, because it is bigger. */
+@utility tile-picture {
+  border-radius: calc(var(--radius-xl) - 4px);
   background-color: var(--km-hover);
 }
 

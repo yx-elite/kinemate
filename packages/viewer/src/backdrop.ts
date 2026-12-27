@@ -1,5 +1,5 @@
 import { backdrops } from "@kinemate/design/tokens";
-import { type Background, backedBy, type FactoryLayout, laidOutBy } from "@kinemate/schema";
+import { type Background, backedBy, type FactoryLayout, laidOutBy, type VisualStyle } from "@kinemate/schema";
 import type { CSSProperties } from "react";
 import type { Floor } from "./floor-disc.ts";
 
@@ -18,12 +18,16 @@ function looksDark(colour: string) {
  * the light ones: the theme decides, unless the background itself is light or dark. With `scene`,
  * the 3D view draws the scene's photo behind the machine, and with `floor` a round floor under it.
  * With `factory` it builds a factory hall around the machine, a light one, laid out so.
+ *
+ * The outline is a drawing with a ground of its own, in the colours of the theme: of all backgrounds only the
+ * factory shows in it. The realistic factory is one at dusk, so it counts as dark.
  */
-export function backdropOf(background: Background | undefined, dark: boolean): { style?: CSSProperties; dark: boolean; scene: boolean; floor: Floor | null; factory: FactoryLayout | null } {
+export function backdropOf(background: Background | undefined, dark: boolean, visual: VisualStyle = "shaded"): { style?: CSSProperties; dark: boolean; scene: boolean; floor: Floor | null; factory: FactoryLayout | null } {
   const { backdrop, colour, factory } = backedBy(background);
   const none = { scene: false, floor: null, factory: null };
+  if (visual === "outline") return { ...none, dark, factory: backdrop === "factory" ? laidOutBy(factory) : null };
   if (backdrop === "page" || backdrop === "scene") return { ...none, dark, scene: backdrop === "scene" };
-  if (backdrop === "factory") return { ...none, dark: false, factory: laidOutBy(factory) };
+  if (backdrop === "factory") return { ...none, dark: visual === "realistic", factory: laidOutBy(factory) };
   if (backdrop === "colour") return { ...none, style: { background: colour }, dark: looksDark(colour) };
   const made = backdrops[backdrop];
   return { ...none, style: { background: made.css }, dark: made.tone === "dark", floor: made.floor };

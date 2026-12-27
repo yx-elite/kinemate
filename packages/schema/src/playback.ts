@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { Belt, Group, MotionStep, Station } from "./ai-run.ts";
 import { Box } from "./cache.ts";
-import { Background, Light, Materials, Quality, SavedView } from "./look.ts";
+import { Background, Light, Materials, Quality, SavedView, VisualStyle } from "./look.ts";
 import type { MotionFile } from "./motion.ts";
 import { Placement } from "./placement.ts";
 
@@ -61,6 +61,8 @@ export const Playback = z.object({
   plays: z.boolean(),
   /** Always light or always dark. Left out, the page follows the computer it opens on. */
   theme: z.enum(["light", "dark"]).optional(),
+  /** Left out, the machine is shaded. An older player shows it so too. */
+  style: VisualStyle.optional(),
   light: Light.optional(),
   quality: Quality.optional(),
   background: Background.optional(),

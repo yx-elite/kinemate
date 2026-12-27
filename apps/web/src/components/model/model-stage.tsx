@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Tours, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -116,6 +116,7 @@ export function ModelStage({
   light: savedLight,
   quality: savedQuality,
   background: savedBackground,
+  style: savedStyle,
   materials: savedMaterials,
   views: savedViews,
   arrows: savedArrows,
@@ -137,6 +138,8 @@ export function ModelStage({
   quality?: Quality;
   /** The background the builder chose, if any. */
   background?: Background;
+  /** The visual style the builder chose, if any. */
+  style?: Style;
   /** The materials the builder chose, if any. */
   materials?: Materials;
   /** The views the builder saved, if any. */
@@ -197,6 +200,7 @@ export function ModelStage({
   const light = useChoice<Light>(lookApi, "light", savedLight, canEdit, history);
   const quality = useChoice<Quality>(lookApi, "quality", savedQuality, canEdit, history);
   const background = useChoice<Background>(lookApi, "background", savedBackground, canEdit, history);
+  const style = useChoice<Style>(lookApi, "style", savedStyle, canEdit, history);
   const materials = useChoice<Materials>(lookApi, "materials", savedMaterials, canEdit, history);
   const views = useChoice<SavedViews>(lookApi, "views", savedViews ?? NO_VIEWS, canEdit, history);
   const arrowChoices = useChoice<ArrowChoices>(lookApi, "arrows", savedArrows ?? NO_ARROWS, canEdit, history);
@@ -204,13 +208,13 @@ export function ModelStage({
   const [found, setFound] = useState<FoundMaterials>();
   /** Whether the round handles on the factory floor show: while the factory's settings do. */
   const [factoryHandles, setFactoryHandles] = useState(false);
-  const lookChoices = [light, quality, background, materials];
+  const lookChoices = [light, quality, background, style, materials];
   const lookStates = lookChoices.map((choice) => choice.state);
   /** Saving while any is on its way, and only tried while any differs from the file. */
   const lookState = lookStates.includes("saving") ? "saving" : lookStates.includes("trying") ? "trying" : "saved";
-  const backdrop = backdropOf(background.chosen, dark);
   /** How the 3D view draws the picture now. */
   const [drawn, setDrawn] = useState<Drawn>();
+  const backdrop = backdropOf(background.chosen, dark, drawn?.plain ? "shaded" : styledBy(style.chosen));
   useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
   const { selected, select } = useSelection(part);
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
@@ -506,7 +510,7 @@ export function ModelStage({
     nameOf,
     asked: tourWaits,
     leads: canEdit,
-    look: useMemo(() => JSON.stringify([light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]), [light.chosen, background.chosen, materials.chosen, quality.chosen, placement.placed]),
+    look: useMemo(() => JSON.stringify([light.chosen, background.chosen, style.chosen, materials.chosen, quality.chosen, placement.placed]), [light.chosen, background.chosen, style.chosen, materials.chosen, quality.chosen, placement.placed]),
   });
   /** What the tour's film hides. While the stage shows that, the parts tree, the menus and the keys are about the film, else about what you hid for yourself. */
   const film = useFilmHiding({ showcase, camera: cameraLine, nodes: tree?.nodes ?? NO_NODES, mine: hiding, canEdit });
@@ -567,6 +571,8 @@ export function ModelStage({
       onLight={light.change}
       background={background.chosen}
       onBackground={background.change}
+      style={style.chosen}
+      onStyle={style.change}
       materials={materials.chosen}
       onMaterials={materials.change}
       found={found}
@@ -679,6 +685,7 @@ export function ModelStage({
             onFaceHover={facePick.onHover}
             light={light.chosen}
             quality={quality.chosen}
+            style={styledBy(style.chosen)}
             materials={materials.chosen}
             onMaterials={setFound}
             onDrawn={setDrawn}

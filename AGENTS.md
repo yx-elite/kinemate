@@ -38,7 +38,8 @@ libraries that apps import.
 - `packages/viewer/`: the 3D view in the browser (`@kinemate/viewer`), with three.js.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
   showcase tour, also through the tour's camera. `<ComparePreview>` shows two revisions of it in one
-  view. It never touches the disk. Its scene is the workspace's frame: Z up, metres. See
+  view. It draws in three visual styles (`src/styles`): shaded, outline and realistic. It never
+  touches the disk. Its scene is the workspace's frame: Z up, metres. See
   `docs/viewer.md`, also for how fast it is and how to measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
   what stays, and short codes in place of part names. See `docs/share.md`
@@ -519,7 +520,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       the light wash over a shot Kinora wants to change, with its number, while the change waits.
     - `point-mark`: a point of a camera's walk, by its number, on the floor of the machine and in the Shot panel: a
       dark 22 px square with a light edge, the same in both themes, so it reads on floor and steel alike.
-    - `tile`: the small square behind an icon of a list, such as in Search.
+    - `tile`: the small square behind an icon of a list, such as in Search. `tile-picture` is a square picture you choose,
+      such as a background, with a 12 px corner.
     - `tag`: small chips such as "Soon", through `<Tag>`, in the main font, 11 px. Never for keys. `tag-menu` is one you
       click for a menu, such as "Whole tour" in the title of the parts: its words are in the full text colour. It
       stands there in the place of the count while the stage shows the film, so the title never gets a second row. In

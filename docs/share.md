@@ -19,6 +19,7 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Choice | What it does | At first |
 |---|---|---|
 | Version | The module as it is now, or a saved version | What the stage shows |
+| Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked. A computer with no graphics chip shows the file shaded | The Look page's |
 | First view | The view the file opens on | The whole machine |
 | Motion | The cycle, with its player | On |
 | Saved views | The views you saved, with their names | On |
@@ -26,9 +27,9 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Watermark | "Made with Kinemate", small in a corner. It opens Kinemate's page | On |
 | Leave out | Parts that stay out of the file: none, those that the main tour hides in the whole tour, or those you hid for yourself in the 3D view | Hidden in main tour |
 | Autoplay | The cycle runs as soon as the file opens | On |
-| Detail | Full, or the simpler 3D model, within 3 mm of the real one | Full |
 | Background | As on the Look page, or nothing | From Look page |
 | Colours | The customer's own light or dark, or always one of them | Viewer's system |
+| Detail | Full, or the simpler 3D model, within 3 mm of the real one | Full |
 
 The last four stand under **Advanced**, which is folded at first. The version, the first view and the
 file's name belong to one machine. The rest is kept for the next file, in `share` of `settings.json`.
@@ -51,16 +52,17 @@ foot, beside **Save file**, and so does how far a file is and where it went.
 | Choice | What it does | At first |
 |---|---|---|
 | Version | As for the HTML file | What the stage shows |
-| Shape | 16:9, 9:16 or 1:1 | 16:9 |
+| Visual style | As for the HTML file, but its own choice. Off on a computer with no graphics chip: there the video is shaded | The Look page's |
 | Camera | One of the showcase tours, each with its length, the start view or a saved view | The main tour |
 | Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
 | Skip time without a shot | Leaves out what no shot of the tour shows. Off, the camera stays on the shot before | On |
 | Length | In place of the speed, for a camera that stands still: 1, 2 or 3 cycles | 1 cycle |
+| Shape | 16:9, 9:16 or 1:1 | 16:9 |
 | Fasteners, Watermark | The same choice as for the HTML file | Off, on |
-| Quality | 1080p or 4K: the pixels along the short side | 1080p |
-| Frame rate | 24, 30, 60 or 120 pictures a second | 60 |
 | Background | The same choice as for the HTML file | From Look page |
 | Colours | Light or dark | The theme you look at |
+| Resolution | 1080p or 4K: the pixels along the short side | 1080p |
+| Frame rate | 24, 30, 60 or 120 pictures a second | 60 |
 
 The last four stand under **Advanced**. The camera belongs to one machine. The rest is kept in `video` of
 `settings.json`, and what both formats have in `share`.

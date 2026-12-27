@@ -97,8 +97,8 @@ one tab each for the scene (light and background), the materials and the quality
 The X at the right of the card's title closes it and goes to the Model page, as the Model tab
 does.
 
-- The ready-made choices come first: six scenes, four places for the sun, and one slider for
-  brightness. Everything else is folded under **Advanced**.
+- The visual style comes first, then the ready-made choices: backgrounds, six rooms of light, four places for the sun, and
+  one slider for brightness. Everything else is folded under **Advanced**.
 - In the window that builds, each change is saved for everyone 0.4 s after the last one, so a
   slider you drag saves once. The chip at the top says "Saving" and then "Saved". Going to another
   page, saving a version and closing the window save it at once.
@@ -114,6 +114,49 @@ does.
   double-click sets it back. Your browser remembers the width.
 - A choice of a few, such as the sun, fills the panel's width. Every word gets the same room
   around it, so the gaps between the words match.
+
+### Visual style
+
+**Visual style** on the Scene tab says how the machine is drawn. It is saved in `look.json` under `style`, and shows on
+Model, Look and Motion, in a shared file and in a video. The Overview, the tiles and Compare are always shaded: they show
+which machine it is, or what changed.
+
+| Style | What you see | What the settings change |
+| --- | --- | --- |
+| Shaded | The machine in its colours and materials, in the light you set | Everything |
+| Outline | A line drawing: the edges and outlines of every part, with hidden lines left out | The theme says light or dark. Of the backgrounds only Default and Factory. No light, no shadow |
+| Realistic | As in a photo: soft shadows, worn paint and metal, a floor that mirrors | Everything but the sharpness, which it sets itself. In the factory it is evening and the hall's own lamps are the light, so **Lighting** hides |
+
+A setting a style has no use for doesn't show, and is kept for the other styles. Both new styles are Kinemate's own
+shaders on three.js, in `packages/viewer/src/styles`: no other program and no download. That folder in short:
+
+- **The guide** (`guide.ts`) is drawn first: for each pixel, which part shows there, which way its face looks and how
+  far away it is. Both styles read it.
+- **The lines are shapes, not a filter.** `edgesOf` (`edges.ts`) works out once for each shape where a line can run: a
+  sharp edge always, a round face only where it is the outline. Each line is a thin strip that the graphics chip turns to
+  the camera, so it is as wide and as smooth on every screen. A line is left out where the guide has something before it.
+- **Realistic** (`realistic.ts`) draws the parts with the light of the stage, and adds what a photo has: shade in corners and
+  under things (`shaders.ts`), wear and dust from where a part stands (`surface.ts`, with no pictures to load), the floor's
+  mirror, the hall in the evening (`dusk.ts`), a soft glow round lamps, and a little sharpening.
+- **A resting view gets finer.** Each new picture is taken a part of a pixel aside and added to those before it: 12 for an
+  outline, and 24, 40 or 72 for Realistic at Standard, High or Ultra (`RESTS` in `styles.ts`). That takes about a second. Then nothing
+  is drawn any more. They are added as the eye sees them, not as raw light: else thin wires fade away.
+- **A moving view** is one picture a frame, mixed with the ones before it so that it doesn't shimmer. The pixels it can't
+  afford go as described under [Quality](#quality), but Realistic keeps its pixels for longer: it takes some off only under 34
+  pictures a second (`DETAILED` in `pace.ts`). It is softer than a resting one on every computer.
+- **A film** never blurs: each of its pictures is drawn at twice its size, four times over.
+- What marks something, such as the selection, a handle or an arrow, is drawn over the finished picture, so it looks the same in every style.
+- **Without a graphics chip** every style is drawn shaded. The tiles are off and say why, and the saved choice stays
+  for computers that can draw it.
+
+Measured on 2026-12-27 with a palletizing cell of 10,264 parts in the factory, on an Apple M4 in Chrome, while the view turns:
+
+| Style | Screen | Pictures a second | Share of the pixels along a side |
+| --- | --- | --- | --- |
+| Realistic, Ultra | 1450 px wide, plain | 58 | 100% |
+| Realistic, Ultra | 2900 px wide, Retina | 39 | 79% |
+
+No weak PC has been measured yet.
 
 ### Background
 
@@ -202,7 +245,8 @@ Nothing is downloaded, and nothing but the choices is saved.
   side is a plain wall. A gate's builder also says where its opening is, and `shell` builds that
   side's wall in pieces around it: a real hole, through which you see the yard fade into the haze.
   The first gate adds 3 draws (the posts' stripes, the bollards and the yard); a second gate adds none.
-- The floor is grey concrete with yellow lines, or epoxy with green walkways.
+- The floor is grey concrete with yellow lines, or epoxy: a smooth paint in the colour you choose under **Floor colour**, grey at
+  first. Its lines are green, or yellow or white where green wouldn't show on that colour (`paintFloor` in `hall.ts`).
 - The overhead crane looks like a real one. A yellow girder sits on two end trucks with wheels and
   motors. They run on dark steel beams held by the columns. The girder runs over the tallest racks,
   above the aisle in front of the back racks. An electric hoist with a rope drum hangs under it.
@@ -256,7 +300,7 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   glides or the machine steps aside for a panel, in the tour, and while the cycle plays. So
   Ultra or a sharpness above 1× looks the same in a still picture, and moves smoothly. On the 220 MB full line at Ultra and
   2× sharpness, on an Apple M4 at Retina size, turning went from 17 to 48 pictures a second.
-- **Less sharp only where it must be.** A moving picture that stays under 50 pictures a second is drawn with fewer
+- **Less sharp only where it must be.** A moving picture that stays under 50 pictures a second (34 in the realistic style) is drawn with fewer
   pixels, down to 0.6 of its sharpness along each side (`createEase` in `pace.ts`). It judges ten pictures at a time. When
   fewer pixels don't make it faster, the time goes elsewhere, such as into a slow screen, so it gives them back. It
   starts over for another machine, quality or a view of quite another size. Not without a graphics chip, where the time goes into triangles.

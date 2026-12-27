@@ -45,13 +45,13 @@ type Colour = { label: string; value: string; onChange: (colour: string) => void
  * A colour well, named for screen readers. A click opens our own picker, the same on every system:
  * a grid of ready colours, a spectrum and sliders for any other, the machine's own colours in a strip,
  * and the colour as hex to type or paste, beside the eyedropper where the browser has one. Every
- * change shows at once.
+ * change shows at once. `disabled`, the colour shows but can't change.
  */
-export function ColourInput({ label, value, onChange, className }: Colour & { className?: string }) {
+export function ColourInput({ label, value, onChange, className, disabled }: Colour & { className?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
-      <PopoverTrigger aria-label={label} className={cn("field focus-ring h-6 w-11 shrink-0 cursor-pointer p-0.5", className)}>
+      <PopoverTrigger aria-label={label} disabled={disabled} className={cn("field focus-ring h-6 w-11 shrink-0 cursor-pointer p-0.5 disabled:cursor-default disabled:opacity-50", className)}>
         <span aria-hidden className="swatch block size-full" style={{ background: value }} />
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" aria-label={label} className="w-72 gap-3 px-3 pt-0 pb-3">

@@ -30,7 +30,7 @@ const tabs = (): Choice<Tab>[] => [
   { value: "quality", label: t("look.quality.title") },
 ];
 
-type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" | "onFactoryOpen"> &
+type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" | "onFactoryOpen" | "plain"> &
   Omit<Parameters<typeof MaterialsSettings>[0], "onChange" | "onPoint" | "state"> &
   Omit<Parameters<typeof QualitySettings>[0], "onChange" | "state"> & {
     onMaterials: Parameters<typeof MaterialsSettings>[0]["onChange"];
@@ -59,7 +59,7 @@ export function LookTitle() {
  * around it, what its parts are made of and how fine it is drawn, one tab each. The foot says
  * whether what you see is saved. Selecting a part opens its material.
  */
-export function LookPanel({ light, onLight, background, onBackground, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, onFactoryHandles, onPointMaterial, state, viewingWhy, titled = true, closeHref, className }: Props) {
+export function LookPanel({ light, onLight, background, onBackground, style, onStyle, materials, onMaterials, found, selected, copies, quality, onQuality, drawn, onFactoryHandles, onPointMaterial, state, viewingWhy, titled = true, closeHref, className }: Props) {
   // A part selected before the panel opens, such as from the part's card, opens on its material.
   const [tab, setTab] = useState<Tab>(selected === null ? "scene" : "materials");
   const { side } = usePanel();
@@ -98,7 +98,7 @@ export function LookPanel({ light, onLight, background, onBackground, materials,
         </div>
         {/* The foot of every tab says why a look you try isn't saved. */}
         <TryingWhy value={viewingWhy}>
-          {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} state={state} />}
+          {tab === "scene" && <SceneSettings light={light} onLight={onLight} background={background} onBackground={onBackground} style={style} onStyle={onStyle} plain={drawn?.plain ?? false} factoryOpen={factoryOpen} onFactoryOpen={setFactoryOpen} state={state} />}
           {tab === "materials" && <MaterialsSettings materials={materials} onChange={onMaterials} found={found} selected={selected} copies={copies} onPoint={onPointMaterial} state={state} />}
           {tab === "quality" && <QualitySettings quality={quality} onChange={onQuality} drawn={drawn} state={state} />}
         </TryingWhy>

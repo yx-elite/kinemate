@@ -6,7 +6,7 @@ import { type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, 
 import { modulePaths } from "@kinemate/workspace";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
-import { ask, choose, freshLine, openAndBuild, ready } from "./helpers";
+import { ask, choose, freshLine, openAndBuild, ready, reportGraphics } from "./helpers";
 import { conveyor, makeConveyor } from "./motion-page";
 
 const line = freshLine("sharing");
@@ -332,6 +332,35 @@ test("the parts you hid in the 3D view stay out of a shared file only when you s
   await expect(leftOut(page)).toHaveCount(1);
   await expect.poll(hides).toBeGreaterThan(whole);
   expect(await saveFile(page, "Infeed 2.html")).toBeLessThan(big);
+});
+
+test("a shared file has the visual style of the Look page until you choose another, also on a computer that can't draw it", { tag: ["@sharing", "@look"] }, async ({ page }) => {
+  await reportGraphics(page, "SwiftShader");
+  await importConveyor(page);
+  const { look } = modulePaths(line.workspace.path, "infeed");
+  await writeFile(look, JSON.stringify({ format: 1, style: { visual: "outline" } }));
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await openShare(page);
+  const style = shareWindow(page).getByRole("button", { name: /^Visual style: / });
+  const styleIn = async (name: string) => /"style":"(\w+)"/.exec(await readFile(path.join(exportsFolder(), name), "utf8"))?.[1];
+  await expect(style).toHaveAccessibleName("Visual style: Outline");
+  await saveFile(page, "Infeed.html");
+  expect(await styleIn("Infeed.html")).toBe("outline");
+
+  await openShare(page);
+  await style.click();
+  await page.getByRole("menuitemradio", { name: "Realistic" }).click();
+  await expect(style).toHaveAccessibleName("Visual style: Realistic");
+  await saveFile(page, "Infeed 2.html");
+  expect(await styleIn("Infeed 2.html")).toBe("realistic");
+  // The Look page keeps its own.
+  expect(JSON.parse(await readFile(look, "utf8")).style).toEqual({ visual: "outline" });
+
+  // A video is drawn here, so with no graphics chip it is shaded.
+  await openShare(page);
+  await shareWindow(page).getByRole("radio", { name: "Video", exact: true }).click();
+  await expect(style).toHaveAccessibleName("Visual style: Shaded");
+  await expect(style).toBeDisabled();
 });
 
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {

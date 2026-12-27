@@ -24,4 +24,16 @@ describe("backdropOf", () => {
     expect(backdropOf({ backdrop: "factory" }, true).factory).not.toBeNull();
     expect(backdropOf({ backdrop: "scene" }, true)).toEqual({ dark: true, scene: true, floor: null, factory: null });
   });
+
+  it("gives the outline a ground of its own in the page's theme, and of all backgrounds only the factory", () => {
+    for (const dark of [true, false]) {
+      expect(backdropOf({ backdrop: "colour", colour: "#c02040" }, dark, "outline")).toEqual({ dark, scene: false, floor: null, factory: null });
+      expect(backdropOf({ backdrop: "factory" }, dark, "outline")).toMatchObject({ dark, factory: expect.any(Object) });
+    }
+  });
+
+  it("makes the realistic factory a dark one, and leaves the other backgrounds as they are", () => {
+    expect(backdropOf({ backdrop: "factory" }, false, "realistic").dark).toBe(true);
+    expect(backdropOf({ backdrop: "studio-soft" }, true, "realistic")).toEqual(backdropOf({ backdrop: "studio-soft" }, true));
+  });
 });

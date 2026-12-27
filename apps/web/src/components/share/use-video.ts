@@ -1,6 +1,6 @@
 "use client";
 
-import { SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
+import { SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices, type VisualStyle } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
 import { fixed } from "@/components/motion/timeline/words";
@@ -31,6 +31,8 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const kept = saved.choices.video;
   /** The camera you picked. At first it is the main tour, once that is known. */
   const [picked, setPicked] = useState<string>();
+  /** Whether this computer has no graphics chip: it draws every film shaded. */
+  const [plain, setPlain] = useState(false);
   const newest = useRef(share);
   useEffect(() => {
     newest.current = share;
@@ -47,6 +49,9 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const secondsOf = (shots: readonly TourShot[]) => (cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips));
   const seconds = !camera ? 0 : camera.shots ? secondsOf(camera.shots) : times.cycle * Number(kept.cycles);
   const { shape, quality, frames } = kept;
+  /** The style of the Look page, which the film has too until you choose another one, and the style it has now. */
+  const own: VisualStyle = set?.style ?? "shaded";
+  const shown = plain ? "shaded" : kept.style === "own" ? own : kept.style;
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 
   /** Whether this browser can make each format it was asked about. */
@@ -92,6 +97,8 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     timing: times,
     seconds,
     tellTourSeconds: (found: number) => setCut({ of: camera?.shots, skips: kept.skips, seconds: found }),
+    style: { own, shown, plain },
+    tellPlain: setPlain,
     format,
     /** Why a video can't be made with these choices here. */
     cannot,

@@ -163,7 +163,7 @@ export type Zone = z.infer<typeof Zone>;
 export const Fill = z.enum(["empty", "half", "full"]);
 export type Fill = z.infer<typeof Fill>;
 
-/** The factory's floor: grey concrete with yellow lines, or a green epoxy floor with walkways. */
+/** The factory's floor: grey concrete with yellow lines, or epoxy, a smooth paint in the colour you choose. */
 export const FactoryFloor = z.enum(["concrete", "epoxy"]);
 export type FactoryFloor = z.infer<typeof FactoryFloor>;
 
@@ -187,16 +187,18 @@ export const Factory = z
     levels: z.number().int().min(FACTORY_LIMITS.levels.min).max(FACTORY_LIMITS.levels.max),
     fill: Fill,
     floor: FactoryFloor,
+    /** The colour of the epoxy floor. Kept while the floor is concrete. */
+    epoxy: Colour,
     crane: z.boolean(),
   })
   .partial();
 export type Factory = z.infer<typeof Factory>;
 
 /** A factory with every setting filled in. */
-export type FactoryLayout = { space: number; zones: Record<FactorySide, Zone>; levels: number; fill: Fill; floor: FactoryFloor; crane: boolean };
+export type FactoryLayout = { space: number; zones: Record<FactorySide, Zone>; levels: number; fill: Fill; floor: FactoryFloor; epoxy: string; crane: boolean };
 
 /** The factory nobody has changed: racks on three sides, open at the front, where the camera starts. */
-export const FACTORY_DEFAULTS: FactoryLayout = { space: 4, zones: { left: "racks", right: "racks", back: "racks", front: "open" }, levels: 4, fill: "half", floor: "concrete", crane: false };
+export const FACTORY_DEFAULTS: FactoryLayout = { space: 4, zones: { left: "racks", right: "racks", back: "racks", front: "open" }, levels: 4, fill: "half", floor: "concrete", epoxy: "#8b9391", crane: false };
 
 /** The factory as it shows: the choices, then the defaults. */
 export const laidOutBy = (factory: Factory = {}): FactoryLayout => ({ ...FACTORY_DEFAULTS, ...factory, zones: { ...FACTORY_DEFAULTS.zones, ...factory.zones } });
@@ -214,6 +216,20 @@ export const BACKGROUND_DEFAULTS = { backdrop: "page", colour: "#dfe3ea" } as co
 
 /** The background as it shows: the choices, then the defaults. */
 export const backedBy = (background: Background = {}): Required<Omit<Background, "factory">> & Pick<Background, "factory"> => ({ ...BACKGROUND_DEFAULTS, ...background });
+
+/**
+ * How the machine is drawn: `shaded` in the colours and light of the Look page, `outline` as a line drawing,
+ * or `realistic` as in a photo, with soft shadows, worn surfaces and a floor that mirrors.
+ */
+export const VisualStyle = z.enum(["shaded", "outline", "realistic"]);
+export type VisualStyle = z.infer<typeof VisualStyle>;
+
+/** The visual style someone chose. Absent, `styledBy` says which one shows. */
+export const Style = z.object({ visual: VisualStyle }).partial();
+export type Style = z.infer<typeof Style>;
+
+/** The visual style that shows: the choice, or shaded. */
+export const styledBy = (style: Style = {}): VisualStyle => style.visual ?? "shaded";
 
 /** What a part is made of, as someone chose it. Kinemate's own guess from the CAD colour is never saved. */
 export const Finish = z.enum(["aluminium", "steel", "polished", "paint", "plastic", "rubber", "glass", "checker-plate", "light-beam"]);
@@ -599,6 +615,8 @@ export const LookFile = z.preprocess(severalTours, z.object({
   quality: Quality.optional(),
   /** The background the builder chose. Absent, or a setting absent in it: `backedBy` fills it in. */
   background: Background.optional(),
+  /** The visual style the builder chose. Absent: shaded. */
+  style: Style.optional(),
   /** The materials the builder chose. Absent, or a part absent in it: its CAD colour decides. */
   materials: Materials.optional(),
   /** The builder's answers about fasteners. Absent, or a part absent in it: what Kinemate found decides. */

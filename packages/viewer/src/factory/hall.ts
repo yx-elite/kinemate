@@ -1,6 +1,6 @@
 import { stageFactory } from "@kinemate/design/tokens";
-import type { FactoryFloor, FactorySide } from "@kinemate/schema";
-import { CircleGeometry, Color, CylinderGeometry, FrontSide, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
+import { FACTORY_DEFAULTS, type FactoryFloor, type FactorySide } from "@kinemate/schema";
+import { CircleGeometry, Color, CylinderGeometry, FrontSide, Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, PlaneGeometry, Shape, ShapeGeometry, Vector2, Vector3 } from "three";
 import { benchKit } from "./bench.ts";
 import { cabinetKit } from "./cabinet.ts";
 import { PALLET } from "./pallets.ts";
@@ -61,10 +61,10 @@ function bollard() {
   return shape;
 }
 
-/** Each floor: its colour and how rough it is, and the colour of the lines painted on it. */
+/** Each floor: its colour and how rough it is, and the colour of the lines painted on it. Epoxy takes the colour you choose (`paintFloor`). */
 const FLOORS: Record<FactoryFloor, { colour: string; roughness: number; lines: string }> = {
   concrete: { colour: stageFactory.floor, roughness: 0.78, lines: stageFactory.lane },
-  epoxy: { colour: stageFactory.epoxy, roughness: 0.38, lines: stageFactory.walkway },
+  epoxy: { colour: FACTORY_DEFAULTS.epoxy, roughness: 0.38, lines: stageFactory.walkway },
 };
 
 /** The materials and shapes of a hall on `floor`, made once a factory for each floor. */
@@ -72,7 +72,7 @@ export function hallKit(patterns: Patterns, floor: FactoryFloor) {
   const standard = (color: string, roughness: number, metalness = 0, more = {}) => new MeshStandardMaterial({ color, roughness, metalness, ...more });
   const glowing = (color: string) => new MeshBasicMaterial({ color });
   const { colour, roughness, lines } = FLOORS[floor];
-  return {
+  const kit = {
     floor: standard(colour, roughness, 0, { map: patterns.concrete }),
     yard: standard(stageFactory.floor, FLOORS.concrete.roughness, 0, { map: patterns.concrete }),
     paint: standard(lines, 0.6, 0, { polygonOffset: true, polygonOffsetFactor: -2, polygonOffsetUnits: -2 }),
@@ -111,8 +111,23 @@ export function hallKit(patterns: Patterns, floor: FactoryFloor) {
       yard: metricPlane(YARD.width, YARD.depth, TILE.floor),
     },
   };
+  // The realistic style finds the floor, the walls and the lamps by these names.
+  for (const [name, made] of Object.entries(kit)) if (made instanceof Material) made.name = name;
+  return kit;
 }
 export type HallKit = ReturnType<typeof hallKit>;
+
+/** The lines on an epoxy floor: green, or the first of these that stands out from the floor's own colour, on a screen's scale from 0 to 1. */
+const LINES = [stageFactory.walkway, stageFactory.lane, stageFactory.white];
+const STANDS_OUT = 0.5;
+
+/** Paints the epoxy floor of `kit` in `colour`, and its lines in one that shows on it. */
+export function paintFloor(kit: HallKit, colour: string) {
+  const parts = (hex: string) => new Vector3(...new Color(hex).convertLinearToSRGB().toArray());
+  const floor = parts(colour);
+  kit.floor.color.set(colour);
+  kit.paint.color.set(LINES.find((line) => parts(line).distanceTo(floor) > STANDS_OUT) ?? stageFactory.white);
+}
 
 /** An H-profile steel column `height` tall, standing on its foot: two flanges and the web between. */
 function hColumn(height: number) {

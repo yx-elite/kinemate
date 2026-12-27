@@ -59,15 +59,15 @@ export type TileChoice<T extends string> = { value: T; label: string; picture: C
 
 /**
  * A one-of-few choice as small pictures, four in a row. Null chooses none of them. Square pictures
- * are places; `round` ones are balls, for the light, so the two never look alike.
+ * are places; `round` ones are balls, for the light, so the two never look alike. `disabled`, the choice shows but can't change.
  */
-export function Tiles<T extends string>({ labelId, value, onChange, choices, round = false }: { labelId: string; value: T | null; onChange: (value: T) => void; choices: TileChoice<T>[]; round?: boolean }) {
+export function Tiles<T extends string>({ labelId, value, onChange, choices, round = false, disabled }: { labelId: string; value: T | null; onChange: (value: T) => void; choices: TileChoice<T>[]; round?: boolean; disabled?: boolean }) {
   return (
-    <RadioGroup aria-labelledby={labelId} value={value} onValueChange={(next) => onChange(next as T)} className="grid grid-cols-4 gap-2">
+    <RadioGroup aria-labelledby={labelId} value={value} onValueChange={(next) => onChange(next as T)} disabled={disabled} className="grid grid-cols-4 gap-2">
       {choices.map(({ value: choice, label, picture }) => (
-        <Radio.Root key={choice} value={choice} className="pick group flex min-w-0 cursor-pointer flex-col gap-2 p-1 text-center text-[11.5px] leading-tight text-balance text-muted-foreground data-checked:font-medium data-checked:text-foreground">
-          {/* The tile recipe is a 24 px square: here it is a small picture, as wide as its column. A ball needs no edge: its picture has one. The chosen one is ringed and checked. */}
-          <span aria-hidden data-picture style={{ width: "100%", height: "auto", aspectRatio: "1", ...picture }} className={cn("relative block", round ? "rounded-full" : "tile border")}>
+        <Radio.Root key={choice} value={choice} className="pick group flex min-w-0 cursor-pointer flex-col gap-2 p-1 text-center text-[11.5px] leading-tight text-balance text-muted-foreground data-checked:font-medium data-checked:text-foreground data-disabled:cursor-default data-disabled:not-data-checked:opacity-50">
+          {/* As wide as its column. A ball needs no edge: its picture has one. The chosen one is ringed and checked. */}
+          <span aria-hidden data-picture style={{ width: "100%", height: "auto", aspectRatio: "1", ...picture }} className={cn("relative block", round ? "rounded-full" : "tile-picture border")}>
             <span className="absolute top-1 right-1 hidden size-4 place-items-center rounded-full bg-primary text-primary-foreground group-data-checked:grid">
               <Check size={10} strokeWidth={3.5} />
             </span>

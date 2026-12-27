@@ -3,7 +3,7 @@ import { BufferGeometry, CircleGeometry, Color, Group, InstancedMesh, Material, 
 import { stageFactory } from "@kinemate/design/tokens";
 import { benchRow } from "./bench.ts";
 import { type CraneLooks, crane, craneLooks } from "./crane.ts";
-import { dockRow, gateRow, type HallKit, hallKit, LAMPS, lamps, type Opening, type Reach, safety, shell, steelwork } from "./hall.ts";
+import { dockRow, gateRow, type HallKit, hallKit, LAMPS, lamps, type Opening, paintFloor, type Reach, safety, shell, steelwork } from "./hall.ts";
 import { RACK, type RackKit, rackKit, rackRow, type Row, rowOn, SIDES, TOWARD } from "./racks.ts";
 import { Drawings, facingDown, type HallPart, unit } from "./shapes.ts";
 import { createPatterns, type Patterns } from "./textures.ts";
@@ -123,7 +123,9 @@ export function createFactory() {
     if (!found) kits.set(key, (found = make(patterns)));
     return found;
   };
-  let built: (Built & { key: string }) | undefined;
+  let built: (Built & { key: string; kits: Kits; number: number }) | undefined;
+  /** How many halls were built. */
+  let halls = 0;
   let layout: FactoryLayout | null = null;
   /** The floor print of the machine on the stage, from its middle, rounded to 1 cm. */
   let machine: Reach = { x: 1, y: 1 };
@@ -152,16 +154,30 @@ export function createFactory() {
       handle.position.set(x * (machine.x + layout.space), y * (machine.y + layout.space), 0.01);
       handle.updateMatrix();
     }
-    const key = JSON.stringify([machine, layout]);
-    if (!group.visible || built?.key === key) return;
-    free();
+    if (!group.visible) return;
+    // Another colour is only other paint on the hall that stands.
+    const { epoxy, ...shape } = layout;
     const { floor, levels } = layout;
+    const key = JSON.stringify([machine, shape]);
+    if (built?.key === key) {
+      if (floor === "epoxy") paintFloor(built.kits.hall, epoxy);
+      return;
+    }
+    free();
     const made = { hall: kit(`hall ${floor}`, (patterns) => hallKit(patterns, floor)), rack: kit(`rack ${levels}`, (patterns) => rackKit(patterns, levels)), crane: kit("crane", craneLooks) };
-    built = { key, ...build(hall, made, machine, layout) };
+    if (floor === "epoxy") paintFloor(made.hall, epoxy);
+    built = { key, kits: made, number: ++halls, ...build(hall, made, machine, layout) };
   };
 
   return {
     group,
+    /** The hall alone, and the handles alone: a style may draw them apart. */
+    hall,
+    handles,
+    /** What stands now and where, as one text: another one once the hall was built again, painted or moved, also when it looks like one before. Undefined while there is none. */
+    get standing() {
+      return group.visible && built ? `${built.number} ${layout?.epoxy} ${group.position.toArray().join()}` : undefined;
+    },
     /** The air far away, which the far end of the hall fades into. */
     haze: new Color(stageFactory.haze),
     /** Shows the hall laid out as `next`, or no hall. */
