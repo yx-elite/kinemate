@@ -98,8 +98,11 @@ export function createRaysView(container: HTMLElement, load: () => Promise<RaysM
         say({ state: "shown", share, seconds: (performance.now() - started) / 1000 });
       });
     } catch (error) {
+      if (stopped()) return;
       console.error(error);
-      if (!stopped()) say({ state: "failed" });
+      begun = false;
+      canvas.style.opacity = "0";
+      say({ state: "failed" });
     } finally {
       drawing = false;
     }

@@ -29,23 +29,38 @@ export const smooth = (from: number, to: number, at: number) => {
   return share * share * (3 - 2 * share);
 };
 
+/** How long the work may hold the page up at a time. A frame has 16 ms. */
+const HOLD_MS = 10;
+let since = 0;
+/** Lets the page draw and answer, once the work has held it up for long enough. */
+export async function breathe() {
+  if (performance.now() - since < HOLD_MS) return;
+  await new Promise((next) => setTimeout(next));
+  since = performance.now();
+}
+
 /** A picture of `size` pixels a side that repeats, from what `paint` says of each place in it: 0 to 1, red, green, blue and how much of it. */
-export function tile(size: number, paint: (x: number, y: number) => readonly [number, number, number, number?], colorSpace: ColorSpace = NoColorSpace): DataTexture {
+export async function tile(size: number, paint: (x: number, y: number) => readonly [number, number, number, number?], colorSpace: ColorSpace = NoColorSpace): Promise<DataTexture> {
   const data = new Uint8Array(size * size * 4);
-  for (let row = 0; row < size; row++)
+  for (let row = 0; row < size; row++) {
+    await breathe();
     for (let column = 0; column < size; column++) {
       const [r, g, b, a = 1] = paint(column / size, row / size);
       data.set([r, g, b, a].map((one) => Math.round(Math.min(1, Math.max(0, one)) * 255)), (row * size + column) * 4);
     }
+  }
   const made = new DataTexture(data, size, size);
   Object.assign(made, { colorSpace, wrapS: RepeatWrapping, wrapT: RepeatWrapping, magFilter: LinearFilter, minFilter: LinearMipmapLinearFilter, generateMipmaps: true, needsUpdate: true });
   return made;
 }
 
 /** The slopes of a relief as a picture: `height` in metres at each place of a tile `wide` metres to a side. `steep` is the slope at full colour. */
-export function relief(size: number, wide: number, steep: number, height: (x: number, y: number) => number): DataTexture {
+export async function relief(size: number, wide: number, steep: number, height: (x: number, y: number) => number): Promise<DataTexture> {
   const heights = new Float32Array(size * size);
-  for (let row = 0; row < size; row++) for (let column = 0; column < size; column++) heights[row * size + column] = height(column / size, row / size);
+  for (let row = 0; row < size; row++) {
+    await breathe();
+    for (let column = 0; column < size; column++) heights[row * size + column] = height(column / size, row / size);
+  }
   const at = (x: number, y: number) => heights[(((y % size) + size) % size) * size + (((x % size) + size) % size)]!;
   const apart = (2 * wide) / size;
   return tile(size, (x, y) => {

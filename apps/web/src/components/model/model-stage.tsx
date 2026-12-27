@@ -663,6 +663,8 @@ export function ModelStage({
   // variable on the stage would make the browser work out everything on it anew with each move of an edge.
   const keepRight = { transform: `translate(${-right}px, ${-dockRoom}px)` };
 
+  /** The parts marked in the 3D view, beside the selected one: those of a new motion, of the chat or of the chosen step. */
+  const markedNow = touring ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : (phone ? phoneChat : chatOpen) && (marked.length > 0 || !panels.fronts.has("details")) ? marked : stepMarked);
   return (
     <div ref={stageBox} style={backdrop.style} className="stage-floor @container/stage absolute inset-0 overflow-clip max-md:top-band">
       {/* The grid waits on any background while the model opens, in lines that suit it, and goes as the model comes. Once it shows, the 3D view draws its own. */}
@@ -713,7 +715,7 @@ export function ModelStage({
             labels={motionLabels && !touring && !filming}
             belowFloor={belowFloor}
             selected={touring ? null : selected}
-            marked={touring ? NO_PATHS : makeMove.draft?.parts ?? (pointed.length > 0 ? pointed : (phone ? phoneChat : chatOpen) && (marked.length > 0 || !panels.fronts.has("details")) ? marked : stepMarked)}
+            marked={markedNow}
             hidden={hiding.hidden}
             motion={page === "motion" ? ((ghost ? undefined : makeMove.preview?.motion) ?? trying ?? ghost ?? motionFile.motion) : null}
             motionOf={`${moduleId}/${revision}`}
@@ -768,7 +770,7 @@ export function ModelStage({
           {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
-          {shown && traces && rays.state !== "off" && !section.editing && !facePick.picking && <RaysNote rays={rays} why={selected !== null || pointed.length > 0 ? "selected" : section.cut ? "cut" : undefined} onSave={() => void saveRays()} />}
+          {shown && traces && rays.state !== "off" && !section.editing && !facePick.picking && <RaysNote rays={rays} why={selected !== null || markedNow.length > 0 ? "selected" : section.cut ? "cut" : factoryHandles ? "factory" : undefined} onSave={() => void saveRays()} />}
           {shown && page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
             <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
               {t("model.trying.note", { why: viewingWhy ?? t("model.trying.onlyBuilder") })}

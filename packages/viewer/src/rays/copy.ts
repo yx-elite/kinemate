@@ -1,6 +1,7 @@
 import { BufferAttribute, type BufferGeometry, Color, InstancedMesh, type Material, Matrix4, Mesh, MeshBasicMaterial, MeshStandardMaterial, type Object3D, Vector3 } from "three";
 import { MeshBVH, SAH } from "three-mesh-bvh";
 import { createFloors } from "./floor.ts";
+import { breathe } from "./noise.ts";
 import { tracedShape } from "./shape.ts";
 import { boardLike, createSkins } from "./skins.ts";
 
@@ -29,9 +30,6 @@ function plainShape(shape: BufferGeometry, size: Vector3): BufferGeometry {
   }
   return made;
 }
-
-/** How long the copy may hold the page up at a time. A frame has 16 ms. */
-const HOLD_MS = 10;
 
 /** What was found of each shape: it takes a look at every triangle. */
 const timbers = new WeakMap<BufferGeometry, boolean>();
@@ -83,11 +81,15 @@ export function createCopier() {
   }
 
   return {
+    /** Makes what every copy needs, once. Before the first one. */
+    async ready() {
+      await skins.ready();
+      await floors.ready();
+    },
     /** `shape`, which lies in the scene as it is, of bare concrete. */
     concrete: (shape: BufferGeometry) => floorOf(plainShape(shape, new Vector3(1, 1, 1)), floors.of(), [new Matrix4()])[0]!,
     /** The solids of `things` that show, each where it stands in the scene. A copy that `stopped` has only some of them. */
     async copy(things: readonly Object3D[], stopped: () => boolean): Promise<Mesh[]> {
-      let since = performance.now();
       const used = new Set<string>();
       const pieces: { piece: Mesh; look: Material }[] = [];
       for (const thing of things)
@@ -100,17 +102,17 @@ export function createCopier() {
       const ground = floor && floor.roughness < 0.5 ? floor.color : undefined;
       const made: Mesh[] = [];
       for (const { piece, look } of pieces) {
-        if (performance.now() - since > HOLD_MS) {
-          await new Promise((next) => setTimeout(next));
-          if (stopped()) return made;
-          since = performance.now();
-        }
+        await breathe();
+        if (stopped()) return made;
         const timber = look instanceof MeshStandardMaterial && boardLike(look.color) && isTimber(piece.geometry);
-        const looks = `${looksOf(look)} ${timber}`;
+        // Paint wears off, down to the floor under it.
+        const looks = `${looksOf(look)} ${timber} ${look.name === "paint" && ground?.getHex()}`;
         used.add(looks);
         if (!materials.has(looks)) materials.set(looks, materialOf(look, ground, timber));
         const material = materials.get(looks);
         if (!material) continue;
+        const laid = look.name === "floor" || look.name === "yard" || look.name === "paint";
+        const plain = laid || look instanceof MeshBasicMaterial || (look instanceof MeshStandardMaterial && !!(look.map || look.alphaMap || look.vertexColors || look.transparent));
         // Where its copies stand, by how big they are: one shape is often drawn in many sizes. A hidden copy is shrunk to a point.
         const sizes = new Map<string, { size: Vector3; stands: Matrix4[]; tints: Color[] }>();
         const copies = piece instanceof InstancedMesh ? piece.count : 1;
@@ -122,7 +124,7 @@ export function createCopier() {
           }
           if (Math.abs(place.determinant()) < 1e-18) continue;
           const size = big.setFromMatrixScale(place).toArray().map((one) => Number(one.toPrecision(2)));
-          const key = `${piece.geometry.uuid} ${size}`;
+          const key = `${piece.geometry.uuid} ${size} ${plain}`;
           if (!sizes.has(key)) sizes.set(key, { size: new Vector3(...size), stands: [], tints: [] });
           const found = sizes.get(key)!;
           found.stands.push(place.clone().scale(new Vector3(1, 1, 1).divide(found.size)));
@@ -132,8 +134,6 @@ export function createCopier() {
             found.tints.push(tint);
           }
         }
-        const laid = look.name === "floor" || look.name === "yard" || look.name === "paint";
-        const plain = laid || look instanceof MeshBasicMaterial || (look instanceof MeshStandardMaterial && !!(look.map || look.alphaMap || look.vertexColors || look.transparent));
         for (const [key, { size, stands, tints }] of sizes) {
           used.add(key);
           if (!shapes.has(key)) {

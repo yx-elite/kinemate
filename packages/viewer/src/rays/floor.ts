@@ -19,7 +19,6 @@ export function createFloors() {
   const made = new Map<string, MeshPhysicalNodeMaterial>();
 
   function graph(ground: Color | undefined, line: Color | undefined) {
-    from ??= wear();
     const at = uv();
     const seen = (where: Node<"vec2">) => texture(from!, where);
     const [big, mid, small, fine, near] = [seen(at.div(23).add(0.31)), seen(at.yx.div(6.7)), seen(at.div(1.9)), seen(at.yx.div(0.43).add(0.17)), seen(at.div(0.13))];
@@ -62,6 +61,10 @@ export function createFloors() {
   }
 
   return {
+    /** Makes the picture that every floor needs, once. */
+    async ready() {
+      from ??= await wear();
+    },
     /** The floor, or the lines of colour `line` on it: epoxy in `ground`, or bare concrete without it. */
     of(ground?: Color, line?: Color) {
       const key = `${ground?.getHexString()} ${line?.getHexString()}`;

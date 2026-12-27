@@ -46,8 +46,8 @@ export function createStudio() {
   let grain: DataTexture | undefined;
   let made: { sheet: Mesh; colour: UniformNode<"vec3", Vector3>; glow: UniformNode<"vec3", Vector3>; from: UniformNode<"float", number>; to: UniformNode<"float", number>; rough: UniformNode<"float", number> } | undefined;
 
-  function build() {
-    grain = tile(512, (x, y) => [clouds(x, y, 3, 50), clouds(x, y, 9, 51, 6), 0]);
+  async function build() {
+    grain = await tile(512, (x, y) => [clouds(x, y, 3, 50), clouds(x, y, 9, 51, 6), 0]);
     const [colour, glow, from, to, rough] = [uniform(new Vector3()), uniform(new Vector3()), uniform(1), uniform(2), uniform(0.5)];
     const at = uv();
     const far = smoothstep(from, to, length(at));
@@ -67,8 +67,8 @@ export function createStudio() {
      * The sheet under and behind the machine. It ends in the background's own light, `glow`, and is as pale as it
      * must be to give back that light under the lamps, so floor and wall are one colour and every shadow shows.
      */
-    sheet({ middle, radius }: Ground, glow: Color, lit: LitBy): Mesh {
-      made ??= build();
+    async sheet({ middle, radius }: Ground, glow: Color, lit: LitBy): Promise<Mesh> {
+      made ??= await build();
       const { sheet, colour, from, to, rough } = made;
       colour.value.setFromColor(glow).divideScalar(fallsOn(lit)).clampScalar(PAPER.least, PAPER.most);
       made.glow.value.setFromColor(glow);

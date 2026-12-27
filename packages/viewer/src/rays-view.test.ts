@@ -92,6 +92,9 @@ it("says so once when this computer can't, and leaves the live view on", async (
   const { view, said, rest } = made({ load });
   await rest();
   expect(said.at(-1)).toEqual({ state: "failed" });
+  expect(view.canvas.style.opacity).toBe("0");
+  // The live view may get finer again.
+  expect(view.busy).toBe(false);
   view.changed();
   await rest();
   expect(said.at(-1)).toEqual({ state: "failed" });

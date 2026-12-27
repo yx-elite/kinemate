@@ -4,8 +4,11 @@ import { cn } from "cn";
 import { STAGE_NOTE } from "@/components/model/stage-card";
 import { Button } from "@/components/ui/button";
 
-/** What the ray traced picture is doing, in one line. `why` is what keeps the live view on, such as a selected part. */
-function wordsOf(rays: RaysState, why: "selected" | "cut" | undefined) {
+/** What keeps the live view on: a marked part, a section, or the handles of the factory's settings. */
+type Why = "selected" | "cut" | "factory";
+
+/** What the ray traced picture is doing, in one line. `why` it waits, if it is not for the view to rest. */
+function wordsOf(rays: RaysState, why: Why | undefined) {
   if (rays.state === "failed") return t("look.rays.failed");
   if (rays.state === "drawing") return t("look.rays.drawing");
   if (rays.state !== "shown") return t(why ? `look.rays.${why}` : "look.rays.waiting");
@@ -13,7 +16,7 @@ function wordsOf(rays: RaysState, why: "selected" | "cut" | undefined) {
 }
 
 /** The note over a ray traced view: how far the picture is, and a way to keep it as a file. */
-export function RaysNote({ rays, why, onSave }: { rays: RaysState; why?: "selected" | "cut"; onSave: () => void }) {
+export function RaysNote({ rays, why, onSave }: { rays: RaysState; why?: Why; onSave: () => void }) {
   const words = wordsOf(rays, why);
   return (
     <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap tabular-nums", rays.state === "failed" && "pr-3")}>

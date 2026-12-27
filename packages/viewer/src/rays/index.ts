@@ -49,7 +49,10 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const tracer = new WebGPUPathTracer(renderer);
   Object.assign(tracer, { commonAttributes: ["normal", "tangent", "uv"], maxBounces: BOUNCES, adaptiveFrameBudget: false, frameBudget: 2_000_000, renderDelay: 0, fadeDuration: 0, renderToCanvas: false });
   const { initUNetFromURL } = await import("oidn-webgpu");
-  tracer.setDenoiser(new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: "/rays/rt_hdr_alb_nrm.tza" }));
+  const denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: "/rays/rt_hdr_alb_nrm.tza" });
+  // Without its weights the tracer would wait for a denoised picture that never comes.
+  denoiser.addEventListener("error", ({ error }) => (lost ??= error.message));
+  tracer.setDenoiser(denoiser);
   const copier = createCopier();
   const studio = createStudio();
   const grade = createGrade(renderer);
@@ -78,6 +81,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   /** The scene that `picture` shows, how its light turns into colours, and how bright the lens is. */
   async function sceneOf({ things, around, room, lit, floor, middle, radius, exposure }: RaysPicture, stopped: () => boolean): Promise<{ scene: Scene; tone: Tone; brightness: number }> {
     const scene = new Scene();
+    await copier.ready();
     const ground = { middle: floor, radius };
     const all: Object3D[] = around.kind === "hall" ? [...things, around.hall] : [...things];
     if (around.kind === "room") {
@@ -102,7 +106,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
     }
     const glow = lightOf(around.paper, brightness);
     scene.background = glow;
-    scene.add(studio.sheet(ground, glow, lit));
+    scene.add(await studio.sheet(ground, glow, lit));
     return { scene, tone: "true", brightness };
   }
 
@@ -133,7 +137,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
             tracer.renderSample();
             await new Promise((next) => requestAnimationFrame(next));
             if (stopped()) return;
-            if (many === PASSES[0] && (lost || performance.now() - started > LONGEST_MS)) throw new Error(lost ?? "The first picture took too long.");
+            if (lost) throw new Error(lost);
+            if (many === PASSES[0] && performance.now() - started > LONGEST_MS) throw new Error("The first picture took too long.");
           }
           tracer.renderTo(grade.light);
           again = () => grade.draw(tone, brightness);

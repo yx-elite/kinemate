@@ -21,6 +21,8 @@ export const look = {
     // Something shows that a ray traced picture can't have, so the usual view stays.
     selected: "Ray traced · clear the selection to start",
     cut: "Ray traced · remove the section to start",
+    // The handles on the factory's floor show while its settings are open.
+    factory: "Ray traced · close Factory settings to start",
     // The first picture is on its way.
     drawing: "Ray traced · drawing…",
     // A picture shows, and a finer one is on its way.

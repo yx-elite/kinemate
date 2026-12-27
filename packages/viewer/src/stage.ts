@@ -1879,6 +1879,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!live || !width || !height || filming) return;
     if (Math.abs((width * height) / (made.width * made.height || Infinity) - 1) > OTHER_SIZE) ease.again();
     made = { width, height };
+    rays?.changed();
     renderer.setPixelRatio(screenPixels * sharpness(gradedNow()));
     renderer.setSize(width, height, false);
     if (model) drawAll();
@@ -1891,6 +1892,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     boxSize = { width: container.clientWidth, height: container.clientHeight };
     const { width, height } = boxSize;
     if (!width || !height || filming) return;
+    rays?.changed();
     // The frame that your hand took the camera out of goes with the box: `steer` gives its own a new one.
     if (framed && !steering) framed = inBoxOf(framed, sized, boxSize);
     sized = boxSize;
@@ -3295,6 +3297,8 @@ async function show(src: string, sameMachine: boolean) {
       controls.dispose();
       if (model) looks.restore(model);
       dropCutShaders();
+      rays?.dispose();
+      rays = undefined;
       styles?.dispose();
       release(scene);
       for (const made of scenes.values()) made.dispose();

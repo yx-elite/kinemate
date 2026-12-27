@@ -13,15 +13,20 @@ const FINISH = { contrast: 1.26, middle: 0.42, colour: 1.1, corners: 0.22, grain
  */
 export type Tone = "film" | "true";
 
-/** The light that comes out as `colour` in the `true` tone: the way back through three.js's neutral tone mapping. */
+/**
+ * The light that comes out as `colour` in the `true` tone: the way back through three.js's neutral tone mapping.
+ * Bright light turns whiter there, so a strong colour, such as a full red, comes out a little darker to stay as strong.
+ */
 export function lightOf(colour: Color, exposure: number): Color {
   const { clone, light } = { clone: colour.clone(), light: [colour.r, colour.g, colour.b] };
   const peak = Math.max(...light);
   // The top is pressed together, from 0.76 up to 1.
   const [start, room] = [0.76, 0.24];
   if (peak > start) {
-    const before = (room * room) / Math.max(1e-3, 1 - Math.min(peak, 0.985)) - room + start;
-    for (let at = 0; at < 3; at++) light[at]! *= before / peak;
+    const top = Math.min(peak, 0.985 - 0.135 * (1 - Math.min(...light) / peak));
+    const before = (room * room) / (1 - top) - room + start;
+    const white = 1 - 1 / (0.15 * (before - top) + 1);
+    for (let at = 0; at < 3; at++) light[at] = (Math.max(0, light[at]! / peak - white) / (1 - white)) * before;
   }
   const least = Math.min(...light);
   const lifted = least >= 0.04 ? 0.04 : Math.sqrt(least / 6.25) - least;
