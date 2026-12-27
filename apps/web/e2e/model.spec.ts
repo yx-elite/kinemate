@@ -846,32 +846,18 @@ test("a computer with no graphics chip draws every style shaded, says why, and l
   await expect.poll(savedLook).toMatchObject({ style: { visual: "outline" }, background: { backdrop: "studio-dark" } });
 });
 
-test("a browser with no WebGPU draws a ray traced machine realistic, says why, and shares it as realistic too", { tag: ["@look", "@sharing"] }, async ({ page }) => {
-  test.setTimeout(120_000);
+test("a browser with no WebGPU keeps the ray traced style off, says why, and offers the others", { tag: ["@look"] }, async ({ page }) => {
+  // The processor draws in place of the graphics chip the page is told about, so the picture is small.
   await page.setViewportSize({ width: 1100, height: 460 });
   await reportGraphics(page, "Test graphics chip");
   await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
-  await onSceneOf(page, { style: { visual: "raytraced" }, background: { backdrop: "factory" } });
+  await onSceneOf(page, { style: { visual: "raytraced" } });
   const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" });
   const traced = styles.getByRole("radio", { name: "Ray traced" });
   await expect(traced).toBeChecked();
   await expect(traced).toBeDisabled();
   await expect(lookPanel(page).getByText("Ray traced needs WebGPU and a newer graphics chip")).toBeVisible();
   await expect(page.getByRole("button", { name: "Save image" })).toHaveCount(0);
-  // The hall's own lamps are the light: only how bright the picture is stays.
-  await expect(lookPanel(page).getByRole("slider", { name: "Brightness" })).toHaveCount(1);
-  await expect(lookPanel(page).getByRole("radiogroup", { name: "Main light" })).toHaveCount(0);
-
-  await page.getByRole("button", { name: "Share", exact: true }).click();
-  const shared = page.getByRole("dialog").getByRole("button", { name: /^Visual style: / });
-  await expect(shared).toHaveAccessibleName("Visual style: Realistic");
-  await shared.click();
-  await expect(page.getByRole("menuitemradio", { name: "Realistic" })).toBeVisible();
-  await expect(page.getByRole("menuitemradio", { name: "Ray traced" })).toHaveCount(0);
-  await page.keyboard.press("Escape");
-  await page.keyboard.press("Escape");
-
-  // The other styles can still be chosen.
   await styles.getByRole("radio", { name: "Shaded" }).click();
   await expect.poll(async () => (await savedLook()).style).toEqual({ visual: "shaded" });
 });

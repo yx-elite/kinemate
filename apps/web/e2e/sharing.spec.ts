@@ -361,6 +361,15 @@ test("a shared file has the visual style of the Look page until you choose anoth
   await shareWindow(page).getByRole("radio", { name: "Video", exact: true }).click();
   await expect(style).toHaveAccessibleName("Visual style: Shaded");
   await expect(style).toBeDisabled();
+
+  // A ray traced picture is a still: Realistic goes out in its place.
+  await writeFile(look, JSON.stringify({ format: 1, style: { visual: "raytraced" } }));
+  await page.reload();
+  await openShare(page);
+  await shareWindow(page).getByRole("radio", { name: "HTML file", exact: true }).click();
+  await style.click();
+  await expect(page.getByRole("menuitemradio", { name: /^Realistic/ })).toContainText("Look");
+  await expect(page.getByRole("menuitemradio", { name: "Ray traced" })).toHaveCount(0);
 });
 
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {
