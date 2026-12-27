@@ -54,6 +54,8 @@ function createTiles() {
     /** The waves inside the board show through its skin. */
     flutes: laid(relief(1024, 0.45, 0.08, (x, y) => Math.cos(y * Math.PI * 2 * 64) * 2.2e-5 + clouds(x, y, 5, 15, 6) * 5e-4), 0.45),
     plate: laid(relief(512, PLATE.apart, PLATE.steep, plateAt), PLATE.apart),
+    /** Film is wound on in bands, and creases where it is pulled. */
+    creased: laid(relief(512, 0.5, 0.5, (x, y) => clouds(x, y, 3, 21, 4) * 0.012 + value(x * 2, (y + x * 0.25) * 24, 2, 24, 22) * 0.004), 0.5),
     wood: laid(tile(1024, (x, y) => {
       const bend = clouds(x, y, 2, 16, 4) * 0.35;
       const ring = value(x * 2, (y + bend * 0.2) * 26, 2, 26, 17) * 0.55 + value(x * 5, (y + bend * 0.1) * 90, 5, 90, 18) * 0.45;
@@ -98,6 +100,8 @@ export function createSkins() {
       const finish = own.userData.finish as Finish | undefined;
       // A beam shows its own light, and what stands behind it.
       if (finish === "light-beam") return new MeshPhysicalMaterial({ color: 0, specularIntensity: 0, emissive: color, emissiveIntensity: BEAM.glow, transparent: true, opacity: BEAM.cover, side: DoubleSide });
+      // The stretch film round a load, which only the hall has: thin, shiny and a little milky.
+      if (transparent && !finish) return new MeshPhysicalMaterial({ color, roughness: 0.22, transparent: true, opacity: own.opacity, normalMap: (made ??= createTiles()).creased, normalScale: near(0.5), side: DoubleSide });
       if (transparent) return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
       const shown = clippingPlanes ? DoubleSide : side;
       // What brings a picture of its own, such as the slots of a rack, lies on it another way than our tiles do.

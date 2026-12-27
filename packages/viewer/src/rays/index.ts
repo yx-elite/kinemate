@@ -112,7 +112,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
       if (stopped()) return;
       scene.updateMatrixWorld(true);
       const eye = new PhysicalCamera() as PerspectiveCamera;
-      Object.assign(eye, { up: camera.up.clone(), fov: camera.fov, near: camera.near, far: camera.far, aspect: width / height, zoom: camera.zoom, view: camera.view && { ...camera.view }, focusDistance: focus, fStop: F_STOP });
+      // The stage frames the machine in the part its panels leave free: `aspect` is of that part, and `view` makes the whole picture of it.
+      Object.assign(eye, { up: camera.up.clone(), fov: camera.fov, near: camera.near, far: camera.far, aspect: camera.aspect, zoom: camera.zoom, view: camera.view && { ...camera.view }, focusDistance: focus, fStop: F_STOP });
       camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
       eye.updateProjectionMatrix();
       eye.updateMatrixWorld(true);
