@@ -36,8 +36,8 @@ export const FINISHES: Record<Finish, Omit<Look, "finish">> = {
 const GREY_BELOW = 0.08;
 /** The lightness, in linear light, below which a grey is black plastic. About 38% grey on screen. */
 const BLACK_BELOW = 0.12;
-/** The lightness, in linear light, above which a grey is white plastic. About 97% grey on screen. */
-const WHITE_ABOVE = 0.93;
+/** The lightness, in linear light, above which a grey is white plastic. About 95% grey on screen, matching colourName's "White". */
+const WHITE_ABOVE = 0.88;
 /** The lightness, in linear light, above which bare aluminium takes the light shade. */
 const LIGHT_METAL_ABOVE = 0.7;
 /** How much a CAD colour may let through, 0 to 1, and still be solid. A STEP file can make a colour see-through. */

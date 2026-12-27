@@ -14,7 +14,7 @@ describe("lookOf", () => {
 
   it("draws a dark grey as black plastic, and near-white as white plastic", () => {
     for (const colour of ["#000000", "#454545", "#5a5a5a"]) expect(look(colour), colour).toMatchObject({ finish: "plastic", colour: stageMaterials.black });
-    for (const colour of ["#ffffff", "#fefeff", "#fafafa"]) expect(look(colour), colour).toMatchObject({ finish: "plastic", colour: stageMaterials.white });
+    for (const colour of ["#ffffff", "#fefeff", "#fafafa", "#f4f4f4"]) expect(look(colour), colour).toMatchObject({ finish: "plastic", colour: stageMaterials.white });
   });
 
   it("takes a grey with a faint tint for a grey, also near white", () => {

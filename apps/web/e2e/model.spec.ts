@@ -537,6 +537,10 @@ test("the search pops open below the parts title, finds rows with the levels abo
 });
 
 const lookPanel = (page: Page) => page.getByRole("region", { name: "Look" });
+async function openColourPicker(page: Page) {
+  await lookPanel(page).getByRole("button", { name: "Colour", exact: true }).click();
+  return page.getByRole("dialog", { name: "Colour", exact: true });
+}
 const savedLook = async () => JSON.parse(await readFile(modulePaths(line.workspace.path, "infeed").look, "utf8").catch(() => "{}"));
 const savedLight = async () => (await savedLook()).light;
 const savedQuality = async () => (await savedLook()).quality;
@@ -702,9 +706,8 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect(lookPanel(page).getByRole("button", { name: "Colour", exact: true })).toBeHidden();
   await pick("Custom");
   // Our own picker, the same on every system: the colour can be typed as hex.
-  await lookPanel(page).getByRole("button", { name: "Colour", exact: true }).click();
+  const picker = await openColourPicker(page);
   // In its spectrum the handle stays under the pointer at white too, and at the right edge. The arrow keys go on from there.
-  const picker = page.getByRole("dialog", { name: "Colour", exact: true });
   await picker.getByRole("radio", { name: "Spectrum" }).click();
   const spectrum = picker.getByRole("slider", { name: "Spectrum" });
   const box = await stillBox(spectrum);
@@ -937,6 +940,19 @@ test("the builder changes the material of every part in a colour, or of one part
   await lookPanel(page).getByRole("button", { name: "Reset this part" }).click();
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
   await expect(lookPanel(page).getByRole("button", { name: "Reset this part" })).toBeDisabled();
+
+  // A multi-colour sub-assembly set to Paint still offers the colour picker.
+  await page.getByRole("button", { name: "Parts" }).click();
+  const root = parts(page).getByRole("list").getByRole("button").first();
+  await root.click();
+  const assembly = (await preview(page).getAttribute("data-selected"))!;
+  await expect(lookPanel(page)).toContainText("Uses the materials of its colours");
+  await pick("Paint");
+  const picker = await openColourPicker(page);
+  await picker.getByRole("textbox", { name: "Colour as hex" }).fill("#336699");
+  await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } }, byPart: { [assembly]: { finish: "paint", colour: "#336699" } } });
+  await picker.getByRole("button", { name: "Close" }).click();
+  await expect(picker).toBeHidden();
 
   // Esc takes the selection off; Reset materials takes every choice back.
   await page.keyboard.press("Escape");

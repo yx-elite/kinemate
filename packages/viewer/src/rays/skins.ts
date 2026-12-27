@@ -40,9 +40,9 @@ async function createTiles() {
     /** Powder coat runs a little as it melts, like the skin of an orange. */
     peel: laid(await relief(512, 0.11, 0.05, (x, y) => (value(x * 34, y * 34, 34, 34, 5) * 0.7 + value(x * 71, y * 71, 71, 71, 6) * 0.3) * 2.6e-5), 0.11),
     grain: laid(await relief(512, 0.06, 0.1, (x, y) => (value(x * 90, y * 90, 90, 90, 7) + value(x * 180, y * 180, 180, 180, 8) * 0.5) * 1.6e-5), 0.06),
-    /** Dust and fading, that a colour is multiplied by. */
+    /** Subtle tonal variation, that a colour is multiplied by. */
     faded: laid(await tile(512, (x, y) => {
-      const dust = 0.9 + 0.1 * clouds(x, y, 3, 31);
+      const dust = 0.97 + 0.03 * clouds(x, y, 3, 31);
       return [dust, dust, dust];
     }), 1.3),
     card: laid(await tile(1024, (x, y) => {
@@ -89,7 +89,7 @@ export function createSkins() {
     if (finish !== "plastic" && boardLike(color) && timber) return { metalness: 0, roughness: 0.82, map: wood, normalMap: grain, normalScale: near(0.06), specularIntensity: 0.6 };
     if (finish !== "plastic" && boardLike(color)) return { metalness: 0, roughness: 0.92, map: card, normalMap: flutes, normalScale: near(0.08), specularIntensity: 0.5 };
     if (finish === "plastic") return { metalness: 0, roughness: rough, roughnessMap: handled, normalMap: grain, normalScale: near(0.05), map: faded };
-    return { metalness: 0, roughness: Math.max(0.42, rough), roughnessMap: handled, map: faded, normalMap: peel, normalScale: near(0.05), clearcoat: 0.45, clearcoatRoughness: 0.2, clearcoatRoughnessMap: handled, clearcoatNormalMap: peel, clearcoatNormalScale: near(0.05) };
+    return { metalness: 0, roughness: Math.max(0.55, rough), roughnessMap: handled, map: faded, normalMap: peel, normalScale: near(0.05) };
   }
 
   return {
