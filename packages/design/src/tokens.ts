@@ -153,6 +153,18 @@ uiColors.light satisfies LimeFree<typeof uiColors.light>;
 export const stageLights = { key: white, fill: "#E4EBF5", sky: white, ground: "#9AA0A6" } as const;
 
 /**
+ * The outline style of a 3D model, a drawing of thin lines: the `line` itself, the faces between the lines and the
+ * `ground` behind them. Faces are almost in the colour of the ground, so near things still stand out a little.
+ */
+export const stageOutline = {
+  light: { line: "#1B2026", face: "#FFFFFF", ground: "#F1F3F5" },
+  dark: { line: "#CFD8E3", face: "#11161B", ground: "#080B10" },
+} as const satisfies Record<UiMode, { line: string; face: string; ground: string }>;
+
+/** The factory at dusk, for the realistic style: the dark air at its far end, and the light of the lamps under its roof. */
+export const stageDusk = { air: "#121518", lamp: "#FFFAF1" } as const;
+
+/**
  * The colours a part is drawn in once its CAD colour, or someone's choice, says what it is made
  * of: two shades of bare aluminium, darker steel, polished metal, rubber, black plastic and white
  * plastic. Cool greys, as the stage's own. Then the two that are not solid: the faint tint of clear
@@ -311,8 +323,7 @@ export const stageFactory = {
   darkSteel: "#2E3237",
   /** Fire extinguishers on the columns. */
   extinguisher: "#C42B22",
-  /** The epoxy floor and its green walkways, the tool cabinets, and the crane. */
-  epoxy: "#B9C0BE",
+  /** The green walkways on an epoxy floor, the tool cabinets, and the crane. */
   walkway: "#3E9A5C",
   cabinet: "#A11C19",
   crane: "#F2B517",

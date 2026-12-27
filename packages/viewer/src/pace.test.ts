@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEase, createPace, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, sharpnessOf, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
+import { createEase, createPace, DETAILED, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, sharpnessOf, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
 
 const slow = SLOW_BELOW - 1;
 
@@ -75,6 +75,24 @@ describe("createEase", () => {
     ease.took(0.15);
     for (let picture = 1; picture < EASE_FRAMES + EASE_SETTLES; picture++) ease.took(1 / 60);
     expect(ease.share).toBe(share);
+  });
+
+  it("keeps the pixels of a realistic picture until it is clearly slow", () => {
+    const at = (fps: number, speed?: typeof DETAILED) => {
+      const ease = createEase();
+      for (let picture = 0; picture < EASE_FRAMES; picture++) ease.took(1 / fps, speed);
+      return ease.share;
+    };
+    expect(at(40)).toBeLessThan(1);
+    expect(at(40, DETAILED)).toBe(1);
+    expect(at(30, DETAILED)).toBeLessThan(1);
+    expect(at(30, DETAILED)).toBeGreaterThan(at(30));
+  });
+
+  it("does not take two slow pictures among fast ones for a slow computer", () => {
+    const ease = createEase();
+    for (let picture = 0; picture < EASE_FRAMES; picture++) ease.took(picture < 2 ? 0.15 : 1 / 60);
+    expect(ease.share).toBe(1);
   });
 
   it("counts each movement on its own, and skips a long wait", () => {

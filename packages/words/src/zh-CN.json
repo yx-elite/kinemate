@@ -1032,6 +1032,13 @@
     "scene": {
       "title": "场景",
       "reset": "还原场景",
+      "style": "视觉样式",
+      "styles": {
+        "shaded": "着色",
+        "outline": "轮廓",
+        "realistic": "真实"
+      },
+      "styleNoChip": "其他样式需要显卡",
       "background": "背景",
       "backdrops": {
         "page": "默认",
@@ -1086,6 +1093,8 @@
         "concrete": "混凝土",
         "epoxy": "环氧"
       },
+      "floorColour": "地面颜色",
+      "epoxyOnly": "仅用于环氧地面。",
       "crane": "行车",
       "layout": "布局",
       "layoutInfo": "设备各侧摆放的内容。",
@@ -2127,6 +2136,7 @@
       "info": "从文件中移除隐藏的零件。只在某个镜头中隐藏的零件仍会包含在内。"
     },
     "watermark": "水印",
+    "ownStyle": "外观页面",
     "background": {
       "name": "背景",
       "look": "与外观页面一致",
@@ -2174,7 +2184,7 @@
         "name": "时长",
         "cycles_other": "{{count}} 个循环"
       },
-      "quality": "画质",
+      "resolution": "分辨率",
       "frameRate": "帧率",
       "colours": {
         "name": "配色",

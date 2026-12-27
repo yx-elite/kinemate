@@ -177,6 +177,15 @@ test("the file holds what you chose, and only that", () => {
   expect(of({ opens: "gone" }).opens).toBeUndefined();
 });
 
+test("the file is in the visual style of the Look page, or in the one you chose for it", () => {
+  const styled = { ...machine(), machine: { motion, look: { ...look, style: { visual: "outline" } } } } as MachineToShare;
+  const styleOf = (asked: MachineToShare, change: Parameters<typeof chosen>[0] = {}) => playbackOf(asked, chosen(change), createRenamer()).style;
+  expect(styleOf(styled)).toBe("outline");
+  expect(styleOf(styled, { style: "realistic" })).toBe("realistic");
+  // Nobody chose one: the file says nothing, and is shaded.
+  expect(styleOf(machine())).toBeUndefined();
+});
+
 test("a part has one stand-in whatever you choose, so the open preview can follow each choice", () => {
   const hiddenAs = (change: Parameters<typeof chosen>[0]) => playbackOf(machine(), chosen(change), createRenamer()).hidden;
   expect(hiddenAs({ motion: false, views: false, colours: "light" })).toEqual(hiddenAs({}));

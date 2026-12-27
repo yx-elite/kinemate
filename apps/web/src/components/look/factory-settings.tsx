@@ -10,6 +10,7 @@ import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuRadioItem, DropdownMenuTrigger, itemClass } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
 import { Switch } from "@/components/ui/switch";
+import { ColourInput } from "./colour-picker";
 import { Group, ROW_CHOICES, Row, Setting, Settings, type LookState } from "./parts";
 import { MachinePicture, ZonePicture } from "./plan-pictures";
 
@@ -53,7 +54,7 @@ type Props = {
 
 /**
  * The factory around the machine, on a page of its own: how much space is left around the machine,
- * what stands on each side, the racks' levels and how full they are, the floor and the crane. Each
+ * what stands on each side, the racks' levels and how full they are, the floor, its colour and the crane. Each
  * change shows at once. While this page is open, round handles on the factory floor move the sides too.
  */
 export function FactorySettings({ factory, onChange, onBack, state }: Props) {
@@ -72,6 +73,9 @@ export function FactorySettings({ factory, onChange, onBack, state }: Props) {
       {/* The hall first, as one place, then what stands around the machine, then the racks the plan put there. */}
       <Row label={t("look.factory.floor")}>
         <Segmented size="sm" label={t("look.factory.floor")} value={laid.floor} onChange={(floor) => set({ floor })} choices={floors()} className={ROW_CHOICES} />
+      </Row>
+      <Row label={t("look.factory.floorColour")} info={t("look.factory.epoxyOnly")}>
+        <ColourInput label={t("look.factory.floorColour")} value={laid.epoxy} onChange={(epoxy) => set({ epoxy })} disabled={laid.floor !== "epoxy"} />
       </Row>
       <Row label={t("look.factory.crane")}>
         <Switch label={t("look.factory.crane")} checked={laid.crane} onChange={(crane) => set({ crane })} />

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filmHides } from "./film-hiding.ts";
-import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, SUNS, toursOf, walkOf } from "./look.ts";
+import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FACTORY_DEFAULTS, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, LookFile, Quality, styledBy, SUNS, toursOf, walkOf } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -129,7 +129,24 @@ describe("backedBy", () => {
   });
 });
 
+describe("styledBy", () => {
+  it("draws a module nobody changed shaded, also one from before there were styles", () => {
+    expect(styledBy(LookFile.parse({ format: 1 }).style)).toBe("shaded");
+  });
+
+  it("is saved in the look file, and a style nobody made is refused", () => {
+    expect(styledBy(LookFile.parse({ format: 1, style: { visual: "outline" } }).style)).toBe("outline");
+    expect(LookFile.safeParse({ format: 1, style: { visual: "sketch" } }).success).toBe(false);
+  });
+});
+
 describe("laidOutBy", () => {
+  it("keeps the colour of the epoxy floor while the floor is concrete, and takes only a colour", () => {
+    expect(laidOutBy({ epoxy: "#204060" })).toMatchObject({ floor: "concrete", epoxy: "#204060" });
+    expect(laidOutBy({ floor: "epoxy" }).epoxy).toBe(FACTORY_DEFAULTS.epoxy);
+    expect(Factory.safeParse({ epoxy: "green" }).success).toBe(false);
+  });
+
   it("a side someone chose replaces only that side, and the others stay as nobody changed them", () => {
     expect(laidOutBy({ zones: { front: "dock" } }).zones).toEqual({ left: "racks", right: "racks", back: "racks", front: "dock" });
   });

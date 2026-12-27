@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up } from "@kinemate/schema";
+import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up, type VisualStyle } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -47,12 +47,13 @@ import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, newAxes, turnToward, type ViewSide } from "./views.ts";
-import { createEase, createPace, sharpnessOf } from "./pace.ts";
+import { createEase, createPace, DETAILED, isSmall, SMOOTH, sharpnessOf } from "./pace.ts";
 import { betweenFrames, FILM_SHAPE, type Frame, inBoxOf, pictureBeside, sameCover, sameFrame, toward, viewOffset } from "./picture-frame.ts";
 import { placedIn } from "./placed.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
 import { inSpareMoments } from "./spare-moments.ts";
 import { createShades, SUN_ONLY } from "./shades.ts";
+import { createStyles, type Styles } from "./styles/styles.ts";
 import { loadModel } from "./load-model.ts";
 import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
@@ -227,8 +228,9 @@ export type Cost = { fps: number | null; drawings: number; triangles: number };
 /**
  * How the picture is drawn now: at which level, whether the stage `lowered` it by itself because
  * the picture was slow, and whether it is the `plain` picture of a browser without a graphics chip.
+ * `style` is the one it is drawn in, which is always shaded in the plain picture, whichever was asked for.
  */
-export type Drawn = { level: Level; lowered: boolean; plain: boolean };
+export type Drawn = { level: Level; lowered: boolean; plain: boolean; style: VisualStyle };
 
 /** A press that moves the pointer by more than this many pixels is a drag, not a click. */
 const CLICK_WITHIN = 4;
@@ -307,6 +309,8 @@ export type Stage = {
    * when turning the model stays slow. The plain picture has no shadow and never steps down.
    */
   setQuality(quality: Quality): void;
+  /** Draws in another style, at once: the machine, the camera and everything on the stage stay as they are. The plain picture stays shaded. */
+  setStyle(style: VisualStyle): void;
   /**
    * Tells `listener` how the picture is drawn, each time that changes. Until it is called with nothing.
    */
@@ -767,6 +771,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const { mesh: floor, material: floorShadow } = createShadowFloor(dark ? SHADOW.dark : SHADOW.light);
   const grid = createFloorGrid(dark);
   let gridOn = false;
+  /** Whether what is drawn over the machine, and the outline, is light on dark. */
+  let darkNow = dark;
   let tellSquare: ((metres: number | null) => void) | undefined;
   /** The square size last told, so it is told only when it changes. */
   let square: number | null = null;
@@ -862,6 +868,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   controls.addEventListener("end", () => {
     grabbed = false;
   });
+  /** A drag coasts on for a moment after you let go. With easing off the controls finish it at once. */
+  const endCoast = () => {
+    controls.enableDamping = false;
+    controls.update();
+    controls.enableDamping = true;
+  };
   /** A tour holds the camera: `steer` places it each frame, and the controls keep still. */
   let steering = false;
   /** The rectangle of the box the picture fills instead of the free part: the one `steer` was given, also after your hand took the camera, until the view is framed again. */
@@ -1299,6 +1311,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // the scenes, which were made on the chip: they are made again.
   canvas.addEventListener("webglcontextrestored", () => {
     scenes.clear();
+    styles?.forget();
     if (wanted) void showScene(wanted).catch(() => undefined);
     dirty = true;
   });
@@ -1524,6 +1537,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let before = performance.now();
   let tellCost: ((cost: Cost) => void) | undefined;
   let quality: Quality = {};
+  /** The style someone asked for. */
+  let style: VisualStyle = "shaded";
   /** The picture stayed slow at high, so "automatic" now draws at standard. */
   let lowered = false;
   const pace = createPace();
@@ -1543,8 +1558,26 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** When the picture was last drawn again only for what blinks or flows in it, such as the selected part, and whether it still does. */
   let beatAt = -Infinity;
   let beating = false;
+  /** The style the picture is drawn in. */
+  const styleNow = (): VisualStyle => (plain ? "shaded" : filming ? style : styleReady);
+  /** The style whose shaders are ready. The one before it stays while those of a new one are made. */
+  let styleReady: VisualStyle = "shaded";
+  /** What draws the styles that three.js doesn't, once one of them showed. */
+  let styles: Styles | undefined;
+  /** Whether the last picture was one of theirs, so its shadow, if any, is no use for a shaded one. */
+  let styled = false;
   /** Pixels drawn for each pixel of the screen: the chosen sharpness, or less while pictures follow each other. */
-  const sharpness = (graded: Graded) => sharpnessOf(graded.sharpness, boxSize.width * boxSize.height * screenPixels ** 2, { moving: turning || going, busy: beating, share: ease.share });
+  const sharpness = (graded: Graded) => {
+    const pixels = boxSize.width * boxSize.height * screenPixels ** 2;
+    // The other styles keep a resting picture and lay what blinks over it, so that costs them little.
+    const shaded = styleNow() === "shaded";
+    const most = sharpnessOf(graded.sharpness, pixels, { moving: turning || going, busy: beating && shaded, share: ease.share });
+    // The other styles add up many pictures while the view rests: more pixels than the screen has would show nothing more. A small view, such as the film in the Share window, always moves.
+    if (shaded) return most;
+    // Lines cost little, and drawn with fewer pixels they blur: an outline has all of them, also while it moves.
+    const cap = isSmall(pixels) ? 2 : 1;
+    return Math.min(styleNow() === "outline" ? sharpnessOf(cap, pixels, { moving: false, busy: false, share: 1 }) : most, cap);
+  };
   /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
     const ratio = screenPixels * sharpness(gradedBy(quality, lowered));
@@ -1552,6 +1585,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     renderer.setPixelRatio(ratio);
     viewed = true;
   };
+  const tellDrawn = () => tellLevel?.({ level: gradedBy(quality, lowered).level, lowered, plain, style: styleNow() });
   /** Draws at the chosen quality. */
   const grade = () => {
     ease.again();
@@ -1564,7 +1598,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       key.shadow.map = null;
     }
     floor.visible = graded.floorShadow;
-    tellLevel?.({ level: graded.level, lowered, plain });
+    tellDrawn();
     dirty = true;
   };
   /** Since the last report: when it was, how many frames the browser offered, and how many were drawn. */
@@ -1601,10 +1635,57 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     // What stands between the camera and the machine in the factory steps aside, such as a row of racks.
     if (laidOut && factory.facing(camera.position)) dirty = true;
   };
-  /** Draws one picture, with what is far away in its lighter shape. */
+  /** Draws what `eye` sees in the shaded style, with what is far away in its lighter shape, for a picture `height` pixels high. */
+  const renderShaded = (eye: PerspectiveCamera, height: number) => {
+    if (styled) renderer.shadowMap.needsUpdate = true;
+    styled = false;
+    eye.updateMatrixWorld();
+    farShapes.draw(eye, height, () => renderer.render(scene, eye));
+  };
+  /** What draws the other styles, made the first time one is asked for. */
+  const ownStyles = () =>
+    (styles ??= createStyles({
+      renderer,
+      scene,
+      camera,
+      target: controls.target,
+      machine: upright,
+      fading: fading.group,
+      factory,
+      disc: disc.mesh,
+      shadowFloor: floor,
+      over: [marks.group, glass.group, faceMarker.group, moveArrow.group, motionArrows.group, cut.handle, grid.mesh],
+      key,
+      sky,
+      fill,
+      radius: () => shape!.radius,
+      dark: () => darkNow,
+    }));
+  /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
+  async function readyStyle(made?: Object3D) {
+    const wanted = style;
+    if (!plain && wanted !== "shaded" && (made || model)) await ownStyles().warm(wanted, made);
+    if (style !== wanted || styleReady === wanted) return;
+    styleReady = wanted;
+    ease.again();
+    sharpen();
+    tellDrawn();
+    dirty = true;
+  }
+  /** Draws one picture in the style that shows. */
   const render = () => {
+    const now = styleNow();
+    if (now === "shaded" || !shape) return renderShaded(camera, canvas.height);
+    const styles = ownStyles();
+    // Something shaded was drawn since, such as the small picture of a tour's camera.
+    if (!styled) styles.restart();
+    styled = true;
+    const moving = turning || going;
+    const { level, sharpness } = gradedBy(quality, lowered);
+    const drawing = { style: now, level, moving, filming: filming !== null, share: Math.min(1, sharpness) * (moving ? ease.share : 1) };
     camera.updateMatrixWorld();
-    farShapes.draw(camera, canvas.height, () => renderer.render(scene, camera));
+    // The realistic style draws the machine three times: while it moves, less of it has to be fine.
+    farShapes.draw(camera, canvas.height * (now === "realistic" && drawing.moving && !drawing.filming ? 0.5 : 1), () => styles.draw(drawing));
   };
   /** Draws the scene as it stands. Its shadow is drawn again only when something but the camera changed. */
   const paint = () => {
@@ -1681,6 +1762,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (seeAgain && !glide && now - movedAt >= REST_MS) lookThrough();
     if (turning && !grabbed && now - movedAt >= REST_MS) {
       turning = false;
+      // It coasts on for seconds more, in steps nobody sees, and each would start a resting picture afresh.
+      endCoast();
       if (!going) ease.rest();
       sharpen();
     }
@@ -1715,8 +1798,10 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }
     counted.offered++;
     // Without a graphics chip the time goes into triangles, never into pixels.
-    if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds)) sharpen();
+    if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds, styleNow() === "realistic" ? DETAILED : SMOOTH)) sharpen();
     if (mirror) mirrorOn(mirror, now);
+    // A view that rests gets finer, picture by picture.
+    if (styled && styles?.unfinished && !turning && !going) viewed = true;
     if (dirty || glowed || viewed) {
       drawAll();
       counted.drawn++;
@@ -1957,11 +2042,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function ready(from: Vector3) {
     if (steering && framed) takeOver();
     widen();
-    // A drag coasts on for a moment after you let go. With easing off the controls finish it at
-    // once, so it can't move the view that is framed next.
-    controls.enableDamping = false;
-    controls.update();
-    controls.enableDamping = true;
+    // Else it would move the view that is framed next.
+    endCoast();
     // Set once the drag is finished, so a camera under the floor glides up from where it is.
     letLow(from);
     shown = { ...besideCards() };
@@ -2430,8 +2512,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       renderer.setViewport(0, 0, width / ratio, height / ratio);
       renderer.setScissor(0, 0, width / ratio, height / ratio);
       renderer.setScissorTest(true);
-      lens.updateMatrixWorld();
-      farShapes.draw(lens, height, () => renderer.render(scene, lens));
+      renderShaded(lens, height);
       // Read in the same task as the render: the canvas keeps no picture after it.
       picture.clearRect(0, 0, width, height);
       picture.drawImage(canvas, 0, canvas.height - height, width, height, 0, 0, width, height);
@@ -2469,7 +2550,7 @@ async function show(src: string, sameMachine: boolean) {
     looks.apply(made, index, dressed);
     // The graphics chip builds the model's shaders beside the page, so the page never stops for
     // them. Drawing the model before they are built would make the page wait.
-    await renderer.compileAsync(made, camera, scene);
+    await Promise.all([renderer.compileAsync(made, camera, scene), readyStyle(made)]);
     newest(made);
     // A choice or a cut made meanwhile changed only the model that was on the stage.
     if (materials !== dressed) looks.apply(made, index, materials);
@@ -2745,7 +2826,7 @@ async function show(src: string, sameMachine: boolean) {
           allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
           camera.updateMatrixWorld();
           renderer.shadowMap.needsUpdate = true;
-          render();
+          renderShaded(camera, canvas.height);
           // Read at once, in the same task as the render: the canvas keeps no picture after it.
           picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
           picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
@@ -3053,6 +3134,7 @@ async function show(src: string, sameMachine: boolean) {
       back();
     },
     setDark(next) {
+      darkNow = next;
       floorShadow.opacity = next ? SHADOW.dark : SHADOW.light;
       grid.setDark(next);
       pins.setDark(next);
@@ -3066,9 +3148,14 @@ async function show(src: string, sameMachine: boolean) {
       quality = next;
       grade();
     },
+    setStyle(next) {
+      if (style === next) return;
+      style = next;
+      void readyStyle();
+    },
     watchLevel(listener) {
       tellLevel = listener;
-      listener?.({ level: gradedBy(quality, lowered).level, lowered, plain });
+      if (listener) tellDrawn();
     },
     setGrid(on) {
       gridOn = on;
@@ -3156,6 +3243,7 @@ async function show(src: string, sameMachine: boolean) {
       controls.dispose();
       if (model) looks.restore(model);
       dropCutShaders();
+      styles?.dispose();
       release(scene);
       for (const made of scenes.values()) made.dispose();
       blur?.dispose();

@@ -264,7 +264,21 @@ describe("createFactory", () => {
   it("lays the epoxy floor only when chosen", () => {
     const floorOf = (layout?: Partial<FactoryLayout>) => drawn(built(layout).group, { picture: pictures.concrete })[0].material as MeshStandardMaterial;
     expect(floorOf().color.equals(new Color(stageFactory.floor))).toBe(true);
-    expect(floorOf({ floor: "epoxy" }).color.equals(new Color(stageFactory.epoxy))).toBe(true);
+    expect(floorOf({ floor: "epoxy" }).color.equals(new Color(FACTORY_DEFAULTS.epoxy))).toBe(true);
+  });
+
+  it("paints the epoxy floor in the colour you choose, with lines that show on it, and builds nothing anew for it", () => {
+    const factory = built({ floor: "epoxy" });
+    const floor = drawn(factory.group, { picture: pictures.concrete })[0]!;
+    const pieces = [...factory.group.children];
+    for (const colour of ["#ffffff", "#111111", stageFactory.walkway, stageFactory.lane]) {
+      factory.show({ ...FACTORY_DEFAULTS, floor: "epoxy", epoxy: colour });
+      expect((floor.material as MeshStandardMaterial).color.equals(new Color(colour))).toBe(true);
+      const lines = [stageFactory.walkway, stageFactory.lane, stageFactory.white].filter((line) => line !== colour);
+      expect(lines.some((line) => drawn(factory.group, { colour: line }).some((piece) => (piece.material as Material).name === "paint")), colour).toBe(true);
+      expect(drawn(factory.group, { colour }).some((piece) => (piece.material as Material).name === "paint"), colour).toBe(false);
+    }
+    expect(factory.group.children).toEqual(pieces);
   });
 
   it("runs the crane's bridge over the tallest racks and their loads", () => {

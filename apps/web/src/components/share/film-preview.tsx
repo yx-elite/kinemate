@@ -2,7 +2,7 @@
 
 import { Mark } from "@kinemate/design";
 import { uiColors } from "@kinemate/design/tokens";
-import type { DrawnBox, FilmSet, Timing, VideoChoices } from "@kinemate/schema";
+import type { DrawnBox, FilmSet, Timing, VideoChoices, VisualStyle } from "@kinemate/schema";
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
@@ -38,6 +38,10 @@ type Props = {
   moduleId: string;
   set: FilmSet;
   video: VideoChoices;
+  /** How the film is drawn. */
+  style: VisualStyle;
+  /** Says whether this computer has no graphics chip, and so draws every film shaded. */
+  onPlain: (plain: boolean) => void;
   camera: FilmCamera;
   timing: Timing;
   /** Says how long the film of the tour is, in seconds, now that the 3D view knows where its camera cuts. */
@@ -52,7 +56,7 @@ type Props = {
  * that stands still is yours to frame: drag to turn, scroll to zoom. While it records, it shows each
  * picture as it is made.
  */
-export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing, onTourSeconds, closed, ref }: Props) {
+export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, onPlain, camera, timing, onTourSeconds, closed, ref }: Props) {
   const { playback, revision } = set;
   const tour = camera.shots !== undefined;
   const { shots = NO_SHOTS } = camera;
@@ -80,11 +84,12 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing,
   const onMiddles = useCallback((_: unknown, found: ReadonlyMap<string, DrawnBox>) => setBoxes(found), []);
   const onDrawn = useCallback((drawn: Drawn) => {
     plain.current = drawn.plain;
-  }, []);
+    onPlain(drawn.plain);
+  }, [onPlain]);
   const calm = useReducedMotion() ?? false;
   const pageDark = useDark();
   const dark = video.colours === "own" ? pageDark : video.colours === "dark";
-  const backdrop = backdropOf(playback.background, dark);
+  const backdrop = backdropOf(playback.background, dark, visual);
   const ready = state === "ready";
   const { skips } = video;
   const saved = tour ? undefined : camera.view;
@@ -189,6 +194,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, camera, timing,
             src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${revision}/model/model.glb`)}`}
             label={t(still ? "share.video.filmToFrame" : "share.video.film")}
             playback={playback}
+            style={visual}
             backdrop={backdrop}
             onMiddles={onMiddles}
             onState={setState}

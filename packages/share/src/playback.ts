@@ -38,6 +38,7 @@ export function playbackOf(machine: MachineToShare, asked: Asked, rename: Rename
     motion: choices.motion ? moves : null,
     plays: choices.plays,
     ...(choices.colours !== "own" && { theme: choices.colours }),
+    style: choices.style === "own" ? look.style?.visual : choices.style,
     light: look.light,
     quality: look.quality,
     ...(asInLook && { background }),

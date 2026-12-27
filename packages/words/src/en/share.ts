@@ -57,6 +57,8 @@ export const share = {
     info: "Removes hidden parts from the file. Parts hidden in only one shot are still included.",
   },
   watermark: "Watermark",
+  // Beside one of the visual styles, such as Outline: the machine has it on the Look page.
+  ownStyle: "Look page",
   // What stands behind the machine. "Look" is the page of that name.
   background: { name: "Background", look: "From Look page", plain: "Plain" },
   // The choices for an HTML file.
@@ -84,7 +86,8 @@ export const share = {
     skips: { name: "Skip gaps", whole: "Skip time without a shot", about: "Skips time without a shot" },
     // How long the video is. A cycle is all the machine does once, from start to end.
     length: { name: "Length", cycles_one: "{{count}} cycle", cycles_other: "{{count}} cycles" },
-    quality: "Quality",
+    // How many pixels the video has: 1080p or 4K.
+    resolution: "Resolution",
     // How many pictures a second.
     frameRate: "Frame rate",
     colours: { name: "Colours", light: "Light", dark: "Dark" },

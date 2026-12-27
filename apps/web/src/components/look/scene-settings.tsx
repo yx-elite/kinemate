@@ -1,7 +1,7 @@
 "use client";
 
 import type { UiMode } from "@kinemate/design/tokens";
-import { type Backdrop, type Background, backedBy, type Light, LIGHT_LIMITS, litBy, Scene, type Sun, SUNS, type Tone } from "@kinemate/schema";
+import { type Backdrop, type Background, backedBy, type Light, LIGHT_LIMITS, litBy, Scene, type Style, styledBy, type Sun, SUNS, type Tone, VisualStyle } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
 import { ChevronRight } from "lucide-react";
 import type { CSSProperties } from "react";
@@ -15,6 +15,13 @@ import { Advanced, ColourRow, EVEN, Group, Setting, Settings, type TileChoice, T
 
 /** A picture from `public/tiles/`, filling its tile. */
 const tile = (file: string): CSSProperties => ({ backgroundImage: `url(/tiles/${file})`, backgroundSize: "cover", backgroundPosition: "center" });
+
+/** Each visual style with the same corner of a machine drawn in it, for the light and the dark theme: an outline takes the page's colours. */
+const STYLES: Record<VisualStyle, Record<UiMode, string>> = {
+  shaded: { light: "style-shaded.webp", dark: "style-shaded.webp" },
+  outline: { light: "style-outline-light.webp", dark: "style-outline-dark.webp" },
+  realistic: { light: "style-realistic.webp", dark: "style-realistic.webp" },
+};
 
 /** Each lighting room as a shiny ball that reflects it. Round, so it never reads as a background. */
 const ROOMS = Scene.options.map((value) => ({ value, picture: tile(`light-${value}.webp`) }));
@@ -41,6 +48,10 @@ type Props = {
   onLight: (light: Light) => void;
   background: Background;
   onBackground: (background: Background) => void;
+  style: Style;
+  onStyle: (style: Style) => void;
+  /** Whether this computer has no graphics chip: it draws shaded, whatever is chosen. */
+  plain: boolean;
   /** Whether the factory's own page shows in place of the scene's settings, and a way to change that. */
   factoryOpen: boolean;
   onFactoryOpen: (open: boolean) => void;
@@ -49,12 +60,14 @@ type Props = {
 };
 
 /**
- * The scene around the machine: what stands behind it, the room that lights it, the sun and the
- * brightness. Everything else about the light is folded under "Advanced". Each change shows at once.
+ * How the machine is drawn, and the scene around it: what stands behind it, the room that lights it, the
+ * sun and the brightness. Everything else about the light is folded under "Advanced". Each change shows at once.
+ * An outline has no light, so nothing about it shows then.
  */
-export function SceneSettings({ light, onLight, background, onBackground, factoryOpen, onFactoryOpen, state }: Props) {
+export function SceneSettings({ light, onLight, background, onBackground, style, onStyle, plain, factoryOpen, onFactoryOpen, state }: Props) {
   const lit = litBy(light);
   const backed = backedBy(background);
+  const visual = plain ? "shaded" : styledBy(style);
   const dark = useDark();
   const set = (change: Light) => onLight({ ...light, ...change });
   /** A ready-made sun stands where it stands: a direction or height set by hand goes. */
@@ -70,16 +83,20 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
       <Slider label={label} value={lit[name]} {...LIGHT_LIMITS[name]} onChange={(value) => set({ [name]: value })} />
     </Setting>
   );
-  const plain = (value: number) => numberText(value, 2, { minimumFractionDigits: 2 });
+  const strength = (value: number) => numberText(value, 2, { minimumFractionDigits: 2 });
   const degrees = (value: number) => t("common.degrees", { value: Math.round(value) });
   const percent = (value: number) => t("common.percent", { value: Math.round(value * 100) });
   const rooms: TileChoice<Scene>[] = ROOMS.map((room) => ({ ...room, label: t(`look.scene.rooms.${room.value}`) }));
-  const backdrops: TileChoice<Backdrop>[] = BACKDROPS.map(({ value, tiles }) => ({ value, label: t(`look.scene.backdrops.${value}`), picture: tile(tiles[dark ? "dark" : "light"]) }));
+  const styles: TileChoice<VisualStyle>[] = VisualStyle.options.map((value) => ({ value, label: t(`look.scene.styles.${value}`), picture: tile(STYLES[value][dark ? "dark" : "light"]) }));
+  /** Of all backgrounds, an outline shows only the factory: any other is the ground of the drawing. */
+  const shownBackdrops = visual === "outline" ? BACKDROPS.filter(({ value }) => value === "page" || value === "factory") : BACKDROPS;
+  const backdrop = visual === "outline" && backed.backdrop !== "factory" ? "page" : backed.backdrop;
+  const backdrops: TileChoice<Backdrop>[] = shownBackdrops.map(({ value, tiles }) => ({ value, label: t(`look.scene.backdrops.${value}`), picture: tile(tiles[dark ? "dark" : "light"]) }));
 
   /** The chosen background's own settings, on the Background row, so choosing one never pushes the rows below down. */
   const backgroundAction = () => {
-    if (backed.backdrop === "colour") return <ColourInput label={t("look.scene.backgroundColour")} value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-0.5" />;
-    if (backed.backdrop !== "factory") return null;
+    if (backdrop === "colour") return <ColourInput label={t("look.scene.backgroundColour")} value={backed.colour} onChange={(colour) => onBackground({ ...background, colour })} className="-my-0.5" />;
+    if (backdrop !== "factory") return null;
     return (
       <Button variant="link" size="sm" className="-my-1 -mr-2 pr-2" onClick={() => onFactoryOpen(true)}>
         {t("look.scene.factory")}
@@ -96,32 +113,48 @@ export function SceneSettings({ light, onLight, background, onBackground, factor
     <Settings
       state={state}
       reset={t("look.scene.reset")}
-      chosen={{ ...light, ...background }}
+      chosen={{ ...light, ...background, ...style }}
       onReset={() => {
         onLight({});
         onBackground({});
+        onStyle({});
       }}
     >
+      <Group label={t("look.scene.style")}>
+        {(labelId) => (
+          <>
+            <Tiles labelId={labelId} value={visual} onChange={(visual) => onStyle({ visual })} choices={styles} disabled={plain} />
+            {plain && <p className="mt-2 text-xs text-muted-foreground">{t("look.scene.styleNoChip")}</p>}
+          </>
+        )}
+      </Group>
       <Group label={t("look.scene.background")} action={backgroundAction()}>
-        {(labelId) => <Tiles labelId={labelId} value={backed.backdrop} onChange={(backdrop) => onBackground({ ...background, backdrop })} choices={backdrops} />}
+        {(labelId) => <Tiles labelId={labelId} value={backdrop} onChange={(backdrop) => onBackground({ ...background, backdrop })} choices={backdrops} />}
       </Group>
-      <Group label={t("look.scene.lighting")} info={t("look.scene.lightingInfo")}>
-        {(labelId) => <Tiles labelId={labelId} value={lit.scene} onChange={(scene) => set({ scene })} choices={rooms} round />}
-      </Group>
-      <Group label={t("look.scene.mainLight")}>{() => <Segmented<Sun | ""> size="sm" label={t("look.scene.mainLight")} value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={suns()} className={EVEN} />}</Group>
-      {number("brightness", t("look.scene.brightness"), percent)}
-      <Advanced>
-        {number("sunDirection", t("look.scene.lightDirection"), degrees)}
-        {number("sunHeight", t("look.scene.lightHeight"), degrees)}
-        {number("sunStrength", t("look.scene.lightStrength"), plain)}
-        {number("shadowSoftness", t("look.scene.shadowSoftness"), plain)}
-        <ColourRow label={t("look.scene.lightColour")} value={lit.sunColour} onChange={(sunColour) => set({ sunColour })} />
-        {number("reflections", t("look.scene.reflections"), plain)}
-        {number("fill", t("look.scene.fillLight"), plain)}
-        <Group label={t("look.scene.colours")} info={t("look.scene.coloursInfo")}>
-          {() => <Segmented size="sm" label={t("look.scene.colours")} value={lit.tone} onChange={(tone) => set({ tone })} choices={tones()} className={EVEN} />}
-        </Group>
-      </Advanced>
+      {visual !== "outline" && (
+        <>
+          {/* At dusk the hall's own lamps are the light: no room is needed. */}
+          {!(visual === "realistic" && backed.backdrop === "factory") && (
+            <Group label={t("look.scene.lighting")} info={t("look.scene.lightingInfo")}>
+              {(labelId) => <Tiles labelId={labelId} value={lit.scene} onChange={(scene) => set({ scene })} choices={rooms} round />}
+            </Group>
+          )}
+          <Group label={t("look.scene.mainLight")}>{() => <Segmented<Sun | ""> size="sm" label={t("look.scene.mainLight")} value={byHand ? "" : lit.sun} onChange={(sun) => sun && chooseSun(sun)} choices={suns()} className={EVEN} />}</Group>
+          {number("brightness", t("look.scene.brightness"), percent)}
+          <Advanced>
+            {number("sunDirection", t("look.scene.lightDirection"), degrees)}
+            {number("sunHeight", t("look.scene.lightHeight"), degrees)}
+            {number("sunStrength", t("look.scene.lightStrength"), strength)}
+            {number("shadowSoftness", t("look.scene.shadowSoftness"), strength)}
+            <ColourRow label={t("look.scene.lightColour")} value={lit.sunColour} onChange={(sunColour) => set({ sunColour })} />
+            {number("reflections", t("look.scene.reflections"), strength)}
+            {number("fill", t("look.scene.fillLight"), strength)}
+            <Group label={t("look.scene.colours")} info={t("look.scene.coloursInfo")}>
+              {() => <Segmented size="sm" label={t("look.scene.colours")} value={lit.tone} onChange={(tone) => set({ tone })} choices={tones()} className={EVEN} />}
+            </Group>
+          </Advanced>
+        </>
+      )}
     </Settings>
   );
 }

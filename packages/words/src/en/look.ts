@@ -18,6 +18,11 @@ export const look = {
   scene: {
     title: "Scene",
     reset: "Reset scene",
+    // How the machine is drawn: in its colours with plain shading, as a line drawing, or as in a photo.
+    style: "Visual style",
+    styles: { shaded: "Shaded", outline: "Outline", realistic: "Realistic" },
+    // Under the three pictures, which can't be chosen then. A graphics chip is the part of a computer that draws 3D.
+    styleNoChip: "Other styles need a graphics chip",
     background: "Background",
     backdrops: {
       // The app's own light or dark ground.
@@ -86,6 +91,9 @@ export const look = {
     floor: "Floor",
     // What the floor is made of. Epoxy is a smooth, shiny paint for factory floors.
     floors: { concrete: "Concrete", epoxy: "Epoxy" },
+    floorColour: "Floor colour",
+    // Why the floor's colour may be grey: concrete has its own.
+    epoxyOnly: "For an epoxy floor.",
     // A crane that runs under the roof of the hall.
     crane: "Overhead crane",
     layout: "Layout",

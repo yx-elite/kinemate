@@ -1,6 +1,6 @@
 "use client";
 
-import { type ArrowChoices, type ArrowSize, type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type SectionCut, type Side, type DrawnBox } from "@kinemate/schema";
+import { type ArrowChoices, type ArrowSize, type FactoryLayout, type Light, litBy, type Materials, type Placement, type PlacementChange, type Quality, type SectionCut, type Side, type DrawnBox, type VisualStyle } from "@kinemate/schema";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import type { Floor } from "./floor-disc.ts";
 import type { MoveArrow } from "./move-arrow.ts";
@@ -56,8 +56,10 @@ export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" 
  *
  * `light` is the light someone chose for the machine; what it leaves out is Kinemate's own.
  * `quality` is how fine it is drawn, chosen the same way. `onDrawn` hears the level the picture is
- * drawn at, whether the view lowered it by itself because the picture was slow, and whether it is
- * the plain picture. `materials` are the materials someone chose for parts or CAD colours; the rest
+ * drawn at, whether the view lowered it by itself because the picture was slow, whether it is
+ * the plain picture, and the style it is drawn in. `style` is how the machine is drawn: shaded, as an outline
+ * or realistic. A computer without a graphics chip always draws shaded, and `data-style` says which one
+ * shows. `materials` are the materials someone chose for parts or CAD colours; the rest
  * the CAD colour decides. `onMaterials` hears the CAD colours of the machine and of the selected part.
  * `onSizes` hears how big each part is, by its path: the longest side of its own box, in metres.
  *
@@ -107,6 +109,7 @@ export function ModelPreview({
   placement,
   light,
   quality,
+  style = "shaded",
   materials,
   onMaterials,
   onSizes,
@@ -159,6 +162,7 @@ export function ModelPreview({
   placement: Placement;
   light?: Light;
   quality?: Quality;
+  style?: VisualStyle;
   materials?: Materials;
   onMaterials?: (found: FoundMaterials) => void;
   onSizes?: (sizes: ReadonlyMap<string, number>) => void;
@@ -319,6 +323,7 @@ export function ModelPreview({
   const lit = useMemo(() => litBy(light), [light]);
   useEffect(() => stage.current?.setLight(lit), [lit]);
   useEffect(() => stage.current?.setQuality(quality ?? {}), [quality]);
+  useEffect(() => stage.current?.setStyle(style), [style]);
   useEffect(() => stage.current?.setMaterials(materials ?? {}), [materials]);
   useEffect(() => {
     stage.current?.watchMaterials(onMaterials);
@@ -329,7 +334,10 @@ export function ModelPreview({
     return () => stage.current?.watchSizes();
   }, [onSizes]);
   useEffect(() => {
-    stage.current?.watchLevel(onDrawn);
+    stage.current?.watchLevel((drawn) => {
+      box.current?.setAttribute("data-style", drawn.style);
+      onDrawn?.(drawn);
+    });
     return () => stage.current?.watchLevel();
   }, [onDrawn]);
   useEffect(() => {

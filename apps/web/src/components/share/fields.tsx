@@ -1,4 +1,4 @@
-import type { VersionList } from "@kinemate/schema";
+import { type StyleChoice, type VersionList, VisualStyle } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import type { ReactNode } from "react";
@@ -34,6 +34,21 @@ export function VersionField({ share: { asked, chooseVersion }, versions }: { sh
     </Field>
   );
 }
+
+/** How the machine is drawn. The Look page's style, `own`, is marked: it is the one you get until you choose another. */
+export const StyleField = ({ own, shown, onChange, disabled }: { own: VisualStyle; shown: VisualStyle; onChange: (style: StyleChoice) => void; disabled?: boolean }) => (
+  <Field label={t("look.scene.style")}>
+    <SelectMenu
+      size="default"
+      wide
+      label={t("look.scene.style")}
+      value={shown}
+      onChange={(next) => onChange(next === own ? "own" : next)}
+      disabled={disabled}
+      options={VisualStyle.options.map((value) => ({ value, label: t(`look.scene.styles.${value}`), ...(value === own && { detail: t("share.ownStyle") }) }))}
+    />
+  </Field>
+);
 
 /** The switches every format has, as one choice for all of them. */
 export function Extras({ share: { asked, choose } }: { share: Share }) {

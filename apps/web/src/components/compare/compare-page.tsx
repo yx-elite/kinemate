@@ -144,7 +144,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
     [items, lit, before, measure],
   );
 
-  useStageMarks({ drawn: state === "ready" ? { level: "high", lowered: false, plain: false } : undefined, dark, backdropDark: dark });
+  useStageMarks({ drawn: state === "ready" ? { level: "high", lowered: false, plain: false, style: "shaded" } : undefined, dark, backdropDark: dark });
 
   // ---- Where everything stands ----------------------------------------------------------------
 

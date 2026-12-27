@@ -753,9 +753,14 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect.poll(savedBackground).toEqual({ backdrop: "factory", colour: "#c02040", factory: { space: 4.5, zones: { front: "racks" }, fill: "full" } });
   // Shelf levels are only for racks; the floor and the crane are for every hall.
   await expect(lookPanel(page).getByRole("radiogroup", { name: "Shelf levels" }).getByRole("radio", { name: "4", exact: true })).toBeEnabled();
+  // Concrete has its own colour. An epoxy floor takes the one you choose.
+  await expect(lookPanel(page).getByRole("button", { name: "Floor colour", exact: true })).toBeDisabled();
   await lookPanel(page).getByRole("radio", { name: "Epoxy" }).click();
+  await lookPanel(page).getByRole("button", { name: "Floor colour", exact: true }).click();
+  await page.getByRole("textbox", { name: "Floor colour as hex" }).fill("#204060");
+  await page.keyboard.press("Escape");
   await lookPanel(page).getByRole("switch", { name: "Overhead crane" }).click();
-  await expect.poll(savedBackground).toMatchObject({ factory: { space: 4.5, zones: { front: "racks" }, floor: "epoxy", crane: true } });
+  await expect.poll(savedBackground).toMatchObject({ factory: { space: 4.5, zones: { front: "racks" }, floor: "epoxy", epoxy: "#204060", crane: true } });
   await lookPanel(page).getByRole("button", { name: "Scene", exact: true }).click();
   await lookPanel(page).getByRole("button", { name: "Factory settings" }).click();
   await expect(lookPanel(page).getByRole("button", { name: "Front: Racks" })).toBeVisible();
@@ -774,6 +779,61 @@ test("the background the builder picks shows behind the machine, on the Overview
   await expect.poll(savedBackground).toBeUndefined();
   await expect(lookPanel(page).getByRole("radio", { name: "Default" })).toBeChecked();
   await expect.poll(() => stageColour(page)).toEqual(own);
+});
+
+test("a visual style draws the machine in another way, shows only the settings it has a use for, and is saved for everyone", { tag: ["@look"] }, async ({ page }) => {
+  // The processor draws in place of the graphics chip the page is told about, so the picture is small.
+  test.setTimeout(120_000);
+  await page.setViewportSize({ width: 1100, height: 460 });
+  const trouble: string[] = [];
+  page.on("console", (message) => message.type() === "error" && trouble.push(message.text()));
+  await reportGraphics(page, "Test graphics chip");
+  const { pick } = await onLookPage(page);
+  const savedStyle = async () => (await savedLook()).style;
+  const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" });
+  const backgrounds = lookPanel(page).getByRole("radiogroup", { name: "Background" }).getByRole("radio");
+  const settings = (name: string) => lookPanel(page).getByRole("radiogroup", { name });
+  await pick("Scene");
+  await expect(styles.getByRole("radio", { name: "Shaded" })).toBeChecked();
+  await expect(backgrounds).toHaveCount(8);
+  const shaded = await brightness(page);
+
+  // An outline is a drawing: it has no light, and a ground of its own or the factory's lines.
+  await pick("Outline");
+  await expect.poll(savedStyle).toEqual({ visual: "outline" });
+  await expect(backgrounds).toHaveCount(2);
+  await expect(settings("Lighting")).toHaveCount(0);
+  await expect(settings("Main light")).toHaveCount(0);
+  await expect.poll(() => brightness(page)).toBeGreaterThan(shaded + 2);
+
+  // Realistic has every setting back.
+  await pick("Realistic");
+  await expect.poll(savedStyle).toEqual({ visual: "realistic" });
+  await expect(backgrounds).toHaveCount(8);
+  await expect(settings("Lighting")).toHaveCount(1);
+  await expect(settings("Main light")).toHaveCount(1);
+
+  await lookPanel(page).getByRole("button", { name: "Reset scene" }).click();
+  await expect(styles.getByRole("radio", { name: "Shaded" })).toBeChecked();
+  await expect.poll(savedStyle).toBeUndefined();
+  expect(trouble).toEqual([]);
+});
+
+test("a computer with no graphics chip draws every style shaded, says why, and leaves the choice as it is", { tag: ["@look"] }, async ({ page }) => {
+  await reportGraphics(page, "SwiftShader");
+  await processed(page, conveyor);
+  await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ format: 1, style: { visual: "outline" } }));
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await lookPanel(page).getByRole("radio", { name: "Scene", exact: true }).click();
+  const styles = lookPanel(page).getByRole("radiogroup", { name: "Visual style" }).getByRole("radio");
+  await expect(styles).toHaveCount(3);
+  for (const style of await styles.all()) await expect(style).toBeDisabled();
+  await expect(styles.first()).toBeChecked();
+  await expect(lookPanel(page).getByText("Other styles need a graphics chip")).toBeVisible();
+  // Another change of the look keeps the style for the computers that can draw it.
+  await lookPanel(page).getByRole("radio", { name: "Dark studio" }).click();
+  await expect.poll(savedLook).toMatchObject({ style: { visual: "outline" }, background: { backdrop: "studio-dark" } });
 });
 
 test("undo and redo step through look changes, by button and by key, and the look settings never cover the view tools", { tag: ["@look"] }, async ({ page }) => {
