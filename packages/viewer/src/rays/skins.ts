@@ -12,6 +12,19 @@ const laid = (picture: DataTexture, wide: number, high = wide) => {
   return picture;
 };
 
+/** Checker plate, as the other styles draw it (`finish-shaders.ts`): raised diamonds, every other one turned the other way, `apart` metres on. */
+const PLATE = { apart: 0.032 * Math.SQRT2, long: 0.028, wide: 0.01, high: 0.0012, steep: 0.6 };
+/** How high the plate is at `x`, `y` of a tile with one diamond in its middle and a quarter of the other in each corner. */
+function plateAt(x: number, y: number) {
+  const diamond = (across: number, up: number, turn: 1 | -1) => {
+    const [dx, dy] = [(across - Math.round(across)) * PLATE.apart, (up - Math.round(up)) * PLATE.apart];
+    const [along, aside] = [(dx + dy * turn) / Math.SQRT2, (dy - dx * turn) / Math.SQRT2];
+    // Two arcs that meet in a point at both ends.
+    return 1 - Math.abs(aside) / (PLATE.wide / 2) - (along / (PLATE.long / 2)) ** 2;
+  };
+  return PLATE.high * smooth(0, 0.55, Math.max(diamond(x, y, 1), diamond(x - 0.5, y - 0.5, -1)));
+}
+
 function createTiles() {
   /** Marks of hands, cloths and dust, in the green of a picture that roughness is multiplied by. */
   const worn = (least: number, scratched: number) => (x: number, y: number) => {
@@ -40,6 +53,7 @@ function createTiles() {
     }), 0.45),
     /** The waves inside the board show through its skin. */
     flutes: laid(relief(1024, 0.45, 0.08, (x, y) => Math.cos(y * Math.PI * 2 * 64) * 2.2e-5 + clouds(x, y, 5, 15, 6) * 5e-4), 0.45),
+    plate: laid(relief(512, PLATE.apart, PLATE.steep, plateAt), PLATE.apart),
     wood: laid(tile(1024, (x, y) => {
       const bend = clouds(x, y, 2, 16, 4) * 0.35;
       const ring = value(x * 2, (y + bend * 0.2) * 26, 2, 26, 17) * 0.55 + value(x * 5, (y + bend * 0.1) * 90, 5, 90, 18) * 0.45;
@@ -48,6 +62,9 @@ function createTiles() {
     }), 0.8, 0.4),
   };
 }
+
+/** A light beam: how bright it is, and how much it hides of what is behind it. */
+const BEAM = { glow: 3, cover: 0.12 };
 
 /** Cardboard and raw wood have no finish of their own in a CAD file. Their colour says it. */
 export const boardLike = ({ r, g, b }: Color) => g > 0.45 * r && g < 0.9 * r && b > 0.12 * r && b < 0.66 * r && r > 0.12;
@@ -59,11 +76,12 @@ export function createSkins() {
   /** How `finish` in `colour` meets light. */
   function skin(finish: Finish | undefined, { color, roughness, metalness }: MeshStandardMaterial, timber: boolean): MeshPhysicalMaterialParameters {
     made ??= createTiles();
-    const { brushed, brushes, handled, peel, grain, faded, card, flutes, wood } = made;
+    const { brushed, brushes, handled, peel, grain, faded, card, flutes, wood, plate } = made;
     // A map only ever takes some away, so what it multiplies starts a little higher.
     const rough = Math.min(1, roughness * 1.2);
     // A screen's grey is far darker than bare metal, which gives back most of the light that falls on it.
     const bare = () => new Color(...(color.toArray().map((one) => one ** 0.66) as [number, number, number]));
+    if (finish === "checker-plate") return { color: bare(), metalness: 1, roughness: Math.max(0.34, roughness), roughnessMap: handled, normalMap: plate, normalScale: near(PLATE.steep) };
     if (finish === "polished") return { color: bare(), metalness: 1, roughness: 0.14, roughnessMap: handled };
     if (metalness > 0.55) return { color: bare(), metalness: 1, roughness: roughness, roughnessMap: brushed, normalMap: brushes, normalScale: near(0.05), anisotropy: 0.55, anisotropyRotation: Math.PI / 2 };
     if (finish === "rubber" || roughness > 0.8) return { metalness: 0, roughness: 0.95, roughnessMap: handled, normalMap: grain, normalScale: near(0.1), map: faded };
@@ -78,6 +96,8 @@ export function createSkins() {
     of(own: MeshStandardMaterial, timber: boolean): Material {
       const { color, map, alphaMap, alphaTest, vertexColors, side, clippingPlanes, transparent } = own;
       const finish = own.userData.finish as Finish | undefined;
+      // A beam shows its own light, and what stands behind it.
+      if (finish === "light-beam") return new MeshPhysicalMaterial({ color: 0, specularIntensity: 0, emissive: color, emissiveIntensity: BEAM.glow, transparent: true, opacity: BEAM.cover, side: DoubleSide });
       if (transparent) return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
       const shown = clippingPlanes ? DoubleSide : side;
       // What brings a picture of its own, such as the slots of a rack, lies on it another way than our tiles do.
