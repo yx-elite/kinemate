@@ -53,6 +53,7 @@
 - **Showcase tours:** the camera goes from shot to shot while the machine runs. Keep several, such as a long film and a short clip.
 - **Sharing:** save the machine as one HTML file that plays offline in a browser, or as a video.
 - **Versions** you can go back to.
+- **Design changes:** import a newer STEP file, compare it with the old one in 3D, and keep your motion.
 - **Teamwork on a shared drive,** with no server. One person builds a module at a time, and the others follow along.
 
 ## Download
@@ -122,9 +123,12 @@ Kinemate runs your own copy of the AI's program. API keys stay in the computer's
 
 Kinemate is still young, so expect rough edges. These are planned, and not built yet:
 
-- **Design changes:** compare a new STEP file with the last one, and keep the motion.
 - **Share links,** so a customer opens the machine without getting a file.
 - **A local MCP server,** so your own AI agent can inspect, animate and export a machine without opening the app.
+- **Live I/O:** steps that wait for sensor signals, like on a real machine.
+- **3D machine generation:** describe a machine and get CAD you can edit, with a first motion.
+- **Physics simulation** with [MuJoCo](https://mujoco.org), to check whether the real machine could move that way.
+- **PLC export:** a draft program from the motion timeline, for an engineer to finish.
 
 ## For contributors
 
