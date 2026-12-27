@@ -1668,18 +1668,33 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       dark: () => darkNow,
     }));
   // TRY-OUT
-  if (typeof window !== "undefined" && location.search.includes("view=look")) Object.assign(window, { kmRays: async (width: number, height: number, samples: number, more: { power?: number; sky?: number; exposure?: number; epoxy?: boolean; filter?: string } = {}) => {
-    const { trace } = await import("./rays/trace.ts");
-    const { x, y, z } = factory.group.position;
-    const lamps = [-1.5, -0.5, 0.5, 1.5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + i * 5.2, y: y + j * 4.6, z: z + 8, long: 2.6, wide: 0.4 })));
-    const made = document.createElement("canvas");
-    scene.updateMatrixWorld();
-    await trace({ things: [upright, factory.hall], lamps, camera, target: controls.target, exposure: renderer.toneMappingExposure * (more.exposure ?? 1), middle: factory.group.position, power: more.power, sky: more.sky, paint: more.epoxy ? (factory.haze.clone().set("#8d9499")) : undefined }, made, width, height, samples, (text) => console.log("RAYS", text));
-    made.id = "rays";
-    made.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;object-fit:contain;background:#000";
-    made.style.filter = more.filter ?? "";
-    document.body.append(made);
-  } });
+  if (typeof window !== "undefined" && window.location?.search.includes("view=look")) {
+    let rays: Awaited<ReturnType<typeof import("./rays/trace.ts")["createRays"]>> | undefined;
+    const sheet = document.createElement("canvas");
+    Object.assign(window, {
+      kmRays: async (width: number, height: number, samples: number, more: { eye?: number[]; at?: number[]; fov?: number; exposure?: number } = {}) => {
+        rays ??= await (await import("./rays/trace.ts")).createRays(sheet);
+        const { x, y, z } = factory.group.position;
+        const eye = camera.clone();
+        const target = controls.target.clone();
+        if (more.at) target.set(...(more.at as [number, number, number])).add(controls.target);
+        if (more.eye) eye.position.set(...(more.eye as [number, number, number])).add(controls.target);
+        if (more.eye || more.at) eye.clearViewOffset(), eye.lookAt(target);
+        if (more.fov) eye.fov = more.fov;
+        eye.updateMatrixWorld(true);
+        scene.updateMatrixWorld();
+        const started = performance.now();
+        await rays.draw(
+          { things: [upright, fading.group, factory.hall], lamps: [-1.5, -0.5, 0.5, 1.5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + i * 5.2, y: y + j * 4.6, z: z + 8, long: 2.6, wide: 0.4 }))), camera: eye, focus: eye.position.distanceTo(target), exposure: renderer.toneMappingExposure * (more.exposure ?? 0.42), width, height, samples },
+          () => performance.now() - started > 1000 * (((more as { limit?: number }).limit) ?? 40),
+          () => {},
+        );
+        console.log("RAYS", ((performance.now() - started) / 1000).toFixed(1), "s", eye.position.toArray().map((one) => one.toFixed(2)).join(), "target", controls.target.toArray().map((one) => one.toFixed(2)).join());
+        sheet.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:99999;object-fit:contain;background:#000";
+        document.body.append(sheet);
+      },
+    });
+  }
   /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
   async function readyStyle(made?: Object3D) {
     const wanted = style;

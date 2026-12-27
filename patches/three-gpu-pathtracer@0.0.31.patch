@@ -1,0 +1,19 @@
+diff --git a/src/webgpu/materialGraphs/MaterialGraphBuilder.js b/src/webgpu/materialGraphs/MaterialGraphBuilder.js
+index bd0d84c5977339a5ed3d359ee0111c115e52130c..e7f22f6c8fec12c86e9ac5b78a847c6687c65c4c 100644
+--- a/src/webgpu/materialGraphs/MaterialGraphBuilder.js
++++ b/src/webgpu/materialGraphs/MaterialGraphBuilder.js
+@@ -281,6 +281,14 @@ class MaterialGraphBuilder extends WGSLNodeBuilder {
+ 
+ 	}
+ 
++	// three.js 0.188 adds a function's code to the builder that reads it, so it is handed on to the kernel's
++	addCode( codeNode ) {
++
++		if ( this.currentFunctionNode !== null ) super.addCode( codeNode );
++		else this.kernelBuilder.addCode( codeNode );
++
++	}
++
+ 	getStructTypeFromNode( node, membersLayout, name = null ) {
+ 
+ 		const { kernelBuilder } = this;

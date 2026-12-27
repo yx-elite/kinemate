@@ -1,0 +1,89 @@
+import type { Finish } from "@kinemate/schema";
+import { Color, type DataTexture, DoubleSide, type Material, MeshPhysicalMaterial, type MeshPhysicalMaterialParameters, type MeshStandardMaterial, Vector2 } from "three";
+import { clouds, relief, smooth, tile, value } from "./noise.ts";
+
+// What the parts of a machine are made of, as a camera sees it up close: the grain of brushed metal, the fine
+// ripple of powder coat, the fibres of cardboard, and the faint marks that hands and dust leave on all of them.
+// Each is a small picture that repeats, laid on the parts in metres (`shape.ts`).
+
+/** `picture` laid so that one of it is `wide` metres, and `high` metres if that is not the same. */
+const laid = (picture: DataTexture, wide: number, high = wide) => {
+  picture.repeat.set(1 / wide, 1 / high);
+  return picture;
+};
+
+function createTiles() {
+  /** Marks of hands, cloths and dust, in the green of a picture that roughness is multiplied by. */
+  const worn = (least: number, scratched: number) => (x: number, y: number) => {
+    const cloudy = clouds(x, y, 3, 60) * 0.6 + clouds(y, x, 7, 71, 5) * 0.4;
+    const fine = smooth(0.8, 0.97, value(x * 9, y * 420, 9, 420, 80)) * smooth(0.5, 0.75, clouds(x, y, 5, 90, 4));
+    return [1, least + (1 - least) * cloudy + fine * scratched, 1] as const;
+  };
+  const strand = (x: number, y: number) => value(x * 3, y * 256, 3, 256, 1) * 0.5 + value(x * 9, y * 512, 9, 512, 2) * 0.35 + value(x * 2, y * 60, 2, 60, 3) * 0.15;
+  return {
+    brushed: laid(tile(1024, (x, y) => [1, 0.62 + 0.28 * strand(x, y) + 0.22 * (clouds(x, y, 3, 20) - 0.5) + 0.05, 1]), 0.42, 0.3),
+    brushes: laid(relief(1024, 0.3, 0.05, (x, y) => strand(x, y) * 1.1e-5), 0.42, 0.3),
+    handled: laid(tile(1024, worn(0.68, 0.18)), 0.9),
+    /** Powder coat runs a little as it melts, like the skin of an orange. */
+    peel: laid(relief(512, 0.11, 0.05, (x, y) => (value(x * 34, y * 34, 34, 34, 5) * 0.7 + value(x * 71, y * 71, 71, 71, 6) * 0.3) * 2.6e-5), 0.11),
+    grain: laid(relief(512, 0.06, 0.1, (x, y) => (value(x * 90, y * 90, 90, 90, 7) + value(x * 180, y * 180, 180, 180, 8) * 0.5) * 1.6e-5), 0.06),
+    /** Dust and fading, that a colour is multiplied by. */
+    faded: laid(tile(512, (x, y) => {
+      const dust = 0.9 + 0.1 * clouds(x, y, 3, 31);
+      return [dust, dust, dust];
+    }), 1.3),
+    card: laid(tile(1024, (x, y) => {
+      const fibre = value(x * 340, y * 120, 340, 120, 11) * 0.5 + value(x * 90, y * 500, 90, 500, 12) * 0.5;
+      const flute = 0.5 + 0.5 * Math.cos(y * Math.PI * 2 * 64);
+      const tone = 0.8 + 0.09 * fibre + 0.025 * flute + 0.09 * clouds(x, y, 3, 13) - 0.12 * smooth(0.86, 1, value(x * 260, y * 260, 260, 260, 14));
+      return [tone, tone * (0.985 + 0.015 * fibre), tone * (0.96 + 0.04 * fibre)];
+    }), 0.45),
+    /** The waves inside the board show through its skin. */
+    flutes: laid(relief(1024, 0.45, 0.08, (x, y) => Math.cos(y * Math.PI * 2 * 64) * 2.2e-5 + clouds(x, y, 5, 15, 6) * 5e-4), 0.45),
+    wood: laid(tile(1024, (x, y) => {
+      const bend = clouds(x, y, 2, 16, 4) * 0.35;
+      const ring = value(x * 2, (y + bend * 0.2) * 26, 2, 26, 17) * 0.55 + value(x * 5, (y + bend * 0.1) * 90, 5, 90, 18) * 0.45;
+      const tone = 0.62 + 0.38 * ring - 0.18 * smooth(0.8, 1, value(x * 30, y * 420, 30, 420, 19));
+      return [tone, tone * (0.88 + 0.12 * ring), tone * (0.74 + 0.26 * ring)];
+    }), 0.8, 0.4),
+  };
+}
+
+/** Cardboard and raw wood have no finish of their own in a CAD file. Their colour says it. */
+const boardLike = ({ r, g, b }: Color) => g > 0.45 * r && g < 0.9 * r && b > 0.12 * r && b < 0.66 * r && r > 0.12;
+
+export function createSkins() {
+  let made: ReturnType<typeof createTiles> | undefined;
+  const near = (one: number) => new Vector2(one, one);
+
+  /** How `finish` in `colour` meets light. */
+  function skin(finish: Finish | undefined, { color, roughness, metalness }: MeshStandardMaterial): MeshPhysicalMaterialParameters {
+    made ??= createTiles();
+    const { brushed, brushes, handled, peel, grain, faded, card, flutes } = made;
+    // A map only ever takes some away, so what it multiplies starts a little higher.
+    const rough = Math.min(1, roughness * 1.2);
+    if (finish === "polished") return { metalness: 1, roughness: 0.14, roughnessMap: handled };
+    if (metalness > 0.55) return { metalness: 1, roughness: rough, roughnessMap: brushed, normalMap: brushes, normalScale: near(0.05), anisotropy: 0.55, anisotropyRotation: Math.PI / 2 };
+    if (finish === "rubber" || roughness > 0.8) return { metalness: 0, roughness: 0.95, roughnessMap: handled, normalMap: grain, normalScale: near(0.1), map: faded };
+    if (finish !== "plastic" && boardLike(color)) return { metalness: 0, roughness: 0.92, map: card, normalMap: flutes, normalScale: near(0.08), specularIntensity: 0.5 };
+    if (finish === "plastic") return { metalness: 0, roughness: rough, roughnessMap: handled, normalMap: grain, normalScale: near(0.05), map: faded };
+    return { metalness: 0, roughness: Math.max(0.42, rough), roughnessMap: handled, map: faded, normalMap: peel, normalScale: near(0.05), clearcoat: 0.45, clearcoatRoughness: 0.2, clearcoatRoughnessMap: handled, clearcoatNormalMap: peel, clearcoatNormalScale: near(0.05) };
+  }
+
+  return {
+    /** `own` as light meets it. */
+    of(own: MeshStandardMaterial): Material {
+      const { color, map, alphaMap, alphaTest, vertexColors, side, clippingPlanes, transparent } = own;
+      const finish = own.userData.finish as Finish | undefined;
+      if (transparent) return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
+      const shown = clippingPlanes ? DoubleSide : side;
+      // What brings a picture of its own, such as the slots of a rack, lies on it another way than our tiles do.
+      if (map || alphaMap || vertexColors) return new MeshPhysicalMaterial({ color, map, alphaMap, alphaTest, vertexColors, roughness: own.roughness, metalness: own.metalness > 0.55 ? 1 : own.metalness * 0.3, side: shown });
+      return new MeshPhysicalMaterial({ color, side: shown, ...skin(finish, own) });
+    },
+    dispose() {
+      for (const picture of Object.values(made ?? {})) picture.dispose();
+      made = undefined;
+    },
+  };
+}

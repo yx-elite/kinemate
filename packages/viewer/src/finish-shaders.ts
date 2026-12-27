@@ -212,6 +212,8 @@ export function dress(material: MeshStandardMaterial, finish: Finish, side: Side
   const seeThrough = drawing === "glass" || drawing === "beam";
   const before = shaderKey(material);
   material.onBeforeCompile = finishShader;
+  // The ray tracer has no use for the shader: it gives each finish a skin of its own (`rays/skins.ts`).
+  material.userData.finish = finish;
   for (const name of [...Object.values(DEFINES), SOLID]) if (name) delete material.defines?.[name];
   if (define) material.defines = { ...material.defines, [define]: "" };
   if (!seeThrough) material.defines = { ...material.defines, [SOLID]: "" };
