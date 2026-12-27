@@ -210,8 +210,6 @@ if (kmReal > 0.5) {
   else { kmAt = vKmOn.xy; kmDx = kmGx.xy; kmDy = kmGy.xy; }
   vec4 kmBig = textureGrad(kmNoise, kmAt * 0.61, kmDx * 0.61, kmDy * 0.61);
   vec4 kmMid = textureGrad(kmNoise, kmAt * 3.7 + 0.37, kmDx * 3.7, kmDy * 3.7);
-  float kmLow = 1.0 - smoothstep(0.0, 0.55, vKmWorld.z - kmHall.z);
-  float kmDirt = kmHallOn * kmLow * smoothstep(0.35, 0.75, kmBig.r * 0.5 + kmMid.g * 0.5);
   vec3 kmHue = diffuseColor.rgb;
   bool kmCard = metalness < 0.4 && kmHue.g > 0.45 * kmHue.r && kmHue.g < 0.9 * kmHue.r && kmHue.b > 0.12 * kmHue.r && kmHue.b < 0.66 * kmHue.r;
   if (metalness > 0.55) {
@@ -228,14 +226,12 @@ if (kmReal > 0.5) {
     diffuseColor.rgb *= 0.68 + 0.12 * kmMid.g + 0.1 * kmBig.r + 0.1 * textureGrad(kmNoise, kmAt.yx * 1.1, kmDx.yx * 1.1, kmDy.yx * 1.1).b;
     kmWarp = vec3(kmMid.r - 0.5, kmMid.g - 0.5, kmBig.r - 0.5) * 0.05;
   } else {
-    // Powder coat and plastic: a clear skin over an even colour, dulled where hands and dust were.
+    // Paint, plastic and rubber: keep the material's own roughness and clean colour, with subtle surface grain.
     metalnessFactor *= 0.12;
-    roughnessFactor = clamp(roughnessFactor * (0.52 + 0.26 * kmMid.r) + 0.12 * (kmBig.g - 0.42), 0.16, 0.9);
-    diffuseColor.rgb *= 0.86 + 0.1 * kmBig.r;
-    kmWarp = vec3(kmMid.r - 0.5, kmMid.g - 0.5, kmBig.r - 0.5) * 0.013;
+    roughnessFactor = clamp(roughnessFactor * (0.94 + 0.12 * kmMid.r) + 0.04 * (kmBig.g - 0.5), 0.35, 0.95);
+    diffuseColor.rgb *= 0.96 + 0.04 * kmBig.r;
+    kmWarp = vec3(kmMid.r - 0.5, kmMid.g - 0.5, kmBig.r - 0.5) * 0.008;
   }
-  diffuseColor.rgb = mix(diffuseColor.rgb, vec3(0.06, 0.057, 0.052), 0.4 * kmDirt);
-  roughnessFactor = mix(roughnessFactor, 0.85, 0.5 * kmDirt);
   #ifdef KM_WORN
     // Paint on the floor, worn off by wheels.
     float kmWorn = smoothstep(0.5, 0.72, texture2D(kmNoise, vKmWorld.xy / 1.9).g * 0.55 + texture2D(kmNoise, vKmWorld.yx / 0.37).r * 0.45);
@@ -327,13 +323,6 @@ if (kmReal > 0.5) {
   vec3 kmBounced = max(vec3(kmOpen), ((kmOpen * (2.0404 * kmTint - 0.3324) + (-4.7951 * kmTint + 0.6417)) * kmOpen + (2.7552 * kmTint + 0.6903)) * kmOpen);
   float kmHere = kmLight(vKmWorld);
   reflectedLight.indirectDiffuse *= kmBounced * kmHere;
-  #if defined(USE_ENVMAP) && !defined(KM_FLOOR)
-    // The clear skin of paint and plastic mirrors the lamps sharper than the colour under it does.
-    if (metalness < 0.55 && kmCardHere < 0.5 && kmMirror < 0.5) {
-      float kmSkin = 0.04 + 0.6 * pow(1.0 - kmFacing, 5.0);
-      reflectedLight.indirectSpecular += getIBLRadiance(geometryViewDir, geometryNormal, 0.16 + 0.35 * max(roughnessFactor - 0.25, 0.0)) * kmSkin * 0.85;
-    }
-  #endif
   #ifdef KM_FLOOR
     reflectedLight.indirectSpecular *= mix(1.0, kmShine, 0.6);
   #else

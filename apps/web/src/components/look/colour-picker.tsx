@@ -39,20 +39,21 @@ const tabs = (): Choice<Tab>[] => [
 /** The browser's eyedropper, which picks a colour anywhere on the screen. Only some browsers have it. */
 type EyeDropper = new () => { open: () => Promise<{ sRGBHex: string }> };
 
-type Colour = { label: string; value: string; onChange: (colour: string) => void };
+type Colour = { label: string; value?: string; onChange: (colour: string) => void };
 
 /**
  * A colour well, named for screen readers. A click opens our own picker, the same on every system:
  * a grid of ready colours, a spectrum and sliders for any other, the machine's own colours in a strip,
  * and the colour as hex to type or paste, beside the eyedropper where the browser has one. Every
- * change shows at once. `disabled`, the colour shows but can't change.
+ * change shows at once. `value` may be absent for a multi-colour part that has no single colour yet.
+ * `disabled`, the colour shows but can't change.
  */
 export function ColourInput({ label, value, onChange, className, disabled }: Colour & { className?: string; disabled?: boolean }) {
   const [open, setOpen] = useState(false);
   return (
     <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger aria-label={label} disabled={disabled} className={cn("field focus-ring h-6 w-11 shrink-0 cursor-pointer p-0.5 disabled:cursor-default disabled:opacity-50", className)}>
-        <span aria-hidden className="swatch block size-full" style={{ background: value }} />
+        <span aria-hidden className="swatch block size-full" style={{ background: value ?? "var(--km-hover)" }} />
       </PopoverTrigger>
       <PopoverContent side="bottom" align="end" aria-label={label} className="w-72 gap-3 px-3 pt-0 pb-3">
         <Picker label={label} value={value} onChange={(colour) => onChange(colour.toLowerCase())} onClose={() => setOpen(false)} />
@@ -67,6 +68,7 @@ function Picker({ label, value, onChange, onClose }: Colour & { onClose: () => v
   const machine = useContext(MachineColours);
   // Lightest grey first and darkest last, then the colours round the wheel: a row that reads calmly.
   const strip = [...machine.slice(0, COLUMNS * 2)].sort(byShade);
+  const picked = value && isHex(value) ? value : hslToHex({ h: 0, s: 0, l: 0.5 });
   return (
     <>
       <div className="-mr-1.5 flex h-11 items-center justify-between">
@@ -76,16 +78,16 @@ function Picker({ label, value, onChange, onClose }: Colour & { onClose: () => v
         </Button>
       </div>
       <Segmented size="sm" label={t("look.picker.by")} value={tab} onChange={setTab} choices={tabs()} className={EVEN} />
-      {tab === "grid" && <Swatches label={t("look.picker.grid")} colours={GRID} value={value} onPick={onChange} near />}
-      {tab === "spectrum" && <Spectrum value={value} onChange={onChange} />}
-      {tab === "sliders" && <Sliders value={value} onChange={onChange} />}
+      {tab === "grid" && <Swatches label={t("look.picker.grid")} colours={GRID} value={value ?? ""} onPick={onChange} near />}
+      {tab === "spectrum" && <Spectrum value={picked} onChange={onChange} />}
+      {tab === "sliders" && <Sliders value={picked} onChange={onChange} />}
       {strip.length > 0 && (
         <div className="flex flex-col gap-1.5">
           <p className="text-xs text-muted-foreground">{t("look.picker.machine")}</p>
-          <Swatches label={t("look.picker.machineLabel")} colours={strip} value={value} onPick={onChange} />
+          <Swatches label={t("look.picker.machineLabel")} colours={strip} value={value ?? ""} onPick={onChange} />
         </div>
       )}
-      <HexRow label={label} value={value} onChange={onChange} />
+      <HexRow label={label} value={value ?? ""} onChange={onChange} />
     </>
   );
 }
@@ -228,7 +230,7 @@ function PartInput({ label, value, onChange }: { label: string; value: number; o
 }
 
 /** The colour as hex, with a chip of it, to type or paste, and the eyedropper beside it where the browser has one. */
-function HexRow({ label, value, onChange }: Colour) {
+function HexRow({ label, value, onChange }: { label: string; value: string; onChange: (colour: string) => void }) {
   const [draft, setDraft] = useState<string>();
   // Asked for only while the picker is open, in the browser.
   const Dropper = (window as { EyeDropper?: EyeDropper }).EyeDropper;
@@ -242,7 +244,7 @@ function HexRow({ label, value, onChange }: Colour) {
   return (
     <div className="flex items-center gap-1.5">
       <div className="relative min-w-0 flex-1">
-        <span aria-hidden className="swatch absolute top-1 left-1 size-5" style={{ background: value }} />
+        <span aria-hidden className="swatch absolute top-1 left-1 size-5" style={{ background: value || "var(--km-hover)" }} />
         <Input
           aria-label={t("look.picker.hex", { colour: label })}
           spellCheck={false}

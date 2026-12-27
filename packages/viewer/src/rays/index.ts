@@ -40,7 +40,12 @@ function hallLamps({ x, y, z }: Vector3): RectAreaLight[] {
 
 /** Draws the stage by following light, on a `canvas` of its own. Made once, for many pictures. */
 export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
-  const renderer = new WebGPURenderer({ canvas, antialias: false });
+  // Without requiredLimits WebGPU caps each storage buffer at 128 MB, too small for a big machine's shapes.
+  const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
+  const requiredLimits = adapter
+    ? { maxStorageBufferBindingSize: adapter.limits.maxStorageBufferBindingSize, maxBufferSize: adapter.limits.maxBufferSize }
+    : undefined;
+  const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", requiredLimits });
   renderer.setPixelRatio(1);
   await renderer.init();
   if (!("isWebGPUBackend" in renderer.backend)) throw new Error("Ray tracing needs WebGPU.");
@@ -87,7 +92,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
     if (around.kind === "room") {
       scene.add(copier.concrete(studio.stand(ground)));
     }
-    scene.add(...(await copier.copy(all, stopped)));
+    const copied = await copier.copy(all, stopped);
+    if (copied.length > 0) scene.add(...copied);
     if (around.kind === "hall") {
       scene.add(...hallLamps(around.middle));
       scene.background = HALL.sky;

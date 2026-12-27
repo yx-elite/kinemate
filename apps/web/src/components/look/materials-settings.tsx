@@ -304,7 +304,7 @@ function Editor({
   return (
     <div className="flex flex-col gap-3">
       <Group label={t("look.materials.finish")}>{(labelId) => <Tiles labelId={labelId} value={current ?? null} onChange={choose} choices={finishes} />}</Group>
-      {current && now && <ColourRow label={t("look.materials.colour")} value={now} onChange={(colour) => onChoose({ finish: current, colour })} />}
+      {current && <ColourRow label={t("look.materials.colour")} value={now} onChange={(colour) => onChoose({ finish: current, colour })} />}
       {(chosen || guessed) && (
         <div className="flex h-8 items-center justify-between gap-2 text-xs text-muted-foreground">
           {chosen ? t("look.materials.byHand") : guessed}
