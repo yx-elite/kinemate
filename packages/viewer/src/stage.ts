@@ -1667,6 +1667,19 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       radius: () => shape!.radius,
       dark: () => darkNow,
     }));
+  // TRY-OUT
+  if (typeof window !== "undefined" && location.search.includes("view=look")) Object.assign(window, { kmRays: async (width: number, height: number, samples: number, more: { power?: number; sky?: number; exposure?: number; epoxy?: boolean; filter?: string } = {}) => {
+    const { trace } = await import("./rays/trace.ts");
+    const { x, y, z } = factory.group.position;
+    const lamps = [-1.5, -0.5, 0.5, 1.5].flatMap((i) => [-1, 0, 1].map((j) => ({ x: x + i * 5.2, y: y + j * 4.6, z: z + 8, long: 2.6, wide: 0.4 })));
+    const made = document.createElement("canvas");
+    scene.updateMatrixWorld();
+    await trace({ things: [upright, factory.hall], lamps, camera, target: controls.target, exposure: renderer.toneMappingExposure * (more.exposure ?? 1), middle: factory.group.position, power: more.power, sky: more.sky, paint: more.epoxy ? (factory.haze.clone().set("#8d9499")) : undefined }, made, width, height, samples, (text) => console.log("RAYS", text));
+    made.id = "rays";
+    made.style.cssText = "position:fixed;inset:0;width:100vw;height:100vh;z-index:9999;object-fit:contain;background:#000";
+    made.style.filter = more.filter ?? "";
+    document.body.append(made);
+  } });
   /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
   async function readyStyle(made?: Object3D) {
     const wanted = style;
