@@ -54,6 +54,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const studio = createStudio();
   const grade = createGrade(renderer);
   const rooms = new Map<RaysPicture["room"], Promise<Texture>>();
+  /** Puts the picture that shows on the canvas once more. */
+  let again: (() => void) | undefined;
 
   /** A room as light from all around. */
   function roomOf(name: RaysPicture["room"]) {
@@ -107,6 +109,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   return {
     async draw(picture, stopped, shown) {
       const { camera, focus, width, height } = picture;
+      again = undefined;
       renderer.setSize(width, height, false);
       const { scene, tone, brightness } = await sceneOf(picture, stopped);
       if (stopped()) return;
@@ -133,7 +136,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
             if (many === PASSES[0] && (lost || performance.now() - started > LONGEST_MS)) throw new Error(lost ?? "The first picture took too long.");
           }
           tracer.renderTo(grade.light);
-          grade.draw(tone, brightness);
+          again = () => grade.draw(tone, brightness);
+          again();
           shown(many / PASSES.at(-1)!);
         }
       } finally {
@@ -142,6 +146,13 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         tracer.maxSamples = 1;
       }
     },
+    save: () =>
+      new Promise((resolve) => {
+        if (!again) return resolve(null);
+        // A browser may empty the canvas as soon as it is on the screen, as Safari does: draw and copy in one go.
+        again();
+        canvas.toBlob(resolve, "image/png");
+      }),
     dispose() {
       for (const room of rooms.values()) void room.then((made) => made.dispose(), () => undefined);
       tracer.dispose();

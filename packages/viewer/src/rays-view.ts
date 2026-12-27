@@ -34,6 +34,8 @@ export type Rays = {
    * done. Ends when it is as fine as it gets, or once `stopped` says so. Fails when this computer can't do it.
    */
   draw(picture: RaysPicture, stopped: () => boolean, shown: (share: number) => void): Promise<void>;
+  /** The picture that shows, as a PNG file, or null while none does. */
+  save(): Promise<Blob | null>;
   dispose(): void;
 };
 /** What `@kinemate/viewer/rays` gives. */
@@ -125,7 +127,7 @@ export function createRaysView(container: HTMLElement, load: () => Promise<RaysM
       return begun;
     },
     /** The picture that shows, as a PNG file, or null while none does. */
-    save: () => new Promise<Blob | null>((resolve) => (now.state === "shown" ? canvas.toBlob(resolve, "image/png") : resolve(null))),
+    save: async () => (now.state === "shown" ? ((await (await rays)?.save()) ?? null) : null),
     dispose() {
       live = false;
       turn++;
