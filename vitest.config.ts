@@ -26,11 +26,18 @@ const PROGRAMS = [
   "packages/programs/src/programs.test.ts",
 ];
 
+/**
+ * The disk of a Windows computer at GitHub now and then stands still for some seconds: a test that takes 2 s then
+ * took over 5 s, another one each time. So there a test, and a wait inside it, has four times as long as usual.
+ */
+const SLOW_DISK = process.platform === "win32" ? { testTimeout: 20_000, hookTimeout: 40_000, expect: { poll: { timeout: 4_000 } } } : {};
+
 export default defineConfig({
   // The web app's `@/` alias, so tests can load its helper routes.
   resolve: { alias: [{ find: /^@\//, replacement: fileURLToPath(new URL("./apps/web/src/", import.meta.url)) }] },
   test: {
     passWithNoTests: true,
+    ...SLOW_DISK,
     projects: [
       { extends: true, test: { name: "unit", include: ["{apps,packages}/*/src/**/*.test.{ts,tsx}", "apps/web/scripts/*.test.mts", "apps/desktop/*.test.ts"], exclude: PROGRAMS } },
       { extends: true, test: { name: "programs", include: PROGRAMS, fileParallelism: false, sequence: { groupOrder: 1 } } },
