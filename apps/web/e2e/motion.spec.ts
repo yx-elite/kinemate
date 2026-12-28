@@ -2413,6 +2413,7 @@ test("a question you left when you stopped Kinora is closed, and the next one, a
 });
 
 test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
     { say: "Thank you, I go on." },
@@ -2420,7 +2421,8 @@ test("with the chat shut, what Kinora waits on rises from the dock as a stack: a
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  await expect(motion.getByRole("region", { name: "Kinora asks first" })).toBeVisible();
+  // The first run on a computer starts slowly.
+  await expect(motion.getByRole("region", { name: "Kinora asks first" })).toBeVisible({ timeout: 20_000 });
   await motion.getByRole("button", { name: "Close chat" }).click();
 
   const ask = page.getByRole("region", { name: "Kinora needs your answer" });
