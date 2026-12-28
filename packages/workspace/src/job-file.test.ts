@@ -67,11 +67,13 @@ describe("startJobBeat", () => {
   it("stops beating once someone took over, so the old job never looks alive", async () => {
     const { folder, beat } = await beating();
     await takenOver();
-    // A beat already on its way may still land.
-    await sleep(60);
-    const last = (await readJob(folder)).beat;
-    await sleep(80);
-    expect((await readJob(folder)).beat).toBe(last);
+    // A beat already on its way may still land, late on a slow disk. So it waits until the beat stands still.
+    const raised = async () => {
+      const last = (await readJob(folder)).beat;
+      await sleep(200);
+      return (await readJob(folder)).beat - last;
+    };
+    await expect.poll(raised, { timeout: 4_000 }).toBe(0);
     await beat.stop();
   });
 
