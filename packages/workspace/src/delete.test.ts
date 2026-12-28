@@ -46,11 +46,16 @@ describe("deleteModule", () => {
 });
 
 describe("deleteWorkspace", () => {
-  it("moves the workspace folder to Trash under its real name and takes it off every list", async () => {
+  async function workspaceWithInfeed(pinTarget: "workspace" | "module" = "workspace") {
     const workspace = await createWorkspace(parent, "Line A");
     await addModule(workspace.path, "Infeed");
     await addRecent(workspace.id, workspace.path, "infeed");
-    await saveSettings({ pin: { id: `${workspace.id}/infeed`, on: true } });
+    await saveSettings({ pin: { id: pinTarget === "module" ? `${workspace.id}/infeed` : workspace.id, on: true } });
+    return workspace;
+  }
+
+  it("moves the workspace folder to Trash under its real name and takes it off every list", async () => {
+    const workspace = await workspaceWithInfeed("module");
 
     await deleteWorkspace(workspace.path, workspace.id);
 
@@ -85,10 +90,7 @@ describe("deleteWorkspace", () => {
   });
 
   it("leaves the folder under its own name and keeps every list intact when Trash can't take it", async () => {
-    const workspace = await createWorkspace(parent, "Line A");
-    await addModule(workspace.path, "Infeed");
-    await addRecent(workspace.id, workspace.path, "infeed");
-    await saveSettings({ pin: { id: workspace.id, on: true } });
+    const workspace = await workspaceWithInfeed();
     process.env.KINEMATE_TRASH_FAIL = "unavailable";
 
     await expect(deleteWorkspace(workspace.path, workspace.id)).rejects.toBeInstanceOf(TrashUnavailableError);
@@ -101,9 +103,7 @@ describe("deleteWorkspace", () => {
   });
 
   it("permanently deletes the workspace without touching Trash when permanent is true", async () => {
-    const workspace = await createWorkspace(parent, "Line A");
-    await addModule(workspace.path, "Infeed");
-    await saveSettings({ pin: { id: workspace.id, on: true } });
+    const workspace = await workspaceWithInfeed();
     process.env.KINEMATE_TRASH_FAIL = "unavailable";
 
     await deleteWorkspace(workspace.path, workspace.id, { permanent: true });
@@ -118,10 +118,7 @@ describe("deleteWorkspace", () => {
   it.skipIf(process.platform === "win32" || process.getuid?.() === 0)(
     "takes the workspace off every list on permanent delete, also when some of its files couldn't be deleted yet",
     async () => {
-      const workspace = await createWorkspace(parent, "Line A");
-      await addModule(workspace.path, "Infeed");
-      await addRecent(workspace.id, workspace.path, "infeed");
-      await saveSettings({ pin: { id: workspace.id, on: true } });
+      const workspace = await workspaceWithInfeed();
       await writeFile(path.join(workspace.path, "exports", "film.mp4"), "film");
       // Its film can't be deleted, as while another program plays it on Windows.
       await chmod(path.join(workspace.path, "exports"), 0o500);
