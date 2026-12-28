@@ -1,4 +1,4 @@
-import { applyChanges, type MotionChange, type MotionFile, motionStamp, type MotionStep } from "@kinemate/schema";
+import { applyChanges, mergeProposal, type MotionChange, type MotionFile, motionStamp, type MotionStep, type ProposalListed } from "@kinemate/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHistory } from "@/components/model/use-history";
 import { aTurn, openPage } from "@/testing/open-page";
@@ -13,12 +13,12 @@ vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
 vi.mock("@/lib/api", () => ({
   api: {
     get: async () => (await aTurn(), helper.file),
-    post: async (_path: string, _shape: unknown, body: { on: string; changes: MotionChange[] }) => {
+    post: async (_path: string, _shape: unknown, body: { on: string; accept?: string; changes: MotionChange[] }) => {
       await aTurn();
       await helper.answers;
       if (body.on !== motionStamp(helper.file)) throw new Error("The motion changed elsewhere.");
       if (helper.diskFull) throw new Error("The disk is full.");
-      return (helper.file = applyChanges(helper.file, body.changes));
+      return (helper.file = body.accept ? mergeProposal(helper.file, body.accept, draft.proposal) : applyChanges(helper.file, body.changes));
     },
   },
 }));
@@ -26,17 +26,20 @@ vi.mock("@/lib/api", () => ({
 const step = (id: string, group: string, more: Partial<MotionStep> = {}) => ({ id, do: "move", group, to: 25, profile: "smooth", start: { first: true }, time: 1, by: "kinora", ...more }) as MotionStep;
 const group = (id: string) => ({ id, name: id, kind: "slide" as const, parts: [`Line/${id}`], axis: [0, 0, 1] as [number, number, number], travel: 25, modelledAt: 0, evidence: "seen", sure: "high" as const });
 
+/** What Kinora proposes: the lift's step takes 9 s. */
+const draft = { id: "p001", at: "2026-12-01T08:00:00.000Z", proposal: { belts: [], groups: [group("stop"), group("lift")], stations: [], cycle: [step("s1", "stop"), step("s2", "lift", { time: 9 })] } } as unknown as ProposalListed;
+
 const times = () => helper.file.steps.map(({ time }) => time);
 const saved = (id: string) => helper.file.steps.find((found) => found.id === id)!;
 /** The step `id` of the file, with another time. */
 const timed = (id: string, time: number): MotionChange => ({ change: "step", step: { ...saved(id), time } });
 
 /** The Motion page, open in one window of Ben's. */
-async function motionPage() {
+async function motionPage(newest?: ProposalListed) {
   const sent = { canEdit: true };
   const page = await openPage(() => {
     const history = useHistory(sent.canEdit);
-    return { history, motion: useMotion("w", "m", undefined, sent.canEdit, history, "Ben") };
+    return { history, motion: useMotion("w", "m", newest, sent.canEdit, history, "Ben") };
   });
   /** What you do comes a while after what you did before, so it is a step of its own. */
   const later = (what: () => unknown) => {
@@ -213,5 +216,33 @@ describe("approving a row", () => {
     // Undo takes back your approval, not Ana's.
     await page.undo();
     expect(helper.file.steps.map((found) => found.approved)).toEqual([approved, undefined]);
+  });
+
+  it("goes on top of Accept all while that is still being saved, so no click is lost", async () => {
+    const page = await motionPage(draft);
+    let answer = () => {};
+    helper.answers = new Promise((resolve) => (answer = resolve));
+    await page.does(() => page.motion().accept());
+    await page.does(() => page.motion().approve(["s1"], true));
+    await page.does(() => page.motion().approve(["s2"], true));
+    await page.does(() => answer());
+    expect(said).toEqual([]);
+    expect(helper.file.steps.map(({ time, approved }) => [time, approved?.by])).toEqual([
+      [1, "Ben"],
+      [9, "Ben"],
+    ]);
+  });
+
+  it("is refused along with Accept all, and the draft shows again", async () => {
+    const page = await motionPage(draft);
+    let answer = () => {};
+    helper.answers = new Promise((resolve) => (answer = resolve));
+    helper.diskFull = true;
+    await page.does(() => page.motion().accept());
+    await page.does(() => page.motion().approve(["s2"], true));
+    await page.does(() => answer());
+    expect(said[0]).toBe("The disk is full.");
+    expect(page.motion().draft).toBe(true);
+    expect(helper.file.steps.map(({ approved }) => approved)).toEqual([undefined, undefined]);
   });
 });

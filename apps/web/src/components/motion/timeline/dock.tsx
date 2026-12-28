@@ -596,7 +596,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           )}
           {state.draft && canEdit && (
             <Tooltip>
-              <TooltipTrigger render={<Button size="sm" className="mx-1" disabled={state.accepting} onClick={() => void state.accept()} />}>{t("timeline.dock.acceptAll")}</TooltipTrigger>
+              <TooltipTrigger render={<Button size="sm" className="mx-1" onClick={state.accept} />}>{t("timeline.dock.acceptAll")}</TooltipTrigger>
               <TooltipContent side="top">{t("timeline.dock.acceptAllHint")}</TooltipContent>
             </Tooltip>
           )}
