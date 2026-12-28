@@ -404,4 +404,20 @@ describe("restoreVersion", () => {
     ]);
     expect(events.every((event) => event.by.user === held.lock.builder.user)).toBe(true);
   });
+
+  it("matches a saved version even when its JSON files have different key order or formatting", async () => {
+    await importFile("a");
+    await saveMotion(held, motion);
+    await savePlacement(held, { format: 1, up: "y" });
+    await saveVersion(held);
+    // Rewrite v001/placement.json with reversed key order and compact formatting so byte comparison differs.
+    await writeFile(path.join(versions(), "v001", "placement.json"), '{"up":"y","format":1}');
+    expect(await saveVersion(held)).toMatchObject({ kind: "same", version: { id: "v001" } });
+    expect((await versionList(root, "infeed")).live).toBe("v001");
+
+    // And an older version whose `up` lived in look.json (with no placement.json) still matches.
+    await rm(path.join(versions(), "v001", "placement.json"));
+    await writeFile(path.join(versions(), "v001", "look.json"), '{"format":1,"up":"y"}');
+    expect((await versionList(root, "infeed")).live).toBe("v001");
+  });
 });

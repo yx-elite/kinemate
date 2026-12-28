@@ -3,7 +3,8 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { ProposalFile, type ProposalListed } from "@kinemate/schema";
 import { tryCreateFolder } from "./fs/create-new.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, newestRecord, removeRecordLeftovers } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
+import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { readCurrent } from "./machine.ts";
@@ -51,6 +52,19 @@ export async function saveProposal(held: HeldLock, file: ProposalFile): Promise<
 export async function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
   const [proposals, isPast] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile), pastProposals(root, moduleId)]);
   return proposals.map((proposal) => (isPast(proposal) ? { ...proposal, past: true } : proposal));
+}
+
+/** The module's newest finished proposal, marked `past` when it is no draft any more, or undefined when there is none. */
+export async function readNewestProposal(root: string, moduleId: string): Promise<ProposalListed | undefined> {
+  const records = proposalsIn(modulePaths(root, moduleId));
+  const [names, isPast] = await Promise.all([namesIn(records.parent), pastProposals(root, moduleId)]);
+  for (const { name } of numbered(names, records)) {
+    const saved = await readJson(records.record(name), ProposalFile);
+    if (!saved) continue;
+    const listed = withId(name, saved);
+    return isPast(listed) ? { ...listed, past: true } : listed;
+  }
+  return undefined;
 }
 
 /**

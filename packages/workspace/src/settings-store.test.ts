@@ -154,4 +154,22 @@ describe("settings store", () => {
     await Promise.all([saveSettings({ models: { "claude-code": "claude-haiku-4-5" } }), saveSettings({ models: { codex: "gpt-5.5" } })]);
     expect((await loadSettings()).models).toEqual({ "claude-code": "claude-haiku-4-5", codex: "gpt-5.5" });
   });
+
+  it("caches frozen settings by file stamp, invalidates on save, and never caches errors", async () => {
+    await saveSettings({ theme: "dark" });
+    const first = await loadSettings();
+    const second = await loadSettings();
+    expect(first).toBe(second);
+    expect(Object.isFrozen(first)).toBe(true);
+
+    await saveSettings({ theme: "light" });
+    const third = await loadSettings();
+    expect(third).not.toBe(first);
+    expect(third.theme).toBe("light");
+
+    await writeFile(settingsPath(), "{ broken");
+    expect(await tryLoadSettings()).toBeInstanceOf(InvalidFileError);
+    await writeFile(settingsPath(), JSON.stringify({ ...DEFAULT_SETTINGS, theme: "dark" }));
+    expect((await loadSettings()).theme).toBe("dark");
+  });
 });

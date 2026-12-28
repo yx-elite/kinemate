@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, MotionFile } from "@kinemate/schema";
-import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, savePlacement, saveProposal, takeLock, updateRevision } from "@kinemate/workspace";
+import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, readRevision, savePlacement, saveProposal, takeLock, updateRevision } from "@kinemate/workspace";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Point } from "./part-tree.ts";
 import { block, listOf, type Placed } from "./test-parts.ts";
@@ -74,4 +74,21 @@ test("waits until the new file is processed", async () => {
   await expect(previewUpdate(root, "infeed", "rev02")).rejects.toBeInstanceOf(ModelNotReadyError);
   await expect(updateModule(held, "rev02")).rejects.toBeInstanceOf(ModelNotReadyError);
   expect(await listVersions(root, "infeed")).toEqual([]);
+});
+
+test("cached match recomputes when parts.json is republished on disk even with the same sha256", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  await updateRevision(held, "rev01", (machine) => ({ ...machine, motion }));
+  await revision("Autodesk Inventor 2025", 40);
+  expect((await previewUpdate(root, "infeed", "rev02")).machine.motion?.groups[0].parts).toEqual(["Unit/Table:1"]);
+
+  // Republish rev02 parts.json with the same sha256, renaming the moved part so a stale match would keep the old path.
+  const rev02 = (await readRevision(root, "infeed", "rev02"))!;
+  const updatedParts: Placed[] = [
+    { path: "Unit/Base:1", shape: block([400, 20, 300]), at: [0, 0, 0] },
+    { path: "Unit/Post:1", shape: block([30, 600, 40]), at: [0, 310, 100] },
+    { path: "Unit/Plate:1", shape: block([200, 10, 150]), at: [0, 140, 0] as Point },
+  ];
+  await publishCache(held, "rev02", "parts", { ...listOf(updatedParts), format: 1, sha256: rev02.sha256, recipe: CACHE_RECIPE, units: "mm", skipped: [] });
+  expect((await previewUpdate(root, "infeed", "rev02")).machine.motion?.groups[0].parts).toEqual(["Unit/Plate:1"]);
 });

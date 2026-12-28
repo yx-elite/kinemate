@@ -1,5 +1,5 @@
 import { nameProblem, RevisionId } from "@kinemate/schema";
-import { type CacheKind, findWorkspacePath, ModuleNotFoundError, readCache, RevisionNotFoundError } from "@kinemate/workspace";
+import { type CacheKind, findWorkspacePath, ModuleNotFoundError, readCache, readCacheText, RevisionNotFoundError } from "@kinemate/workspace";
 import { z } from "zod";
 import { defineRoute } from "./define-route";
 
@@ -20,11 +20,11 @@ export function revisionOf({ revision }: { revision: string }): string {
   return found.data;
 }
 
-/** The module a route is about. */
-export async function moduleOf({ id, module: moduleId }: ModuleParams): Promise<ModuleRef> {
+/** The module a route is about. Pass `{ cached: true }` strictly for read-only polling routes. */
+export async function moduleOf({ id, module: moduleId }: ModuleParams, options?: { cached?: boolean }): Promise<ModuleRef> {
   // Next.js has decoded the id already. It comes from a web address: a name with a slash or a leading dot could reach outside the workspace.
   if (nameProblem(moduleId)) throw new ModuleNotFoundError();
-  return { root: await findWorkspacePath(id), moduleId };
+  return { root: await findWorkspacePath(id, options), moduleId };
 }
 
 /** A DELETE route that changes a module, for the window that builds it, such as deleting a version. */
@@ -47,10 +47,10 @@ export function builderChangeRoute<S extends z.ZodRawShape, P extends ModulePara
 }
 
 /** A GET route that reads something in a module, such as its revisions, or a version's motion with the route's params. Anyone can look. */
-export function moduleListRoute<P extends ModuleParams = ModuleParams>(list: (root: string, moduleId: string, params: P) => Promise<unknown>) {
+export function moduleListRoute<P extends ModuleParams = ModuleParams>(list: (root: string, moduleId: string, params: P) => Promise<unknown>, options?: { cached?: boolean }) {
   return defineRoute({
     handler: async (_, params: P) => {
-      const { root, moduleId } = await moduleOf(params);
+      const { root, moduleId } = await moduleOf(params, options);
       return list(root, moduleId, params);
     },
   });
@@ -61,6 +61,10 @@ export function revisionCacheRoute(kind: CacheKind) {
   return defineRoute({
     handler: async (_, params: ModuleParams & { revision: string }) => {
       const { root, moduleId } = await moduleOf(params);
+      if (kind === "tree") {
+        const text = await readCacheText(root, moduleId, revisionOf(params), "tree");
+        return text === null ? null : new Response(text, { headers: { "content-type": "application/json" } });
+      }
       return readCache(root, moduleId, revisionOf(params), kind);
     },
   });

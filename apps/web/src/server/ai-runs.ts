@@ -63,6 +63,7 @@ import {
   readChat,
   readModuleChat,
   readMotion,
+  readNewestProposal,
   removeChatFolder,
   removeRunFolder,
   type RunInputs,
@@ -897,7 +898,7 @@ const withModel = (model: string | undefined) => (model ? { model } : {});
 
 /** The motion that plays in the module now: Kinora's draft while it waits for the engineer, else the saved one. */
 async function playing(held: HeldLock): Promise<MotionFile | null> {
-  const [[newest], motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
+  const [newest, motion] = await Promise.all([readNewestProposal(held.root, held.moduleId).catch(() => undefined), readMotion(held.root, held.moduleId).catch(() => null)]);
   return draftOf(motion, newest) ?? motion;
 }
 

@@ -9,7 +9,7 @@ import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { checkName } from "./names.ts";
 import { isWorkspaceFolder, workspaceFolder, workspacePaths } from "./paths.ts";
-import { findWorkspacePath, idOnList, sameFolder } from "./recent.ts";
+import { findWorkspacePath, forgetWorkspacePath, idOnList, sameFolder } from "./recent.ts";
 import { updateSettings } from "./settings-store.ts";
 
 /** A workspace that has its new name. `folder` is the path its folder should get, or null where it has the right one or can't change. */
@@ -50,5 +50,6 @@ export async function renameWorkspace(id: string, seen: string, name: string): P
  */
 export async function moveWorkspaceFolder(root: string, folder: string): Promise<void> {
   await retryWhileBusy(() => rename(root, folder));
+  forgetWorkspacePath(root);
   await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.map((entry) => (entry.path === root ? { ...entry, path: folder } : entry)) })).catch((error: unknown) => console.error("Kinemate couldn't save the new place of a workspace:", error));
 }

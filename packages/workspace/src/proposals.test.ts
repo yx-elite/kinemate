@@ -25,7 +25,7 @@ const { LockLostError } = await import("./errors.ts");
 const { cleanLeftovers } = await import("./leftovers.ts");
 const { releaseLock, takeLock, takeOver } = await import("./lock/take-lock.ts");
 const { modulePaths } = await import("./paths.ts");
-const { listProposals, saveProposal } = await import("./proposals.ts");
+const { listProposals, readNewestProposal, saveProposal } = await import("./proposals.ts");
 const { tempFolder, tree, useTempHome } = await import("./test-helpers.ts");
 
 let root: string;
@@ -116,7 +116,16 @@ describe("listProposals", () => {
     await mkdir(path.join(proposals(), "p002"));
 
     expect((await listProposals(root, "infeed")).map((proposal) => proposal.id)).toEqual(["p001"]);
+    expect((await readNewestProposal(root, "infeed"))?.id).toBe("p001");
     await cleanLeftovers(held);
     expect(await tree(proposals())).toEqual(["p001/", "p001/proposal.json"]);
+  });
+
+  it("readNewestProposal returns undefined when empty and matches the newest entry of listProposals", async () => {
+    expect(await readNewestProposal(root, "infeed")).toBeUndefined();
+    await saveProposal(held, { ...file(), hint: "first" });
+    await saveProposal(held, { ...file(), hint: "second" });
+    const [newest] = await listProposals(root, "infeed");
+    expect(await readNewestProposal(root, "infeed")).toEqual(newest);
   });
 });

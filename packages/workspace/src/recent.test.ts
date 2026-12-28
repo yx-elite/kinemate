@@ -1,7 +1,7 @@
-import { readdir, rename, writeFile } from "node:fs/promises";
+import { chmod, readdir, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pinOf } from "@kinemate/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { addModule } from "./add-module.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { WorkspaceNotFoundError } from "./errors.ts";
@@ -13,12 +13,15 @@ import { modulePaths } from "./paths.ts";
 import { loadSettings, saveSettings, updateSettings } from "./settings-store.ts";
 import { addRecent, clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
-import { type LockOf, listRecentBuilders, listSearchWorkspaces, loadHome } from "./workspace-summary.ts";
+import { type LockOf, listRecentBuilders, listSearchWorkspaces, listTabWorkspaces, loadHome } from "./workspace-summary.ts";
 
 useTempHome();
 let parent: string;
 beforeEach(async () => {
   parent = await tempFolder("parent");
+});
+afterEach(() => {
+  vi.useRealTimers();
 });
 
 const ids = async () => (await listRecent()).map((entry) => entry.id);
@@ -178,5 +181,62 @@ describe("listRecentBuilders", () => {
     const lockOf: LockOf = ({ root, moduleId }) => watchLock(root, moduleId, { you }).check();
     const [builder] = (await listRecentBuilders(lockOf))[a.id] ?? [];
     expect(builder?.person).toMatchObject(profile);
+  });
+});
+
+describe("listTabWorkspaces and cached poll path", () => {
+  it("lists only the requested workspaces with their module names, broken modules, and problems", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    await addModule(a.path, "Conveyor");
+    const b = await createWorkspace(parent, "Line B");
+    await addModule(b.path, "Ignored");
+    const c = await createWorkspace(parent, "Line C");
+    await writeFile(path.join(c.path, "workspace.json"), "{ broken");
+
+    const listed = await listTabWorkspaces([a.id, c.id]);
+    expect(listed.map((ws) => ws.id).sort()).toEqual([a.id, c.id].sort());
+    expect(listed.find((ws) => ws.id === a.id)).toMatchObject({ name: "Line A", problem: null, broken: [], modules: [{ id: "conveyor", name: "Conveyor" }] });
+    expect(listed.find((ws) => ws.id === c.id)?.problem).toContain("workspace.json");
+    expect(await listTabWorkspaces([])).toEqual([]);
+  });
+
+  it("caches findWorkspacePath for polling, expires after TTL to follow a renamed folder, and invalidates immediately when removed", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    vi.useFakeTimers();
+    const start = Date.now();
+    vi.setSystemTime(start);
+    expect(await findWorkspacePath(a.id, { cached: true })).toBe(a.path);
+
+    // Simulate a teammate renaming the workspace folder on disk with old folder name recorded.
+    const renamed = path.join(parent, "Line A Renamed.kinemate");
+    const wsFile = JSON.parse(await (await import("node:fs/promises")).readFile(path.join(a.path, "workspace.json"), "utf8"));
+    await writeFile(path.join(a.path, "workspace.json"), JSON.stringify({ ...wsFile, name: "Line A Renamed", folders: [path.basename(a.path), path.basename(renamed)] }));
+    await rename(a.path, renamed);
+
+    // Still inside TTL: poll path cache serves the cached path without re-reading disk.
+    expect(await findWorkspacePath(a.id, { cached: true })).toBe(a.path);
+
+    // Once TTL expires, the next poll follows the renamed folder.
+    vi.setSystemTime(start + 6_000);
+    expect(await findWorkspacePath(a.id, { cached: true })).toBe(renamed);
+
+    await removeRecent(a.id);
+    await expect(findWorkspacePath(a.id, { cached: true })).rejects.toBeInstanceOf(WorkspaceNotFoundError);
+  });
+
+  it("keeps a workspace whose workspace.json is temporarily unreadable in listRecent while hiding one whose file is gone", async () => {
+    const a = await createWorkspace(parent, "Line A");
+    const b = await createWorkspace(parent, "Line B");
+    const fileA = path.join(a.path, "workspace.json");
+    if (process.platform !== "win32" && process.getuid?.() !== 0) {
+      await chmod(fileA, 0o000);
+      try {
+        expect(await ids()).toEqual([b.id, a.id]);
+      } finally {
+        await chmod(fileA, 0o644);
+      }
+    }
+    await rename(b.path, path.join(parent, "Gone.kinemate"));
+    expect(await ids()).toEqual([a.id]);
   });
 });
