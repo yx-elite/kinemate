@@ -73,8 +73,14 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
         for copy in group.get("copies", [])
     ]
     found_things += copies
-    ids = [found["id"] for found in [*found_things, *proposal["cycle"]]]
-    twice = dict.fromkeys(id for at, id in enumerate(ids) if id in ids[:at])
+    seen_ids: set[str] = set()
+    twice: dict[str, None] = {}
+    for found in (*found_things, *proposal["cycle"]):
+        id = found["id"]
+        if id in seen_ids:
+            twice[id] = None
+        else:
+            seen_ids.add(id)
     problems += [f'The name "{id}" is used twice.' for id in twice]
     problems += [
         f'The name "{found["id"]}" is reserved for a place of carried items. Choose another name.'
@@ -310,15 +316,31 @@ def _moves_at_once(cycle: list[dict[str, Any]]) -> list[str]:
     """Two moves of one group at the same time, in the cycle's order: the group can't go two ways
     at once. Other groups may move together."""
     times = timing(cycle)
-    moves = [found for found in cycle if found["do"] == "move"]
+    by_group: dict[str, list[tuple[float, int, float, str]]] = {}
+    for order, found in enumerate(cycle):
+        if found["do"] != "move":
+            continue
+        start, end = times[found["id"]]
+        by_group.setdefault(found["group"], []).append((start, order, end, found["id"]))
+    pairs: list[tuple[int, int, str, str, str]] = []
+    for group, moves in by_group.items():
+        if len(moves) < 2:
+            continue
+        moves.sort()
+        active: list[tuple[float, int, float, str]] = []
+        for current in moves:
+            start, order, end, _ = current
+            active = [prev for prev in active if start < prev[2] - AT_ONCE]
+            for prev in active:
+                if prev[0] < end - AT_ONCE:
+                    first, second = (prev, current) if prev[1] < order else (current, prev)
+                    pairs.append((first[1], second[1], first[3], second[3], group))
+            active.append(current)
+    pairs.sort()
     return [
-        f'Steps "{a["id"]}" and "{b["id"]}" both move "{a["group"]}" at the same time. Start one '
+        f'Steps "{one}" and "{other}" both move "{group}" at the same time. Start one '
         "after the other ends."
-        for at, a in enumerate(moves)
-        for b in moves[at + 1 :]
-        if b["group"] == a["group"]
-        and times[a["id"]][0] < times[b["id"]][1] - AT_ONCE
-        and times[b["id"]][0] < times[a["id"]][1] - AT_ONCE
+        for _, _, one, other, group in pairs
     ]
 
 
@@ -355,14 +377,20 @@ def _waits_for(start: dict[str, Any]) -> str | None:
 
 def _loop_in(before: dict[str, str | None]) -> list[str] | None:
     """A loop in `before`, which gives what each name points at, as the names around it."""
+    safe: set[str] = set()
     for first in before:
+        if first in safe:
+            continue
         seen: list[str] = []
+        index: dict[str, int] = {}
         at: str | None = first
-        while at is not None:
-            if at in seen:
-                return [*seen[seen.index(at) :], at]
+        while at is not None and at not in safe:
+            if at in index:
+                return [*seen[index[at] :], at]
+            index[at] = len(seen)
             seen.append(at)
             at = before.get(at)
+        safe.update(seen)
     return None
 
 

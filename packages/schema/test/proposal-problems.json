@@ -57,6 +57,69 @@
     { "set": ["groups", 1, "pinnedTo"], "to": { "group": "arm", "at": [0, 0, 0] }, "problems": ["\"arm\" is pinned to itself."] },
     { "set": ["groups", 1, "pinnedTo"], "to": { "group": "stop1", "at": [10, 20, 0] }, "problems": ["\"arm\" is pinned to \"stop1\" through 2 slides and turns (\"arm\", \"stop1\"). A pin joins a loop of three, such as a cylinder's rod, its body and the lever it pushes."] },
     { "set": ["groups", 3], "to": { "id": "rod", "name": "Rod", "kind": "slide", "parts": ["Conveyor/Arm:1"], "axis": [0, 0, 1], "travel": 80, "modelledAt": 0, "on": "stop1", "pinnedTo": { "group": "arm", "at": [50, 20, 0] }, "evidence": "A rod pinned to the arm", "sure": "high" }, "problems": ["The loop pinned at \"rod\" doesn't move in one plane: its turns need one axis, and its slides must move across it."] },
-    { "set": ["groups", 3], "to": { "id": "rod", "name": "Rod", "kind": "slide", "parts": ["Conveyor/Arm:1"], "axis": [1, 0, 0], "travel": 80, "modelledAt": 0, "on": "stop1", "pinnedTo": { "group": "arm", "at": [50, 20, 0] }, "evidence": "A rod pinned to the arm", "sure": "high" }, "problems": ["In the loop pinned at \"rod\", only one group may have steps or a start of its own, but \"stop1\", \"arm\" do. The pin moves the others."] }
+    { "set": ["groups", 3], "to": { "id": "rod", "name": "Rod", "kind": "slide", "parts": ["Conveyor/Arm:1"], "axis": [1, 0, 0], "travel": 80, "modelledAt": 0, "on": "stop1", "pinnedTo": { "group": "arm", "at": [50, 20, 0] }, "evidence": "A rod pinned to the arm", "sure": "high" }, "problems": ["In the loop pinned at \"rod\", only one group may have steps or a start of its own, but \"stop1\", \"arm\" do. The pin moves the others."] },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "m-late", "do": "move", "group": "stop1", "to": 0, "start": { "first": true, "wait": 5 }, "time": 1, "why": "Late move inside long move" },
+        { "id": "a-one", "do": "move", "group": "arm", "to": 90, "start": { "first": true, "wait": 1 }, "time": 2, "why": "First arm move" },
+        { "id": "m-long", "do": "move", "group": "stop1", "to": 20, "start": { "first": true }, "time": 10, "why": "Long move covering two shorter ones" },
+        { "id": "a-two", "do": "move", "group": "arm", "to": 0, "start": { "first": true, "wait": 2 }, "time": 2, "why": "Second arm move overlapping first" },
+        { "id": "m-early", "do": "move", "group": "stop1", "to": 10, "start": { "first": true, "wait": 1 }, "time": 1, "why": "Early move inside long move" }
+      ],
+      "problems": [
+        "Steps \"m-late\" and \"m-long\" both move \"stop1\" at the same time. Start one after the other ends.",
+        "Steps \"a-one\" and \"a-two\" both move \"arm\" at the same time. Start one after the other ends.",
+        "Steps \"m-long\" and \"m-early\" both move \"stop1\" at the same time. Start one after the other ends."
+      ]
+    },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "ok1", "do": "run", "belt": "top", "start": { "first": true }, "time": 1, "why": "Safe root" },
+        { "id": "ok2", "do": "move", "group": "stop1", "to": 0, "start": { "after": "ok1" }, "time": 1, "why": "Safe child" },
+        { "id": "lead", "do": "move", "group": "arm", "to": 45, "start": { "after": "l1" }, "time": 1, "why": "Leads into first loop" },
+        { "id": "l1", "do": "move", "group": "stop1", "to": 10, "start": { "after": "l2" }, "time": 1, "why": "First loop A" },
+        { "id": "l2", "do": "move", "group": "stop1", "to": 20, "start": { "after": "l1" }, "time": 1, "why": "First loop B" },
+        { "id": "m1", "do": "move", "group": "arm", "to": 90, "start": { "after": "m2" }, "time": 1, "why": "Second loop A" },
+        { "id": "m2", "do": "move", "group": "arm", "to": 0, "start": { "after": "m1" }, "time": 1, "why": "Second loop B" }
+      ],
+      "problems": ["Steps wait for each other in a loop: l1 → l2 → l1."]
+    },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "a", "do": "run", "belt": "top", "start": { "first": true }, "time": 1, "why": "First a" },
+        { "id": "b", "do": "run", "belt": "top", "start": { "after": "a" }, "time": 1, "why": "First b" },
+        { "id": "b", "do": "run", "belt": "top", "start": { "after": "a" }, "time": 1, "why": "Second b" },
+        { "id": "a", "do": "run", "belt": "top", "start": { "first": true }, "time": 1, "why": "Second a" }
+      ],
+      "problems": ["The name \"b\" is used twice.", "The name \"a\" is used twice."]
+    },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "t1", "do": "move", "group": "stop1", "to": 0, "start": { "first": true, "wait": 0.1 }, "time": 0.2, "why": "Ends at 0.1 + 0.2" },
+        { "id": "t2", "do": "move", "group": "stop1", "to": 20, "start": { "first": true, "wait": 0.3 }, "time": 0.2, "why": "Starts at 0.3" }
+      ],
+      "problems": []
+    },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "long", "do": "move", "group": "stop1", "to": 20, "start": { "first": true }, "time": 2, "why": "Spans 0 to 2" },
+        { "id": "zero-in", "do": "move", "group": "stop1", "to": 0, "start": { "first": true, "wait": 1 }, "time": 0, "why": "Instant inside long move" },
+        { "id": "zero-at", "do": "move", "group": "stop1", "to": 10, "start": { "first": true }, "time": 0, "why": "Instant at start of long move" }
+      ],
+      "problems": ["Steps \"long\" and \"zero-in\" both move \"stop1\" at the same time. Start one after the other ends."]
+    },
+    {
+      "set": ["cycle"],
+      "to": [
+        { "id": "same1", "do": "move", "group": "stop1", "to": 0, "start": { "first": true, "wait": 1 }, "time": 0.5, "why": "First at 1 s" },
+        { "id": "same2", "do": "move", "group": "stop1", "to": 20, "start": { "first": true, "wait": 1 }, "time": 0.5, "why": "Second at 1 s" }
+      ],
+      "problems": ["Steps \"same1\" and \"same2\" both move \"stop1\" at the same time. Start one after the other ends."]
+    }
   ]
 }

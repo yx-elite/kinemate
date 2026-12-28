@@ -6,7 +6,7 @@ import { InvalidFileError, LockLostError, WorkspaceAwayError } from "../errors.t
 import { exists } from "../fs/exists.ts";
 import { readFolder } from "../fs/read-folder.ts";
 import { type FileSchema, readJson } from "../fs/read-json.ts";
-import { writeJsonSafely } from "../fs/write-json-safely.ts";
+import { writeJsonSafely, writeTextSafely } from "../fs/write-json-safely.ts";
 import { retryWhileBusy } from "../fs/retry-while-busy.ts";
 import { modulePaths, workspacePaths } from "../paths.ts";
 
@@ -91,4 +91,13 @@ export async function removeAsBuilder(held: HeldLock, target: string): Promise<v
 export async function writeAsBuilder<S extends FileSchema>(held: HeldLock, target: string, schema: S, data: z.infer<S>, options: { compact?: boolean } = {}): Promise<void> {
   await assertStillMine(held);
   await writeJsonSafely(target, schema, data, { ...options, beforeRename: () => assertStillMine(held) });
+}
+
+/**
+ * Like `writeAsBuilder`, for `text` the caller has already checked against its shape: nothing is
+ * parsed again here. Checks the lock before writing and again right before the rename.
+ */
+export async function writeTextAsBuilder(held: HeldLock, target: string, text: string): Promise<void> {
+  await assertStillMine(held);
+  await writeTextSafely(target, text, { beforeRename: () => assertStillMine(held) });
 }
