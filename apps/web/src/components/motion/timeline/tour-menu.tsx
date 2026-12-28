@@ -9,7 +9,7 @@ import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { Entries, type MenuEntry } from "@/components/model/part-menu";
 import { Tag } from "@/components/tag";
-import { TOUR_LOOKS } from "@/components/tour/showcase";
+import { TOUR_LOOKS } from "@/components/tour/tour-meta";
 import { hiddenInTour } from "@/components/tour/film-hiding";
 import type { FilmHidingState } from "@/components/tour/use-film-hiding";
 import type { Showcase } from "@/components/tour/use-showcase";

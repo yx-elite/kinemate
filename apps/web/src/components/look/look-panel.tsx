@@ -7,20 +7,15 @@ import { useEffect, useMemo, useState } from "react";
 import { type Choice, Segmented } from "@/components/segmented";
 import { XIcon } from "@/components/icons/x";
 import { PanelHead, usePanel } from "@/components/model/panel";
-import { CARD_TITLE } from "@/components/model/stage-card";
 import { buttonVariants } from "@/components/ui/button";
-import { useKeptWidth } from "@/hooks/use-kept-width";
 import { MachineColours } from "./colour-picker";
+import { LOOK_WIDTH, LookTitle, useLookWidth } from "./look-width";
 import { MaterialsSettings } from "./materials-settings";
 import { EVEN, type LookState, TryingWhy } from "./parts";
 import { QualitySettings } from "./quality-settings";
 import { SceneSettings } from "./scene-settings";
 
-/** The panel on a desk: how wide it may be. Every tab has the same width. */
-export const LOOK_WIDTH = { least: 296, start: 320, most: 480 };
-
-/** How wide you left the panel on this browser, and a way to change it. The first HTML shows it as new. */
-export const useLookWidth = () => useKeptWidth("km-look-panel", LOOK_WIDTH);
+export { LOOK_WIDTH, LookTitle, useLookWidth };
 
 type Tab = "scene" | "materials" | "quality";
 
@@ -48,11 +43,6 @@ type Props = Omit<Parameters<typeof SceneSettings>[0], "state" | "factoryOpen" |
     closeHref?: string;
     className?: string;
   };
-
-/** The panel's title. Whether what you see is saved shows in each tab's foot. */
-export function LookTitle() {
-  return <h2 className={cn(CARD_TITLE, "mr-auto")}>{t("pages.look")}</h2>;
-}
 
 /**
  * The settings beside the stage for how the machine shows, under the title "Look": the scene

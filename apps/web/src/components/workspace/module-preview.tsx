@@ -3,6 +3,7 @@
 import { backedBy, type MotionFile, type RevisionRow, timing } from "@kinemate/schema";
 import { backdropOf, type PreviewState } from "@kinemate/viewer";
 import { t, numberText } from "@kinemate/words";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { type RefObject, useRef, useState } from "react";
 import { cn } from "cn";
@@ -10,7 +11,7 @@ import { ActionLink } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
-import { LiveMachine, type Shown } from "@/components/machine/live-machine";
+import type { Shown } from "@/components/machine/live-machine";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
 import { isProcessed, type Processed, shownOf } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -24,6 +25,9 @@ import { moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { waitingFile } from "@/lib/waiting-file";
 import { madeBy } from "./record-row";
 import type { StepImporter } from "./source-files";
+
+/** The 3D view loads on the client only once a processed machine is shown. */
+const LiveMachine = dynamic(() => import("@/components/machine/live-machine").then((found) => found.LiveMachine), { ssr: false });
 
 /**
  * The top of the Overview: the revision the module is on (`shownOf`) on a wide stage, running its cycle, with its file, its numbers and

@@ -5,6 +5,7 @@ import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Box, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
+import dynamic from "next/dynamic";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
@@ -19,9 +20,11 @@ import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
 import { type Chosen, chosenKey, isRef, isShot } from "./refs";
-import { RichText } from "./rich-text";
 import { SuggestedViewsCard } from "./suggested-views";
 import { SuggestedTourCard, useShotNames } from "@/components/tour/suggested-tour";
+
+/** KaTeX and Markdown load only when a chat renders text replies. */
+const RichText = dynamic(() => import("./rich-text").then((found) => found.RichText), { ssr: false });
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 

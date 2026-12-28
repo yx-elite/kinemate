@@ -331,8 +331,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     and `backdrop-*` in `apps/web/src`. Only the `/brand` page is left out.
   - Profile faces are round too, like dots: `PersonAvatar` in
     `components/person-avatar.tsx`, on shadcn's Avatar. The default picture is drawn on
-    this computer from the user name, never fetched. It uses the pastel people
-    palette, `avatarPastels` in `@kinemate/design`. Lime is never used in it.
+    this computer from the user name, by the helper (`/api/avatar`), so the drawing code never
+    loads in a page, and nothing comes from the internet. It uses the pastel people palette, `avatarPastels` in `@kinemate/design`. Lime is never used in it.
   - Edges: in light mode a hairline ring and a short contact shadow, like paper on a desk.
     In dark mode a faint light ring and a light top edge, because shadows don't show on
     dark. Both live in the `--edge` and `--shadow-*` variables, set once per theme. Thin

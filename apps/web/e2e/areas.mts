@@ -81,6 +81,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
 
   // Helper routes.
   [`${api}ai/`]: ["@chat"],
+  [`${api}avatar/`]: ["@home", "@welcome", "@settings"],
   [`${api}folders/`]: ["@home", "@settings"],
   [`${api}local-copies/`]: ["@settings", "@model"],
   [`${api}provider/`]: ["@settings", "@welcome", "@chat"],
