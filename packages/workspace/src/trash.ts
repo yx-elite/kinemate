@@ -178,7 +178,8 @@ export async function moveToTrash(folder: string): Promise<void> {
     }
   }
   // Look at the folder first: if it is gone, it moved to the Trash even if the command timed out or ended badly.
-  if (!(await exists(target))) return;
+  // Its parent must still be there: a drive that dropped off takes the folder out of sight too.
+  if (!(await exists(target)) && (await exists(path.dirname(target)))) return;
   if (result.timedOut) throw new TrashUnavailableError(folder, new Error("Trash program timed out"));
   if (result.code === 0) throw new TrashUnavailableError(folder, new Error("Folder remained after trash command"));
   const cause = new Error(result.stderr.trim() || `exit ${result.code}`);
