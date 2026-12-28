@@ -90,28 +90,59 @@ export async function idOnList(root: string, fileId: string): Promise<string> {
  * drive that comes back shows its workspaces again.
  */
 export async function listRecent(): Promise<RecentWorkspace[]> {
-  const recentWorkspaces = await Promise.all((await loadSettings()).recentWorkspaces.map(whereNow));
-  const present = await Promise.all(recentWorkspaces.map((entry) => exists(workspacePaths(entry.path).file)));
-  return recentWorkspaces
-    .filter((_, index) => present[index])
+  const checked = await Promise.all((await loadSettings()).recentWorkspaces.map(whereNow));
+  return checked
+    .filter(({ present }) => present)
+    .map(({ entry }) => entry)
     .sort((a, b) => b.lastOpenedAt.localeCompare(a.lastOpenedAt));
 }
 
 /** Takes a workspace off the recent list. Its folder is never touched. */
 export async function removeRecent(id: string): Promise<void> {
   await updateSettings((settings) => ({ ...settings, recentWorkspaces: settings.recentWorkspaces.filter((entry) => entry.id !== id) }));
+  pathCache().clear();
 }
 
 /** Empties the recent list. No folder is touched. */
 export async function clearRecent(): Promise<void> {
   await updateSettings((settings) => ({ ...settings, recentWorkspaces: [] }));
+  pathCache().clear();
 }
 
-/** The folder of a workspace on the recent list. */
-export async function findWorkspacePath(id: string): Promise<string> {
+const PATH_CACHE = Symbol.for("kinemate.recent.paths");
+const PATH_TTL = 5_000;
+type CachedPath = { path: string; at: number };
+
+const pathCache = (): Map<string, CachedPath> => {
+  const store = globalThis as { [PATH_CACHE]?: Map<string, CachedPath> };
+  store[PATH_CACHE] ??= new Map();
+  return store[PATH_CACHE];
+};
+
+/** Drops any cached poll path for `root`, such as right after its folder moved or was deleted. */
+export function forgetWorkspacePath(root: string): void {
+  const cache = pathCache();
+  for (const [key, value] of cache) {
+    if (value.path === root) cache.delete(key);
+  }
+}
+
+/**
+ * The folder of a workspace on the recent list. Pass `{ cached: true }` strictly for read-only
+ * polling routes (`/jobs`, `/lock`, `/changed`) to avoid reading `workspace.json` on every poll.
+ * Every write, lock change, rename, or delete leaves `cached` false so disk state is checked fresh.
+ */
+export async function findWorkspacePath(id: string, { cached = false }: { cached?: boolean } = {}): Promise<string> {
   const entry = (await loadSettings()).recentWorkspaces.find((candidate) => candidate.id === id);
   if (!entry) throw new WorkspaceNotFoundError();
-  return (await whereNow(entry)).path;
+  const key = JSON.stringify([entry.id, entry.path]);
+  if (cached) {
+    const hit = pathCache().get(key);
+    if (hit && Date.now() - hit.at < PATH_TTL) return hit.path;
+  }
+  const found = (await whereNow(entry)).entry.path;
+  if (cached) pathCache().set(key, { path: found, at: Date.now() });
+  return found;
 }
 
 /** When each entry whose folder is gone was last looked for, by its path, and how long it then rests, in milliseconds: a page asks every few seconds. */
@@ -119,18 +150,33 @@ const looked = new Map<string, number>();
 const LOOK_AGAIN = 10_000;
 
 /**
- * The entry with the place its folder has now. A teammate who renames a workspace in Kinemate renames its folder too, so it
- * is gone from the place this computer knows. The folder beside it that lists the old name (`folders` of workspace.json)
+ * The entry with the place its folder has now, plus whether its workspace.json exists on disk.
+ * A teammate who renames a workspace in Kinemate renames its folder too, so it is gone from the
+ * place this computer knows. The folder beside it that lists the old name (`folders` of workspace.json)
  * is the same one, and the list follows it. Its folder may not have its newest name yet, so of the listed names the last one that is
  * there counts. A copy lists the old name too, but has a name of its own, so it is never taken.
  */
-async function whereNow(entry: RecentWorkspace): Promise<RecentWorkspace> {
-  const there = await readJson(workspacePaths(entry.path).file, WorkspaceFile).catch(() => "unreadable" as const);
-  if (there === "unreadable" || (there && holds(entry, there.id))) {
-    looked.delete(entry.path);
-    return entry;
+async function whereNow(entry: RecentWorkspace): Promise<{ entry: RecentWorkspace; present: boolean }> {
+  let there: WorkspaceFile | undefined | "broken" | "unreachable";
+  try {
+    there = await readJson(workspacePaths(entry.path).file, WorkspaceFile);
+  } catch (error) {
+    there = error instanceof KinemateError ? "broken" : "unreachable";
   }
-  if (Date.now() - (looked.get(entry.path) ?? -Infinity) < LOOK_AGAIN) return entry;
+  if (there === "broken") {
+    looked.delete(entry.path);
+    return { entry, present: true };
+  }
+  if (there === "unreachable") {
+    looked.delete(entry.path);
+    return { entry, present: await exists(workspacePaths(entry.path).file) };
+  }
+  if (there && holds(entry, there.id)) {
+    looked.delete(entry.path);
+    return { entry, present: true };
+  }
+  const fileExists = there !== undefined;
+  if (Date.now() - (looked.get(entry.path) ?? -Infinity) < LOOK_AGAIN) return { entry, present: fileExists };
   looked.set(entry.path, Date.now());
   const [parent, was] = [path.dirname(entry.path), path.basename(entry.path)];
   const beside = (await readFolder(parent).catch(() => [])).filter(({ name }) => name !== was && isWorkspaceFolder(name));
@@ -144,7 +190,8 @@ async function whereNow(entry: RecentWorkspace): Promise<RecentWorkspace> {
       const taken = settings.recentWorkspaces.some(({ path: known }) => known === folder);
       return taken ? settings : { ...settings, recentWorkspaces: settings.recentWorkspaces.map((each) => (each.id === entry.id ? { ...each, path: folder } : each)) };
     });
-    return recentWorkspaces.find(({ id }) => id === entry.id) ?? entry;
+    const moved = recentWorkspaces.find(({ id }) => id === entry.id) ?? entry;
+    return { entry: moved, present: moved.path === folder || fileExists };
   }
-  return entry;
+  return { entry, present: fileExists };
 }

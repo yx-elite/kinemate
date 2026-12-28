@@ -17,8 +17,8 @@ const shapeOf = (schema: FileSchema) => ("out" in schema ? schema.out : schema).
  */
 const MOST_BYTES = 256 * 2 ** 20;
 
-/** Reads a JSON file and checks it against its shape. Returns `undefined` if the file doesn't exist. */
-export async function readJson<S extends FileSchema>(path: string, schema: S): Promise<z.infer<S> | undefined> {
+/** Reads a JSON file as UTF-8 within `MOST_BYTES`, returning `undefined` when it doesn't exist. */
+export async function readJsonText(path: string): Promise<string | undefined> {
   let file: FileHandle;
   try {
     file = await open(path, "r");
@@ -28,16 +28,25 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
     if (code === "ENOENT" || code === "ENOTDIR") return undefined;
     throw error;
   }
-  let text: string;
   try {
     // The size of the open file, so nobody can swap in a bigger one before it is read.
     const { size } = await file.stat();
     if (size > MOST_BYTES) throw new InvalidFileError(path, "", say("errors.fileTooBig", { size: Math.round(size / 2 ** 20) }));
-    text = await file.readFile("utf8");
+    return await file.readFile("utf8");
   } finally {
     await file.close();
   }
+}
 
+/** Reads a JSON file and checks it against its shape, giving both the parsed data and its raw text. Returns `undefined` if the file doesn't exist. */
+export async function readJsonWithText<S extends FileSchema>(path: string, schema: S): Promise<{ data: z.infer<S>; text: string } | undefined> {
+  const text = await readJsonText(path);
+  if (text === undefined) return undefined;
+  return { data: parseJsonText(path, schema, text), text };
+}
+
+/** Parses already-read JSON `text` for `path`, checking `format` and `schema`. */
+export function parseJsonText<S extends FileSchema>(path: string, schema: S, text: string): z.infer<S> {
   let data: unknown;
   try {
     data = JSON.parse(text);
@@ -50,6 +59,11 @@ export async function readJson<S extends FileSchema>(path: string, schema: S): P
   if (typeof found === "number" && found > known) throw new NewerFormatError(path, found, known);
 
   return parseFile(path, schema, data);
+}
+
+/** Reads a JSON file and checks it against its shape. Returns `undefined` if the file doesn't exist. */
+export async function readJson<S extends FileSchema>(path: string, schema: S): Promise<z.infer<S> | undefined> {
+  return (await readJsonWithText(path, schema))?.data;
 }
 
 /**

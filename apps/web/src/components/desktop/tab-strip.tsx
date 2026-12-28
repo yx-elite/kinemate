@@ -1,6 +1,6 @@
 "use client";
 
-import { SearchIndex } from "@kinemate/schema";
+import { TabWorkspaces } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { ChevronDown, Plus } from "lucide-react";
 import { AnimatePresence, motion, Reorder } from "motion/react";
@@ -151,7 +151,8 @@ export function TabStrip() {
   // A module renamed or deleted, here or by a teammate: its tab follows. A tab opened while the answer was on its way stays.
   const follow = async () => {
     if (keys.length === 0) return;
-    const { workspaces } = await api.get("search", SearchIndex);
+    const ids = [...new Set(state.tabs.map((tab) => tab.workspace))];
+    const { workspaces } = await api.get(`tabs?ids=${encodeURIComponent(ids.join(","))}`, TabWorkspaces);
     changeTabs((kept) => followDisk(kept, workspaces, keys));
   };
   const followNow = useEffectEvent(() => void follow().catch(() => undefined));

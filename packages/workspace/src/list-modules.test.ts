@@ -5,7 +5,7 @@ import { EMPTY_MOTION } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { publishModel } from "./cache.ts";
 import { recordEvent } from "./history.ts";
-import { moduleChangedAt } from "./list-modules.ts";
+import { moduleChangedAt, moduleFilesStamp } from "./list-modules.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
 import { changeLook } from "./look.ts";
 import { saveMotion } from "./motion.ts";
@@ -29,6 +29,13 @@ async function backdate() {
   const folder = modulePaths(root, "infeed").root;
   const old = new Date("2000-01-01T00:00:00Z");
   await Promise.all((await tree(folder)).map((name) => utimes(path.join(folder, name), old, old)));
+}
+
+async function withImportedStep() {
+  await Promise.all([mkdir(modulePaths(root, "infeed").source), mkdir(modulePaths(root, "infeed").versions)]);
+  const held = await takeLock(root, "infeed");
+  await importStep(held, { name: "a.step", body: Readable.from([stepText("a")]) });
+  return held;
 }
 
 describe("moduleChangedAt", () => {
@@ -67,9 +74,7 @@ describe("moduleChangedAt", () => {
   });
 
   it("moves after a version's note is written, changed or taken away, and after a version is deleted", async () => {
-    await Promise.all([mkdir(modulePaths(root, "infeed").source), mkdir(modulePaths(root, "infeed").versions)]);
-    const held = await takeLock(root, "infeed");
-    await importStep(held, { name: "a.step", body: Readable.from([stepText("a")]) });
+    const held = await withImportedStep();
     await saveVersion(held);
     const changes = [
       () => setVersionNote(held, "v001", "Before the gripper change"),
@@ -93,5 +98,26 @@ describe("moduleChangedAt", () => {
     await releaseLock(held);
     await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
     expect(await moduleChangedAt(root, "infeed")).toBe(before);
+  });
+});
+
+describe("moduleFilesStamp", () => {
+  it("changes after look, motion, placement, and version saves and stays put on lock handoff", async () => {
+    const held = await withImportedStep();
+    const changes = [
+      () => changeLook(held, (look) => ({ ...look, light: { scene: "warehouse" } })),
+      () => saveMotion(held, EMPTY_MOTION),
+      () => savePlacement(held, { format: 1, up: "y" }),
+      () => saveVersion(held),
+    ];
+    for (const change of changes) {
+      const before = await moduleFilesStamp(root, "infeed");
+      await change();
+      expect(await moduleFilesStamp(root, "infeed")).not.toBe(before);
+    }
+    const steady = await moduleFilesStamp(root, "infeed");
+    await releaseLock(held);
+    await takeLock(root, "infeed", { user: "Engineer B", computer: "Computer B" });
+    expect(await moduleFilesStamp(root, "infeed")).toBe(steady);
   });
 });

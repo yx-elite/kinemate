@@ -3,7 +3,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, type TreeFile } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
-import { openModelFile, publishCache, publishModel, readCache, readPartCounts } from "./cache.ts";
+import { openModelFile, publishCache, publishModel, readCache, readCacheText, readPartCounts } from "./cache.ts";
 import { deleteModule } from "./delete.ts";
 import { LockLostError, NewerFormatError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
@@ -138,6 +138,43 @@ describe("readPartCounts", () => {
     await writeFile(file, " ".repeat((await stat(file)).size));
     await utimes(file, then, then);
     expect(await readPartCounts(root, "infeed", "rev01")).toEqual({ placed: 2, skipped: 1, size: [110, 10, 10] });
+  });
+});
+
+describe("readCache LRU and checked publish", () => {
+  it("caches frozen parts and tree entries by file stamp, returns raw cached tree text, and never caches model.json", async () => {
+    const firstTree = treeFile(sha256);
+    await publishCache(held, "rev01", "tree", firstTree, { checked: true });
+    const cachedTree1 = await readCache(root, "infeed", "rev01", "tree");
+    const cachedTree2 = await readCache(root, "infeed", "rev01", "tree");
+    expect(cachedTree1).toBe(cachedTree2);
+    expect(Object.isFrozen(cachedTree1)).toBe(true);
+    expect(await readCacheText(root, "infeed", "rev01", "tree")).toBe(await readFile(modulePaths(root, "infeed").revisionCache("rev01").tree, "utf8"));
+
+    // Updating the file invalidates the cache immediately.
+    const nextTree = { ...firstTree, nodes: [{ ...firstTree.nodes[0], name: "TopRenamed" }] };
+    await publishCache(held, "rev01", "tree", nextTree, { checked: true });
+    const refreshedTree = await readCache(root, "infeed", "rev01", "tree");
+    expect(refreshedTree).not.toBe(cachedTree1);
+    expect(refreshedTree?.nodes[0].name).toBe("TopRenamed");
+
+    await publishCache(held, "rev01", "parts", partsFile(sha256, 2), { checked: true });
+    const parts1 = await readCache(root, "infeed", "rev01", "parts");
+    const parts2 = await readCache(root, "infeed", "rev01", "parts");
+    expect(parts1).toBe(parts2);
+    expect(Object.isFrozen(parts1)).toBe(true);
+
+    // model.json is intentionally never cached so openModelFile always sees fresh bytes.
+    await publishModel(held, "rev01", await finishedModel(sha256));
+    const model1 = await readCache(root, "infeed", "rev01", "model");
+    const model2 = await readCache(root, "infeed", "rev01", "model");
+    expect(model1).toEqual(model2);
+    expect(model1).not.toBe(model2);
+
+    // checked: true still refuses writes after takeover.
+    await releaseLock(held);
+    await takeLock(root, "infeed", { user: "Other", computer: "B" });
+    await expect(publishCache(held, "rev01", "tree", nextTree, { checked: true })).rejects.toBeInstanceOf(LockLostError);
   });
 });
 

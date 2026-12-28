@@ -85,6 +85,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${api}local-copies/`]: ["@settings", "@model"],
   [`${api}provider/`]: ["@settings", "@welcome", "@chat"],
   [`${api}search/`]: ["@home"],
+  [`${api}tabs/`]: ["@desktop"],
   [`${api}skills/`]: ["@settings", "@chat"],
   [`${api}speech/`]: ["@settings", "@chat"],
   [`${api}usage/`]: ["@settings", "@home"],

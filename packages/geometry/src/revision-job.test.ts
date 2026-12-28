@@ -4,6 +4,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import { chmodSync, existsSync, mkdirSync, readdirSync, writeFileSync } from "node:fs";
 import { isFile } from "@kinemate/programs";
+import { PartsFile } from "@kinemate/schema";
 import { type HeldLock, importStep, LockLostError, localPaths, modulePaths, readCache, readRevision, releaseLock, StepChangedError, takeLock } from "@kinemate/workspace";
 import { planProcessing } from "./memory.ts";
 import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
@@ -285,4 +286,23 @@ test("a process job that crashes on the STEP as well fails, and keeps no reopen 
   const copy = await withDamagedCopy("crash");
   await expect(runRevisionJob(held, "rev02", "process")).resolves.toMatchObject({ state: "failed", code: "CRASHED" });
   expect(existsSync(copy)).toBe(false);
+});
+
+test("whole processing skips duplicate PartsFile parsing on publish, while piece-by-piece still validates the joined list", async () => {
+  const spy = vi.spyOn(PartsFile, "safeParse");
+  try {
+    await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "done" });
+    // Whole read: parsed once when reading worker's parts.json, never a second time in publishCache.
+    expect(spy).toHaveBeenCalledTimes(1);
+
+    spy.mockClear();
+    await rm(modulePaths(root, "infeed").revisionCache("rev01").folder, { recursive: true });
+    await inPieces(async () => {
+      await expect(runRevisionJob(held, "rev01", "process")).resolves.toMatchObject({ state: "done" });
+    });
+    // Piece-by-piece: 2 pieces parsed on read + 1 full validation of the joined list in publishCache.
+    expect(spy).toHaveBeenCalledTimes(3);
+  } finally {
+    spy.mockRestore();
+  }
 });

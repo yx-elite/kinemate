@@ -30,8 +30,8 @@ type Options = { signal?: AbortSignal; onMessage?: (message: ProgressMessage) =>
 type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => Promise<JobEnd>;
 /** What every job of one revision reads, and what its results must name. */
 type MadeFrom = Pick<Extract<WorkerRequest, { job: "scan" }>, "format" | "step" | "sha256" | "recipe">;
-/** The part list and the raw GLBs the worker made, before the pack program packs them. */
-type Read = { state: "read"; parts: PartsFile; raws: string[]; peakMemory: number };
+/** The part list and the raw GLBs the worker made, before the pack program packs them. `checked` is true only when `parts` came straight from `PartsFile` parsing without further joining. */
+type Read = { state: "read"; parts: PartsFile; checked: boolean; raws: string[]; peakMemory: number };
 type Failed = Exclude<JobEnd, { state: "done" }>;
 
 /**
@@ -86,7 +86,7 @@ export async function runRevisionJob(held: HeldLock, revisionId: string, kind: J
         if (end.state !== "done") return end;
         const tree = await readJson(path.join(folder, "tree.json"), TreeFile);
         if (!tree) return wroteNothing("tree.json");
-        await publishCache(held, revisionId, "tree", tree);
+        await publishCache(held, revisionId, "tree", tree, { checked: true });
         return end;
       }
       await removeUnfinishedSaves(revision.sha256);
@@ -107,7 +107,7 @@ async function readWhole(folder: string, run: Run, madeFrom: MadeFrom): Promise<
   if (end.state !== "done") return end;
   const parts = await readJson(path.join(folder, "parts.json"), PartsFile);
   if (!parts) return wroteNothing("parts.json");
-  return { state: "read", parts, raws: [path.join(folder, "raw.glb")], peakMemory: end.peakMemory };
+  return { state: "read", parts, checked: true, raws: [path.join(folder, "raw.glb")], peakMemory: end.peakMemory };
 }
 
 /**
@@ -145,7 +145,7 @@ async function readInPieces(folder: string, run: Run, madeFrom: MadeFrom, plan: 
   }
   // Only here is it known that no piece has one. A whole read fails the same way, in the worker.
   if (raws.length === 0) return { state: "failed", code: "NO_SOLIDS", said: say("jobs.noSolids"), log: [] };
-  return { state: "read", parts: joinPartLists(parts, nodes), raws, peakMemory };
+  return { state: "read", parts: joinPartLists(parts, nodes), checked: false, raws, peakMemory };
 }
 
 /**
@@ -188,7 +188,7 @@ async function processRevision(held: HeldLock, revisionId: string, folder: strin
     warnings: skippedWarning(parts.skipped),
   };
   await writeJsonSafely(path.join(model, "model.json"), ModelFile, file);
-  await publishCache(held, revisionId, "parts", parts);
+  await publishCache(held, revisionId, "parts", parts, { checked: read.checked });
   await publishModel(held, revisionId, model);
   return { state: "done", peakMemory: file.peakMemory };
 }

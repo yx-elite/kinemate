@@ -6,7 +6,7 @@ import { helperJobs } from "@/server/jobs";
 import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from "@/server/module-ref";
 
 /** The module's jobs on this computer, then those other computers run. Screens ask often while one runs. */
-export const GET = moduleListRoute((root, moduleId) => helperJobs().list({ root, moduleId }));
+export const GET = moduleListRoute((root, moduleId) => helperJobs().list({ root, moduleId }), { cached: true });
 
 /** Runs a job on a revision, for the window that builds, unless its result is saved. Answers with the jobs. */
 export const POST = defineRoute({

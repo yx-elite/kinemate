@@ -2,6 +2,7 @@ import os from "node:os";
 import path from "node:path";
 import { AppSettings, DEFAULT_SETTINGS, pinOf, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange, withPin } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
+import { fileCache } from "./fs/file-cache.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 
@@ -18,8 +19,11 @@ export function settingsFolder(): string {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Kinemate");
 }
 
+const settingsCache = fileCache<AppSettings>("kinemate.settings.cache", 8);
+
 export async function loadSettings(): Promise<AppSettings> {
-  return (await readJson(settingsPath(), AppSettings)) ?? DEFAULT_SETTINGS;
+  const file = settingsPath();
+  return (await settingsCache.read(file, () => readJson(file, AppSettings))) ?? DEFAULT_SETTINGS;
 }
 
 /** Like `loadSettings`, but a broken or newer file comes back as the error, so a screen can explain it. */
@@ -38,8 +42,12 @@ const LINE = Symbol.for("kinemate.settings");
 export function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
   const store = globalThis as { [LINE]?: Promise<unknown> };
   const saved = (store[LINE] ?? Promise.resolve()).then(async () => {
-    const next = change(await loadSettings());
-    await writeJsonSafely(settingsPath(), AppSettings, next);
+    const file = settingsPath();
+    // Always read disk inside the serialized write line, never a cached copy.
+    const current = (await readJson(file, AppSettings)) ?? DEFAULT_SETTINGS;
+    const next = change(current);
+    await writeJsonSafely(file, AppSettings, next);
+    settingsCache.delete(file);
     return next;
   });
   // A change that fails must not stop the ones behind it.
