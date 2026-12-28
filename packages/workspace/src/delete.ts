@@ -22,12 +22,8 @@ export async function deleteModule(held: HeldLock): Promise<void> {
 }
 
 /**
- * Moves the workspace folder at `root` to the system Trash or Recycle Bin under its own name, and
- * takes it off every list on this computer (`forgetDeleted`). When the Trash can't take the folder,
- * nothing is deleted and the workspace stays on every list; pass `{ permanent: true }` only after
- * asking the person to delete it permanently. The path comes from the recent list, so it touches
- * only a .kinemate folder that is still the workspace the list knows by this `id`, going by its
- * workspace.json, and fails with `NotDeletableError` otherwise.
+ * Moves workspace `id` at `root` to the Trash under its own name and takes it off this computer's lists.
+ * Pass `{ permanent: true }` only after asking the person, to delete it permanently instead.
  */
 export async function deleteWorkspace(root: string, id: string, options: { permanent?: boolean } = {}): Promise<void> {
   const file = isWorkspaceFolder(root) ? await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined) : undefined;

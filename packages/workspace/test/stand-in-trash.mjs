@@ -2,38 +2,25 @@ import { cp, mkdir, readFile, rename, rm, stat } from "node:fs/promises";
 import path from "node:path";
 
 /**
- * Stand-in trash program for unit and browser tests, pointed to by `KINEMATE_TRASH`.
- * Moves a folder into `KINEMATE_TRASH_DIR` under its own name, never into the real system Trash.
- * Set `KINEMATE_TRASH_FAIL` (or write to `KINEMATE_TRASH_FAIL_FILE`) to simulate failures:
- * "unavailable" (exit 2), "not-allowed" (exit 3), "busy" (exit 4), or "still-there" (exit 0 without moving).
+ * Stand-in trash program for tests (`KINEMATE_TRASH`). Moves folders into `KINEMATE_TRASH_DIR`.
+ * Fail modes via `KINEMATE_TRASH_FAIL` or `KINEMATE_TRASH_FAIL_FILE`:
+ * "unavailable" (exit 2), "busy" (exit 4), "still-there" (exit 0 without moving),
+ * "gone-bad-exit" (moves folder then exits 1), "stderr-trap" (prints "in use" and exits 2).
  */
 async function main() {
   const target = process.argv[2];
-  if (!target) {
-    process.stderr.write("TRASH_UNAVAILABLE: missing path\n");
-    process.exit(2);
-  }
+  if (!target) process.exit(2);
   const mode = await failMode();
-  if (mode === "unavailable") {
-    process.stderr.write("TRASH_UNAVAILABLE: simulated\n");
+  if (mode === "unavailable") process.exit(2);
+  if (mode === "stderr-trap") {
+    process.stderr.write("Press in use.kinemate: permission denied\n");
     process.exit(2);
   }
-  if (mode === "not-allowed") {
-    process.stderr.write("TRASH_NOT_ALLOWED: simulated\n");
-    process.exit(3);
-  }
-  if (mode === "busy") {
-    process.stderr.write("TRASH_BUSY: simulated\n");
-    process.exit(4);
-  }
-  if (mode === "still-there") {
-    process.exit(0);
-  }
+  if (mode === "busy") process.exit(4);
+  if (mode === "still-there") process.exit(0);
+
   const trashDir = process.env.KINEMATE_TRASH_DIR;
-  if (!trashDir) {
-    process.stderr.write("TRASH_UNAVAILABLE: KINEMATE_TRASH_DIR not set\n");
-    process.exit(2);
-  }
+  if (!trashDir) process.exit(2);
   await mkdir(trashDir, { recursive: true });
   const name = path.basename(target);
   let destination = path.join(trashDir, name);
@@ -50,6 +37,7 @@ async function main() {
       throw error;
     }
   }
+  if (mode === "gone-bad-exit") process.exit(1);
 }
 
 async function failMode() {
