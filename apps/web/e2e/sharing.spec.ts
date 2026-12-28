@@ -207,9 +207,13 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
     await expect(save).toBeDisabled();
     return;
   }
+  // Before 15 s, Escape stops at once without asking; once recording, a stray click outside does nothing.
   await save.click();
   await expect(share.getByText(/^Frame [\d,]+ of 144$/)).toBeVisible();
   await page.keyboard.press("Escape");
+  await expect(save).toBeEnabled();
+  await save.click();
+  await expect(share.getByText(/^Frame [\d,]+ of 144$/)).toBeVisible();
   await page.mouse.click(5, 5);
 
   // In Safari, which freezes a page out of sight, it rests until the page is back.
