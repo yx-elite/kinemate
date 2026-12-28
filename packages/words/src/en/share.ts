@@ -120,6 +120,7 @@ export const share = {
     no3d: "This browser can't show 3D.",
     cannotShow: "The machine can't be shown.",
     brokeOff: "The recording stopped. Try again",
+    raysLost: "The graphics chip stopped. Try again",
     // `quality` is "4K" or "1080p", and `frames` is how many pictures a second. On one computer, one browser can and another can't.
     tooMuch: "This browser can't make {{quality}} at {{frames}} fps",
     noVideo: "This browser can't make videos. Try Chrome or Edge",
