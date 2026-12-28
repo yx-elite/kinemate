@@ -6,6 +6,7 @@ import { type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, 
 import { modulePaths } from "@kinemate/workspace";
 import { type Browser, expect, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
+import { testHome } from "../playwright.config";
 import { ask, choose, freshLine, openAndBuild, ready, reportGraphics } from "./helpers";
 import { conveyor, makeConveyor } from "./motion-page";
 
@@ -35,7 +36,7 @@ async function importConveyor(page: Page) {
 }
 
 /** Gives the conveyor one sliding part, a saved view and its `tours`, with a private word in every field that must stay home. Returns the part's path. */
-async function giveMotion(tours?: LookFile["tours"]): Promise<string> {
+async function giveMotion(tours?: LookFile["tours"], time = 2): Promise<string> {
   const paths = modulePaths(line.workspace.path, "infeed");
   const { parts } = PartsFile.parse(JSON.parse(await readFile(paths.revisionCache("rev01").parts, "utf8")));
   const part = parts[0].path;
@@ -45,7 +46,7 @@ async function giveMotion(tours?: LookFile["tours"]): Promise<string> {
     belts: [],
     groups: [{ id: "private-supplier", name: "Private supplier", kind: "slide", parts: [part], axis: [0, 0, 1], travel: 50, modelledAt: 0, evidence: "Private reason", sure: "high" }],
     stations: [],
-    steps: [{ id: "private-step", do: "move", group: "private-supplier", to: 50, profile: "air", start: { first: true }, time: 2, why: "Private reason", by: "kinora" }],
+    steps: [{ id: "private-step", do: "move", group: "private-supplier", to: 50, profile: "air", start: { first: true }, time, why: "Private reason", by: "kinora" }],
   };
   const look: LookFile = { format: 1, views: [{ id: "v1", name: "Drive end", position: [2, -2, 2], target: [0, 0, 0] }], ...(tours && { tours }) };
   await Promise.all([writeFile(paths.motion, JSON.stringify(motion)), writeFile(paths.look, JSON.stringify(look))]);
@@ -334,7 +335,8 @@ test("the parts you hid in the 3D view stay out of a shared file only when you s
   expect(await saveFile(page, "Infeed 2.html")).toBeLessThan(big);
 });
 
-test("a shared file has the visual style of the Look page until you choose another, also on a computer that can't draw it", { tag: ["@sharing", "@look"] }, async ({ page }) => {
+test("a shared file has the visual style of the Look page until you choose another, also on a computer that can't draw it", { tag: ["@sharing", "@look"] }, async ({ page, browser, baseURL }) => {
+  test.setTimeout(60_000);
   await reportGraphics(page, "SwiftShader");
   await importConveyor(page);
   const { look } = modulePaths(line.workspace.path, "infeed");
@@ -370,6 +372,28 @@ test("a shared file has the visual style of the Look page until you choose anoth
   await style.click();
   await expect(page.getByRole("menuitemradio", { name: /^Realistic/ })).toContainText("Look");
   await expect(page.getByRole("menuitemradio", { name: "Ray traced" })).toHaveCount(0);
+
+  // With a graphics chip but no WebGPU, a ray traced video falls back to Realistic without changing what is saved.
+  await page.goto("about:blank");
+  await ask(baseURL!, "settings", { video: { ...USUAL_VIDEO, style: "raytraced" } });
+  const noWebGpu = await (await browser.newContext({ viewport: { width: 1100, height: 460 } })).newPage();
+  await reportGraphics(noWebGpu, "Test graphics chip");
+  await noWebGpu.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
+  await noWebGpu.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await openShare(noWebGpu);
+  const videoShare = shareWindow(noWebGpu);
+  await videoShare.getByRole("radio", { name: "Video", exact: true }).click();
+  const videoStyle = videoShare.getByRole("button", { name: /^Visual style: / });
+  await expect(videoStyle).toHaveAccessibleName("Visual style: Realistic");
+  await expect(videoStyle).toBeEnabled();
+  await videoStyle.click();
+  await expect(noWebGpu.getByRole("menuitemradio", { name: "Ray traced" })).toBeDisabled();
+  await expect(noWebGpu.getByText("Needs WebGPU and a newer graphics chip", { exact: true })).toBeVisible();
+  await noWebGpu.keyboard.press("Escape");
+  await videoShare.getByRole("button", { name: "Advanced" }).click();
+  await expect(videoShare.getByRole("radiogroup", { name: "Quality" })).toHaveCount(0);
+  expect(JSON.parse(await readFile(path.join(testHome, "settings.json"), "utf8")).video.style).toBe("raytraced");
+  await noWebGpu.context().close();
 });
 
 test("the Share window says why a machine can't be shared yet, in place of the picture", { tag: ["@sharing"] }, async ({ page }) => {
@@ -383,4 +407,70 @@ test("the Share window says why a machine can't be shared yet, in place of the p
   await expect(shareWindow(page).getByText("No picture yet")).toBeVisible();
   await expect(shareWindow(page).getByRole("status").filter({ hasText: "No picture yet" })).toContainText(/\w+\./);
   await expect(shareWindow(page).getByRole("button", { name: "Try again" })).toBeEnabled();
+});
+
+test.describe("ray traced video", () => {
+  test.use({ launchOptions: { channel: "chromium", args: ["--use-gl=angle", "--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] } });
+
+  test("@local a short film is estimated, saved as a ray traced MP4, and asks before stopping a longer one", { tag: ["@local", "@sharing", "@look"] }, async ({ page }) => {
+    test.setTimeout(120_000);
+    await importConveyor(page);
+    await giveMotion(undefined, 0.25);
+    await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+    await openShare(page);
+    const share = shareWindow(page);
+    const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
+    await pick("Video");
+    await share.getByRole("button", { name: /^Visual style: / }).click();
+    await page.getByRole("menuitemradio", { name: "Ray traced" }).click();
+    await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
+    await page.getByRole("menuitemradio", { name: "Drive end" }).click();
+    await pick("1:1");
+    await share.getByRole("button", { name: "Advanced" }).click();
+    await expect(share.getByRole("radiogroup", { name: "Quality" })).toBeVisible();
+    await pick("24");
+    // Wait for the 3-picture estimate before saving.
+    await expect(share.getByText(/^0\.3 s · 1080 × 1080 · up to .* · about /)).toBeVisible({ timeout: 45_000 });
+
+    await share.getByRole("button", { name: "Save video" }).click();
+    await expect(share.getByText("Infeed.mp4")).toBeVisible({ timeout: 60_000 });
+    const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), "Infeed.mp4")), formats: ALL_FORMATS });
+    const track = (await film.getPrimaryVideoTrack())!;
+    expect([await track.getCodec(), await track.getDisplayWidth(), await track.getDisplayHeight()]).toEqual(["avc", 1080, 1080]);
+    expect((await track.computePacketStats()).packetCount).toBe(6);
+    film.dispose();
+
+    // A longer recording asks once it has run for 15 s; Escape answers Keep going, Stop recording drops it.
+    await share.getByRole("button", { name: "Done" }).click();
+    await expect(share).toHaveCount(0);
+    await openShare(page);
+    await pick("Video");
+    await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
+    await page.getByRole("menuitemradio", { name: "Drive end" }).click();
+    await pick("3 cycles");
+    await share.getByRole("button", { name: "Advanced" }).click();
+    await pick("60");
+    await pick("Best");
+    await share.getByRole("button", { name: "Save video" }).click();
+    const frameCounter = share.getByText(/^Frame \d+ of 45$/);
+    await expect(frameCounter).toBeVisible({ timeout: 30_000 });
+    const started = Date.now();
+    // Wait until a frame finishes after the 15 s mark so `workedMs >= 15_000` is in state.
+    let seenAtMark = "";
+    await expect(async () => {
+      const now = (await frameCounter.textContent()) ?? "";
+      expect(Date.now() - started).toBeGreaterThanOrEqual(15_000);
+      if (!seenAtMark) seenAtMark = now;
+      expect(now).not.toBe(seenAtMark);
+    }).toPass({ timeout: 35_000, intervals: [500] });
+    await share.getByRole("button", { name: "Cancel" }).click();
+    await expect(share.getByText("Stop recording?")).toBeVisible();
+    await page.keyboard.press("Escape");
+    await expect(share.getByText("Stop recording?")).toHaveCount(0);
+    await expect(share.getByRole("button", { name: "Recording…" })).toBeVisible();
+    await share.getByRole("button", { name: "Cancel" }).click();
+    await share.getByRole("button", { name: "Stop recording" }).click();
+    await expect(share.getByRole("button", { name: "Save video" })).toBeVisible({ timeout: 10_000 });
+    expect(await readdir(exportsFolder())).toEqual(["Infeed.mp4"]);
+  });
 });
