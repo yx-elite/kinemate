@@ -408,11 +408,13 @@ export function createBuilders({
     },
 
     /**
-     * Deletes the workspace `id` at `root` with its modules `moduleIds`, once `clearWorkspace` got them ready.
-     * Once it is gone, also with some files left in a hidden folder, this computer forgets its modules.
+     * Moves workspace `id` at `root` to the Trash (or deletes it permanently when `options.permanent` is true)
+     * with its modules `moduleIds`, once `clearWorkspace` got them ready. Once it is gone, also with some
+     * files left in a hidden folder after a permanent delete, this computer forgets its modules. If moving to
+     * the Trash fails, nothing is forgotten.
      */
-    deleteWorkspace: async (root: string, id: string, moduleIds: { id: string }[]) => {
-      const unfinished = await deleteWorkspace(root, id).catch((error: unknown) => {
+    deleteWorkspace: async (root: string, id: string, moduleIds: { id: string }[], options?: { permanent?: boolean }) => {
+      const unfinished = await deleteWorkspace(root, id, options).catch((error: unknown) => {
         if (error instanceof DeleteUnfinishedError) return error;
         throw error;
       });

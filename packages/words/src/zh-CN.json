@@ -2385,9 +2385,20 @@
     },
     "deleteWorkspace": {
       "title": "删除 {{name}}？",
-      "about": "会为所有人删除此文件夹及其中的所有模块、STEP 文件和版本，以及这台电脑上你与它们有关的对话。此操作无法撤销。",
-      "submit": "删除工作区",
-      "done": "已删除 {{name}}"
+      "aboutTrash": "将此文件夹移到废纸篓，所有使用它的人都将无法访问。这台电脑上与它有关的对话会一并删除。",
+      "aboutRecycleBin": "将此文件夹移到回收站，所有使用它的人都将无法访问。这台电脑上与它有关的对话会一并删除。",
+      "submitTrash": "移到废纸篓",
+      "submitRecycleBin": "移到回收站",
+      "doneTrash": "已将 {{name}} 移到废纸篓",
+      "doneRecycleBin": "已将 {{name}} 移到回收站",
+      "permanent": {
+        "title": "永久删除 {{name}}？",
+        "whyTrash": "无法将此文件夹移到废纸篓。没有删除任何内容。",
+        "whyRecycleBin": "无法将此文件夹移到回收站。没有删除任何内容。",
+        "about": "永久删除会为所有人移除其中的所有模块、STEP 文件和版本，以及这台电脑上与它有关的对话。此操作无法撤销。",
+        "submit": "永久删除",
+        "done": "已永久删除 {{name}}"
+      }
     },
     "typeToConfirm": "输入 {{name}} 以确认",
     "errorDetails": {

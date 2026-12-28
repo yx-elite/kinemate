@@ -176,9 +176,21 @@ export const shell = {
   },
   deleteWorkspace: {
     title: "Delete {{name}}?",
-    about: "Deletes the folder with every module, STEP file and version for everyone, and your chats about them on this computer. This can't be undone.",
-    submit: "Delete workspace",
-    done: "Deleted {{name}}",
+    aboutTrash: "Moves the folder to the Trash for everyone who uses it. Your chats about it on this computer are deleted.",
+    aboutRecycleBin: "Moves the folder to the Recycle Bin for everyone who uses it. Your chats about it on this computer are deleted.",
+    submitTrash: "Move to Trash",
+    submitRecycleBin: "Move to Recycle Bin",
+    doneTrash: "Moved {{name}} to the Trash",
+    doneRecycleBin: "Moved {{name}} to the Recycle Bin",
+    // Shown only when the system Trash or Recycle Bin can't take the folder, after nothing was deleted.
+    permanent: {
+      title: "Delete {{name}} permanently?",
+      whyTrash: "This folder couldn't be moved to the Trash. Nothing was deleted.",
+      whyRecycleBin: "This folder couldn't be moved to the Recycle Bin. Nothing was deleted.",
+      about: "Deleting permanently removes every module, STEP file and version for everyone, and your chats on this computer. This can't be undone.",
+      submit: "Delete permanently",
+      done: "Deleted {{name}} permanently",
+    },
   },
   // Over the box where you type a name before something is deleted for good.
   typeToConfirm: "Type {{name}} to confirm",
