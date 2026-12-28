@@ -5,7 +5,6 @@ import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Box, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
-import dynamic from "next/dynamic";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
 import { CopyButton } from "@/components/copy-button";
@@ -22,9 +21,55 @@ import { RefBadge, WithRefs } from "./ref-mark";
 import { type Chosen, chosenKey, isRef, isShot } from "./refs";
 import { SuggestedViewsCard } from "./suggested-views";
 import { SuggestedTourCard, useShotNames } from "@/components/tour/suggested-tour";
+import type { RichText } from "./rich-text";
 
-/** KaTeX and Markdown load only when a chat renders text replies. */
-const RichText = dynamic(() => import("./rich-text").then((found) => found.RichText), { ssr: false });
+type RichTextComponent = typeof RichText;
+
+let loadedRichText: RichTextComponent | null = null;
+let richTextPromise: Promise<RichTextComponent> | null = null;
+
+/** Starts loading Markdown and KaTeX in the background so replies render without shifting cards below them. */
+export function preloadRichText(): Promise<RichTextComponent> {
+  if (loadedRichText) return Promise.resolve(loadedRichText);
+  richTextPromise ??= import("./rich-text")
+    .then((found) => {
+      loadedRichText = found.RichText;
+      return found.RichText;
+    })
+    .catch((failed: unknown) => {
+      richTextPromise = null;
+      throw failed;
+    });
+  return richTextPromise;
+}
+
+/**
+ * Kinora's reply: renders plain text at the same size and line height while Markdown and KaTeX
+ * load, so buttons below it never shift under the pointer.
+ */
+function ReplyText({ text }: { text: string }) {
+  const [Renderer, setRenderer] = useState<RichTextComponent | null>(() => loadedRichText);
+  useEffect(() => {
+    if (Renderer) return;
+    let active = true;
+    void preloadRichText()
+      .then((found) => {
+        if (active) setRenderer(() => found);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [Renderer]);
+  if (Renderer) return <Renderer text={text} />;
+  return (
+    <div className="rich-text min-w-0 text-(length:--fs-name) leading-relaxed">
+      <p className="my-1.5 whitespace-pre-wrap [overflow-wrap:anywhere] first:mt-0 last:mb-0">
+        <WithRefs text={text} />
+      </p>
+    </div>
+  );
+}
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
@@ -298,7 +343,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "text":
             return (
               <li key={item.key} className="group/message px-1.5 pt-1.5">
-                <RichText text={item.text} />
+                <ReplyText text={item.text} />
                 <MessageActions at={sentAt(item)}>
                   <CopyButton text={item.text} tip className={ACTION} />
                 </MessageActions>

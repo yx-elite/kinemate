@@ -32,7 +32,7 @@ import Link from "next/link";
 import { sayWhyNotSent } from "./answers";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
-import { ChatSteps, ChosenChips, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
+import { ChatSteps, ChosenChips, preloadRichText, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
@@ -194,6 +194,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** Whether the chat was open yet. The newest proposal can be hundreds of rows, so it is drawn only for someone who looks. */
   const [looked, setLooked] = useState(open);
   if (open && !looked) setLooked(true);
+  // Load Markdown and KaTeX once the chat opens so replies render immediately without shifting cards below them.
+  useEffect(() => {
+    if (looked) void preloadRichText().catch(() => {});
+  }, [looked]);
   if (open && ended && watched?.turn === turn && watched && !watched.seen) setWatched({ ...watched, seen: true });
   const fresh = ended && current !== null && watched?.turn === turn && !watched.seen;
   /** When the newest turn started, for the clock that counts up. */
