@@ -39,7 +39,7 @@ libraries that apps import.
   `<ModelPreview>` shows the machine, picks, hides and cuts parts, and plays its motion and the
   showcase tour, also through the tour's camera. `<ComparePreview>` shows two revisions of it in one
   view. It draws in four visual styles: shaded, outline and realistic (`src/styles`), and ray traced, a
-  still on the Look page (`@kinemate/viewer/rays`, which loads only when someone looks at one). It never
+  still on the Look page and a video in Share (`@kinemate/viewer/rays`, which loads only when used). It never
   touches the disk. Its scene is the workspace's frame: Z up, metres. See
   `docs/viewer.md`, also for how fast it is and how to measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
