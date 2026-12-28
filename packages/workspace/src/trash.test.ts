@@ -1,6 +1,6 @@
 import { spawn } from "node:child_process";
 import { realpathSync } from "node:fs";
-import { mkdir, readdir, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, rm, symlink, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { runProgram } from "@kinemate/programs";
 import { afterAll, beforeAll, beforeEach, describe, expect, it } from "vitest";
@@ -118,6 +118,14 @@ describe("moveToTrash", () => {
     expect(await readdir(process.env.KINEMATE_TRASH_DIR!)).toEqual(["Line A.kinemate"]);
   });
 
+  it("fails for a linked folder whose drive dropped off meanwhile", async () => {
+    const link = path.join(parent, "Line A.kinemate");
+    await symlink(path.join(parent, "dropped-off"), link, "junction");
+    process.env.KINEMATE_TRASH_FAIL = "unavailable";
+
+    await expect(moveToTrash(link)).rejects.toBeInstanceOf(TrashUnavailableError);
+  });
+
   it("throws TrashUnavailableError if the trash program exits 0 without removing the folder", async () => {
     const folder = path.join(parent, "Line A.kinemate");
     await mkdir(folder);
@@ -188,7 +196,8 @@ describe.runIf(process.platform === "win32" && Boolean(process.env.CI))("moveToT
     // Expand 8.3 short paths (such as RUNNER~1 on Windows CI) so Original Location matches Shell.Application.
     parent = realpathSync.native(await tempFolder("win-trash"));
     const drive = path.win32.parse(parent).root.slice(0, 1);
-    const vol = await ps(`(Get-Volume -DriveLetter '${drive}').ObjectId`);
+    // Not Get-Volume: its module alone can take PowerShell more than ten seconds to load here.
+    const vol = await runProgram("mountvol.exe", [`${drive}:\\`, "/L"], { env: process.env, timeoutMs: 30_000 });
     expect(vol.code, vol.stderr).toBe(0);
     const match = vol.stdout.match(/\{[0-9a-fA-F-]{36}\}/);
     expect(match, vol.stdout).not.toBeNull();
@@ -199,7 +208,7 @@ describe.runIf(process.platform === "win32" && Boolean(process.env.CI))("moveToT
     );
     expect(snap.code, snap.stderr).toBe(0);
     originalRegJson = snap.stdout.trim();
-  });
+  }, 60_000);
 
   beforeEach(() => {
     delete process.env.KINEMATE_TRASH;

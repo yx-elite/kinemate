@@ -1,3 +1,4 @@
+import { lstat } from "node:fs/promises";
 import path from "node:path";
 import { runProgram } from "@kinemate/programs";
 import { BusyError, TrashUnavailableError } from "./errors.ts";
@@ -121,7 +122,7 @@ const WINDOWS_CS = [
   "        op.GetAnyOperationsAborted(out aborted);",
   "        if (sink.Refused) return 2;",
   "        int err = hr < 0 ? hr : sink.LastHr;",
-  "        if (err == unchecked((int)0x80270003) || err == unchecked((int)0x80070020) || err == unchecked((int)0x80070021)) return 4;",
+  "        if (err == unchecked((int)0x80270027) || err == unchecked((int)0x80270028) || err == unchecked((int)0x80070020) || err == unchecked((int)0x80070021)) return 4;",
   "        return (hr >= 0 && !aborted && sink.Recycled) ? 0 : 2;",
   "      } finally {",
   "        if (advised && opObj != null) ((IFileOperation)opObj).Unadvise(cookie);",
@@ -158,6 +159,13 @@ export function macFallbackCommand(target: string, env: Record<string, string | 
   return { program: "/usr/bin/osascript", args: ["-l", "JavaScript", "-e", MAC_JXA_SCRIPT, target], env };
 }
 
+/** Whether nothing stands at `target`, not even a link whose own folder is out of reach. */
+const isGone = (target: string) =>
+  lstat(target).then(
+    () => false,
+    (error: NodeJS.ErrnoException) => error.code === "ENOENT",
+  );
+
 /** Moves `folder` to the system Trash or Recycle Bin under its own name. Never deletes permanently. */
 export async function moveToTrash(folder: string): Promise<void> {
   const target = path.resolve(folder);
@@ -179,7 +187,7 @@ export async function moveToTrash(folder: string): Promise<void> {
   }
   // Look at the folder first: if it is gone, it moved to the Trash even if the command timed out or ended badly.
   // Its parent must still be there: a drive that dropped off takes the folder out of sight too.
-  if (!(await exists(target)) && (await exists(path.dirname(target)))) return;
+  if ((await isGone(target)) && (await exists(path.dirname(target)))) return;
   if (result.timedOut) throw new TrashUnavailableError(folder, new Error("Trash program timed out"));
   if (result.code === 0) throw new TrashUnavailableError(folder, new Error("Folder remained after trash command"));
   const cause = new Error(result.stderr.trim() || `exit ${result.code}`);
