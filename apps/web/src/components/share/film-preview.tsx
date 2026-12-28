@@ -19,12 +19,12 @@ import { type FilmFormat, ratioOf } from "./film-format";
 import { createDresser, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
-/** Records or estimates the film on show: what you see is what you get. Shares one ray tracer between both. */
+/** Records or estimates the film on show, sharing one ray tracer between both. */
 export type Recorder = {
   /** Whether the film is ready to record or estimate, or never will be. */
   ready: boolean;
-  /** Runs 3 spread test pictures to estimate per-frame ray tracing speed on this computer. */
-  estimate: (job: { format: FilmFormat; samples: number; onStep: (done: number, all: number) => void; signal: AbortSignal }) => Promise<{ perFrame: number; coldStart: number }>;
+  /** Runs 3 spread test pictures and returns warm seconds per picture. */
+  estimate: (job: { format: FilmFormat; samples: number; onStep: (done: number, all: number) => void; signal: AbortSignal }) => Promise<number>;
   record: (job: { format: FilmFormat; raysSamples?: number; onMade: (made: number, all: number, worked: number, latestMs?: number) => void; signal: AbortSignal }) => Promise<Blob>;
 };
 
@@ -79,7 +79,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
   const raysPreview = useRef<HTMLCanvasElement>(null);
   const plan = useRef<FilmPlan>(null);
   const busy = useRef(false);
-  /** Shared ray tracer kept warm across estimating and recording, freed when style changes or the dialog closes. */
+  /** Shared ray tracer kept warm across estimating and recording. */
   const sharedRays = useRef<Promise<Rays> | null>(null);
   /** The last recording or estimate, until it has really ended: one you cancelled still closes cleanly. */
   const last = useRef<Promise<unknown>>(Promise.resolve());
@@ -137,7 +137,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
     tellReady(previewReady);
   }, [previewReady]);
 
-  // Free the shared WebGPU ray tracer as soon as the user switches away from Ray traced or closes the dialog / tab.
+  // Free the WebGPU tracer once style leaves Ray traced or the dialog closes.
   const releaseRays = useCallback(() => {
     const mine = sharedRays.current;
     sharedRays.current = null;

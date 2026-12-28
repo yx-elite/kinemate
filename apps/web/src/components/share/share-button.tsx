@@ -36,7 +36,7 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
         open={open}
         onOpenChange={(next, details) => {
           if (!next && recording.current) {
-            // A video takes a while to make: never discard it silently. X and Escape ask the same question as Cancel.
+            // Never discard a video silently: X and Escape ask the same question as Cancel.
             details.cancel();
             if (details.reason === "escape-key" || details.reason === "close-press") closeAttempt.current?.(details.reason);
           } else {

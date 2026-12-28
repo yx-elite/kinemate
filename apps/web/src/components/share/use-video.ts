@@ -20,17 +20,16 @@ import type { Share } from "./use-share";
 const ADVANCED = ["quality", "frames", "colours"] as const satisfies (keyof VideoChoices)[];
 const ADVANCED_RAYS = [...ADVANCED, "raysQuality"] as const satisfies (keyof VideoChoices)[];
 
-/** Wait this long after the last choice before running the 3 test pictures, so clicking around never heats the chip. */
+/** Wait after the last choice before running the 3 test pictures, so clicking around never heats the chip. */
 const ESTIMATE_DEBOUNCE_MS = 1000;
 
 /** How far the recording is. `workedMs` is elapsed active time, for the stop confirmation. */
 export type Made = { made: number; all: number; left?: string; workedMs: number };
 
-/** Status of the 3-picture ray traced time estimate. */
 export type RaysEstimate =
   | { state: "idle" }
   | { state: "estimating"; done: number; all: number }
-  | { state: "ready"; seconds: number; perFrame: number; coldStart: number }
+  | { state: "ready"; seconds: number; perFrame: number }
   | { state: "failed" };
 
 /**
@@ -88,8 +87,8 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   }, [on, format]);
   const cannot = able?.format !== format || able.can ? undefined : able.any ? t("share.video.tooMuch", { quality: quality === "2160" ? "4K" : "1080p", frames }) : t("share.video.noVideo");
 
-  /** Cached per-frame ray tracing speed for the current scene & resolution/quality. Changing fps/speed/cycles reuses it without re-tracing. */
-  const [measured, setMeasured] = useState<{ key: string; perFrame: number; coldStart: number } | { key: string; step: { done: number; all: number } } | { key: string; failed: true }>();
+  /** Cached warm seconds per picture for this scene, resolution and quality; changing fps or speed reuses it. */
+  const [measured, setMeasured] = useState<{ key: string; perFrame: number } | { key: string; step: { done: number; all: number } } | { key: string; failed: true }>();
   const costKey = JSON.stringify([share.preview?.machine, share.asked.choices.background, share.asked.choices.fasteners, set?.playback.background, set?.playback.hidden.length, kept.colours, shape, quality, raysQuality, camera?.value]);
 
   const estimateAbort = useRef<AbortController | null>(null);
@@ -144,8 +143,8 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
           },
         })
         .then(
-          ({ perFrame, coldStart }) => {
-            if (!stop.signal.aborted) setMeasured({ key: costKey, perFrame, coldStart });
+          (perFrame) => {
+            if (!stop.signal.aborted) setMeasured({ key: costKey, perFrame });
           },
           () => {
             if (!stop.signal.aborted) setMeasured({ key: costKey, failed: true });
@@ -164,12 +163,10 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     if (!measured || measured.key !== costKey) return { state: "estimating", done: 1, all: 3 };
     if ("failed" in measured) return { state: "failed" };
     if ("step" in measured) return { state: "estimating", done: measured.step.done, all: measured.step.all };
-    // The shared tracer is already warm once the 3 test pictures finish; include coldStart only if someone hasn't warmed it.
     return {
       state: "ready",
-      seconds: estimateFilmSeconds({ seconds, fps: Number(frames), perFrame: measured.perFrame, start: 0 }),
+      seconds: estimateFilmSeconds({ seconds, fps: Number(frames), perFrame: measured.perFrame }),
       perFrame: measured.perFrame,
-      coldStart: measured.coldStart,
     };
   }, [isRays, canTrace, seconds, measured, costKey, frames]);
 

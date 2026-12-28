@@ -1,9 +1,9 @@
 // @ts-expect-error The package has types for its WebGL door only, and that one brings a second ray tracer along.
 import { PhysicalCamera } from "three-gpu-pathtracer/src/objects/PhysicalCamera.js";
-import { OIDNDenoiser, RANDOM_BLUE_DITHER, RANDOM_PCG, RANDOM_SOBOL, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
+import { OIDNDenoiser, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Color, CubeCamera, CubeRenderTarget, HalfFloatType, type Object3D, type PerspectiveCamera, RectAreaLight, Scene, type Texture, type Vector3, WebGPURenderer } from "three/webgpu";
-import type { Rays, RaysFrameOptions, RaysPicture, RaysTiming } from "../rays-view.ts";
+import type { Rays, RaysPicture, RaysTiming } from "../rays-view.ts";
 import { scenePhoto } from "../scenes.ts";
 import { createCopier } from "./copy.ts";
 import { createGrade, lightOf, type Tone } from "./grade.ts";
@@ -72,9 +72,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const rooms = new Map<RaysPicture["room"], Promise<Texture>>();
   /** Puts the picture that shows on the canvas once more. */
   let again: (() => void) | undefined;
-  /** Kept between consecutive `frame()` calls so moving parts update transforms instead of rebuilding the whole scene. */
+  /** Kept between `frame()` calls so moving parts update in place. */
   let kept: { scene: Scene; eye: PerspectiveCamera; aroundKey: string; tone: Tone; brightness: number; width: number; height: number } | undefined;
-  let currentRandom: RaysFrameOptions["random"] = "sobol";
 
   const yieldTick = () =>
     new Promise<void>((done) => {
@@ -199,7 +198,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         tracer.maxSamples = 1;
       }
     },
-    async frame(picture, { samples, stableNoise = true, random = "sobol", background = false, onDrawn }, stopped): Promise<RaysTiming | null> {
+    async frame(picture, { samples, onDrawn }, stopped): Promise<RaysTiming | null> {
       if (dead) return null;
       if (lost) throw raysLostError(lost);
       const t0 = performance.now();
@@ -236,11 +235,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         tone = kept.tone;
         brightness = kept.brightness;
       }
-      if (random !== currentRandom) {
-        currentRandom = random;
-        tracer.setRandom(random === "blue" ? RANDOM_BLUE_DITHER : random === "pcg" ? RANDOM_PCG : RANDOM_SOBOL);
-      }
-      tracer.stableNoise = stableNoise;
+      // Same noise pattern for each picture, so the denoiser doesn't crawl between them.
+      tracer.stableNoise = true;
       const tBuild = performance.now();
 
       let done = false;
@@ -272,11 +268,9 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
           }
           if (denoiser.running) {
             await new Promise((next) => setTimeout(next, 16));
-          } else if (background || document.hidden) {
+          } else {
             await device.queue.onSubmittedWorkDone();
             await yieldTick();
-          } else {
-            await new Promise((next) => requestAnimationFrame(next));
           }
           if (stopped() || dead) return null;
           if (lost) throw raysLostError(lost);
@@ -286,7 +280,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         tracer.renderTo(grade.light);
         again = () => grade.draw(tone, brightness);
         again();
-        // Copy synchronously in the same task as `again()` so browsers that empty WebGPU canvases (Safari) never lose the frame.
+        // Copy in the same task as `again()`, before Safari can clear the canvas.
         onDrawn?.(canvas);
         return {
           copy: tCopy - t0,

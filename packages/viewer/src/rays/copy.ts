@@ -53,7 +53,7 @@ export function isTimber(shape: BufferGeometry): boolean {
   return timber;
 }
 
-/** What a material looks like, excluding live fade opacity which updates in place. */
+/** What a material looks like, without live fade opacity (that updates in place). */
 const looksOf = (own: Material) => {
   const glass = (own.userData.kmGlass as { value: number } | undefined)?.value;
   if (glass !== undefined) return glass <= 0.01 ? "glass-off" : `glass:${own.uuid}`;
@@ -63,7 +63,7 @@ const looksOf = (own: Material) => {
   return own instanceof MeshBasicMaterial ? `${own.uuid} ${own.color.toArray()}` : own.uuid;
 };
 
-/** The live opacity of a glass or fading material when transparent, or undefined when static/opaque. */
+/** Live opacity of a glass or fading material, or undefined when opaque. */
 const fadeOpacityOf = (own: Material): number | undefined => {
   const glass = (own.userData.kmGlass as { value: number } | undefined)?.value;
   if (glass !== undefined) return glass <= 0.01 ? undefined : 0.18 * glass;
@@ -77,7 +77,7 @@ const fadeOpacityOf = (own: Material): number | undefined => {
   return undefined;
 };
 
-/** One entry of the last synced scene, to tell whether only transforms or fade opacities changed. */
+/** Last synced piece, to tell whether only transforms or fades changed. */
 type Entry = { looks: string; shapeKey: string; laid: boolean; count: number; tintsKey: string; shadow: boolean; stands?: Matrix4[] };
 
 /** Copies stage things for the ray tracer, and frees what it made. A shape and a material are kept while they show. */
@@ -110,11 +110,7 @@ export function createCopier() {
     return undefined;
   }
 
-  /**
-   * Syncs `things` into meshes for the ray tracer. When the same shapes, materials and instance counts
-   * show as last time, updates their matrices and live fade opacities in place (`rebuilt: false`) so
-   * the tracer can use `updateTransforms()` / `updateMaterials()` instead of rebuilding the whole scene.
-   */
+  /** Keeps the last scene's meshes and updates transforms and fades in place when the same pieces show. */
   async function sync(things: readonly Object3D[], stopped: () => boolean): Promise<{ meshes: Mesh[]; rebuilt: boolean; materialsChanged: boolean }> {
     const used = new Set<string>();
     const pieces: { piece: Mesh; look: Material }[] = [];

@@ -101,11 +101,9 @@ async function watermarkIn(frame: HTMLElement, mark: HTMLElement, format: FilmFo
 }
 
 type RaysJob = {
-  /** Shared ray tracer kept warm across estimating and recording. */
   tracer: Rays;
-  /** Samples per pixel (8 for Good, 24 for Best). */
   samples: number;
-  /** Receives each finished composited frame to show in the preview. */
+  /** Called with each finished picture to show in the preview. */
   onFrame?: (canvas: HTMLCanvasElement) => void;
 };
 
@@ -126,11 +124,8 @@ type Job = {
   signal: AbortSignal;
 };
 
-/**
- * Measures ray traced speed on this computer from 3 spread moments of `plan`, using the shared `tracer`
- * so clicking Save video right after does not pay scene setup twice.
- */
-export async function estimateRaysFilm({ stage, plan, format, samples, tracer, onStep, signal }: { stage: PreviewHandle; plan: FilmPlan; format: FilmFormat; samples: number; tracer: Rays; onStep: (done: number, all: number) => void; signal: AbortSignal }): Promise<{ perFrame: number; coldStart: number }> {
+/** Measures warm seconds per picture from 3 spread moments of `plan`, keeping `tracer` warm for recording. */
+export async function estimateRaysFilm({ stage, plan, format, samples, tracer, onStep, signal }: { stage: PreviewHandle; plan: FilmPlan; format: FilmFormat; samples: number; tracer: Rays; onStep: (done: number, all: number) => void; signal: AbortSignal }): Promise<number> {
   const still = stage.pose();
   const dress = createDresser(stage);
   const film = stage.film(format.width, format.height, { webgl: false });
@@ -148,7 +143,7 @@ export async function estimateRaysFilm({ stage, plan, format, samples, tracer, o
       dress(moment);
       const pic = film.pose({ after: 1, playhead: moment.playhead, pose: moment.pose ?? still }, format.width, format.height);
       if (!pic) throw new Error(t("share.video.cannotShow"));
-      const timing = await tracer.frame(pic, { samples, stableNoise: true, background: true }, () => signal.aborted);
+      const timing = await tracer.frame(pic, { samples }, () => signal.aborted);
       signal.throwIfAborted();
       if (!timing) throw new Error(t("share.video.brokeOff"));
       timings.push(timing);
@@ -183,7 +178,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, rays,
     await output.start();
     signal.throwIfAborted();
     if (rays) {
-      // Never allocate a 4K WebGL backbuffer beside the WebGPU ray tracer.
+      // Skip resizing the WebGL canvas so 4K doesn't allocate a second backbuffer beside WebGPU.
       film = stage.film(width, height, { webgl: false });
     } else {
       // A 4K picture drawn twice as big would take a gigabyte on the graphics chip.
@@ -214,9 +209,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, rays,
           pic,
           {
             samples: rays.samples,
-            stableNoise: true,
-            background: true,
-            // Copy in the exact same task as grade.draw so Safari never clears the WebGPU canvas first.
+            // Copy in the same task as the draw so Safari never clears the WebGPU canvas first.
             onDrawn(raysCanvas) {
               picture.drawImage(raysCanvas, 0, 0, width, height);
             },
