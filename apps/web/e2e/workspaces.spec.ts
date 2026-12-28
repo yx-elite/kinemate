@@ -184,17 +184,19 @@ test("when Trash is unavailable, deleting a workspace keeps it until permanent d
   await writeFile(fakeTrashFail, "unavailable");
   try {
     await page.goto("/");
-    const trashName = await trashNameOf(page);
     const askToDelete = async () => {
       await main(page).getByRole("button", { name: "More actions for Network job" }).click();
       await page.getByRole("menuitem", { name: "Delete workspace" }).click();
-      await dialog(page).getByLabel("Type Network job to confirm").fill("Network job");
-      await dialog(page).getByRole("button", { name: `Move to ${trashName}` }).click();
+      const input = dialog(page).getByLabel("Type Network job to confirm");
+      await input.fill("Network job");
+      await input.press("Enter");
       await expect(dialog(page).getByRole("heading", { name: "Delete Network job permanently?" })).toBeVisible();
     };
 
+    // Pressing Enter again right after the second question shows must never delete permanently: Cancel has focus.
     await askToDelete();
-    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page).getByRole("button", { name: "Cancel" })).toBeFocused();
+    await page.keyboard.press("Enter");
     await expect(dialog(page)).toBeHidden();
     await expect(main(page).getByRole("link", { name: "Open Network job" })).toBeVisible();
     expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);

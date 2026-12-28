@@ -13,6 +13,7 @@ import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { FolderPicture } from "@/components/home/folder-picture";
 import { RenameForm } from "@/components/rename-form";
+import { Tip } from "@/components/tip";
 import { usePins } from "@/hooks/use-pins";
 import { renamedWords, useRename } from "@/hooks/use-rename";
 import { api, ApiError } from "@/lib/api";
@@ -84,7 +85,7 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
   );
 }
 
-/** Moves a workspace to the Trash or Recycle Bin; only asks to delete permanently if the Trash can't take it. */
+/** Moves a workspace to the Trash, or asks to delete permanently if the Trash can't take it. */
 function DeleteWorkspaceForm({ workspace, close, leave }: { workspace: Props["workspace"]; close: () => void; leave: () => void }) {
   const windows = useWindows();
   const [permanent, setPermanent] = useState(false);
@@ -94,8 +95,8 @@ function DeleteWorkspaceForm({ workspace, close, leave }: { workspace: Props["wo
       <DeleteForm
         key="permanent"
         title={t("shell.deleteWorkspace.permanent.title", { name: workspace.name })}
-        description={workspace.path}
         submitLabel={t("shell.deleteWorkspace.permanent.submit")}
+        focusCancel
         onDelete={async () => {
           await api.delete(`workspaces/${workspace.id}`, { permanent: true });
           return () => {
@@ -105,8 +106,7 @@ function DeleteWorkspaceForm({ workspace, close, leave }: { workspace: Props["wo
           };
         }}
       >
-        <span className="block">{t(windows ? "shell.deleteWorkspace.permanent.whyRecycleBin" : "shell.deleteWorkspace.permanent.whyTrash")}</span>
-        <span className="mt-2 block">{t("shell.deleteWorkspace.permanent.about")}</span>
+        {t(windows ? "shell.deleteWorkspace.permanent.aboutRecycleBin" : "shell.deleteWorkspace.permanent.aboutTrash")}
       </DeleteForm>
     );
   }
@@ -115,7 +115,13 @@ function DeleteWorkspaceForm({ workspace, close, leave }: { workspace: Props["wo
     <DeleteForm
       key="trash"
       title={t("shell.deleteWorkspace.title", { name: workspace.name })}
-      description={workspace.path}
+      description={
+        <Tip label={workspace.path}>
+          <span className="block truncate [direction:rtl] text-left">
+            <bdi>{workspace.path}</bdi>
+          </span>
+        </Tip>
+      }
       submitLabel={t(windows ? "shell.deleteWorkspace.submitRecycleBin" : "shell.deleteWorkspace.submitTrash")}
       typeToConfirm={workspace.name}
       onDelete={async () => {

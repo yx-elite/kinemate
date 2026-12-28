@@ -176,8 +176,8 @@ export const shell = {
   },
   deleteWorkspace: {
     title: "Delete {{name}}?",
-    aboutTrash: "Moves the folder to the Trash for everyone who uses it. Your chats about it on this computer are deleted.",
-    aboutRecycleBin: "Moves the folder to the Recycle Bin for everyone who uses it. Your chats about it on this computer are deleted.",
+    aboutTrash: "Moves to the Trash for everyone. Your chats are deleted.",
+    aboutRecycleBin: "Moves to the Recycle Bin for everyone. Your chats are deleted.",
     submitTrash: "Move to Trash",
     submitRecycleBin: "Move to Recycle Bin",
     doneTrash: "Moved {{name}} to the Trash",
@@ -185,9 +185,8 @@ export const shell = {
     // Shown only when the system Trash or Recycle Bin can't take the folder, after nothing was deleted.
     permanent: {
       title: "Delete {{name}} permanently?",
-      whyTrash: "This folder couldn't be moved to the Trash. Nothing was deleted.",
-      whyRecycleBin: "This folder couldn't be moved to the Recycle Bin. Nothing was deleted.",
-      about: "Deleting permanently removes every module, STEP file and version for everyone, and your chats on this computer. This can't be undone.",
+      aboutTrash: "The Trash can't take this folder. Deleting it can't be undone.",
+      aboutRecycleBin: "The Recycle Bin can't take this folder. Deleting it can't be undone.",
       submit: "Delete permanently",
       done: "Deleted {{name}} permanently",
     },
