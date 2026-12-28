@@ -69,7 +69,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
   const making = saving.at === "saving";
   const closed = making || saving.at === "saved";
   const confirmingStop = confirmStop && making;
-  const shouldConfirm = film && making && (video.style.isRays ? video.made.made >= 1 || video.made.workedMs >= 10_000 : video.made.workedMs >= 15_000);
+  const shouldConfirm = film && making && video.made.workedMs >= 15_000;
   const askStop = () => {
     if (shouldConfirm) setConfirmStop(true);
     else stopSaving();
