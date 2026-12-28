@@ -218,11 +218,11 @@ describe("approving a row", () => {
     expect(helper.file.steps.map((found) => found.approved)).toEqual([approved, undefined]);
   });
 
-  it("waits for Accept all when that is still being saved, so no click is lost", async () => {
+  it("goes on top of Accept all while that is still being saved, so no click is lost", async () => {
     const page = await motionPage(draft);
     let answer = () => {};
     helper.answers = new Promise((resolve) => (answer = resolve));
-    await page.does(() => void page.motion().accept());
+    await page.does(() => page.motion().accept());
     await page.does(() => page.motion().approve(["s1"], true));
     await page.does(() => page.motion().approve(["s2"], true));
     await page.does(() => answer());
@@ -233,17 +233,16 @@ describe("approving a row", () => {
     ]);
   });
 
-  it("forgets what waited for Accept all when that was refused", async () => {
+  it("is refused along with Accept all, and the draft shows again", async () => {
     const page = await motionPage(draft);
     let answer = () => {};
     helper.answers = new Promise((resolve) => (answer = resolve));
     helper.diskFull = true;
-    await page.does(() => void page.motion().accept());
+    await page.does(() => page.motion().accept());
     await page.does(() => page.motion().approve(["s2"], true));
     await page.does(() => answer());
-    expect(said).toEqual(["The disk is full."]);
-    helper.diskFull = false;
-    await page.shows();
+    expect(said[0]).toBe("The disk is full.");
+    expect(page.motion().draft).toBe(true);
     expect(helper.file.steps.map(({ approved }) => approved)).toEqual([undefined, undefined]);
   });
 });

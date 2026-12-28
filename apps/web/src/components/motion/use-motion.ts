@@ -56,7 +56,6 @@ function withChanges(motion: MotionFile, changes: readonly MotionChange[]): Moti
 export function useMotion(workspaceId: string, moduleId: string, newest: ProposalListed | undefined, canEdit: boolean, history: History, you = t("machine.builder.you"), version?: string, onChange?: (was: MotionFile, now: MotionFile, drafted: boolean) => void) {
   const route = moduleApi(workspaceId, moduleId, version ? `versions/${version}/motion` : "motion");
   const [saved, setSaved] = useState<MotionFile | null>();
-  const [accepting, setAccepting] = useState(false);
   const latest = useRef(saved);
   const proposal = useRef(newest);
   useEffect(() => {
@@ -117,6 +116,22 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     };
   }, [route, newestId, canEdit]); // eslint-disable-line react-hooks/exhaustive-deps
 
+  /** Shows the saved motion `base` as `next` at once, and saves it: `body` tells the helper how to make the same of the file. */
+  const save = (base: MotionFile, next: MotionFile, body: object) => {
+    changed(base, next);
+    setSaved(next);
+    post(base, body).then(
+      // Once a save failed, the last save's answer shows the file: it holds every save before it.
+      (after) => failed.current && unsent.current === 0 && show(after),
+      (failure: Error) => {
+        // The saves made on top of a refused one are refused too: one message says it for all.
+        toast.error(failure.message, { id: SAVE_FAILED });
+        failed.current = true;
+        readAgain();
+      },
+    );
+  };
+
   /**
    * Makes `changes`, and keeps them for undo unless they are an undo or redo. Gives whether they fit.
    * A step added or removed, and an approval, is one undo step of its own, however quick the next change.
@@ -138,18 +153,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       return false;
     }
     if (record) history.record("motion", base, checked.data, { alone: alone || made.some((one) => one.change === "add" || one.change === "remove") });
-    changed(base, checked.data);
-    setSaved(checked.data);
-    post(base, { changes: made }).then(
-      // Once a save failed, the last save's answer shows the file: it holds every save before it.
-      (after) => failed.current && unsent.current === 0 && show(after),
-      (failure: Error) => {
-        // The saves made on top of a refused one are refused too: one message says it for all.
-        toast.error(failure.message, { id: SAVE_FAILED });
-        failed.current = true;
-        readAgain();
-      },
-    );
+    save(base, checked.data, { changes: made });
     return true;
   };
   // Undo and redo put the motion back through the same path, as the changes between the two.
@@ -162,10 +166,6 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
    */
   const approve = (ids: readonly string[], on: boolean): boolean => {
     if (saved === undefined) return false;
-    if (accepting) {
-      waiting.current.push([ids, on]);
-      return true;
-    }
     const base = saved ?? EMPTY_MOTION;
     const marked = (step: MotionStep): MotionStep => {
       if (!ids.includes(step.id) || (on && step.approved)) return step;
@@ -174,12 +174,6 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     const next = on && draft ? acceptSteps(saved, draft, ids, { by: you, at: new Date().toISOString() }) : { ...base, steps: base.steps.map(marked) };
     return change(changesBetween(base, next), true, true);
   };
-  /** Approvals made while Accept all is being saved: made on the motion before it, they would be refused. Each goes once the one before it shows. */
-  const waiting = useRef<Parameters<typeof approve>[]>([]);
-  useEffect(() => {
-    if (accepting) return;
-    for (let next = waiting.current.shift(); next && !approve(...next); ) next = waiting.current.shift();
-  }, [accepting, saved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Kinora's changes, taken one after another. */
   const taking = useRef<Promise<unknown>>(Promise.resolve());
@@ -216,25 +210,15 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     return next;
   };
 
-  const accept = async () => {
+  /** Takes the whole draft. The helper merges it the same way, so what you do next, such as approve a step, is made on it and saved after it. */
+  const accept = () => {
     if (!draft) return;
-    setAccepting(true);
-    const before = saved;
-    try {
-      const after = await post(before ?? null, { accept: draft.fromProposal });
-      setSaved(after);
-      // Undo takes it back, through the same path as any change.
-      history.record("motion", before ?? EMPTY_MOTION, after, { alone: true });
-      changed(before ?? EMPTY_MOTION, after);
-    } catch (failure) {
-      toast.error((failure as Error).message, { id: SAVE_FAILED });
-      waiting.current.splice(0);
-      readAgain();
-    } finally {
-      setAccepting(false);
-    }
+    const base = saved ?? EMPTY_MOTION;
+    // Undo takes it back, through the same path as any change.
+    history.record("motion", base, draft, { alone: true });
+    save(base, draft, { accept: draft.fromProposal });
   };
-  return { motion: draft ?? saved ?? null, draft: draft !== null, saved, accept, accepting, change, approve, took, canApprove: canEdit && saved !== undefined, canChange: canEdit && !draft && !!saved };
+  return { motion: draft ?? saved ?? null, draft: draft !== null, saved, accept, change, approve, took, canApprove: canEdit && saved !== undefined, canChange: canEdit && !draft && !!saved };
 }
 
 export type MotionState = ReturnType<typeof useMotion>;

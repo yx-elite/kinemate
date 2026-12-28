@@ -414,6 +414,8 @@ async function proposedOnTimeline(page: Page, handedIn: object) {
 async function acceptAll(dock: Locator) {
   await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
   await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
+  // It shows as accepted a moment before it is saved.
+  await savedMotion((motion) => motion.fromProposal !== undefined);
 }
 
 /** Takes the keys out of the chat's box, goes to the draft's second step with the arrow key, and gives the time readout. */
@@ -719,7 +721,7 @@ test("the draft cycle plays on the timeline: scrub the ruler, step with the keys
   // Accept all saves it as the module's motion: it stays after a reload, no longer a draft.
   await dock.getByRole("button", { name: "Accept all" }).click();
   await expect(dock.getByText("Kinora\u2019s draft")).toHaveCount(0);
-  const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "motion.json"), "utf8"));
+  const saved = await savedMotion(() => true);
   expect(saved).toMatchObject({ fromProposal: "p001", steps: [{ id: "run", by: "kinora", guess: true }, { id: "lift" }] });
   await page.reload();
   await expect(dock.getByLabel("Cycle time")).toHaveText("Cycle 0.9 s", { timeout: 30_000 });
@@ -746,8 +748,10 @@ async function savedMotion(check: (motion: SavedMotion) => boolean, timeout = 5_
   await expect
     .poll(
       async () => {
-        found = JSON.parse(await readFile(file, "utf8")) as SavedMotion;
-        return check(found);
+        // Before the first save there is no file.
+        const text = await readFile(file, "utf8").catch(() => null);
+        found = text === null ? undefined : (JSON.parse(text) as SavedMotion);
+        return found !== undefined && check(found);
       },
       { timeout },
     )
