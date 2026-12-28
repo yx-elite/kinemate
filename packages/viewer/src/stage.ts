@@ -60,7 +60,7 @@ import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, turnOf } from "./placement.ts";
-import { createRaysView, type RaysModule, type RaysState, type RaysView } from "./rays-view.ts";
+import { createRaysView, type RaysModule, type RaysPicture, type RaysState, type RaysView } from "./rays-view.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -279,6 +279,8 @@ export type Film = {
   /** Holds the picture drawn last, see-through beside the machine, until the task that drew it ends. */
   canvas: HTMLCanvasElement;
   draw(picture: FilmPicture): void;
+  /** Poses the machine and camera for `picture` without drawing in WebGL, and gives what the ray tracer needs for it. */
+  pose(picture: FilmPicture, width: number, height: number): RaysPicture | null;
   /** Gives the stage back as it was. The camera stays where the film left it. */
   end(): void;
 };
@@ -1680,14 +1682,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }));
   /** The ray traced picture over the live one, while someone wants it. */
   let rays: RaysView | undefined;
-  /** What a ray traced picture shows now. None while something shows that only the live view has: a mark, a cut, a handle, or anything that moves. */
-  const raysPicture = () => {
-    if (!model || !shape || loading || playing || glide || styleNow() !== "realistic" || marks.shown || cut.cut || faceMarker.shown || factory.handles.visible) return undefined;
+  /** What a ray traced picture shows now. With `forFilm`, skips live-view guards and includes see-through parts. */
+  const raysSnapshot = (forFilm = false) => {
+    if (!model || !shape) return undefined;
+    if (!forFilm && (loading || playing || glide || styleNow() !== "realistic" || marks.shown || cut.cut || faceMarker.shown || factory.handles.visible)) return undefined;
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     const { centre, radius } = shape;
     return {
-      things: [upright, fading.group],
+      things: forFilm ? [upright, fading.group, glass.group] : [upright, fading.group],
       around: laidOut ? ({ kind: "hall", hall: factory.hall, middle: factory.group.position } as const) : backdrop ? ({ kind: "room" } as const) : ({ kind: "studio", paper: new Color(paper) } as const),
       room: wanted ?? "studio",
       lit: { sun: { from: sunFrom, colour: key.color, strength: key.intensity, soft: key.shadow.radius }, fill: { from: fillFrom, strength: fill.intensity }, reflections: scene.environmentIntensity },
@@ -1699,6 +1702,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       exposure: renderer.toneMappingExposure,
     };
   };
+  const raysPicture = () => raysSnapshot(false);
   /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
   async function readyStyle(made?: Object3D) {
     const wanted = liveStyle(style);
@@ -2781,20 +2785,32 @@ async function show(src: string, sameMachine: boolean) {
       renderer.setPixelRatio(1);
       renderer.setSize(width, height, false);
       look();
+      const step = (picture: FilmPicture) => {
+        playhead = picture.playhead;
+        pose();
+        steer(picture.pose);
+        if (seeAgain) lookThrough();
+        // A fade that starts now starts at the picture before.
+        fade(clock);
+        clock += picture.after * 1000;
+        fade(clock);
+        placeAround();
+      };
       return {
         canvas,
         draw(picture) {
           if (!live || !filming) return;
-          playhead = picture.playhead;
-          pose();
-          steer(picture.pose);
-          if (seeAgain) lookThrough();
-          // A fade that starts now starts at the picture before.
-          fade(clock);
-          clock += picture.after * 1000;
-          fade(clock);
-          placeAround();
+          step(picture);
           paint();
+        },
+        pose(picture, wide, high) {
+          if (!live || !filming) return null;
+          step(picture);
+          camera.aspect = wide / high;
+          camera.clearViewOffset();
+          camera.updateProjectionMatrix();
+          const snap = raysSnapshot(true);
+          return snap ? { ...snap, width: wide, height: high } : null;
         },
         end() {
           if (!live || !filming) return;

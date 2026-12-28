@@ -28,12 +28,32 @@ export type RaysPicture = {
   height: number;
 };
 
+/** Timing of one ray traced film picture, in milliseconds, and whether the scene's tree had to be built again. */
+export type RaysTiming = { copy: number; build: number; trace: number; denoise: number; total: number; rebuilt: boolean };
+
+/** How one film picture is traced. */
+export type RaysFrameOptions = {
+  /** Rays a pixel: 8 for Good, 24 for Best. */
+  samples: number;
+  /** Keep the same noise sequence across frames (true, default) or vary it per frame (false). */
+  stableNoise?: boolean;
+  /** Random strategy: Sobol (default), blue noise dither, or PCG. */
+  random?: "sobol" | "blue" | "pcg";
+  /** Yield through WebGPU completion and MessageChannel instead of requestAnimationFrame, so a hidden tab keeps going. */
+  background?: boolean;
+};
+
 export type Rays = {
   /**
    * Draws `picture`, and says `shown` each time a finer one stands on the canvas: `share` is how much of the work is
    * done. Ends when it is as fine as it gets, or once `stopped` says so. Fails when this computer can't do it.
    */
   draw(picture: RaysPicture, stopped: () => boolean, shown: (share: number) => void): Promise<void>;
+  /**
+   * Draws one picture for a film at `options.samples`, reusing the scene when only parts or the camera moved.
+   * Returns its timing breakdown, or null if stopped.
+   */
+  frame(picture: RaysPicture, options: RaysFrameOptions, stopped: () => boolean): Promise<RaysTiming | null>;
   /** The picture that shows, as a PNG file, or null while none does. */
   save(): Promise<Blob | null>;
   dispose(): void;

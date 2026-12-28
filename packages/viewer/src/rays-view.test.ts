@@ -12,6 +12,7 @@ function made({ wanted = () => picture as RaysPicture | undefined, load }: { wan
   const file = new Blob(["png"]);
   const rays: Rays = {
     draw: (asked, stopped, shows) => new Promise((ends) => drawings.push({ asked, stopped, shows, ends })),
+    frame: async () => null,
     save: async () => file,
     dispose: vi.fn(),
   };

@@ -1,9 +1,9 @@
 // @ts-expect-error The package has types for its WebGL door only, and that one brings a second ray tracer along.
 import { PhysicalCamera } from "three-gpu-pathtracer/src/objects/PhysicalCamera.js";
-import { OIDNDenoiser, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
+import { OIDNDenoiser, RANDOM_BLUE_DITHER, RANDOM_PCG, RANDOM_SOBOL, WebGPUPathTracer } from "three-gpu-pathtracer/webgpu";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { Color, CubeCamera, CubeRenderTarget, HalfFloatType, type Object3D, type PerspectiveCamera, RectAreaLight, Scene, type Texture, type Vector3, WebGPURenderer } from "three/webgpu";
-import type { Rays, RaysPicture } from "../rays-view.ts";
+import type { Rays, RaysFrameOptions, RaysPicture, RaysTiming } from "../rays-view.ts";
 import { scenePhoto } from "../scenes.ts";
 import { createCopier } from "./copy.ts";
 import { createGrade, lightOf, type Tone } from "./grade.ts";
@@ -50,7 +50,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   await renderer.init();
   if (!("isWebGPUBackend" in renderer.backend)) throw new Error("Ray tracing needs WebGPU.");
   let lost: string | undefined;
-  (renderer.backend as unknown as { device: GPUDevice }).device.addEventListener("uncapturederror", ({ error }) => (lost ??= error.message));
+  const device = (renderer.backend as unknown as { device: GPUDevice }).device;
+  device.addEventListener("uncapturederror", ({ error }) => (lost ??= error.message));
   const tracer = new WebGPUPathTracer(renderer);
   Object.assign(tracer, { commonAttributes: ["normal", "tangent", "uv"], maxBounces: BOUNCES, adaptiveFrameBudget: false, frameBudget: 2_000_000, renderDelay: 0, fadeDuration: 0, renderToCanvas: false });
   const { initUNetFromURL } = await import("oidn-webgpu");
@@ -64,6 +65,41 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const rooms = new Map<RaysPicture["room"], Promise<Texture>>();
   /** Puts the picture that shows on the canvas once more. */
   let again: (() => void) | undefined;
+  /** Kept between consecutive `frame()` calls so moving parts update transforms instead of rebuilding the whole scene. */
+  let kept: { scene: Scene; eye: PerspectiveCamera; aroundKey: string; tone: Tone; brightness: number; width: number; height: number } | undefined;
+  let currentRandom: RaysFrameOptions["random"] = "sobol";
+
+  const yieldTick = () =>
+    new Promise<void>((done) => {
+      const { port1, port2 } = new MessageChannel();
+      port1.onmessage = () => done();
+      port2.postMessage(null);
+    });
+
+  const aroundKeyOf = ({ around, room, lit, floor, middle, radius, exposure }: RaysPicture) =>
+    [
+      around.kind,
+      around.kind === "studio" ? around.paper.getHex() : around.kind === "hall" ? around.middle.toArray().join() : "",
+      room,
+      lit.sun.from.toArray().join(),
+      lit.sun.colour.getHex(),
+      lit.sun.strength,
+      lit.sun.soft,
+      lit.fill.from.toArray().join(),
+      lit.fill.strength,
+      lit.reflections,
+      floor.toArray().join(),
+      middle.toArray().join(),
+      radius,
+      exposure,
+    ].join("|");
+
+  function syncEye(eye: PerspectiveCamera, camera: PerspectiveCamera, focus: number) {
+    Object.assign(eye, { up: camera.up.clone(), fov: camera.fov, near: camera.near, far: camera.far, aspect: camera.aspect, zoom: camera.zoom, view: camera.view && { ...camera.view }, focusDistance: focus, fStop: F_STOP });
+    camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
+    eye.updateProjectionMatrix();
+    eye.updateMatrixWorld(true);
+  }
 
   /** A room as light from all around. */
   function roomOf(name: RaysPicture["room"]) {
@@ -84,7 +120,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   }
 
   /** The scene that `picture` shows, how its light turns into colours, and how bright the lens is. */
-  async function sceneOf({ things, around, room, lit, floor, middle, radius, exposure }: RaysPicture, stopped: () => boolean): Promise<{ scene: Scene; tone: Tone; brightness: number }> {
+  async function sceneOf(picture: RaysPicture, stopped: () => boolean, synced?: { meshes: Object3D[] }): Promise<{ scene: Scene; tone: Tone; brightness: number }> {
+    const { things, around, room, lit, floor, middle, radius, exposure } = picture;
     const scene = new Scene();
     await copier.ready();
     const ground = { middle: floor, radius };
@@ -92,7 +129,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
     if (around.kind === "room") {
       scene.add(copier.concrete(studio.stand(ground)));
     }
-    const copied = await copier.copy(all, stopped);
+    const copied = synced ? synced.meshes : await copier.copy(all, stopped);
     if (copied.length > 0) scene.add(...copied);
     if (around.kind === "hall") {
       scene.add(...hallLamps(around.middle));
@@ -120,16 +157,14 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
     async draw(picture, stopped, shown) {
       const { camera, focus, width, height } = picture;
       again = undefined;
+      kept = undefined;
       renderer.setSize(width, height, false);
       const { scene, tone, brightness } = await sceneOf(picture, stopped);
       if (stopped()) return;
       scene.updateMatrixWorld(true);
       const eye = new PhysicalCamera() as PerspectiveCamera;
       // The stage frames the machine in the part its panels leave free: `aspect` is of that part, and `view` makes the whole picture of it.
-      Object.assign(eye, { up: camera.up.clone(), fov: camera.fov, near: camera.near, far: camera.far, aspect: camera.aspect, zoom: camera.zoom, view: camera.view && { ...camera.view }, focusDistance: focus, fStop: F_STOP });
-      camera.matrixWorld.decompose(eye.position, eye.quaternion, eye.scale);
-      eye.updateProjectionMatrix();
-      eye.updateMatrixWorld(true);
+      syncEye(eye, camera, focus);
       await tracer.setScene(scene, eye);
       let done = false;
       const finished = () => (done = true);
@@ -154,6 +189,86 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
       } finally {
         tracer.removeEventListener("complete", finished);
         // Nothing goes on in the background of a picture that stopped.
+        tracer.maxSamples = 1;
+      }
+    },
+    async frame(picture, { samples, stableNoise = true, random = "sobol", background = false }, stopped): Promise<RaysTiming | null> {
+      const t0 = performance.now();
+      const { things, around, camera, focus, width, height } = picture;
+      again = undefined;
+      if (!kept || kept.width !== width || kept.height !== height) renderer.setSize(width, height, false);
+      await copier.ready();
+      const all: Object3D[] = around.kind === "hall" ? [...things, around.hall] : [...things];
+      const { meshes, rebuilt: copyRebuilt } = await copier.sync(all, stopped);
+      if (stopped()) return null;
+      const tCopy = performance.now();
+
+      const aroundKey = aroundKeyOf(picture);
+      const needsScene = !kept || copyRebuilt || kept.aroundKey !== aroundKey;
+      let tone: Tone;
+      let brightness: number;
+      if (needsScene || !kept) {
+        const built = await sceneOf(picture, stopped, { meshes });
+        if (stopped()) return null;
+        built.scene.updateMatrixWorld(true);
+        const eye = new PhysicalCamera() as PerspectiveCamera;
+        syncEye(eye, camera, focus);
+        await tracer.setScene(built.scene, eye);
+        kept = { scene: built.scene, eye, aroundKey, tone: built.tone, brightness: built.brightness, width, height };
+        tone = built.tone;
+        brightness = built.brightness;
+      } else {
+        kept.width = width;
+        kept.height = height;
+        syncEye(kept.eye, camera, focus);
+        tracer.updateCamera();
+        tracer.updateTransforms();
+        tone = kept.tone;
+        brightness = kept.brightness;
+      }
+      if (random !== currentRandom) {
+        currentRandom = random;
+        tracer.setRandom(random === "blue" ? RANDOM_BLUE_DITHER : random === "pcg" ? RANDOM_PCG : RANDOM_SOBOL);
+      }
+      tracer.stableNoise = stableNoise;
+      const tBuild = performance.now();
+
+      let done = false;
+      let denoiseStart: number | undefined;
+      const finished = () => (done = true);
+      tracer.addEventListener("complete", finished);
+      try {
+        tracer.maxSamples = samples;
+        const started = performance.now();
+        while (!done) {
+          tracer.renderSample();
+          if (denoiseStart === undefined && denoiser.running) denoiseStart = performance.now();
+          if (denoiser.running) {
+            await new Promise((next) => setTimeout(next, 16));
+          } else if (background || document.hidden) {
+            await device.queue.onSubmittedWorkDone();
+            await yieldTick();
+          } else {
+            await new Promise((next) => requestAnimationFrame(next));
+          }
+          if (stopped()) return null;
+          if (lost) throw new Error(lost);
+          if (performance.now() - started > LONGEST_MS * 3) throw new Error("The picture took too long.");
+        }
+        const tDone = performance.now();
+        tracer.renderTo(grade.light);
+        again = () => grade.draw(tone, brightness);
+        again();
+        return {
+          copy: tCopy - t0,
+          build: tBuild - tCopy,
+          trace: (denoiseStart ?? tDone) - tBuild,
+          denoise: denoiseStart !== undefined ? tDone - denoiseStart : 0,
+          total: tDone - t0,
+          rebuilt: needsScene,
+        };
+      } finally {
+        tracer.removeEventListener("complete", finished);
         tracer.maxSamples = 1;
       }
     },
