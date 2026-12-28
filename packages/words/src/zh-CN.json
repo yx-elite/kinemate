@@ -2199,6 +2199,22 @@
       },
       "resolution": "分辨率",
       "frameRate": "帧率",
+      "raysQuality": {
+        "name": "画质",
+        "info": "每像素追踪更多光线以减少噪点，耗时更长。",
+        "good": "良好",
+        "best": "最佳"
+      },
+      "raysNoChip": "需要 WebGPU 和较新的显卡",
+      "estimating": "正在估算时间（{{done}}/{{all}}）…",
+      "hint24fps": "改用 24 帧/秒：{{time}}",
+      "hint1080p": "改用 1080p：{{time}}",
+      "hintGood": "改用良好画质：{{time}}",
+      "stopTitle": "停止录制？",
+      "stopBody": "已完成的 {{spent}} 进度将会丢失。",
+      "keepGoing": "继续录制",
+      "stopConfirm": "停止录制",
+      "keepVisible": "光线追踪录制期间请保持此页面可见。",
       "colours": {
         "name": "配色",
         "light": "浅色",
@@ -3482,10 +3498,14 @@
     "hours": "{{hours}} 小时",
     "hoursMinutes": "{{hours}} 小时 {{minutes}} 分钟",
     "seconds": "{{seconds}} s",
+    "about": "约 {{time}}",
+    "aboutSeconds": "约 {{seconds}} 秒",
     "left": {
       "almostDone": "即将完成",
       "seconds": "约剩 {{seconds}} 秒",
-      "minutes": "约剩 {{minutes}} 分钟"
+      "minutes": "约剩 {{minutes}} 分钟",
+      "hours": "约剩 {{hours}} 小时",
+      "hoursMinutes": "约剩 {{hours}} 小时 {{minutes}} 分钟"
     }
   },
   "workspace": {

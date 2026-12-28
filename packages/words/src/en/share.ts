@@ -90,6 +90,22 @@ export const share = {
     resolution: "Resolution",
     // How many pictures a second.
     frameRate: "Frame rate",
+    // How finely a ray traced video is traced.
+    raysQuality: { name: "Quality", info: "More rays per pixel for less noise. Takes longer.", good: "Good", best: "Best" },
+    // Under the disabled Ray traced option in the Visual style menu.
+    raysNoChip: "Needs WebGPU and a newer graphics chip",
+    // While 3 test pictures measure how long the video will take on this computer.
+    estimating: "Estimating time ({{done}} of {{all}})…",
+    // One-click hints under the foot when a ray traced video takes over 30 minutes.
+    hint24fps: "Use 24 fps: {{time}}",
+    hint1080p: "Use 1080p: {{time}}",
+    hintGood: "Use Good: {{time}}",
+    // Asking before throwing away a long recording.
+    stopTitle: "Stop recording?",
+    stopBody: "{{spent}} of progress will be lost.",
+    keepGoing: "Keep going",
+    stopConfirm: "Stop recording",
+    keepVisible: "Keep this page visible while ray tracing.",
     colours: { name: "Colours", light: "Light", dark: "Dark" },
     // The most the file will be, such as "up to 60 MB".
     upTo: "up to {{size}}",
