@@ -53,17 +53,31 @@ export function isTimber(shape: BufferGeometry): boolean {
   return timber;
 }
 
-/** What a material looks like, so that one that changes gets a new copy. */
+/** What a material looks like, excluding live fade opacity which updates in place. */
 const looksOf = (own: Material) => {
   const glass = (own.userData.kmGlass as { value: number } | undefined)?.value;
-  if (glass !== undefined) return `glass ${Math.round(glass * 100)}`;
+  if (glass !== undefined) return glass <= 0.01 ? "glass-off" : `glass:${own.uuid}`;
   const fade = (own.userData.kmFade as { value: number } | undefined)?.value;
-  const fading = fade !== undefined ? ` fade:${Math.round(fade * 100)}:${own.userData.kmOpaque === true ? 1 : 0}` : "";
+  const fading = fade !== undefined ? (fade <= 0.01 ? " fade-off" : fade < 0.99 && own.userData.kmOpaque === true ? ` fade-mid:${own.uuid}` : ` fade-solid:${own.userData.kmOpaque === true ? 1 : 0}`) : "";
   if (own instanceof MeshStandardMaterial) return `${[own.uuid, own.color.getHex(), own.roughness, own.metalness, own.opacity, own.transparent, own.side, own.userData.finish].join()}${fading}`;
   return own instanceof MeshBasicMaterial ? `${own.uuid} ${own.color.toArray()}` : own.uuid;
 };
 
-/** One entry of the last synced scene, to tell whether only transforms changed. */
+/** The live opacity of a glass or fading material when transparent, or undefined when static/opaque. */
+const fadeOpacityOf = (own: Material): number | undefined => {
+  const glass = (own.userData.kmGlass as { value: number } | undefined)?.value;
+  if (glass !== undefined) return glass <= 0.01 ? undefined : 0.18 * glass;
+  const fade = (own.userData.kmFade as { value: number } | undefined)?.value;
+  if (fade === undefined || fade <= 0.01) return undefined;
+  if (own instanceof MeshStandardMaterial) {
+    if (own.userData.finish === "light-beam") return 0.12 * fade;
+    if (own.userData.kmOpaque === true) return fade < 0.99 ? fade : undefined;
+    return own.opacity * fade;
+  }
+  return undefined;
+};
+
+/** One entry of the last synced scene, to tell whether only transforms or fade opacities changed. */
 type Entry = { looks: string; shapeKey: string; laid: boolean; count: number; tintsKey: string; shadow: boolean; stands?: Matrix4[] };
 
 /** Copies stage things for the ray tracer, and frees what it made. A shape and a material are kept while they show. */
@@ -98,10 +112,10 @@ export function createCopier() {
 
   /**
    * Syncs `things` into meshes for the ray tracer. When the same shapes, materials and instance counts
-   * show as last time, updates their matrices in place (`rebuilt: false`) so the tracer can refit its
-   * tree with `updateTransforms()` instead of rebuilding the whole scene.
+   * show as last time, updates their matrices and live fade opacities in place (`rebuilt: false`) so
+   * the tracer can use `updateTransforms()` / `updateMaterials()` instead of rebuilding the whole scene.
    */
-  async function sync(things: readonly Object3D[], stopped: () => boolean): Promise<{ meshes: Mesh[]; rebuilt: boolean }> {
+  async function sync(things: readonly Object3D[], stopped: () => boolean): Promise<{ meshes: Mesh[]; rebuilt: boolean; materialsChanged: boolean }> {
     const used = new Set<string>();
     const pieces: { piece: Mesh; look: Material }[] = [];
     for (const thing of things)
@@ -112,10 +126,10 @@ export function createCopier() {
     // Epoxy is the smooth floor of the two (`FLOORS` in `factory/hall.ts`).
     const floor = pieces.find(({ look }) => look.name === "floor")?.look as MeshStandardMaterial | undefined;
     const ground = floor && floor.roughness < 0.5 ? floor.color : undefined;
-    const items: { looks: string; shapeKey: string; laid: boolean; plain: boolean; shadow: boolean; material: Material; piece: Mesh; size: Vector3; stands: Matrix4[]; tints: Color[]; tintsKey: string }[] = [];
+    const items: { looks: string; shapeKey: string; laid: boolean; plain: boolean; shadow: boolean; opacity?: number; material: Material; piece: Mesh; size: Vector3; stands: Matrix4[]; tints: Color[]; tintsKey: string }[] = [];
     for (const { piece, look } of pieces) {
       await breathe();
-      if (stopped()) return { meshes: [], rebuilt: true };
+      if (stopped()) return { meshes: [], rebuilt: true, materialsChanged: false };
       const timber = look instanceof MeshStandardMaterial && boardLike(look.color) && isTimber(piece.geometry);
       // Paint wears off, down to the floor under it.
       const looks = `${looksOf(look)} ${timber} ${look.name === "paint" && ground?.getHex()}`;
@@ -127,6 +141,7 @@ export function createCopier() {
       const isGlass = look.userData.kmGlass !== undefined;
       const fade = (look.userData.kmFade as { value: number } | undefined)?.value;
       const shadow = !isGlass && (fade === undefined || fade > 0.5);
+      const opacity = fadeOpacityOf(look);
       const plain = laid || isGlass || look instanceof MeshBasicMaterial || (look instanceof MeshStandardMaterial && !!(look.map || look.alphaMap || look.vertexColors || (look.transparent && look.userData.kmOpaque !== true)));
       // Where its copies stand, by how big they are: one shape is often drawn in many sizes. A hidden copy is shrunk to a point.
       const sizes = new Map<string, { size: Vector3; stands: Matrix4[]; tints: Color[] }>();
@@ -152,7 +167,7 @@ export function createCopier() {
       for (const [shapeKey, { size, stands, tints }] of sizes) {
         used.add(shapeKey);
         const tintsKey = tints.length > 0 ? tints.map((tint) => tint.getHex()).join(",") : "";
-        items.push({ looks, shapeKey, laid, plain, shadow, material, piece, size, stands, tints, tintsKey });
+        items.push({ looks, shapeKey, laid, plain, shadow, opacity, material, piece, size, stands, tints, tintsKey });
       }
     }
 
@@ -168,12 +183,17 @@ export function createCopier() {
 
     if (same) {
       let meshAt = 0;
+      let materialsChanged = false;
       for (const item of items) {
         if (item.laid) {
           meshAt += item.stands.length;
           continue;
         }
         const mesh = last!.meshes[meshAt++]!;
+        if (item.opacity !== undefined && !Array.isArray(mesh.material) && Math.abs(mesh.material.opacity - item.opacity) > 1e-4) {
+          mesh.material.opacity = item.opacity;
+          materialsChanged = true;
+        }
         if (mesh instanceof InstancedMesh) {
           for (let copy = 0; copy < item.stands.length; copy++) mesh.setMatrixAt(copy, item.stands[copy]!);
           mesh.instanceMatrix.needsUpdate = true;
@@ -182,12 +202,13 @@ export function createCopier() {
           mesh.matrixWorldNeedsUpdate = true;
         }
       }
-      return { meshes: last!.meshes, rebuilt: false };
+      return { meshes: last!.meshes, rebuilt: false, materialsChanged };
     }
 
     const made: Mesh[] = [];
     const entries: Entry[] = [];
     for (const item of items) {
+      if (item.opacity !== undefined && Math.abs(item.material.opacity - item.opacity) > 1e-4) item.material.opacity = item.opacity;
       if (!shapes.has(item.shapeKey)) {
         const shape = item.plain ? plainShape(item.piece.geometry, item.size) : tracedShape(item.piece.geometry, item.size);
         // The tracer would make every search tree at once, and hold the page up for it.
@@ -202,7 +223,7 @@ export function createCopier() {
     for (const [key, shape] of shapes) if (!used.has(key)) shape.dispose(), shapes.delete(key);
     for (const [key, material] of materials) if (!used.has(key)) material && !floors.has(material) && material.dispose(), materials.delete(key);
     last = { entries, meshes: made };
-    return { meshes: made, rebuilt: true };
+    return { meshes: made, rebuilt: true, materialsChanged: false };
   }
 
   return {

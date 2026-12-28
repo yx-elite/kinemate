@@ -50,8 +50,15 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   await renderer.init();
   if (!("isWebGPUBackend" in renderer.backend)) throw new Error("Ray tracing needs WebGPU.");
   let lost: string | undefined;
+  let dead = false;
   const device = (renderer.backend as unknown as { device: GPUDevice }).device;
-  device.addEventListener("uncapturederror", ({ error }) => (lost ??= error.message));
+  device.addEventListener("uncapturederror", ({ error }) => {
+    if (!dead) lost ??= error.message;
+  });
+  void device.lost.then(({ reason, message }) => {
+    if (reason !== "destroyed" && !dead) lost ??= message || "The graphics device was lost.";
+  });
+  const raysLostError = (message: string) => Object.assign(new Error(message), { code: "rays-lost" });
   const tracer = new WebGPUPathTracer(renderer);
   Object.assign(tracer, { commonAttributes: ["normal", "tangent", "uv"], maxBounces: BOUNCES, adaptiveFrameBudget: false, frameBudget: 2_000_000, renderDelay: 0, fadeDuration: 0, renderToCanvas: false });
   const { initUNetFromURL } = await import("oidn-webgpu");
@@ -192,14 +199,16 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         tracer.maxSamples = 1;
       }
     },
-    async frame(picture, { samples, stableNoise = true, random = "sobol", background = false }, stopped): Promise<RaysTiming | null> {
+    async frame(picture, { samples, stableNoise = true, random = "sobol", background = false, onDrawn }, stopped): Promise<RaysTiming | null> {
+      if (dead) return null;
+      if (lost) throw raysLostError(lost);
       const t0 = performance.now();
       const { things, around, camera, focus, width, height } = picture;
       again = undefined;
       if (!kept || kept.width !== width || kept.height !== height) renderer.setSize(width, height, false);
       await copier.ready();
       const all: Object3D[] = around.kind === "hall" ? [...things, around.hall] : [...things];
-      const { meshes, rebuilt: copyRebuilt } = await copier.sync(all, stopped);
+      const { meshes, rebuilt: copyRebuilt, materialsChanged } = await copier.sync(all, stopped);
       if (stopped()) return null;
       const tCopy = performance.now();
 
@@ -222,6 +231,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         kept.height = height;
         syncEye(kept.eye, camera, focus);
         tracer.updateCamera();
+        if (materialsChanged) tracer.updateMaterials();
         tracer.updateTransforms();
         tone = kept.tone;
         brightness = kept.brightness;
@@ -235,14 +245,31 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
 
       let done = false;
       let denoiseStart: number | undefined;
-      const finished = () => (done = true);
+      let lastProgressAt = performance.now();
+      let lastKey = "";
+      const markProgress = (key: string) => {
+        if (key === lastKey) return;
+        lastKey = key;
+        lastProgressAt = performance.now();
+      };
+      const onTracerProgress = ({ stage, progress, samples: counts }: { stage: string; progress: number | null; samples?: { avg: number } }) =>
+        markProgress(`${stage}:${counts?.avg ?? progress ?? ""}`);
+      const onDenoiserProgress = ({ progress }: { progress: number }) => markProgress(`denoise:${progress}`);
+      const finished = () => {
+        done = true;
+        lastProgressAt = performance.now();
+      };
       tracer.addEventListener("complete", finished);
+      tracer.addEventListener("progress", onTracerProgress);
+      denoiser.addEventListener("progress", onDenoiserProgress);
       try {
         tracer.maxSamples = samples;
-        const started = performance.now();
         while (!done) {
           tracer.renderSample();
-          if (denoiseStart === undefined && denoiser.running) denoiseStart = performance.now();
+          if (denoiseStart === undefined && denoiser.running) {
+            denoiseStart = performance.now();
+            lastProgressAt = denoiseStart;
+          }
           if (denoiser.running) {
             await new Promise((next) => setTimeout(next, 16));
           } else if (background || document.hidden) {
@@ -251,14 +278,16 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
           } else {
             await new Promise((next) => requestAnimationFrame(next));
           }
-          if (stopped()) return null;
-          if (lost) throw new Error(lost);
-          if (performance.now() - started > LONGEST_MS * 3) throw new Error("The picture took too long.");
+          if (stopped() || dead) return null;
+          if (lost) throw raysLostError(lost);
+          if (performance.now() - lastProgressAt > LONGEST_MS) throw raysLostError("The graphics chip stopped responding.");
         }
         const tDone = performance.now();
         tracer.renderTo(grade.light);
         again = () => grade.draw(tone, brightness);
         again();
+        // Copy synchronously in the same task as `again()` so browsers that empty WebGPU canvases (Safari) never lose the frame.
+        onDrawn?.(canvas);
         return {
           copy: tCopy - t0,
           build: tBuild - tCopy,
@@ -269,6 +298,8 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         };
       } finally {
         tracer.removeEventListener("complete", finished);
+        tracer.removeEventListener("progress", onTracerProgress);
+        denoiser.removeEventListener("progress", onDenoiserProgress);
         tracer.maxSamples = 1;
       }
     },
@@ -280,6 +311,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         canvas.toBlob(resolve, "image/png");
       }),
     dispose() {
+      dead = true;
       for (const room of rooms.values()) void room.then((made) => made.dispose(), () => undefined);
       tracer.dispose();
       copier.dispose();

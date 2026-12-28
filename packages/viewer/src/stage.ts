@@ -579,9 +579,11 @@ export type Stage = {
   shotPicture(shot: { pose: CameraPose; at: number; glass?: readonly string[] | null }, width: number): string | undefined;
   /**
    * Films with pictures of `width` by `height` pixels, in the shape of the box, until the film ends.
-   * Meanwhile the box shows the picture drawn last, and nothing moves by itself. Null while no model shows.
+   * Meanwhile the box shows the picture drawn last, and nothing moves by itself. With `webgl: false`,
+   * keeps the WebGL canvas at its preview size so a 4K ray traced film never allocates a 4K WebGL buffer.
+   * Null while no model shows.
    */
-  film(width: number, height: number): Film | null;
+  film(width: number, height: number, options?: { webgl?: boolean }): Film | null;
   /**
    * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
@@ -2772,19 +2774,22 @@ async function show(src: string, sameMachine: boolean) {
       const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => inBox(new Vector3(x! * up * FILM_SHAPE, y! * up, -out).applyMatrix4(lens.matrixWorld)));
       return corners.every((corner) => corner !== null) ? { at, target: inBox(target), corners, clear } : null;
     },
-    film(width, height) {
+    film(width, height, options) {
       if (!model || !shape || filming) return null;
+      const webgl = options?.webgl !== false;
       // The film's own clock, which the fades go by.
       let clock = performance.now();
       const was = { lowered, steering };
       playing = null;
       filming = { width, height };
-      // A film takes the time it needs, so it is never drawn coarser because this computer is slow.
-      lowered = false;
-      grade();
-      renderer.setPixelRatio(1);
-      renderer.setSize(width, height, false);
-      look();
+      if (webgl) {
+        // A film takes the time it needs, so it is never drawn coarser because this computer is slow.
+        lowered = false;
+        grade();
+        renderer.setPixelRatio(1);
+        renderer.setSize(width, height, false);
+        look();
+      }
       const step = (picture: FilmPicture) => {
         playhead = picture.playhead;
         pose();
@@ -2815,11 +2820,15 @@ async function show(src: string, sameMachine: boolean) {
         end() {
           if (!live || !filming) return;
           filming = null;
-          lowered = was.lowered;
-          grade();
-          // The picture has the film's size now: the box's own comes back at once.
-          made = { width: 0, height: 0 };
-          resize();
+          if (webgl) {
+            lowered = was.lowered;
+            grade();
+            // The picture has the film's size now: the box's own comes back at once.
+            made = { width: 0, height: 0 };
+            resize();
+          } else {
+            look();
+          }
           if (!was.steering) steer(null);
           tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
         },

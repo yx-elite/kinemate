@@ -41,6 +41,8 @@ export type RaysFrameOptions = {
   random?: "sobol" | "blue" | "pcg";
   /** Yield through WebGPU completion and MessageChannel instead of requestAnimationFrame, so a hidden tab keeps going. */
   background?: boolean;
+  /** Called synchronously right after the finished picture is drawn to the canvas, before the browser can clear it (Safari). */
+  onDrawn?: (canvas: HTMLCanvasElement) => void;
 };
 
 export type Rays = {
