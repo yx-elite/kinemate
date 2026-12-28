@@ -2458,7 +2458,11 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   // A Stop that didn't reach Kinora says so, and you can press it again.
   await page.route("**/ai/runs/*", (route) => (route.request().method() === "DELETE" ? route.fulfill(refused("Kinemate doesn't answer.")) : route.fallback()));
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(toastOf(page)).toContainText("Kinemate doesn't answer.");
+  const refusal = toastOf(page).filter({ hasText: "Kinemate doesn't answer." });
+  await expect(refusal).toBeVisible();
+  // The message lies over the button, so you close it to press Stop.
+  await refusal.getByRole("button", { name: "Close" }).click();
+  await expect(refusal).toBeHidden();
   await page.unroute("**/ai/runs/*");
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(footer(motion)).toContainText("Stopped by you");

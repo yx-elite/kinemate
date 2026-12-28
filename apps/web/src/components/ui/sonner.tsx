@@ -2,7 +2,7 @@
 
 import { t } from "@kinemate/words"
 import { Toaster as Sonner, type ToasterProps } from "sonner"
-import { CircleCheckIcon, OctagonXIcon } from "lucide-react"
+import { CircleCheckIcon, OctagonXIcon, XIcon } from "lucide-react"
 import { useEffect, useRef } from "react"
 
 // The theme lives on <html data-theme>, and the colours below follow it, so sonner needs no theme of its own.
@@ -33,6 +33,7 @@ const Toaster = ({ ...props }: ToasterProps) => {
         error: (
           <OctagonXIcon className="size-4 text-bad" />
         ),
+        close: <XIcon className="size-3" />,
       }}
       style={
         {
@@ -41,9 +42,13 @@ const Toaster = ({ ...props }: ToasterProps) => {
         } as React.CSSProperties
       }
       // A toast floats, so it takes the float recipe over sonner's own fill, edge and shadow.
+      // It lies over what is in the corner, such as the chat's Stop, so you can close it at once.
+      closeButton
       toastOptions={{
+        closeButtonAriaLabel: t("common.close"),
         classNames: {
           toast: "cn-toast float!",
+          closeButton: "float! rounded-full! text-muted-foreground! hover:text-foreground! after:absolute after:-inset-1.5",
         },
       }}
       {...props}
