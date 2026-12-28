@@ -1,14 +1,23 @@
 import { z } from "zod";
-import { LiveStyle, Tours } from "./look.ts";
+import { LiveStyle, Tours, VisualStyle } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
 import { refusing } from "./said.ts";
 
 // What you choose in the Share window, and what the helper answers. See docs/share.md.
 
-/** The visual style of what goes out. "own" is the one of the Look page. */
+/** The visual style of an HTML file. "own" is the one of the Look page (as a live style). */
 const StyleChoice = z.enum(["own", ...LiveStyle.options]);
 export type StyleChoice = z.infer<typeof StyleChoice>;
+
+/** The visual style of a video, which can also be ray traced. "own" is the one of the Look page. */
+const VideoStyleChoice = z.enum(["own", ...VisualStyle.options]);
+export type VideoStyleChoice = z.infer<typeof VideoStyleChoice>;
+
+/** How finely a ray traced video is traced: 8 or 24 rays a pixel. */
+export const RaysQuality = z.enum(["good", "best"]);
+export type RaysQuality = z.infer<typeof RaysQuality>;
+export const RAYS_SAMPLES: Record<RaysQuality, number> = { good: 8, best: 24 };
 
 /** The choices kept for next time, for every module, in settings.json. */
 export const ShareChoices = z.object({
@@ -48,10 +57,12 @@ export const VideoChoices = z.object({
   frames: z.enum(["24", "30", "60", "120"]),
   /** "own" is the theme you look at now. */
   colours: z.enum(["own", "light", "dark"]),
-  style: StyleChoice,
+  style: VideoStyleChoice,
+  /** How finely a ray traced video is traced. Kept while another style shows. */
+  raysQuality: RaysQuality,
 });
 export type VideoChoices = z.infer<typeof VideoChoices>;
-export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", skips: true, cycles: "1", quality: "1080", frames: "60", colours: "own", style: "own" };
+export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", skips: true, cycles: "1", quality: "1080", frames: "60", colours: "own", style: "own", raysQuality: "good" };
 
 /**
  * The parts that stay out of an HTML file, beside the fasteners: "tour" for those the main tour hides in the whole
@@ -74,7 +85,7 @@ export const ShareName = z.string().trim().superRefine(refusing(nameProblem));
  * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, its visual
  * style on the Look page, and its showcase tours, the main one first. It never leaves this computer, so its parts keep their own names.
  */
-export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, style: LiveStyle, tours: Tours });
+export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, style: VisualStyle, tours: Tours });
 export type FilmSet = z.infer<typeof FilmSet>;
 
 /** What the Share window shows before anything is saved: what there is to choose from, and what the player would get. */
