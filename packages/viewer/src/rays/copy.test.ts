@@ -1,4 +1,4 @@
-import { BoxGeometry, BufferGeometry, Mesh, MeshMatcapMaterial, MeshStandardMaterial } from "three";
+import { BoxGeometry, BufferGeometry, Mesh, MeshBasicMaterial, MeshMatcapMaterial, type MeshStandardMaterial } from "three";
 import { mergeGeometries } from "three/addons/utils/BufferGeometryUtils.js";
 import { expect, it } from "vitest";
 import { createCopier, isTimber } from "./copy.ts";
@@ -13,9 +13,9 @@ it("takes a brown plank or a pallet for wood, and a brown box for cardboard", ()
 
 it("updates matrices in place when only transforms change, and rebuilds when topology or glass changes", async () => {
   const copier = createCopier();
-  await copier.ready();
   try {
-    const part = new Mesh(new BoxGeometry(1, 1, 1), new MeshStandardMaterial({ color: 0x3366aa }));
+    // A plain colour needs none of the surface pictures of `ready()`, which take seconds to paint.
+    const part = new Mesh(new BoxGeometry(1, 1, 1), new MeshBasicMaterial({ color: 0x3366aa }));
     part.updateMatrixWorld(true);
     const first = await copier.sync([part], () => false);
     expect(first.rebuilt).toBe(true);
