@@ -186,7 +186,7 @@ describe.runIf(process.platform === "win32" && Boolean(process.env.CI))("moveToT
         "    else { Set-ItemProperty -Path $env:KM_REG -Name $name -Value ([int]$orig.$name) -Type DWord }",
         "  }",
         "}",
-      ].join("; ");
+      ].join("\n");
       const restored = await ps(restoreScript, { KM_REG: volumeKey, KM_ORIG: originalRegJson });
       expect(restored.code, restored.stderr).toBe(0);
     }
