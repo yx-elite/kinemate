@@ -282,7 +282,7 @@ export function ModelPreview({
     middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
     snapshots: (shots, width, format) => stage.current?.snapshots(shots, width, format) ?? [],
     shotPicture: (shot, width) => stage.current?.shotPicture(shot, width),
-    film: (width, height) => stage.current?.film(width, height) ?? null,
+    film: (width, height, options) => stage.current?.film(width, height, options) ?? null,
     fitPart: (path) => stage.current?.fitPart(path),
     fitParts: (paths, gentle) => stage.current?.fitParts(paths, gentle),
     fitBox: (low, high, gentle, from) => stage.current?.fitBox(low, high, gentle, from),

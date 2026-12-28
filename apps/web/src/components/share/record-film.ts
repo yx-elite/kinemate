@@ -1,10 +1,11 @@
 import { palette } from "@kinemate/design/tokens";
-import type { Film, PreviewHandle } from "@kinemate/viewer";
+import type { Film, PreviewHandle, Rays, RaysTiming } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { canEncodeVideo, CanvasSource, Mp4OutputFormat, Output, Quality, StreamTarget, type StreamTargetChunk } from "mediabunny";
 import { codecOf, type FilmFormat } from "./film-format";
 import { createDresser, type FilmPlan } from "./film-plan";
 import { isSafari } from "./is-safari";
+import { ESTIMATE_AT, perFrameFrom } from "./rays-estimate";
 
 const encoding = (format: FilmFormat) => ({ fullCodecString: codecOf(format, isSafari()), quality: new Quality({ bitrate: format.bitrate }) });
 
@@ -99,6 +100,13 @@ async function watermarkIn(frame: HTMLElement, mark: HTMLElement, format: FilmFo
   return to.canvas;
 }
 
+type RaysJob = {
+  tracer: Rays;
+  samples: number;
+  /** Called with each finished picture to show in the preview. */
+  onFrame?: (canvas: HTMLCanvasElement) => void;
+};
+
 type Job = {
   /** The 3D view, which draws each picture. */
   stage: PreviewHandle;
@@ -109,10 +117,43 @@ type Job = {
   mark: HTMLElement | null;
   /** Draws the machine twice as big first, so thin lines stay clean. For a computer with a graphics chip. */
   fine: boolean;
-  /** Hears how many of all the pictures are made, and how long that took, in milliseconds, without the time it rested. */
-  onMade: (made: number, all: number, worked: number) => void;
+  /** Present for a ray traced film; absent for live styles. */
+  rays?: RaysJob;
+  /** Hears how many of all the pictures are made, how long that took (ms, excluding rests), and the latest picture's own ms. */
+  onMade: (made: number, all: number, worked: number, latestMs?: number) => void;
   signal: AbortSignal;
 };
+
+/** Measures warm seconds per picture from 3 spread moments of `plan`, keeping `tracer` warm for recording. */
+export async function estimateRaysFilm({ stage, plan, format, samples, tracer, onStep, signal }: { stage: PreviewHandle; plan: FilmPlan; format: FilmFormat; samples: number; tracer: Rays; onStep: (done: number, all: number) => void; signal: AbortSignal }): Promise<number> {
+  const still = stage.pose();
+  const dress = createDresser(stage);
+  const film = stage.film(format.width, format.height, { webgl: false });
+  if (!film || !still) throw new Error(t("share.video.cannotShow"));
+  const timings: RaysTiming[] = [];
+  try {
+    for (let i = 0; i < ESTIMATE_AT.length; i++) {
+      signal.throwIfAborted();
+      if (document.hidden && isSafari()) {
+        await inSight(signal);
+        signal.throwIfAborted();
+      }
+      onStep(i + 1, ESTIMATE_AT.length);
+      const moment = plan.at(plan.seconds * ESTIMATE_AT[i]!);
+      dress(moment);
+      const pic = film.pose({ after: 1, playhead: moment.playhead, pose: moment.pose ?? still }, format.width, format.height);
+      if (!pic) throw new Error(t("share.video.cannotShow"));
+      const timing = await tracer.frame(pic, { samples }, () => signal.aborted);
+      signal.throwIfAborted();
+      if (!timing) throw new Error(t("share.video.brokeOff"));
+      timings.push(timing);
+    }
+    return perFrameFrom(timings);
+  } finally {
+    dress();
+    film.end();
+  }
+}
 
 /**
  * Makes the video of `plan`, picture by picture. Each one is drawn for its own moment, however long
@@ -120,10 +161,10 @@ type Job = {
  * is out of sight, and ends the graphics it finds half done when the page wakes. So there the
  * recording rests until you are back.
  */
-export async function recordFilm({ stage, plan, format, frame, mark, fine, onMade, signal }: Job): Promise<Blob> {
+export async function recordFilm({ stage, plan, format, frame, mark, fine, rays, onMade, signal }: Job): Promise<Blob> {
   const { width, height, fps } = format;
   const picture = sheet(format, { alpha: false });
-  const [backdrop, watermark] = await Promise.all([backdropIn(frame, format), mark && watermarkIn(frame, mark, format), document.fonts.ready]);
+  const [backdrop, watermark] = await Promise.all([rays ? null : backdropIn(frame, format), mark && watermarkIn(frame, mark, format), document.fonts.ready]);
   const count = Math.round(plan.seconds * fps);
   const file = createFile();
   // The list of pictures stands first in the file, so a video starts at once where it plays from the internet.
@@ -136,12 +177,17 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
   try {
     await output.start();
     signal.throwIfAborted();
-    // A 4K picture drawn twice as big would take a gigabyte on the graphics chip.
-    const drawn = fine && Math.min(width, height) < 2160 ? 2 : 1;
-    film = stage.film(width * drawn, height * drawn);
+    if (rays) {
+      // Skip resizing the WebGL canvas so 4K doesn't allocate a second backbuffer beside WebGPU.
+      film = stage.film(width, height, { webgl: false });
+    } else {
+      // A 4K picture drawn twice as big would take a gigabyte on the graphics chip.
+      const drawn = fine && Math.min(width, height) < 2160 ? 2 : 1;
+      film = stage.film(width * drawn, height * drawn);
+    }
     if (!film || !still) throw new Error(t("share.video.cannotShow"));
     onMade(0, count, 0);
-    const drawing = film.canvas.getContext("webgl2");
+    const drawing = rays ? null : film.canvas.getContext("webgl2");
     let began = performance.now();
     let breathed = began;
     let told = began;
@@ -154,12 +200,33 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
       }
       const moment = plan.at(made / fps);
       dress(moment);
-      // What is see-through in the first picture is so from the start: its fade is over before it.
-      film.draw({ after: made === 0 ? 1 : 1 / fps, playhead: moment.playhead, pose: moment.pose ?? still });
-      // Without this the video would go on with no machine in it.
-      if (drawing?.isContextLost()) throw new Error("The 3D view was lost.");
-      picture.drawImage(backdrop, 0, 0);
-      picture.drawImage(film.canvas, 0, 0, width, height);
+      const step = { after: made === 0 ? 1 : 1 / fps, playhead: moment.playhead, pose: moment.pose ?? still };
+      let latestMs: number | undefined;
+      if (rays) {
+        const pic = film.pose(step, width, height);
+        if (!pic) throw new Error(t("share.video.cannotShow"));
+        const timing = await rays.tracer.frame(
+          pic,
+          {
+            samples: rays.samples,
+            // Copy in the same task as the draw so Safari never clears the WebGPU canvas first.
+            onDrawn(raysCanvas) {
+              picture.drawImage(raysCanvas, 0, 0, width, height);
+            },
+          },
+          () => signal.aborted,
+        );
+        signal.throwIfAborted();
+        if (!timing) throw new Error(t("share.video.brokeOff"));
+        latestMs = timing.total;
+      } else {
+        // What is see-through in the first picture is so from the start: its fade is over before it.
+        film.draw(step);
+        // Without this the video would go on with no machine in it.
+        if (drawing?.isContextLost()) throw new Error("The 3D view was lost.");
+        if (backdrop) picture.drawImage(backdrop, 0, 0);
+        picture.drawImage(film.canvas, 0, 0, width, height);
+      }
       if (moment.dark > 0) {
         picture.globalAlpha = moment.dark;
         picture.fillStyle = palette.carbon;
@@ -167,8 +234,12 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
         picture.globalAlpha = 1;
       }
       if (watermark) picture.drawImage(watermark, 0, 0);
+      rays?.onFrame?.(picture.canvas);
       await source.add(made / fps, 1 / fps);
-      if (performance.now() - breathed > BREATHE_MS) {
+      if (rays) {
+        onMade(made + 1, count, performance.now() - began, latestMs);
+        await breathe();
+      } else if (performance.now() - breathed > BREATHE_MS) {
         if (performance.now() - told > TELL_MS) {
           onMade(made + 1, count, performance.now() - began);
           told = performance.now();
@@ -183,6 +254,7 @@ export async function recordFilm({ stage, plan, format, frame, mark, fine, onMad
     return file.get();
   } catch (error) {
     await output.cancel().catch(() => undefined);
+    if (error instanceof Error && "code" in error && error.code === "rays-lost") throw new Error(t("share.video.raysLost"), { cause: error });
     // A browser says it in words of its own, such as "Encoding task did not complete".
     throw signal.aborted || !film ? error : new Error(t("share.video.brokeOff"), { cause: error });
   } finally {

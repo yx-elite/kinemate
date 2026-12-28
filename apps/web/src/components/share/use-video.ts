@@ -1,8 +1,9 @@
 "use client";
 
-import { type LiveStyle, SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices } from "@kinemate/schema";
+import { RAYS_SAMPLES, SharedFile, timing, type TourShot, USUAL_VIDEO, type VideoChoices, type VisualStyle } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import { useCanTrace } from "@/components/look/use-can-trace";
 import { fixed } from "@/components/motion/timeline/words";
 import { useSavedChoices } from "@/components/saved-choices";
 import { api } from "@/lib/api";
@@ -11,14 +12,25 @@ import { timeLeft } from "@/lib/time-left";
 import { formatOf } from "./film-format";
 import { camerasOf, tourSeconds } from "./film-plan";
 import type { Recorder } from "./film-preview";
+import { emaPerFrame, estimateFilmSeconds, quickerHint, resolveVideoStyle } from "./rays-estimate";
 import { useSaveFile } from "./use-save-file";
 import type { Share } from "./use-share";
 
 /** The video's own choices that stand under Advanced. */
 const ADVANCED = ["quality", "frames", "colours"] as const satisfies (keyof VideoChoices)[];
+const ADVANCED_RAYS = [...ADVANCED, "raysQuality"] as const satisfies (keyof VideoChoices)[];
 
-/** How far the recording is. */
-export type Made = { made: number; all: number; left?: string };
+/** Wait after the last choice before running the 3 test pictures, so clicking around never heats the chip. */
+const ESTIMATE_DEBOUNCE_MS = 1000;
+
+/** How far the recording is. `workedMs` is elapsed active time, for the stop confirmation. */
+export type Made = { made: number; all: number; left?: string; workedMs: number };
+
+export type RaysEstimate =
+  | { state: "idle" }
+  | { state: "estimating"; done: number; all: number }
+  | { state: "ready"; seconds: number; perFrame: number }
+  | { state: "failed" };
 
 /**
  * Everything behind the Share window's video, on top of what a video shares with the HTML file: the
@@ -29,15 +41,19 @@ export type Made = { made: number; all: number; left?: string };
 export function useVideo({ workspaceId, moduleId, share, recorder, on }: { workspaceId: string; moduleId: string; share: Share; recorder: RefObject<Recorder | null>; on: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.video;
+  const canTrace = useCanTrace();
+  const noRays = canTrace === false;
   /** The camera you picked. At first it is the main tour, once that is known. */
   const [picked, setPicked] = useState<string>();
   /** Whether this computer has no graphics chip: it draws every film shaded. */
   const [plain, setPlain] = useState(false);
+  /** Whether the 3D preview and its tour are ready for estimating. */
+  const [previewReady, setPreviewReady] = useState(false);
   const newest = useRef(share);
   useEffect(() => {
     newest.current = share;
   });
-  const [made, setMade] = useState<Made>({ made: 0, all: 0 });
+  const [made, setMade] = useState<Made>({ made: 0, all: 0, workedMs: 0 });
   const set = share.preview?.film;
   const motion = set?.playback.motion;
   const times = useMemo(() => timing(motion?.steps ?? []), [motion]);
@@ -48,10 +64,12 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   const [cut, setCut] = useState({ of: camera?.shots, skips: kept.skips, seconds: 0 });
   const secondsOf = (shots: readonly TourShot[]) => (cut.of === shots && cut.skips === kept.skips && cut.seconds > 0 ? cut.seconds : tourSeconds(shots, times, kept.skips));
   const seconds = !camera ? 0 : camera.shots ? secondsOf(camera.shots) : times.cycle * Number(kept.cycles);
-  const { shape, quality, frames } = kept;
+  const { shape, quality, frames, raysQuality } = kept;
   /** The style of the Look page, which the film has too until you choose another one, and the style it has now. */
-  const own: LiveStyle = set?.style ?? "shaded";
-  const shown = plain ? "shaded" : kept.style === "own" ? own : kept.style;
+  const own: VisualStyle = set?.style ?? "shaded";
+  // A computer that can't trace falls back to Realistic without changing the saved setting.
+  const shown: VisualStyle = resolveVideoStyle({ own, choice: kept.style, plain, noRays });
+  const isRays = shown === "raytraced";
   const format = useMemo(() => formatOf({ shape, quality, frames }), [shape, quality, frames]);
 
   /** Whether this browser can make each format it was asked about. */
@@ -69,8 +87,18 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
   }, [on, format]);
   const cannot = able?.format !== format || able.can ? undefined : able.any ? t("share.video.tooMuch", { quality: quality === "2160" ? "4K" : "1080p", frames }) : t("share.video.noVideo");
 
+  /** Cached warm seconds per picture for this scene, resolution and quality; changing fps or speed reuses it. */
+  const [measured, setMeasured] = useState<{ key: string; perFrame: number } | { key: string; step: { done: number; all: number } } | { key: string; failed: true }>();
+  const costKey = JSON.stringify([share.preview?.machine, share.asked.choices.background, share.asked.choices.fasteners, set?.playback.background, set?.playback.hidden.length, kept.colours, shape, quality, raysQuality, camera?.value]);
+
+  const estimateAbort = useRef<AbortController | null>(null);
+  const emaRef = useRef<number | undefined>(undefined);
+
   const { saving, save, stopSaving } = useSaveFile(JSON.stringify([share.asked, share.fileName, kept, camera?.value]), async (signal) => {
-    setMade({ made: 0, all: 0 });
+    // Stop any running estimate right away so recording can take the shared ray tracer immediately.
+    estimateAbort.current?.abort();
+    setMade({ made: 0, all: 0, workedMs: 0 });
+    emaRef.current = measured && "perFrame" in measured && measured.key === costKey ? measured.perFrame : undefined;
     // The film shows what you chose last only once the helper answered, and once its machine is there.
     while (!newest.current.answered || !recorder.current?.ready) {
       if (newest.current.answered && newest.current.why) throw new Error(newest.current.why);
@@ -79,14 +107,72 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     }
     const video = await recorder.current.record({
       format,
+      raysSamples: isRays ? RAYS_SAMPLES[raysQuality] : undefined,
       signal,
-      onMade(made, all, worked) {
+      onMade(made, all, worked, latestMs) {
+        if (isRays) {
+          if (latestMs !== undefined && made > 1) emaRef.current = emaPerFrame(emaRef.current, latestMs / 1000);
+          else if (latestMs !== undefined && emaRef.current === undefined) emaRef.current = latestMs / 1000;
+          const left = emaRef.current !== undefined && made < all ? timeLeft((all - made) * emaRef.current) : undefined;
+          setMade({ made, all, left, workedMs: worked });
+          return;
+        }
         // The first pictures build what the rest use again, so they say little of how long it takes.
-        setMade({ made, all, left: worked > 1500 ? timeLeft(((all - made) * worked) / made / 1000) : undefined });
+        setMade({ made, all, left: worked > 1500 && made > 0 ? timeLeft(((all - made) * worked) / made / 1000) : undefined, workedMs: worked });
       },
     });
     return api.postBytes(`${moduleApi(workspaceId, moduleId, "share/video")}?${new URLSearchParams({ name: share.fileName })}`, SharedFile, video, signal);
   });
+
+  const making = saving.at === "saving";
+  const alreadyMeasured = measured && "perFrame" in measured && measured.key === costKey;
+  useEffect(() => {
+    if (!on || !isRays || !canTrace || !previewReady || !share.answered || making || saving.at === "saved" || seconds <= 0 || alreadyMeasured) return;
+    const stop = new AbortController();
+    estimateAbort.current = stop;
+    const timer = setTimeout(() => {
+      if (stop.signal.aborted || !recorder.current?.ready) return;
+      setMeasured({ key: costKey, step: { done: 1, all: 3 } });
+      void recorder.current
+        .estimate({
+          format: formatOf({ shape, quality, frames: "24" }),
+          samples: RAYS_SAMPLES[raysQuality],
+          signal: stop.signal,
+          onStep(done, all) {
+            if (!stop.signal.aborted) setMeasured({ key: costKey, step: { done, all } });
+          },
+        })
+        .then(
+          (perFrame) => {
+            if (!stop.signal.aborted) setMeasured({ key: costKey, perFrame });
+          },
+          () => {
+            if (!stop.signal.aborted) setMeasured({ key: costKey, failed: true });
+          },
+        );
+    }, ESTIMATE_DEBOUNCE_MS);
+    return () => {
+      clearTimeout(timer);
+      stop.abort();
+      if (estimateAbort.current === stop) estimateAbort.current = null;
+    };
+  }, [on, isRays, canTrace, previewReady, share.answered, making, saving.at, seconds, costKey, alreadyMeasured, recorder, shape, quality, raysQuality]);
+
+  const estimate: RaysEstimate = useMemo(() => {
+    if (!isRays || !canTrace || seconds <= 0) return { state: "idle" };
+    if (!measured || measured.key !== costKey) return { state: "estimating", done: 1, all: 3 };
+    if ("failed" in measured) return { state: "failed" };
+    if ("step" in measured) return { state: "estimating", done: measured.step.done, all: measured.step.all };
+    return {
+      state: "ready",
+      seconds: estimateFilmSeconds({ seconds, fps: Number(frames), perFrame: measured.perFrame }),
+      perFrame: measured.perFrame,
+    };
+  }, [isRays, canTrace, seconds, measured, costKey, frames]);
+
+  const hint = useMemo(() => (estimate.state === "ready" ? quickerHint(kept, estimate.seconds, estimate.perFrame, seconds) : null), [estimate, kept, seconds]);
+
+  const advancedFields = isRays ? ADVANCED_RAYS : ADVANCED;
 
   return {
     set,
@@ -97,17 +183,20 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     timing: times,
     seconds,
     tellTourSeconds: (found: number) => setCut({ of: camera?.shots, skips: kept.skips, seconds: found }),
-    style: { own, shown, plain },
+    style: { own, shown, plain, noRays, isRays },
     tellPlain: setPlain,
+    tellReady: setPreviewReady,
     format,
     /** Why a video can't be made with these choices here. */
     cannot,
+    estimate,
+    hint,
     made,
     choose: (change: Partial<VideoChoices>) => saved.choose({ video: { ...kept, ...change } }),
     chooseCamera: setPicked,
-    changed: ADVANCED.filter((field) => kept[field] !== USUAL_VIDEO[field]).length,
+    changed: advancedFields.filter((field) => kept[field] !== USUAL_VIDEO[field]).length,
     /** Puts what stands under Advanced back to the usual. */
-    reset: () => saved.choose({ video: { ...kept, ...Object.fromEntries(ADVANCED.map((field) => [field, USUAL_VIDEO[field]])) } }),
+    reset: () => saved.choose({ video: { ...kept, ...Object.fromEntries(ADVANCED_RAYS.map((field) => [field, USUAL_VIDEO[field]])) } }),
     saving,
     save,
     stopSaving,

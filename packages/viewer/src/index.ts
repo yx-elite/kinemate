@@ -1,12 +1,12 @@
 export { type FacePicked, ModelPreview, type PickKind, type PreviewHandle, type PreviewState } from "./model-preview.tsx";
 export { backdropOf } from "./backdrop.ts";
 export { flipped } from "./cut.ts";
-export type { Cost, Drawn, DrawnCamera, DrawnFace, Film, SeeTarget } from "./stage.ts";
+export type { Cost, Drawn, DrawnCamera, DrawnFace, Film, FilmPicture, SeeTarget } from "./stage.ts";
 export type { CameraPose, CutPose, ViewPose } from "./camera-pose.ts";
 export { type FaceKind, inScene } from "./placement.ts";
 export { lengthText } from "./floor-grid.ts";
 export type { Floor } from "./floor-disc.ts";
-export { canTrace, type RaysModule, type RaysState } from "./rays-view.ts";
+export { canTrace, type Rays, type RaysFrameOptions, type RaysModule, type RaysPicture, type RaysState, type RaysTiming } from "./rays-view.ts";
 export type { FoundMaterials, UsedMaterial } from "./part-materials.ts";
 export { FINISHES } from "./materials.ts";
 export { VIEWS, type ViewSide } from "./views.ts";

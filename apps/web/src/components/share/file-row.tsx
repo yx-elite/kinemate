@@ -18,19 +18,22 @@ export const FileSize = ({ bytes, measuring }: { bytes: number; measuring: boole
   <span className={cn("transition-opacity", measuring && "opacity-50")}>{bytes > MAIL_LIMIT ? <StatusDot state="busy">{fileSize(bytes)} · {t("share.file.tooBig")}</StatusDot> : fileSize(bytes)}</span>
 );
 
-/** The file's name, which you can change, with its ending. Beside it `about` says what file it gets, or what is `wrong`. */
-export function FileName({ name, ending, onName, about, wrong }: { name: string; ending: string; onName: (name: string) => void; about: ReactNode; wrong: string | undefined }) {
+/** The file's name, which you can change, with its ending. Beside it `about` says what file it gets, or what is `wrong`. Optional `hint` stands cleanly beneath it. */
+export function FileName({ name, ending, onName, about, wrong, hint }: { name: string; ending: string; onName: (name: string) => void; about: ReactNode; wrong: string | undefined; hint?: ReactNode }) {
   return (
-    <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
-      <div className="field flex h-8 w-full shrink-0 items-center has-[input:focus-visible]:[box-shadow:var(--shadow-field-focus)] sm:w-64">
-        <input aria-label={t("share.file.name")} value={name} onChange={(event) => onName(event.target.value)} autoComplete="off" spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent pr-1 pl-3 text-base outline-none md:text-[13px]" />
-        <span aria-hidden className="flex h-full shrink-0 items-center border-l px-2.5 text-[13px] text-muted-foreground">
-          {ending}
-        </span>
+    <div>
+      <div className="flex min-h-8 items-center gap-x-3 max-sm:flex-wrap">
+        <div className="field flex h-8 w-full shrink-0 items-center has-[input:focus-visible]:[box-shadow:var(--shadow-field-focus)] sm:w-64">
+          <input aria-label={t("share.file.name")} value={name} onChange={(event) => onName(event.target.value)} autoComplete="off" spellCheck={false} className="h-full min-w-0 flex-1 bg-transparent pr-1 pl-3 text-base outline-none md:text-[13px]" />
+          <span aria-hidden className="flex h-full shrink-0 items-center border-l px-2.5 text-[13px] text-muted-foreground">
+            {ending}
+          </span>
+        </div>
+        <div role="status" className="flex min-h-6 min-w-0 items-center text-xs text-muted-foreground tabular-nums">
+          {wrong ? <ErrorNote className="text-xs">{wrong}</ErrorNote> : about}
+        </div>
       </div>
-      <div role="status" className="flex min-h-6 min-w-0 items-center text-xs text-muted-foreground tabular-nums">
-        {wrong ? <ErrorNote className="text-xs">{wrong}</ErrorNote> : about}
-      </div>
+      {!wrong && hint}
     </div>
   );
 }
@@ -46,7 +49,7 @@ export const FileSaving = ({ name }: { name: string }) => (
 );
 
 /** The row while a video is made, picture by picture. */
-export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
+export const FilmMaking = ({ made: { made, all, left }, rays }: { made: Made; rays?: boolean }) => (
   <div>
     <div className="flex h-8 items-center gap-3 text-[13px] tabular-nums">
       <span className="shrink-0 font-medium">{all ? t("share.video.frame", { made, all }) : t("share.video.gettingReady")}</span>
@@ -55,7 +58,11 @@ export const FilmMaking = ({ made: { made, all, left } }: { made: Made }) => (
       </span>
       <span className="shrink-0 text-xs text-muted-foreground">{left}</span>
     </div>
-    {isSafari() && <p className="text-xs text-muted-foreground">{t("share.video.safari")}</p>}
+    {isSafari() ? (
+      <p className="text-xs text-muted-foreground">{t("share.video.safari")}</p>
+    ) : (
+      rays && <p className="text-xs text-muted-foreground">{t("share.video.keepVisible")}</p>
+    )}
   </div>
 );
 

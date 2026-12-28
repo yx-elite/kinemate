@@ -7,7 +7,7 @@ import { SelectMenu } from "@/components/select-menu";
 import { still } from "@/components/still-icon";
 import { Switch } from "@/components/ui/switch";
 import { useDark } from "@/hooks/use-dark";
-import { BackgroundField, Extras, Field, StyleField, VersionField } from "./fields";
+import { BackgroundField, Extras, Field, VersionField, VideoStyleField } from "./fields";
 import type { Share } from "./use-share";
 import type { Video } from "./use-video";
 
@@ -19,7 +19,7 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
   return (
     <>
       <VersionField share={share} versions={versions} />
-      <StyleField own={style.own} shown={style.shown} onChange={(style) => choose({ style })} disabled={style.plain} />
+      <VideoStyleField own={style.own} shown={style.shown} onChange={(style) => choose({ style })} disabled={style.plain} noRays={style.noRays} />
       <Field label={t("share.video.camera.name")}>
         <SelectMenu
           size="default"
@@ -84,7 +84,7 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
 }
 
 /** What is behind the machine, the colours and how fine the video is: what most people never touch. */
-export function MoreVideoChoices({ share, video: { choices, choose } }: { share: Share; video: Video }) {
+export function MoreVideoChoices({ share, video: { choices, choose, style } }: { share: Share; video: Video }) {
   const own = useDark() ? "dark" : "light";
   return (
     <>
@@ -127,6 +127,20 @@ export function MoreVideoChoices({ share, video: { choices, choose } }: { share:
           ]}
         />
       </Field>
+      {style.isRays && (
+        <Field label={t("share.video.raysQuality.name")} info={t("share.video.raysQuality.info")}>
+          <Segmented
+            className={EVEN}
+            label={t("share.video.raysQuality.name")}
+            value={choices.raysQuality}
+            onChange={(raysQuality) => choose({ raysQuality })}
+            choices={[
+              { value: "good", label: t("share.video.raysQuality.good") },
+              { value: "best", label: t("share.video.raysQuality.best") },
+            ]}
+          />
+        </Field>
+      )}
     </>
   );
 }

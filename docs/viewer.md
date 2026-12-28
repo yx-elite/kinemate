@@ -126,7 +126,7 @@ which machine it is, or what changed.
 | Shaded | The machine in its colours and materials, in the light you set | Everything |
 | Outline | A line drawing: the edges and outlines of every part, with hidden lines left out | The theme says light or dark. Of the backgrounds only Default and Factory. No light, no shadow |
 | Realistic | As in a photo: soft shadows, worn paint and metal, a floor that mirrors | Everything but the sharpness, which it sets itself. In the factory it is evening and the hall's own lamps are the light, so **Lighting** hides |
-| Ray traced | A still photo, made by following light. Only on the Look page, once the view rests | In the factory only **Brightness**. Elsewhere all but **Colours**. No quality setting |
+| Ray traced | A photo made by following light: a still on the Look page once the view rests, and a video in Share | In the factory only **Brightness**. Elsewhere all but **Colours**. No quality setting on Look; Good or Best for video |
 
 A setting a style has no use for doesn't show, and is kept for the other styles. Outline and Realistic are Kinemate's own
 shaders on three.js, in `packages/viewer/src/styles`: no other program and no download. That folder in short:
@@ -170,26 +170,38 @@ itself, three times (`PASSES` in `rays/index.ts`: 8, 32 and 80 rays a pixel).
   part, a section, a face marker, the factory's handles or a cycle that plays. The note says what to clear.
 - **What it needs:** WebGPU, and a graphics chip that gives a program 256 MB at once (`canTrace`). Without them the tile is off
   and says why, and the machine shows as Realistic. If the chip refuses halfway, the note says so and Realistic stays.
-- **Everywhere else** it is Realistic (`liveStyle` in `@kinemate/schema`): on Model and Motion, in a shared file and in a video.
+- **Everywhere else** it is Realistic (`liveStyle` in `@kinemate/schema`): on Model and Motion, and in a shared HTML file. Share › Video can also film ray traced, picture by picture (see [share.md](share.md#the-video)).
 - **Where the machine stands:** in the factory, lit by the hall's own lamps. In a room, on a round concrete stand in the photo of
   it. With any other background, on paper in that background's colour (`paper` of `backdropOf`), as in a photo studio.
 
 `rays-view.ts` decides when to draw and lays the picture over the stage. It is small and part of the viewer. The ray tracer,
-`packages/viewer/src/rays`, is big, so it is a door of its own (`@kinemate/viewer/rays`) that only the Look page opens. In short:
+`packages/viewer/src/rays`, is big, so it is a door of its own (`@kinemate/viewer/rays`) that loads only for the Look page or
+a ray traced video. In short:
 
-- **`copy.ts`** copies what shows, for the tracer has a graphics device of its own. **`shape.ts`** rounds sharp edges a little, so
-  they catch the light. **`skins.ts`** and **`floor.ts`** turn each finish into a surface, with no pictures to load. A brown part
-  is wood when it is long or full of gaps, and cardboard when not (`isTimber`).
+- **`copy.ts`** copies what shows, for the tracer has a graphics device of its own. For a film (`sync`), it keeps the copied
+  shapes and materials between pictures and updates moving transforms (`updateTransforms`) and fading opacities
+  (`updateMaterials`, for `kmGlass` and `kmFade`) in place, rebuilding the scene tree only when parts hide, show or change
+  material. **`shape.ts`** rounds sharp edges a little, so they catch the light. **`skins.ts`** and **`floor.ts`** turn each
+  finish into a surface, with no pictures to load. A brown part is wood when it is long or full of gaps, and cardboard when
+  not (`isTimber`).
 - **`grade.ts`** turns light into colours. A place is graded as a photo; a studio keeps every colour true.
+- **`frame()`** traces one film picture with fixed noise (`stableNoise = true`) so the denoiser doesn't crawl between frames,
+  and watches progress events from the tracer and denoiser with a 60 s stall limit (plus `device.lost` and uncaptured GPU
+  errors) so a lost or hung chip fails cleanly instead of hanging.
 - **Three packages** do the rest: `three-gpu-pathtracer` follows the light, and `oidn-webgpu` takes the noise out, with weights of
   `oidn-weights` that the app serves itself from `public/rays`. A test fails when those differ from the package's.
 - **`patches/three-gpu-pathtracer@0.0.31.patch`** mends two things that break with this three.js: shader code that got lost, and
   pictures of materials that were packed again for every ray. Look at both when you update either package.
-- **A browser may empty a WebGPU canvas** once it is on the screen, as Safari does. So saving draws the picture again and
-  copies it in one go.
+- **A browser may empty a WebGPU canvas** once it is on the screen, as Safari does. Saving a still draws and copies in one go,
+  and film pictures copy through `onDrawn` in the same task as `grade.draw`.
 
-On an Apple M4 in Chrome, the palletizing cell in the factory at 1920 × 1000 shows its first picture after 12 s and is done after
-50 s. No Windows PC has been measured yet.
+Measured on an Apple M4 in Chromium on the palletizing cell:
+
+- Still on Look (factory, 1920 × 1000): first picture after 12 s, done after 50 s.
+- Video at 1080p in the factory: first picture 10.7 s (4.6 s copy, 0.3 s tree, 5.1 s trace, 0.7 s denoise); after that, 4.3 s a picture at Good (8 rays) and 10.4 s at Best (24 rays), with in-place transform updates taking ~47 ms vs ~284 ms for a rebuild.
+- Video at 1080p in a studio: first picture 8.7 s; after that, 2.3 s at Good and 5.2 s at Best.
+- Video at 4K in the factory: 15.3 s a picture at Good and 40.6 s at Best.
+- Memory stayed flat (~835 MB) over 100 consecutive pictures. No Windows PC has been measured yet.
 
 ### Background
 

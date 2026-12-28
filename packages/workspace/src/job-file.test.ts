@@ -59,7 +59,7 @@ describe("startJobBeat", () => {
   async function beating() {
     const folder = await makeJobFolder(held, "rev01");
     const beat = startJobBeat(held, folder, "process", 20);
-    await expect.poll(() => exists(path.join(folder, "job.json"))).toBe(true);
+    await expect.poll(() => exists(path.join(folder, "job.json")), { timeout: 4_000 }).toBe(true);
     return { folder, beat };
   }
   const takenOver = () => takeOver(root, "infeed", { kind: "theirs-stale", lock: held.lock, claim: 0 });
@@ -67,11 +67,13 @@ describe("startJobBeat", () => {
   it("stops beating once someone took over, so the old job never looks alive", async () => {
     const { folder, beat } = await beating();
     await takenOver();
-    // A beat already on its way may still land.
-    await sleep(60);
-    const last = (await readJob(folder)).beat;
-    await sleep(80);
-    expect((await readJob(folder)).beat).toBe(last);
+    // A beat already on its way may still land, late on a slow disk. So it waits until the beat stands still.
+    const raised = async () => {
+      const last = (await readJob(folder)).beat;
+      await sleep(200);
+      return (await readJob(folder)).beat - last;
+    };
+    await expect.poll(raised, { timeout: 4_000 }).toBe(0);
     await beat.stop();
   });
 

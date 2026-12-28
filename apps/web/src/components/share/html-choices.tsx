@@ -1,4 +1,4 @@
-import type { VersionList } from "@kinemate/schema";
+import { liveStyle, type VersionList } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
@@ -15,7 +15,7 @@ const WHOLE = "";
 export function HtmlChoices({ share, versions }: { share: Share; versions: VersionList | undefined }) {
   const { asked, moves, views, choose, chooseOpens } = share;
   const { choices } = asked;
-  const own = share.preview?.film.style ?? "shaded";
+  const own = liveStyle(share.preview?.film.style ?? "shaded");
   /** Until the helper answered, the switch counts as useful. */
   const viewed = views === undefined || views.length > 0;
   return (

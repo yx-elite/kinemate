@@ -28,12 +28,24 @@ export type RaysPicture = {
   height: number;
 };
 
+/** How long one ray traced film picture took, in ms, and whether the scene's tree was built again. */
+export type RaysTiming = { copy: number; build: number; trace: number; denoise: number; total: number; rebuilt: boolean };
+
+export type RaysFrameOptions = {
+  /** Rays a pixel: 8 for Good, 24 for Best. */
+  samples: number;
+  /** Runs in the same task as the draw, so browsers that clear a WebGPU canvas (Safari) don't lose it. */
+  onDrawn?: (canvas: HTMLCanvasElement) => void;
+};
+
 export type Rays = {
   /**
    * Draws `picture`, and says `shown` each time a finer one stands on the canvas: `share` is how much of the work is
    * done. Ends when it is as fine as it gets, or once `stopped` says so. Fails when this computer can't do it.
    */
   draw(picture: RaysPicture, stopped: () => boolean, shown: (share: number) => void): Promise<void>;
+  /** Draws one film picture, keeping the scene when only parts or the camera moved. Null when stopped. */
+  frame(picture: RaysPicture, options: RaysFrameOptions, stopped: () => boolean): Promise<RaysTiming | null>;
   /** The picture that shows, as a PNG file, or null while none does. */
   save(): Promise<Blob | null>;
   dispose(): void;

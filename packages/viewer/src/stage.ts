@@ -60,7 +60,7 @@ import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, turnOf } from "./placement.ts";
-import { createRaysView, type RaysModule, type RaysState, type RaysView } from "./rays-view.ts";
+import { createRaysView, type RaysModule, type RaysPicture, type RaysState, type RaysView } from "./rays-view.ts";
 import { scenePhoto } from "./scenes.ts";
 
 // The look of the first prototype: a soft studio room for reflections, one key light that casts a
@@ -279,6 +279,8 @@ export type Film = {
   /** Holds the picture drawn last, see-through beside the machine, until the task that drew it ends. */
   canvas: HTMLCanvasElement;
   draw(picture: FilmPicture): void;
+  /** Poses the machine and camera for `picture` without drawing in WebGL, and gives what the ray tracer needs for it. */
+  pose(picture: FilmPicture, width: number, height: number): RaysPicture | null;
   /** Gives the stage back as it was. The camera stays where the film left it. */
   end(): void;
 };
@@ -577,9 +579,11 @@ export type Stage = {
   shotPicture(shot: { pose: CameraPose; at: number; glass?: readonly string[] | null }, width: number): string | undefined;
   /**
    * Films with pictures of `width` by `height` pixels, in the shape of the box, until the film ends.
-   * Meanwhile the box shows the picture drawn last, and nothing moves by itself. Null while no model shows.
+   * Meanwhile the box shows the picture drawn last, and nothing moves by itself. With `webgl: false`,
+   * keeps the WebGL canvas at its preview size so a 4K ray traced film never allocates a 4K WebGL buffer.
+   * Null while no model shows.
    */
-  film(width: number, height: number): Film | null;
+  film(width: number, height: number, options?: { webgl?: boolean }): Film | null;
   /**
    * Frames the parts at `paths` together, as `fitPart` frames one. `gentle` is for Kinora moving the
    * camera: it glides twice as long, easing in and out, so you can follow where it goes.
@@ -1680,14 +1684,15 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     }));
   /** The ray traced picture over the live one, while someone wants it. */
   let rays: RaysView | undefined;
-  /** What a ray traced picture shows now. None while something shows that only the live view has: a mark, a cut, a handle, or anything that moves. */
-  const raysPicture = () => {
-    if (!model || !shape || loading || playing || glide || styleNow() !== "realistic" || marks.shown || cut.cut || faceMarker.shown || factory.handles.visible) return undefined;
+  /** What a ray traced picture shows now. With `forFilm`, skips live-view guards and includes see-through parts. */
+  const raysSnapshot = (forFilm = false) => {
+    if (!model || !shape) return undefined;
+    if (!forFilm && (loading || playing || glide || styleNow() !== "realistic" || marks.shown || cut.cut || faceMarker.shown || factory.handles.visible)) return undefined;
     scene.updateMatrixWorld();
     camera.updateMatrixWorld();
     const { centre, radius } = shape;
     return {
-      things: [upright, fading.group],
+      things: forFilm ? [upright, fading.group, glass.group] : [upright, fading.group],
       around: laidOut ? ({ kind: "hall", hall: factory.hall, middle: factory.group.position } as const) : backdrop ? ({ kind: "room" } as const) : ({ kind: "studio", paper: new Color(paper) } as const),
       room: wanted ?? "studio",
       lit: { sun: { from: sunFrom, colour: key.color, strength: key.intensity, soft: key.shadow.radius }, fill: { from: fillFrom, strength: fill.intensity }, reflections: scene.environmentIntensity },
@@ -1699,6 +1704,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       exposure: renderer.toneMappingExposure,
     };
   };
+  const raysPicture = () => raysSnapshot(false);
   /** Gets the chosen style ready beside the page, also for a model that isn't on the stage yet, and then shows it. */
   async function readyStyle(made?: Object3D) {
     const wanted = liveStyle(style);
@@ -2768,42 +2774,64 @@ async function show(src: string, sameMachine: boolean) {
       const corners = [[-1, 1], [1, 1], [1, -1], [-1, -1]].map(([x, y]) => inBox(new Vector3(x! * up * FILM_SHAPE, y! * up, -out).applyMatrix4(lens.matrixWorld)));
       return corners.every((corner) => corner !== null) ? { at, target: inBox(target), corners, clear } : null;
     },
-    film(width, height) {
+    film(width, height, options) {
       if (!model || !shape || filming) return null;
+      const webgl = options?.webgl !== false;
       // The film's own clock, which the fades go by.
       let clock = performance.now();
       const was = { lowered, steering };
       playing = null;
       filming = { width, height };
-      // A film takes the time it needs, so it is never drawn coarser because this computer is slow.
-      lowered = false;
-      grade();
-      renderer.setPixelRatio(1);
-      renderer.setSize(width, height, false);
-      look();
+      if (webgl) {
+        // A film takes the time it needs, so it is never drawn coarser because this computer is slow.
+        lowered = false;
+        grade();
+        renderer.setPixelRatio(1);
+        renderer.setSize(width, height, false);
+        look();
+      }
+      const step = (picture: FilmPicture) => {
+        playhead = picture.playhead;
+        pose();
+        steer(picture.pose);
+        if (seeAgain) lookThrough();
+        // A fade that starts now starts at the picture before.
+        fade(clock);
+        clock += picture.after * 1000;
+        fade(clock);
+        placeAround();
+      };
       return {
         canvas,
         draw(picture) {
           if (!live || !filming) return;
-          playhead = picture.playhead;
-          pose();
-          steer(picture.pose);
-          if (seeAgain) lookThrough();
-          // A fade that starts now starts at the picture before.
-          fade(clock);
-          clock += picture.after * 1000;
-          fade(clock);
-          placeAround();
+          step(picture);
           paint();
+        },
+        pose(picture, wide, high) {
+          if (!live || !filming) return null;
+          step(picture);
+          camera.aspect = wide / high;
+          camera.clearViewOffset();
+          camera.updateProjectionMatrix();
+          const snap = raysSnapshot(true);
+          return snap ? { ...snap, width: wide, height: high } : null;
         },
         end() {
           if (!live || !filming) return;
           filming = null;
-          lowered = was.lowered;
-          grade();
-          // The picture has the film's size now: the box's own comes back at once.
-          made = { width: 0, height: 0 };
-          resize();
+          if (webgl) {
+            lowered = was.lowered;
+            grade();
+            // The picture has the film's size now: the box's own comes back at once.
+            made = { width: 0, height: 0 };
+            resize();
+          } else if (made.width !== boxSize.width || made.height !== boxSize.height) {
+            // The box changed its size meanwhile.
+            resize();
+          } else {
+            look();
+          }
           if (!was.steering) steer(null);
           tellPlayhead?.(playhead, false, movedGroups, fadingGroups);
         },

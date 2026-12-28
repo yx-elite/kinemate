@@ -19,6 +19,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { revealLabel } from "@/components/workspace-menu";
 import { api } from "@/lib/api";
 import { GLIDE } from "@/lib/glide";
+import { approxTime, spentTime } from "@/lib/time-left";
 import { FileName, FileSaved, FileSaving, FileSize, FilmMaking } from "./file-row";
 import { filmAbout } from "./film-format";
 import { FilmPreview, type Recorder } from "./film-preview";
@@ -35,7 +36,9 @@ const formats = (): Choice<Format | "bucket">[] => [
   { value: "bucket", label: t("share.format.bucket"), soon: t("share.format.bucketAbout") },
 ];
 
-type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; shown: string | null; /** The parts you hid for yourself on the stage. */ hid: readonly string[]; /** Hears when making a video starts and ends. */ onRecording: (recording: boolean) => void };
+export type CloseAttempt = (reason: "escape-key" | "close-press") => void;
+
+type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; shown: string | null; /** The parts you hid for yourself on the stage. */ hid: readonly string[]; /** Hears when making a video starts and ends. */ onRecording: (recording: boolean) => void; /** Receives X and Escape attempts while recording. */ closeAttemptRef: RefObject<CloseAttempt | null> };
 
 /**
  * The Share window: at the left what your customer gets, live and as big as the window allows, and at the right what goes into
@@ -52,26 +55,76 @@ export function ShareDialog(props: Props) {
 }
 
 /** What is inside the window. It is made afresh each time the window opens. `main` is its main button, which has the keyboard first, so Enter saves. */
-function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecording, main }: Props & { main: RefObject<HTMLButtonElement | null> }) {
+function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecording, closeAttemptRef, main }: Props & { main: RefObject<HTMLButtonElement | null> }) {
   const [format, setFormat] = useState<Format>("html");
   const share = useShare({ workspaceId, moduleId, name, shown, live: versions?.live ?? null, hid, measured: format === "html" });
   const recorder = useRef<Recorder>(null);
   const video = useVideo({ workspaceId, moduleId, share, recorder, on: format === "video" });
   const [advanced, setAdvanced] = useState(false);
+  const [confirmStop, setConfirmStop] = useState(false);
   const { why, nameWrong } = share;
   const film = format === "video";
   const { saving, changed, reset, save, stopSaving } = film ? video : share;
   const { cannot } = film ? video : share;
   const making = saving.at === "saving";
   const closed = making || saving.at === "saved";
+  const confirmingStop = confirmStop && making;
+  const shouldConfirm = film && making && video.made.workedMs >= 15_000;
+  const askStop = () => {
+    if (shouldConfirm) setConfirmStop(true);
+    else stopSaving();
+  };
   useEffect(() => {
     onRecording(film && making);
     return () => onRecording(false);
   }, [onRecording, film, making]);
+  useEffect(() => {
+    closeAttemptRef.current = (reason) => {
+      if (confirmingStop && reason === "escape-key") setConfirmStop(false);
+      else askStop();
+    };
+    return () => {
+      closeAttemptRef.current = null;
+    };
+  });
+  useEffect(() => {
+    if (!shouldConfirm) return;
+    const warn = (event: BeforeUnloadEvent) => {
+      event.preventDefault();
+      event.returnValue = "";
+    };
+    window.addEventListener("beforeunload", warn);
+    return () => window.removeEventListener("beforeunload", warn);
+  }, [shouldConfirm]);
+
+  const videoAbout = () => {
+    if (!video.set) return null;
+    const base = filmAbout(video.format, video.seconds);
+    if (!video.style.isRays) return base;
+    if (video.estimate.state === "estimating") {
+      return (
+        <span>
+          {base} · <span className="opacity-65">{t("share.video.estimating", { done: video.estimate.done, all: video.estimate.all })}</span>
+        </span>
+      );
+    }
+    if (video.estimate.state === "ready") return `${base} · ${approxTime(video.estimate.seconds)}`;
+    return base;
+  };
+  const videoHint =
+    film && video.hint ? (
+      <p className="mt-1 pl-0.5 text-xs tabular-nums">
+        <Button type="button" variant="link" size="sm" className="h-auto p-0 text-xs font-medium text-muted-foreground hover:text-foreground" onClick={() => video.choose(video.hint!.change)}>
+          {t(`share.video.${video.hint.key}`, { time: approxTime(video.hint.nextSeconds) })}
+        </Button>
+      </p>
+    ) : null;
   return (
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        // A recording that failed while it asked must not ask again at once.
+        setConfirmStop(false);
         if (why) share.tryAgain();
         else void save();
       }}
@@ -86,7 +139,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
             ) : !film ? (
               <LivePreview share={share} />
             ) : (
-              video.set && video.camera && <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} style={video.style.shown} onPlain={video.tellPlain} camera={video.camera} timing={video.timing} onTourSeconds={video.tellTourSeconds} closed={closed} />
+              video.set && video.camera && <FilmPreview ref={recorder} workspaceId={workspaceId} moduleId={moduleId} set={video.set} video={video.choices} style={video.style.shown} onPlain={video.tellPlain} onReady={video.tellReady} camera={video.camera} timing={video.timing} onTourSeconds={video.tellTourSeconds} closed={closed} />
             )}
           </div>
         }
@@ -114,40 +167,65 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
         <Private film={film} />
       </SplitSheet>
       <div className="flex items-center gap-2 px-2 pt-2.5 pb-1.5 max-sm:grid max-sm:grid-cols-2">
-        <div className="mr-4 min-w-0 flex-1 max-sm:col-span-2 max-sm:mr-0">
-          {saving.at === "saved" ? (
-            <FileSaved file={saving.file} />
-          ) : !making ? (
-            <FileName
-              name={share.fileName}
-              ending={film ? VIDEO_ENDING : SHARE_ENDING}
-              onName={share.rename}
-              about={why ? null : film ? video.set && filmAbout(video.format, video.seconds) : share.size && <FileSize {...share.size} />}
-              wrong={nameWrong ?? cannot ?? (saving.at === "failed" ? saving.why : undefined)}
-            />
-          ) : film ? (
-            <FilmMaking made={video.made} />
-          ) : (
-            <FileSaving name={`${share.fileName}${SHARE_ENDING}`} />
-          )}
-        </div>
-        {saving.at === "saved" ? (
+        {confirmingStop ? (
           <>
-            <ShowInFolder workspaceId={workspaceId} file={saving.file.file} />
-            <DialogClose render={<Button key="done" type="button" autoFocus />}>{t("common.done")}</DialogClose>
+            <div role="status" className="mr-4 flex min-h-8 min-w-0 flex-1 flex-wrap items-center gap-x-2 pl-1 text-[13px] tabular-nums max-sm:col-span-2 max-sm:mr-0">
+              <span className="font-medium text-foreground">{t("share.video.stopTitle")}</span>
+              <span className="text-muted-foreground">{t("share.video.stopBody", { spent: spentTime(video.made.workedMs / 1000) })}</span>
+            </div>
+            <Button type="button" variant="raised" autoFocus onClick={() => setConfirmStop(false)}>
+              {t("share.video.keepGoing")}
+            </Button>
+            <Button
+              type="button"
+              variant="destructive"
+              onClick={() => {
+                setConfirmStop(false);
+                stopSaving();
+              }}
+            >
+              {t("share.video.stopConfirm")}
+            </Button>
           </>
         ) : (
           <>
-            {making ? (
-              <Button type="button" variant="raised" onClick={stopSaving}>
-                {t("common.cancel")}
-              </Button>
+            <div className="mr-4 min-w-0 flex-1 max-sm:col-span-2 max-sm:mr-0">
+              {saving.at === "saved" ? (
+                <FileSaved file={saving.file} />
+              ) : !making ? (
+                <FileName
+                  name={share.fileName}
+                  ending={film ? VIDEO_ENDING : SHARE_ENDING}
+                  onName={share.rename}
+                  about={why ? null : film ? videoAbout() : share.size && <FileSize {...share.size} />}
+                  wrong={nameWrong ?? cannot ?? (saving.at === "failed" ? saving.why : undefined)}
+                  hint={why ? null : videoHint}
+                />
+              ) : film ? (
+                <FilmMaking made={video.made} rays={video.style.isRays} />
+              ) : (
+                <FileSaving name={`${share.fileName}${SHARE_ENDING}`} />
+              )}
+            </div>
+            {saving.at === "saved" ? (
+              <>
+                <ShowInFolder workspaceId={workspaceId} file={saving.file.file} />
+                <DialogClose render={<Button key="done" type="button" autoFocus />}>{t("common.done")}</DialogClose>
+              </>
             ) : (
-              <DialogClose render={<Button type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
+              <>
+                {making ? (
+                  <Button type="button" variant="raised" onClick={askStop}>
+                    {t("common.cancel")}
+                  </Button>
+                ) : (
+                  <DialogClose render={<Button type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
+                )}
+                <Button ref={main} type="submit" disabled={making || nameWrong !== undefined || cannot !== undefined}>
+                  {why ? t("common.tryAgain") : film ? t(making ? "share.window.recording" : "share.window.saveVideo") : t(making ? "share.window.saving" : "share.window.saveFile")}
+                </Button>
+              </>
             )}
-            <Button ref={main} type="submit" disabled={making || nameWrong !== undefined || cannot !== undefined}>
-              {why ? t("common.tryAgain") : film ? t(making ? "share.window.recording" : "share.window.saveVideo") : t(making ? "share.window.saving" : "share.window.saveFile")}
-            </Button>
           </>
         )}
       </div>

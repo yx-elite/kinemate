@@ -84,6 +84,8 @@ export function fadingCopy(source: Material, fade: { value: number }): Material 
   };
   copy.customProgramCacheKey = () => `${source.customProgramCacheKey()}|fading`;
   copy.transparent = true;
+  copy.userData.kmFade = fade;
+  copy.userData.kmOpaque = !source.transparent;
   return copy;
 }
 
@@ -128,6 +130,7 @@ export function createSeeThrough(fadeMs = FADE_MS) {
       shader.uniforms.kmFade = fade;
       shader.fragmentShader = `uniform float kmFade;\n${shader.fragmentShader.replace("#include <opaque_fragment>", "diffuseColor.a *= matcapColor.a * kmFade;\n#include <opaque_fragment>")}`;
     };
+    glass.userData.kmGlass = fade;
     return glass;
   };
   const group = new Group();

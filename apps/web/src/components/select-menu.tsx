@@ -1,13 +1,14 @@
 "use client";
 
+import { Fragment } from "react";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ChevronDown } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 
-/** One choice, with a word or two at its right in the menu (`detail`), such as how long it is. `disabled`, it shows but can't be chosen. */
-export type SelectOption<V extends string> = { value: V; label: string; detail?: string; disabled?: boolean };
+/** One choice, with a word or two at its right in the menu (`detail`), such as how long it is. `disabled`, it shows but can't be chosen; `note` explains why underneath. */
+export type SelectOption<V extends string> = { value: V; label: string; detail?: string; disabled?: boolean; note?: string };
 
 /**
  * One choice out of many: a button that shows the chosen one, and a menu to choose another. For a
@@ -29,11 +30,14 @@ export function SelectMenu<V extends string>({ label, value, options, onChange, 
             option === "line" ? (
               <DropdownMenuSeparator key={`line-${at}`} />
             ) : (
-              <DropdownMenuCheckItem key={option.value} value={option.value} detail={option.detail} disabled={option.disabled}>
-                <span title={option.label} className="min-w-0 flex-1 truncate">
-                  {option.label}
-                </span>
-              </DropdownMenuCheckItem>
+              <Fragment key={option.value}>
+                <DropdownMenuCheckItem value={option.value} detail={option.detail} disabled={option.disabled}>
+                  <span title={option.label} className="min-w-0 flex-1 truncate">
+                    {option.label}
+                  </span>
+                </DropdownMenuCheckItem>
+                {option.note && <p className="px-2 pt-0.5 pb-1.5 text-xs leading-snug text-muted-foreground">{option.note}</p>}
+              </Fragment>
             ),
           )}
         </DropdownMenuRadioGroup>

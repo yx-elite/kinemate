@@ -19,7 +19,7 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Choice | What it does | At first |
 |---|---|---|
 | Version | The module as it is now, or a saved version | What the stage shows |
-| Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked; Ray traced, which is a still, goes out as Realistic. A computer with no graphics chip shows the file shaded | The Look page's |
+| Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked; an HTML file stays live, so Ray traced goes out as Realistic. A computer with no graphics chip shows the file shaded | The Look page's |
 | First view | The view the file opens on | The whole machine |
 | Motion | The cycle, with its player | On |
 | Saved views | The views you saved, with their names | On |
@@ -52,7 +52,7 @@ foot, beside **Save file**, and so does how far a file is and where it went.
 | Choice | What it does | At first |
 |---|---|---|
 | Version | As for the HTML file | What the stage shows |
-| Visual style | As for the HTML file, but its own choice. Off on a computer with no graphics chip: there the video is shaded | The Look page's |
+| Visual style | Shaded, Outline, Realistic or Ray traced, its own choice. On a computer without WebGPU and a newer graphics chip, Ray traced is off with its reason, and a saved Ray traced choice falls back to Realistic without changing what is saved. With no graphics chip at all, the menu is off and the video is shaded | The Look page's |
 | Camera | One of the showcase tours, each with its length, the start view or a saved view | The main tour |
 | Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
 | Skip time without a shot | Leaves out what no shot of the tour shows. Off, the camera stays on the shot before | On |
@@ -63,11 +63,11 @@ foot, beside **Save file**, and so does how far a file is and where it went.
 | Colours | Light or dark | The theme you look at |
 | Resolution | 1080p or 4K: the pixels along the short side | 1080p |
 | Frame rate | 24, 30, 60 or 120 pictures a second | 60 |
+| Quality | Only for Ray traced: Good (8 rays a pixel) or Best (24) | Good |
 
-The last four stand under **Advanced**. The camera belongs to one machine. The rest is kept in `video` of
-`settings.json`, and what both formats have in `share`.
+The last four (five for Ray traced) stand under **Advanced**. The camera belongs to one machine. The rest is kept in `video` of `settings.json`, and what both formats have in `share`. Switching to Ray traced keeps the frame rate you chose.
 
-The picture in the window plays the video itself, small. With a camera that stands still you frame the
+The picture in the window plays the video itself, small (live as Realistic while Ray traced is chosen, because a ray traced film can't play live; while recording Ray traced, it shows each newest finished picture). With a camera that stands still you frame the
 shot there: drag to turn, right-drag to move, scroll to zoom. **Reset framing** goes back.
 
 **The tours** are the module's own (see "The showcase tour" in [motion.md](motion.md)). One with no shots yet is left out
@@ -82,21 +82,38 @@ shows at each second: where the cycle stands, where the camera is, which parts a
 dark a fade is. The preview plays it, and `recordFilm` (`record-film.ts`) draws it picture by picture, so
 both are the same film. Each picture is drawn for its own moment, however long that takes: a slow computer
 makes the same smooth video, only later. The 3D view does this in `film(width, height)`, see
-`docs/viewer.md`. At 1080p with a graphics chip each picture is drawn twice as big first, so thin lines
-stay clean.
+`docs/viewer.md`. At 1080p with a graphics chip each live picture is drawn twice as big first, so thin lines
+stay clean. A ray traced film skips resizing the WebGL canvas (`webgl: false`) so 4K never allocates a second
+large buffer beside WebGPU, and copies each finished WebGPU picture in the same task as it is drawn
+(`onDrawn`) so Safari can't empty the canvas first.
+
+**Ray traced time and hint.** A ray traced film can take an hour or more, so the foot shows a rough time
+("about …") beside length, size and file size. One second after the last choice, `estimateRaysFilm` traces
+three spread moments (15%, 50% and 85%) on the same ray tracer that recording will reuse (`FilmPreview`),
+drops the first picture's setup and caches warm seconds per picture for that scene, resolution and quality.
+Changing frame rate, speed or cycles updates the time at once. While recording, the time left follows a
+moving average of the newest pictures so a hot, slower graphics chip stays honest. The tracer is freed as
+soon as the style leaves Ray traced, the tab changes to HTML, or the window closes. When a film is
+estimated over 30 minutes, one link stands under the foot for the single setting change that saves the most
+time ("Use 24 fps: …", "Use 1080p: …" or "Use Good: …"), or nothing when none helps enough.
 
 The browser packs the pictures as H.264 with its own encoder, and `mediabunny` writes the MP4. When this
 browser or computer can't make the size and rate you chose, the window says so and **Save video** is grey.
 Then the whole video goes to the helper once (`share/video`), which writes it into `exports/` like any
 other shared file.
 
-While it records, a click beside the window and Escape do nothing. **Cancel** stops it and leaves no file.
+While it records, a click beside the window does nothing. In the first 15 seconds, **Cancel**, X and Escape
+stop the recording at once and leave no file. Once the finished pictures took 15 seconds or more, all three ask
+in the foot (**Stop recording?**, showing the time spent) so a stray click never throws work away; Escape
+answers **Keep going**, and closing the tab also warns.
 
 Safari freezes a page that is out of sight, ten seconds after you leave it. When the page wakes, Safari finds
 a drawing half done, takes its graphics program for stuck and ends it, and the video with it ("Encoding task
 did not complete"). So in Safari the recording rests while the page is out of sight, with nothing half done,
-and goes on when you are back. The window says so while it records. Other browsers record in the background.
-When a recording does break off, such as after the 3D view is lost, the window says so in plain words.
+and goes on when you are back. Other browsers record live styles in the background, but a ray traced film's
+denoiser schedules tiles on timers that hidden tabs slow down, so the window tells you to keep the page
+visible while ray tracing in every browser. When a recording does break off, or the graphics chip stops
+responding or is lost, the window says so in plain words.
 
 Measured on a Mac with an Apple M4 in Chromium, 1080p unless it says 4K:
 
