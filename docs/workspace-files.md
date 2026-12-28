@@ -239,14 +239,22 @@ and open windows of your teammates find the folder again. A copy has a name of i
 
 **A workspace** is deleted from its "..." menu, on its card or its row in the sidebar, after you type
 its name. It is refused while anyone else may be building one of its modules (see
-[builder-lock.md](builder-lock.md#deleting)). Kinemate deletes only a `.kinemate` folder whose
+[builder-lock.md](builder-lock.md#deleting)). Kinemate touches only a `.kinemate` folder whose
 `workspace.json` still has the id it had when you opened it, so a folder that was moved or replaced is
-never touched. The folder is renamed to a hidden `.deleting-<name>-<id>/` beside it and deleted. It leaves your
-recent list, and this computer forgets its modules, as above.
+never touched. The folder is moved under its own name to the computer's Trash (macOS, Linux) or Recycle
+Bin (Windows), so it can be put back and opened again with **Open folder**. Its active locks on this
+computer are freed first, so no old lock stands in the way when it comes back. Once moved, it leaves
+your recent list and pins, and this computer forgets its modules (including your chats about them).
 
-Both delete for everyone and can't be undone. If another program holds a file open, such as on
-Windows, the hidden folder stays and the message names it, so you can delete it by hand. The module or the
-workspace itself is gone then too, from every list.
+When the Trash or Recycle Bin can't take the folder — such as on a network drive, with the Recycle Bin
+turned off, or when the folder is too big for it — nothing is deleted, the folder keeps its name, and
+everything stays on your lists. Kinemate tells you and asks in a second dialog whether to delete it
+permanently instead. Only then does it rename the folder to a hidden `.deleting-<name>-<id>/` beside it
+and delete it for good, as a module delete does.
+
+Deleting a module (or deleting a workspace permanently) deletes for everyone and can't be undone. If
+another program holds a file open, such as on Windows, the hidden folder stays and the message names it,
+so you can delete it by hand. The module or the workspace itself is gone then too, from every list.
 
 How the lock and its heartbeat work is in [builder-lock.md](builder-lock.md).
 

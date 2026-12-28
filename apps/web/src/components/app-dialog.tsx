@@ -2,7 +2,7 @@
 
 import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
-import { type ReactElement, type ReactNode, useEffect, useRef, useState } from "react";
+import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
@@ -60,12 +60,12 @@ export function AppDialog({
   );
 }
 
-export function DialogHeading({ title, description, className }: { title: string; description?: string; className?: string }) {
+export function DialogHeading({ title, description, className }: { title: string; description?: ReactNode; className?: string }) {
   return (
     <DialogHeader className={className}>
       <DialogTitle>{title}</DialogTitle>
       {/* A long folder path wraps anywhere instead of widening the dialog. */}
-      {description && <DialogDescription className="wrap-anywhere">{description}</DialogDescription>}
+      {description && <DialogDescription className="min-w-0 wrap-anywhere">{description}</DialogDescription>}
     </DialogHeader>
   );
 }
@@ -88,12 +88,16 @@ export const FootNote = ({ children }: { children: ReactNode }) => (
   <div className="mr-auto flex min-h-7 min-w-0 items-center gap-1.5 pl-2 text-xs text-muted-foreground max-sm:order-last">{children}</div>
 );
 
-/** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. `note` stands at the left. */
-export function FormFooter({ submitLabel, disabled, destructive, note }: { submitLabel: string; disabled: boolean; destructive?: boolean; note?: ReactNode }) {
+/** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. `focusCancel` puts focus on Cancel so a stray Enter cancels instead of submitting. */
+export function FormFooter({ submitLabel, disabled, destructive, focusCancel, note }: { submitLabel: string; disabled: boolean; destructive?: boolean; focusCancel?: boolean; note?: ReactNode }) {
+  const cancelRef = useRef<HTMLButtonElement>(null);
+  useLayoutEffect(() => {
+    if (focusCancel) cancelRef.current?.focus();
+  }, [focusCancel]);
   return (
     <DialogFooter>
       {note && <FootNote>{note}</FootNote>}
-      <DialogClose render={<Button type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
+      <DialogClose render={<Button ref={cancelRef} type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
       <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
         {submitLabel}
       </Button>

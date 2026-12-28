@@ -963,6 +963,8 @@
     "notBuilding": "要更改此模块，先在此窗口中开始编辑。",
     "notDeletable": "{{folder}} 已经不是 Kinemate 记录的工作区文件夹。没有删除任何内容。",
     "deleteUnfinished": "部分文件无法删除。关闭正在使用它们的程序，然后手动删除 {{folder}}。",
+    "trashUnavailableTrash": "无法将 {{folder}} 移到废纸篓。没有删除任何内容。",
+    "trashUnavailableRecycleBin": "无法将 {{folder}} 移到回收站。没有删除任何内容。",
     "notAStepFile": "“{{file}}”不是 STEP 文件。先从设计软件中将模型导出为 STEP（.step 或 .stp）。",
     "importCancelled": "导入已取消，没有保存任何内容。",
     "versionNotFound": "没有版本 {{version}}，它可能已被删除。",
@@ -2383,9 +2385,19 @@
     },
     "deleteWorkspace": {
       "title": "删除 {{name}}？",
-      "about": "会为所有人删除此文件夹及其中的所有模块、STEP 文件和版本，以及这台电脑上你与它们有关的对话。此操作无法撤销。",
-      "submit": "删除工作区",
-      "done": "已删除 {{name}}"
+      "aboutTrash": "为所有人移到废纸篓。你的对话会一并删除。",
+      "aboutRecycleBin": "为所有人移到回收站。你的对话会一并删除。",
+      "submitTrash": "移到废纸篓",
+      "submitRecycleBin": "移到回收站",
+      "doneTrash": "已将 {{name}} 移到废纸篓",
+      "doneRecycleBin": "已将 {{name}} 移到回收站",
+      "permanent": {
+        "title": "永久删除 {{name}}？",
+        "aboutTrash": "废纸篓无法接收此文件夹。删除后无法撤销。",
+        "aboutRecycleBin": "回收站无法接收此文件夹。删除后无法撤销。",
+        "submit": "永久删除",
+        "done": "已永久删除 {{name}}"
+      }
     },
     "typeToConfirm": "输入 {{name}} 以确认",
     "errorDetails": {

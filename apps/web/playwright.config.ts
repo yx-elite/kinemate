@@ -14,6 +14,10 @@ export const secondHome = path.resolve(".cache", "e2e-home-second");
 export const secondHelper = `http://127.0.0.1:${secondPort}`;
 // Workspaces made by the tests go here. CI points it at a network share for the tests tagged @share.
 export const testWorkspaces = process.env.KINEMATE_E2E_WORKSPACES ?? path.resolve(".cache", "e2e-workspaces");
+// Deleted workspaces go into a stand-in trash folder, never into this computer's real Trash.
+export const testTrashDir = path.resolve(".cache", "e2e-trash");
+export const fakeTrashFail = path.resolve(".cache", "e2e-trash-fail");
+const standInTrash = path.resolve("..", "..", "packages", "workspace", "test", "stand-in-trash.mjs");
 // The helper runs the fake Claude Code. Tests write its answer, such as "signed-out", to this file.
 export const fakeClaudeCase = path.resolve(".cache", "e2e-fake-claude-case");
 // Tests write this file when the person "finished signing in in the browser".
@@ -63,6 +67,9 @@ export const firstHelperEnv = {
   FAKE_CLAUDE_RUN_RECORD: fakeRunRecord,
   KINEMATE_KEYCHAIN_SERVICE: testKeychain,
   KINEMATE_SPEECH_FAKE: fakeHeard,
+  KINEMATE_TRASH: standInTrash,
+  KINEMATE_TRASH_DIR: testTrashDir,
+  KINEMATE_TRASH_FAIL_FILE: fakeTrashFail,
   // Offers the languages that aren't finished too, for language.spec.ts. Pages stay in English: the test browser asks for it.
   KINEMATE_DRAFT_LANGUAGES: "1",
 };
@@ -101,7 +108,7 @@ export default defineConfig({
     {
       command: `pnpm start --port ${secondPort}`,
       url: secondHelper,
-      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids },
+      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids, KINEMATE_TRASH: standInTrash, KINEMATE_TRASH_DIR: testTrashDir, KINEMATE_TRASH_FAIL_FILE: fakeTrashFail },
       reuseExistingServer: false,
       timeout: 60_000,
     },

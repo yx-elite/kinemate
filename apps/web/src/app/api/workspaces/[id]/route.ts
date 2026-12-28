@@ -30,9 +30,10 @@ export const POST = defineRoute({
   },
 });
 
-/** Deletes a workspace folder for everyone, once nobody else builds any of its modules. */
+/** Moves a workspace folder to the Trash for everyone (or deletes it permanently when asked), once nobody else builds any of its modules. */
 export const DELETE = defineRoute({
-  handler: async (_: undefined, { id }: { id: string }) => {
+  input: z.object({ permanent: z.boolean().optional() }).optional(),
+  handler: async (input, { id }: { id: string }) => {
     const root = await findWorkspacePath(id);
     const all = () => allModules(root);
     const builders = helperBuilders();
@@ -40,6 +41,6 @@ export const DELETE = defineRoute({
     // Stopping took a moment: a teammate may have started building, or added a module, meanwhile.
     const modules = await all();
     await builders.nobodyElseBuilds(root, modules);
-    await builders.deleteWorkspace(root, id, modules);
+    await builders.deleteWorkspace(root, id, modules, { permanent: input?.permanent });
   },
 });

@@ -12,6 +12,7 @@
     "test:race": "node test/race/race.ts"
   },
   "dependencies": {
+    "@kinemate/programs": "workspace:*",
     "@kinemate/schema": "workspace:*",
     "@kinemate/words": "workspace:*",
     "zod": "^4.6.7"

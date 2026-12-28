@@ -13,11 +13,13 @@ import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
 import { FolderPicture } from "@/components/home/folder-picture";
 import { RenameForm } from "@/components/rename-form";
+import { Tip } from "@/components/tip";
 import { usePins } from "@/hooks/use-pins";
 import { renamedWords, useRename } from "@/hooks/use-rename";
-import { api } from "@/lib/api";
+import { api, ApiError } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 import { namesChanged } from "@/lib/module-signals";
+import { useWindows } from "@/lib/shortcuts";
 
 type Props = {
   workspace: Pick<WorkspaceCard, "id" | "name" | "path">;
@@ -77,26 +79,69 @@ export function WorkspaceMenu({ workspace, withOpen, leaveOnRemove, className, c
         {(close) => <RenameWorkspace workspace={workspace} close={close} />}
       </AppDialog>
       <AppDialog open={deleting} onOpenChange={setDeleting}>
-        {(close) => (
-          <DeleteForm
-            title={t("shell.deleteWorkspace.title", { name: workspace.name })}
-            description={workspace.path}
-            submitLabel={t("shell.deleteWorkspace.submit")}
-            typeToConfirm={workspace.name}
-            onDelete={async () => {
-              await api.delete(`workspaces/${workspace.id}`);
-              return () => {
-                toast.success(t("shell.deleteWorkspace.done", { name: workspace.name }));
-                close();
-                leave();
-              };
-            }}
-          >
-            {t("shell.deleteWorkspace.about")}
-          </DeleteForm>
-        )}
+        {(close) => deleting && <DeleteWorkspaceForm workspace={workspace} close={close} leave={leave} />}
       </AppDialog>
     </>
+  );
+}
+
+/** Moves a workspace to the Trash, or asks to delete permanently if the Trash can't take it. */
+function DeleteWorkspaceForm({ workspace, close, leave }: { workspace: Props["workspace"]; close: () => void; leave: () => void }) {
+  const windows = useWindows();
+  const [permanent, setPermanent] = useState(false);
+
+  if (permanent) {
+    return (
+      <DeleteForm
+        key="permanent"
+        title={t("shell.deleteWorkspace.permanent.title", { name: workspace.name })}
+        submitLabel={t("shell.deleteWorkspace.permanent.submit")}
+        focusCancel
+        onDelete={async () => {
+          await api.delete(`workspaces/${workspace.id}`, { permanent: true });
+          return () => {
+            toast.success(t("shell.deleteWorkspace.permanent.done", { name: workspace.name }));
+            close();
+            leave();
+          };
+        }}
+      >
+        {t(windows ? "shell.deleteWorkspace.permanent.aboutRecycleBin" : "shell.deleteWorkspace.permanent.aboutTrash")}
+      </DeleteForm>
+    );
+  }
+
+  return (
+    <DeleteForm
+      key="trash"
+      title={t("shell.deleteWorkspace.title", { name: workspace.name })}
+      description={
+        <Tip label={workspace.path}>
+          <span className="block truncate [direction:rtl] text-left">
+            <bdi>{workspace.path}</bdi>
+          </span>
+        </Tip>
+      }
+      submitLabel={t(windows ? "shell.deleteWorkspace.submitRecycleBin" : "shell.deleteWorkspace.submitTrash")}
+      typeToConfirm={workspace.name}
+      onDelete={async () => {
+        try {
+          await api.delete(`workspaces/${workspace.id}`);
+        } catch (failure) {
+          if (failure instanceof ApiError && failure.code === "TRASH_UNAVAILABLE") {
+            return () => setPermanent(true);
+          }
+          throw failure;
+        }
+        return () => {
+          toast.success(t(windows ? "shell.deleteWorkspace.doneRecycleBin" : "shell.deleteWorkspace.doneTrash", { name: workspace.name }));
+          close();
+          leave();
+        };
+      }}
+    >
+      {t(windows ? "shell.deleteWorkspace.aboutRecycleBin" : "shell.deleteWorkspace.aboutTrash")}
+    </DeleteForm>
   );
 }
 
