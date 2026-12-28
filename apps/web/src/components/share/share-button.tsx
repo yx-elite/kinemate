@@ -4,17 +4,21 @@ import type { VersionList } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Share2 } from "lucide-react";
+import dynamic from "next/dynamic";
 import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { usePhone } from "@/hooks/use-phone";
-import { type CloseAttempt, ShareDialog } from "./share-dialog";
+import type { CloseAttempt } from "./share-dialog";
+
+const ShareDialog = dynamic(() => import("./share-dialog").then((found) => found.ShareDialog), { ssr: false });
 
 type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** The parts you hid for yourself on the stage, by path. */ hid: readonly string[]; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean };
 
 /** The Share button of the stage's top row, for everyone, also someone who only views. On a phone it is its icon alone. */
 export function ShareButton({ onRead, small = false, ...machine }: Props) {
   const [open, setOpen] = useState(false);
+  const [mounted, setMounted] = useState(false);
   const phone = usePhone();
   const bare = phone || small;
   const recording = useRef(false);
@@ -23,7 +27,10 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
     recording.current = now;
   }, []);
   const show = (next: boolean) => {
-    if (next) onRead();
+    if (next) {
+      setMounted(true);
+      onRead();
+    }
     setOpen(next);
   };
   return (
@@ -44,7 +51,7 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
           }
         }}
       >
-        <ShareDialog {...machine} onRecording={onRecording} closeAttemptRef={closeAttempt} />
+        {mounted && <ShareDialog {...machine} onRecording={onRecording} closeAttemptRef={closeAttempt} />}
       </Dialog>
     </>
   );

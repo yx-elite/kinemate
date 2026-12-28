@@ -3,13 +3,13 @@
 import { pinOf, type ModuleCard } from "@kinemate/schema";
 import { t, numberText } from "@kinemate/words";
 import { ChevronRight, Copy, Pin, X } from "lucide-react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { type ReactNode, useRef } from "react";
 import { cn } from "cn";
 import { ActionButton, ActionLink } from "@/components/action-button";
 import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
-import { LiveMachine } from "@/components/machine/live-machine";
 import { useMachineShot } from "@/components/machine/machine-shots";
 import { MachineStill } from "@/components/machine/machine-still";
 import { type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
@@ -28,6 +28,9 @@ import { modelHref, moduleHref, motionHref, versionsHref } from "@/lib/hrefs";
 import { missingText, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import type { BoardWorkspace } from "./board";
+
+/** The live 3D view loads on demand so opening a workspace board stays free of three.js. */
+const LiveMachine = dynamic(() => import("@/components/machine/live-machine").then((found) => found.LiveMachine), { ssr: false });
 
 /** How long a module stays chosen before its machine is drawn live, so going through a list with the arrow keys starts none of them. */
 const SETTLE_MS = 220;

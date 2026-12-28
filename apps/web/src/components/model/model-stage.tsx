@@ -6,20 +6,20 @@ import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
+import dynamic from "next/dynamic";
 import Link from "next/link";
 import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Pencil, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
-import { LOOK_WIDTH, LookPanel, LookTitle, useLookWidth } from "@/components/look/look-panel";
+import { LOOK_WIDTH, LookTitle, useLookWidth } from "@/components/look/look-width";
 import { useBox } from "@/hooks/use-box";
 import { Skel } from "@/components/skel";
 import { ChatButton } from "@/components/motion/chat-button";
 import type { KinoraAct, PendingChange } from "@/components/motion/kinora-act";
-import { type ChatHandle, MOTION_WIDTH, MotionPanel, useMotionWidth } from "@/components/motion/motion-panel";
+import { type ChatHandle, MOTION_WIDTH, useMotionWidth } from "@/components/motion/motion-width";
 import { ViewsProvider } from "@/components/motion/suggested-views";
 import { pathsOf } from "@/components/motion/refs";
-import { TimelineDock } from "@/components/motion/timeline/dock";
 import { moverIn } from "@/components/motion/make-move";
 import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
 import { useMotion } from "@/components/motion/use-motion";
@@ -73,14 +73,24 @@ import { Readouts } from "./readouts";
 import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
-import { CameraStage } from "@/components/tour/camera-stage";
 import { filmRows, HideIn, hideInFilm } from "@/components/tour/film-hiding";
-import { Showcase } from "@/components/tour/showcase";
 import { TourProvider } from "@/components/tour/suggested-tour";
 import { useCameraLine } from "@/components/tour/use-camera-line";
 import { tourName } from "@/lib/tours";
 import { useFilmHiding } from "@/components/tour/use-film-hiding";
 import { TOUR_PLAY, type Showcase as ShowcaseState, useShowcase } from "@/components/tour/use-showcase";
+
+const loadLookPanel = () => import("@/components/look/look-panel").then((found) => found.LookPanel);
+const loadMotionPanel = () => import("@/components/motion/motion-panel").then((found) => found.MotionPanel);
+const loadTimelineDock = () => import("@/components/motion/timeline/dock").then((found) => found.TimelineDock);
+const loadCameraStage = () => import("@/components/tour/camera-stage").then((found) => found.CameraStage);
+const loadShowcase = () => import("@/components/tour/showcase").then((found) => found.Showcase);
+
+const LookPanel = dynamic(loadLookPanel, { ssr: false });
+const MotionPanel = dynamic(loadMotionPanel, { ssr: false });
+const TimelineDock = dynamic(loadTimelineDock, { ssr: false });
+const CameraStage = dynamic(loadCameraStage, { ssr: false });
+const Showcase = dynamic(loadShowcase, { ssr: false });
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
@@ -189,6 +199,22 @@ export function ModelStage({
   const history = useHistory(canEdit, tourWaits ? "tours" : undefined);
   /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
   const [versions, readVersions] = useVersions(workspaceId, moduleId);
+  // Pre-warm the other stage panels during idle time so switching /model ↔ /look ↔ /motion stays instant.
+  useEffect(() => {
+    const warm = () => {
+      void loadLookPanel().catch(() => {});
+      void loadMotionPanel().catch(() => {});
+      void loadTimelineDock().catch(() => {});
+      void loadCameraStage().catch(() => {});
+      void loadShowcase().catch(() => {});
+    };
+    if ("requestIdleCallback" in window) {
+      const id = requestIdleCallback(warm, { timeout: 2000 });
+      return () => cancelIdleCallback(id);
+    }
+    const timer = setTimeout(warm, 400);
+    return () => clearTimeout(timer);
+  }, []);
   const versionsAsOf = useRef(history.mark);
   const readAfterChange = useEffectEvent(readVersions);
   // A change makes the module differ from its versions, and Undo may make it the same as one again: read once the change had time to be saved.

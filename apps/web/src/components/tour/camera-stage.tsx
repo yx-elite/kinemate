@@ -10,7 +10,7 @@ import { Button } from "@/components/ui/button";
 import { CameraOnMachine } from "./camera-on-machine";
 import { FilmFrame, frameStyle } from "./film-frame";
 import { HidingNote } from "./film-hiding";
-import { tourPlaying } from "./showcase";
+import { tourPlaying } from "./tour-meta";
 import { type CameraLine, type LineVersion, useSeen } from "./use-camera-line";
 import type { FilmHidingState } from "./use-film-hiding";
 import { WalkOnMachine } from "./walk-on-machine";

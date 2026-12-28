@@ -1,6 +1,6 @@
 "use client";
 
-import { tourPlaying } from "@/components/tour/showcase";
+import { tourPlaying } from "@/components/tour/tour-meta";
 import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { dateText, t } from "@kinemate/words";
@@ -22,7 +22,6 @@ import { StatusDot } from "@/components/status-dot";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
-import { useKeptWidth } from "@/hooks/use-kept-width";
 import { afterPaint } from "@/lib/after-paint";
 import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
@@ -42,7 +41,7 @@ import { barMoves, createDraftStore, DockNews, type Mention, PromptBar } from ".
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
-import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
+import { type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -52,23 +51,14 @@ import { useProviderStatus } from "@/components/provider/ai-status";
 import { ENGINES } from "@/lib/agent";
 import { EASE_FLUID } from "@/lib/glide";
 
-/** The chat card on a desk: how wide it may be. */
-export const MOTION_WIDTH = { least: 296, start: 360, most: 560 };
+import { type ChatHandle, MOTION_WIDTH, useMotionWidth } from "./motion-width";
 
-/** How wide you left the chat card on this browser, and a way to change it. */
-export const useMotionWidth = () => useKeptWidth("km-motion-panel", MOTION_WIDTH);
+export { type ChatHandle, MOTION_WIDTH, useMotionWidth };
 
 type Tool = Extract<ChatItem, { kind: "tool" }>;
 
 /** The things a chat points at so far: those of your turns. */
 const chatRefsOf = ({ items }: Pick<ChatState, "items">) => refsOf(items.flatMap((item) => (item.kind === "you" ? [item] : [])));
-
-/** What the stage may ask of the chat: open it about steps or shots chosen on the timeline, or parts and groups of the machine, as chips above its box, ready for your words. */
-export type ChatHandle = {
-  ask: (asked: readonly Asked[]) => void;
-  /** Puts words in the box, for you to change and send, such as one of the commands. */
-  write: (words: string) => void;
-};
 
 /** A part or sub-assembly the @ list offers: its path and its name, as the parts tree shows it. */
 export type Listed = { path: string; name: string; kind: "assembly" | "part" };

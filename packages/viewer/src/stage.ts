@@ -571,6 +571,8 @@ export type Stage = {
    * see-through beside the machine: a WebP is a tenth of the size, for pictures you keep many of.
    */
   snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number, format?: "image/png" | "image/webp"): string[];
+  /** Draws one shot directly to a Blob (no base64 data-URL round-trip). */
+  snapshotBlob(shot: { pose: CameraPose; at: number }, width: number, format?: "image/png" | "image/webp"): Promise<Blob | null>;
   /**
    * A small picture of a shot, in the film's shape: the machine seen from `pose`, with the cycle at `at`
    * seconds and the parts at `glass` see-through, `width` CSS pixels wide, as a PNG data
@@ -2654,6 +2656,40 @@ async function show(src: string, sameMachine: boolean) {
     return { drawings };
   }
 
+  /** Draws one or more poses onto a 2D canvas and hands the context to `read` before restoring the camera. */
+  function captureShots<T>(shots: readonly { pose: CameraPose; at: number }[], width: number, read: (picture: CanvasRenderingContext2D) => T): T[] {
+    const { width: boxWidth, height: boxHeight } = boxSize;
+    const picture = document.createElement("canvas").getContext("2d");
+    if (!model || !shape || !boxWidth || !boxHeight || !picture) return [];
+    const scale = Math.min(devicePixelRatio, 2);
+    picture.canvas.width = Math.round(width * scale);
+    picture.canvas.height = Math.round((width * scale * boxHeight) / boxWidth);
+    const [position, quaternion, before] = [camera.position.clone(), camera.quaternion.clone(), { ...shown }];
+    shown = { left: 0, right: 0, bottom: 0 };
+    look();
+    upright.updateMatrixWorld();
+    const taken = shots.map((shot) =>
+      posedAt(shot.at, () => {
+        const placed = placeOf(upright.matrixWorld, shot.pose);
+        camera.position.copy(placed.position);
+        camera.lookAt(placed.target);
+        allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
+        camera.updateMatrixWorld();
+        renderer.shadowMap.needsUpdate = true;
+        renderShaded(camera, canvas.height);
+        // Read at once, in the same task as the render: the canvas keeps no picture after it.
+        picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
+        picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
+        return read(picture);
+      }),
+    );
+    camera.position.copy(position);
+    camera.quaternion.copy(quaternion);
+    shown = before;
+    look();
+    return taken;
+  }
+
   return {
     plain,
     load(src, sameMachine = false) {
@@ -2881,36 +2917,11 @@ async function show(src: string, sameMachine: boolean) {
       return new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert()).toArray();
     },
     snapshots(shots, width, format = "image/png") {
-      const { width: boxWidth, height: boxHeight } = boxSize;
-      const picture = document.createElement("canvas").getContext("2d");
-      if (!model || !shape || !boxWidth || !boxHeight || !picture) return [];
-      const scale = Math.min(devicePixelRatio, 2);
-      picture.canvas.width = Math.round(width * scale);
-      picture.canvas.height = Math.round((width * scale * boxHeight) / boxWidth);
-      const [position, quaternion, before] = [camera.position.clone(), camera.quaternion.clone(), { ...shown }];
-      shown = { left: 0, right: 0, bottom: 0 };
-      look();
-      upright.updateMatrixWorld();
-      const taken = shots.map((shot) =>
-        posedAt(shot.at, () => {
-          const placed = placeOf(upright.matrixWorld, shot.pose);
-          camera.position.copy(placed.position);
-          camera.lookAt(placed.target);
-          allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
-          camera.updateMatrixWorld();
-          renderer.shadowMap.needsUpdate = true;
-          renderShaded(camera, canvas.height);
-          // Read at once, in the same task as the render: the canvas keeps no picture after it.
-          picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
-          picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
-          return picture.canvas.toDataURL(format, 0.85);
-        }),
-      );
-      camera.position.copy(position);
-      camera.quaternion.copy(quaternion);
-      shown = before;
-      look();
-      return taken;
+      return captureShots(shots, width, (picture) => picture.canvas.toDataURL(format, 0.85));
+    },
+    snapshotBlob(shot, width, format = "image/webp") {
+      const [blob] = captureShots([shot], width, (picture) => new Promise<Blob | null>((resolve) => picture.canvas.toBlob(resolve, format, 0.85)));
+      return blob ?? Promise.resolve(null);
     },
     shotPicture({ pose: from, at, glass: through }, width) {
       const picture = document.createElement("canvas").getContext("2d");

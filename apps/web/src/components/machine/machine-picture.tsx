@@ -10,7 +10,7 @@ import { useInSight } from "@/hooks/use-in-sight";
 import { lessMotion } from "@/lib/glide";
 import { MachineStill } from "./machine-still";
 import { useMachineShot } from "./machine-shots";
-import { useMachine } from "./use-machine";
+import { useMachineLook } from "./use-machine";
 
 /** How far out of sight a machine gets its picture already, in pixels: about one row of folders. */
 const AHEAD = 250;
@@ -74,7 +74,7 @@ function usePointedAt(box: RefObject<HTMLElement | null>, on: boolean) {
 
 /** The live machine over its picture. One you leave before it is there goes at once: its picture never went. */
 function Turning({ workspaceId, module, leaving, onDrawn, onHome }: { workspaceId: string; module: ModuleSummary; leaving: boolean; onDrawn: () => void; onHome: () => void }) {
-  const machine = useMachine(workspaceId, module);
+  const machine = useMachineLook(workspaceId, module);
   const shown = Boolean(machine?.shown);
   const dark = useDark();
   const [live, setLive] = useState(false);
