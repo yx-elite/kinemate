@@ -1,7 +1,7 @@
 import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
-import { testWorkspaces } from "../playwright.config";
+import { fakeTrashFail, testTrashDir, testWorkspaces } from "../playwright.config";
 import { heldAnswer, tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
@@ -156,21 +156,56 @@ test("removing a workspace from the list keeps its folder", { tag: ["@home"] }, 
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 });
 
+const trashName = process.platform === "win32" ? "Recycle Bin" : "Trash";
+
 test("a workspace is deleted from its card menu once its name is typed", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  await rm(testTrashDir, { recursive: true, force: true });
   const workspace = await makeWorkspace(request, baseURL!, "Old line");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await page.goto("/");
   await main(page).getByRole("button", { name: "More actions for Old line" }).click();
   await page.getByRole("menuitem", { name: "Delete workspace" }).click();
 
-  const remove = dialog(page).getByRole("button", { name: "Delete workspace" });
+  const remove = dialog(page).getByRole("button", { name: `Move to ${trashName}` });
   await expect(remove).toBeDisabled();
   await dialog(page).getByLabel("Type Old line to confirm").fill("Old line");
   await remove.click();
 
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
-  await expect(page.getByText("Deleted Old line")).toBeVisible();
+  await expect(page.getByText(`Moved Old line to the ${trashName}`)).toBeVisible();
   expect(await onDisk(workspace.path)).toBe(false);
+  expect(await onDisk(path.join(testTrashDir, "Old line.kinemate", "workspace.json"))).toBe(true);
+});
+
+test("when Trash is unavailable, deleting a workspace keeps it until permanent delete is confirmed", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
+  await rm(testTrashDir, { recursive: true, force: true });
+  const workspace = await makeWorkspace(request, baseURL!, "Network job");
+  await writeFile(fakeTrashFail, "unavailable");
+  try {
+    await page.goto("/");
+    const askToDelete = async () => {
+      await main(page).getByRole("button", { name: "More actions for Network job" }).click();
+      await page.getByRole("menuitem", { name: "Delete workspace" }).click();
+      await dialog(page).getByLabel("Type Network job to confirm").fill("Network job");
+      await dialog(page).getByRole("button", { name: `Move to ${trashName}` }).click();
+      await expect(dialog(page).getByRole("heading", { name: "Delete Network job permanently?" })).toBeVisible();
+    };
+
+    await askToDelete();
+    await dialog(page).getByRole("button", { name: "Cancel" }).click();
+    await expect(dialog(page)).toBeHidden();
+    await expect(main(page).getByRole("link", { name: "Open Network job" })).toBeVisible();
+    expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
+
+    await askToDelete();
+    await dialog(page).getByRole("button", { name: "Delete permanently" }).click();
+    await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+    await expect(page.getByText("Deleted Network job permanently")).toBeVisible();
+    expect(await onDisk(workspace.path)).toBe(false);
+    expect(await onDisk(path.join(testTrashDir, "Network job.kinemate"))).toBe(false);
+  } finally {
+    await rm(fakeTrashFail, { force: true });
+  }
 });
 
 test("a module is deleted from its menu on its page, or with a right-click on its row", { tag: ["@home", "@model"] }, async ({ page, request, baseURL }) => {
