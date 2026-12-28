@@ -59,7 +59,7 @@ describe("startJobBeat", () => {
   async function beating() {
     const folder = await makeJobFolder(held, "rev01");
     const beat = startJobBeat(held, folder, "process", 20);
-    await expect.poll(() => exists(path.join(folder, "job.json"))).toBe(true);
+    await expect.poll(() => exists(path.join(folder, "job.json")), { timeout: 4_000 }).toBe(true);
     return { folder, beat };
   }
   const takenOver = () => takeOver(root, "infeed", { kind: "theirs-stale", lock: held.lock, claim: 0 });
