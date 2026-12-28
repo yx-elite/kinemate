@@ -10,8 +10,8 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { createRuns, type Runs } from "./ai-runs";
 import { makeLine } from "./run-test-line";
 
-// Each test starts a stand-in program and the real tool box, which takes seconds on a slow computer.
-vi.setConfig({ testTimeout: 30_000 });
+// Each test starts a stand-in program and the real tool box. The first start took over 20 s on a slow Windows computer.
+vi.setConfig({ testTimeout: 60_000 });
 
 const RECORDINGS = fileURLToPath(new URL("../../../../packages/ai/test/", import.meta.url));
 
@@ -77,7 +77,7 @@ async function playOn(kind: ProviderKind, model?: string): Promise<{ line: Usage
     vi.stubEnv("FAKE_CLAUDE_SESSIONS", path.join(scratch, "sessions"));
   }
   await runs.start(held, "", { ...(model && { model }), effort: "high", ask: false });
-  const until = Date.now() + 20_000;
+  const until = Date.now() + 45_000;
   for (let news: RunNews | undefined; !news?.run?.ended; ) {
     if (Date.now() > until) throw new Error(`The run didn't end: ${JSON.stringify(news?.events.at(-1))}`);
     news = await runs.news({ root: held.root, moduleId: "infeed" }, { after: news?.next ?? 0, run: news?.run?.id, waitMs: 2_000 });
