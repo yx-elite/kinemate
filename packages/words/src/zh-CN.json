@@ -2211,7 +2211,7 @@
       "hint1080p": "改用 1080p：{{time}}",
       "hintGood": "改用良好画质：{{time}}",
       "stopTitle": "停止录制？",
-      "stopBody": "已完成的 {{spent}}进度将会丢失。",
+      "stopBody": "已录制 {{spent}}，停止后进度将会丢失。",
       "keepGoing": "继续录制",
       "stopConfirm": "停止录制",
       "keepVisible": "光线追踪录制期间请保持此页面可见。",
