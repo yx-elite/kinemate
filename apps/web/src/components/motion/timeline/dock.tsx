@@ -475,7 +475,11 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     if (busy.current) return;
     busy.current = true;
     void (async () => {
-      while (handled.current < actsNow.current.length) await playAct(actsNow.current[handled.current++]!);
+      while (handled.current < actsNow.current.length) {
+        const next = actsNow.current[handled.current]!;
+        handled.current += 1;
+        await playAct(next);
+      }
       busy.current = false;
     })();
   }, [acts]);
