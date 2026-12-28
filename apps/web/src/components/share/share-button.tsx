@@ -8,7 +8,7 @@ import { useCallback, useRef, useState } from "react";
 import { Button } from "@/components/ui/button";
 import { Dialog } from "@/components/ui/dialog";
 import { usePhone } from "@/hooks/use-phone";
-import { ShareDialog } from "./share-dialog";
+import { type CloseAttempt, ShareDialog } from "./share-dialog";
 
 type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** The parts you hid for yourself on the stage, by path. */ hid: readonly string[]; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean };
 
@@ -18,6 +18,7 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
   const phone = usePhone();
   const bare = phone || small;
   const recording = useRef(false);
+  const closeAttempt = useRef<CloseAttempt | null>(null);
   const onRecording = useCallback((now: boolean) => {
     recording.current = now;
   }, []);
@@ -34,12 +35,16 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
       <Dialog
         open={open}
         onOpenChange={(next, details) => {
-          // A video takes a while to make: a stray click beside the window or Escape must not throw it away.
-          if (recording.current && (details.reason === "outside-press" || details.reason === "escape-key")) details.cancel();
-          else show(next);
+          if (!next && recording.current) {
+            // A video takes a while to make: never discard it silently. X and Escape ask the same question as Cancel.
+            details.cancel();
+            if (details.reason === "escape-key" || details.reason === "close-press") closeAttempt.current?.(details.reason);
+          } else {
+            show(next);
+          }
         }}
       >
-        <ShareDialog {...machine} onRecording={onRecording} />
+        <ShareDialog {...machine} onRecording={onRecording} closeAttemptRef={closeAttempt} />
       </Dialog>
     </>
   );

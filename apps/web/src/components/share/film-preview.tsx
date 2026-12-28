@@ -2,12 +2,14 @@
 
 import { Mark } from "@kinemate/design";
 import { uiColors } from "@kinemate/design/tokens";
-import type { DrawnBox, FilmSet, LiveStyle, Timing, VideoChoices } from "@kinemate/schema";
-import { backdropOf, type Drawn, type PreviewHandle, type PreviewState } from "@kinemate/viewer";
+import type { DrawnBox, FilmSet, Timing, VideoChoices, VisualStyle } from "@kinemate/schema";
+import { liveStyle } from "@kinemate/schema";
+import { backdropOf, type Drawn, type PreviewHandle, type PreviewState, type Rays } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
 import { type CSSProperties, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useRef, useState } from "react";
+import { loadRays } from "@/components/look/use-can-trace";
 import { useSettled } from "@/components/tour/use-settled";
 import { useTourSet } from "@/components/tour/use-tour-set";
 import { Button } from "@/components/ui/button";
@@ -17,8 +19,14 @@ import { type FilmFormat, ratioOf } from "./film-format";
 import { createDresser, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
 import { PlaybackView } from "./playback-view";
 
-/** Records the film on show: what you see is what you get. */
-export type Recorder = { /** Whether the film is ready to record, or never will be. */ ready: boolean; record: (job: { format: FilmFormat; onMade: (made: number, all: number, worked: number) => void; signal: AbortSignal }) => Promise<Blob> };
+/** Records or estimates the film on show: what you see is what you get. Shares one ray tracer between both. */
+export type Recorder = {
+  /** Whether the film is ready to record or estimate, or never will be. */
+  ready: boolean;
+  /** Runs 3 spread test pictures to estimate per-frame ray tracing speed on this computer. */
+  estimate: (job: { format: FilmFormat; samples: number; onStep: (done: number, all: number) => void; signal: AbortSignal }) => Promise<{ perFrame: number; coldStart: number }>;
+  record: (job: { format: FilmFormat; raysSamples?: number; onMade: (made: number, all: number, worked: number, latestMs?: number) => void; signal: AbortSignal }) => Promise<Blob>;
+};
 
 const NO_SHOTS: readonly never[] = [];
 
@@ -38,10 +46,12 @@ type Props = {
   moduleId: string;
   set: FilmSet;
   video: VideoChoices;
-  /** How the film is drawn. */
-  style: LiveStyle;
+  /** How the film is drawn. A ray traced film shows live as Realistic while choosing. */
+  style: VisualStyle;
   /** Says whether this computer has no graphics chip, and so draws every film shaded. */
   onPlain: (plain: boolean) => void;
+  /** Tells when the 3D preview and tour are ready for estimating or recording. */
+  onReady?: (ready: boolean) => void;
   camera: FilmCamera;
   timing: Timing;
   /** Says how long the film of the tour is, in seconds, now that the 3D view knows where its camera cuts. */
@@ -56,7 +66,7 @@ type Props = {
  * that stands still is yours to frame: drag to turn, scroll to zoom. While it records, it shows each
  * picture as it is made.
  */
-export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, onPlain, camera, timing, onTourSeconds, closed, ref }: Props) {
+export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, onPlain, onReady, camera, timing, onTourSeconds, closed, ref }: Props) {
   const { playback, revision } = set;
   const tour = camera.shots !== undefined;
   const { shots = NO_SHOTS } = camera;
@@ -66,14 +76,18 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
   const frame = useRef<HTMLDivElement>(null);
   const mark = useRef<HTMLParagraphElement>(null);
   const dim = useRef<HTMLDivElement>(null);
+  const raysPreview = useRef<HTMLCanvasElement>(null);
   const plan = useRef<FilmPlan>(null);
-  const recording = useRef(false);
-  /** The last recording, until it has really ended: one you cancelled still closes its file. */
+  const busy = useRef(false);
+  /** Shared ray tracer kept warm across estimating and recording, freed when style changes or the dialog closes. */
+  const sharedRays = useRef<Promise<Rays> | null>(null);
+  /** The last recording or estimate, until it has really ended: one you cancelled still closes cleanly. */
   const last = useRef<Promise<unknown>>(Promise.resolve());
   const plain = useRef(false);
   /** Where the film stands, in seconds: a choice that changes how it looks goes on from there. */
   const at = useRef(0);
   const [state, setState] = useState<PreviewState>("loading");
+  const [raysShown, setRaysShown] = useState(false);
   const [boxes, setBoxes] = useState<ReadonlyMap<string, DrawnBox>>();
   /** The shape the 3D view has now: a camera frames the machine for it. */
   const [ratio, setRatio] = useState("");
@@ -117,6 +131,35 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
   const going = own ? shots : made.shots;
   /** Whether the film is known: a tour Kinemate made is, once the 3D view looked along it. */
   const known = own || made.done;
+  const previewReady = ready && known;
+  const tellReady = useEffectEvent((isReady: boolean) => onReady?.(isReady));
+  useEffect(() => {
+    tellReady(previewReady);
+  }, [previewReady]);
+
+  // Free the shared WebGPU ray tracer as soon as the user switches away from Ray traced or closes the dialog / tab.
+  const releaseRays = useCallback(() => {
+    const mine = sharedRays.current;
+    sharedRays.current = null;
+    if (mine) void mine.then((made) => made.dispose(), () => undefined);
+  }, []);
+  useEffect(() => {
+    if (visual !== "raytraced") releaseRays();
+  }, [visual, releaseRays]);
+  useEffect(() => releaseRays, [releaseRays]);
+  const showRays = raysShown && closed;
+
+  const acquireRays = () => {
+    if (!sharedRays.current) {
+      const canvas = document.createElement("canvas");
+      sharedRays.current = loadRays().then((mod) => mod.createRays(canvas));
+      sharedRays.current.catch(() => {
+        sharedRays.current = null;
+      });
+    }
+    return sharedRays.current;
+  };
+
   const tellSeconds = useEffectEvent(onTourSeconds);
   // Plays the film round and round.
   useEffect(() => {
@@ -131,7 +174,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
     let before = performance.now();
     const play = (now: number) => {
       next = requestAnimationFrame(play);
-      if (recording.current) {
+      if (busy.current) {
         // The video hid other parts and turned others to glass: tell all of it again after.
         dress = createDresser(stage);
         return;
@@ -152,21 +195,62 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
     };
   }, [ready, known, tour, from, motion, going, timing, calm, skips, video.cycles, ratio]);
 
-  const film: Recorder["record"] = async (job) => {
+  const drawPreviewFrame = (source: HTMLCanvasElement) => {
+    const dst = raysPreview.current;
+    if (!dst) return;
+    const scale = Math.min(1, 960 / Math.max(source.width, source.height));
+    const [w, h] = [Math.max(1, Math.round(source.width * scale)), Math.max(1, Math.round(source.height * scale))];
+    if (dst.width !== w || dst.height !== h) {
+      dst.width = w;
+      dst.height = h;
+    }
+    dst.getContext("2d", { alpha: false })?.drawImage(source, 0, 0, w, h);
+    setRaysShown(true);
+  };
+
+  const runEstimate: Recorder["estimate"] = async (job) => {
+    const [stage, film] = [view.current, plan.current];
+    if (!stage || !film || film.seconds <= 0) throw new Error(t("share.video.no3d"));
+    const [{ estimateRaysFilm }, tracer] = await Promise.all([import("./record-film"), acquireRays()]);
+    job.signal.throwIfAborted();
+    busy.current = true;
+    try {
+      if (!tour) await stands(stage);
+      return await estimateRaysFilm({ stage, plan: film, tracer, ...job });
+    } catch (error) {
+      if (!job.signal.aborted) releaseRays();
+      throw error;
+    } finally {
+      busy.current = false;
+    }
+  };
+
+  const film: Recorder["record"] = async ({ raysSamples, ...job }) => {
     const [stage, box, film] = [view.current, frame.current, plan.current];
     if (!stage || !box || !film) throw new Error(t("share.video.no3d"));
     const { recordFilm } = await import("./record-film");
-    recording.current = true;
+    const rays = raysSamples !== undefined ? { tracer: await acquireRays(), samples: raysSamples, onFrame: drawPreviewFrame } : undefined;
+    job.signal.throwIfAborted();
+    if (!rays) setRaysShown(false);
+    busy.current = true;
     try {
       dim.current?.style.setProperty("opacity", "0");
       if (!tour) await stands(stage);
-      return await recordFilm({ stage, plan: film, frame: box, mark: mark.current, fine: !plain.current, ...job });
+      return await recordFilm({ stage, plan: film, frame: box, mark: mark.current, fine: !plain.current, rays, ...job });
+    } catch (error) {
+      if (rays && !job.signal.aborted) releaseRays();
+      throw error;
     } finally {
-      recording.current = false;
+      busy.current = false;
     }
   };
   useImperativeHandle(ref, () => ({
-    ready: state === "failed" || (ready && known),
+    ready: state === "failed" || previewReady,
+    estimate(job) {
+      const mine = last.current.then(() => runEstimate(job));
+      last.current = mine.catch(() => undefined);
+      return mine;
+    },
     record(job) {
       const mine = last.current.then(() => film(job));
       last.current = mine.catch(() => undefined);
@@ -194,7 +278,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
             src={`/api/${moduleApi(workspaceId, moduleId, `revisions/${revision}/model/model.glb`)}`}
             label={t(still ? "share.video.filmToFrame" : "share.video.film")}
             playback={playback}
-            style={visual}
+            style={liveStyle(visual)}
             backdrop={backdrop}
             onMiddles={onMiddles}
             onState={setState}
@@ -202,6 +286,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
             className={cn("size-full touch-none", still ? "cursor-grab active:cursor-grabbing" : "pointer-events-none")}
           />
         </div>
+        <canvas ref={raysPreview} aria-hidden className={cn("pointer-events-none absolute inset-0 z-20 size-full transition-opacity duration-150", !showRays && "opacity-0")} />
         <div ref={dim} aria-hidden className="pointer-events-none absolute inset-0 bg-carbon opacity-0" />
         {watermark && (
           // Its plate is in the video's own colours, so it can be read whatever moves behind it.

@@ -11,6 +11,7 @@ export const PlaybackView = ({ playback: { placement, light, quality, materials,
     backdrop={backdrop.scene}
     floor={backdrop.floor}
     factory={backdrop.factory}
+    paper={backdrop.paper}
     placement={placement}
     light={light}
     quality={quality}

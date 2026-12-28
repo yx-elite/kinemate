@@ -1,4 +1,4 @@
-import { LiveStyle, type StyleChoice, type VersionList } from "@kinemate/schema";
+import { LiveStyle, type StyleChoice, type VersionList, VisualStyle, type VideoStyleChoice } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import type { ReactNode } from "react";
@@ -35,20 +35,33 @@ export function VersionField({ share: { asked, chooseVersion }, versions }: { sh
   );
 }
 
-/** How the machine is drawn. The Look page's style, `own`, is marked: it is the one you get until you choose another. */
-export const StyleField = ({ own, shown, onChange, disabled }: { own: LiveStyle; shown: LiveStyle; onChange: (style: StyleChoice) => void; disabled?: boolean }) => (
-  <Field label={t("look.scene.style")}>
-    <SelectMenu
-      size="default"
-      wide
-      label={t("look.scene.style")}
-      value={shown}
-      onChange={(next) => onChange(next === own ? "own" : next)}
-      disabled={disabled}
-      options={LiveStyle.options.map((value) => ({ value, label: t(`look.scene.styles.${value}`), ...(value === own && { detail: t("share.ownStyle") }) }))}
-    />
-  </Field>
-);
+/** Shared style menu used by both HTML (live styles only) and Video (with Ray traced). */
+function StyleMenu<S extends VisualStyle>({ values, own, shown, onChange, disabled, noRays }: { values: readonly S[]; own: S; shown: S; onChange: (style: S | "own") => void; disabled?: boolean; noRays?: boolean }) {
+  return (
+    <Field label={t("look.scene.style")}>
+      <SelectMenu
+        size="default"
+        wide
+        label={t("look.scene.style")}
+        value={shown}
+        onChange={(next) => onChange(next === own ? "own" : next)}
+        disabled={disabled}
+        options={values.map((value) => ({
+          value,
+          label: t(`look.scene.styles.${value as VisualStyle}`),
+          ...(value === own && !(value === "raytraced" && noRays) && { detail: t("share.ownStyle") }),
+          ...(value === "raytraced" && noRays && { disabled: true, note: t("share.video.raysNoChip") }),
+        }))}
+      />
+    </Field>
+  );
+}
+
+/** How the machine is drawn for an HTML file. The Look page's style, `own`, is marked: it is the one you get until you choose another. */
+export const StyleField = (props: { own: LiveStyle; shown: LiveStyle; onChange: (style: StyleChoice) => void; disabled?: boolean }) => <StyleMenu values={LiveStyle.options} {...props} />;
+
+/** How a video is drawn, including Ray traced. Off with its reason when this computer can't trace. */
+export const VideoStyleField = (props: { own: VisualStyle; shown: VisualStyle; onChange: (style: VideoStyleChoice) => void; disabled?: boolean; noRays?: boolean }) => <StyleMenu values={VisualStyle.options} {...props} />;
 
 /** The switches every format has, as one choice for all of them. */
 export function Extras({ share: { asked, choose } }: { share: Share }) {
