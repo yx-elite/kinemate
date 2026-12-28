@@ -54,6 +54,28 @@ describe("Proposal", () => {
   it("gives the same problems through parsing, so a bad proposal never parses", () => {
     expect(Proposal.safeParse(changed((p) => (p.groups[3].id = "s1"))).error?.issues.map((issue) => issue.message)).toEqual(['The name "s1" is used twice.']);
   });
+
+  it("checks a 700-step chained cycle and detects late loops and overlaps cleanly", () => {
+    const steps = Array.from({ length: 700 }, (_, i) => ({
+      id: `step-${i}`,
+      do: "move" as const,
+      group: i % 2 === 0 ? "stop1" : "arm",
+      to: i % 2 === 0 ? (i % 4 === 0 ? 20 : 0) : 90,
+      start: i === 0 ? { first: true as const } : { after: `step-${i - 1}` },
+      time: 0.5,
+      why: `Step ${i}`,
+    }));
+    const large = changed((p) => (p.cycle = steps));
+    expect(proposalProblems(large)).toEqual([]);
+    const withLoop = changed((p) => {
+      p.cycle = steps.map((step, i) => (i === 698 ? { ...step, start: { after: "step-699" } } : step));
+    });
+    expect(proposalProblems(withLoop).map(inEnglish)).toEqual(["Steps wait for each other in a loop: step-698 → step-699 → step-698."]);
+    const withOverlap = changed((p) => {
+      p.cycle = steps.map((step, i) => (i === 699 ? { ...step, start: { with: "step-697" } } : step));
+    });
+    expect(proposalProblems(withOverlap).map(inEnglish)).toEqual(['Steps "step-697" and "step-699" both move "arm" at the same time. Start one after the other ends.']);
+  });
 });
 
 describe("RunEvent", () => {

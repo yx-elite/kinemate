@@ -2,7 +2,8 @@ import { applyChanges, EMPTY_MOTION, type MotionChange, MotionFile, mergeProposa
 import { asIs } from "@kinemate/words";
 import { ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
-import { type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { formatJson } from "./fs/write-json-safely.ts";
+import { type HeldLock, writeAsBuilder, writeTextAsBuilder } from "./lock/lock.ts";
 import { motionIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { pastProposals } from "./proposals.ts";
@@ -60,6 +61,7 @@ export async function changeMotion(held: HeldLock, changes: readonly MotionChang
   }
   const checked = MotionFile.safeParse(changed);
   if (!checked.success) throw new MotionChangeError(problemsOf(checked.error));
-  await saveMotion(held, checked.data);
+  await settle(held);
+  await writeTextAsBuilder(held, modulePaths(held.root, held.moduleId).motion, formatJson(checked.data));
   return checked.data;
 }
