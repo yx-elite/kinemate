@@ -162,6 +162,10 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
    */
   const approve = (ids: readonly string[], on: boolean): boolean => {
     if (saved === undefined) return false;
+    if (accepting) {
+      waiting.current.push([ids, on]);
+      return true;
+    }
     const base = saved ?? EMPTY_MOTION;
     const marked = (step: MotionStep): MotionStep => {
       if (!ids.includes(step.id) || (on && step.approved)) return step;
@@ -170,6 +174,12 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
     const next = on && draft ? acceptSteps(saved, draft, ids, { by: you, at: new Date().toISOString() }) : { ...base, steps: base.steps.map(marked) };
     return change(changesBetween(base, next), true, true);
   };
+  /** Approvals made while Accept all is being saved: made on the motion before it, they would be refused. Each goes once the one before it shows. */
+  const waiting = useRef<Parameters<typeof approve>[]>([]);
+  useEffect(() => {
+    if (accepting) return;
+    for (let next = waiting.current.shift(); next && !approve(...next); ) next = waiting.current.shift();
+  }, [accepting, saved]); // eslint-disable-line react-hooks/exhaustive-deps
 
   /** Kinora's changes, taken one after another. */
   const taking = useRef<Promise<unknown>>(Promise.resolve());
@@ -218,6 +228,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
       changed(before ?? EMPTY_MOTION, after);
     } catch (failure) {
       toast.error((failure as Error).message, { id: SAVE_FAILED });
+      waiting.current.splice(0);
       readAgain();
     } finally {
       setAccepting(false);
