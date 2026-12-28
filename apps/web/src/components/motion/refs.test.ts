@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, withSince } from "./refs";
+import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, topMatches, withSince } from "./refs";
 
 const pallet = { path: "/line/Pallet:6", words: "Pallet:6" };
 const stopper = { mover: "stop1", words: "Stopper 1" };
@@ -47,10 +47,25 @@ describe("numbers of the things a chat points at", () => {
     expect(withSince(message, { chips: [], draft: "" }, [])).toEqual(message);
   });
 
+  it("gives a thing its number in the refused message again, whatever number it had while that was on its way", () => {
+    const belt = { mover: "b1", words: "Belt 1" };
+    // Sent without its first chip, the message counted from 1: the belt was 2 for a moment, and is 3 again.
+    const message = { chips: [{ ...stopper, n: 2 }, { ...belt, n: 3 }], draft: "Compare @2 and @3" };
+    expect(withSince(message, { chips: [{ ...belt, n: 2 }], draft: "Also @2" }, [])).toEqual({ chips: message.chips, draft: "Compare @2 and @3\nAlso @3" });
+  });
+
   it("finds the parts a numbered thing stands for", () => {
     const motion = { belts: [], groups: [{ id: "stop1", parts: ["/line/Rod:1", "/line/Head:1"] }] } as never;
     expect(pathsOf(pallet, motion)).toEqual(["/line/Pallet:6"]);
     expect(pathsOf(stopper, motion)).toEqual(["/line/Rod:1", "/line/Head:1"]);
     expect(pathsOf(stopper, null)).toEqual([]);
+  });
+
+  it("matches prefixes before substrings up to the limit, preserving input order", () => {
+    const items = ["Sub Belt 1", "Belt A", "My Belt 2", "belt b", "Other", "Belt C", "Sub Belt 3"].map((name) => ({ name }));
+    expect(topMatches(items, "belt", 4).map((x) => x.name)).toEqual(["Belt A", "belt b", "Belt C", "Sub Belt 1"]);
+    expect(topMatches(items, "belt", 2).map((x) => x.name)).toEqual(["Belt A", "belt b"]);
+    expect(topMatches(items, "xyz", 4)).toEqual([]);
+    expect(topMatches(items, "belt", 0)).toEqual([]);
   });
 });

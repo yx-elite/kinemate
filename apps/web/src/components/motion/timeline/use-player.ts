@@ -4,7 +4,7 @@ import type { Timing } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { numberText } from "@kinemate/words";
 import { type RefObject, useCallback, useEffect, useRef, useState } from "react";
-import { nextEnd, phaseAt, stepBeside } from "./layout";
+import { nextEnd, phaseAt, phaseBoundaries, phaseWindow, stepBeside } from "./layout";
 
 export const SPEEDS = ["0.25", "0.5", "1", "2"] as const;
 export type Speed = (typeof SPEEDS)[number];
@@ -34,10 +34,15 @@ export function usePlayer(view: RefObject<PreviewHandle | null>, timing: Timing,
 
   useEffect(() => {
     const handle = view.current;
+    const bounds = phaseBoundaries(times);
+    let window = { low: Infinity, high: -Infinity };
     handle?.watchPlayhead((seconds, plays) => {
       at.current = seconds;
       for (const frame of frames.current) frame(seconds);
       setPlaying(plays);
+      // Between step boundaries the running/done sets cannot change: skip allocating Sets 60×/sec.
+      if (seconds >= window.low && seconds < window.high) return;
+      window = phaseWindow(bounds, seconds);
       const now = phaseAt(seconds, times);
       if (!samePhase(now, phaseWas.current)) {
         phaseWas.current = now;

@@ -193,6 +193,14 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   const base = useMemo(() => timingOf(saved.steps), [saved]);
   /** The step as you drag its bar, shown on the timeline before it is saved, and the motion you drag it on. */
   const [preview, setPreview] = useState<{ step: MotionStep; on: MotionFile } | null>(null);
+  const dragFrame = useRef<number | null>(null);
+  const dragPending = useRef<{ step: MotionStep; on: MotionFile } | null>(null);
+  useEffect(
+    () => () => {
+      if (dragFrame.current !== null) cancelAnimationFrame(dragFrame.current);
+    },
+    [],
+  );
   // A drag shows only on the motion it began on: a new draft or Kinora's change ends it before it is applied.
   const dragged = canChange && preview?.on === saved ? preview.step : null;
   if (preview && !dragged) setPreview(null);
@@ -292,8 +300,9 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   /** Opens the card of a row's belt, slide or turn itself. It can't be edited over the film. */
   const editRow = (row: Row) => onEdit?.(row.id);
   /** Adds a step on `row` at `seconds`, or at the playhead, and opens its card. */
-  const add = (row: Row, seconds = player.now()) => {
-    const step = newStep(saved, base.times, row, seconds, places.thing(row.id, seconds)?.on);
+  const add = (row: Row, seconds?: number) => {
+    const at = seconds ?? player.now();
+    const step = newStep(saved, base.times, row, at, places.thing(row.id, at)?.on);
     if (!state.change([{ change: "add", step }])) return;
     camera.choose(null);
     camera.setMode("free");
@@ -307,6 +316,10 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   };
   /** Approves a row's steps, or takes their approval away once all of them are approved. */
   const approveRow = (row: Row) => state.approve(row.steps.map((step) => step.id), approvedOf(row.steps) !== "all");
+  /** While the tour plays on the whole stage, the keys are the tour's. */
+  const touring = showcase.player.state !== null;
+  /** Whether you change the tour's shots here: without a step there is no cycle to film, and a change of Kinora's that waits is answered first. */
+  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0 && !camera.waiting;
   // A right-click on a step or a row opens its menu. Each line is something its card or row does too.
   const [menu, setMenu] = useState<{ on: { step: MotionStep } | { row: Row }; at: { x: number; y: number } } | null>(null);
   const asking = (steps: readonly MotionStep[]) => onAsk(steps.map((step) => ({ id: step.id, words: t("timeline.about", { name: words.nameOf(ownerOf(step)), says: words.what(step) }) })));
@@ -386,44 +399,6 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   const busy = useRef(false);
   /** Stops the change the cursor acts out now. */
   const gestureStop = useRef<AbortController | null>(null);
-  const playAct = useEffectEvent(async (act: KinoraAct) => {
-    if (act.kind === "show") {
-      const step = saved.steps.find((found) => found.id === act.show.steps?.[0]);
-      if (step) show(step);
-      if (act.show.from !== undefined) {
-        player.seek(act.show.from);
-        player.play({ ...player.settings, loop: false }, act.show.to);
-      }
-      return;
-    }
-    if (act.kind !== "gesture" || still || list || shut) return;
-    const stop = new AbortController();
-    gestureStop.current = stop;
-    // A click or Escape skips the cursor, and whatever else it was about to act out.
-    const skip = (event: Event) => {
-      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
-      if (event instanceof KeyboardEvent) event.preventDefault();
-      stop.abort();
-      handled.current = actsNow.current.length;
-    };
-    window.addEventListener("keydown", skip, { capture: true });
-    window.addEventListener("pointerdown", skip, { capture: true });
-    setKinoraActing(true);
-    try {
-      for (const changed of act.steps.slice(0, MOST_GESTURES)) {
-        if (stop.signal.aborted) break;
-        await gesture(changed, stop.signal);
-      }
-    } finally {
-      window.removeEventListener("keydown", skip, { capture: true });
-      window.removeEventListener("pointerdown", skip, { capture: true });
-      setKinoraActing(false);
-      gestureStop.current = null;
-      setActing(null);
-      setCursor(null);
-      setHeld(0);
-    }
-  });
   /** Acts out one step's change: the cursor glides to its bar, then drags it to its new start or pulls its edge, while the 3D view follows. */
   const gesture = useEffectEvent(async ({ id, before, after }: ChangedStep, signal: AbortSignal) => {
     const now = saved;
@@ -455,12 +430,56 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     await until(run, signal, () => run.stop());
     await pause(150, signal);
   });
+  const playAct = useEffectEvent(async (act: KinoraAct) => {
+    if (act.kind === "show") {
+      const step = saved.steps.find((found) => found.id === act.show.steps?.[0]);
+      if (step) show(step);
+      if (act.show.from !== undefined) {
+        player.seek(act.show.from);
+        player.play({ ...player.settings, loop: false }, act.show.to);
+      }
+      return;
+    }
+    if (act.kind !== "gesture" || still || list || shut) return;
+    const stop = new AbortController();
+    gestureStop.current = stop;
+    // A click or Escape skips the cursor, and whatever else it was about to act out.
+    const skip = (event: Event) => {
+      if (event instanceof KeyboardEvent && event.key !== "Escape") return;
+      if (event instanceof KeyboardEvent) event.preventDefault();
+      stop.abort();
+      handled.current = actsNow.current.length;
+    };
+    window.addEventListener("keydown", skip, { capture: true });
+    window.addEventListener("pointerdown", skip, { capture: true });
+    setKinoraActing(true);
+    const finish = () => {
+      window.removeEventListener("keydown", skip, { capture: true });
+      window.removeEventListener("pointerdown", skip, { capture: true });
+      setKinoraActing(false);
+      gestureStop.current = null;
+      setActing(null);
+      setCursor(null);
+      setHeld(0);
+    };
+    const runSteps = async () => {
+      for (const changed of act.steps.slice(0, MOST_GESTURES)) {
+        if (stop.signal.aborted) break;
+        await gesture(changed, stop.signal);
+      }
+    };
+    await runSteps().finally(finish);
+  });
   useEffect(() => {
     actsNow.current = acts;
     if (busy.current) return;
     busy.current = true;
     void (async () => {
-      while (handled.current < actsNow.current.length) await playAct(actsNow.current[handled.current++]!);
+      while (handled.current < actsNow.current.length) {
+        const next = actsNow.current[handled.current]!;
+        handled.current += 1;
+        await playAct(next);
+      }
       busy.current = false;
     })();
   }, [acts]);
@@ -473,10 +492,6 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     [],
   );
 
-  /** While the tour plays on the whole stage, the keys are the tour's. */
-  const touring = showcase.player.state !== null;
-  /** Whether you change the tour's shots here: without a step there is no cycle to film, and a change of Kinora's that waits is answered first. */
-  const shotsChange = canEdit && !viewingWhy && !phone && !touring && timing.cycle > 0 && !camera.waiting;
   useShortcut("splitShot", camera.split, shotsChange);
   // Home goes to the start of the cycle, as in a video editor.
   useShortcut("cycleStart", () => player.seek(0));
@@ -661,8 +676,23 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
             onDrag={
               canChange
                 ? (step, done) => {
-                    setPreview(done ? null : { step, on: saved });
-                    if (done) changeStep(step);
+                    if (done) {
+                      if (dragFrame.current !== null) {
+                        cancelAnimationFrame(dragFrame.current);
+                        dragFrame.current = null;
+                      }
+                      dragPending.current = null;
+                      setPreview(null);
+                      changeStep(step);
+                      return;
+                    }
+                    dragPending.current = { step, on: saved };
+                    if (dragFrame.current === null) {
+                      dragFrame.current = requestAnimationFrame(() => {
+                        dragFrame.current = null;
+                        if (dragPending.current) setPreview(dragPending.current);
+                      });
+                    }
                   }
                 : undefined
             }

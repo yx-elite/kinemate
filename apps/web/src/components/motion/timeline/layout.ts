@@ -166,6 +166,35 @@ export function phaseAt(seconds: number, times: ReadonlyMap<string, StepTime>): 
   return { running, done };
 }
 
+/**
+ * Sorted unique timestamps at which `phaseAt(seconds, times)` can change (`start - EPSILON` and
+ * `end - EPSILON`). Between any two consecutive entries, the running/done sets are guaranteed constant.
+ */
+export function phaseBoundaries(times: ReadonlyMap<string, StepTime>): number[] {
+  const raw: number[] = [];
+  for (const { start, end } of times.values()) {
+    raw.push(start - EPSILON, end - EPSILON);
+  }
+  raw.sort((a, b) => a - b);
+  const unique: number[] = [];
+  for (const value of raw) {
+    if (unique.length === 0 || unique.at(-1) !== value) unique.push(value);
+  }
+  return unique;
+}
+
+/** The half-open interval `[low, high)` around `seconds` within which `phaseAt` stays constant. */
+export function phaseWindow(bounds: readonly number[], seconds: number): { low: number; high: number } {
+  let lo = 0;
+  let hi = bounds.length;
+  while (lo < hi) {
+    const mid = (lo + hi) >>> 1;
+    if (bounds[mid] <= seconds) lo = mid + 1;
+    else hi = mid;
+  }
+  return { low: lo > 0 ? bounds[lo - 1] : -Infinity, high: lo < bounds.length ? bounds[lo] : Infinity };
+}
+
 /** How far apart the ruler's labels stand at least, in pixels. */
 const LABELS_APART = 56;
 

@@ -1,6 +1,6 @@
 import { applyChanges, type MotionFile, motionProblems, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { armsOf, newStep, nextEnd, nudged, phaseAt, removal, rulerMarks, scrollAfterZoom, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, stepsNear, tickEvery, zoomMost } from "./layout";
+import { armsOf, newStep, nextEnd, nudged, phaseAt, phaseBoundaries, phaseWindow, removal, rulerMarks, scrollAfterZoom, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, stepsNear, tickEvery, zoomMost } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -241,6 +241,49 @@ describe("taking a step away", () => {
       const after = applyChanges({ ...motion, steps }, removal(steps, before, "stop-up"));
       expect(timing(after.steps).times.get("lift-up")!.start).toBeCloseTo(before.get("lift-up")!.start, 8);
       expect(motionProblems(after)).toEqual([]);
+    }
+  });
+});
+
+describe("phaseBoundaries and phaseWindow", () => {
+  it("keeps phaseAt constant within every window, including zero-duration steps and exact boundaries", () => {
+    const times = new Map([
+      ["a", { start: 0, end: 1.5 }],
+      ["b", { start: 1.5, end: 1.5 }],
+      ["c", { start: 1.5, end: 3.0 }],
+      ["d", { start: 0.75, end: 2.25 }],
+    ]);
+    const bounds = phaseBoundaries(times);
+    const same = (x: number, y: number) => {
+      const px = phaseAt(x, times);
+      const py = phaseAt(y, times);
+      expect([...px.running].sort()).toEqual([...py.running].sort());
+      expect([...px.done].sort()).toEqual([...py.done].sort());
+    };
+    const samples = [
+      -1,
+      0,
+      0.5,
+      0.75 - 2e-6,
+      0.75 - 1e-6,
+      0.75,
+      1.0,
+      1.5 - 2e-6,
+      1.5 - 1e-6,
+      1.5,
+      1.5 + 1e-6,
+      2.25 - 1e-6,
+      2.25,
+      3.0 - 1e-6,
+      3.0,
+      4.0,
+    ];
+    for (const s of samples) {
+      const win = phaseWindow(bounds, s);
+      expect(s).toBeGreaterThanOrEqual(win.low);
+      expect(s).toBeLessThan(win.high);
+      if (Number.isFinite(win.low)) same(s, win.low);
+      if (Number.isFinite(win.low) && Number.isFinite(win.high)) same(s, (win.low + win.high) / 2);
     }
   });
 });
