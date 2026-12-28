@@ -178,13 +178,15 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const current = followed && followed.run.id !== putAside ? followed : null;
   const going = current !== null && !ended;
   const still = useReducedMotion();
-  /** The things the chat on screen points at so far, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
-  const chatRefs = useMemo(() => refsOf([{ refs: current && chat ? chatRefsOf(chat) : [] }, { refs: sent?.chips?.filter(isRef) }]), [current, chat, sent]);
+  /** The things the chat's saved messages point at. */
+  const savedRefs = useMemo(() => (current && chat ? chatRefsOf(chat) : []), [current, chat]);
+  /** The things the chat on screen points at so far: those, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
+  const chatRefs = useMemo(() => refsOf([{ refs: savedRefs }, { refs: sent?.chips?.filter(isRef) }]), [savedRefs, sent]);
   const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
-  const latest = useRef({ chips, chatRefs });
+  const latest = useRef({ chips, savedRefs });
   useEffect(() => {
-    latest.current = { chips, chatRefs };
-  }, [chips, chatRefs]);
+    latest.current = { chips, savedRefs };
+  }, [chips, savedRefs]);
   // A shot you pointed at is of the tour that was open then. Your message goes with the one that is open now.
   const [pointedIn, setPointedIn] = useState(tour?.open);
   if (pointedIn !== tour?.open) {
@@ -367,7 +369,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         setPutAside(aside);
         if (editing) setUnsentEdit({ chat: current.run.id, turn: edited.turn, words: message });
         else {
-          const box = withSince({ chips, draft: typed }, { chips: latest.current.chips, draft: draftStore.get() }, latest.current.chatRefs);
+          // Without the numbers of the refused message itself: they were given for a turn that never was.
+          const box = withSince({ chips, draft: typed }, { chips: latest.current.chips, draft: draftStore.get() }, latest.current.savedRefs);
           setChips(box.chips);
           draftStore.set(box.draft);
         }
