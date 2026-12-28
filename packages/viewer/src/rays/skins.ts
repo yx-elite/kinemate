@@ -101,15 +101,21 @@ export function createSkins() {
     of(own: MeshStandardMaterial, timber: boolean): Material {
       const { color, map, alphaMap, alphaTest, vertexColors, side, clippingPlanes, transparent } = own;
       const finish = own.userData.finish as Finish | undefined;
+      const fade = (own.userData.kmFade as { value: number } | undefined)?.value;
+      const opaque = own.userData.kmOpaque === true;
       // A beam shows its own light, and what stands behind it.
-      if (finish === "light-beam") return new MeshPhysicalMaterial({ color: 0, specularIntensity: 0, emissive: color, emissiveIntensity: BEAM.glow, transparent: true, opacity: BEAM.cover, side: DoubleSide });
-      // The stretch film round a load, which only the hall has: thin, shiny and a little milky.
-      if (transparent && !finish) return new MeshPhysicalMaterial({ color, roughness: 0.22, transparent: true, opacity: own.opacity, normalMap: made!.creased, normalScale: near(0.5), side: DoubleSide });
-      if (transparent) return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
+      if (finish === "light-beam") return new MeshPhysicalMaterial({ color: 0, specularIntensity: 0, emissive: color, emissiveIntensity: BEAM.glow, transparent: true, opacity: BEAM.cover * (fade ?? 1), side: DoubleSide });
+      const fading = fade !== undefined && fade < 0.99;
+      if (transparent && !(opaque && fade !== undefined)) {
+        // The stretch film round a load, which only the hall has: thin, shiny and a little milky.
+        if (!finish) return new MeshPhysicalMaterial({ color, roughness: 0.22, transparent: true, opacity: own.opacity * (fade ?? 1), normalMap: made!.creased, normalScale: near(0.5), side: DoubleSide });
+        return new MeshPhysicalMaterial({ color: new Color(1, 1, 1).lerp(color, 0.35), transmission: 1, roughness: 0.02, thickness: 0, ior: 1.5, side: DoubleSide });
+      }
       const shown = clippingPlanes ? DoubleSide : side;
+      const fadeProps = fading ? { transparent: true, opacity: fade, side: DoubleSide } : { side: shown };
       // What brings a picture of its own, such as the slots of a rack, lies on it another way than our tiles do.
-      if (map || alphaMap || vertexColors) return new MeshPhysicalMaterial({ color, map, alphaMap, alphaTest, vertexColors, roughness: own.roughness, metalness: own.metalness > 0.55 ? 1 : own.metalness * 0.3, side: shown });
-      return new MeshPhysicalMaterial({ color, side: shown, ...skin(finish, own, timber) });
+      if (map || alphaMap || vertexColors) return new MeshPhysicalMaterial({ color, map, alphaMap, alphaTest, vertexColors, roughness: own.roughness, metalness: own.metalness > 0.55 ? 1 : own.metalness * 0.3, ...fadeProps });
+      return new MeshPhysicalMaterial({ color, ...skin(finish, own, timber), ...fadeProps });
     },
     dispose() {
       for (const picture of Object.values(made ?? {})) picture.dispose();
