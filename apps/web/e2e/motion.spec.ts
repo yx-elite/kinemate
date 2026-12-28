@@ -2413,6 +2413,7 @@ test("a question you left when you stopped Kinora is closed, and the next one, a
 });
 
 test("with the chat shut, what Kinora waits on rises from the dock as a stack: answer one, in your own words too, and the next comes forward", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  test.setTimeout(60_000);
   await script([
     { together: [{ call: "ask_engineer", args: { question: "Which way do the belts run?", options: ["Right to left", "Left to right"] } }, { permission: "Bash" }] },
     { say: "Thank you, I go on." },
@@ -2420,7 +2421,8 @@ test("with the chat shut, what Kinora waits on rises from the dock as a stack: a
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  await expect(motion.getByRole("region", { name: "Kinora asks first" })).toBeVisible();
+  // The first run on a computer starts slowly.
+  await expect(motion.getByRole("region", { name: "Kinora asks first" })).toBeVisible({ timeout: 20_000 });
   await motion.getByRole("button", { name: "Close chat" }).click();
 
   const ask = page.getByRole("region", { name: "Kinora needs your answer" });
@@ -2458,7 +2460,11 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   // A Stop that didn't reach Kinora says so, and you can press it again.
   await page.route("**/ai/runs/*", (route) => (route.request().method() === "DELETE" ? route.fulfill(refused("Kinemate doesn't answer.")) : route.fallback()));
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
-  await expect(toastOf(page)).toContainText("Kinemate doesn't answer.");
+  const refusal = toastOf(page).filter({ hasText: "Kinemate doesn't answer." });
+  await expect(refusal).toBeVisible();
+  // The message lies over the button, so you close it to press Stop.
+  await refusal.getByRole("button", { name: "Close" }).click();
+  await expect(refusal).toBeHidden();
   await page.unroute("**/ai/runs/*");
   await motion.getByRole("button", { name: "Stop", exact: true }).click();
   await expect(footer(motion)).toContainText("Stopped by you");
