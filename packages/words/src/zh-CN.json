@@ -963,6 +963,8 @@
     "notBuilding": "要更改此模块，先在此窗口中开始编辑。",
     "notDeletable": "{{folder}} 已经不是 Kinemate 记录的工作区文件夹。没有删除任何内容。",
     "deleteUnfinished": "部分文件无法删除。关闭正在使用它们的程序，然后手动删除 {{folder}}。",
+    "trashUnavailableTrash": "无法将 {{folder}} 移到废纸篓。没有删除任何内容。",
+    "trashUnavailableRecycleBin": "无法将 {{folder}} 移到回收站。没有删除任何内容。",
     "notAStepFile": "“{{file}}”不是 STEP 文件。先从设计软件中将模型导出为 STEP（.step 或 .stp）。",
     "importCancelled": "导入已取消，没有保存任何内容。",
     "versionNotFound": "没有版本 {{version}}，它可能已被删除。",

@@ -162,6 +162,17 @@ export class DeleteUnfinishedError extends KinemateError {
   }
 }
 
+/** The system Trash or Recycle Bin can't take this folder, so nothing was deleted. */
+export class TrashUnavailableError extends KinemateError {
+  constructor(folder: string, cause?: unknown) {
+    super(
+      "TRASH_UNAVAILABLE",
+      say(process.platform === "win32" ? "errors.trashUnavailableRecycleBin" : "errors.trashUnavailableTrash", { folder }),
+      cause !== undefined ? { cause } : undefined,
+    );
+  }
+}
+
 /** Someone took over this module, so you are no longer its builder. Nothing was written. */
 export class LockLostError extends KinemateError {
   constructor() {

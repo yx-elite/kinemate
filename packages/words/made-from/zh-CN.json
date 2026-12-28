@@ -758,6 +758,8 @@
   "errors.notBuilding": "08d51e8c",
   "errors.notDeletable": "8be68008",
   "errors.deleteUnfinished": "17131624",
+  "errors.trashUnavailableTrash": "adddc55d",
+  "errors.trashUnavailableRecycleBin": "54b47109",
   "errors.notAStepFile": "7b95bc22",
   "errors.importCancelled": "aed65289",
   "errors.versionNotFound": "525d1e78",

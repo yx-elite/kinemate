@@ -9,6 +9,7 @@ import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { isWorkspaceFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { idOnList } from "./recent.ts";
 import { forgetDeleted } from "./settings-store.ts";
+import { moveToTrash } from "./trash.ts";
 
 /**
  * Deletes the module whose lock you hold, with its STEP files, cache, versions and lock, for
@@ -21,20 +22,27 @@ export async function deleteModule(held: HeldLock): Promise<void> {
 }
 
 /**
- * Deletes the workspace folder at `root`, for everyone, and takes it off every list on this computer (`forgetDeleted`),
- * also when some of its files stay behind. The path comes from the recent list, so it deletes only a .kinemate folder
- * that is still the workspace the list knows by this `id`, going by its workspace.json, and fails with
- * `NotDeletableError` otherwise.
+ * Moves the workspace folder at `root` to the system Trash or Recycle Bin under its own name, and
+ * takes it off every list on this computer (`forgetDeleted`). When the Trash can't take the folder,
+ * nothing is deleted and the workspace stays on every list; pass `{ permanent: true }` only after
+ * asking the person to delete it permanently. The path comes from the recent list, so it touches
+ * only a .kinemate folder that is still the workspace the list knows by this `id`, going by its
+ * workspace.json, and fails with `NotDeletableError` otherwise.
  */
-export async function deleteWorkspace(root: string, id: string): Promise<void> {
+export async function deleteWorkspace(root: string, id: string, options: { permanent?: boolean } = {}): Promise<void> {
   const file = isWorkspaceFolder(root) ? await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined) : undefined;
   if (!file || (await idOnList(root, file.id)) !== id) throw new NotDeletableError(root);
-  const hidden = await hideFolder(root);
-  try {
-    await removeHidden(hidden);
-  } finally {
-    await forgetDeleted(id);
+  if (options.permanent) {
+    const hidden = await hideFolder(root);
+    try {
+      await removeHidden(hidden);
+    } finally {
+      await forgetDeleted(id);
+    }
+    return;
   }
+  await moveToTrash(root);
+  await forgetDeleted(id);
 }
 
 /** Renames the folder to a hidden name beside it in one step, so nobody ever opens it half deleted. Gives the hidden folder. */

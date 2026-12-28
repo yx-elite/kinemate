@@ -30,6 +30,8 @@ export const errors = {
   notBuilding: "Start building this module in this window to change it.",
   notDeletable: "{{folder}} is no longer the workspace folder Kinemate knows. Nothing was deleted.",
   deleteUnfinished: "Some files couldn't be deleted. Close any program that uses them, then delete {{folder}} manually.",
+  trashUnavailableTrash: "{{folder}} couldn't be moved to the Trash. Nothing was deleted.",
+  trashUnavailableRecycleBin: "{{folder}} couldn't be moved to the Recycle Bin. Nothing was deleted.",
   notAStepFile: '"{{file}}" is not a STEP file. Export the model from your CAD program as STEP (.step or .stp).',
   importCancelled: "The import was cancelled. Nothing was saved.",
   // `version` is a version's number, such as "v003".
