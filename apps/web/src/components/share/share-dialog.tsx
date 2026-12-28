@@ -123,6 +123,8 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
     <form
       onSubmit={(event) => {
         event.preventDefault();
+        // A recording that failed while it asked must not ask again at once.
+        setConfirmStop(false);
         if (why) share.tryAgain();
         else void save();
       }}

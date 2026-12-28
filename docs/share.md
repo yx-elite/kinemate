@@ -103,7 +103,7 @@ Then the whole video goes to the helper once (`share/video`), which writes it in
 other shared file.
 
 While it records, a click beside the window does nothing. In the first 15 seconds, **Cancel**, X and Escape
-stop the recording at once and leave no file. Once a recording has run for 15 seconds or more, all three ask
+stop the recording at once and leave no file. Once the finished pictures took 15 seconds or more, all three ask
 in the foot (**Stop recording?**, showing the time spent) so a stray click never throws work away; Escape
 answers **Keep going**, and closing the tab also warns.
 

@@ -231,7 +231,8 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
     const { recordFilm } = await import("./record-film");
     const rays = raysSamples !== undefined ? { tracer: await acquireRays(), samples: raysSamples, onFrame: drawPreviewFrame } : undefined;
     job.signal.throwIfAborted();
-    if (!rays) setRaysShown(false);
+    // The last recording's picture must not show until this one has its first.
+    setRaysShown(false);
     busy.current = true;
     try {
       dim.current?.style.setProperty("opacity", "0");

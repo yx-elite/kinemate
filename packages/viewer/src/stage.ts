@@ -2826,6 +2826,9 @@ async function show(src: string, sameMachine: boolean) {
             // The picture has the film's size now: the box's own comes back at once.
             made = { width: 0, height: 0 };
             resize();
+          } else if (made.width !== boxSize.width || made.height !== boxSize.height) {
+            // The box changed its size meanwhile.
+            resize();
           } else {
             look();
           }
