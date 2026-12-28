@@ -15,10 +15,17 @@ export async function tempFolder(label: string): Promise<string> {
   return folder;
 }
 
-/** Each test gets its own settings folder, never your real one. */
+const standInTrash = path.resolve(import.meta.dirname, "..", "test", "stand-in-trash.mjs");
+
+/** Each test gets its own settings folder and stand-in trash, never your real ones. */
 export function useTempHome(): void {
   beforeEach(async () => {
-    process.env.KINEMATE_HOME = await tempFolder("home");
+    const home = await tempFolder("home");
+    process.env.KINEMATE_HOME = home;
+    process.env.KINEMATE_TRASH = standInTrash;
+    process.env.KINEMATE_TRASH_DIR = path.join(home, "trash");
+    delete process.env.KINEMATE_TRASH_FAIL;
+    delete process.env.KINEMATE_TRASH_FAIL_FILE;
   });
 }
 

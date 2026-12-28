@@ -10,18 +10,20 @@ import { useAction } from "@/hooks/use-action";
 
 type Props = {
   title: string;
-  description?: string;
+  description?: ReactNode;
   /** What deleting does, in a sentence or two. */
   children: ReactNode;
   submitLabel: string;
   /** For what can't come back: the red button works only once this name is typed. */
   typeToConfirm?: string;
+  /** Puts focus on Cancel when the dialog opens so a stray Enter never submits. */
+  focusCancel?: boolean;
   /** Deletes, then hands back what to do next, such as closing the dialog. */
   onDelete: () => Promise<() => void>;
 };
 
 /** The inside of a dialog that asks before deleting, with the red delete button. */
-export function DeleteForm({ title, description, children, submitLabel, typeToConfirm, onDelete }: Props) {
+export function DeleteForm({ title, description, children, submitLabel, typeToConfirm, focusCancel, onDelete }: Props) {
   const action = useAction();
   const [typed, setTyped] = useState("");
   const confirmed = typeToConfirm === undefined || typed.trim() === typeToConfirm;
@@ -42,7 +44,7 @@ export function DeleteForm({ title, description, children, submitLabel, typeToCo
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>
       </DialogSheet>
-      <FormFooter submitLabel={submitLabel} disabled={action.pending || !confirmed} destructive />
+      <FormFooter submitLabel={submitLabel} disabled={action.pending || !confirmed} destructive focusCancel={focusCancel} />
     </form>
   );
 }
