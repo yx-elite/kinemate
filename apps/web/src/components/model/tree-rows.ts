@@ -26,6 +26,10 @@ export type TreeRow = {
   open: boolean;
   /** The row this one sits inside, or null at the top. */
   parent: string | null;
+  /** Index of the parent row in the visible rows array, or -1 at the top. */
+  parentAt: number;
+  /** Index of the enclosing fasteners row in the visible rows array, or -1 when not inside one. */
+  fastenerAt: number;
 };
 
 /** One node, or several copies of one design. */
@@ -99,26 +103,29 @@ export function visibleRows(index: TreeIndex, open: ReadonlySet<string>, keep?: 
           const nodes = entry.nodes.filter((node) => keep.has(node.path));
           return nodes.length ? [{ ...entry, nodes }] : [];
         });
-  const add = (all: Entry[], depth: number, parent: string | null) => {
-    for (const entry of kept(all)) {
+  const add = (all: Entry[], depth: number, parent: string | null, parentAt: number, fastenerAt: number, alreadyKept = false) => {
+    const entries = alreadyKept ? all : kept(all);
+    for (const entry of entries) {
+      const at = rows.length;
       if (entry.kind === "fasteners") {
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: t("model.tree.fasteners"), kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent });
-        if (isOpen) add(entry.entries, depth + 1, entry.key);
+        rows.push({ key: entry.key, path: null, paths: entry.paths, depth, label: t("model.tree.fasteners"), kind: "part", copies: entry.paths.length, fasteners: true, inside: 0, canOpen: true, open: isOpen, parent, parentAt, fastenerAt });
+        if (isOpen) add(entry.entries, depth + 1, entry.key, at, at, true);
       } else if (entry.kind === "copies") {
         const [first] = entry.nodes;
         const isOpen = open.has(entry.key);
-        rows.push({ key: entry.key, path: null, paths: entry.nodes.map((node) => node.path), depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, fasteners: false, inside: 0, canOpen: true, open: isOpen, parent });
-        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key);
+        rows.push({ key: entry.key, path: null, paths: entry.nodes.map((node) => node.path), depth, label: designName(first.name), kind: first.kind, copies: entry.nodes.length, fasteners: false, inside: 0, canOpen: true, open: isOpen, parent, parentAt, fastenerAt });
+        if (isOpen) add(entry.nodes.map((node) => ({ kind: "node", node })), depth + 1, entry.key, at, fastenerAt, true);
       } else {
         const inside = index.children.get(entry.node.path) ?? [];
-        const isOpen = keep === undefined ? open.has(entry.node.path) : kept(inside).length > 0;
-        rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, fasteners: false, inside: depth === 0 && alone ? 0 : (index.inside.get(entry.node.path) ?? 0), canOpen: inside.length > 0, open: isOpen, parent });
-        if (isOpen) add(inside, depth + 1, entry.node.path);
+        const shownInside = keep === undefined ? inside : kept(inside);
+        const isOpen = keep === undefined ? open.has(entry.node.path) : shownInside.length > 0;
+        rows.push({ key: entry.node.path, path: entry.node.path, paths: [entry.node.path], depth, label: entry.node.name, kind: entry.node.kind, copies: 1, fasteners: false, inside: depth === 0 && alone ? 0 : (index.inside.get(entry.node.path) ?? 0), canOpen: inside.length > 0, open: isOpen, parent, parentAt, fastenerAt });
+        if (isOpen) add(shownInside, depth + 1, entry.node.path, at, fastenerAt, true);
       }
     }
   };
-  add(index.tops, 0, null);
+  add(index.tops, 0, null, -1, -1);
   return rows;
 }
 
@@ -214,9 +221,9 @@ export function stuckRows(rows: readonly TreeRow[], ends: readonly number[], top
     const under = Math.floor((top + stuck.length * height) / height);
     if (under >= to) return stuck;
     const depth = stuck.length;
-    // The row at this depth it is, or is inside. Its rows lie between the ones that stay already.
+    // Walk directly up parent pointers in O(depth) to find the ancestor at `depth`.
     let at = Math.min(under, rows.length - 1);
-    while (at > from && rows[at].depth > depth) at -= 1;
+    while (at > from && rows[at].depth > depth && rows[at].parentAt >= from) at = rows[at].parentAt;
     if (rows[at].depth !== depth || !rows[at].open || at * height >= top + depth * height) return stuck;
     const y = depth * height;
     stuck.push({ at, y: Math.min(y, ends[at] * height - top - height) });

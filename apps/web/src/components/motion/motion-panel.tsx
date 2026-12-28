@@ -38,11 +38,11 @@ import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
-import { barMoves, DockNews, type Mention, PromptBar } from "./prompt-bar";
+import { barMoves, createDraftStore, DockNews, type Mention, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
-import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, withSince } from "./refs";
+import { type Asked, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -143,14 +143,12 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * what came before it.
    */
   const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; chips?: Chosen[] }>();
-  const [draft, setDraft] = useState("");
+  const draftStore = useMemo(() => createDraftStore(), []);
   /** The steps, the shots and the numbered things your next message is about, chosen on the timeline, the part menu or the @ list. */
   const [chips, setChips] = useState<Chosen[]>([]);
   /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
   const [lit, setLit] = useState<number | null>(null);
   const [startError, setStartError] = useState<string>();
-  /** A message that couldn't be sent, on its way back to the box, where you may have written on since. */
-  const [refused, setRefused] = useState<{ chips: Chosen[]; draft: string }>();
   /** The new words of a message you edited, when they couldn't be sent: its box opens again with them. */
   const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
   const [choice, changeChoice] = useAgentChoice();
@@ -183,12 +181,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The things the chat on screen points at so far, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
   const chatRefs = useMemo(() => refsOf([{ refs: current && chat ? chatRefsOf(chat) : [] }, { refs: sent?.chips?.filter(isRef) }]), [current, chat, sent]);
   const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
-  if (refused) {
-    const box = withSince(refused, { chips, draft }, chatRefs);
-    setRefused(undefined);
-    setChips(box.chips);
-    setDraft(box.draft);
-  }
+  const latest = useRef({ chips, chatRefs });
+  useEffect(() => {
+    latest.current = { chips, chatRefs };
+  }, [chips, chatRefs]);
   // A shot you pointed at is of the tour that was open then. Your message goes with the one that is open now.
   const [pointedIn, setPointedIn] = useState(tour?.open);
   if (pointedIn !== tour?.open) {
@@ -301,7 +297,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       focusBox();
     },
     write(words) {
-      setDraft(words);
+      draftStore.set(words);
       setPage({ kind: "now" });
       showBox();
       focusBox();
@@ -343,7 +339,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined || sent || (going && !editing) || (!find && !words)) return;
-    const typed = draft;
+    const typed = draftStore.get();
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
     // An edited message is sent again with what it was about: the chips above the bar belong to the message you write now.
@@ -356,7 +352,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
     setPage({ kind: "now" });
-    if (!editing) setDraft("");
+    if (!editing) draftStore.set("");
     if (!open) openChat();
     // The 3D view may still have to look along the tour, which holds the page up: your message shows first.
     const start = async () => {
@@ -370,16 +366,20 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         setSent(undefined);
         setPutAside(aside);
         if (editing) setUnsentEdit({ chat: current.run.id, turn: edited.turn, words: message });
-        else setRefused({ chips, draft: typed });
+        else {
+          const box = withSince({ chips, draft: typed }, { chips: latest.current.chips, draft: draftStore.get() }, latest.current.chatRefs);
+          setChips(box.chips);
+          draftStore.set(box.draft);
+        }
         setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
       },
     );
   };
   const newChat = () => {
     // A new chat counts from 1 again: the chips that wait and your words are numbered anew.
-    const settled = settle(chips, [], draft);
+    const settled = settle(chips, [], draftStore.get());
     setChips(settled.chips);
-    setDraft(settled.draft);
+    draftStore.set(settled.draft);
     setPutAside(current?.run.id);
     setSent(undefined);
     setStartError(undefined);
@@ -419,24 +419,30 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The @ list: the belts and groups whose name has what you typed, then the parts, those that start with it first. */
   const mentionsFor = (typed: string): Mention[] => {
     const asked = typed.toLowerCase();
-    const has = (name: string) => name.toLowerCase().includes(asked);
-    const first = <Named extends { name: string }>(named: readonly Named[]) => [...named.filter((one) => one.name.toLowerCase().startsWith(asked)), ...named.filter((one) => has(one.name) && !one.name.toLowerCase().startsWith(asked))];
-    const movers: Mention[] = [
-      ...first(motion?.groups ?? []).map((group) => ({ thing: { mover: group.id, words: group.name }, kind: t("chat.box.things.movingGroup") })),
-      ...first(motion?.belts ?? []).map((belt) => ({ thing: { mover: belt.id, words: belt.name }, kind: t("chat.box.things.belt") })),
-    ];
-    const parts: Mention[] = first(listed ?? []).map((part) => ({ thing: { path: part.path, words: part.name }, kind: t(`chat.box.things.${part.kind}`) }));
-    return [...movers, ...parts].slice(0, MOST_MENTIONS).map((found) => ({ ...found, n: allRefs.find((ref) => thingKey(ref) === thingKey(found.thing))?.n }));
+    const out: Mention[] = [];
+    for (const group of topMatches(motion?.groups ?? [], asked, MOST_MENTIONS)) {
+      out.push({ thing: { mover: group.id, words: group.name }, kind: t("chat.box.things.movingGroup") });
+    }
+    if (out.length < MOST_MENTIONS) {
+      for (const belt of topMatches(motion?.belts ?? [], asked, MOST_MENTIONS - out.length)) {
+        out.push({ thing: { mover: belt.id, words: belt.name }, kind: t("chat.box.things.belt") });
+      }
+    }
+    if (out.length < MOST_MENTIONS) {
+      for (const part of topMatches(listed ?? [], asked, MOST_MENTIONS - out.length)) {
+        out.push({ thing: { path: part.path, words: part.name }, kind: t(`chat.box.things.${part.kind}`) });
+      }
+    }
+    return out.map((found) => ({ ...found, n: allRefs.find((ref) => thingKey(ref) === thingKey(found.thing))?.n }));
   };
   const bar = (where: "card" | "dock") => (
     <PromptBar
-      text={draft}
-      onText={setDraft}
+      draft={draftStore}
       busy={going}
       where={where}
       asks={current && ended ? "followUp" : "first"}
       error={startError}
-      onSend={() => send(messageOf(draft))}
+      onSend={() => send(messageOf(draftStore.get()))}
       onStop={run.stop}
       choice={choice}
       onChoice={changeChoice}
@@ -461,6 +467,28 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const asking = followed !== undefined && canEdit;
   /** Whether the dock shows the bar now, not news of Kinora's run. */
   const docksBar = canEdit && !going && !(fresh && chat?.end);
+
+  /** What waits at the bottom of the stage while the card is shut. */
+  const docked = () => {
+    if (going) {
+      return (
+        <div className="flex w-full flex-col items-center gap-2">
+          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+        </div>
+      );
+    }
+    if (fresh && chat?.end) {
+      const bad = chat.end.end !== "done";
+      const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
+      const words = bad ? endText(chat.end.end) : t(handedInNow ? "chat.news.foundMoves" : "chat.news.done");
+      return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
+    }
+    if (canEdit) return bar("dock");
+    if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
+    // Only the builder asks, but the way into the chat always stands there.
+    return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("common.chat")} onOpen={openChat} />;
+  };
 
   return (
     <RefsProvider value={refsShown}>
@@ -545,7 +573,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 <Thinking words={t("chat.status.starting")} />
               </>
             )}
-            {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draft.trim(), find: true })} /> : <OnlyBuilder />)}
+            {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draftStore.get().trim(), find: true })} /> : <OnlyBuilder />)}
             {looked && followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
           </ChatScroll>
           {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
@@ -557,28 +585,6 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     </div>
     </RefsProvider>
   );
-
-  /** What waits at the bottom of the stage while the card is shut. */
-  function docked() {
-    if (going) {
-      return (
-        <div className="flex w-full flex-col items-center gap-2">
-          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
-        </div>
-      );
-    }
-    if (fresh && chat?.end) {
-      const bad = chat.end.end !== "done";
-      const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
-      const words = bad ? endText(chat.end.end) : t(handedInNow ? "chat.news.foundMoves" : "chat.news.done");
-      return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
-    }
-    if (canEdit) return bar("dock");
-    if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
-    // Only the builder asks, but the way into the chat always stands there.
-    return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("common.chat")} onOpen={openChat} />;
-  }
 }
 
 /** A list of words kept on this browser as JSON, or none when it is missing or broken. */

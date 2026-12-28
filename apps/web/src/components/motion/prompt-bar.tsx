@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState } from "react";
+import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { Button } from "@/components/ui/button";
 import { itemClass } from "@/components/ui/dropdown-menu";
@@ -120,9 +120,36 @@ function flow(bar: HTMLElement, { frame: from, corner: fromCorner }: { frame: DO
   bar.animate([{ opacity: 0 }, { opacity: 0, offset: 0.72 }, { opacity: 1 }], { duration: ms + 100 });
 }
 
+/** Holds the chat draft above both PromptBar mount sites (card + dock) so typing doesn't re-render MotionPanel or ChatSteps. */
+export type DraftStore = {
+  get: () => string;
+  set: (next: string) => void;
+  subscribe: (hear: () => void) => () => void;
+};
+
+export function createDraftStore(initial = ""): DraftStore {
+  let value = initial;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => value,
+    set(next: string) {
+      if (next === value) return;
+      value = next;
+      for (const hear of listeners) hear();
+    },
+    subscribe(hear: () => void) {
+      listeners.add(hear);
+      return () => void listeners.delete(hear);
+    },
+  };
+}
+
+function useDraft(draft: DraftStore): string {
+  return useSyncExternalStore(draft.subscribe, draft.get, draft.get);
+}
+
 type Props = {
-  text: string;
-  onText: (text: string) => void;
+  draft: DraftStore;
   /** A run goes on: the arrow turns into Stop. */
   busy: boolean;
   /** On the stage's dock, or at the foot of the chat card. */
@@ -190,7 +217,9 @@ function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ text, onText, busy, where, asks, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+  const text = useDraft(draft);
+  const onText = draft.set;
   const ref = useRef<HTMLFormElement>(null);
   const box = useRef<HTMLTextAreaElement>(null);
   const listId = useId();
@@ -246,11 +275,12 @@ export function PromptBar({ text, onText, busy, where, asks, error, onSend, onSt
   // The caret goes there as soon as the words are in the box, before the next key: later, a quick key would land in the wrong place.
   const caretNext = useRef<number | null>(null);
   /** Writes `next` in the box, with the caret after its first `end` letters. */
-  const write = (next: string, end = next.length) => {
+  const write = (next: string, end?: number) => {
+    const to = end ?? next.length;
     onText(next);
-    setCaret(end);
+    setCaret(to);
     setActive(0);
-    caretNext.current = end;
+    caretNext.current = to;
   };
   useLayoutEffect(() => {
     if (caretNext.current === null) return;

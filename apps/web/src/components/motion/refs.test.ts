@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, withSince } from "./refs";
+import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, topMatches, withSince } from "./refs";
 
 const pallet = { path: "/line/Pallet:6", words: "Pallet:6" };
 const stopper = { mover: "stop1", words: "Stopper 1" };
@@ -52,5 +52,13 @@ describe("numbers of the things a chat points at", () => {
     expect(pathsOf(pallet, motion)).toEqual(["/line/Pallet:6"]);
     expect(pathsOf(stopper, motion)).toEqual(["/line/Rod:1", "/line/Head:1"]);
     expect(pathsOf(stopper, null)).toEqual([]);
+  });
+
+  it("matches prefixes before substrings up to the limit, preserving input order", () => {
+    const items = ["Sub Belt 1", "Belt A", "My Belt 2", "belt b", "Other", "Belt C", "Sub Belt 3"].map((name) => ({ name }));
+    expect(topMatches(items, "belt", 4).map((x) => x.name)).toEqual(["Belt A", "belt b", "Belt C", "Sub Belt 1"]);
+    expect(topMatches(items, "belt", 2).map((x) => x.name)).toEqual(["Belt A", "belt b"]);
+    expect(topMatches(items, "xyz", 4)).toEqual([]);
+    expect(topMatches(items, "belt", 0)).toEqual([]);
   });
 });

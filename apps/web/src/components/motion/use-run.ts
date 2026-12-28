@@ -24,34 +24,70 @@ const afterEdits: typeof api.post = async (...asked) => {
 /** How long the page waits before it asks again after the helper didn't answer. */
 const RETRY_MS = 2000;
 
+/** Waits until the document becomes visible again, or until `signal` aborts. */
+function waitUntilShown(signal: AbortSignal): Promise<void> {
+  if (!document.hidden || signal.aborted) return Promise.resolve();
+  return new Promise<void>((resolve) => {
+    const done = () => {
+      document.removeEventListener("visibilitychange", onChange);
+      signal.removeEventListener("abort", done);
+      resolve();
+    };
+    const onChange = () => {
+      if (!document.hidden) done();
+    };
+    document.addEventListener("visibilitychange", onChange);
+    signal.addEventListener("abort", done, { once: true });
+  });
+}
+
+const sameRun = (a: NonNullable<RunNews["run"]>, b: NonNullable<RunNews["run"]>) => JSON.stringify(a) === JSON.stringify(b);
+
 /**
  * Follows the module's run on this computer: the helper holds each question up to 25 s until
  * something happens, so news shows at once without asking again and again. A reload starts again
- * from the first event, and never stops the run. Undefined until the first answer.
+ * from the first event, and never stops the run. Pauses while the tab is hidden and refreshes
+ * immediately when shown again. Undefined until the first answer.
  */
 export function useRun(workspaceId: string, moduleId: string) {
   const [followed, setFollowed] = useState<Followed>();
   const route = moduleApi(workspaceId, moduleId, "ai/runs/current");
   useEffect(() => {
     const stop = new AbortController();
-    let known: { id: string; next: number } | undefined;
+    let firstNullPending = true;
+    let known: { id: string; next: number; run: NonNullable<RunNews["run"]> } | undefined;
     // The first question answers at once, so the card shows straight away. The ones after it wait for news.
-    let first = true;
+    let immediate = true;
     void (async () => {
       while (!stop.signal.aborted) {
-        const asked = new URLSearchParams({ ...(!first && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }) });
+        if (document.hidden) {
+          await waitUntilShown(stop.signal);
+          if (stop.signal.aborted) return;
+          immediate = true;
+        }
+        const asked = new URLSearchParams({ ...(!immediate && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }) });
         const news = await api.get(`${route}?${asked}`, RunNews, stop.signal).catch(() => undefined);
         if (stop.signal.aborted) return;
         if (!news) {
           await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
           continue;
         }
-        first = false;
+        immediate = false;
         const { run, events, next } = news;
-        if (!run) setFollowed(null);
-        else if (known?.id === run.id) setFollowed((before) => before && { run, events: [...before.events, ...events] });
-        else setFollowed({ run, events });
-        known = run ? { id: run.id, next } : undefined;
+        if (!run) {
+          if (known !== undefined || firstNullPending) {
+            firstNullPending = false;
+            setFollowed(null);
+          }
+        } else if (known?.id === run.id) {
+          if (events.length > 0 || !sameRun(known.run, run)) {
+            setFollowed((before) => before && { run, events: events.length === 0 ? before.events : [...before.events, ...events] });
+          }
+        } else {
+          firstNullPending = false;
+          setFollowed({ run, events });
+        }
+        known = run ? { id: run.id, next, run } : undefined;
       }
     })();
     return () => stop.abort();

@@ -66,14 +66,20 @@ function useEnds(box: HTMLDivElement | null, watch: boolean | undefined, stick: 
   const atBottom = useRef(true);
   useEffect(() => {
     if (!box || !watch) return;
+    let last = box.scrollTop;
     const measure = () => {
       const top = box.scrollTop <= NEAR;
       const bottom = box.scrollHeight - box.scrollTop - box.clientHeight <= NEAR;
-      atBottom.current = bottom;
+      // Content that grew since our own scroll is no reason to let go: only a scroll up is.
+      if (bottom || box.scrollTop < last) atBottom.current = bottom;
+      last = box.scrollTop;
       setEnds((before) => (before.top === top && before.bottom === bottom ? before : { top, bottom }));
     };
     const grown = () => {
-      if (stick && atBottom.current) box.scrollTop = box.scrollHeight;
+      if (stick && atBottom.current) {
+        box.scrollTop = box.scrollHeight;
+        last = box.scrollTop;
+      }
       measure();
     };
     measure();
@@ -81,8 +87,15 @@ function useEnds(box: HTMLDivElement | null, watch: boolean | undefined, stick: 
     const sizes = new ResizeObserver(grown);
     sizes.observe(box);
     for (const child of box.children) sizes.observe(child);
-    const changes = new MutationObserver(grown);
-    changes.observe(box, { childList: true, subtree: true, characterData: true });
+    // Watch only direct children so 10 Hz text ticks inside subtrees don't trigger layout reflows; ResizeObserver catches size changes.
+    const changes = new MutationObserver((records) => {
+      for (const record of records) {
+        for (const node of record.addedNodes) if (node instanceof Element) sizes.observe(node);
+        for (const node of record.removedNodes) if (node instanceof Element) sizes.unobserve(node);
+      }
+      grown();
+    });
+    changes.observe(box, { childList: true });
     return () => {
       box.removeEventListener("scroll", measure);
       sizes.disconnect();

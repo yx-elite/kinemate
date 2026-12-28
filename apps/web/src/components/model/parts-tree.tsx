@@ -39,12 +39,8 @@ const NO_PATHS: readonly string[] = [];
 
 /** Whether row number `at` is inside a row of fasteners that are all hidden. */
 function hiddenWithFasteners(rows: readonly TreeRow[], at: number, isHidden: (path: string) => boolean) {
-  for (let up = rows[at].parent; up !== null; at -= 1) {
-    if (rows[at].key !== up) continue;
-    if (rows[at].fasteners) return rows[at].paths.every(isHidden);
-    up = rows[at].parent;
-  }
-  return false;
+  const fastener = rows[at].fastenerAt;
+  return fastener >= 0 && rows[fastener].paths.every(isHidden);
 }
 
 /** Whether the sub-assembly the part at `path` sits in is hidden. A top row sits in none. */
@@ -561,17 +557,18 @@ function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...fac
  * transform and opacity only, so it stays smooth beside a 3D view. A search changes the rows at once.
  */
 function useRowGlide(box: RefObject<HTMLElement | null>, rows: readonly TreeRow[], glides: number, high: number, still: boolean) {
-  const was = useRef<{ glides: number; places: Map<string, number> }>(undefined);
+  const was = useRef<{ glides: number; rows: readonly TreeRow[] }>(undefined);
   useLayoutEffect(() => {
     const before = was.current;
-    was.current = { glides, places: new Map(rows.map((row, at) => [row.key, at])) };
+    was.current = { glides, rows };
     if (!before || before.glides === glides || still || !box.current) return;
-    const { places } = was.current;
+    const prior = new Map(before.rows.map((row, at) => [row.key, at]));
+    const places = new Map(rows.map((row, at) => [row.key, at]));
     // A row from far out of sight comes from just past the edge, not from thousands of rows away.
     const furthest = window.innerHeight / 2;
     for (const element of box.current.querySelectorAll<HTMLElement>("[data-row]")) {
       const now = places.get(element.dataset.row!);
-      const then = before.places.get(element.dataset.row!);
+      const then = prior.get(element.dataset.row!);
       if (now === undefined || now === then) continue;
       if (then === undefined) {
         element.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 220, delay: 60, easing: "ease-out", fill: "backwards" });

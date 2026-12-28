@@ -136,3 +136,52 @@ test("says what moves the parts a belt or group names, and nothing for those ins
   expect(["Line/Frame:1", "Line/Motor:1", "Line/Belt:1", "Line/Frame:1/Rail:1", "Line"].map(kindOf)).toEqual(["slide", "turn", "belt", undefined, undefined]);
   expect(moverKinds(null)("Line")).toBeUndefined();
 });
+
+test("sets parentAt and fastenerAt indices accurately and matches linear stuckRows on a wide nested tree", () => {
+  const open = ["Line", "Line/Frame:1", "Line/Bag:1"];
+  const fastenersRow = rowsOf(open).find((row) => row.fasteners)!;
+  const expanded = rowsOf([...open, fastenersRow.key]);
+  const fIndex = expanded.findIndex((row) => row.fasteners);
+  expect(expanded[0].parentAt).toBe(-1);
+  expect(expanded[0].fastenerAt).toBe(-1);
+  for (let i = 1; i < expanded.length; i++) {
+    expect(expanded[expanded[i].parentAt].key).toBe(expanded[i].parent);
+  }
+  const insideFasteners = expanded.filter((row) => row.parent === fastenersRow.key);
+  expect(insideFasteners.length).toBeGreaterThan(0);
+  expect(insideFasteners.every((row) => row.fastenerAt === fIndex)).toBe(true);
+  expect(expanded.filter((row) => row.parent !== fastenersRow.key).every((row) => row.fastenerAt === -1)).toBe(true);
+
+  // Build a wider nested tree and compare O(depth) stuckRows against the reference linear scan at every offset.
+  const wideNodes: TreeNode[] = [node("Root", "#r", "assembly")];
+  const openAll = new Set(["Root"]);
+  for (let g = 0; g < 12; g++) {
+    const sub = `Root/Sub${g}:1`;
+    wideNodes.push(node(sub, `#s${g}`, "assembly"));
+    openAll.add(sub);
+    for (let p = 0; p < 20; p++) wideNodes.push(node(`${sub}/Part${p}:1`, `#p${g}-${p}`));
+  }
+  const wideRows = visibleRows(indexTree(wideNodes), openAll);
+  const wideEnds = rowEnds(wideRows);
+  const stuckLinear = (scrollY: number, rowHeight: number) => {
+    const out: { at: number; y: number }[] = [];
+    if (scrollY <= 0) return out;
+    let lo = 0;
+    let hi = wideRows.length;
+    for (;;) {
+      const level = out.length;
+      const idx = Math.floor((scrollY + level * rowHeight) / rowHeight);
+      if (idx >= hi) return out;
+      let cursor = Math.min(idx, wideRows.length - 1);
+      while (cursor > lo && wideRows[cursor].depth > level) cursor--;
+      const row = wideRows[cursor];
+      if (row.depth !== level || !row.open || cursor * rowHeight >= scrollY + level * rowHeight) return out;
+      out.push({ at: cursor, y: Math.min(level * rowHeight, wideEnds[cursor] * rowHeight - scrollY - rowHeight) });
+      lo = cursor + 1;
+      hi = wideEnds[cursor];
+    }
+  };
+  for (let top = 0; top < wideRows.length * 10; top += 13) {
+    expect(stuckRows(wideRows, wideEnds, top, 10)).toEqual(stuckLinear(top, 10));
+  }
+});
