@@ -156,13 +156,14 @@ test("removing a workspace from the list keeps its folder", { tag: ["@home"] }, 
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 });
 
-const trashName = process.platform === "win32" ? "Recycle Bin" : "Trash";
+const trashNameOf = async (page: Page) => ((await page.evaluate(() => navigator.userAgent.includes("Windows"))) ? "Recycle Bin" : "Trash");
 
 test("a workspace is deleted from its card menu once its name is typed", { tag: ["@home"] }, async ({ page, request, baseURL }) => {
   await rm(testTrashDir, { recursive: true, force: true });
   const workspace = await makeWorkspace(request, baseURL!, "Old line");
   await send(request, baseURL!, "POST", `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   await page.goto("/");
+  const trashName = await trashNameOf(page);
   await main(page).getByRole("button", { name: "More actions for Old line" }).click();
   await page.getByRole("menuitem", { name: "Delete workspace" }).click();
 
@@ -183,6 +184,7 @@ test("when Trash is unavailable, deleting a workspace keeps it until permanent d
   await writeFile(fakeTrashFail, "unavailable");
   try {
     await page.goto("/");
+    const trashName = await trashNameOf(page);
     const askToDelete = async () => {
       await main(page).getByRole("button", { name: "More actions for Network job" }).click();
       await page.getByRole("menuitem", { name: "Delete workspace" }).click();
