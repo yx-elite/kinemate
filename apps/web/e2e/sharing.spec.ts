@@ -4,7 +4,7 @@ import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
 import { type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { type Browser, expect, type Page, test } from "@playwright/test";
+import { type Browser, chromium, expect, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
 import { testHome } from "../playwright.config";
 import { ask, choose, freshLine, openAndBuild, ready, reportGraphics } from "./helpers";
@@ -163,19 +163,36 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   });
 });
 
+/** Reads codec, pixel size, packet count and duration of a saved MP4 in `exports/`. */
+async function videoStats(name: string) {
+  const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), name)), formats: ALL_FORMATS });
+  try {
+    const track = (await film.getPrimaryVideoTrack())!;
+    return { codec: await track.getCodec(), width: await track.getDisplayWidth(), height: await track.getDisplayHeight(), packets: (await track.computePacketStats()).packetCount, duration: await film.computeDuration() };
+  } finally {
+    film.dispose();
+  }
+}
+
+/** Opens the Share window on the Video tab and chooses `camera`. */
+async function openVideo(page: Page, camera: string) {
+  await openShare(page);
+  const share = shareWindow(page);
+  const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
+  await pick("Video");
+  await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
+  await page.getByRole("menuitemradio", { name: camera }).click();
+  return { share, pick };
+}
+
 test("a video of the cycle is recorded picture by picture, and a stray click doesn't stop it", { tag: ["@sharing"] }, async ({ page }) => {
   // A computer without a graphics chip takes a while for each picture.
   test.setTimeout(180_000);
   await importConveyor(page);
   await giveMotion();
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-  await openShare(page);
-  const share = shareWindow(page);
-  const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
-  await pick("Video");
+  const { share, pick } = await openVideo(page, "Drive end");
   await pick("1:1");
-  await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
-  await page.getByRole("menuitemradio", { name: "Drive end" }).click();
   // Long enough for a stray click to come while it records.
   await pick("3 cycles");
   await share.getByRole("button", { name: "Advanced" }).click();
@@ -213,13 +230,9 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   expect(stood).not.toBe("Frame 144 of 144");
   await sight(false);
   await expect(share.getByText("Infeed.mp4")).toBeVisible({ timeout: 120_000 });
-
-  const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), "Infeed.mp4")), formats: ALL_FORMATS });
-  const track = (await film.getPrimaryVideoTrack())!;
-  expect([await track.getCodec(), await track.getDisplayWidth(), await track.getDisplayHeight()]).toEqual(["avc", 1080, 1080]);
-  expect((await track.computePacketStats()).packetCount).toBe(144);
-  expect(await film.computeDuration()).toBeCloseTo(6, 2);
-  film.dispose();
+  const saved = await videoStats("Infeed.mp4");
+  expect([saved.codec, saved.width, saved.height, saved.packets]).toEqual(["avc", 1080, 1080, 144]);
+  expect(saved.duration).toBeCloseTo(6, 2);
 });
 
 test("someone who only watches opens another tour, can't change any, and picks it for a video", { tag: ["@sharing", "@motion"] }, async ({ page, browser }) => {
@@ -409,22 +422,21 @@ test("the Share window says why a machine can't be shared yet, in place of the p
   await expect(shareWindow(page).getByRole("button", { name: "Try again" })).toBeEnabled();
 });
 
-test.describe("ray traced video", () => {
-  test.use({ launchOptions: { channel: "chromium", args: ["--use-gl=angle", "--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"] } });
-
-  test("@local a short film is estimated, saved as a ray traced MP4, and asks before stopping a longer one", { tag: ["@local", "@sharing", "@look"] }, async ({ page }) => {
-    test.setTimeout(120_000);
+test("@local a short film is estimated, saved as a ray traced MP4, and asks before stopping a longer one", { tag: ["@local", "@sharing", "@look"] }, async ({ baseURL }) => {
+  test.setTimeout(120_000);
+  const gpuBrowser = await chromium.launch({
+    channel: "chromium",
+    args: ["--use-gl=angle", "--use-angle=metal", "--enable-unsafe-webgpu", "--ignore-gpu-blocklist"],
+  });
+  try {
+    const context = await gpuBrowser.newContext({ baseURL });
+    const page = await context.newPage();
     await importConveyor(page);
     await giveMotion(undefined, 0.25);
     await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
-    await openShare(page);
-    const share = shareWindow(page);
-    const pick = (name: string) => share.getByRole("radio", { name, exact: true }).click();
-    await pick("Video");
+    const { share, pick } = await openVideo(page, "Drive end");
     await share.getByRole("button", { name: /^Visual style: / }).click();
     await page.getByRole("menuitemradio", { name: "Ray traced" }).click();
-    await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
-    await page.getByRole("menuitemradio", { name: "Drive end" }).click();
     await pick("1:1");
     await share.getByRole("button", { name: "Advanced" }).click();
     await expect(share.getByRole("radiogroup", { name: "Quality" })).toBeVisible();
@@ -434,19 +446,12 @@ test.describe("ray traced video", () => {
 
     await share.getByRole("button", { name: "Save video" }).click();
     await expect(share.getByText("Infeed.mp4")).toBeVisible({ timeout: 60_000 });
-    const film = new Input({ source: new FilePathSource(path.join(exportsFolder(), "Infeed.mp4")), formats: ALL_FORMATS });
-    const track = (await film.getPrimaryVideoTrack())!;
-    expect([await track.getCodec(), await track.getDisplayWidth(), await track.getDisplayHeight()]).toEqual(["avc", 1080, 1080]);
-    expect((await track.computePacketStats()).packetCount).toBe(6);
-    film.dispose();
+    expect(await videoStats("Infeed.mp4")).toMatchObject({ codec: "avc", width: 1080, height: 1080, packets: 6 });
 
     // A longer recording asks once it has run for 15 s; Escape answers Keep going, Stop recording drops it.
     await share.getByRole("button", { name: "Done" }).click();
     await expect(share).toHaveCount(0);
-    await openShare(page);
-    await pick("Video");
-    await share.getByRole("button", { name: "Camera: Showcase tour" }).click();
-    await page.getByRole("menuitemradio", { name: "Drive end" }).click();
+    await openVideo(page, "Drive end");
     await pick("3 cycles");
     await share.getByRole("button", { name: "Advanced" }).click();
     await pick("60");
@@ -472,5 +477,7 @@ test.describe("ray traced video", () => {
     await share.getByRole("button", { name: "Stop recording" }).click();
     await expect(share.getByRole("button", { name: "Save video" })).toBeVisible({ timeout: 10_000 });
     expect(await readdir(exportsFolder())).toEqual(["Infeed.mp4"]);
-  });
+  } finally {
+    await gpuBrowser.close();
+  }
 });
