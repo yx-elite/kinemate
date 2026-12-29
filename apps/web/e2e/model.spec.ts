@@ -666,6 +666,15 @@ async function onLookPage(page: Page) {
   };
 }
 
+/** The Materials tab of the Look page, once its list shows. */
+async function onMaterials(page: Page) {
+  const { pick } = await onLookPage(page);
+  await pick("Materials");
+  const list = lookPanel(page).getByRole("list", { name: "Materials" });
+  await expect(list.getByRole("listitem").first()).toBeVisible();
+  return { pick, list, savedMaterials: async () => (await savedLook()).materials };
+}
+
 test("a Look change is kept when you save a version or close the window right after it, though it is saved a moment later", { tag: ["@look", "@versions"] }, async ({ page }) => {
   const { savedBackground, pick } = await onLookPage(page);
   await pick("Scene");
@@ -894,13 +903,8 @@ test("undo and redo step through look changes, by button and by key, and the loo
 });
 
 test("the builder changes the material of every part in a colour, or of one part, and it is saved for everyone", { tag: ["@look"] }, async ({ page }) => {
-  const { pick } = await onLookPage(page);
-  const savedMaterials = async () => (await savedLook()).materials;
-  await pick("Materials");
-
   // The list names each CAD colour with the material Kinemate guessed from it, and how many parts have it.
-  const list = lookPanel(page).getByRole("list", { name: "Materials" });
-  await expect(list.getByRole("listitem").first()).toBeVisible();
+  const { pick, savedMaterials, list } = await onMaterials(page);
   const first = list.getByRole("button").first();
   const colour = (await first.textContent())!.match(/#[0-9a-f]{6}/)![0];
   const count = String(Number.parseInt((await first.textContent())!.split(colour)[1].replace(",", ""), 10));
@@ -960,6 +964,36 @@ test("the builder changes the material of every part in a colour, or of one part
   await expect(list).toBeVisible();
   await lookPanel(page).getByRole("button", { name: "Reset materials" }).click();
   await expect.poll(savedMaterials).toBeUndefined();
+});
+
+test("several parts selected show their material when it is the same, and one choice changes them all", { tag: ["@look"] }, async ({ page, baseURL }) => {
+  const { savedMaterials, list } = await onMaterials(page);
+  const colours = (await list.getByRole("button").allTextContents()).map((words) => words.match(/#[0-9a-f]{6}/)![0]);
+  const window = await page.evaluate(() => sessionStorage.getItem("kinemate.window"));
+  const steel = { byColour: Object.fromEntries(colours.map((colour) => [colour, { finish: "steel" }])) };
+
+  // A cable tray and a pallet have CAD colours of their own.
+  await page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Model" }).click();
+  const tree = parts(page).getByRole("list");
+  await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
+  await tree.getByRole("button", { name: "Expand Pallet (SUB):1" }).click();
+  await tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true }).click();
+  await tree.getByRole("button", { name: /^Cable Tray /, exact: true }).click({ modifiers: ["ControlOrMeta"] });
+  await page.getByRole("region", { name: "Selected parts" }).getByRole("link", { name: "Open in Look" }).click();
+  await expect(lookPanel(page)).toContainText("Different materials");
+
+  // The same material on every colour is the same on both, whatever their CAD colours are.
+  await ask(baseURL!, `workspaces/${line.workspace.id}/modules/infeed/look`, { window, materials: steel });
+  await page.reload();
+  await expect(lookPanel(page)).toContainText("2 parts");
+  await expect(lookPanel(page)).toContainText("Steel");
+  await expect(lookPanel(page)).not.toContainText("Different materials");
+
+  // One choice is for both, and Reset takes back both.
+  await lookPanel(page).getByRole("radio", { name: "Glass", exact: true }).click();
+  await expect.poll(async () => Object.values((await savedMaterials())?.byPart ?? {})).toEqual([{ finish: "glass" }, { finish: "glass" }]);
+  await lookPanel(page).getByRole("button", { name: "Reset these parts" }).click();
+  await expect.poll(savedMaterials).toEqual(steel);
 });
 
 test("a material chosen on one copy of a part shows on every copy, and Reset works from any copy", { tag: ["@look"] }, async ({ page }) => {
@@ -1137,6 +1171,81 @@ test("Add to chat points Kinora at one copy of a part: a numbered chip above the
   await expect(chips.getByRole("listitem")).toHaveText(["2Pallet (SUB):5", "1Pallet (SUB):6"]);
   for (const pallet of ["Pallet (SUB):5", "Pallet (SUB):6"]) await chips.getByRole("button", { name: `Remove ${pallet}` }).click();
   await expect(preview(page)).not.toHaveAttribute("data-pins");
+});
+
+test("Shift and a click select several parts, and every action works on all of them at once", { tag: ["@model", "@chat"] }, async ({ page }) => {
+  await processed(page, conveyor);
+  await openModel(page);
+  const tree = parts(page).getByRole("list");
+  const card = page.getByRole("region", { name: "Selected parts" });
+  const pallet = (at: number) => tree.getByRole("button", { name: `Pallet (SUB):${at}`, exact: true });
+  const selected = async () => ((await preview(page).getAttribute("data-selected")) ?? "").split("\n").map((path) => path.split("/").at(-1)).filter(Boolean).sort();
+  const three = ["Pallet (SUB):2", "Pallet (SUB):3", "Pallet (SUB):4"];
+  await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
+  await stillBox(tree.getByRole("listitem").last());
+
+  // In the tree: Shift takes every row from the last click to this one, and ⌘ or Ctrl one row more or less.
+  await pallet(2).click();
+  await pallet(4).click({ modifiers: ["Shift"] });
+  await expect.poll(selected).toEqual(three);
+  await expect(pallet(3)).toHaveAttribute("aria-pressed", "true");
+  await pallet(3).click({ modifiers: ["ControlOrMeta"] });
+  await expect.poll(selected).toEqual(["Pallet (SUB):2", "Pallet (SUB):4"]);
+  await pallet(3).click({ modifiers: ["ControlOrMeta"] });
+  await expect.poll(selected).toEqual(three);
+  // Copies of one design share one numbered line on the card.
+  await expect(card.getByRole("listitem")).toHaveText(["1Pallet (SUB)×3"]);
+
+  // Beside the machine a click with Shift changes nothing, and the address opens with the same parts.
+  const beside = (await page.getByRole("separator", { name: "Resize the right side" }).boundingBox())!;
+  await page.keyboard.down("Shift");
+  await page.mouse.click(beside.x - 40, beside.y + 120);
+  await page.keyboard.up("Shift");
+  await expect.poll(selected).toEqual(three);
+  await page.reload();
+  await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
+  await expect.poll(selected).toEqual(three);
+
+  // One key hides them all, and one Undo brings them all back.
+  const before = Number((await preview(page).getAttribute("data-hidden")) ?? 0);
+  const hidden = async () => Number((await preview(page).getAttribute("data-hidden")) ?? 0) - before;
+  await page.keyboard.press("h");
+  await expect.poll(hidden).toBeGreaterThan(2);
+  await expect(card.getByRole("button", { name: "Show", exact: true })).toBeVisible();
+  await page.keyboard.press("ControlOrMeta+z");
+  await expect.poll(hidden).toBe(0);
+
+  // A right-click on one of them is about them all. Add to chat gives each its own number.
+  await pallet(3).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+  await expect(page.getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveCount(3);
+  await expect(preview(page)).toHaveAttribute("data-pins", "3");
+  await page.getByRole("textbox", { name: "Message Kinora" }).blur();
+  // Also on a part inside one of them.
+  await tree.getByRole("button", { name: "Expand Pallet (SUB):3" }).click();
+  await tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true }).click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Add to chat" })).toBeVisible();
+  await expect.poll(selected).toEqual(three);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+  // On a part outside of them it is about that part alone.
+  await pallet(5).click({ button: "right" });
+  await expect.poll(selected).toEqual(["Pallet (SUB):5"]);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("menu")).toBeHidden();
+
+  // In 3D a click with Shift adds the part under the pointer, and the same click again takes it out.
+  await page.keyboard.press("Escape");
+  await expect(preview(page)).not.toHaveAttribute("data-selected");
+  const machine = await stillModel(page);
+  const middle = [(machine.left + machine.right) / 2, (machine.top + machine.bottom) / 2] as const;
+  await pallet(2).click();
+  await page.keyboard.down("Shift");
+  await page.mouse.click(...middle);
+  await expect.poll(async () => (await selected()).length).toBe(2);
+  await page.mouse.click(...middle);
+  await expect.poll(selected).toEqual(["Pallet (SUB):2"]);
+  await page.keyboard.up("Shift");
 });
 
 test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", { tag: ["@model"] }, async ({ page }) => {

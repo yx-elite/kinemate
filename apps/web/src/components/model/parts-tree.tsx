@@ -5,7 +5,7 @@ import { numberText, t } from "@kinemate/words";
 import { ChevronRight, Ellipsis, Eye, EyeOff, X } from "lucide-react";
 import { cn } from "cn";
 import { useReducedMotion } from "motion/react";
-import { type CSSProperties, type RefObject, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { type CSSProperties, type MouseEvent, type RefObject, useCallback, useDeferredValue, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { KIND_ICONS } from "@/components/motion/proposal-view";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Button } from "@/components/ui/button";
@@ -16,6 +16,7 @@ import { useLongPress } from "@/hooks/use-long-press";
 import { useMedia } from "@/hooks/use-media";
 import { EASING_FLUID, GLIDE as GLIDE_CLASS } from "@/lib/glide";
 import type { MenuAnchor } from "./part-menu";
+import { holdsRow, outermost, rowRange, type Selection, withRow } from "./selection";
 import type { ShownHiding } from "./use-hidden-parts";
 import { findRows, indexTree, type MoverKind, rowEnds, rowsAbove, rowsBelow, startOpen, stuckRows, type TreeIndex, type TreeRow, visibleRows } from "./tree-rows";
 
@@ -160,9 +161,10 @@ type PartsTreeState = ReturnType<typeof usePartsTree>;
  * (`kindOf`). The rows above the first one in sight stay on top while you scroll inside them, and a
  * click on one goes back to it. The fasteners of one sub-assembly share a row at its end.
  *
- * A click on a row selects its part or sub-assembly, and the arrow before it opens and closes it,
- * with Alt every row inside it too. A click on a row of copies or fasteners opens or closes it. `selected` is the
- * path of the selected one: its row is raised and the list scrolls to it.
+ * A click on a row selects its part or sub-assembly. With Shift it selects every row from the last one you clicked,
+ * and with ⌘ or Ctrl it adds the row or takes it out (`onSelectAll`), also a row of copies. The arrow before it opens and closes it,
+ * with Alt every row inside it too. A click on a row of copies or fasteners opens or closes it. `selected` are
+ * the paths of the selected ones, whose rows are raised, and the list scrolls to `lead`.
  *
  * The search opens below the title with a small pop. It keeps the rows whose name has the words,
  * with the levels above them, and marks the words. The three choices under it keep all parts, the
@@ -176,7 +178,7 @@ type PartsTreeState = ReturnType<typeof usePartsTree>;
  *
  * A right-click on a row, a long press on a touch screen, or its "..." while you point at it, opens
  * its menu with `onMenu`. A row
- * that stands for one part or sub-assembly selects it first. `menuFor` is the row whose menu is open,
+ * that stands for one part or sub-assembly selects it first, unless it is one of several selected: then the menu is theirs. `menuFor` is the row whose menu is open,
  * which keeps its buttons in sight.
  *
  * To screen readers it is a list, whose rows say their depth and place. A row that opens holds a
@@ -186,7 +188,9 @@ export function PartsTree({
   tree,
   label,
   selected,
+  lead,
   onSelect,
+  onSelectAll,
   isHidden,
   onHide,
   onMenu,
@@ -196,8 +200,11 @@ export function PartsTree({
 }: {
   tree: PartsTreeState;
   label: string;
-  selected: string | null;
+  selected: readonly string[];
+  lead: string | null;
   onSelect: (path: string) => void;
+  /** Selects several. Undefined while a click on a row does something else, such as add it to a new motion. */
+  onSelectAll?: (selection: Selection) => void;
   isHidden: (path: string) => boolean;
   /** Undefined where you can't change what is hidden: then no row has an eye to click. */
   onHide?: (paths: string[]) => void;
@@ -220,7 +227,7 @@ export function PartsTree({
   /** Scrolls so row number `at` shows right under the rows that stay on top of it. */
   const goTo = (at: number) => ref.current?.scrollTo({ top: Math.max(0, (at - rows[at].depth) * high), behavior: still ? "auto" : "smooth" });
   // The selected row comes into view, under the rows that stay on top, with a row to spare on each side.
-  const selectedAt = useMemo(() => (selected === null ? -1 : rows.findIndex((row) => row.path === selected)), [rows, selected]);
+  const selectedAt = useMemo(() => (lead === null ? -1 : rows.findIndex((row) => row.path === lead)), [rows, lead]);
   const showSelected = useEffectEvent(() => {
     const box = ref.current;
     if (!box || selectedAt < 0) return;
@@ -231,8 +238,8 @@ export function PartsTree({
     // A row close by is scrolled to; one far away shows at once.
     box.scrollTo({ top: to, behavior: still || Math.abs(to - box.scrollTop) > 2 * box.clientHeight ? "auto" : "smooth" });
   });
-  // Only when another part is selected, or it moved into another row: opening and closing rows never moves the list.
-  useEffect(() => showSelected(), [list, selected, tree.above]);
+  // Only when another part leads, or it moved into another row: opening and closing rows never moves the list.
+  useEffect(() => showSelected(), [list, lead, tree.above]);
   // New words start the list from its top. With the words gone, the list goes back to the selected row.
   const startAgain = useEffectEvent(() => {
     if (ref.current) ref.current.scrollTop = 0;
@@ -247,6 +254,34 @@ export function PartsTree({
     return () => clearTimeout(done);
   }, [gone, forget]);
 
+  const chosen = useMemo(() => new Set(selected), [selected]);
+  /** Whether all a row stands for is selected. An open row of copies or fasteners leaves that to the rows under it. */
+  const isChosen = (row: TreeRow) => chosen.size > 0 && !(row.path === null && row.open) && row.paths.every((path) => chosen.has(path));
+  /** The row clicked last, by its key: Shift selects from there. A part chosen in the 3D view moves it too. */
+  const from = useRef<string | null>(null);
+  useEffect(() => {
+    if (lead !== null) from.current = lead;
+  }, [lead]);
+  /** A click on a row with a key held selects several. Gives whether it did: a plain click is the row's own. */
+  const clickMany = (row: TreeRow, event: MouseEvent) => {
+    if (!onSelectAll) return false;
+    if (event.metaKey || event.ctrlKey) {
+      from.current = row.key;
+      onSelectAll(withRow(selected, row));
+      return true;
+    }
+    if (!event.shiftKey) return false;
+    const start = selected.length === 0 ? -1 : rows.findIndex((one) => one.key === from.current);
+    const at = rows.findIndex((one) => one.key === row.key);
+    if (start < 0) from.current = row.key;
+    onSelectAll({ paths: rowRange(rows, start < 0 ? at : start, at), lead });
+    return true;
+  };
+  const select = (path: string) => {
+    from.current = path;
+    onSelect(path);
+  };
+
   const pickFirst = () => {
     const words = find.typed;
     const hit = rows.find((row) => row.path !== null && row.label.toLowerCase().includes(words));
@@ -254,7 +289,7 @@ export function PartsTree({
   };
   const faceOf = (row: TreeRow) => ({ row, words: find.typed, kind: kindOf?.(row.paths[0]), hidden: row.paths.every(isHidden) });
   const menu = (row: TreeRow, anchor: MenuAnchor) => {
-    if (row.path !== null) onSelect(row.path);
+    if (row.path !== null && !(outermost(selected).length > 1 && holdsRow(selected, row))) select(row.path);
     onMenu(row, anchor);
   };
 
@@ -276,8 +311,9 @@ export function PartsTree({
                   high={high}
                   count={rows.length}
                   onToggle={(all) => tree.toggle(row, all)}
-                  selected={row.path !== null && row.path === selected}
-                  onSelect={onSelect}
+                  selected={isChosen(row)}
+                  onSelect={select}
+                  onMany={(event) => clickMany(row, event)}
                   hiddenHere={!showingOnly && !row.fasteners && row.paths.every(isHidden) && !hiddenAbove(row.paths[0], isHidden) && !hiddenWithFasteners(rows, first + at, isHidden)}
                   onHide={onHide && (() => onHide(row.paths))}
                   onMenu={(anchor) => menu(row, anchor)}
@@ -296,9 +332,10 @@ export function PartsTree({
                   high={high}
                   top={depth * high}
                   slid={y - depth * high}
-                  selected={rows[at].path !== null && rows[at].path === selected}
-                  onGo={() => {
-                    if (rows[at].path !== null) onSelect(rows[at].path);
+                  selected={isChosen(rows[at])}
+                  onGo={(event) => {
+                    if (clickMany(rows[at], event)) return;
+                    if (rows[at].path !== null) select(rows[at].path);
                     goTo(at);
                   }}
                   onShut={(all) => {
@@ -428,6 +465,7 @@ function Row({
   onToggle,
   selected,
   onSelect,
+  onMany,
   hiddenHere,
   onHide,
   onMenu,
@@ -440,6 +478,8 @@ function Row({
   onToggle: (all: boolean) => void;
   selected: boolean;
   onSelect: (path: string) => void;
+  /** A click that may select several: gives whether it did. */
+  onMany: (event: MouseEvent) => boolean;
   /** Hidden itself, not only by a row above it: its crossed eye stays in sight. */
   hiddenHere: boolean;
   onHide?: () => void;
@@ -479,7 +519,7 @@ function Row({
       {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
-          <button type="button" aria-pressed={selected} onClick={() => onSelect(path)} className={shared} style={nameAt(row)}>
+          <button type="button" aria-pressed={selected} onClick={(event) => onMany(event) || onSelect(path)} className={shared} style={nameAt(row)}>
             <RowFace row={row} {...face} />
           </button>
           {row.canOpen && (
@@ -490,7 +530,7 @@ function Row({
         </>
       ) : (
         // A row of copies or fasteners stands for no one part, so a click only opens or closes it.
-        <button type="button" aria-expanded={row.open} onClick={(event) => onToggle(event.altKey)} className={shared} style={nameAt(row)}>
+        <button type="button" aria-expanded={row.open} aria-pressed={selected || undefined} onClick={(event) => onMany(event) || onToggle(event.altKey)} className={shared} style={nameAt(row)}>
           <span className="absolute grid h-full place-items-center" style={arrowAt(row)}>
             {arrowOf(row)}
           </span>
@@ -527,7 +567,7 @@ function GoneRow({ row, at, high, ...face }: Face & { at: number; high: number }
  * A row that stays on top while you scroll inside it, `slid` up as its last row leaves. A click goes
  * to the row itself, and its arrow closes it.
  */
-function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...face }: Face & { high: number; top: number; slid: number; selected: boolean; onGo: () => void; onShut: (all: boolean) => void; onMenu: (anchor: MenuAnchor) => void }) {
+function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...face }: Face & { high: number; top: number; slid: number; selected: boolean; onGo: (event: MouseEvent) => void; onShut: (all: boolean) => void; onMenu: (anchor: MenuAnchor) => void }) {
   return (
     <div className="pointer-events-auto absolute inset-x-0 overflow-y-clip" style={{ top, height: high }}>
       <div

@@ -21,9 +21,12 @@ export const shortcuts = {
     lookFrom: "View from a side",
     savedView: "Go to a saved view",
     findPart: "Find a part",
-    hide: "Hide or show the part",
+    hide: "Hide or show selected parts",
     showAll: "Show all parts",
-    showOnly: "Show only the part",
+    showOnly: "Show only selected parts",
+    // A click with a key held. The first one adds a part in the 3D view, and in the parts tree selects all rows up to it.
+    selectSeveral: "Select several parts",
+    addRow: "Add or remove a row in the parts tree",
     unselect: "Clear selection",
     play: "Play or pause",
     cycleStart: "Go to start",
@@ -32,7 +35,7 @@ export const shortcuts = {
     deleteStep: "Delete the step or shot",
     splitShot: "Split the shot at the playhead",
     ask: "Message {{agent}}",
-    addToChat: "Add the part to the chat",
+    addToChat: "Add selected parts to chat",
     talk: "Talk to {{agent}}",
     send: "Send",
     newLine: "New line",
@@ -40,9 +43,9 @@ export const shortcuts = {
   },
   // The same three while the Motion page shows the film of a tour, in Camera view: there a part you hide is out of the film. "Show only" works in Free view alone, where you look round the machine yourself.
   inFilm: {
-    hide: "Hide or show the part in the tour",
+    hide: "Hide or show selected parts in the tour",
     showAll: "Show all parts in the tour",
-    showOnly: "Show only the part, in Free view",
+    showOnly: "Show only selected parts, in Free view",
   },
   // The groups in the shortcuts panel: where the shortcuts work.
   areas: {

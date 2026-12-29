@@ -34,21 +34,27 @@ describe("partCopies", () => {
   });
 
   it("resets a part from any copy, whichever copy its choice was made on", () => {
-    const mine = copies.about("Line/Pallet:2/Plate:1");
+    const mine = copies.about(["Line/Pallet:2/Plate:1"]);
     expect(mine("Line/Pallet:1/Plate:1")).toBe(true);
     expect(mine("Line/Pallet:1")).toBe(false);
     expect(mine("Line/Pallet:1/Bolt:1")).toBe(false);
   });
 
   it("resets a sub-assembly with every part inside it, also where a part's choice was made on a copy outside", () => {
-    const mine = copies.about("Line/Pallet:2");
+    const mine = copies.about(["Line/Pallet:2"]);
     expect(["Line/Pallet:1", "Line/Pallet:1/Plate:1", "Line/Frame B:1/Bolt:1"].every(mine)).toBe(true);
     expect(mine("Line/Frame A:1")).toBe(false);
     expect(mine("Line")).toBe(false);
   });
 
+  it("resets several parts at once", () => {
+    const mine = copies.about(["Line/Pallet:2/Plate:1", "Line/Frame A:1"]);
+    expect(["Line/Pallet:1/Plate:1", "Line/Frame A:1", "Line/Pallet:1/Bolt:1"].every(mine)).toBe(true);
+    expect([mine("Line/Pallet:1"), mine("Line/Frame B:1")]).toEqual([false, false]);
+  });
+
   it("tells a choice saved for a part the tree no longer has by its path", () => {
-    const mine = partCopies([]).about("Line/Pallet:2");
+    const mine = partCopies([]).about(["Line/Pallet:2"]);
     expect(mine("Line/Pallet:2/Old plate:1")).toBe(true);
     expect(mine("Line/Pallet:1")).toBe(false);
   });

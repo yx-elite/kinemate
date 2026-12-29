@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, isUnder, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, type RaysState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -51,9 +51,12 @@ import { type Fasteners, useFasteners } from "./fasteners";
 import { HiddenFoot } from "./hidden-foot";
 import { type MenuAnchor, type MenuEntry, PartMenu } from "./part-menu";
 import { designName, moverKinds, type TreeRow } from "./tree-rows";
+import { hiddenParts } from "./hidden-parts";
 import { type ShownHiding, useHiddenParts } from "./use-hidden-parts";
 import { PartsTree, partCount, usePartsTree } from "./parts-tree";
-import { SelectedPart } from "./selected-part";
+import { SelectedPart, SelectedParts } from "./selected-part";
+import { holdsRow, samePaths, type Selection, withPick } from "./selection";
+import { useSelection } from "./use-selection";
 import { OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { CARD_TITLE, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { EmptyPanel, PanelHead, PanelProvider, usePanel } from "./panel";
@@ -133,7 +136,7 @@ export function ModelStage({
   views: savedViews,
   arrows: savedArrows,
   tours: savedTours,
-  part,
+  parts: linked,
   view: page,
   version,
 }: {
@@ -160,8 +163,8 @@ export function ModelStage({
   arrows?: ArrowChoices;
   /** The showcase tours, once the builder changed any. */
   tours?: Tours;
-  /** The path of the part the address names: it opens selected. */
-  part?: string;
+  /** The paths of the parts the address names: they open selected. */
+  parts: readonly string[];
   view: "model" | "look" | "motion";
   /** The saved version shown instead of the module as it is now: then nothing can be changed. */
   version?: Version;
@@ -254,7 +257,9 @@ export function ModelStage({
     setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
   };
   useStageMarks({ drawn, dark, backdropDark: backdrop.dark });
-  const { selected, select } = useSelection(part);
+  const { selection, chosen, selected, select, selectAll } = useSelection(linked);
+  /** Whether several parts are selected: then the card, the menu and the keys are about all of them. */
+  const several = chosen.length > 1;
   /** The revision the address asks for, if any: the Material button and the Look card's X stay on it. */
   const asked = useSearchParams().get("revision") ?? undefined;
   const revisionApi = (file: "tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb") => moduleApi(workspaceId, moduleId, `revisions/${revision}/${file}`);
@@ -267,8 +272,18 @@ export function ModelStage({
   const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups, history);
   const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
   const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
+  /** What stands for the parts at `paths`: the name of one, or how many they are, with those inside sub-assemblies. */
+  const wordsOf = useCallback(
+    (paths: readonly string[]) => {
+      if (paths.length === 1) return nodeOf.get(paths[0])?.name ?? paths[0];
+      const own = new Set(paths);
+      return t("counts.parts", { count: hiddenParts((path) => isUnder(own, path), [...nodeOf.values()]) });
+    },
+    [nodeOf],
+  );
+  const chosenWords = useMemo(() => wordsOf(chosen), [wordsOf, chosen]);
   /** What a right-click on the 3D view opened a menu for, a part or the empty stage (null), and where. */
-  const [stageMenu, setStageMenu] = useState<{ path: string | null; at: MenuAnchor } | null>(null);
+  const [stageMenu, setStageMenu] = useState<{ path: string | null; at: MenuAnchor; all: boolean } | null>(null);
   const [lookWidth, setLookWidth] = useLookWidth();
   const [motionWidth, setMotionWidth] = useMotionWidth();
   const stageBox = useRef<HTMLDivElement>(null);
@@ -279,7 +294,7 @@ export function ModelStage({
   /** The chat is about the module as it is now, so it is there only while the stage shows that, once the machine is drawn. */
   const chatHere = Boolean(shown) && !viewingWhy;
   /** The parts, the details of what you chose and the chat: where each stands, and which are open. */
-  const panels = usePanels({ page, linked: part !== undefined, phone, stage: stageBox, bottom: dockHeight, here: (id) => id !== "chat" || chatHere, onFloat: (id) => id === "parts" && changeLook({ shut: false }) });
+  const panels = usePanels({ page, linked: linked.length > 0, phone, stage: stageBox, bottom: dockHeight, here: (id) => id !== "chat" || chatHere, onFloat: (id) => id === "parts" && changeLook({ shut: false }) });
   /**
    * The chat with Kinora, on every page with the 3D view. On a desk its bar waits at the bottom of the
    * stage for as long as the chat itself doesn't show, and the chat opens once you send or click the
@@ -347,7 +362,7 @@ export function ModelStage({
    */
   const menuOf = (path: string, more: MenuEntry[] = []): MenuEntry[] => {
     const hidden = stageHiding.isHidden(path);
-    const only = stageHiding.only === path;
+    const only = stageHiding.only !== null && samePaths(stageHiding.only, [path]);
     const facts = canEdit && nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined;
     const mover = page === "motion" ? beltOrGroupOf(path) : undefined;
     // The chat is there once the 3D view shows.
@@ -357,25 +372,31 @@ export function ModelStage({
     const onPage: MenuEntry[] = [
       ...(page === "model" ? [{ label: t("model.menu.material"), icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
       ...(page === "look" ? [{ label: t("model.menu.changeMaterial"), icon: Palette, onClick: () => { select(path); showDetails(); } }] : []),
-      ...(facts && page === "model" ? [{ label: t(facts.fastener ? "model.menu.notFastener" : "model.menu.markFastener"), icon: Bolt, onClick: () => void fasteners.mark(path, !facts.fastener) }] : []),
+      ...(facts && page === "model" ? [{ label: t(facts.fastener ? "model.menu.notFastener" : "model.menu.markFastener"), icon: Bolt, onClick: () => void fasteners.mark([path], !facts.fastener) }] : []),
       ...(mover ? [{ label: t("model.menu.showMover", { mover: mover.name }), icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
-      ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove(path) }] : []),
+      ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove([path]) }] : []),
       ...(mover && canEditMotion && moverIn(motionFile.saved!, mover.id) ? [{ label: t("model.menu.editMove"), icon: Pencil, onClick: () => editMove(mover.id) }] : []),
       ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: t("model.menu.followShot"), icon: LocateFixed, onClick: () => filmPart(path, true) }] : []),
       ...(films && !cameraLine.waiting ? [{ label: t("model.menu.showShot"), icon: Clapperboard, onClick: () => filmPart(path, false) }] : []),
     ];
     return [
       { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
-      { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(only ? null : path) },
+      { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(only ? null : [path]) },
       ...hideRows([path], { label: t(hidden ? "model.show.show" : "model.show.hide"), icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) }),
       ...more,
       ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
       "line",
-      ...(chatting ? [{ label: t("model.menu.addToChat"), icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat(path) }] : []),
+      ...(chatting ? [{ label: t("model.menu.addToChat"), icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat([path]) }] : []),
       ...(chatting && mover ? [{ label: t("model.menu.addMover", { mover: mover.name }), icon: MessageSquarePlus, onClick: () => addMoverToChat(mover) }] : []),
       copyNumber(nameOf(path)),
     ];
   };
+  /** Whether all the selected are fasteners, or undefined while that can't be answered for all of them: one is a sub-assembly, or you don't build. */
+  const chosenFasteners = (() => {
+    if (!several || !canEdit) return undefined;
+    const facts = chosen.map((path) => (nodeOf.get(path)?.kind === "part" ? fasteners.factsOf(path) : undefined));
+    return facts.every((one) => one !== undefined) ? facts : undefined;
+  })();
   /** The rows of a menu that hide the parts at `paths`, or show them: in the film while the stage shows that, or for yourself (`own`), and then also in the film without going there. */
   const hideRows = (paths: readonly string[], own: MenuEntry): MenuEntry[] => {
     if (film.on) return filmRows(film, paths);
@@ -399,7 +420,7 @@ export function ModelStage({
     setPhoneParts(false);
     showDetails();
   };
-  const startMove = (path: string | null) => openMove(() => makeMove.start(path));
+  const startMove = (paths: readonly string[]) => openMove(() => makeMove.start(paths));
   const editMove = (id: string) => openMove(() => makeMove.edit(id));
   /** The same from its row on the timeline: its parts may be small or behind others, so the 3D view goes to them and sees through what stands before them, until the card closes. */
   const editRow = (id: string) => {
@@ -420,9 +441,9 @@ export function ModelStage({
   };
   /** Points Kinora at a belt or moving group. */
   const addMoverToChat = (mover: { id: string; name: string }) => chat.current?.ask([{ mover: mover.id, words: mover.name }]);
-  /** Points Kinora at one part: the chip keeps the whole path, with the copy's number, so Kinora knows which copy you mean. */
-  const addToChat = (path: string) => chat.current?.ask([{ path, words: nameOf(path) }]);
-  useAddKey(canEdit ? selected : null, addToChat);
+  /** Points Kinora at parts, each with its own number: a chip keeps the whole path, with the copy's number, so Kinora knows which copy you mean. */
+  const addToChat = (paths: readonly string[]) => chat.current?.ask(paths.map((path) => ({ path, words: nameOf(path) })));
+  useAddKey(canEdit ? chosen : NO_PATHS, addToChat);
   /** The numbered things the chat points at, and the number under the pointer there: each gets a pin in 3D. */
   const [chatRefs, setChatRefs] = useState<{ refs: readonly ChosenRef[]; lit: number | null }>(NOT_POINTED);
   const onRefs = useCallback((refs: readonly ChosenRef[], lit: number | null) => setChatRefs(refs.length === 0 ? NOT_POINTED : { refs, lit }), []);
@@ -473,10 +494,16 @@ export function ModelStage({
     select(path);
     if (page === "model" && !chatInTheWay) showDetails();
   };
-  /** A click on the model chooses its part. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. */
-  const pick = (path: string | null) => {
+  /** Chooses several parts, the same way. */
+  const chooseAll = (next: Selection) => {
+    selectAll(next);
+    if (page === "model" && next.paths.length > 0 && !chatInTheWay) showDetails();
+  };
+  /** A click on the model chooses its part, and with Shift (`adds`) adds it or takes it out. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. With Shift it changes nothing there. */
+  const pick = (path: string | null, adds: boolean) => {
     // While you make a move, a click on a part adds it to the move or takes it away.
     if (makeMove.draft) return void (path && makeMove.toggle(path));
+    if (adds) return void (path && chooseAll(withPick(selection.paths, path)));
     if (path !== null) return choosePart(path);
     select(null);
     setMarked(NO_PATHS);
@@ -553,7 +580,8 @@ export function ModelStage({
   /** What the tour's film hides. While the stage shows that, the parts tree, the menus and the keys are about the film, else about what you hid for yourself. */
   const film = useFilmHiding({ showcase, camera: cameraLine, nodes: tree?.nodes ?? NO_NODES, mine: hiding, canEdit });
   const stageHiding: ShownHiding = film.on ? film.shown : hiding;
-  useHideKeys(selected, stageHiding, film.on, !touring);
+  const onlyWords = stageHiding.only === null ? "" : wordsOf(stageHiding.only);
+  useHideKeys(chosen, stageHiding, film.on, !touring);
   useEffect(() => {
     keysForFilm(film.on);
     return () => keysForFilm(false);
@@ -571,6 +599,26 @@ export function ModelStage({
     "line",
     { label: t("model.bar.belowFloor"), icon: ArrowDownFromLine, on: belowFloor, onClick: () => keepBelow(belowFloor ? "off" : "on") },
   ];
+  const fitChosen = () => view.current?.fitParts(chosen);
+  const isOnly = hiding.only !== null && samePaths(hiding.only, chosen);
+  const allHidden = chosen.every(stageHiding.isHidden);
+  const allFasteners = chosenFasteners?.every((one) => one.fastener);
+  /** The menu while several parts are selected: only what works for all of them, in the groups of `menuOf`. */
+  const allOnPage: MenuEntry[] = [
+    ...(page === "model" ? [{ label: t("model.menu.material"), icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
+    ...(page === "look" ? [{ label: t("model.menu.changeMaterial"), icon: Palette, onClick: showDetails }] : []),
+    ...(chosenFasteners && page === "model" ? [{ label: t(allFasteners ? "model.menu.notFasteners" : "model.menu.markFasteners"), icon: Bolt, onClick: () => void fasteners.mark(chosen, !allFasteners) }] : []),
+    ...(canMake && !makeMove.draft && !chosen.every((path) => beltOrGroupOf(path)) ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove(chosen) }] : []),
+  ];
+  const allMenu: MenuEntry[] | undefined = several
+    ? [
+        { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: allHidden, onClick: fitChosen },
+        { label: t(isOnly ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(isOnly ? null : chosen) },
+        ...hideRows(chosen, { label: t(allHidden ? "model.show.show" : "model.show.hide"), icon: allHidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle(chosen) }),
+        ...(allOnPage.length > 0 ? ["line" as const, ...allOnPage] : []),
+        ...(canEdit && shown ? ["line" as const, { label: t("model.menu.addToChat"), icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat(chosen) }] : []),
+      ]
+    : undefined;
   const treeHandle = useRef<TreeHandle>(null);
   /** Lists every part the film hides in the parts tree: in the shot with the id `shot`, or in the shot at the playhead. The stage has to show the film for that. */
   const findHidden = (shot?: string) => {
@@ -614,7 +662,8 @@ export function ModelStage({
       materials={materials.chosen}
       onMaterials={materials.change}
       found={found}
-      selected={selected}
+      selected={chosen}
+      selectedName={chosenWords}
       copies={copies}
       onFactoryHandles={setFactoryHandles}
       quality={quality.chosen}
@@ -664,7 +713,7 @@ export function ModelStage({
           canMake && !makeMove.draft
             ? () => {
                 setPhoneChat(false);
-                startMove(selected);
+                startMove(chosen);
               }
             : undefined
         }
@@ -672,24 +721,39 @@ export function ModelStage({
       </TourProvider>
     </ViewsProvider>
   );
-  const selectedPart = page === "model" && tree && revision && shown && selected !== null && (
+  const selectedPart = page === "model" && tree && revision && shown && (several ? (
+    <SelectedParts
+      nodes={tree.nodes}
+      paths={chosen}
+      title={chosenWords}
+      materialHref={lookHref(workspaceId, moduleId, asked)}
+      hidden={chosen.every(hiding.isHidden)}
+      only={isOnly}
+      fasteners={chosenFasteners}
+      onMark={(fastener) => fasteners.mark(chosen, fastener)}
+      onHide={() => hiding.toggle(chosen)}
+      onOnly={() => hiding.showOnly(isOnly ? null : chosen)}
+      onFit={fitChosen}
+      onClear={() => select(null)}
+    />
+  ) : selected !== null && (
     <SelectedPart
       nodes={tree.nodes}
       path={selected}
       revision={revision}
       materialHref={lookHref(workspaceId, moduleId, asked)}
       hidden={hiding.isHidden(selected)}
-      only={hiding.only === selected}
+      only={isOnly}
       fastener={fasteners.factsOf(selected)}
-      onMark={canEdit ? (fastener) => fasteners.mark(selected, fastener) : undefined}
+      onMark={canEdit ? (fastener) => fasteners.mark([selected], fastener) : undefined}
       onHide={() => hiding.toggle([selected])}
-      onOnly={() => hiding.showOnly(hiding.only === selected ? null : selected)}
+      onOnly={() => hiding.showOnly(isOnly ? null : [selected])}
       onFit={() => view.current?.fitPart(selected)}
       onClear={() => select(null)}
     />
-  );
+  ));
   const partsTree = tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} drawerOpen={phoneParts} onDrawer={setPhoneParts} away={touring} look={look} change={changeLook} selected={selected} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} nameOf={nameOf} kindOf={kindOf} />
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} drawerOpen={phoneParts} onDrawer={setPhoneParts} away={touring} look={look} change={changeLook} selection={selection} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onSelectAll={makeMove.draft ? undefined : chooseAll} allMenu={allMenu} hintsRest={chosen.length === 0 || isOnly} chosenWords={chosenWords} onlyWords={onlyWords} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} kindOf={kindOf} />
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
@@ -748,7 +812,7 @@ export function ModelStage({
             arrowChoices={arrowChoices.chosen}
             labels={motionLabels && !touring && !filming}
             belowFloor={belowFloor}
-            selected={touring ? null : selected}
+            selected={touring ? NO_PATHS : chosen}
             marked={markedNow}
             hidden={hiding.hidden}
             motion={page === "motion" ? ((ghost ? undefined : makeMove.preview?.motion) ?? trying ?? ghost ?? motionFile.motion) : null}
@@ -759,8 +823,10 @@ export function ModelStage({
             onSizes={measured}
             onPick={pick}
             onMenu={(path, at) => {
-              if (path !== null) select(path);
-              setStageMenu({ path, at });
+              // One of several selected keeps them: the menu is about them all.
+              const all = path !== null && several && isUnder(new Set(chosen), path);
+              if (path !== null && !all) select(path);
+              setStageMenu({ path, at, all });
             }}
             onSquare={setSquare}
             onState={setPreview}
@@ -785,8 +851,8 @@ export function ModelStage({
       </Away>
       <PartMenu
         anchor={stageMenu?.at ?? null}
-        title={stageMenu?.path ? titleOf(stageMenu.path) : undefined}
-        entries={stageMenu ? (stageMenu.path === null ? cameraMenu : menuOf(stageMenu.path)) : []}
+        title={stageMenu?.path ? (stageMenu.all ? chosenWords : titleOf(stageMenu.path)) : undefined}
+        entries={stageMenu ? (stageMenu.path === null ? cameraMenu : stageMenu.all && allMenu ? allMenu : menuOf(stageMenu.path)) : []}
         onClose={() => setStageMenu(null)}
       />
       {/* Where the chat's bar waits, for as long as the chat itself doesn't show: in the middle of the free part, or between the cube and the tools where that is narrow. */}
@@ -804,7 +870,7 @@ export function ModelStage({
           {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />
           )}
-          {shown && traces && rays.state !== "off" && !section.editing && !facePick.picking && <RaysNote rays={rays} why={selected !== null || markedNow.length > 0 ? "selected" : section.cut ? "cut" : factoryHandles ? "factory" : undefined} onSave={() => void saveRays()} />}
+          {shown && traces && rays.state !== "off" && !section.editing && !facePick.picking && <RaysNote rays={rays} why={chosen.length > 0 || markedNow.length > 0 ? "selected" : section.cut ? "cut" : factoryHandles ? "factory" : undefined} onSave={() => void saveRays()} />}
           {shown && page === "look" && lookState === "trying" && !canEdit && !facePick.picking && (
             <div role="status" className={cn(STAGE_NOTE, "whitespace-nowrap")}>
               {t("model.trying.note", { why: viewingWhy ?? t("model.trying.onlyBuilder") })}
@@ -828,7 +894,7 @@ export function ModelStage({
             style={keepRight}
             lead={phone && !viewingWhy && <UndoRedo history={history} />}
             view={view}
-            selected={selected}
+            selected={chosen}
             views={views.chosen}
             belowFloor={belowFloor}
             onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
@@ -1175,46 +1241,18 @@ function Waiting({ tone, children: { icon: Icon, busy = false, title, detail, ac
 }
 
 /**
- * The selected part, and a way to select another or none. It starts as the part the address names,
- * and the address follows it as `?part=`, so a copied link or a reload opens with the same part
- * selected, also after a link to the other page of this stage, which keeps the selection. The
- * address changes in place: no page is loaded and Back never steps through selections. Escape
- * selects nothing, unless a menu or dialog is open, which Escape closes first.
- */
-function useSelection(start: string | undefined) {
-  const [selected, select] = useState<string | null>(start ?? null);
-  const address = useSearchParams();
-  useEffect(() => {
-    if ((address.get("part") ?? null) === selected) return;
-    const next = new URL(window.location.href);
-    if (selected === null) next.searchParams.delete("part");
-    else next.searchParams.set("part", selected);
-    window.history.replaceState(null, "", next);
-  }, [address, selected]);
-  useEffect(() => {
-    if (selected === null) return;
-    const clear = (event: KeyboardEvent) => {
-      if (event.key === "Escape" && !event.defaultPrevented && !menuOpen()) select(null);
-    };
-    window.addEventListener("keydown", clear);
-    return () => window.removeEventListener("keydown", clear);
-  }, [selected, select]);
-  return { selected, select };
-}
-
-/**
- * H hides the selected part, or shows it when it is hidden, and Shift+H shows every hidden part.
- * I shows only the selected part, or the rest again when it already shows alone or nothing is
+ * H hides the selected parts, or shows them when all are hidden, and Shift+H shows every hidden part.
+ * I shows only the selected parts, or the rest again when they already show alone or nothing is
  * selected: that is yours alone, so it does nothing while the stage shows the film (`film`), which H and Shift+H then
  * change. Nothing of it while not `on`, nor while you type in a text field, nor while a menu or dialog is open, which takes the keys.
  */
-function useHideKeys(selected: string | null, hiding: ShownHiding, film: boolean, on: boolean) {
+function useHideKeys(selected: readonly string[], hiding: ShownHiding, film: boolean, on: boolean) {
   useStageKey((key, event) => {
     if (!on) return;
-    if (key === "i" && !event.shiftKey && !film) hiding.showOnly(selected === null || hiding.only === selected ? null : selected);
+    if (key === "i" && !event.shiftKey && !film) hiding.showOnly(selected.length === 0 || (hiding.only !== null && samePaths(hiding.only, selected)) ? null : selected);
     else if (key !== "h") return;
     else if (event.shiftKey) hiding.showAll?.();
-    else if (selected !== null) hiding.toggle?.([selected]);
+    else if (selected.length > 0) hiding.toggle?.(selected);
   });
 }
 
@@ -1237,10 +1275,10 @@ function useTourKey(on: boolean, start: () => void) {
   }, [on]);
 }
 
-/** A adds the selected part to the chat. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys. */
-function useAddKey(selected: string | null, add: (path: string) => void) {
+/** A adds the selected parts to the chat. Not while you type in a text field, nor while a menu or dialog is open, which takes the keys. */
+function useAddKey(selected: readonly string[], add: (paths: readonly string[]) => void) {
   useStageKey((key, event) => {
-    if (key !== "a" || event.shiftKey || selected === null) return;
+    if (key !== "a" || event.shiftKey || selected.length === 0) return;
     event.preventDefault();
     add(selected);
   });
@@ -1281,8 +1319,13 @@ function TreePlace({
   away,
   look,
   change,
-  selected,
+  selection,
   onSelect,
+  onSelectAll,
+  allMenu,
+  hintsRest,
+  chosenWords,
+  onlyWords,
   onShow,
   hiding,
   hideIn,
@@ -1291,7 +1334,6 @@ function TreePlace({
   fasteners,
   canEdit,
   menuOf,
-  nameOf,
   kindOf,
 }: {
   nodes: TreeFile["nodes"];
@@ -1304,8 +1346,18 @@ function TreePlace({
   away: boolean;
   look: TreeLook;
   change: (next: Partial<TreeLook>) => void;
-  selected: string | null;
+  selection: Selection;
   onSelect: (path: string) => void;
+  /** Selects several rows. Undefined while a click on a row adds it to a new motion. */
+  onSelectAll?: (next: Selection) => void;
+  /** The menu of all selected parts, while several are. */
+  allMenu?: MenuEntry[];
+  /** Whether the key of Show only ends it now. */
+  hintsRest: boolean;
+  /** What stands for all selected parts: a name, or how many. */
+  chosenWords: string;
+  /** The same for the parts that show alone. */
+  onlyWords: string;
   /** Brings the parts to the front of the side they are docked on, and unfolds that side. */
   onShow: () => void;
   hiding: ShownHiding;
@@ -1317,7 +1369,6 @@ function TreePlace({
   fasteners: Fasteners;
   canEdit: boolean;
   menuOf: (path: string, more?: MenuEntry[]) => MenuEntry[];
-  nameOf: (path: string) => string;
   /** What moves the part at a path, for the small sign on its row. */
   kindOf: ReturnType<typeof moverKinds>;
 }) {
@@ -1331,7 +1382,7 @@ function TreePlace({
       {hideIn || <Tag className="card-fresh">{parts}</Tag>}
     </>
   );
-  const state = usePartsTree(nodes, selected, hiding, fasteners.paths);
+  const state = usePartsTree(nodes, selection.lead, hiding, fasteners.paths);
   const { find } = state;
   const openFind = (shown: boolean) => {
     if (shown && shut) change({ shut: false });
@@ -1371,7 +1422,10 @@ function TreePlace({
   // and takes the cursor back to an open search. Not while the card is away.
   useShortcut("findPart", () => openFind(true), !away);
   const [menu, setMenu] = useState<{ row: TreeRow; at: MenuAnchor } | null>(null);
+  /** Whether a row's menu is that of all selected parts: the row is among them. */
+  const forAll = (row: TreeRow) => allMenu !== undefined && holdsRow(selection.paths, row);
   const rowMenu = (row: TreeRow): MenuEntry[] => {
+    if (allMenu && forAll(row)) return allMenu;
     const openAll: MenuEntry[] = row.canOpen ? [{ label: t("model.tree.openInside"), icon: ListTree, keys: "alt+click", onClick: () => state.toggle({ ...row, open: false }, true) }] : [];
     if (row.path !== null) return menuOf(row.path, row.kind === "assembly" ? openAll : []);
     // A row of copies, or of fasteners, stands for no one part: it only opens, and hides them all at once.
@@ -1382,9 +1436,9 @@ function TreePlace({
     const hideAllRows = row.fasteners ? (hiding.toggle ? [own] : []) : hideRows(row.paths, own);
     return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", ...hideAllRows];
   };
-  const tree = <PartsTree tree={state} label={t("model.tree.of", { revision })} selected={selected} onSelect={onSelect} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
-  const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} selected={selected} nameOf={nameOf} onSelect={onSelect} />;
-  const rowMenuShown = <PartMenu anchor={menu?.at ?? null} entries={menu ? rowMenu(menu.row) : []} onClose={() => setMenu(null)} />;
+  const tree = <PartsTree tree={state} label={t("model.tree.of", { revision })} selected={selection.paths} lead={selection.lead} onSelect={onSelect} onSelectAll={onSelectAll} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
+  const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} hintsRest={hintsRest} onlyWords={onlyWords} onSelect={onSelect} />;
+  const rowMenuShown = <PartMenu anchor={menu?.at ?? null} title={menu && forAll(menu.row) ? chosenWords : undefined} entries={menu ? rowMenu(menu.row) : []} onClose={() => setMenu(null)} />;
 
   if (!phone) {
     return (

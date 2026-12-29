@@ -43,6 +43,7 @@ export const model = {
     name: "View",
     // To make the chosen part fill the screen.
     fitPart: "Fit selected part",
+    fitParts: "Fit selected parts",
     // To let the camera go under the floor and look up.
     belowFloor: "Orbit below floor",
     // The showcase tour: a film of the machine, made of shots.
@@ -376,11 +377,17 @@ export const model = {
     // The name of a Yes and No choice, for screen readers.
     ask: "Is {{part}} a fastener",
     askThis: "Is it a fastener",
+    askThese: "Are they fasteners",
   },
 
   // The card of the chosen part: facts, one to a line, each with its name before it.
   part: {
     name: "Selected part",
+    // The card while several parts are chosen. Its title is such as "6 parts".
+    names: "Selected parts",
+    // Under the first names of them: how many other names there are.
+    more_one: "{{count}} more",
+    more_other: "{{count}} more",
     unselect: "Clear selection",
     // The link named a part this STEP file doesn't have.
     notHere: "Not in this revision",
@@ -398,6 +405,7 @@ export const model = {
     oneOf: "One of {{all}}",
     // A bolt, a nut or a washer. The answers under it say who said so.
     fastener: "Fastener",
+    fasteners: "Fasteners",
     yesBuilder: "Yes, set by the builder",
     noBuilder: "No, set by the builder",
     maybe: "Possibly, not checked yet",
@@ -421,6 +429,9 @@ export const model = {
     changeMaterial: "Change material",
     markFastener: "Mark as fastener",
     notFastener: "Not a fastener",
+    // The same for several parts at once.
+    markFasteners: "Mark as fasteners",
+    notFasteners: "Not fasteners",
     // Marks all that moves with the part.
     showMover: "Show {{mover}}",
     // A move is a slide or a turn you make by hand.
@@ -431,6 +442,9 @@ export const model = {
     followShot: "Follow in a new shot",
     showShot: "Show in a new shot",
     addToChat: "Add to chat",
+    // `count` is the most parts you can add at once.
+    tooMany_one: "A message takes {{count}} part at most.",
+    tooMany_other: "A message takes {{count}} parts at most.",
     addMover: "Add {{mover}} to chat",
     // The part's name in the STEP file, which often is its number at the company.
     copyNumber: "Copy part number",

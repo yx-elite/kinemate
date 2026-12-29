@@ -1,4 +1,4 @@
-import { inside, type MaterialChoice, type TreeNode } from "@kinemate/schema";
+import { isUnder, type MaterialChoice, type TreeNode } from "@kinemate/schema";
 
 /**
  * Copies of one part or sub-assembly, as the parts tree knows them: the paths that share a
@@ -9,10 +9,10 @@ export type PartCopies = {
   /** Every copy of the part or sub-assembly at `path`, itself included. */
   of(path: string): string[];
   /**
-   * A test for the choices about the part at `path`: one made on it or on any copy, and, for a
+   * A test for the choices about the parts at `paths`: one made on them or on any copy, and, for a
    * sub-assembly, one made on any part inside it, wherever that part's choice was made.
    */
-  about(path: string): (key: string) => boolean;
+  about(paths: readonly string[]): (key: string) => boolean;
   /** Whether `path` is a part, not a sub-assembly. A path the tree doesn't have counts as a part. */
   isPart(path: string): boolean;
 };
@@ -29,11 +29,12 @@ export function partCopies(nodes: readonly TreeNode[]): PartCopies {
   }
   return {
     of: (path) => byDesign.get(designOf.get(path) ?? "") ?? [path],
-    about(path) {
-      const designs = new Set(nodes.filter((node) => inside(node.path, path)).map((node) => node.design));
+    about(paths) {
+      const own = new Set(paths);
+      const designs = new Set(nodes.filter((node) => isUnder(own, node.path)).map((node) => node.design));
       return (key) => {
         const design = designOf.get(key);
-        return design === undefined ? inside(key, path) : designs.has(design);
+        return design === undefined ? isUnder(own, key) : designs.has(design);
       };
     },
     isPart: (path) => !assemblies.has(path),

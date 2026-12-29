@@ -1,7 +1,7 @@
 "use client";
 
 import type { TreeNode } from "@kinemate/schema";
-import { t } from "@kinemate/words";
+import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
 import { Box, Boxes, ChevronRight, Focus, Fullscreen } from "lucide-react";
 import Link from "next/link";
@@ -13,9 +13,10 @@ import { Button, buttonVariants } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DetailsCard } from "./details-card";
 import { type FastenerFacts, YesNo } from "./fasteners";
-import { PanelHead } from "./panel";
+import { PanelHead, usePanel } from "./panel";
 import { CARD_FOOT, CARD_TITLE } from "./stage-card";
 import { Tool } from "./stage-tools";
+import { designName } from "./tree-rows";
 
 /**
  * The card of the selected part or sub-assembly, in the details panel: its name,
@@ -55,10 +56,6 @@ export function SelectedPart({
   onFit: () => void;
   onClear: () => void;
 }) {
-  const { ref: eyeRef, hover: hideHover } = useIconHover();
-  const HideIcon = hidden ? EyeIcon : EyeOffIcon;
-  const hideWords = t(hidden ? "model.show.show" : "model.show.hide");
-  const onlyWords = t(only ? "model.show.rest" : "model.show.only");
   const found = useMemo(() => {
     const node = nodes.find((candidate) => candidate.path === path);
     if (!node) return null;
@@ -101,13 +98,7 @@ export function SelectedPart({
                   <dd className="break-words text-foreground">{found.above.replaceAll("/", " › ")}</dd>
                 </>
               )}
-              <dt>{t("model.part.material")}</dt>
-              <dd className="-my-1">
-                <Link href={materialHref} className={buttonVariants({ variant: "link", size: "sm", className: "-ml-2 gap-0.5 text-(length:--fs-row) text-foreground" })}>
-                  {t("model.part.openInLook")}
-                  <ChevronRight className="text-muted-foreground" />
-                </Link>
-              </dd>
+              <MaterialRow href={materialHref} />
             </>
           ) : (
             <>
@@ -118,23 +109,126 @@ export function SelectedPart({
           )}
         </dl>
       </ScrollArea>
-      {found && (
-        <div className={CARD_FOOT}>
-          <Tool label={hideWords} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
-            <HideIcon ref={eyeRef} size={16} />
-            {hideWords}
-          </Tool>
-          {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
-          <Tool label={onlyWords} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
-            <Focus />
-            {onlyWords}
-          </Tool>
-          <Tool label={t("shortcuts.names.fit")} shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
-            <Fullscreen />
-            {t("model.part.fit")}
-          </Tool>
-        </div>
-      )}
+      {found && <Looks hidden={hidden} only={only} onHide={onHide} onOnly={onOnly} onFit={onFit} />}
+    </DetailsCard>
+  );
+}
+
+/** The row of the facts that leads to the material, on the Look page. The button is 28 px in a line of 18, so its words stand level with the name before it. */
+function MaterialRow({ href, atEnd }: { href: string; atEnd?: boolean }) {
+  return (
+    <>
+      <dt>{t("model.part.material")}</dt>
+      <dd className={cn("-my-[5px]", atEnd && "justify-self-end")}>
+        <Link href={href} className={cn(buttonVariants({ variant: "link", size: "sm" }), "gap-0.5 text-(length:--fs-row) text-foreground", atEnd ? "-mr-2.5 pr-1" : "-ml-2")}>
+          {t("model.part.openInLook")}
+          <ChevronRight className="text-muted-foreground" />
+        </Link>
+      </dd>
+    </>
+  );
+}
+
+/** The foot of the card: the three ways to look at what is selected. */
+function Looks({ hidden, only, onHide, onOnly, onFit }: { hidden: boolean; only: boolean; onHide: () => void; onOnly: () => void; onFit: () => void }) {
+  const { ref: eyeRef, hover: hideHover } = useIconHover();
+  const HideIcon = hidden ? EyeIcon : EyeOffIcon;
+  const hideWords = t(hidden ? "model.show.show" : "model.show.hide");
+  const onlyWords = t(only ? "model.show.rest" : "model.show.only");
+  return (
+    <div className={CARD_FOOT}>
+      <Tool label={hideWords} shortcut="hide" render={<Button variant="raised" size="sm" className="flex-1" onClick={onHide} {...hideHover} />}>
+        <HideIcon ref={eyeRef} size={16} />
+        {hideWords}
+      </Tool>
+      {/* While it shows alone, the button takes the main button's colours, so you see the mode is on. */}
+      <Tool label={onlyWords} shortcut="showOnly" render={<Button variant={only ? "default" : "raised"} size="sm" className="flex-1" aria-pressed={only} onClick={onOnly} />}>
+        <Focus />
+        {onlyWords}
+      </Tool>
+      <Tool label={t("shortcuts.names.fit")} shortcut="fit" render={<Button variant="raised" size="sm" className="flex-1" disabled={hidden} onClick={onFit} />}>
+        <Fullscreen />
+        {t("model.part.fit")}
+      </Tool>
+    </div>
+  );
+}
+
+/** The most names the card of several parts lists. */
+const NAMES = 100;
+
+/**
+ * The card of several selected parts and sub-assemblies: how many parts they are, as `title`, their names, numbered, each once
+ * with how many copies of it are selected, and only what works for all of them. `fasteners` says of each
+ * whether it is a fastener, where the builder can answer for all.
+ */
+export function SelectedParts({
+  nodes,
+  paths,
+  title,
+  materialHref,
+  fasteners,
+  onMark,
+  onClear,
+  ...looks
+}: {
+  nodes: TreeNode[];
+  paths: readonly string[];
+  title: string;
+  materialHref: string;
+  fasteners?: readonly FastenerFacts[];
+  onMark: (fastener: boolean) => Promise<unknown>;
+  onClear: () => void;
+} & Parameters<typeof Looks>[0]) {
+  // On a side the list takes the room the panel has. A floating card stays small, so the machine stays in sight.
+  const docked = usePanel().side !== null;
+  const names = useMemo(() => {
+    const chosen = new Set(paths);
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const { path, design, name } of nodes) {
+      if (!chosen.has(path)) continue;
+      const known = counts.get(design);
+      counts.set(design, { name: designName(name), count: (known?.count ?? 0) + 1 });
+    }
+    return [...counts].map(([design, one]) => ({ design, ...one }));
+  }, [nodes, paths]);
+  // One line more than fits is shown, not counted.
+  const listed = names.length > NAMES + 1 ? names.slice(0, NAMES) : names;
+  // An answer shows once it is the same for all.
+  const answers = new Set(fasteners?.map((one) => (one.found === "maybe" && one.marked === null ? null : one.fastener)));
+  return (
+    <DetailsCard aria-label={t("model.part.names")}>
+      <PanelHead close={t("model.part.unselect")} onClose={onClear}>
+        <Boxes aria-hidden className="size-3.5 shrink-0" />
+        <h2 className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>{title}</h2>
+      </PanelHead>
+      {/* The list scrolls by itself, so the facts under it stay in sight, their answers at the end as the amounts are. The numbers' column is as wide as the last one, so every name starts on one line. */}
+      <ScrollArea fade className={cn("min-h-0 flex-initial", !docked && "max-h-60")}>
+        <ol className="flex flex-col gap-y-1.5 px-3 pt-0.5 pb-3 leading-4.5 text-foreground">
+          {listed.map(({ design, name, count }, at) => (
+            <li key={design} title={name} className="flex gap-2">
+              <span className="shrink-0 text-right text-muted-foreground tabular-nums" style={{ width: `${String(listed.length).length}ch` }}>
+                {at + 1}
+              </span>
+              <span className="min-w-0 flex-1 truncate">{name}</span>
+              {count > 1 && <span className="shrink-0 text-muted-foreground tabular-nums">×{numberText(count)}</span>}
+            </li>
+          ))}
+          {names.length > listed.length && <li className="text-muted-foreground">{t("model.part.more", { count: names.length - listed.length })}</li>}
+        </ol>
+      </ScrollArea>
+      <dl className="grid shrink-0 grid-cols-[auto_minmax(0,1fr)] gap-x-2 gap-y-2.5 px-3 pt-1 pb-3 leading-4.5 text-muted-foreground">
+        {fasteners && (
+          <>
+            <dt>{t("model.part.fasteners")}</dt>
+            <dd className="justify-self-end text-foreground">
+              <YesNo key={paths.join()} label={t("model.fasteners.askThese")} fastener={answers.size === 1 ? [...answers][0] : null} onMark={onMark} className="-my-[5px]" />
+            </dd>
+          </>
+        )}
+        <MaterialRow href={materialHref} atEnd />
+      </dl>
+      <Looks {...looks} />
     </DetailsCard>
   );
 }
@@ -151,5 +245,5 @@ function fastenerWords({ fastener, marked, found }: FastenerFacts): string {
  * height. One per part, so a pick still saving never shows on the next part you select.
  */
 function FastenerAnswer({ facts, onMark }: { facts: FastenerFacts; onMark: (fastener: boolean) => Promise<unknown> }) {
-  return <YesNo label={t("model.fasteners.askThis")} fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-1" />;
+  return <YesNo label={t("model.fasteners.askThis")} fastener={facts.found === "maybe" && facts.marked === null ? null : facts.fastener} onMark={onMark} className="-my-[5px]" />;
 }

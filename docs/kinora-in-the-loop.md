@@ -96,7 +96,7 @@ group. Each gets a number, and you, the chat and Kinora all use that number.
 </picture>
 
 1. **You point at a thing.** Use **Add to chat** in a part's menu, press **A** on the selected
-   part, or type **@** in the chat's box and pick a part, belt or moving group.
+   part or parts, or type **@** in the chat's box and pick a part, belt or moving group.
 2. **It gets a number** (`numberFor` in `refs.ts`). A thing the chat already points at keeps its
    number; a new one gets the next free number. A part is one copy at one place: its path ends with
    its copy's number.

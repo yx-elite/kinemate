@@ -27,17 +27,21 @@ export async function readFasteners(root: string, moduleId: string, revisionId: 
 }
 
 /** The name of the part at `path` in revision `revisionId`, which the builder's answer is kept by, and the part list. */
-export async function fastenerName(root: string, moduleId: string, revisionId: string, path: string): Promise<{ name: string; parts: PartsFile }> {
+export async function fastenerNames(root: string, moduleId: string, revisionId: string, paths: readonly string[]): Promise<{ names: string[]; parts: PartsFile }> {
   const parts = await readCache(root, moduleId, revisionId, "parts");
-  const part = parts?.parts.find((candidate) => candidate.path === path);
-  if (!parts || !part) throw new PartNotFoundError();
-  return { name: parts.shapes[part.shape].name, parts };
+  const byPath = new Map(parts?.parts.map((part) => [part.path, part] as const));
+  const found = paths.flatMap((path) => byPath.get(path) ?? []);
+  if (!parts || found.length < paths.length) throw new PartNotFoundError();
+  return { names: found.map((part) => parts.shapes[part.shape].name), parts };
 }
 
-/** `marks` with the answer for `name` changed: true or false, or null to take it back. */
-export function withMark(marks: FastenerMarks = {}, name: string, fastener: boolean | null): FastenerMarks | undefined {
+/** `marks` with `answers`, one after the other: true or false for the part named `name`, or null to take its answer back. */
+export function withMarks(marks: FastenerMarks = {}, answers: readonly { name: string; fastener: boolean | null }[]): FastenerMarks | undefined {
   // Built from entries, so a name such as "__proto__" is kept as a name too.
-  const kept = Object.entries(marks).filter(([key]) => key !== name);
-  const next = Object.fromEntries(fastener === null ? kept : [...kept, [name, fastener]]);
-  return Object.keys(next).length ? next : undefined;
+  const next = new Map(Object.entries(marks));
+  for (const { name, fastener } of answers) {
+    next.delete(name);
+    if (fastener !== null) next.set(name, fastener);
+  }
+  return next.size > 0 ? Object.fromEntries(next) : undefined;
 }

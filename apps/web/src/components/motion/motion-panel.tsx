@@ -67,6 +67,8 @@ const chatRefsOf = ({ items }: Pick<ChatState, "items">) => refsOf(items.flatMap
 export type Listed = { path: string; name: string; kind: "assembly" | "part" };
 /** How many rows the @ list shows at most. */
 const MOST_MENTIONS = 8;
+/** How many numbered things one message takes at most, as the helper does: each gets a chip, a pin and a number, and more would say nothing. */
+const MOST_REFS = 20;
 
 type Props = {
   workspaceId: string;
@@ -293,12 +295,21 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     });
   useImperativeHandle(handle, () => ({
     ask(asked) {
+      // Those that wait already count too, each once.
+      const refs = new Set([...chips.filter(isRef), ...asked.filter(isThing)].map(chosenKey));
+      if (refs.size > MOST_REFS) return void toast.error(t("model.menu.tooMany", { count: MOST_REFS }));
       // Chips chosen before stay, so you can ask about several; what you typed stays too. One you choose again
       // goes last and keeps its number, which your words may name.
       setChips((before) => asked.reduce<Chosen[]>((chosen, one) => [...chosen.filter((chip) => chosenKey(chip) !== chosenKey(one)), isThing(one) ? numbered(one, [...chatRefs, ...chosen.filter(isRef)]) : one], before));
       setPage({ kind: "now" });
       showBox();
-      for (const one of asked) if (isThing(one)) landChip(numberFor(one, [...chatRefs, ...chips.filter(isRef)]), still === true);
+      const taken = [...chatRefs, ...chips.filter(isRef)];
+      for (const one of asked) {
+        if (!isThing(one)) continue;
+        const ref = numbered(one, taken);
+        taken.push(ref);
+        landChip(ref.n, still === true);
+      }
       focusBox();
     },
     write(words) {

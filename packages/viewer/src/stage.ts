@@ -327,11 +327,11 @@ export type Stage = {
    */
   watchLevel(listener?: (drawn: Drawn) => void): void;
   /**
-   * Marks the part at `path` as selected, or a whole sub-assembly, and takes the mark off any
-   * other. Null marks nothing. A path the model doesn't have marks nothing either, and is kept:
+   * Marks the parts at `paths` as selected, or whole sub-assemblies, and takes the mark off every
+   * other. A path the model doesn't have marks nothing, and is kept:
    * the next model shown may have it. A hidden part is never marked.
    */
-  setSelected(path: string | null): void;
+  setSelected(paths: readonly string[]): void;
   /**
    * Marks the parts at `paths` too, with the same mark as the selection, such as the parts of one
    * moving group. Kept for the next model shown, like the selection. A hidden part is never marked.
@@ -355,7 +355,7 @@ export type Stage = {
    */
   setMaterials(materials: Materials): void;
   /**
-   * Tells `listener` the CAD colours of the machine and of the selected part, each time a model
+   * Tells `listener` the CAD colours of the machine and of the selected parts, each time a model
    * shows or the selection changes. Until it is called with nothing.
    */
   watchMaterials(listener?: (found: FoundMaterials) => void): void;
@@ -368,7 +368,7 @@ export type Stage = {
    * Tells `listener` each time you click the model without dragging: the path of the part under
    * the pointer, or null for a click beside the machine. Until it is called with nothing.
    */
-  watchPick(listener?: (path: string | null) => void): void;
+  watchPick(listener?: (path: string | null, adds: boolean) => void): void;
   /**
    * Tells `listener` each time you right-click the model without dragging, or press it long with a
    * finger: the path of the part under the pointer, or null beside the machine, and where the
@@ -921,7 +921,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let model: Object3D | undefined;
   /** Which pieces of the model belong to which part. */
   let parts: PartIndex | undefined;
-  let selected: string | null = null;
+  let selected: readonly string[] = [];
   let alsoMarked: readonly string[] = [];
   const hiding = createHiding();
   const moving = createMoving();
@@ -1082,7 +1082,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     dirty = true;
   };
   /** The paths of the selected and the marked parts. */
-  const markedPaths = () => (selected === null ? alsoMarked : [selected, ...alsoMarked]);
+  const markedPaths = () => [...selected, ...alsoMarked];
   /** Whether a piece of a marked part belongs to a group or belt of the cycle. */
   const markedMoves = () => {
     if (!parts) return false;
@@ -1275,7 +1275,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     fadeToSeeing();
     if (had) tellSeeThrough?.(seeing);
   };
-  /** Draws the mark on the selected part of the model as it stands now, on the pieces that show. */
+  /** Draws the mark on the selected parts of the model as it stands now, on the pieces that show. */
   const mark = () => {
     model?.updateWorldMatrix(true, true);
     const pieces = parts ? markedPaths().flatMap((path) => parts!.piecesOf(path)).filter((piece) => !hiding.hides(piece)) : [];
@@ -1289,7 +1289,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const remark = () => {
     if (markedPaths().length > 0) mark();
   };
-  let tellPick: ((path: string | null) => void) | undefined;
+  let tellPick: ((path: string | null, adds: boolean) => void) | undefined;
   let tellMenu: ((path: string | null, at: { x: number; y: number }) => void) | undefined;
   /** Where the right button went down, until it comes up. */
   let rightPressed: { x: number; y: number; dragged: boolean } | undefined;
@@ -1306,7 +1306,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   let tellSizes: ((sizes: ReadonlyMap<string, number>) => void) | undefined;
   /** The CAD colours of the model on the stage, found once per model. */
   let used: FoundMaterials["used"] = [];
-  const found = () => tellMaterials?.({ used, selected: parts && selected !== null ? looks.coloursOf(parts, selected) : [] });
+  const found = () => tellMaterials?.({ used, selected: new Map(selected.map((path) => [path, parts ? looks.coloursOf(parts, path) : []])) });
   /** Frees a model, with the copies of materials its parts were given. */
   const drop = (made: Object3D) => {
     looks.restore(made);
@@ -1506,7 +1506,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       // Before it is told, so a pick that ends the picking still pulses.
       if (tellFace.fits(face) && !still) faceMarker.pulse(performance.now());
       tellFace.pick(face);
-    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null);
+    } else if (tellPick && parts) tellPick(pick(model, parts, raycaster, hiding.hides, cut.planes) ?? null, event.shiftKey);
   });
   /**
    * The whole model's box, its centre and its radius, found once per model, and what the camera
@@ -3006,9 +3006,9 @@ async function show(src: string, sameMachine: boolean) {
       if (shape) placeLights();
       dirty = true;
     },
-    setSelected(path) {
-      if (path === selected) return;
-      selected = path;
+    setSelected(paths) {
+      if (JSON.stringify(paths) === JSON.stringify(selected)) return;
+      selected = paths;
       if (looking()) seeAgain = true;
       mark();
       found();
