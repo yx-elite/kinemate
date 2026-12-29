@@ -1,6 +1,6 @@
 import type { ChangeLine, MotionFile, UpdatePreview, UpdateQuestion } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { type Before, changeFacts, itemAt, type Item, itemsOf, measureOf, nameCounts, questionFacts } from "./compare-words";
+import { answerText, type Before, changeFacts, itemAt, type Item, itemsOf, measureOf, nameCounts, questionFacts } from "./compare-words";
 
 /** A line with a pusher that slides 50 mm and a stop in a frame of its own. */
 const motion = {
@@ -134,4 +134,10 @@ describe("questions", () => {
     expect(itemAt([...questions, ...changes], "after", "Line/Cabinet:1/Door:1")).toBe(changes[0]);
     expect(itemAt([...questions, ...changes], "before", "Line/Frame:1")).toBeUndefined();
   });
+});
+
+it("names a way that is none of the choices", () => {
+  const question = { id: "way:lift", asks: "way", things: ["lift"], from: [0, 0, 1], suggested: [0, 0, -1] } as UpdateQuestion;
+  expect(answerText(question, [0, 0, -1], before)).toBe("Along −Z");
+  expect(answerText(question, [0.6, 0.8, 0], before)).toContain("0.6, 0.8");
 });

@@ -768,6 +768,8 @@ export const ToolboxRequest = z.object({
   tour: z.string().min(1).optional(),
   /** Where the showcase tour's camera line is kept (`CameraLine`), for the shot tools. The helper writes it at the start and after each change. No file while there is no line to change. */
   camera: z.string().min(1).optional(),
+  /** Set for a run that answers one question of the compare page: the tool box then only looks, and hands in one answer. */
+  asks: z.literal("question").optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
 
@@ -811,6 +813,9 @@ export const ApprovedAsk = z.object({
 });
 export type ApprovedAsk = z.infer<typeof ApprovedAsk>;
 
+/** The longest reason Kinora may give with an answer: a few lines of a small card. */
+export const REPLY_WHY_MAX = 180;
+
 /**
  * <id>.question.json: a question the tool box asks the engineer, in Kinora's own words, or one to change
  * an approved step (`approved`), which the helper puts into words. With `several` they may tick more than
@@ -821,6 +826,13 @@ export const ToolboxQuestion = z.union([
   z.object({ format: z.literal(1), approved: ApprovedAsk, options: z.array(z.string()) }),
 ]);
 export type ToolboxQuestion = z.infer<typeof ToolboxQuestion>;
+
+/**
+ * <id>.reply.json: Kinora's answer to the one question a run with `asks` was given. `answer` is in the words its
+ * message asked for, such as "100" or "same", and left out when she can't tell. `why` is for the engineer.
+ */
+export const ToolboxReply = z.object({ format: z.literal(1), answer: z.string().min(1).optional(), why: z.string().trim().min(1).max(REPLY_WHY_MAX) });
+export type ToolboxReply = z.infer<typeof ToolboxReply>;
 
 /**
  * <id>.answer.json: the engineer's answer, or null to tell Claude to go with its best evidence. A
@@ -988,7 +1000,8 @@ export type ProposalListed = z.infer<typeof ProposalListed>;
  */
 export const RunNote = z.object({
   format: z.literal(1),
-  chat: z.object({ workspace: z.string().min(1), module: z.string().min(1), run: z.string().min(1) }),
+  /** Left out for a run with no chat, such as one that answers a question of the compare page. */
+  chat: z.object({ workspace: z.string().min(1), module: z.string().min(1), run: z.string().min(1) }).optional(),
   usage: UsageLine,
 });
 export type RunNote = z.infer<typeof RunNote>;

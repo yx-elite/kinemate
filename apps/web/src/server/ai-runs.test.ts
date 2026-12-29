@@ -40,7 +40,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, TourGoneError, UndoClashError, UndoOutdatedError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { defineRoute } from "./define-route";
-import { makeLine } from "./run-test-line";
+import { fakeClaude, makeLine } from "./run-test-line";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
 // CI machines, that takes seconds, more than the usual 5 s limit.
@@ -55,7 +55,6 @@ let held: HeldLock;
 let runs: Runs;
 /** Each Claude Code session a deleted chat asked to forget, with the folder its runs worked in. */
 let forgotten: [string, string][];
-const fakeClaude = async (): Promise<Setup> => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON });
 /** The helper as Kinemate starts it, with the stand-in Claude Code. */
 const helper = (more: Partial<Parameters<typeof createRuns>[0]> = {}) =>
   createRuns({ setup: fakeClaude, forget: async (session, folder) => void forgotten.push([session, folder]), lockCheckEvery: 50, ...more });
@@ -67,9 +66,6 @@ const codexWithKey = async (): Promise<Setup> => ({ connection: { kind: "codex",
 beforeEach(async () => {
   scratch = await mkdtemp(path.join(os.tmpdir(), "km-ai-runs-"));
   ({ root, workspace, held } = await makeLine(scratch));
-  // The stand-in keeps its sessions here, never in your own Claude Code folder.
-  await mkdir(path.join(scratch, "sessions"));
-  vi.stubEnv("FAKE_CLAUDE_SESSIONS", path.join(scratch, "sessions"));
   forgotten = [];
   runs = helper();
 });

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxRequest } from "@kinemate/schema";
+import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxReply, ToolboxRequest } from "@kinemate/schema";
 import { type Said, say, sentences, t, told } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { approvedQuestion } from "./approved-ask.ts";
@@ -222,7 +222,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       void passOn(id, null).catch(() => {});
     }
     for (const file of await readdir(request.questions).catch(() => [])) {
-      const [, id, kind] = /^(.+)\.(question|change)\.json$/.exec(file) ?? [];
+      const [, id, kind] = /^(.+)\.(question|change|reply)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
       const text = await readFile(path.join(request.questions, file), "utf8").catch(() => undefined);
@@ -235,6 +235,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const content: unknown = await Promise.resolve(text).then(JSON.parse).catch(() => undefined);
       wait(id);
       if (kind === "change") void takeChange(id, content);
+      else if (kind === "reply") void takeReply(id, content);
       else takeQuestion(id, content);
     }
   }, LOOK_EVERY_MS);
@@ -280,8 +281,19 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     if (!ended) await writeAnswer(id, words, check).catch(() => {});
   };
 
+  /** Hands the answer to the run's one question to the helper, and tells the tool box what it said. */
+  const takeReply = async (id: string, content: unknown) => {
+    const parsed = ToolboxReply.safeParse(content);
+    let words: string;
+    if (!parsed.success) words = `Kinemate couldn't read the answer: ${parsed.error.issues[0]?.message}`;
+    else if (!settings.onReply) words = "This run has no question to answer.";
+    else words = await settings.onReply(parsed.data).catch((error: unknown) => `Kinemate couldn't take the answer: ${errorInEnglish(error)}`);
+    answered(id);
+    if (!ended) await writeAnswer(id, words).catch(() => {});
+  };
+
   const permit: AttemptInput["permit"] = async (toolId, tool, input) => {
-    if (!settings.ask && runsWithoutAsking(tool)) return true;
+    if (settings.ask === "web" ? tool.kind === "toolbox" : !settings.ask && runsWithoutAsking(tool)) return true;
     // Kinora has no other tool. Should one ever be asked for, the engineer decides.
     const id = toolId ?? randomUUID();
     // Ready for the answer before anyone hears the question: the answer may come at once.

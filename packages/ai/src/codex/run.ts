@@ -167,7 +167,7 @@ function codexAttempt(input: AttemptInput, connection: CodexConnection): Attempt
       // A thread keeps Kinora's instructions from its start: going on from it gives none.
       const opened = resume
         ? await peer.request<{ thread?: { id?: string }; model?: string }>("thread/resume", { threadId: resume, excludeTurns: true, ...thread })
-        : await peer.request<{ thread?: { id?: string }; model?: string }>("thread/start", { ...thread, developerInstructions: RUN_INSTRUCTIONS });
+        : await peer.request<{ thread?: { id?: string }; model?: string }>("thread/start", { ...thread, developerInstructions: settings.instructions ?? RUN_INSTRUCTIONS });
       const id = opened?.thread?.id;
       if (!id) throw new Error(t("ai.run.noThread", { program: CODEX }));
       reader.thread = id;

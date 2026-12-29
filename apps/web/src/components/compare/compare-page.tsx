@@ -42,6 +42,7 @@ import { ChangeCard } from "./change-card";
 import { ChangesList, ChangesPanel, ChangesTitle, type Items, type ListProps } from "./changes-panel";
 import { ChangesTable } from "./changes-table";
 import { type Answer, answerOf, becameText, itemAt, type Item, itemsOf, measureOf } from "./compare-words";
+import { useAsks } from "./use-asks";
 import type { Asked } from "./question-answers";
 import { SliderLine } from "./slider-line";
 import { UpdateDialog } from "./update-dialog";
@@ -116,6 +117,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
   /** The questions you chose to answer with your own number or thing. */
   const [own, setOwn] = useState<ReadonlySet<string>>(new Set());
   const { first, preview, error, asking } = usePreview(workspace.id, module.id, to.id, answers);
+  const kinora = useAsks(workspace.id, module.id, to.id, answers);
   const before = useMemo(() => ({ motion, placed: placement }), [motion, placement]);
   const every = useMemo(() => (preview ? itemsOf(preview, before) : NO_ITEMS), [preview, before]);
   /** The ones that show now. A question always does. */
@@ -251,7 +253,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
   /** The ones beside the chosen one, for the card's Previous and Next. */
   const alike: readonly Item[] = item && "question" in item ? items.questions : items.changes;
   const at = alike.findIndex(({ key }) => key === lit);
-  const card = item && <ChangeCard key="card" item={item} at={at + 1} all={alike.length} before={before} asked={"question" in item ? asked(item.question) : null} onStep={(by) => choose(alike[at + by] ?? item)} onClose={() => choose(null)} />;
+  const card = item && <ChangeCard key="card" item={item} at={at + 1} all={alike.length} before={before} asked={"question" in item ? asked(item.question) : null} kinora={kinora} onStep={(by) => choose(alike[at + by] ?? item)} onClose={() => choose(null)} />;
   const failed = state === "failed" || (error !== undefined && !preview);
 
   return (

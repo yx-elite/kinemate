@@ -13,6 +13,12 @@ export { matchFrame, readTranscript, Replayer, type Transcript, TranscriptMismat
 
 /** The stand-in Claude Code. With FAKE_CLAUDE_SCRIPT set, it plays a run against the real tool box. */
 export const FAKE_CLAUDE = fileURLToPath(new URL("../../test/fake-claude.mjs", import.meta.url));
+/** A folder in `scratch` where the stand-in keeps its sessions (FAKE_CLAUDE_SESSIONS), never in your own Claude Code folder. */
+export async function fakeSessions(scratch: string): Promise<string> {
+  const folder = path.join(scratch, "sessions");
+  await mkdir(folder, { recursive: true });
+  return folder;
+}
 export const REPO = fileURLToPath(new URL("../../../..", import.meta.url));
 /** The worker's Python, which also runs the tool box, as in the app. */
 export const PYTHON = path.join(REPO, ".venv", ...(process.platform === "win32" ? ["Scripts", "python.exe"] : ["bin", "python"]));

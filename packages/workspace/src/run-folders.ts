@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
-import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, placedBy, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
@@ -42,9 +42,10 @@ export type RunInputs = {
  * What a run on the module would look at, for its builder. The tool box reads the module's own files, so
  * a switch that stopped halfway is finished first, and when that can't be, no run starts. Fails with
  * `NoSourceRevisionError` before the first import, and with `PartListMissingError` while the part list of
- * the STEP file it is on isn't made yet.
+ * the STEP file it is on isn't made yet. `other` is a revision to look at in place of the one the module is
+ * on, with how the machine stands there.
  */
-export async function runInputs(held: HeldLock): Promise<RunInputs> {
+export async function runInputs(held: HeldLock, other?: { revision: string; placement: PlacementFile }): Promise<RunInputs> {
   const { root, moduleId } = held;
   const paths = modulePaths(root, moduleId);
   await settle(held);
@@ -52,12 +53,12 @@ export async function runInputs(held: HeldLock): Promise<RunInputs> {
   if (!workspace) throw new NotAWorkspaceError(root);
   if (!module) throw new ModuleNotFoundError();
   const mark = await switchMark(root, moduleId);
-  const revision = await currentRevision(root, moduleId);
+  const revision = other?.revision ?? (await currentRevision(root, moduleId));
   const file = revision && (await readRevision(root, moduleId, revision));
   if (!revision || !file) throw new NoSourceRevisionError();
   const { tree, parts } = paths.revisionCache(revision);
   if (!(await exists(tree)) || !(await exists(parts))) throw new PartListMissingError();
-  const { up, front } = placedBy(await readPlacement(root, moduleId), guessUp(file.program));
+  const { up, front } = placedBy(other?.placement ?? (await readPlacement(root, moduleId)), guessUp(file.program));
   return {
     workspace: { id: await idOnList(root, workspace.id), name: workspace.name },
     module: { id: moduleId, name: module.name },
@@ -80,7 +81,7 @@ export async function runInputs(held: HeldLock): Promise<RunInputs> {
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, asks }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "asks">): Promise<{ folder: string; request: ToolboxRequest }> {
   await mkdir(localRunsFolder(), { recursive: true });
   const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
   const request: ToolboxRequest = {
@@ -98,6 +99,7 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
+    ...(asks && { asks }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };
@@ -145,9 +147,11 @@ export async function closeLeftoverRuns(now = new Date()): Promise<void> {
       const { usage, chat } = note;
       const ended = { ...usage, at: now.toISOString(), ended: "app-closed" as const };
       await addUsage(ended);
-      await continueChat(chat.workspace, chat.module, chat.run)
-        .add({ type: "end", end: "app-closed", seconds: ended.seconds, ...costOf(ended) })
-        .catch(() => {});
+      if (chat) {
+        await continueChat(chat.workspace, chat.module, chat.run)
+          .add({ type: "end", end: "app-closed", seconds: ended.seconds, ...costOf(ended) })
+          .catch(() => {});
+      }
     }
     await removeRunFolder(folder);
   }

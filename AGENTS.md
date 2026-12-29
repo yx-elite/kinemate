@@ -440,7 +440,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       A row is 24 px high with a 6 px corner, 32 px for a finger, and ends with its amount (`tree-amount`), in whose place its
       20 px buttons (`tree-act`) show while you point at it. The buttons under the tree are 22 px (`btn-slim`).
     - `card-fresh`, `card-fields` and `card-row`, in the same file: what is in the details panel. New content fades in
-      softly, a field takes the size of the words beside it, and a row you click fills like `item`. The panel's cards
+      softly, a field takes the size of the words beside it, and a row you click fills like `item`. `kinora-note` is the quiet
+      fill under a question's answers with what Kinora says to it. The panel's cards
       are `DetailsCard` with a `PanelHead` as title, and the icons in them are in the text colour. A text of
       its own, such as a shot's **Description**, has its small name over it, as the facts have. Its box is one line high and
       grows with the words to three, then it scrolls (`DescriptionField` in `components/tour/shot-card.tsx`).

@@ -192,6 +192,22 @@ export const compare = {
       none: "No single step reaches it. Check the cycle after the update.",
     },
   },
+  // Kinora's answer to one question, which waits for your yes.
+  kinora: {
+    name: "{{agent}}'s answer",
+    ask: "Ask {{agent}}",
+    looks: "{{agent}} is checking the change",
+    suggests: "{{agent}} suggests",
+    agrees: "{{agent}} agrees",
+    accept: "Accept",
+    accepted: "Accepted",
+    unsure: "{{agent}} can't tell",
+    failed: "{{agent}} could not answer",
+    again: "Try again",
+    nothing: "The run ended without an answer.",
+    busy: "{{agent}} is checking another change",
+    connect: "Connect an AI to ask {{agent}}",
+  },
   // The dialog before the module changes files.
   dialog: {
     first: "Saved first",

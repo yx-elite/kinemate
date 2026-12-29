@@ -9,7 +9,7 @@ import { importStep } from "./revisions.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { clearLocalCopies, localCopies } from "./local-copies.ts";
 import { makeLocalJobFolder } from "./local-jobs.ts";
-import { localCacheFolder, localPaths, modulePaths } from "./paths.ts";
+import { localCacheFolder, localPaths, localQuestionsFolder, modulePaths } from "./paths.ts";
 import { makeRunFolder } from "./run-folders.ts";
 
 let root: string;
@@ -43,9 +43,11 @@ test("counts each STEP copy, its reopen copy and what a crashed import left, the
   expect(await readdir(localCacheFolder())).toEqual([]);
 });
 
-test("leaves the folder of a job that starts while it clears", async () => {
+test("leaves the folder of a job that starts while it clears, and the one the questions run in", async () => {
   const job = await makeLocalJobFolder();
+  await mkdir(localQuestionsFolder());
   await clearLocalCopies();
+  expect(await readdir(localQuestionsFolder())).toEqual([]);
   expect(await readdir(job)).toEqual([]);
 });
 

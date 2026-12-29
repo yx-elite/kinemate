@@ -3,7 +3,8 @@ import path from "node:path";
 import type { MotionFile } from "@kinemate/schema";
 import { expect, type Page, test } from "@playwright/test";
 import { ask, choose, freshLine, openAndBuild, ready, sourceCard, stillBox } from "./helpers";
-import { machineFiles, makeMachine } from "./motion-page";
+import { machineFiles, makeMachine, script } from "./motion-page";
+import { changeSettings, freshAi } from "./provider";
 
 // The compare page, with the test cell and the same cell after a designer's changes: a longer gantry beam and a
 // gripper plate with a new shape, an arm drawn at the other end of its turn, a bracket that is gone and a new sensor.
@@ -29,6 +30,8 @@ test.beforeAll(() => {
   makeMachine("cell");
   makeMachine("cell-rev02");
 });
+
+freshAi();
 
 const view = (page: Page) => page.getByRole("img", { name: "3D view of rev01 and rev02" });
 
@@ -90,6 +93,44 @@ test("the compare page shows each change in the list, in its card and on the mac
   await expect(page.getByText("Updated to rev02. Your work from before is v001.")).toBeVisible();
   const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "current.json"), "utf8"));
   expect(saved.revision).toBe("rev02");
+});
+
+test("Kinora answers one question of the compare page: her answer waits for your Accept, a stop leaves yours, and without an AI there is only the way to one", { tag: ["@model", "@versions", "@chat"] }, async ({ page }) => {
+  await openCompare(page);
+  const swing = card(page, "Swing clamp");
+  const note = swing.getByRole("region", { name: "Kinora's answer" });
+  const ask = swing.getByRole("button", { name: "Ask Kinora", exact: true });
+  const chosen = (name: string) => expect(swing.getByRole("radio", { name })).toBeChecked();
+
+  // No AI yet: only the way to one.
+  await row(page, "Swing clamp").click();
+  await expect(swing.getByRole("link", { name: "Connect an AI to ask Kinora" })).toBeVisible();
+  await expect(ask).toHaveCount(0);
+
+  await changeSettings({ provider: { kind: "claude-code" } });
+  await page.reload();
+  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await row(page, "Swing clamp").click();
+  await script([{ hang: true }]);
+  await ask.click();
+  await expect(note).toContainText("Kinora is checking the change");
+  await note.getByRole("button", { name: "Stop" }).click();
+  await expect(ask).toBeEnabled();
+
+  const why = "The clamp's bracket is mounted the other way round.";
+  await script([{ call: "answer_question", args: { answer: "moved", why } }]);
+  await ask.click();
+  await expect(note).toContainText("Kinora suggests");
+  await expect(note).toContainText(why);
+  await chosen("Same motion");
+  // A reload keeps what she said.
+  await page.reload();
+  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await row(page, "Swing clamp").click();
+  await note.getByRole("button", { name: "Accept" }).click();
+  await expect(note).toContainText("Accepted");
+  await chosen("Move with the drawing");
+  await expect(row(page, "Swing clamp")).toContainText("Move with the drawing");
 });
 
 test("the compare page's panels stand where the layout says, and on a phone the list is a drawer", { tag: ["@model"] }, async ({ page, baseURL }) => {

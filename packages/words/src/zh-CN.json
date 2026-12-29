@@ -830,6 +830,21 @@
         "none": "单个步骤无法到位。更新后检查循环。"
       }
     },
+    "kinora": {
+      "name": "{{agent}} 的回答",
+      "ask": "询问 {{agent}}",
+      "looks": "{{agent}} 正在检查此更改",
+      "suggests": "{{agent}} 建议",
+      "agrees": "{{agent}} 同意",
+      "accept": "采纳",
+      "accepted": "已采纳",
+      "unsure": "{{agent}} 无法判断",
+      "failed": "{{agent}} 未能回答",
+      "again": "重试",
+      "nothing": "运行已结束，但没有给出回答。",
+      "busy": "{{agent}} 正在检查另一项更改",
+      "connect": "连接 AI 以询问 {{agent}}"
+    },
     "dialog": {
       "first": "先保存",
       "version": "版本 {{version}}",
@@ -960,6 +975,7 @@
     },
     "lockLost": "此模块已被他人接管，你的更改没有保存。",
     "workspaceAway": "Kinemate 目前无法访问此工作区的文件夹，因此没有做任何更改。请等驱动器恢复连接后重试。",
+    "questionGone": "此更改已无需确认。",
     "notBuilding": "要更改此模块，先在此窗口中开始编辑。",
     "notDeletable": "{{folder}} 已经不是 Kinemate 记录的工作区文件夹。没有删除任何内容。",
     "deleteUnfinished": "部分文件无法删除。关闭正在使用它们的程序，然后手动删除 {{folder}}。",

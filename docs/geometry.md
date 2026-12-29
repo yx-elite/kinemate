@@ -536,6 +536,8 @@ holds from the start has no `pass` step. When only the slide is drawn elsewhere,
 a `reach` question too, with `passes` empty. What takes things by itself (`carries`), and what lies on a belt
 or the ground at no station, isn't looked at.
 
+Kinora can look at one question for you: see "One question of the compare page" in [ai-runs.md](ai-runs.md).
+
 Every question without an answer gets the suggested one, and stays in the motion as `toCheck` (see
 [motion.md](motion.md)). The next update takes it along: its names, and its axes when its unit turned.
 

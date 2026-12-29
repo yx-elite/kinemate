@@ -27,6 +27,8 @@ export const errors = {
   builder: { known: "{{person}} on {{computer}}", unknown: "Someone" },
   lockLost: "Someone took over this module, so your change was not saved.",
   workspaceAway: "Kinemate can't reach this workspace's folder right now, so nothing was changed. Try again once its drive is back.",
+  // Kinora was asked about a change that needs no answer any more.
+  questionGone: "This change needs no answer any more.",
   notBuilding: "Start building this module in this window to change it.",
   notDeletable: "{{folder}} is no longer the workspace folder Kinemate knows. Nothing was deleted.",
   deleteUnfinished: "Some files couldn't be deleted. Close any program that uses them, then delete {{folder}} manually.",

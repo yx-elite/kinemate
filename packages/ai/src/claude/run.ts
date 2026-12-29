@@ -91,7 +91,7 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     allowedTools: settings.ask ? [] : [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB],
     // Claude Code keeps the chat's session in your Claude Code folder, so the next turn resumes it.
     persistSession: true,
-    systemPrompt: RUN_INSTRUCTIONS,
+    systemPrompt: settings.instructions ?? RUN_INSTRUCTIONS,
     model: settings.model,
     // Claude thinks before it acts at every effort; the effort says how hard.
     thinking: { type: "adaptive" },

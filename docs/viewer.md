@@ -1041,6 +1041,10 @@ In the other two views the list stands where Parts stands on the other pages, an
 chose where the details stand (`changes-panel.tsx`, `change-card.tsx`). So both follow the layout you picked.
 While they float in a narrow window, the list folds as long as a card is open. On a phone the list is a drawer.
 
+A question's card ends with **Ask Kinora** (`ask-kinora.tsx`). She says what she would answer and why, and **Accept**
+makes it yours. Another answer that changes the question makes her reply go. See "One question of the compare page" in
+[ai-runs.md](ai-runs.md#one-question-of-the-compare-page).
+
 ### Its colours
 
 The machine is plain clay, and only a change has a colour: amber for moved and for a new shape, green for added,

@@ -101,6 +101,13 @@ async def hand_change(
     return answer["answer"], answer.get("check")
 
 
+async def hand_reply(folder: Path, reply: dict[str, Any], within: float) -> str | None:
+    """Hands the answer to the run's one question to the helper as r<N>.reply.json (the ToolboxReply
+    shape), and gives what the helper says: that it is taken, or what to put right."""
+    answer = await _hand(folder, f"r{next(_numbers)}", "reply", {"format": 1, **reply}, within)
+    return None if answer is None else answer["answer"]
+
+
 async def _hand(
     folder: Path, name: str, kind: str, content: Any, within: float
 ) -> dict[str, Any] | None:

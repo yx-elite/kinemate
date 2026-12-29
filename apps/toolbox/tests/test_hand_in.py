@@ -28,15 +28,15 @@ def conveyor(tmp_path_factory: pytest.TempPathFactory) -> tuple[Path, dict[str, 
     return conveyor_run(tmp_path_factory)
 
 
-def _answer_later(folder: Path, answer: str | None) -> list[Path]:
-    """Answers the first question asked in `folder`, as the helper does. Gives the question file
-    once it is answered."""
+def _answer_later(folder: Path, answer: str | None, kind: str = "question") -> list[Path]:
+    """Answers the first question asked in `folder`, or the first file of another `kind`, as the
+    helper does. Gives that file once it is answered."""
     asked: list[Path] = []
 
     def answer_it() -> None:
-        while not (found := list(folder.glob("*.question.json"))):
+        while not (found := list(folder.glob(f"*.{kind}.json"))):
             time.sleep(0.05)
-        reply = found[0].with_name(found[0].name.replace(".question.", ".answer."))
+        reply = found[0].with_name(found[0].name.replace(f".{kind}.", ".answer."))
         write_json(reply, {"format": 1, "answer": answer})
         asked.append(found[0])
 
@@ -339,3 +339,35 @@ def test_ends_claude_code_and_itself_once_the_heartbeat_stops(
     assert "heartbeat stopped" in said
     assert toolbox.returncode != 0
     assert claude.returncode not in (None, 0), "Claude Code was ended"
+
+
+def test_hands_in_the_answer_to_a_question_of_the_compare_page(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = make_server_for(conveyor[0], asks="question", questions=str(tmp_path))
+    why = "The new name says 100."
+    assert "cannot_tell" in error(server, "answer_question", why=why)
+    assert "180 characters" in error(server, "answer_question", answer="100", why=" ")
+    assert "180 characters" in error(server, "answer_question", answer="100", why="x" * 181)
+    assert not list(tmp_path.iterdir())
+
+    asked = _answer_later(tmp_path, "Taken.", "reply")
+    result = call(server, "answer_question", answer=" 100 ", why=why)
+    assert result.content[0].text == "Taken."
+    reply = {"format": 1, "answer": "100", "why": why}
+    assert json.loads(asked[0].read_text(encoding="utf-8")) == reply
+
+
+def test_says_why_it_cannot_tell_and_hands_in_again_when_nobody_takes_it(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = make_server_for(
+        conveyor[0], asks="question", questions=str(tmp_path), answerWithin=0.3
+    )
+    args = {"cannot_tell": True, "answer": "100", "why": "No name says a stroke."}
+    assert "Hand it in again" in error(server, "answer_question", **args)
+    asked = _answer_later(tmp_path / "again", "Taken.", "reply")
+    server = make_server_for(conveyor[0], asks="question", questions=str(tmp_path / "again"))
+    assert not call(server, "answer_question", **args).is_error
+    reply = {"format": 1, "why": "No name says a stroke."}
+    assert json.loads(asked[0].read_text(encoding="utf-8")) == reply

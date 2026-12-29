@@ -20,7 +20,7 @@ holds the tool box's `request.json`:
   MCP server but the tool box (`strictMcpConfig`). Of Claude Code's own tools, only the two that
   look things up on the web (`tools: ["WebSearch", "WebFetch"]`): no shell, no file editing, no
   agents. Kinora acts only inside the module, through the tool box.
-- The tool box's twenty-four tools and the two web tools are allowed by name (`allowedTools`), so they run
+- The tool box's tools (`TOOLBOX_TOOLS`) and the two web tools are allowed by name (`allowedTools`), so they run
   without asking. Any other tool would go to the engineer as a `permission` event; none exists.
   Never "skip permissions". With **Ask first** chosen in the bar, no tool is allowed by name, so
   every tool use, the tool box's and the web's too, goes to the engineer first, in the same plain
@@ -722,6 +722,30 @@ station or the gripper it names. Then:
 - **Deny**, or no answer: "The engineer kept this step as it is. Skip it." Words of the engineer's
   own come back with it.
 
+## One question of the compare page
+
+On the compare page (see [viewer.md](viewer.md#the-compare-page)) you can ask Kinora about one question, such as "How
+far does it travel now?". Finding the changes needs no AI, and she is asked only when you click **Ask Kinora**.
+Her answer changes nothing until you accept it.
+
+- **The run** is a small one of its own (`ai-asks.ts` in `apps/web/src/server/`), not a turn of a chat: no chat file,
+  no session to go on from, and its own instructions (`update-question.ts` in `packages/ai`). Its one message holds
+  the question with its facts, what the motion says of the things it is about, and what else changed beside them.
+  A few seconds and a few cents are usual.
+- **The tool box** looks at the newer file, which the module isn't on yet. `asks: "question"` in `request.json` leaves
+  only the five tools that look, and adds `answer_question(why, answer, cannot_tell)`. The answer goes to the helper as
+  `<id>.reply.json` and is checked like yours: one that doesn't fit the question goes back to her with the reason.
+  When nothing settles it, she says so and what to check.
+- **Asking first.** You asked her to look, so the tool box runs at once. With **Ask first** on, a web lookup the AI
+  program asks about is refused, because this card can't ask you.
+- **One at a time.** A question and a chat's turn never run at once on this computer.
+- **What is kept.** The questions and replies stay in the helper's memory until the module changes files, so a reload
+  keeps them and a restart doesn't. The usage line stays, with the question in `asked`. The run folder and the
+  program's session go. All questions work in one empty folder (`questions` in the local cache), because Claude Code
+  keeps a folder of its own for each folder it ran in.
+- **The route** is `update/ask` of the newer revision: `POST` asks, `GET` gives the news (with `wait`, once there is
+  some) and `DELETE` stops her.
+
 ## If the app closes mid-run
 
 Claude Code keeps running when the program that started it dies, so a closed or crashed app
@@ -735,7 +759,7 @@ Python, not Claude Code.
 
 When the helper starts again, it ends what such a run left (`closeLeftoverRuns`): it writes the
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
-estimate; adds that end to the run's chat; and deletes the run folder. Deleting the folder also
+estimate; adds that end to the run's chat, if it has one; and deletes the run folder. Deleting the folder also
 deletes `beat`, so a Claude Code that still runs is ended by its tool box at once. A
 proposal handed in before the close is already saved. The run itself never goes on, but the chat
 does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).

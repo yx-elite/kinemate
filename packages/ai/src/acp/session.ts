@@ -45,11 +45,11 @@ export class NoInstructions extends Error {
  * Kinora's instructions. Throws `NoInstructions` when the program doesn't advertise the place.
  * Going on from a session gets only the extras: the program kept the instructions with it.
  */
-export function sessionMeta(spec: AcpProgram, initialized: InitializeResponse, fresh: boolean): { _meta?: Record<string, unknown> } {
+export function sessionMeta(spec: AcpProgram, initialized: InitializeResponse, fresh: boolean, instructions = RUN_INSTRUCTIONS): { _meta?: Record<string, unknown> } {
   let meta: Record<string, unknown> = { ...spec.sessionMeta };
   if (spec.instructions.via === "session-meta") {
     if (at(initialized.agentCapabilities?._meta, spec.instructions.path) !== true) throw new NoInstructions(spec);
-    if (fresh) meta = merge(meta, nest(spec.instructions.path, RUN_INSTRUCTIONS));
+    if (fresh) meta = merge(meta, nest(spec.instructions.path, instructions));
   }
   return Object.keys(meta).length > 0 ? { _meta: meta } : {};
 }
@@ -59,8 +59,8 @@ export function sessionMeta(spec: AcpProgram, initialized: InitializeResponse, f
  * a program that reads them from files there, and takes away such files of the other programs that
  * Kinemate wrote: a chat may have run on another program before, and some read each other's files.
  */
-export async function placeInstructions(spec: AcpProgram, work: string, keyed = false): Promise<void> {
-  const own = ownFiles(spec, true, keyed);
+export async function placeInstructions(spec: AcpProgram, work: string, keyed = false, instructions = RUN_INSTRUCTIONS): Promise<void> {
+  const own = ownFiles(spec, instructions, keyed);
   const others = new Set(Object.values(ACP_PROGRAMS).flatMap((program) => [...ownFiles(program).keys()]));
   for (const file of others) {
     if (own.has(file)) continue;
@@ -73,7 +73,7 @@ export async function placeInstructions(spec: AcpProgram, work: string, keyed = 
 
 /** Writes only the program's settings into a folder, such as the empty one a check runs in. `keyed`: it runs with a saved API key. */
 export async function placeSettings(spec: AcpProgram, folder: string, keyed = false): Promise<void> {
-  await writeFiles(ownFiles(spec, false, keyed), folder);
+  await writeFiles(ownFiles(spec, null, keyed), folder);
 }
 
 /**
@@ -99,9 +99,9 @@ async function writeFiles(files: Map<string, string>, folder: string): Promise<v
 const SETTINGS_MARK = "// Kinemate writes this file before every run: changes are lost.";
 
 /** The files a program reads from the folder it works in, by their path there, with what Kinemate writes into them: with a key, its key settings too. */
-function ownFiles(spec: AcpProgram, instructions = true, keyed = false): Map<string, string> {
+function ownFiles(spec: AcpProgram, instructions: string | null = RUN_INSTRUCTIONS, keyed = false): Map<string, string> {
   const files = new Map<string, string>();
-  if (instructions && spec.instructions.via === "folder-file") files.set(spec.instructions.file, `${MARK}\n\n${RUN_INSTRUCTIONS}\n`);
+  if (instructions !== null && spec.instructions.via === "folder-file") files.set(spec.instructions.file, `${MARK}\n\n${instructions}\n`);
   const settings = keyed && spec.apiKey?.settings ? merge({ ...spec.folderSettings?.settings }, spec.apiKey.settings) : spec.folderSettings?.settings;
   if (spec.folderSettings && settings) files.set(path.join(...spec.folderSettings.file), `${SETTINGS_MARK}\n${JSON.stringify(settings, null, 2)}\n`);
   return files;

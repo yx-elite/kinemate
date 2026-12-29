@@ -78,6 +78,7 @@ import { asIs, listText, type Said, say, t } from "@kinemate/words";
 import { helperBuilders } from "./builders";
 import { inKeychain } from "./in-keychain";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
+import { type AsksKept, keptAsks, newsOrTimeout, stopAsk, wakeAll } from "./ai-running";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { lineOf, readTours, saveTours, tourNow } from "./tour-line";
 import { hidesAfter } from "@/lib/film-hiding";
@@ -88,7 +89,7 @@ import { changeTour } from "@/lib/tours";
  * How long Kinora may go without doing anything (no words, no tool use) before the run stops, not
  * counting time it waits for you. A busy run goes on as long as it needs: only a hung one stops.
  */
-const QUIET_LIMIT_MS = 10 * 60_000;
+export const QUIET_LIMIT_MS = 10 * 60_000;
 /** How long a question waits for your answer, in seconds. Then Claude goes with its best evidence. */
 const ANSWER_WITHIN_S = 30 * 60;
 /** How often a run checks that this computer still builds its module. */
@@ -244,6 +245,7 @@ export function createRuns({
   lockCheckEvery = LOCK_CHECK_EVERY_MS,
   limits = { quietLimitMs: QUIET_LIMIT_MS, answerWithin: ANSWER_WITHIN_S },
   kept = { chats: new Map(), reads: new Map(), waiting: new Set() },
+  asks = { asks: new Set(), news: 0, waiting: new Set() },
   inTurn = (_, work) => work(),
 }: {
   setup?: () => Promise<Setup>;
@@ -254,31 +256,20 @@ export function createRuns({
   lockCheckEvery?: number;
   limits?: { quietLimitMs: number; answerWithin: number };
   kept?: RunsKept;
+  /** The questions of the compare page, whose runs go one at a time with the chats'. */
+  asks?: AsksKept;
   /** Does work on the module's motion or look in its queue, so a change of Kinora's never runs at the same time as yours. */
   inTurn?: <T>(module: ModuleRef, work: () => Promise<T>) => Promise<T>;
 } = {}) {
   /** Wakes every page that waits for news. */
-  function wake() {
-    for (const resolve of kept.waiting) resolve();
-    kept.waiting.clear();
-  }
-
-  function newsOrTimeout(waitMs: number): Promise<void> {
-    return new Promise((resolve) => {
-      const done = () => {
-        clearTimeout(timer);
-        kept.waiting.delete(done);
-        resolve();
-      };
-      const timer = setTimeout(done, waitMs);
-      kept.waiting.add(done);
-    });
-  }
+  const wake = () => wakeAll(kept.waiting);
 
   /** The module's chat, if this computer runs or last ran one on it. */
   const ofModule = (module: ModuleRef) => kept.chats.get(moduleKey(module));
   /** The chat whose turn goes on, in any module: there is at most one. */
   const goingChat = () => [...kept.chats.values()].find((chat) => !chat.ended);
+  /** The question of the compare page Kinora works on, in any module. One that has its answer only writes down what it cost. */
+  const goingAsk = () => [...asks.asks].find((ask) => !ask.reply);
   /** Chats being deleted now: none of them is read back or goes on, so a delete never takes files a turn uses. */
   const deleting = new Set<string>();
 
@@ -336,7 +327,9 @@ export function createRuns({
       going.run.stop("stopped");
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError(say("ai.chat.startNew"));
-    const others = [...kept.chats.values()];
+    const asking = goingAsk();
+    if (asking) throw new AiRunBusyError(asking.moduleName);
+    const others = [...kept.chats.values(), ...asks.asks];
     const turn: Turn = { message, find, choice, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
@@ -743,7 +736,7 @@ export function createRuns({
         };
       };
       const now = shown();
-      if (waitMs > 0 && now.events.length === 0 && now.run?.id === run) await newsOrTimeout(waitMs);
+      if (waitMs > 0 && now.events.length === 0 && now.run?.id === run) await newsOrTimeout(kept.waiting, waitMs);
       return shown();
     },
 
@@ -867,6 +860,11 @@ export function createRuns({
       const key = moduleKey(module);
       const current = ofModule(module);
       await current?.finished;
+      for (const ask of [...asks.asks].filter((asked) => asked.key === key)) {
+        stopAsk(ask, "lock-lost");
+        await ask.finished;
+        asks.asks.delete(ask);
+      }
       const chats = await listChats(workspaceId, module.moduleId);
       await Promise.all(chats.map(({ id }) => this.deleteChat(module, workspaceId, id)));
       // One that never got a file.
@@ -877,15 +875,25 @@ export function createRuns({
     },
 
     /** Whether a run goes on, in any module. */
-    busy: () => goingChat() !== undefined,
+    busy: () => goingChat() !== undefined || goingAsk() !== undefined,
+
+    /** The name of the module a chat's or a question's run goes on in, if one does. */
+    running: () => (goingChat() ?? goingAsk())?.moduleName,
+
+    /** Done once the chats that ended have written everything. */
+    finished: () => Promise.all([...kept.chats.values()].filter(({ ended }) => ended).map((chat) => chat.finished)),
 
     /** Stops the module's run, if one goes on, such as when this computer stops building it. */
-    stopModule: (module: ModuleRef) => stopCurrent(ofModule(module), "lock-lost"),
+    stopModule(module: ModuleRef) {
+      stopCurrent(ofModule(module), "lock-lost");
+      for (const ask of asks.asks) if (ask.key === moduleKey(module)) stopAsk(ask, "lock-lost");
+    },
 
     /** Stops the run that goes on, and waits until its usage line is written. For when the helper quits. */
     async stopAll(): Promise<void> {
       stopCurrent(goingChat(), "app-closed");
-      await Promise.all([...kept.chats.values()].map((chat) => chat.finished));
+      for (const ask of asks.asks) stopAsk(ask, "app-closed");
+      await Promise.all([...kept.chats.values(), ...asks.asks].map((run) => run.finished));
     },
 
     /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
@@ -995,7 +1003,7 @@ export async function connectionOf(kind: ProviderKind): Promise<Connection> {
 }
 
 /** The way to the AI, and the Python of the Kinemate folder for the tool box. */
-async function yourSetup(): Promise<Setup> {
+export async function yourSetup(): Promise<Setup> {
   return { connection: await yourConnection(), python: await findPython() };
 }
 
@@ -1011,6 +1019,6 @@ export function helperRuns(): Runs {
   // What an older copy of this file kept may lack the newer lists.
   const kept: RunsKept = { chats: new Map(), reads: new Map(), waiting: new Set(), ...store[KEY] };
   store[KEY] = kept;
-  made = createRuns({ kept, inTurn: (module, work) => helperBuilders().inTurn(module, work) });
+  made = createRuns({ kept, asks: keptAsks(), inTurn: (module, work) => helperBuilders().inTurn(module, work) });
   return made;
 }

@@ -68,6 +68,10 @@
     "camera": {
       "type": "string",
       "minLength": 1
+    },
+    "asks": {
+      "type": "string",
+      "const": "question"
     }
   },
   "required": [

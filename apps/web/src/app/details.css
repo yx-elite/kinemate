@@ -125,6 +125,12 @@
   }
 }
 
+/* What Kinora says to a question of the compare page, under its answers: a quiet fill with no edge. */
+@utility kinora-note {
+  border-radius: var(--radius-lg);
+  background-color: var(--km-hover);
+}
+
 /* An `item` of two lines or more, such as a change of a new STEP file: a rounder corner, as the corner of a
    one-line row looks square on a box that tall. */
 @utility row-tall {

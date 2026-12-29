@@ -11,13 +11,14 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CheckBadge, Dot } from "./changes-panel";
 import { type Before, changeFacts, DOT, type Fact, type Item, nameCounts, questionFacts } from "./compare-words";
+import { AskKinora, type Kinora } from "./ask-kinora";
 import { type Asked, askText, QuestionAnswers } from "./question-answers";
 
 /**
  * The question or the change you look at: what it was and what it is, its parts, and for a question its answers. It is one of
  * several (`at` of `all`), and the two buttons at its foot go to the ones beside it.
  */
-export function ChangeCard({ item, at, all, before, asked, onStep, onClose }: { item: Item; at: number; all: number; before: Before; asked: Asked | null; onStep: (by: 1 | -1) => void; onClose: () => void }) {
+export function ChangeCard({ item, at, all, before, asked, kinora, onStep, onClose }: { item: Item; at: number; all: number; before: Before; asked: Asked | null; kinora: Kinora; onStep: (by: 1 | -1) => void; onClose: () => void }) {
   return (
     <DetailsCard aria-label={item.title}>
       <PanelHead close={t("compare.card.close")} onClose={onClose} className="gap-2">
@@ -33,6 +34,7 @@ export function ChangeCard({ item, at, all, before, asked, onStep, onClose }: { 
             <section className="flex flex-col gap-1.5 px-3 pt-2 pb-3">
               <h3 className={CARD_TITLE}>{askText(asked.question)}</h3>
               <QuestionAnswers {...asked} />
+              <AskKinora {...asked} kinora={kinora} />
             </section>
           )}
           {"change" in item && <Names names={nameCounts(item.change)} parts={item.change.parts} />}
