@@ -4,9 +4,11 @@ and walks its parts tree."""
 from __future__ import annotations
 
 import os
+import shutil
 import sys
 import uuid
 from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -32,7 +34,7 @@ from OCP.XCAFPrs import (
     XCAFPrs_DocumentNode,
 )
 
-from .scan import OLD_LETTERS, text_page
+from .scan import BOM, OLD_LETTERS, PIECE, text_page
 from .tree_paths import TreePaths
 
 
@@ -57,12 +59,31 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     reader.SetNameMode(True)
     reader.SetColorMode(True)
     on_step("read")
-    if reader.ReadFile(str(path)) != IFSelect_RetDone:
+    with _without_mark(path) as plain:
+        read = reader.ReadFile(str(plain))
+    if read != IFSelect_RetDone:
         raise ValueError(f"could not read the STEP file {path}")
     on_step("shapes")
     if not reader.Transfer(doc):
         raise ValueError(f"could not build the shapes of the STEP file {path}")
     return doc
+
+
+@contextmanager
+def _without_mark(path: Path) -> Iterator[Path]:
+    """The STEP file at `path` for OpenCascade, which can't read one that starts with a byte order
+    mark: a copy without it then, for as long as it is read. See `save_copy` for its name."""
+    with path.open("rb") as file:
+        if file.read(len(BOM)) != BOM:
+            yield path
+            return
+        plain = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
+        try:
+            with plain.open("wb") as copy:
+                shutil.copyfileobj(file, copy, PIECE)
+            yield plain
+        finally:
+            plain.unlink(missing_ok=True)
 
 
 # OpenCascade's own binary format for a document: shapes, names, colours and tree, already built.

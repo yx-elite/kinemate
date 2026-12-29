@@ -1,6 +1,6 @@
 import { problemsOf } from "@kinemate/schema";
 import { t, told } from "@kinemate/words";
-import { KinemateError } from "@kinemate/workspace";
+import { inWords } from "@kinemate/workspace";
 import { z } from "zod";
 import { firstLanguage } from "./language";
 import { toThisApp } from "./this-app";
@@ -45,7 +45,8 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
       const answer = await handler(data, await context.params, request);
       return answer instanceof Response ? answer : Response.json(answer ?? null);
     } catch (error) {
-      if (error instanceof KinemateError) return fail(409, error.code, error.message);
+      const known = inWords(error);
+      if (known) return fail(409, known.code, known.message);
       // The page went on without the answer, such as after another choice: nobody reads this, and nothing broke.
       if (request.signal.aborted) return fail(499, "STOPPED", t("errors.stopped"));
       console.error(error);

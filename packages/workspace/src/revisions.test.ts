@@ -77,7 +77,14 @@ describe("importStep", () => {
     await expect(importStep(held, incoming(Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), stepText("bom")])))).resolves.toMatchObject({ kind: "imported" });
   });
 
+  it("accepts a STEP file that starts with blank lines, however it arrives", async () => {
+    const bytes = Buffer.concat([Buffer.from([0xef, 0xbb, 0xbf]), Buffer.from("\r\n \t\n".repeat(20)), stepText("blank")]);
+    await expect(importStep(held, { name: "blank.stp", body: pieces(bytes, 1) })).resolves.toMatchObject({ kind: "imported", revision: { bytes: bytes.length } });
+  });
+
   it.each([
+    ["a file of blank lines", Buffer.from("\n".repeat(200))],
+    ["words before the header", Buffer.concat([Buffer.from("\nHello\n"), stepText("late")])],
     ["a text file", Buffer.from("Hello, this is not a model.\n")],
     ["an empty file", Buffer.alloc(0)],
     ["a file shorter than the header", Buffer.from("ISO-1")],

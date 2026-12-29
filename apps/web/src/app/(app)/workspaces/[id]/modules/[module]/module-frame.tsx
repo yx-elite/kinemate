@@ -1,6 +1,6 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { catchKinemateError, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
+import { catchInWords, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import type { ModulePage } from "@/components/app-shell/nav";
@@ -36,7 +36,7 @@ export async function ModuleFrame({
   const { id, module } = await params;
   // Next.js hands a page its id still encoded, unlike a helper route: "förderband" comes as "f%C3%B6rderband".
   const moduleId = decodeURIComponent(module);
-  const workspace = await catchKinemateError(openWorkspaceById(id, moduleId));
+  const workspace = await catchInWords(openWorkspaceById(id, moduleId));
   if (workspace instanceof KinemateError) return <Missing title={t("workspace.missing.module")} message={workspace.message} />;
   const found = workspace.modules.find((candidate) => candidate.id === moduleId);
   if (!found) return <Missing title={t("workspace.missing.module")} message={new ModuleNotFoundError().message} />;
@@ -44,7 +44,7 @@ export async function ModuleFrame({
   // The STEP file the module is on is the module as it is now, whatever the address names.
   const shown = viewing?.revision === found.revision ? { version: viewing?.version } : viewing;
 
-  const page = await catchKinemateError(Promise.resolve(children(loaded)));
+  const page = await catchInWords(Promise.resolve(children(loaded)));
   const settings = await loadSettings();
   const others = inUsualOrder(workspace.id, workspace.modules.filter((other) => other.id !== found.id), settings);
 

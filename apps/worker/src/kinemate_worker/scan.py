@@ -37,6 +37,11 @@ LONGEST_RECORD = 1 << 20
 # Enough text before a record's name to hold its number, such as "#12345678=".
 TAIL = 256
 STEP_START = b"ISO-10303-21;"
+# Some programs put a UTF-8 byte order mark or blank lines before it. The helper's import has the
+# same rule, and looks at as much of the start (`copyChecked` in packages/workspace).
+BOM = codecs.BOM_UTF8
+BLANK = b" \t\r\n"
+HEADER_BYTES = 64 << 10
 # How a file's raw letters are read: as UTF-8, or the way old design programs wrote them, one byte
 # per letter in Windows Western (CP1252).
 UTF8 = "utf-8"
@@ -90,7 +95,7 @@ def scan_job(request: dict[str, Any]) -> None:
 
 def check_step(head: bytes) -> None:
     """Fails with NOT_STEP unless `head`, the start of a file, starts as every STEP file does."""
-    if not head.lstrip(b"\xef\xbb\xbf").startswith(STEP_START):
+    if not head[:HEADER_BYTES].removeprefix(BOM).lstrip(BLANK).startswith(STEP_START):
         raise JobError("NOT_STEP")
 
 

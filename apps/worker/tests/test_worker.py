@@ -2,12 +2,15 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import re
 import subprocess
 import sys
 from pathlib import Path
+from typing import Any
 
+import kinemate_worker.__main__ as worker
 import pytest
 from schemas import check_shape
 from worker_runs import make_conveyor, run_worker
@@ -81,6 +84,22 @@ def test_scan_of_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     assert messages[-1]["type"] == "error"
     assert messages[-1]["code"] == "NOT_STEP"
     check_shape("WorkerMessage", messages[-1])
+
+
+def test_a_full_disk_ends_the_job_with_its_own_reason(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(_: dict[str, Any]) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    said: list[dict[str, Any]] = []
+    monkeypatch.setattr(worker, "keep_output_for_messages", lambda: None)
+    monkeypatch.setattr(worker, "say", said.append)
+    monkeypatch.setitem(worker.JOBS, "hello", full)
+    (tmp_path / "request.json").write_text('{"format": 1, "job": "hello"}', encoding="utf-8")
+    assert worker.main([str(tmp_path)]) == 1
+    assert said == [{"type": "error", "code": "DISK_FULL"}]
+    check_shape("WorkerMessage", said[0])
 
 
 def test_a_request_that_does_not_fit_its_shape_runs_nothing(tmp_path: Path) -> None:

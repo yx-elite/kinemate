@@ -11,6 +11,9 @@ export const errors = {
   notAllowed: "You don't have permission for this folder. Ask its owner, then try again.",
   // On Windows, which gives one answer for both.
   notAllowedOrBusy: "A file here is in use, or you don't have permission for this folder. Close the other program or ask the folder's owner, then try again.",
+  diskFull: "The disk is full. Free up some space, then try again.",
+  readOnlyDrive: "This drive is read-only. Choose a folder on another drive.",
+  driveGone: "The drive stopped answering. Check its connection, then try again.",
   workspaceExists: '"{{name}}" already exists in this folder. Choose another name or another folder.',
   moduleExists: 'This workspace already has a module called "{{name}}". Upper and lower case count as the same.',
   workspaceRenamed: 'Someone renamed this workspace to "{{name}}". Save again to rename it anyway.',
@@ -61,7 +64,9 @@ export const errors = {
   otherWebsite: "Only Kinemate itself can make changes.",
   stopped: "Stopped.",
   crashed: "An unexpected error occurred. Try again, or restart Kinemate.",
-  noAnswer: "Kinemate didn't answer.",
-  uploadCut: "Kinemate stopped answering during the upload.",
+  noAnswer: "Kinemate isn't answering. Check that it is running, then try again.",
+  // The answer has a shape this page doesn't know, such as after an update of Kinemate.
+  badAnswer: "Kinemate's answer couldn't be read. Reload the page, then try again.",
+  uploadCut: "Kinemate stopped answering during the upload. Check that it is running, then import the file again.",
   uploadCancelled: "The upload was cancelled.",
 } as const;

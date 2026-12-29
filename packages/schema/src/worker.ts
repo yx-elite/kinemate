@@ -43,9 +43,9 @@ export type WorkerRequest = z.infer<typeof WorkerRequest>;
 /**
  * Why a job failed, when the worker knows. A crash has no code: the worker ends without `done`.
  * NO_PARTS: the STEP file lists none. TOO_BIG: even one part alone, `part`, needs more memory than this
- * computer has.
+ * computer has. DISK_FULL: this computer's disk has no room for the result.
  */
-export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_PARTS", "NO_SOLIDS", "READ_FAILED", "TOO_BIG"]);
+export const WorkerErrorCode = z.enum(["NOT_STEP", "NO_PARTS", "NO_SOLIDS", "READ_FAILED", "TOO_BIG", "DISK_FULL"]);
 export type WorkerErrorCode = z.infer<typeof WorkerErrorCode>;
 
 /** Real progress inside a step, such as 412 of 991 shapes. */

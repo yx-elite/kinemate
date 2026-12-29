@@ -629,7 +629,7 @@ describe("deleting a module or a workspace", () => {
     const queue = createJobs();
     const helper = createBuilders({ timing: FAST_BEATS, jobs: queue });
     helpers.push(helper);
-    const cantRead = async () => ({ state: "failed" as const, code: "READ_FAILED" as const, said: asIs("OpenCascade couldn't read this STEP file."), log: [] });
+    const cantRead = async () => ({ state: "failed" as const, code: "READ_FAILED" as const, said: asIs("Error loading STEP file."), log: [] });
     const old = (["scan", "process"] as const).map((kind) => queue.add(infeed, { kind, revision: "rev01", work: cantRead }));
     await expect.poll(async () => (await queue.list(infeed)).map((job) => job.state)).toEqual(["failed", "failed"]);
 

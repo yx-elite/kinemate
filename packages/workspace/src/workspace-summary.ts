@@ -1,6 +1,6 @@
 import path from "node:path";
 import { type BrokenModule, type CardBuilder, type CardBuilders, type LockState, type OpenedModule, pinOf, type Profile, type RecentWorkspace, type SearchWorkspace, type TabWorkspace, usualOrder, type WorkspaceCard, WorkspaceFile } from "@kinemate/schema";
-import { catchKinemateError, KinemateError } from "./errors.ts";
+import { catchInWords, KinemateError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { listModuleNames, listModules } from "./list-modules.ts";
 import { displayPath, isNetworkPath } from "./location.ts";
@@ -13,7 +13,7 @@ import { listRecent } from "./recent.ts";
 async function readWorkspaceWith<M>({ id, path: root }: RecentWorkspace, readModules: (root: string) => Promise<{ modules: M[]; broken: BrokenModule[] }>) {
   const base = { id, path: root };
   const fallbackName = path.basename(root, WORKSPACE_SUFFIX);
-  const read = await catchKinemateError(Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readModules(root)]));
+  const read = await catchInWords(Promise.all([readJson(workspacePaths(root).file, WorkspaceFile), readModules(root)]));
   if (read instanceof KinemateError) return { ...base, name: fallbackName, modules: [] as M[], broken: [] as BrokenModule[], problem: read.message };
   const [file, listed] = read;
   return { ...base, name: file?.name ?? fallbackName, ...listed, problem: null };
@@ -82,7 +82,7 @@ export async function listRecentBuilders(lockOf: LockOf): Promise<CardBuilders> 
   const profile = await currentProfile();
   const builders = (await listRecent()).map(async (entry) => {
     // Only the modules' ids and names: skip workspace.json, currentRevision and lastChange scans every few seconds.
-    const listed = await catchKinemateError(listModuleNames(entry.path));
+    const listed = await catchInWords(listModuleNames(entry.path));
     const modules = listed instanceof KinemateError ? [] : listed.modules;
     // A lock that can't be read, such as one of a newer Kinemate, leaves out its module alone.
     const each = await Promise.all(modules.map((module) => lockOf({ root: entry.path, moduleId: module.id }).then((lock) => cardBuilder(module, lock, profile), () => [])));

@@ -3,8 +3,10 @@
 from __future__ import annotations
 
 import argparse
+import errno
 import json
 import sys
+import traceback
 from collections.abc import Callable
 from pathlib import Path
 from typing import Any
@@ -66,6 +68,12 @@ def main(argv: list[str] | None = None) -> int:
     except JobError as error:
         about = {} if error.part is None else {"part": error.part}
         say({"type": "error", "code": error.code, **about})
+        return 1
+    except OSError as error:
+        if error.errno not in (errno.ENOSPC, errno.EDQUOT):
+            raise
+        traceback.print_exc()
+        say({"type": "error", "code": "DISK_FULL"})
         return 1
     say({"type": "done", "peakMemory": peak_memory()})
     return 0

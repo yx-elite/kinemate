@@ -26,7 +26,7 @@ from .export_glb import write_raw_glb
 from .mesh import mesh_shapes
 from .messages import JobError, say, write_json
 from .part_list import designs, part_list
-from .scan import check_step
+from .scan import HEADER_BYTES, check_step
 from .step_doc import open_copy, read_step, save_copy
 
 
@@ -36,7 +36,7 @@ def _count(done: int, total: int) -> None:
 
 def _read(step: Path) -> TDocStd_Document:
     with step.open("rb") as file:
-        check_step(file.read(64))
+        check_step(file.read(HEADER_BYTES))
     try:
         # After a broken copy this says "read" again, now for the STEP text, so the helper's
         # estimate starts again at the speed of reading it.
