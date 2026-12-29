@@ -90,7 +90,8 @@
             "NO_PARTS",
             "NO_SOLIDS",
             "READ_FAILED",
-            "TOO_BIG"
+            "TOO_BIG",
+            "DISK_FULL"
           ]
         },
         "part": {

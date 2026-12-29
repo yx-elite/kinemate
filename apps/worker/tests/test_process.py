@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import errno
 import json
 import struct
 from pathlib import Path
@@ -11,12 +12,14 @@ import numpy as np
 import pytest
 from kinemate_test_machines.cad import Assembly, box, compound, placement
 from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
-from kinemate_worker.export_glb import _split
+from kinemate_worker.export_glb import _split, write_raw_glb
 from kinemate_worker.mesh import mesh_shapes, triangle_count
 from kinemate_worker.part_list import measure
 from OCP.BRepBuilderAPI import BRepBuilderAPI_MakeEdge
 from OCP.BRepPrimAPI import BRepPrimAPI_MakeBox
 from OCP.gp import gp_Ax2, gp_Circ, gp_Dir, gp_Pnt
+from OCP.TCollection import TCollection_ExtendedString
+from OCP.TDocStd import TDocStd_Document
 from OCP.TopoDS import TopoDS_Shape
 from schemas import check_shape
 from worker_runs import make_conveyor, make_line, process, run_worker
@@ -238,6 +241,33 @@ def test_a_file_that_is_not_step_says_why(tmp_path: Path) -> None:
     assert code == 1
     assert messages[-1] == {"type": "error", "code": "NOT_STEP"}
     assert parts is None
+
+
+@pytest.mark.parametrize("before", [b"\n \t\r\n" * 40, b"\xef\xbb\xbf", b"\xef\xbb\xbf\r\n"])
+def test_reads_a_file_with_blank_lines_or_a_byte_order_mark_before_its_header(
+    tmp_path: Path, before: bytes
+) -> None:
+    step, _ = make_conveyor(tmp_path)
+    plain = step.read_bytes()
+    step.write_bytes(before + plain)
+    code, messages, parts = process(step, tmp_path / "job")
+    assert code == 0, messages
+    assert parts is not None and parts["parts"]
+    # The copy OpenCascade read, without the mark, is gone again.
+    assert not list(tmp_path.glob(".saving-*"))
+
+
+def test_a_full_disk_says_so_where_opencascade_only_says_it_failed(
+    tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    def full(*_: Any, **__: Any) -> None:
+        raise OSError(errno.ENOSPC, "No space left on device")
+
+    monkeypatch.setattr("kinemate_worker.export_glb.tempfile.TemporaryFile", full)
+    # A folder that isn't there makes the writer fail.
+    document = TDocStd_Document(TCollection_ExtendedString("BinXCAF"))
+    with pytest.raises(OSError, match="No space left"):
+        write_raw_glb(document, {}, tmp_path / "missing" / "raw.glb")
 
 
 def _steps(messages: list[dict[str, Any]]) -> list[str]:

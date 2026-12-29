@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
 import { type JobKind, ModuleFile, type ModuleJob, type Person, shownName } from "@kinemate/schema";
-import { aboutModuleNow, type CacheKind, currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, modulePaths, readCache, readJson, readRevision, watchJobs } from "@kinemate/workspace";
+import { aboutModuleNow, type CacheKind, currentPerson, type HeldLock, inWords, isSamePerson, type JobWatch, modulePaths, readCache, readJson, readRevision, watchJobs } from "@kinemate/workspace";
 import { type Said, say, told } from "@kinemate/words";
 import { type ModuleRef, moduleKey } from "./module-ref";
 
@@ -253,7 +253,8 @@ function shown({ id, kind, revision, state, step, count, error, bytes, started, 
 
 /** A job that threw, such as after a takeover, fails with the reason a person can read. */
 function failure(error: unknown): Ended {
-  if (error instanceof KinemateError) return { state: "failed", code: error.code, said: error.said, log: [] };
+  const known = inWords(error);
+  if (known) return { state: "failed", code: known.code, said: known.said, log: [] };
   console.error("A Kinemate job failed:", error);
   return { state: "failed", code: "CRASHED", said: CRASHED, log: [String(error)] };
 }

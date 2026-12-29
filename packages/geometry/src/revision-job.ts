@@ -24,7 +24,7 @@ import { findPacker, type WorkerProgram } from "./find-worker.ts";
 import { joinPartLists } from "./join-part-lists.ts";
 import { type ProcessingPlan, planProcessing } from "./memory.ts";
 import { Packed, PACKED_FILE } from "./pack/packed.ts";
-import { type JobEnd, type ProgressMessage, runJob } from "./run-job.ts";
+import { CRASHED, type JobEnd, type ProgressMessage, runJob } from "./run-job.ts";
 
 type Options = { signal?: AbortSignal; onMessage?: (message: ProgressMessage) => void };
 type Run = (request: WorkerRequest, program?: () => Promise<WorkerProgram>) => Promise<JobEnd>;
@@ -171,7 +171,7 @@ async function processRevision(held: HeldLock, revisionId: string, folder: strin
   const pack = await run({ format: 1, job: "pack", raws: read.raws, out: model }, findPacker);
   if (pack.state !== "done") return pack;
   const packed = await readJson(path.join(folder, PACKED_FILE), Packed);
-  if (!packed) return wroteNothing(PACKED_FILE, say("jobs.packerWroteNothing", { file: PACKED_FILE }));
+  if (!packed) return wroteNothing(PACKED_FILE);
 
   const { parts } = read;
   const file: ModelFile = {
@@ -219,7 +219,7 @@ function skippedWarning(skipped: PartsFile["skipped"]): Warning[] {
   return [{ code: "NO_SOLID", message: inEnglish(say("jobs.leftOut", { count: skipped.length })), paths: skipped.map((part) => part.path) }];
 }
 
-/** `program`, the worker or the pack program, said it was done, but its result `file` is missing or doesn't fit its shape. */
-function wroteNothing(file: string, said = say("jobs.workerWroteNothing", { file })): Failed {
-  return { state: "failed", code: "CRASHED", said, log: [] };
+/** The worker or the pack program said it was done, but its result `file` is missing or doesn't fit its shape. Its name is for **Details** only. */
+function wroteNothing(file: string): Failed {
+  return { state: "failed", code: "CRASHED", said: CRASHED, log: [`Kinemate: the job ended without a good ${file}`] };
 }

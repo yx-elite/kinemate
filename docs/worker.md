@@ -88,6 +88,12 @@ lifetime peak footprint, the number `/usr/bin/time -l` and Activity Monitor show
 resident size undercounts it, because macOS compresses memory. On Windows it is the peak memory the
 system set aside for the program.
 
+A STEP file may have a byte order mark or blank lines before its header: the import and the worker have the same
+rule for it (`copyChecked` and `check_step`). OpenCascade can't read the mark, so `read_step` gives it a copy without.
+
+A disk with no room left ends any job, also the pack program's, with `DISK_FULL`. OpenCascade doesn't say why it
+couldn't write, so after such a failure the worker tries the disk itself.
+
 ## The pack program
 
 The last part of processing runs in Node, because the tools that compress glTF files

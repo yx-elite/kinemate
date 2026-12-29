@@ -53,6 +53,17 @@ describe("defineRoute", () => {
   });
 });
 
+it.each([
+  ["ENOSPC", "DISK_FULL", "The disk is full. Free up some space, then try again."],
+  ["EROFS", "READ_ONLY_DRIVE", "This drive is read-only. Choose a folder on another drive."],
+  ["ENOTCONN", "DRIVE_GONE", "The drive stopped answering. Check its connection, then try again."],
+])("a helper route that meets %s says what is wrong with the disk", async (code, answered, message) => {
+  handler.mockRejectedValueOnce(Object.assign(new Error(`${code}: write '/Users/engineer-a/line'`), { code }));
+  const response = await send("127.0.0.1:3000");
+  expect(response.status).toBe(409);
+  expect(await response.json()).toEqual({ error: { code: answered, message } });
+});
+
 describe("a helper route that fails for a reason nobody expected", () => {
   it("says what to do next, in words that are true in a browser and in the desktop app, which has no terminal", async () => {
     vi.spyOn(console, "error").mockImplementation(() => {});

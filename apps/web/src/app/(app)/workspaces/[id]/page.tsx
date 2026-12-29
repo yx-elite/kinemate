@@ -1,6 +1,6 @@
 import path from "node:path";
 import { t } from "@kinemate/words";
-import { catchKinemateError, displayPath, KinemateError, moduleCards, openWorkspaceById } from "@kinemate/workspace";
+import { catchInWords, displayPath, KinemateError, moduleCards, openWorkspaceById } from "@kinemate/workspace";
 import { cookies } from "next/headers";
 import { Frame } from "@/components/app-shell/frame";
 import { Missing } from "@/components/page/missing";
@@ -15,7 +15,7 @@ import { PAGE_COOKIES } from "@/lib/page-cookies";
 export default async function WorkspacePage({ params }: PageProps<"/workspaces/[id]">) {
   const { id } = await params;
   // Opening the page counts as opening the workspace, so it moves to the top of the recent list.
-  const workspace = await catchKinemateError(openWorkspaceById(id));
+  const workspace = await catchInWords(openWorkspaceById(id));
   if (workspace instanceof KinemateError) return <Missing title={t("workspace.missing.workspace")} message={workspace.message} />;
 
   const { name, path: root, broken } = workspace;

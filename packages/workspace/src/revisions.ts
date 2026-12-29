@@ -17,9 +17,9 @@ import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 const revisionsIn = (paths: ModulePaths): NumberedRecords => ({ parent: paths.source, prefix: "rev", width: 2, record: (id) => paths.revision(id).file });
 /** An import writes here first, inside source/, so the last move stays on the same disk. */
 const IMPORTING = ".importing-";
-/** Every STEP file starts with this. Some programs put a UTF-8 byte order mark before it. */
-const STEP_HEADER = Buffer.from("ISO-10303-21;");
-const BOM = Buffer.from([0xef, 0xbb, 0xbf]);
+/** Every STEP file starts with this. Some programs put a UTF-8 byte order mark or blank lines before it. The worker has the same rule (`check_step`). */
+const STEP_HEADER = "ISO-10303-21;";
+const BEFORE_HEADER = /^(?:\xef\xbb\xbf)?[ \t\r\n]*/;
 
 /** A STEP file on its way in: the name it had on its computer, and its bytes. */
 export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
@@ -152,17 +152,20 @@ async function copyChecked(file: IncomingFile, target: string, local: LocalCopy,
   const hash = createHash("sha256");
   let bytes = 0;
   let start = Buffer.alloc(0);
-  const isStep = () => {
-    const text = start.subarray(0, BOM.length).equals(BOM) ? start.subarray(BOM.length) : start;
-    return text.subarray(0, STEP_HEADER.length).equals(STEP_HEADER);
+  let known = false;
+  /** Fails when `start` isn't how a STEP file starts, once it is long enough to tell. At the end of the file it always is. */
+  const check = (atEnd: boolean) => {
+    const text = start.toString("latin1").replace(BEFORE_HEADER, "");
+    if (!atEnd && text.length < STEP_HEADER.length && start.length < HEADER_BYTES) return;
+    if (!text.startsWith(STEP_HEADER)) throw new NotAStepFileError(file.name);
+    known = true;
   };
   const checked = async function* (source: AsyncIterable<Uint8Array>) {
     for await (const chunk of source) {
       // The start is kept a little longer than the check needs: the header in it names the design program.
       if (start.length < HEADER_BYTES) {
-        const checkedBefore = start.length >= BOM.length + STEP_HEADER.length;
         start = Buffer.concat([start, chunk.subarray(0, HEADER_BYTES - start.length)]);
-        if (!checkedBefore && start.length >= BOM.length + STEP_HEADER.length && !isStep()) throw new NotAStepFileError(file.name);
+        if (!known) check(false);
       }
       hash.update(chunk);
       bytes += chunk.length;
@@ -172,6 +175,6 @@ async function copyChecked(file: IncomingFile, target: string, local: LocalCopy,
   };
   await pipeline(file.body, checked, createWriteStream(target, { flush: true }), { signal });
   // A file shorter than the header was never checked above.
-  if (!isStep()) throw new NotAStepFileError(file.name);
+  if (!known) check(true);
   return { bytes, sha256: hash.digest("hex"), program: stepProgram(start.toString("latin1")) };
 }

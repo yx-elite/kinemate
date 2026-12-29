@@ -14,11 +14,24 @@ export class ApiError extends Error {
 }
 
 async function call<T>(path: string, schema: z.ZodType<T>, init?: RequestInit): Promise<T> {
-  const response = await fetch(`/api/${path}`, init);
+  const response = await fetch(`/api/${path}`, init).catch((error: unknown) => {
+    // The page stopped it itself, so nobody reads this.
+    if (init?.signal?.aborted) throw error;
+    // The browser says only "Failed to fetch", each in its own words: Kinemate was closed.
+    throw new ApiError({ code: "NETWORK", message: t("errors.noAnswer") });
+  });
   // A helper that crashed answers with a page, not JSON: say so in words, not as a parse error.
   const body: unknown = await response.json().catch(() => undefined);
   if (!response.ok) throw new ApiError((body as ApiErrorBody | undefined)?.error ?? { code: "INTERNAL", message: t("errors.crashed") });
-  return schema.parse(body);
+  return checked(schema, body);
+}
+
+/** `body` in the shape of `schema`. Another shape comes from another version of Kinemate than this page's, such as after an update. */
+function checked<T>(schema: z.ZodType<T>, body: unknown): T {
+  const { data, error } = schema.safeParse(body);
+  if (!error) return data;
+  console.error(error);
+  throw new ApiError({ code: "BAD_ANSWER", message: t("errors.badAnswer") });
 }
 
 /**
@@ -34,8 +47,12 @@ function upload<T>(path: string, schema: z.ZodType<T>, file: Blob, { onProgress,
     request.responseType = "json";
     request.upload.onprogress = (event) => event.lengthComputable && onProgress(event.loaded / event.total);
     request.onload = () => {
-      if (request.status >= 200 && request.status < 300) resolve(schema.parse(request.response));
-      else reject(new ApiError((request.response as ApiErrorBody | null)?.error ?? { code: "INTERNAL", message: t("errors.noAnswer") }));
+      if (request.status < 200 || request.status >= 300) return reject(new ApiError((request.response as ApiErrorBody | null)?.error ?? { code: "INTERNAL", message: t("errors.crashed") }));
+      try {
+        resolve(checked(schema, request.response));
+      } catch (error) {
+        reject(error);
+      }
     };
     request.onerror = () => reject(new ApiError({ code: "NETWORK", message: t("errors.uploadCut") }));
     request.onabort = () => reject(new DOMException(t("errors.uploadCancelled"), "AbortError"));

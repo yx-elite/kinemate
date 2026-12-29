@@ -5,7 +5,8 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { isFile } from "@kinemate/programs";
 import type { WorkerRequest } from "@kinemate/schema";
 import { say } from "@kinemate/words";
-import { afterAll, afterEach, beforeAll, beforeEach, expect, test } from "vitest";
+import { afterAll, afterEach, beforeAll, beforeEach, expect, test, vi } from "vitest";
+import { findPython } from "./find-worker.ts";
 import { type ProgressMessage, runJob } from "./run-job.ts";
 
 const STAND_IN = path.join(import.meta.dirname, "..", "test", "stand-in-worker", "stand-in-worker.mjs");
@@ -95,6 +96,26 @@ async function expectEnded() {
   for (let wait = 0; wait < 30 && pids.some(running); wait++) await sleep(100);
   expect(pids.filter(running)).toEqual([]);
 }
+
+test("a worker the system doesn't let start says so, not that it is missing", { skip: process.platform === "win32" }, async () => {
+  const locked = path.join(folder, "locked-worker");
+  await writeFile(locked, "", { mode: 0o600 });
+  await expect(runJob(hello, { folder, program: async () => ({ program: locked, args: [] }) })).resolves.toMatchObject({ state: "failed", code: "WORKER_NOT_STARTED", said: say("jobs.workerNotStarted") });
+});
+
+test("the desktop app, which has no `uv sync`, says to install it again", async () => {
+  vi.stubEnv("KINEMATE_PYTHON", path.join(folder, "missing-python"));
+  await expect(runJob(hello, { folder, program: async () => ({ program: await findPython(), args: [] }) })).resolves.toMatchObject({ code: "WORKER_MISSING", said: say("jobs.incomplete") });
+  vi.unstubAllEnvs();
+});
+
+test("a trouble with the job's own folder is not called a missing worker", async () => {
+  const program = async () => {
+    await rm(folder, { recursive: true });
+    return { program: STAND_IN, args: [] };
+  };
+  await expect(runJob(hello, { folder, program })).rejects.toMatchObject({ code: "ENOENT", path: path.join(folder, "worker.log") });
+});
 
 test("a missing worker fails with the way to install it", async () => {
   process.env.KINEMATE_WORKER = path.join(folder, "missing-worker");

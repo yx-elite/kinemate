@@ -55,6 +55,47 @@ export class NotAllowedError extends KinemateError {
   }
 }
 
+/** The disk or network drive has no room left. */
+export class DiskFullError extends KinemateError {
+  constructor(cause: unknown) {
+    super("DISK_FULL", say("errors.diskFull"), { cause });
+  }
+}
+
+/** The drive can't be written to, such as a locked USB stick or a share for reading only. */
+export class ReadOnlyDriveError extends KinemateError {
+  constructor(cause: unknown) {
+    super("READ_ONLY_DRIVE", say("errors.readOnlyDrive"), { cause });
+  }
+}
+
+/** The drive went away in the middle, such as a network drive or a USB stick. */
+export class DriveGoneError extends KinemateError {
+  constructor(cause: unknown) {
+    super("DRIVE_GONE", say("errors.driveGone"), { cause });
+  }
+}
+
+/** What the disk says when it can't do something, as an error a person can read. */
+const DISK_PROBLEMS: Record<string, new (cause: unknown) => KinemateError> = {
+  ENOSPC: DiskFullError,
+  EDQUOT: DiskFullError,
+  EROFS: ReadOnlyDriveError,
+  EIO: DriveGoneError,
+  ENOTCONN: DriveGoneError,
+  ESTALE: DriveGoneError,
+  ENXIO: DriveGoneError,
+  ENODEV: DriveGoneError,
+  EHOSTDOWN: DriveGoneError,
+};
+
+/** `error` in words for a person: itself when it has them already, or what the disk said, such as that it is full. Undefined for anything else, which is a fault of Kinemate's. */
+export function inWords(error: unknown): KinemateError | undefined {
+  if (error instanceof KinemateError) return error;
+  const Known = DISK_PROBLEMS[(error as NodeJS.ErrnoException | undefined)?.code ?? ""];
+  return Known && new Known(error);
+}
+
 /** Hands back a KinemateError instead of throwing it, so a screen can explain it. Other errors still throw. */
 export async function catchKinemateError<T>(work: Promise<T>): Promise<T | KinemateError> {
   try {
@@ -64,6 +105,14 @@ export async function catchKinemateError<T>(work: Promise<T>): Promise<T | Kinem
     throw error;
   }
 }
+
+/** As `catchKinemateError`, also for what the disk says (see `inWords`): for a screen, never to tell a damaged file from a drive that is away. */
+export const catchInWords = <T>(work: Promise<T>): Promise<T | KinemateError> =>
+  catchKinemateError(
+    work.catch((error: unknown) => {
+      throw inWords(error) ?? error;
+    }),
+  );
 
 /** A typed name can't be a folder name on every computer. Nothing was made. */
 export class InvalidNameError extends KinemateError {

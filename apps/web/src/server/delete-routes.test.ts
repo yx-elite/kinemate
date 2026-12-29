@@ -40,7 +40,7 @@ it.each(["module", "workspace"])("starts a new module with no job and no chat of
     return { jobs: listed.map((job: { state: string }) => job.state), run: run.run?.hint ?? null, chats: past.length };
   };
   // Its STEP file can't be read, and you talked with Kinora about it.
-  helperJobs().add({ root: old.path, moduleId: "infeed" }, { kind: "process", revision: "rev01", work: async () => ({ state: "failed", code: "READ_FAILED", said: asIs("OpenCascade couldn't read this STEP file."), log: [] }) });
+  helperJobs().add({ root: old.path, moduleId: "infeed" }, { kind: "process", revision: "rev01", work: async () => ({ state: "failed", code: "READ_FAILED", said: asIs("Error loading STEP file."), log: [] }) });
   await seedChat({ id: old.id, name: "Line A" });
   await expect.poll(() => shown(old.id)).toEqual({ jobs: ["failed"], run: "The old machine", chats: 1 });
 

@@ -15,7 +15,9 @@ Lengths are in metres, as glTF wants, and the axes are as in the CAD file.
 from __future__ import annotations
 
 import json
+import os
 import struct
+import tempfile
 from pathlib import Path
 
 from OCP.Message import Message_ProgressRange
@@ -57,7 +59,13 @@ def write_raw_glb(doc: TDocStd_Document, paths: dict[str, str], out: Path) -> No
     plain.SetColorSurf(Quantity_Color(*NO_COLOUR, Quantity_TOC_sRGB))
     writer.SetDefaultStyle(plain)
     info = IndexedDataMap_TCollection_AsciiString_TCollection_AsciiString()
-    if not writer.Perform(doc, info, Message_ProgressRange()):
+    try:
+        written = writer.Perform(doc, info, Message_ProgressRange())
+    except Exception:
+        _check_room(out)
+        raise
+    if not written:
+        _check_room(out)
         raise RuntimeError(f"OpenCascade could not write {out}")
 
     glb = out.read_bytes()
@@ -74,6 +82,15 @@ def write_raw_glb(doc: TDocStd_Document, paths: dict[str, str], out: Path) -> No
         if not node.is_assembly and node.path in paths:
             nodes[node.index]["extras"] = {"part": paths[node.path]}
     _write(out, gltf, rest)
+
+
+def _check_room(out: Path) -> None:
+    """Fails as Python does on a full disk when there is no room beside `out`: OpenCascade doesn't
+    say why it couldn't write."""
+    with tempfile.TemporaryFile(dir=out.parent) as file:
+        file.write(bytes(1 << 20))
+        file.flush()
+        os.fsync(file.fileno())
 
 
 def _triangles_only(gltf: dict) -> None:

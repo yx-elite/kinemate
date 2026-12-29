@@ -7,7 +7,7 @@ import { findWorker, WorkerMissingError, type WorkerProgram } from "./find-worke
 import type { ProcessingPlan } from "./memory.ts";
 
 /** Why a job failed: the worker's own reason, or one the helper saw. */
-export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING";
+export type JobFailure = WorkerErrorCode | "CRASHED" | "BROKEN_MESSAGE" | "WORKER_MISSING" | "WORKER_NOT_STARTED";
 
 /** How a job ended. A failure says why, and keeps the last lines of worker.log, for **Details**. */
 export type JobEnd = { state: "done"; peakMemory: number } | { state: "failed"; code: JobFailure; said: Said; log: string[] } | { state: "cancelled" };
@@ -31,6 +31,7 @@ const whyFailed = {
   NO_SOLIDS: () => say("jobs.noSolids"),
   READ_FAILED: () => say("jobs.cannotRead"),
   TOO_BIG: (part) => say("jobs.tooBig", { part }),
+  DISK_FULL: () => say("errors.diskFull"),
 } satisfies Record<WorkerErrorCode, (part: string) => Said>;
 /** How many lines of worker.log a failure keeps. */
 const LOG_LINES = 20;
@@ -55,6 +56,11 @@ export async function runJob(
     // PYTHONUTF8: part names such as "Förderband" travel the same on Windows and macOS.
     started = await startProgram(worker.program, [...worker.args, folder], { env: { ...process.env, PYTHONUTF8: "1" }, errorLog: log });
   } catch (error) {
+    const { code, syscall } = error as NodeJS.ErrnoException;
+    const starting = syscall?.startsWith("spawn");
+    // Not about the program, such as a full disk where its log goes: the queue says what it was.
+    if (!starting && !(error instanceof WorkerMissingError)) throw error;
+    if (starting && code !== "ENOENT") return { state: "failed", code: "WORKER_NOT_STARTED", said: say("jobs.workerNotStarted"), log: [String(error)] };
     const missing = error instanceof WorkerMissingError ? error : new WorkerMissingError();
     return { state: "failed", code: "WORKER_MISSING", said: missing.said, log: [String(error)] };
   }

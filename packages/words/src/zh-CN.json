@@ -959,6 +959,9 @@
     "fileBusy": "另一个程序仍在使用此文件。关闭该程序后重试。",
     "notAllowed": "你没有此文件夹的权限。请联系文件夹的所有者，然后重试。",
     "notAllowedOrBusy": "这里有文件正在使用，或者你没有此文件夹的权限。关闭其他程序，或联系文件夹的所有者，然后重试。",
+    "diskFull": "磁盘已满。请释放一些空间，然后重试。",
+    "readOnlyDrive": "此驱动器是只读的。请选择其他驱动器上的文件夹。",
+    "driveGone": "驱动器停止了响应。请检查连接，然后重试。",
     "workspaceExists": "此文件夹中已有“{{name}}”。换一个名称或文件夹。",
     "moduleExists": "此工作区中已有名为“{{name}}”的模块。名称不区分大小写。",
     "workspaceRenamed": "有人已将此工作区重命名为“{{name}}”。如仍要重命名，再保存一次即可。",
@@ -1006,8 +1009,9 @@
     "otherWebsite": "只有 Kinemate 自己才能进行更改。",
     "stopped": "已停止。",
     "crashed": "发生了意外错误。请重试，或重新启动 Kinemate。",
-    "noAnswer": "Kinemate 没有响应。",
-    "uploadCut": "上传过程中 Kinemate 停止了响应。",
+    "noAnswer": "Kinemate 没有响应。请确认它正在运行，然后重试。",
+    "badAnswer": "无法读取 Kinemate 的响应。请重新加载页面，然后重试。",
+    "uploadCut": "上传过程中 Kinemate 停止了响应。请确认它正在运行，然后重新导入文件。",
     "uploadCancelled": "上传已取消。"
   },
   "home": {
@@ -1028,17 +1032,16 @@
     }
   },
   "jobs": {
-    "notStep": "这不是 STEP 文件。",
-    "noParts": "此 STEP 文件中没有零件。",
-    "cannotRead": "OpenCascade 无法读取此 STEP 文件。",
-    "noSolids": "此 STEP 文件中没有 Kinemate 能显示的实体零件。",
-    "tooBig": "仅零件“{{part}}”所需的内存就超过了这台电脑的内存。",
+    "notStep": "这不是 STEP 文件。请从设计软件中将模型导出为 STEP。",
+    "noParts": "此 STEP 文件中没有零件。请从设计软件中重新导出模型。",
+    "cannotRead": "加载 STEP 文件出错。请重试。",
+    "noSolids": "此 STEP 文件中没有实体零件。请将模型重新导出为实体，而不是曲面。",
+    "tooBig": "仅零件“{{part}}”所需的内存就超过了这台电脑的内存。请在设计软件中简化它，或使用内存更大的电脑。",
     "crashed": "处理意外中止。请重试，或将详细信息发给 Kinemate 团队。",
     "stoppedElsewhere": "处理在 {{person}} 的电脑上中止了。",
-    "workerMissing": "未安装 Kinemate 的几何处理程序。在 Kinemate 文件夹中运行 `uv sync` 即可安装。",
-    "packerMissing": "缺少 Kinemate 的打包程序。重新安装 Kinemate 即可。",
-    "workerWroteNothing": "几何处理程序已结束，但没有写出 {{file}}。",
-    "packerWroteNothing": "打包程序已结束，但没有写出 {{file}}。",
+    "workerMissing": "Kinemate 安装不完整。在 Kinemate 文件夹中运行 `uv sync` 即可补全。",
+    "incomplete": "Kinemate 安装不完整。重新安装 Kinemate 即可。",
+    "workerNotStarted": "无法开始处理，Kinemate 可能被杀毒软件拦截了。请允许 Kinemate 运行，然后重试。",
     "leftOut_other": "{{count}} 个零件没有实体形状，已略过。"
   },
   "look": {

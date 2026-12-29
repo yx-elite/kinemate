@@ -5,10 +5,11 @@ import { KinemateError } from "@kinemate/workspace";
 
 /**
  * A program a job runs isn't there: the worker before `uv sync`, which leaves no Python environment
- * in the Kinemate folder, or the pack program, with words of its own (`said`).
+ * in the Kinemate folder, or the pack program. The desktop app has no
+ * `uv sync`: there the way back is a new installation.
  */
 export class WorkerMissingError extends KinemateError {
-  constructor(said: Said = say("jobs.workerMissing")) {
+  constructor(said: Said = say(process.env.KINEMATE_PYTHON ? "jobs.incomplete" : "jobs.workerMissing")) {
     super("WORKER_MISSING", said);
   }
 }
@@ -50,7 +51,7 @@ export async function findPacker(): Promise<WorkerProgram> {
   if (process.env.KINEMATE_PACKER) return { program: process.execPath, args: [process.env.KINEMATE_PACKER] };
   const folder = await kinemateFolder(process.cwd());
   const main = folder && path.join(folder, "packages", "geometry", "src", "pack", "main.ts");
-  if (!main || !(await isFile(main))) throw new WorkerMissingError(say("jobs.packerMissing"));
+  if (!main || !(await isFile(main))) throw new WorkerMissingError(say("jobs.incomplete"));
   return { program: process.execPath, args: [main] };
 }
 

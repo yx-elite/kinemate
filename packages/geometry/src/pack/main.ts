@@ -15,7 +15,12 @@ const request = WorkerRequest.parse(JSON.parse(await readFile(path.join(folder, 
 if (request.job !== "pack") throw new Error(`request.json asks for the job "${request.job}", which only the worker does.`);
 await mkdir(request.out, { recursive: true });
 say({ type: "step", step: "model" });
-const packed = await packModel(request.raws, request.out, (step) => say({ type: "step", step }));
-await writeFile(path.join(folder, PACKED_FILE), JSON.stringify(packed));
+try {
+  const packed = await packModel(request.raws, request.out, (step) => say({ type: "step", step }));
+  await writeFile(path.join(folder, PACKED_FILE), JSON.stringify(packed));
+} catch (error) {
+  if ((error as NodeJS.ErrnoException).code === "ENOSPC") say({ type: "error", code: "DISK_FULL" });
+  throw error;
+}
 // The resident peak: Node can't read the macOS footprint, and packing uses far less than the worker.
 say({ type: "done", peakMemory: process.resourceUsage().maxRSS * 1024 });

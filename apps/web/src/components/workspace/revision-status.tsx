@@ -51,7 +51,7 @@ export function RevisionStatus({
   if (job?.state === "failed" && job.error) {
     const { message, log } = job.error;
     return (
-      <Line dot={<StatusDot state="bad">{message}</StatusDot>}>
+      <Line dot={<StatusDot state="bad" wraps>{message}</StatusDot>}>
         {log.length > 0 && <ErrorDetails title={t("workspace.status.details", { revision: revision.id })} message={message} lines={log} />}
         {button(t("common.tryAgain"), () => onStart(job.kind))}
       </Line>

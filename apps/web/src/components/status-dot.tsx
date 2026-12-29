@@ -12,12 +12,12 @@ export const DOTS = {
 
 export type DotState = keyof typeof DOTS;
 
-/** A small coloured dot with a short label. Status colours only ever appear on dots and short text like this. */
-export function StatusDot({ state, children, className }: { state: DotState; children: ReactNode; className?: string }) {
+/** A small coloured dot with a short label. Status colours only ever appear on dots and short text like this. `wraps`: a whole sentence, such as what went wrong and what to do, shows all of it on more lines. */
+export function StatusDot({ state, children, className, wraps = false }: { state: DotState; children: ReactNode; className?: string; wraps?: boolean }) {
   return (
-    <span className={cn("inline-flex min-w-0 items-center gap-[7px] whitespace-nowrap", className)}>
-      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", DOTS[state])} />
-      <span className="truncate">{children}</span>
+    <span className={cn("inline-flex min-w-0 gap-[7px]", wraps ? "items-start" : "items-center whitespace-nowrap", className)}>
+      <span aria-hidden className={cn("size-2 shrink-0 rounded-full", wraps && "mt-[calc((1lh-0.5rem)/2)]", DOTS[state])} />
+      <span className={wraps ? "text-pretty" : "truncate"}>{children}</span>
     </span>
   );
 }
