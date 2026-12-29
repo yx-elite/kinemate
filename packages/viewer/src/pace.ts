@@ -133,3 +133,34 @@ export function createEase() {
     },
   };
 }
+
+/** The longest rest after one picture, in milliseconds: after a tab that was away, the picture must not stand still. */
+const MOST_REST = 500;
+
+/**
+ * When the next picture may come, on a computer without a graphics chip. The processor draws there, with every core,
+ * so a machine that moves by itself as fast as it can leaves nothing for the rest of the computer: Kinemate's own
+ * pages took up to a minute to answer. So after each picture it rests for as long as the picture took.
+ */
+export function createRest() {
+  let began = 0;
+  let drawing = false;
+  let until = 0;
+  return {
+    /** A picture was sent to be drawn at `now`, in milliseconds. */
+    drew(now: number) {
+      began = now;
+      drawing = true;
+    },
+    /** Whether it still draws or rests at `now`. `waits` says whether the last picture is still being drawn. */
+    rests(now: number, waits: () => boolean): boolean {
+      if (drawing) {
+        if (waits()) return true;
+        drawing = false;
+        until = now + Math.min(now - began, MOST_REST);
+      }
+      // Frames come a little early or late.
+      return now < until - 2;
+    },
+  };
+}

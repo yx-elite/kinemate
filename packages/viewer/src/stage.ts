@@ -42,13 +42,14 @@ import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
 import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
+import { createFence } from "./fence.ts";
 import { boxOf, createMoving, middleOfBox, type Moving, placeOnce } from "./moving.ts";
 import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
 import { directionOf, easeInOut, leaning, newAxes, turnToward, type ViewSide } from "./views.ts";
-import { createEase, createPace, DETAILED, isSmall, SMOOTH, sharpnessOf } from "./pace.ts";
+import { createEase, createPace, createRest, DETAILED, isSmall, SMOOTH, sharpnessOf } from "./pace.ts";
 import { betweenFrames, FILM_SHAPE, type Frame, inBoxOf, pictureBeside, sameCover, sameFrame, toward, viewOffset } from "./picture-frame.ts";
 import { placedIn } from "./placed.ts";
 import { type Cycle, cycleOf, movingParts, type Pose, posesAt, type ShownMotion } from "./poses.ts";
@@ -1559,6 +1560,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** The picture stayed slow at high, so "automatic" now draws at standard. */
   let lowered = false;
   const pace = createPace();
+  /** Leaves the computer half of its time while the processor draws. */
+  const breath = plain ? { fence: createFence(renderer.getContext() as WebGL2RenderingContext), rest: createRest() } : undefined;
   /** How many models are loading: the page is busy then, which says nothing about the picture. */
   let loading = 0;
   let tellLevel: ((drawn: Drawn) => void) | undefined;
@@ -1601,12 +1604,17 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (styleNow() !== "shaded") delete heeded.sharpness;
     return gradedBy(heeded, lowered);
   };
+  /** Whether the canvas is empty, or holds another picture than the view: then the view is drawn with the next frame, whatever rests. */
+  let spoiled = false;
+  const spoil = () => {
+    viewed = spoiled = true;
+  };
   /** Draws as sharp as the movement allows now, when that changed. */
   const sharpen = () => {
     const ratio = screenPixels * sharpness(gradedNow());
     if (renderer.getPixelRatio() === ratio) return;
     renderer.setPixelRatio(ratio);
-    viewed = true;
+    spoil();
   };
   const tellDrawn = () => tellLevel?.({ level: gradedBy(quality, lowered).level, lowered, plain, style: styleNow() });
   /** Draws at the chosen quality. */
@@ -1614,6 +1622,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     ease.again();
     const graded = gradedNow();
     renderer.setPixelRatio(screenPixels * sharpness(graded));
+    spoil();
     if (key.shadow.mapSize.x !== graded.shadowDetail) {
       key.shadow.mapSize.set(graded.shadowDetail, graded.shadowDetail);
       // The shadow's picture is made at one size: a new size needs a new one.
@@ -1745,7 +1754,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     paint();
     if (pins.shown) pins.draw(camera, boxSize.width, boxSize.height);
     if (labels.shown) labels.draw(camera, boxSize.width, boxSize.height);
-    dirty = glowed = viewed = false;
+    dirty = glowed = viewed = spoiled = false;
+    breath?.fence.set();
+    breath?.rest.drew(before);
     const axes = tellView && newAxes(camera, toldView);
     if (axes) tellView?.((toldView = axes));
   };
@@ -1846,14 +1857,16 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     counted.offered++;
     // Without a graphics chip the time goes into triangles, never into pixels.
     if (!plain && !loading && (going || turning) && (dirty || viewed) && ease.took(seconds, styleNow() === "realistic" ? DETAILED : SMOOTH)) sharpen();
-    if (mirror) mirrorOn(mirror, now);
+    // Without a graphics chip, but never under your hand. What waits is drawn with the next picture.
+    const resting = breath && !turning && !grabbed && breath.rest.rests(now, () => breath.fence.waits);
+    if (mirror && !resting) mirrorOn(mirror, now);
     if (rays) {
       if (dirty || viewed || turning || going || marks.shown) rays.changed();
       else rays.rest();
     }
     // A view that rests gets finer, picture by picture. Not under a ray traced one: it needs the whole graphics chip.
     if (styled && styles?.unfinished && !turning && !going && !rays?.busy) viewed = true;
-    if (dirty || glowed || viewed) {
+    if ((dirty || glowed || viewed) && (spoiled || !resting)) {
       drawAll();
       counted.drawn++;
     }
@@ -2575,7 +2588,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       renderer.setViewport(0, 0, canvas.width / ratio, canvas.height / ratio);
       if (laidOut) factory.facing(camera.position);
       for (const group of asides) group.visible = true;
-      viewed = true;
+      spoil();
     }
   }
 
@@ -2687,6 +2700,7 @@ async function show(src: string, sameMachine: boolean) {
     camera.quaternion.copy(quaternion);
     shown = before;
     look();
+    spoil();
     return taken;
   }
 
