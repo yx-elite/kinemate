@@ -1055,6 +1055,12 @@ In the other two views the list stands where Parts stands on the other pages, an
 chose where the details stand (`changes-panel.tsx`, `change-card.tsx`). So both follow the layout you picked.
 While they float in a narrow window, the list folds as long as a card is open. On a phone the list is a drawer.
 
+**Any two STEP files.** The same page shows any two files of a module beside each other, with their numbers in its
+address (`compare?from=rev01&to=rev02`). **Compare** on a version of another file, on another file in the list of STEP files,
+and in the menu of the module's name lead there. The two menus after the module's name (`file-pair.tsx`) choose other
+files. It is only to look at: `compareRevisions` in `packages/geometry` carries no work over, so nothing is asked and
+every change is in the list. The file in use beside the one that waits is always the page with the update.
+
 A question's card ends with **Ask Kinora** (`ask-kinora.tsx`). She says what she would answer and why, and **Accept**
 makes it yours. Another answer that changes the question makes her reply go. See "One question of the compare page" in
 [ai-runs.md](ai-runs.md#one-question-of-the-compare-page).

@@ -5,6 +5,8 @@ export const compare = {
   // A button, on the row of the newer file.
   open: "Compare",
   openWith: "Compare with {{revision}}",
+  // The name of the button on the row of any other file, for a screen reader.
+  pair: "Compare {{from}} with {{to}}",
   // On the card with the machine's facts, while a newer file waits.
   ready: {
     name: "New file",

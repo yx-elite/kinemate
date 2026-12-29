@@ -13,7 +13,7 @@ import { XIcon } from "@/components/icons/x";
 import { SectionCard } from "@/components/section-card";
 import { useReadWhileShown } from "@/hooks/use-read-while-shown";
 import { api, ApiError } from "@/lib/api";
-import { compareHref, moduleApi } from "@/lib/hrefs";
+import { compareFilesHref, compareHref, moduleApi } from "@/lib/hrefs";
 import { fileSize } from "@/lib/file-size";
 import { importStep, isStepFile } from "@/lib/import-step";
 import { onVersionsChanged } from "@/lib/module-signals";
@@ -74,7 +74,8 @@ export function SourceFiles({
     seen.current = ids;
   });
   const running = jobs.find(isLive);
-  const on = revisions?.find(({ current }) => current)?.id;
+  const used = revisions?.find(({ current }) => current);
+  const on = used?.id;
   const waiting = revisions && waitingFile(revisions, on);
 
   async function importFile(file: File) {
@@ -142,11 +143,17 @@ export function SourceFiles({
               latest={latest && !waiting}
               inUse={waiting ? revision.current : undefined}
               action={
-                revision === waiting &&
-                isProcessed(revision) && (
+                // A file that waits is for the update, so it is the main button. Any other one is only to look at.
+                revision === waiting && isProcessed(revision) ? (
                   <Link href={compareHref(workspaceId, moduleId)} className={buttonVariants({ size: "sm" })}>
                     <span>{t("compare.open")}</span>
                   </Link>
+                ) : (
+                  used && isProcessed(used) && revision !== used && isProcessed(revision) && (
+                    <Link href={compareFilesHref(workspaceId, moduleId, revision.id, used.id)} aria-label={t("compare.pair", { from: revision.id, to: used.id })} className={buttonVariants({ variant: "raised", size: "sm" })}>
+                      <span>{t("compare.open")}</span>
+                    </Link>
+                  )
                 )
               }
               below={

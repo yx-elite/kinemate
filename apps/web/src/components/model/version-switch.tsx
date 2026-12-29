@@ -12,7 +12,7 @@ import { PulseDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
-import { compareHref, modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
+import { compareFilesHref, modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
 import { waitingFile } from "@/lib/waiting-file";
 import { Keys } from "@/components/keys";
 import { askToSaveVersion } from "@/lib/module-signals";
@@ -41,15 +41,15 @@ export type SwitchProps = {
 const DAY = { month: "short", day: "numeric" } as const;
 const WHEN = { ...DAY, hour: "numeric", minute: "2-digit" } as const;
 /** "Dec 17": all a row says of when, at its right. The rest shows when you point at the row. */
-const day = (at: string) => dateText(at, DAY);
+export const day = (at: string) => dateText(at, DAY);
 /** "rev02 · Engineer A · 8 Dec, 09:45": what a row says when you point at it. The year is on the Versions page. */
-const byLine = (person: Person, at: string, from?: string) => [from, shownName(person), dateText(at, WHEN)].filter(Boolean).join(" · ");
+export const byLine = (person: Person, at: string, from?: string) => [from, shownName(person), dateText(at, WHEN)].filter(Boolean).join(" · ");
 
 /** How many versions the menu lists: the newest ones. The rest are on the Versions page. */
 const NEWEST = 5;
 
 /** The label of a group of rows in the menu. */
-const GROUP = "px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground select-none";
+export const GROUP = "px-2 pt-1.5 pb-1 text-[11px] font-medium text-muted-foreground select-none";
 /** A row's first column, which lines up down the menu: each number in the middle of its row. */
 const LEAD = "flex w-11 shrink-0 items-center justify-center";
 
@@ -81,6 +81,8 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
   const other = version?.id ?? file;
   const files = <Files revisions={revisions} on={on} shown={version ? null : revision} to={to} />;
   const waiting = waitingFile(revisions, on);
+  /** The STEP file to compare the one on the stage with: the module's own while it shows another, else the one that waits, else the newest other one. */
+  const beside = revision !== on ? on : (waiting?.id ?? revisions.find(({ id }) => id !== on)?.id);
   const said = version ? t("model.switch.version", { version: version.id }) : file ? t("model.viewing.file", { revision: file }) : live ? t("model.switch.currentSameAs", { version: live }) : t(all.length > 0 ? "model.switch.currentChanged" : "model.switch.current");
 
   return (
@@ -140,11 +142,11 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
               </DropdownMenuSub>
             </>
           ))}
-        {/* A newer STEP file waits: the way to look at what changed and to update. */}
-        {waiting && (
-          <DropdownMenuLinkItem render={<Link href={compareHref(workspaceId, moduleId)} />}>
-            {t("compare.openWith", { revision: waiting.id })}
-            <span aria-hidden className="ml-auto size-2 rounded-full bg-busy-dot" />
+        {/* Two STEP files beside each other: the way to update while a newer one waits, else only to look at. */}
+        {revision && beside && (
+          <DropdownMenuLinkItem render={<Link href={compareFilesHref(workspaceId, moduleId, revision, beside)} />}>
+            {t("compare.openWith", { revision: beside })}
+            {waiting?.id === beside && <span aria-hidden className="ml-auto size-2 rounded-full bg-busy-dot" />}
           </DropdownMenuLinkItem>
         )}
         <DropdownMenuSeparator />
@@ -183,7 +185,7 @@ function Files({ revisions, on, shown, to }: { revisions: StepFile[]; on: string
  * with its number, what it is and the day. Who made it and when shows when you point at it. The one
  * on the stage is raised, with a check.
  */
-function Choice({ href, current, title, children }: { href: string; current: boolean; title?: string; children: ReactNode }) {
+export function Choice({ href, current, title, children }: { href: string; current: boolean; title?: string; children: ReactNode }) {
   return (
     <DropdownMenuLinkItem render={<Link href={href} />} aria-current={current ? "true" : undefined} title={title} className="gap-2.5">
       {children}
@@ -194,7 +196,7 @@ function Choice({ href, current, title, children }: { href: string; current: boo
 }
 
 /** The number that starts a row, such as "v003" or "rev02". */
-function Id({ children }: { children: string }) {
+export function Id({ children }: { children: string }) {
   return (
     <span className={LEAD}>
       <Tag className="w-full justify-center font-medium">{children}</Tag>
@@ -203,7 +205,7 @@ function Id({ children }: { children: string }) {
 }
 
 /** A row's one line: what it is, which gives way to "…", and a short word at its right, such as the day. A `faint` title stands for one that isn't there, such as "No note". */
-function Line({ title, faint, aside }: { title: string; faint?: boolean; aside?: string }) {
+export function Line({ title, faint, aside }: { title: string; faint?: boolean; aside?: string }) {
   return (
     <>
       <span className={cn("min-w-0 flex-1 truncate", faint && "text-muted-foreground")}>{title}</span>

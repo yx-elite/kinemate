@@ -17,14 +17,14 @@ const COLUMNS = "grid grid-cols-[minmax(0,1.15fr)_minmax(0,1.6fr)_64px_minmax(23
 const WIDTH = "min-w-[700px]";
 
 /** The changes under Side by side: one line to each question and each change, with the answers in the last column. `onOpen` shows one in its card. */
-export function ChangesTable({ from, to, list, asked, onOpen }: { from: string; to: string; list: ListProps | null; asked: (question: Asked["question"]) => Asked; onOpen: (key: string) => void }) {
+export function ChangesTable({ fromTo, list, asked, onOpen }: { fromTo: string | null; list: ListProps | null; asked: (question: Asked["question"]) => Asked; onOpen: (key: string) => void }) {
   return (
     <>
       {/* All in one row where that fits. In a narrower window the sums get a row of their own, and on a phone they go. */}
       <div className="@container/head shrink-0 border-b">
         <div className="flex min-h-10 flex-wrap items-center gap-x-4 gap-y-1 py-1.5 pr-2 pl-3">
           <div className="flex items-center gap-2">
-            <ChangesTitle from={from} to={to} tag="@max-[460px]/head:hidden" />
+            <ChangesTitle fromTo={fromTo} tag="@max-[460px]/head:hidden" />
           </div>
           {list && (
             <>
@@ -50,26 +50,29 @@ export function ChangesTable({ from, to, list, asked, onOpen }: { from: string; 
 }
 
 function Rows({ before, preview, items, chosen, onChoose, asked, onOpen }: ListProps & { asked: (question: Asked["question"]) => Asked; onOpen: (key: string) => void }) {
+  const updates = "questions" in preview;
   return (
     <>
       <div className={cn(COLUMNS, "h-7 text-muted-foreground")}>
-        <GroupHead title={t("compare.toCheck")} count={items.questions.length} />
+        {updates ? <GroupHead title={t("compare.toCheck")} count={items.questions.length} /> : <span>{t("compare.facts.name")}</span>}
         <span>{t("compare.facts.change")}</span>
         <span className="text-right">{t("compare.facts.parts")}</span>
-        <span>{t("compare.motion")}</span>
+        {updates && <span>{t("compare.motion")}</span>}
       </div>
       {items.questions.map(({ key, at, title, question }) => (
         <Row key={key} tall on={key === chosen} lead={<CheckBadge n={at} on={key === chosen} />} title={title} parts={"parts" in question ? question.parts.length : null} what={askedFor(question, before)} onClick={() => onChoose(key)}>
           <AnswerCell asked={asked(question)} onOpen={() => onOpen(key)} />
         </Row>
       ))}
-      <div className={cn(COLUMNS, "mt-1 h-7 text-muted-foreground")}>
-        <GroupHead title={t("compare.others")} count={items.changes.length} />
-        <span className="col-start-4 flex items-center gap-1.5">
-          <Check aria-hidden size={13} />
-          <span>{carriedText(preview)}</span>
-        </span>
-      </div>
+      {updates && (
+        <div className={cn(COLUMNS, "mt-1 h-7 text-muted-foreground")}>
+          <GroupHead title={t("compare.others")} count={items.changes.length} />
+          <span className="col-start-4 flex items-center gap-1.5">
+            <Check aria-hidden size={13} />
+            <span>{carriedText(preview)}</span>
+          </span>
+        </div>
+      )}
       {items.changes.map(({ key, title, change }) => {
         const turn = turnOf(change);
         return (

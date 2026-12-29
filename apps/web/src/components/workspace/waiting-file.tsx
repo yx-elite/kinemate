@@ -10,7 +10,7 @@ const NO_ANSWERS = {};
 /** Under a newer STEP file that waits: what an update to it asks and how much of the motion it keeps. Nothing until the two files are compared, or when they can't be. */
 export function WaitingFile({ workspaceId, moduleId, revision }: { workspaceId: string; moduleId: string; revision: string }) {
   const { preview } = usePreview(workspaceId, moduleId, revision, NO_ANSWERS);
-  if (!preview) return <div className="h-6" />;
+  if (!preview || !("questions" in preview)) return <div className="h-6" />;
   const { questions, carried } = preview;
   const kept = t("compare.row.carries", { count: carried });
   return (

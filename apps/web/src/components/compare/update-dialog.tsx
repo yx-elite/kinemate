@@ -8,6 +8,7 @@ import { toast } from "sonner";
 import { AppDialog } from "@/components/app-dialog";
 import { useBuilder } from "@/components/builder-state";
 import { SavesFirstForm } from "@/components/saves-first-form";
+import { useVersions } from "@/components/workspace/saved-versions";
 import { api } from "@/lib/api";
 import { moduleApi } from "@/lib/hrefs";
 import { moduleChanged } from "@/lib/module-signals";
@@ -24,8 +25,6 @@ type Props = {
   items: ReturnType<typeof itemsOf>;
   answers: UpdateAnswers;
   answerOf: (question: UpdatePreview["questions"][number]) => Answer;
-  /** The module's saved versions, once read. */
-  versions: VersionList | undefined;
   /** Runs once the module is on the newer file, to show it so. */
   onDone: () => void;
 };
@@ -39,8 +38,9 @@ export function UpdateDialog({ trigger, ...props }: Props & { trigger: ReactElem
   );
 }
 
-function UpdateForm({ from, to, fileName, before, preview, items, answers, answerOf, versions, onDone, close }: Props & { close: () => void }) {
+function UpdateForm({ from, to, fileName, before, preview, items, answers, answerOf, onDone, close }: Props & { close: () => void }) {
   const { module } = useBuilder();
+  const [versions] = useVersions(module.workspaceId, module.moduleId);
   const change = async () => {
     const result = await api.post(moduleApi(module.workspaceId, module.moduleId, `revisions/${to}/update`), SaveResult, { window: windowId(), answers }).finally(moduleChanged);
     return () => {

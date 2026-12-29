@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { REPLY_WHY_MAX, RunEnd } from "./ai-run.ts";
 import { Vector } from "./cache.ts";
+import { Placement } from "./placement.ts";
 
 // What carrying the work over to a newer revision asks its person, and what else it says changed:
 // `keepWork` in packages/geometry works both out. See "Keeping your work" in docs/geometry.md.
@@ -133,17 +134,24 @@ const Pair = z.tuple([Path, Path]);
 export const PartChanges = z.object({ moved: z.array(Pair), reshaped: z.array(Pair), added: z.array(Path), removed: z.array(Path) });
 export type PartChanges = z.infer<typeof PartChanges>;
 
-/** What a module becomes on a newer revision, as the compare page shows it before anything is saved. */
-export const UpdatePreview = z.object({
-  /** The revision the module is on, and the newer one. */
+/** What changed from one revision to another. */
+const Changed = z.object({
   from: z.string(),
   to: z.string(),
-  questions: z.array(UpdateQuestion),
   changes: z.array(ChangeLine),
   counts: ChangeCounts,
   parts: PartChanges,
   /** Where the whole machine went in its file: a turn and a shift in mm, as the three rows of a matrix. */
   went: z.array(z.number()).length(12),
+});
+
+/** Any two revisions of a module beside each other, only to look at: all that changed is in `changes`. `placement` is how the machine of `from` stands. */
+export const RevisionsCompared = Changed.extend({ placement: Placement });
+export type RevisionsCompared = z.infer<typeof RevisionsCompared>;
+
+/** What a module becomes on a newer revision, as the compare page shows it before anything is saved. `from` is the one it is on. */
+export const UpdatePreview = Changed.extend({
+  questions: z.array(UpdateQuestion),
   /** How many things of the machine move, and how many of them carry over with no question. */
   things: z.int(),
   carried: z.int(),
