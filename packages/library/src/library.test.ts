@@ -4,18 +4,21 @@ import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
-import { gzipSync } from "node:zlib";
 import { LibraryList, type LibrarySample } from "@kinemate/schema";
 import { findWorkspacePath, listModules } from "@kinemate/workspace";
+import { zipSync } from "fflate";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { libraryList } from "./list.ts";
 import { openSample, recordingOf } from "./open-sample.ts";
-import { downloadSample, removeUnfinishedSamples, sampleFolder, sampleHere, sampleSize } from "./samples.ts";
+import { downloadSample, removeUnfinishedSamples, sampleFolder, sampleHere } from "./samples.ts";
+import { unzip } from "./unzip.ts";
 
 const STEP = Buffer.from("ISO-10303-21; ".repeat(5000));
-const PACKED = gzipSync(STEP);
 const MOTION = Buffer.from("{}");
-const served = new Map<string, Buffer>([["/model.step.gz", PACKED], ["/motion.json", MOTION], ["/cut.gz", PACKED.subarray(0, 40)]]);
+const FILES = { "module/source/rev01/model.step": STEP, "module/motion.json": MOTION };
+const zipped = (files: Record<string, Buffer>) => Buffer.from(zipSync(files));
+const ZIP = zipped(FILES);
+const served = new Map<string, Buffer>([["/cell.zip", ZIP], ["/cut.zip", ZIP.subarray(0, 40)]]);
 let asked: string[] = [];
 let down = false;
 const server = createServer((request, response) => {
@@ -29,9 +32,13 @@ afterAll(() => new Promise<void>((done) => server.close(() => done())));
 const host = `http://127.0.0.1:${(server.address() as AddressInfo).port}`;
 
 const sha = (bytes: Buffer) => createHash("sha256").update(bytes).digest("hex");
-const step = { path: "module/source/rev01/model.step", url: `${host}/model.step.gz`, size: PACKED.length, sha256: sha(PACKED), unpacked: STEP.length };
-const motion = { path: "module/motion.json", url: `${host}/motion.json`, size: MOTION.length, sha256: sha(MOTION) };
-const cell = (change: Partial<LibrarySample> = {}): LibrarySample => ({ kind: "sample", id: "cell", edition: 2, name: { en: "Cell" }, files: [step, motion], ...change });
+const zip = { url: `${host}/cell.zip`, size: ZIP.length, sha256: sha(ZIP), unpacked: STEP.length + MOTION.length };
+const cell = (change: Partial<LibrarySample> = {}): LibrarySample => ({ kind: "sample", id: "cell", edition: 2, name: { en: "Cell" }, zip, ...change });
+/** The sample with another zip, which the list names rightly. */
+const cellOf = (bytes: Buffer, unpacked = 1000) => {
+  served.set("/other.zip", bytes);
+  return cell({ zip: { url: `${host}/other.zip`, size: bytes.length, sha256: sha(bytes), unpacked } });
+};
 
 let home = "";
 beforeEach(async () => {
@@ -79,12 +86,8 @@ describe("the list", () => {
     expect(LibraryList.parse({ format: 1, items: [{ kind: "shader", id: "toon" }, cell()] }).items).toEqual([cell()]);
   });
 
-  it.each(["../motion.json", "/etc/hosts", "a/../../b", "a\\b", "C:/x", "a//b", ".hidden", "a/b."])("leaves out a sample with a file at %j", (bad) => {
-    expect(LibraryList.parse({ format: 1, items: [cell({ files: [{ ...motion, path: bad }] })] }).items).toEqual([]);
-  });
-
-  it("leaves out a sample whose file doesn't come over https", () => {
-    expect(LibraryList.parse({ format: 1, items: [cell({ files: [{ ...motion, url: "http://example.com/motion.json" }] })] }).items).toEqual([]);
+  it("leaves out a sample whose zip doesn't come over https", () => {
+    expect(LibraryList.parse({ format: 1, items: [cell({ zip: { ...zip, url: "http://example.com/cell.zip" } })] }).items).toEqual([]);
   });
 });
 
@@ -95,7 +98,8 @@ describe("a sample", () => {
     await downloadSample(cell(), { onProgress: (done) => seen.push(done) });
     expect(await sampleHere(cell())).toBe(true);
     expect(await readFile(path.join(sampleFolder(cell()), "module/source/rev01/model.step"))).toEqual(STEP);
-    expect(seen.at(-1)).toBe(sampleSize(cell()));
+    expect(await readdir(sampleFolder(cell()))).toEqual(["module"]);
+    expect(seen.at(-1)).toBe(ZIP.length);
   });
 
   it("is not downloaded again while it is here, and takes the place of an older edition", async () => {
@@ -107,16 +111,50 @@ describe("a sample", () => {
     expect(await readdir(path.dirname(sampleFolder(cell())))).toEqual(["2"]);
   });
 
-  it.each([
-    ["has another hash", { ...step, sha256: "0".repeat(64) }, "not the one Kinemate expects"],
-    ["is bigger than it says", { ...step, size: step.size - 1 }, "not the one Kinemate expects"],
-    ["unpacks to more than it says", { ...step, unpacked: STEP.length - 1 }, "not the one Kinemate expects"],
-    ["stops halfway", { ...step, url: `${host}/cut.gz` }, "stopped short"],
-    ["is gone", { ...step, url: `${host}/gone` }, "answered 404"],
-  ])("leaves nothing behind when a file %s", async (_, bad, why) => {
-    await expect(downloadSample(cell({ files: [motion, bad] }))).rejects.toThrow(why);
+  const nothingLeft = async () => {
     expect(await sampleHere(cell())).toBe(false);
     expect(await readdir(path.dirname(sampleFolder(cell())))).toEqual([]);
+  };
+
+  it.each([
+    ["has another hash", { sha256: "0".repeat(64) }, "not the one Kinemate expects"],
+    ["is bigger than it says", { size: ZIP.length - 1 }, "not the one Kinemate expects"],
+    ["unpacks to more than it says", { unpacked: STEP.length }, "not the one Kinemate expects"],
+    ["stops halfway", { url: `${host}/cut.zip` }, "stopped short"],
+    ["is gone", { url: `${host}/gone` }, "answered 404"],
+  ])("leaves nothing behind when its zip %s", async (_, bad, why) => {
+    await expect(downloadSample(cell({ zip: { ...zip, ...bad } }))).rejects.toThrow(why);
+    await nothingLeft();
+  });
+
+  it.each(["../motion.json", "../../../settings.json", "/etc/hosts", "a/../../b", "a\\..\\..\\b", "C:/x", "a//b", ".hidden", "a/b."])("refuses a zip with a file at %j", async (bad) => {
+    await expect(downloadSample(cellOf(zipped({ "module/motion.json": MOTION, [bad]: MOTION })))).rejects.toThrow("not the one Kinemate expects");
+    await nothingLeft();
+    expect((await readdir(home, { recursive: true })).filter((name) => /motion|settings|hidden/.test(name))).toEqual([]);
+  });
+
+  it("refuses a file that is no zip, and one whose entry says less than comes out", async () => {
+    await expect(downloadSample(cellOf(Buffer.from("<html>Sign in</html>")))).rejects.toThrow("not the one Kinemate expects");
+    const liar = zipped({ "module/model.step": STEP });
+    // The size of the only file, in the zip's list of files.
+    liar.writeUInt32LE(10, liar.indexOf("PK\x01\x02", 0, "latin1") + 24);
+    await expect(downloadSample(cellOf(liar))).rejects.toThrow("not the one Kinemate expects");
+    await nothingLeft();
+  });
+
+  it("refuses a zip with a damaged file, and one with two names a Mac takes for one", async () => {
+    const damaged = zipped({ "module/model.step": STEP });
+    // The first bytes of the packed file: 30 bytes and its name stand before them.
+    damaged.fill(0xff, 30 + "module/model.step".length, 40 + "module/model.step".length);
+    await expect(downloadSample(cellOf(damaged, STEP.length))).rejects.toThrow("not the one Kinemate expects");
+    await expect(downloadSample(cellOf(zipped({ "module/A.step": MOTION, "module/a.step": MOTION })))).rejects.toThrow("not the one Kinemate expects");
+    await nothingLeft();
+  });
+
+  it("stops when you cancel after the last file", async () => {
+    const from = path.join(home, "empty.zip");
+    await writeFile(from, zipped({ "module/": Buffer.alloc(0) }));
+    await expect(unzip(from, home, 1000, AbortSignal.abort())).rejects.toThrow(/abort/i);
   });
 
   it("clears what a closed app left of a download", async () => {

@@ -13,27 +13,31 @@ steps, and then offers short lessons. The sample comes from the internet, so the
 ## The list
 
 One JSON file at a fixed address names every sample (`LibraryList` in `packages/schema/src/library.ts`): its name in each
-language, its edition and its files, each with an address, a size and a SHA-256. The helper asks for the list once a day at
-most, and only when a screen shows a sample. With no internet it goes on with the list from before. Files come over https
-only. An item of a kind this app doesn't know is left out, so later kinds can stand in the same list.
+language, its edition and its one zip file, with an address, a size, a SHA-256 and `unpacked`, how many bytes come out of it.
+A sample with one of them missing is left out. The helper asks for the list once a day at most, and only when a screen shows
+a sample. With no internet it goes on with the list from before. A zip comes over https only. An item of a kind this app
+doesn't know is left out, so later kinds can stand in the same list.
 
-A download goes to `library/samples/<id>/<edition>.part` in the local data folder, and gets its name once every file is
-whole. So a sample is here whole or not at all. A higher edition takes the place of the older one.
+A zip is downloaded and unpacked in `library/samples/<id>/<edition>.part` in the local data folder, which gets its name once
+every file is whole. So a sample is here whole or not at all. A zip with another SHA-256, with more bytes than the list says,
+or with a file that would land outside that folder is refused. A higher edition takes the place of the older one.
 
-The list and the files are releases of [kinemate-library](https://github.com/yx-elite/kinemate-library), one for each edition
-of a sample. The app reads `list.json` of the newest release, so every release must hold the whole list, not only what is new.
+The list and the zips are in the releases of [kinemate-library](https://github.com/yx-elite/kinemate-library): one release
+for each edition of a sample, and one called `list` with only the list, as `list.json`. To change a sample, make a new
+edition: never put another file in the place of a published one, because its SHA-256 stands in the lists that people already
+have.
 
 To try your own list, set `KINEMATE_LIBRARY` to its address. `http://127.0.0.1` is allowed there.
 
-## What is in a sample
+## What is in a sample's zip
 
 | Path | What it is |
 |---|---|
 | `module/` | A module's folder as Kinemate keeps it: `source/`, `cache/`, `placement.json`, `look.json` and `current.json`. The cache saves the reader the processing. When the app's cache recipe goes up, the sample is processed again on first open, so make a new edition then. |
 | `recording.json` | One recorded run of Kinora's (`Recording` in `packages/schema/src/recording.ts`). |
 
-Large files are packed with gzip (`unpacked` in the list). Before you publish a sample, look for names of people,
-computers and folders in every JSON file: `importedBy` and `madeBy` must say Kinemate.
+Before you publish a sample, look for names of people, computers and folders in every JSON file: `importedBy` and `madeBy`
+must say Kinemate.
 
 ## The recorded run
 
