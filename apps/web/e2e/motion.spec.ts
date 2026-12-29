@@ -2836,6 +2836,48 @@ test("the keyboard alone reaches the message box and sends, and Escape shuts a c
   await expect(motion).toBeHidden();
 });
 
+test("a message you send before the page knows the chat waits in the box and goes by itself, unless you change it first", { tag: ["@chat"] }, async ({ page }) => {
+  let hear = () => {};
+  let sends = 0;
+  page.on("request", (request) => {
+    if (request.method() === "POST" && request.url().endsWith("/ai/runs")) sends++;
+  });
+  // The first answer about the chat waits, as on a slow computer.
+  const slowly = async () => {
+    const silence = new Promise<void>((resolve) => (hear = resolve));
+    await page.unroute("**/ai/runs/current*");
+    await page.route("**/ai/runs/current*", async (route) => {
+      await silence;
+      await route.continue().catch(() => undefined);
+    });
+  };
+  await script([{ say: "The top belt." }]);
+  await slowly();
+  await onMotion(page);
+  await hintBox(page).fill("Which belt is faster?");
+  await sendButton(page).click();
+  await expect(sendButton(page)).toBeDisabled();
+  await expect(hintBox(page)).toHaveValue("Which belt is faster?");
+  expect(sends).toBe(0);
+  hear();
+  await expect(card(page)).toContainText("Which belt is faster?");
+  await expect(hintBox(card(page))).toHaveValue("");
+  await runDone(card(page));
+  expect(sends).toBe(1);
+
+  // Words you go on writing are not sent half done.
+  await slowly();
+  await page.reload();
+  await hintBox(page).fill("And the");
+  await hintBox(page).press("Enter");
+  await hintBox(page).pressSequentially(" slower one?");
+  await expect(sendButton(page)).toBeEnabled();
+  hear();
+  await expect(hintBox(page)).toHaveAttribute("placeholder", /follow-up/);
+  await expect(hintBox(page)).toHaveValue("And the slower one?");
+  expect(sends).toBe(1);
+});
+
 test("the chat stays at the bottom while fast lines stream in, and stays put once you scroll up", { tag: ["@chat"] }, async ({ page }) => {
   let batch = 0;
   let releaseStream!: () => void;
