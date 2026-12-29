@@ -1,6 +1,6 @@
 "use client";
 
-import type { UpdatePreview } from "@kinemate/schema";
+import type { ChangeCounts, UpdatePreview } from "@kinemate/schema";
 import type { CompareKind } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -17,13 +17,14 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { drawn } from "@/lib/drawn";
 import { GLIDE } from "@/lib/glide";
+import type { Preview } from "./use-preview";
 import { type Answer, answerText, becameText, type Before, DOT, isSuggested, type itemsOf, whyText } from "./compare-words";
 
 export type Items = ReturnType<typeof itemsOf>;
 /** What the list and the table show. `items` are the ones of the kind that shows now (`only`), and every question. */
 export type ListProps = {
   before: Before;
-  preview: UpdatePreview;
+  preview: Preview;
   items: Items;
   chosen: string | null;
   onChoose: (key: string) => void;
@@ -41,18 +42,18 @@ export const Dot = ({ state }: { state: DotState }) => <span aria-hidden classNa
 /** The number of a question: the same on its row, on its pin in 3D and in the update dialog. In the live colour while you look at it. */
 export const CheckBadge = ({ n, on }: { n: number; on: boolean }) => <RefBadge n={n} className={on ? "bg-live text-on-live" : undefined} />;
 
-/** The title of the list, with the two files in a tag. */
-export function ChangesTitle({ from, to, tag }: { from: string; to: string; tag?: string }) {
+/** The title of the list, with the two files (`fromTo`) in a tag where the page doesn't name them itself. */
+export function ChangesTitle({ fromTo, tag }: { fromTo: string | null; tag?: string }) {
   return (
     <>
       <h2 className={cn(CARD_TITLE, "shrink-0")}>{t("compare.changes")}</h2>
-      <Tag className={cn("tabular-nums", tag)}>{t("compare.fromTo", { from, to })}</Tag>
+      {fromTo && <Tag className={cn("tabular-nums", tag)}>{fromTo}</Tag>}
     </>
   );
 }
 
 /** The four sums of the parts that changed, with their colours. */
-const sumsOf = ({ moved, reshaped, added, removed }: UpdatePreview["counts"]) =>
+const sumsOf = ({ moved, reshaped, added, removed }: ChangeCounts) =>
   [
     { kind: "moved", name: t("compare.sums.moved"), dot: "busy", count: moved },
     { kind: "reshaped", name: t("compare.sums.reshaped"), dot: "busy", count: reshaped },
@@ -109,14 +110,14 @@ export const SameLine = ({ preview, hidesSame, onHideSame }: Pick<ListProps, "pr
  * The list of what changed between two STEP files, beside the 3D view. While it floats, `shut` folds it to its title.
  * On a side its title folds the side.
  */
-export function ChangesPanel({ from, to, list, shut, onShut }: { from: string; to: string; list: ListProps | null; shut: boolean; onShut: (shut: boolean) => void }) {
+export function ChangesPanel({ fromTo, list, shut, onShut }: { fromTo: string | null; list: ListProps | null; shut: boolean; onShut: (shut: boolean) => void }) {
   const { side } = usePanel();
   const folded = shut && side === null;
   const word = t(folded ? "compare.unfold" : "compare.fold");
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <PanelHead fold={t("compare.fold")}>
-        <ChangesTitle from={from} to={to} />
+        <ChangesTitle fromTo={fromTo} />
         <span className="flex-1" />
         {side === null && (
           <Tool label={word} side="bottom" render={<Button variant="quiet" size="icon-sm" aria-expanded={!folded} onClick={() => onShut(!folded)} />}>
@@ -144,7 +145,7 @@ export function ChangesList({ before, preview, items, chosen, onChoose, answerOf
           </Group>
         )}
         {items.changes.length > 0 && (
-          <Group head={<GroupHead title={t("compare.others")} count={items.changes.length} />}>
+          <Group head={"questions" in preview && <GroupHead title={t("compare.others")} count={items.changes.length} />}>
             {items.changes.map(({ key, title, change }) => (
               <Row key={key} on={key === chosen} lead={<Dot state={DOT[change.kind]} />} title={title} under={becameText(change, before)} aside={t("counts.parts", { count: change.parts })} onClick={() => onChoose(key)} />
             ))}
@@ -152,7 +153,7 @@ export function ChangesList({ before, preview, items, chosen, onChoose, answerOf
         )}
       </ScrollArea>
       <div className={FOOT_LINES}>
-        <FootLine icon={<Check aria-hidden className="size-3 shrink-0" />}>{carriedText(preview)}</FootLine>
+        {"questions" in preview && <FootLine icon={<Check aria-hidden className="size-3 shrink-0" />}>{carriedText(preview)}</FootLine>}
         <SameLine preview={preview} hidesSame={hidesSame} onHideSame={onHideSame} />
       </div>
     </>
@@ -161,7 +162,7 @@ export function ChangesList({ before, preview, items, chosen, onChoose, answerOf
 
 const Group = ({ head, children }: { head: ReactNode; children: ReactNode }) => (
   <section>
-    <div className="px-1.5 pt-1.5 pb-1">{head}</div>
+    {head && <div className="px-1.5 pt-1.5 pb-1">{head}</div>}
     <ul className="flex flex-col gap-px">{children}</ul>
   </section>
 );

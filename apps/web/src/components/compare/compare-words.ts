@@ -1,14 +1,15 @@
-import type { ChangeLine, Group, MotionFile, Placement, UpdateAnswers, UpdatePreview, UpdateQuestion } from "@kinemate/schema";
+import type { ChangeLine, Group, MotionFile, Placement, UpdateAnswers, UpdateQuestion } from "@kinemate/schema";
 import { type CompareMeasure, type ComparePlace, inScene } from "@kinemate/viewer";
 import { listText, numberText, t } from "@kinemate/words";
 import { designName } from "@/components/model/tree-rows";
 import { axisName, snapped } from "@/components/motion/make-move";
 import type { DotState } from "@/components/status-dot";
+import type { Preview } from "./use-preview";
 
 /** One answer to a question, as the helper takes it. */
 export type Answer = UpdateAnswers[string];
-/** The machine as it was before the update: what its belts and groups are called, and how it stands. */
-export type Before = { motion: MotionFile; placed: Pick<Placement, "up" | "front"> };
+/** The machine as it was before: what its belts and groups are called, and how it stands. With two files only to look at, `motion` is null: nothing carries over. */
+export type Before = { motion: MotionFile | null; placed: Pick<Placement, "up" | "front"> };
 /** One line of facts: what it is about, before and after. With no `was`, one value for both. */
 export type Fact = { name: string; was?: string; is: string };
 /** One question or one change, as the lists show it. `at` is its number among the ones like it, from 1. */
@@ -48,7 +49,7 @@ function between(was: string, is: string): { shared: string; was: string; is: st
 }
 
 /** The belt or moving group with this id. */
-const thingOf = ({ motion }: Before, id: string) => [...motion.groups, ...motion.belts].find((thing) => thing.id === id);
+const thingOf = ({ motion }: Before, id: string) => [...(motion?.groups ?? []), ...(motion?.belts ?? [])].find((thing) => thing.id === id);
 export const thingName = (before: Before, id: string) => thingOf(before, id)?.name ?? id;
 const turns = (before: Before, id: string) => (thingOf(before, id) as Group | undefined)?.kind === "turn";
 
@@ -137,7 +138,7 @@ export function changeFacts(line: ChangeLine, before: Before): Fact[] {
   if (all.length === 1 && kind !== "regrouped" && all[0]!.includes("/")) facts.push({ name: t("compare.facts.inside"), is: holderOf(all[0]!) });
   if (nameCounts(line).length === 1) facts.push({ name: t("compare.facts.parts"), is: numberText(parts) });
   // What went took its motion with it, and a question asks when that isn't right.
-  if (kind !== "removed") facts.push({ name: t("compare.motion"), is: t(carriesMotion(line, before) ? "compare.carriesOver" : "compare.noMotion") });
+  if (kind !== "removed" && before.motion) facts.push({ name: t("compare.motion"), is: t(carriesMotion(line, before) ? "compare.carriesOver" : "compare.noMotion") });
   return facts;
 }
 
@@ -181,7 +182,7 @@ const oneOf = ({ old, new: now }: ComparePlace): ComparePlace => (old.length > 1
 /** Whether a change touches something that moves: its motion then carries over. */
 export const carriesMotion = ({ old }: ChangeLine, { motion }: Before) => {
   const holds = (holder: string, path: string) => path === holder || path.startsWith(`${holder}/`);
-  return [...motion.groups, ...motion.belts].some(({ parts }) => parts.some((part) => old.some((path) => holds(part, path) || holds(path, part))));
+  return [...(motion?.groups ?? []), ...(motion?.belts ?? [])].some(({ parts }) => parts.some((part) => old.some((path) => holds(part, path) || holds(path, part))));
 };
 
 // ---- Questions ------------------------------------------------------------------------------------
@@ -334,14 +335,14 @@ export function answerText(question: UpdateQuestion, answer: Answer, before: Bef
 export const unitOf = (question: UpdateQuestion, before: Before) => t(turns(before, question.things[0]!) ? "common.unit.degrees" : "common.unit.mm");
 
 /** The things of the machine that something new can move with, by name. */
-export const thingsToJoin = ({ motion }: Before) => [...motion.groups, ...motion.belts].map(({ id, name }) => ({ value: id, label: name })).sort((a, b) => a.label.localeCompare(b.label));
+export const thingsToJoin = ({ motion }: Before) => [...(motion?.groups ?? []), ...(motion?.belts ?? [])].map(({ id, name }) => ({ value: id, label: name })).sort((a, b) => a.label.localeCompare(b.label));
 
 // ---- Where they are -------------------------------------------------------------------------------
 
 const within = (holder: string, path: string) => path === holder || path.startsWith(`${holder}/`);
 
 /** Where the parts of a belt or group are in both files. Those that didn't change have their old paths there too, but for a holder with a new name. */
-function placeOfThing(id: string, before: Before, { parts, changes }: UpdatePreview): ComparePlace {
+function placeOfThing(id: string, before: Before, { parts, changes }: Preview): ComparePlace {
   const old = [...(thingOf(before, id)?.parts ?? [])];
   const moved = [...parts.moved, ...parts.reshaped].filter(([was]) => old.some((part) => within(part, was)));
   if (moved.length > 0) return { old: moved.map(([was]) => was), new: moved.map(([, is]) => is) };
@@ -354,7 +355,7 @@ function placeOfThing(id: string, before: Before, { parts, changes }: UpdatePrev
 }
 
 /** Where a question's parts are in both files. */
-function placeOfQuestion(question: UpdateQuestion, before: Before, preview: UpdatePreview): ComparePlace {
+function placeOfQuestion(question: UpdateQuestion, before: Before, preview: Preview): ComparePlace {
   if (question.asks === "travel") return { old: question.parts.map((part) => part.old), new: question.parts.map((part) => part.new) };
   if (question.asks === "joins") return { old: [], new: question.parts };
   if (question.asks === "which") return { old: question.old, new: question.new };
@@ -362,10 +363,10 @@ function placeOfQuestion(question: UpdateQuestion, before: Before, preview: Upda
   return { old: places.flatMap(({ old }) => old), new: places.flatMap(({ new: now }) => now) };
 }
 
-/** Every question and every change, as the lists show them. */
-export function itemsOf(preview: UpdatePreview, before: Before): { questions: Extract<Item, { question: UpdateQuestion }>[]; changes: Extract<Item, { change: ChangeLine }>[] } {
+/** Every question and every change, as the lists show them. Two files only to look at have no questions. */
+export function itemsOf(preview: Preview, before: Before): { questions: Extract<Item, { question: UpdateQuestion }>[]; changes: Extract<Item, { change: ChangeLine }>[] } {
   return {
-    questions: preview.questions.map((question, at) => ({ key: question.id, at: at + 1, title: askedAbout(question, before), place: placeOfQuestion(question, before, preview), question })),
+    questions: ("questions" in preview ? preview.questions : []).map((question, at) => ({ key: question.id, at: at + 1, title: askedAbout(question, before), place: placeOfQuestion(question, before, preview), question })),
     changes: preview.changes.map((change, at) => ({ key: `${change.kind}:${change.old[0] ?? ""}:${change.new[0] ?? ""}`, at: at + 1, title: titleOf(change.new.length > 0 ? change.new : change.old), place: { old: change.old, new: change.new }, change })),
   };
 }

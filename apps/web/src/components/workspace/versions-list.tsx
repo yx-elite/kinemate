@@ -2,7 +2,7 @@
 
 import { Version } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { Eye, Pencil, RotateCcw, Trash2 } from "lucide-react";
+import { Eye, FileDiff, Pencil, RotateCcw, Trash2 } from "lucide-react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { useState } from "react";
@@ -16,24 +16,27 @@ import { HistoryCard } from "@/components/workspace/history-list";
 import { RestoreDialog } from "@/components/restore-version";
 import { NoteField, noteProblem } from "@/components/save-version";
 import { SectionCard } from "@/components/section-card";
+import { Tip } from "@/components/tip";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { DialogBody, DialogSheet } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { usePhone } from "@/hooks/use-phone";
 import { api } from "@/lib/api";
-import { modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
+import { compareFilesHref, modelHref, moduleApi, viewingHref } from "@/lib/hrefs";
 import { versionsChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { BrokenVersionRow, deleteVersion, deleteVersionWords, isBroken, SaveVersionButton, useVersions, VersionRow, versionsShown } from "./saved-versions";
 
 type Module = { workspaceId: string; moduleId: string };
+/** The STEP file the module is on, and every file whose 3D model is made, so it can be compared. */
+type ModuleFiles = { on: string | null; processed: string[] };
 
 /**
  * The Versions page's cards. The first holds every saved version of the module, newest first. Anyone
  * can view one on the 3D stage. The builder also saves a new one, brings one back, changes its note
  * and deletes it. Under it the History card, which shares the one read of the list.
  */
-export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
+export function VersionsAndHistory({ workspaceId, moduleId, files }: Module & { files: ModuleFiles }) {
   const { canEdit } = useBuilder();
   const [list, read] = useVersions(workspaceId, moduleId);
   const versions = list && versionsShown(list);
@@ -49,7 +52,7 @@ export function VersionsAndHistory({ workspaceId, moduleId }: Module) {
                 isBroken(version) ? (
                   <BrokenVersionRow key={version.id} version={version} />
                 ) : (
-                  <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
+                  <VersionActions key={version.id} workspaceId={workspaceId} moduleId={moduleId} files={files} version={version} latest={index === 0} now={version.id === list.live} canEdit={canEdit} onChange={read} />
                 ),
               )}
             </ul>
@@ -71,21 +74,28 @@ function NoVersions({ canEdit }: { canEdit: boolean }) {
 }
 
 /**
- * One version with what you can do with it. View and Restore are buttons on the row, and the rest
+ * One version with what you can do with it. Compare, View and Restore are buttons on the row, and the rest
  * is in its "..." menu. On a phone the row has no room for buttons, so all of it is in the menu.
- * Without the builder's lock only View is left. The version the module is just like now (`now`) is
- * marked, and has no Restore: bringing it back would change nothing.
+ * Without the builder's lock only Compare and View are left. The version the module is just like now
+ * (`now`) is marked, and has no Restore: bringing it back would change nothing. Compare shows the version's
+ * STEP file beside the one in use, so a version of the same file has none.
  */
-function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, onChange }: Module & { version: Version; latest: boolean; now: boolean; canEdit: boolean; onChange: () => void }) {
+function VersionActions({ workspaceId, moduleId, files, version, latest, now, canEdit, onChange }: Module & { files: ModuleFiles; version: Version; latest: boolean; now: boolean; canEdit: boolean; onChange: () => void }) {
   const router = useRouter();
   const phone = usePhone();
   const [asking, setAsking] = useState<"restore" | "note" | "delete">();
   const stop = (open: boolean) => setAsking((now) => (open ? now : undefined));
   const canRestore = canEdit && !now;
+  const { on, processed } = files;
+  const missing = [version.revision, on].find((id) => id !== null && !processed.includes(id));
+  /** Why it can't be compared now, if so. */
+  const cannot = missing ? t("model.waiting.notProcessed", { revision: missing }) : null;
+  const compare = on && version.revision !== on ? { href: compareFilesHref(workspaceId, moduleId, version.revision, on), cannot } : null;
   const view = viewingHref(modelHref(workspaceId, moduleId), { version: version.id });
 
   const groups: Action[][] = [
     [
+      ...(phone && compare && !cannot ? [{ label: t("compare.open"), icon: FileDiff, href: compare.href }] : []),
       ...(phone ? [{ label: t("versions.view"), icon: Eye, href: view }] : []),
       ...(phone && canRestore ? [{ label: t("versions.restore.menu"), icon: RotateCcw, onSelect: () => setAsking("restore") }] : []),
       ...(canEdit ? [{ label: t(version.note ? "versions.note.edit" : "versions.note.add"), icon: Pencil, onSelect: () => setAsking("note") }] : []),
@@ -102,6 +112,7 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
         full
         action={
           <div className="flex items-center gap-1.5">
+            {!phone && compare && <CompareButton label={t("versions.compare.one", { version: version.id })} {...compare} />}
             {/* The same test as the menu's, so View and Restore are always in one of the two. */}
             {!phone && (
               <Link href={view} aria-label={t("versions.viewOne", { version: version.id })} className={buttonVariants({ variant: "raised", size: "sm" })}>
@@ -146,6 +157,26 @@ function VersionActions({ workspaceId, moduleId, version, latest, now, canEdit, 
         )}
       </AppDialog>
     </>
+  );
+}
+
+/** Leads to the version's STEP file beside the one in use. Off, it says why. */
+function CompareButton({ label, href, cannot }: { label: string; href: string; cannot: string | null }) {
+  if (!cannot)
+    return (
+      <Link href={href} aria-label={label} className={buttonVariants({ variant: "raised", size: "sm" })}>
+        <span>{t("compare.open")}</span>
+      </Link>
+    );
+  return (
+    <Tip label={cannot}>
+      {/* A button that is off hears no pointer, so what holds it does. */}
+      <span className="flex">
+        <Button variant="raised" size="sm" disabled aria-label={label} aria-description={cannot}>
+          {t("compare.open")}
+        </Button>
+      </span>
+    </Tip>
   );
 }
 

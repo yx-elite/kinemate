@@ -56,6 +56,10 @@ export const versions = {
   // To look at a version in 3D.
   view: "View",
   viewOne: "View {{version}}",
+  // To see the version's STEP file beside the one in use. `same` says why the button is off.
+  compare: {
+    one: "Compare {{version}}",
+  },
   // Restore brings a version back: the module becomes as it was then.
   restore: {
     action: "Restore",

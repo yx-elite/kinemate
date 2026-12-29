@@ -7,7 +7,7 @@ import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReady
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Point } from "./part-tree.ts";
 import { block, listOf, type Placed } from "./test-parts.ts";
-import { previewUpdate, updateModule } from "./update-module.ts";
+import { compareRevisions, previewUpdate, updateModule } from "./update-module.ts";
 
 let root: string;
 let held: HeldLock;
@@ -56,6 +56,19 @@ test("shows what an update would do and changes nothing, then does just that, wi
   expect(await currentRevision(root, "infeed")).toBe("rev02");
   expect(await readMotion(root, "infeed")).toEqual(motion);
   expect(await readPlacement(root, "infeed")).toEqual({ format: 1, up: "y", floor: -10 });
+});
+
+test("compares any two files with no question, whichever the module is on, and the machine stands as it does in the module", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  await updateRevision(held, "rev01", (machine) => ({ ...machine, motion }));
+  await revision("CATIA V5", 40);
+  const lifted = { changes: [{ kind: "moved", old: ["Unit/Table:1"], new: ["Unit/Table:1"], by: [0, 40, 0] }], counts: { moved: 1, same: 2 }, placement: { up: "y", front: "+z" } };
+  expect(await compareRevisions(root, "infeed", "rev01", "rev02")).toMatchObject(lifted);
+  await updateModule(held, "rev02");
+  await savePlacement(held, { format: 1, up: "y", front: "+x" });
+  expect(await compareRevisions(root, "infeed", "rev01", "rev02")).toMatchObject({ ...lifted, placement: { up: "y", front: "+x" } });
+  expect(await compareRevisions(root, "infeed", "rev02", "rev01")).toMatchObject({ changes: [{ kind: "moved", by: [0, -40, 0] }] });
+  await expect(compareRevisions(root, "infeed", "rev01", "rev03")).rejects.toThrow();
 });
 
 test("says when a draft waits, which an update ends", async () => {

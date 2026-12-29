@@ -14,8 +14,8 @@ const same = (a: UpdateQuestion, b: UpdateQuestion) => JSON.stringify(a) === JSO
 /** A question you just sent, until the helper's news holds it, or why it couldn't be asked. */
 type Sent = { question: UpdateQuestion; startedAt: string; failed?: string };
 
-/** What Kinora was asked about the update to `to` and what she said, and the ways to ask her and to stop her. A reload keeps it all. */
-export function useAsks(workspaceId: string, moduleId: string, to: string, answers: UpdateAnswers) {
+/** What Kinora was asked about the update to `to` and what she said, and the ways to ask her and to stop her. A reload keeps it all. With no `to` there is nothing to ask: the page only looks. */
+export function useAsks(workspaceId: string, moduleId: string, to: string | null, answers: UpdateAnswers) {
   const [choice] = useAgentChoice();
   const [asked, setAsked] = useState<AskedKinora[]>([]);
   const [sent, setSent] = useState<Sent>();
@@ -29,6 +29,7 @@ export function useAsks(workspaceId: string, moduleId: string, to: string, answe
   }, []);
   // Only while she works on one is there news to wait for.
   useEffect(() => {
+    if (!to) return;
     const stop = new AbortController();
     void (async () => {
       let after: number | undefined;
@@ -45,7 +46,7 @@ export function useAsks(workspaceId: string, moduleId: string, to: string, answe
       }
     })();
     return () => stop.abort();
-  }, [route, again]);
+  }, [route, to, again]);
 
   const working = sent && !sent.failed ? sent : asked.find(({ reply }) => !reply);
   return {

@@ -298,6 +298,9 @@ test("the Versions page lists every version with what you can do, and only View 
   await expect(pageRows(page).last()).toContainText("Made from rev01");
   await expect(versionsPage(page).getByRole("link", { name: "View v001" })).toBeVisible();
   await expect(versionsPage(page).getByRole("button", { name: "Restore v001" })).toBeVisible();
+  // Only a version of another STEP file than the one in use can be compared.
+  await expect(pageRows(page).last()).toContainText("Compare");
+  await expect(pageRows(page).first()).not.toContainText("Compare");
 
   // Save version works here as on the Overview.
   await dim(page, 0.5);

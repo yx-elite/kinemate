@@ -54,7 +54,7 @@ const card = (page: Page, name: string) => page.getByRole("region", { name, exac
 /** The words of the dimensions on the machine. */
 const dimensions = (page: Page) => page.locator("svg text");
 
-test("the compare page shows each change in the list, in its card and on the machine, and updates the module with your answers", { tag: ["@model", "@versions"] }, async ({ page }) => {
+test("the compare page shows each change in the list, in its card and on the machine, updates the module with your answers, and later shows the two files again, only to look at", { tag: ["@model", "@versions"] }, async ({ page }) => {
   await openCompare(page);
   await expect(page.getByText("No change selected")).toBeHidden();
 
@@ -93,6 +93,18 @@ test("the compare page shows each change in the list, in its card and on the mac
   await expect(page.getByText("Updated to rev02. Your work from before is v001.")).toBeVisible();
   const saved = JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", "current.json"), "utf8"));
   expect(saved.revision).toBe("rev02");
+
+  // The older version leads to its file beside the one in use. What was a question is a change now, and there is nothing to update.
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
+  await page.getByRole("link", { name: "Compare v001" }).click();
+  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await expect(row(page, "Clamp Pad")).toBeVisible();
+  await expect(list(page)).not.toContainText("To check");
+  await expect(page.getByRole("button", { name: "Update to rev02" })).toHaveCount(0);
+  // Choosing the file of the other place swaps the two.
+  await page.getByRole("button", { name: "Before: rev01" }).click();
+  await page.getByRole("menuitem", { name: /^rev02/ }).click();
+  await expect(page.getByRole("img", { name: "3D view of rev02 and rev01" })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
 });
 
 test("Kinora answers one question of the compare page: her answer waits for your Accept, a stop leaves yours, and without an AI there is only the way to one", { tag: ["@model", "@versions", "@chat"] }, async ({ page }) => {

@@ -685,6 +685,7 @@
     "pageTitle": "比较 · {{module}}",
     "open": "比较",
     "openWith": "与 {{revision}} 比较",
+    "pair": "比较 {{from}} 和 {{to}}",
     "ready": {
       "name": "新文件",
       "value": "{{revision}}，可以比较"
@@ -3319,6 +3320,9 @@
     },
     "view": "查看",
     "viewOne": "查看 {{version}}",
+    "compare": {
+      "one": "比较 {{version}}"
+    },
     "restore": {
       "action": "恢复",
       "menu": "恢复…",

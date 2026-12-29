@@ -10,6 +10,7 @@ import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { useIconHover } from "@/components/animated-icon";
+import type { StepFile } from "@/components/model/version-switch";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
@@ -28,7 +29,6 @@ import { Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { Tip } from "@/components/tip";
 import { Button, buttonVariants } from "@/components/ui/button";
-import { useVersions } from "@/components/workspace/saved-versions";
 import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
 import { useKept } from "@/hooks/use-kept";
@@ -41,15 +41,16 @@ import { menuOpen, typing, useShortcut } from "@/lib/shortcuts";
 import { ChangeCard } from "./change-card";
 import { ChangesList, ChangesPanel, ChangesTitle, type Items, type ListProps } from "./changes-panel";
 import { ChangesTable } from "./changes-table";
-import { type Answer, answerOf, becameText, itemAt, type Item, itemsOf, measureOf } from "./compare-words";
+import { type Answer, answerOf, becameText, type Before, itemAt, type Item, itemsOf, measureOf } from "./compare-words";
 import { useAsks } from "./use-asks";
 import type { Asked } from "./question-answers";
+import { FilePair } from "./file-pair";
 import { SliderLine } from "./slider-line";
 import { UpdateDialog } from "./update-dialog";
 import { usePreview } from "./use-preview";
 
-/** One of the two STEP files: its number, its name, and when its 3D model was made, so a remade one is loaded again. */
-export type ComparedFile = { id: string; fileName: string; madeAt: string };
+/** A STEP file to compare, with when its 3D model was made, so a remade one is loaded again. */
+export type ComparedFile = StepFile & { madeAt: string };
 
 /** How high the table under Side by side may be, and the most of the page it takes. */
 const TABLE: WidthRange = { least: 140, start: 386, most: 620 };
@@ -88,17 +89,17 @@ const MODES = () =>
   ] as const;
 
 /**
- * The compare page: the STEP file the module is on (`from`) and a newer one that waits (`to`) in one 3D view, with all that changed, what to
- * check before the update, and the way to update. Nothing is saved until then: the module stays on its file. The list and the card of what
- * you chose are panels, and stand where the panels of the other pages do.
+ * The compare page: two STEP files of a module (`from` and `to`) in one 3D view, with all that changed. With `update`, `from` is the file
+ * the module is on and `to` a newer one that waits: then it also shows what to check before the update, and the way to update. Nothing is
+ * saved until then: the module stays on its file. Without it the page is only to look at, and you choose the two from `files`. The list
+ * and the card of what you chose are panels, and stand where the panels of the other pages do.
  */
-export function ComparePage({ workspace, module, from, to, motion, placement }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; from: ComparedFile; to: ComparedFile; motion: MotionFile; placement: Placement }) {
+export function ComparePage({ workspace, module, from, to, files: choosable, on, update: updates }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; from: ComparedFile; to: ComparedFile; files: ComparedFile[]; on: string | null; update: { motion: MotionFile; placement: Placement } | null }) {
   const router = useRouter();
   const dark = useDark();
   const phone = usePhone();
   const { choices } = useSavedChoices();
   const { canEdit } = useBuilder();
-  const [versions] = useVersions(workspace.id, module.id);
 
   const view = useRef<CompareHandle>(null);
   const stage = useRef<HTMLDivElement>(null);
@@ -116,10 +117,13 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
   const [answers, setAnswers] = useState<UpdateAnswers>({});
   /** The questions you chose to answer with your own number or thing. */
   const [own, setOwn] = useState<ReadonlySet<string>>(new Set());
-  const { first, preview, error, asking } = usePreview(workspace.id, module.id, to.id, answers);
-  const kinora = useAsks(workspace.id, module.id, to.id, answers);
-  const before = useMemo(() => ({ motion, placed: placement }), [motion, placement]);
-  const every = useMemo(() => (preview ? itemsOf(preview, before) : NO_ITEMS), [preview, before]);
+  const { first, preview, error, asking } = usePreview(workspace.id, module.id, to.id, answers, updates ? undefined : from.id);
+  const kinora = useAsks(workspace.id, module.id, updates && to.id, answers);
+  // How the machine stands: for two files only to look at, the helper says it with the first answer.
+  const placement = updates?.placement ?? (first && "placement" in first ? first.placement : undefined);
+  const motion = updates?.motion ?? null;
+  const before = useMemo<Before | undefined>(() => placement && { motion, placed: placement }, [motion, placement]);
+  const every = useMemo(() => (preview && before ? itemsOf(preview, before) : NO_ITEMS), [preview, before]);
   /** The ones that show now. A question always does. */
   const items = useMemo<Items>(() => (only ? { ...every, changes: every.changes.filter(({ change }) => change.kind === only) } : every), [every, only]);
   const all = useMemo<Item[]>(() => [...every.questions, ...every.changes], [every]);
@@ -133,16 +137,16 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
   const files = { before: { full: file(from, "model.glb"), far: file(from, "model-far.glb") }, after: { full: file(to, "model.glb"), far: file(to, "model-far.glb") } };
   const address = JSON.stringify(files);
   // The same value until something else is to show: the 3D view starts again for another one.
-  const compared = useMemo<Compared | undefined>(() => first && { files: JSON.parse(address) as Compared["files"], parts: first.parts, went: first.went as unknown as Compared["went"], placement }, [first, address, placement]);
+  const compared = useMemo<Compared | undefined>(() => first && placement && { files: JSON.parse(address) as Compared["files"], parts: first.parts, went: first.went as unknown as Compared["went"], placement }, [first, address, placement]);
 
   const pins = useMemo<ComparePin[]>(() => every.questions.filter(({ key }) => lit === undefined || key === lit).map(({ key, at, place }) => ({ ...place, n: at, lit: key === lit })), [every, lit]);
   const measure = useMemo(() => {
     const looked = all.find(({ key }) => key === lit);
-    return looked ? measureOf(looked, before) : null;
+    return looked && before ? measureOf(looked, before) : null;
   }, [all, lit, before]);
   // What is new and what is gone says so on the machine. Once you chose a change, only that one does, and only where no dimension says it better.
   const tags = useMemo<CompareTag[]>(
-    () => items.changes.filter(({ key, change: { kind } }) => (lit === undefined ? kind === "added" || kind === "removed" : key === lit)).map(({ key, change, place }) => ({ ...place, text: becameText(change, before), spare: key === lit && measure !== null })),
+    () => !before ? [] : items.changes.filter(({ key, change: { kind } }) => (lit === undefined ? kind === "added" || kind === "removed" : key === lit)).map(({ key, change, place }) => ({ ...place, text: becameText(change, before), spare: key === lit && measure !== null })),
     [items, lit, before, measure],
   );
 
@@ -206,7 +210,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
   const answered = (question: UpdateQuestion): Answer => answerOf(question, answers);
   const asked = (question: UpdateQuestion): Asked => ({
     question,
-    before,
+    before: before!,
     answer: answered(question),
     own: own.has(question.id),
     onAnswer(answer, byYou) {
@@ -241,19 +245,20 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
       {t("compare.update", { revision: to.id })}
     </Button>
   );
-  const update = (
+  const update = updates && (
     <Tip label={why}>
       {/* A button that is off hears no pointer, so what holds it does. */}
-      <span className="flex shrink-0">{preview ? <UpdateDialog trigger={updateButton} from={from.id} to={to.id} fileName={to.fileName} before={before} preview={preview} items={every} answers={answers} answerOf={answered} versions={versions} onDone={done} /> : updateButton}</span>
+      <span className="flex shrink-0">{preview && "questions" in preview && before ? <UpdateDialog trigger={updateButton} from={from.id} to={to.id} fileName={to.fileName} before={before} preview={preview} items={every} answers={answers} answerOf={answered} onDone={done} /> : updateButton}</span>
     </Tip>
   );
-  const list: ListProps | null = preview
+  const fromTo = updates && t("compare.fromTo", { from: from.id, to: to.id });
+  const list: ListProps | null = preview && before
     ? { before, preview, items, chosen: lit ?? null, onChoose: chooseKey, answerOf: answered, only, onOnly: showOnly, hidesSame, onHideSame: setHidesSame }
     : null;
   /** The ones beside the chosen one, for the card's Previous and Next. */
   const alike: readonly Item[] = item && "question" in item ? items.questions : items.changes;
   const at = alike.findIndex(({ key }) => key === lit);
-  const card = item && <ChangeCard key="card" item={item} at={at + 1} all={alike.length} before={before} asked={"question" in item ? asked(item.question) : null} kinora={kinora} onStep={(by) => choose(alike[at + by] ?? item)} onClose={() => choose(null)} />;
+  const card = item && before && <ChangeCard key="card" item={item} at={at + 1} all={alike.length} before={before} asked={"question" in item ? asked(item.question) : null} kinora={kinora} onStep={(by) => choose(alike[at + by] ?? item)} onClose={() => choose(null)} />;
   const failed = state === "failed" || (error !== undefined && !preview);
 
   return (
@@ -289,7 +294,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
         </div>
       )}
       {mode === "slider" && state === "ready" && <SliderLine view={view} from={from.id} to={to.id} />}
-      {side && <Halves from={from.id} to={to.id} left={left} table={panels.dock} lower={wide * 0.75 + HALF_NAME > until || (wide / 2 - left) / 2 < SWITCH / 2 + HALF_NAME} />}
+      {side && <Halves from={from.id} to={to.id} left={left} table={panels.dock} lower={wide * 0.75 + HALF_NAME > until || (wide / 2 - left) / 2 < SWITCH / 2 + HALF_NAME || (wide / 2 - left) / 2 - HALF_NAME < EDGE + named} />}
 
       {state === "ready" && (
         <>
@@ -325,7 +330,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
             <PanelSide key={at} side={at} panels={panels} names={names} grips={grips} here={() => true} shown={!side} />
           ))}
           <PanelFrame id="parts" label={t("compare.changes")} panels={panels} place={grips.place("parts")} shown={!side} float={{ corner: { top: 60, left: EDGE }, width: listWidth, range: LIST, onWidth: setListWidth, resize: t("compare.resize") }}>
-            <ChangesPanel from={from.id} to={to.id} list={list} shut={listShut} onShut={(shut) => (tight ? choose(null) : keepListFold(shut ? "shut" : "open"))} />
+            <ChangesPanel fromTo={fromTo} list={list} shut={listShut} onShut={(shut) => (tight ? choose(null) : keepListFold(shut ? "shut" : "open"))} />
           </PanelFrame>
           <PanelFrame id="details" panels={panels} place={grips.place("details")} shown={!side} float={{ corner: { top: 60, right: EDGE }, bare: true }}>
             {!item && !panels.floats("details") && <EmptyPanel title={t("compare.empty")}>{t("compare.emptyDetail")}</EmptyPanel>}
@@ -338,8 +343,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
       {side && (
         <TableDock left={panels.nav} flush={panels.flush} height={table} onHeight={setTableHeight}>
           <ChangesTable
-            from={from.id}
-            to={to.id}
+            fromTo={fromTo}
             list={list}
             asked={asked}
             onOpen={(key) => {
@@ -350,11 +354,13 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
         </TableDock>
       )}
 
-      <NameBar bar={name} docked={nameDocked} left={nameDocked ? panels.nav : left} workspaceId={workspace.id} module={module} width={panels.sides.left.covers} />
+      <NameBar bar={name} docked={nameDocked} left={nameDocked ? panels.nav : left} workspaceId={workspace.id} module={module} width={panels.sides.left.covers}>
+        {!updates && <FilePair workspaceId={workspace.id} moduleId={module.id} from={from.id} to={to.id} files={choosable} on={on} />}
+      </NameBar>
       <Switch middle={side ? wide / 2 : left + free / 2} from={left + EDGE + (nameDocked ? 0 : named + 8)} until={until} mode={mode} onMode={setMode} />
       <div ref={bars} style={{ transform: `translateX(${-right}px)` }} className="flow absolute top-3 right-3 z-10 flex h-9 items-center gap-2">
         {!phone && update}
-        <BuilderChip size="default" />
+        {updates && <BuilderChip size="default" />}
       </div>
       {/* The answers so far stay on the page when the helper couldn't work out the last one. */}
       {error !== undefined && preview && (
@@ -373,7 +379,7 @@ export function ComparePage({ workspace, module, from, to, motion, placement }: 
         <>
           <div style={byRight} className="flow absolute right-3 bottom-16 flex items-center gap-2">
             {list && !side && (
-              <StageDrawer label={t("compare.changes")} close={t("compare.shut")} trigger={t("compare.changes")} open={drawer} onOpenChange={setDrawer} title={<div className="-ml-1 flex items-center gap-2"><ChangesTitle from={from.id} to={to.id} /></div>}>
+              <StageDrawer label={t("compare.changes")} close={t("compare.shut")} trigger={t("compare.changes")} open={drawer} onOpenChange={setDrawer} title={<div className="-ml-1 flex items-center gap-2"><ChangesTitle fromTo={fromTo} /></div>}>
                 <ChangesList {...list} />
               </StageDrawer>
             )}
@@ -418,11 +424,11 @@ function Halves({ from, to, left, table, lower }: { from: string; to: string; le
   );
 }
 
-/** The module's name with the way back: the first row over an open left side, or a small card of its own. */
-function NameBar({ bar, docked, left, width, workspaceId, module }: { bar: RefObject<HTMLDivElement | null>; docked: boolean; left: number; width: number; workspaceId: string; module: Pick<ModuleSummary, "id" | "name"> }) {
+/** The module's name with the way back, and what else stands in its row: the first row over an open left side, or a small card of its own. */
+function NameBar({ bar, docked, left, width, workspaceId, module, children }: { bar: RefObject<HTMLDivElement | null>; docked: boolean; left: number; width: number; workspaceId: string; module: Pick<ModuleSummary, "id" | "name">; children: ReactNode }) {
   const { ref, hover } = useIconHover();
   return (
-    <div ref={bar} style={{ transform: docked ? `translate(${left + 6}px, 6px)` : `translate(${left + EDGE}px, ${EDGE}px)`, maxWidth: docked ? width - 12 : 300 }} className={cn("menu flow absolute top-0 left-0 z-10 flex min-w-0 items-center gap-1 p-1", docked && "name-docked")}>
+    <div ref={bar} style={{ transform: docked ? `translate(${left + 6}px, 6px)` : `translate(${left + EDGE}px, ${EDGE}px)`, maxWidth: docked ? width - 12 : children ? 440 : 300 }} className={cn("menu flow absolute top-0 left-0 z-10 flex min-w-0 items-center gap-1 p-1", docked && "name-docked")}>
       <Tool label={t("model.nav.back", { workspace: module.name })} side="bottom" render={<Link href={moduleHref(workspaceId, module.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...hover} />}>
         <ArrowLeftIcon ref={ref} size={16} />
       </Tool>
@@ -430,6 +436,7 @@ function NameBar({ bar, docked, left, width, workspaceId, module }: { bar: RefOb
       <h1 title={module.name} className="min-w-0 truncate pr-2.5 pl-1 max-md:hidden text-(length:--fs-title) font-semibold tracking-[-0.01em]">
         {module.name}
       </h1>
+      {children}
     </div>
   );
 }
