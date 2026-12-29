@@ -1,6 +1,7 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRecording, recordedTurn, type RecordedRun, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
+import { recordingOf } from "@kinemate/library";
 import {
   CHANGE_ACCEPTED,
   CHANGE_REJECTED,
@@ -19,10 +20,12 @@ import {
   draftOf,
   EMPTY_MOTION,
   type MotionFile,
+  NO_COST,
   ownerOf,
   type PlanLimit,
   priceOf,
   type Proposal,
+  type Recording,
   type ProviderKind,
   type ProposalFile,
   type RunCost,
@@ -176,7 +179,8 @@ type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 /** What goes with a message: the steps, the shots of the tour and the things of the machine you chose for it. */
 type Pointed = { steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] };
 /** `line` is the showcase tour that was open as you sent the message, as the page showed it: the chat doesn't keep it. */
-type Turn = { message: string; find: boolean; choice: Choice; line?: SentLine } & Pointed;
+/** `recording` is the recorded run the turn plays, in place of the AI. */
+type Turn = { message: string; find: boolean; choice: Choice; line?: SentLine; recording?: Recording } & Pointed;
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -208,7 +212,7 @@ type Current = {
    * one doesn't tell it the same again. Not kept in the chat's file: after a restart the next turn tells it whole.
    */
   told?: { session: string; timeline?: string };
-  run?: Run;
+  run?: Run & Partial<Pick<RecordedRun, "skip">>;
   /** A stop asked for while the run was starting. */
   stopWith?: Parameters<Run["stop"]>[0];
   /** Adds an event to the chat and its file, while the turn's run is open. */
@@ -307,9 +311,10 @@ export function createRuns({
    * Kinora's memory, and a run that goes on is stopped first. `steps` are the steps you chose on
    * the timeline: the message is about them, and Kinora gets each with its fields as they are now, as it
    * does with the `shots` of the tour. `refs` are the parts and groups you pointed at, each with its number
-   * in the chat. `line` is the tour as the page shows it.
+   * in the chat. `line` is the tour as the page shows it. `recorded` plays the recorded run of the sample the guide
+   * goes on with, and asks no AI.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine } & Pointed = {}): Promise<{ id: string }> {
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, recorded, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine; recorded?: boolean } & Pointed = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     // Read before anything is awaited: another window, in another language, may ask for a page meanwhile.
     const screen = screenNow();
@@ -352,9 +357,10 @@ export function createRuns({
       // A rewound chat starts a new session: the old one remembers the turns after the cut.
       const session = current.rewound ? undefined : sessionOf(current.events);
       const { sameTimeline, ...known } = await whatIsKnown(held, current, parts, previous?.told?.session === session?.id ? previous?.told?.timeline : undefined);
-      const how = await setup();
+      if (recorded) turn.recording = await guideRecording(inputs.sha256);
+      const how = turn.recording ? RECORDED : await setup();
       // No model picked: Kinemate's usual one on Claude, and the program's own default on another AI.
-      turn.choice = { ...choice, model: choice.model ?? defaultModelOf(how.connection.kind) };
+      turn.choice = { ...choice, model: turn.recording?.model ?? choice.model ?? defaultModelOf(how.connection.kind) };
       await Promise.all(others.map((other) => other.finished));
       folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
       const fresh = turnMessage({ ...turn, screen, ...known });
@@ -462,11 +468,11 @@ export function createRuns({
   async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, parts: PartBoxes | undefined, told: Pick<RunSettings, "message" | "work" | "resume" | "before" | "fresh">, timeline: string | undefined) {
     const startedAt = clock();
     const chatStartedAt = Date.parse(current.startedAt);
-    const { choice } = current.turn;
+    const { choice, recording } = current.turn;
     const chat = await openChat(current, inputs, how);
     /** The chat file's last line on its way: the run has finished only once it landed. */
     let chatSaved = Promise.resolve();
-    let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+    let cost = NO_COST;
     let limit: PlanLimit | undefined;
     let windows: PlanLimit[] | undefined;
     const questions = new Map<string, ProposalFile["questions"][number]>();
@@ -492,7 +498,7 @@ export function createRuns({
     // What the next start needs if the app closes now. One write at a time, and none once the folder is gone.
     let noting = Promise.resolve();
     const note = () => {
-      noting = noting.then(() => noteRun(folder, { format: 1, chat: { workspace: inputs.workspace.id, module: inputs.module.id, run: current.id }, usage: usage("app-closed") }).catch(() => {}));
+      noting = noting.then(() => noteRun(folder, { format: 1, chat: { workspace: inputs.workspace.id, module: inputs.module.id, run: current.id }, ...(!recording && { usage: usage("app-closed") }) }).catch(() => {}));
     };
     note();
 
@@ -655,17 +661,18 @@ export function createRuns({
       }
     };
 
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }) });
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }), ...(recording && { recorded: recordedTurn(recording) }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
-      current.run = await launch({ python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange }, how.connection);
+      const settings: RunSettings = { python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange };
+      current.run = await (recording ? startRecording(recording, settings) : launch(settings, how.connection));
     } catch (error) {
       onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
-      await addUsage(usage("failed"));
+      if (!recording) await addUsage(usage("failed"));
       // What is still being written lands first: a start that failed deletes its files.
       await Promise.all([chatSaved, noting]);
       throw error instanceof CantStartError ? new KinemateError("AI_CANT_START", error.said) : error;
@@ -686,7 +693,7 @@ export function createRuns({
       await Promise.allSettled(applying);
       await noting;
       await chatSaved;
-      await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", error));
+      if (!recording) await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", error));
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", error));
     });
 
@@ -766,6 +773,12 @@ export function createRuns({
     /** Answers a question of the module's run `id`. Null tells Claude to go with its best evidence. */
     async answer(module: ModuleRef, id: string, question: string, answer: string | null): Promise<void> {
       if (!(await going(module, id).answer(question, answer))) throw new AiRunNotFoundError(say("ai.chat.answeredLate"));
+    },
+
+    /** Plays the recorded run `id` of the module to its end at once. */
+    skip: (module: ModuleRef, id: string): void => {
+      going(module, id);
+      ofModule(module)?.run?.skip?.();
     },
 
     /** Accepts or rejects a change to the motion or the tour the module's run `id` waits on. */
@@ -1000,6 +1013,17 @@ export async function connectionOf(kind: ProviderKind): Promise<Connection> {
   const found = await inKeychain(() => adapterFor(kind).connect());
   if ("missing" in found) throw new ClaudeCodeMissingError(asIs(found.missing));
   return found;
+}
+
+/** A recorded run starts no program: it only says which one the real run went on. */
+const RECORDED: Setup = { connection: { kind: "claude-code", program: "" }, python: "" };
+
+/** The recorded run of the sample the guide goes on with, about the STEP file with this SHA-256. */
+async function guideRecording(sha256: string): Promise<Recording> {
+  const { guide } = await loadSettings();
+  const recording = guide?.sample && (await recordingOf(guide.sample, sha256));
+  if (!recording) throw new KinemateError("NOT_FOUND", say("errors.noRecording"));
+  return recording;
 }
 
 /** The way to the AI, and the Python of the Kinemate folder for the tool box. */

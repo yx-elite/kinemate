@@ -18,6 +18,7 @@ import { ScrollArea } from "@/components/ui/scroll-area";
 import { useAction } from "@/hooks/use-action";
 import { api } from "@/lib/api";
 import { lessMotion } from "@/lib/glide";
+import { useSample } from "@/components/guide/use-sample";
 import { machineView, useFirstMachine } from "./first-machine";
 import { Opening, useOpening } from "./opening";
 import { NameForm, OtherWay, StepFields, StepFoot, type StepView } from "./step-page";
@@ -49,6 +50,7 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
   const draft = useProfileDraft(user, profile);
   const ai = useProviderSetup(step === "ai");
   const machine = useFirstMachine();
+  const sample = useSample(step === "machine");
   const slot = useRef<HTMLSpanElement>(null);
   const { shown, land } = useOpening();
 
@@ -75,7 +77,7 @@ export function Welcome({ user, profile }: { user: string; profile?: Profile }) 
   const views: Record<StepName, StepView> = {
     you: useYou(draft, () => go("ai")),
     ai: useAi(ai, () => go("machine")),
-    machine: machineView(machine, pick, leave),
+    machine: machineView(machine, sample, pick, leave),
   };
   const view = views[step];
   return (

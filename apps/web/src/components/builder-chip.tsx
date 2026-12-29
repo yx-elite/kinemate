@@ -63,7 +63,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
   if (kind === "free" && step) {
     return (
       // On a phone's stage the row has room for its words only.
-      <ActionButton size={size} icon={step.icon} disabled={busy} onClick={() => act(step.action)} className={cn(saveVersion && "max-md:[&>:not(span)]:hidden")}>
+      <ActionButton data-guide="build" size={size} icon={step.icon} disabled={busy} onClick={() => act(step.action)} className={cn(saveVersion && "max-md:[&>:not(span)]:hidden")}>
         {step.label}
       </ActionButton>
     );
@@ -86,7 +86,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
     >
       <PopoverTrigger
         render={
-          <Button ref={chip} variant="raised" size={size} className="min-w-0 shrink max-md:max-w-33" aria-label={[viewing ?? view.chip, step?.wait].filter(Boolean).join(" ")}>
+          <Button ref={chip} data-guide={!canEdit && step && !open ? "build" : undefined} variant="raised" size={size} className="min-w-0 shrink max-md:max-w-33" aria-label={[viewing ?? view.chip, step?.wait].filter(Boolean).join(" ")}>
             {viewing ? (
               <>
                 <Eye aria-hidden />
@@ -128,7 +128,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
             </div>
           )}
           {!canSave && step && StepIcon && (
-            <Button variant="raised" size="sm" className="self-start" disabled={busy || Boolean(step.wait)} onClick={stop}>
+            <Button data-guide={canEdit ? undefined : "build"} variant="raised" size="sm" className="self-start" disabled={busy || Boolean(step.wait)} onClick={stop}>
               <StepIcon />
               {step.label}
               {step.wait && <Tag>{step.wait}</Tag>}

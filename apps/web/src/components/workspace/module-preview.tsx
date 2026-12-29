@@ -159,11 +159,11 @@ function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots }
           <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots)} />
           {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle />}
           <div className="mt-1 flex flex-wrap gap-2 *:flex-1">
-            <ActionLink icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
+            <ActionLink data-guide="page-model" icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
               {t("workspace.openIn3d")}
             </ActionLink>
             {/* This page is where a module gets its motion too, so the way there is always open. */}
-            <ActionLink icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
+            <ActionLink data-guide="page-motion" icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
               {t(cycle ? "pages.motion" : "workspace.overview.addMotion")}
             </ActionLink>
           </div>

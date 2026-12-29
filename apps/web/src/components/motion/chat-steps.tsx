@@ -3,7 +3,7 @@
 import { ALLOW_OR_DENY, allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Box, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, Sparkle, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Brain, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -250,7 +250,8 @@ export function Thinking({ words }: { words: string }) {
   const seconds = useTicking();
   return (
     <div className="flex h-7 items-center gap-2 px-1.5 text-(length:--fs-name) text-muted-foreground">
-      <Sparkle size={14} className="shrink-0 motion-safe:animate-pulse" />
+      {/* A pixel up: the middle of the letters is higher than the middle of their line. */}
+      <Brain size={14} className="relative -top-px shrink-0 motion-safe:animate-pulse" />
       <span className="shimmer-text">{words}</span>
       <span className="tabular-nums">{secondsText(seconds)}</span>
     </div>
@@ -624,7 +625,7 @@ function QuestionCard({ question, live, onAnswer }: { question: Extract<ChatItem
       </section>
     );
   return (
-    <section aria-label={t("chat.ask.asks")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
+    <section data-guide={waiting && live ? "question" : undefined} aria-label={t("chat.ask.asks")} className="pane-inset flex flex-col gap-2.5 p-3 text-(length:--fs-name)">
       <p className="font-medium leading-snug">{question.question}</p>
       {waiting && live && (
         <>

@@ -13,6 +13,7 @@
 @import "./desktop.css";
 @import "./dialogs.css";
 @import "./welcome.css";
+@import "./guide.css";
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
 @custom-variant dark {

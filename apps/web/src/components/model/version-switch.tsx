@@ -87,7 +87,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
 
   return (
     <DropdownMenu onOpenChange={(open) => open && onRead()}>
-      <DropdownMenuTrigger render={<Button variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
+      <DropdownMenuTrigger render={<Button data-guide={waiting ? "versions" : "module"} variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
         <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
         {now && changed && (
           <span className="mx-1 shrink-0">
@@ -144,7 +144,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
           ))}
         {/* Two STEP files beside each other: the way to update while a newer one waits, else only to look at. */}
         {revision && beside && (
-          <DropdownMenuLinkItem render={<Link href={compareFilesHref(workspaceId, moduleId, revision, beside)} />}>
+          <DropdownMenuLinkItem render={<Link data-guide="compare" href={compareFilesHref(workspaceId, moduleId, revision, beside)} />}>
             {t("compare.openWith", { revision: beside })}
             {waiting?.id === beside && <span aria-hidden className="ml-auto size-2 rounded-full bg-busy-dot" />}
           </DropdownMenuLinkItem>
@@ -155,7 +155,7 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
           {all.length > listed.length && <span className="ml-auto pl-6 text-xs text-muted-foreground">{all.length}</span>}
         </DropdownMenuLinkItem>
         {now && canEdit && (
-          <DropdownMenuItem onClick={askToSaveVersion}>
+          <DropdownMenuItem data-guide="save-version" onClick={askToSaveVersion}>
             {t("model.switch.save")}
             <Keys id="saveVersion" className="ml-auto pl-6 pointer-coarse:hidden" />
           </DropdownMenuItem>

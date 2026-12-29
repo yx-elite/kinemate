@@ -89,6 +89,7 @@ function Bar({ step, sign, start, end, said: { inside, beside, width: wide } = {
         aria-label={factsText([words.what(step), t("when.seconds", { seconds: round(end - start) }), words.start(step), ...(step.approved ? [t("timeline.bar.approved")] : []), ...(ghost ? [t("timeline.bar.waiting")] : [])])}
         aria-pressed={selected === step.id}
         data-step={step.id}
+        data-guide={slim || folded ? undefined : step.guess ? "estimate" : "step"}
         data-hue={hue}
         data-running={sign === "1" || undefined}
         data-done={sign === "2" || undefined}

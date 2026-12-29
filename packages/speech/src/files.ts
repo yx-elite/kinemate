@@ -1,14 +1,7 @@
-import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { readdir, rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { Readable, Transform } from "node:stream";
-import { pipeline } from "node:stream/promises";
-import type { ReadableStream as NodeStream } from "node:stream/web";
-import { say } from "@kinemate/words";
-import { localDataFolder } from "@kinemate/workspace";
+import { downloadFile, localDataFolder, PART } from "@kinemate/workspace";
 import { type ModelFile, modelUrl, SPEECH_MODELS, VAD_MODEL } from "./catalog.ts";
-import { SpeechError } from "./errors.ts";
 
 /** Where speech models are downloaded, one folder per model. They are big (up to 900 MB) and belong to this computer. */
 export const speechModelsFolder = () => path.join(localDataFolder(), "speech-models");
@@ -33,9 +26,6 @@ export async function deleteModelFiles(model: ModelFile): Promise<void> {
   await rm(path.join(speechModelsFolder(), model.id), { recursive: true, force: true });
 }
 
-/** A download on its way ends in this. */
-const PART = ".part";
-
 /**
  * Deletes what downloads left that never ended, such as when Kinemate was closed in the middle of one. Call
  * it when the helper starts, before any download.
@@ -56,39 +46,9 @@ type DownloadOptions = {
   host?: string;
 };
 
-/**
- * Downloads a model to `<file>.part`, checking its sha256 as it comes in, then checks its size and
- * hash and only then names it as the real file. So a model file is always whole: a failed or
- * cancelled download deletes its `.part`, and the old file, if any, stays as it was. One the app was
- * closed in the middle of leaves it, for `removeUnfinishedDownloads`.
- */
-export async function downloadModel(model: ModelFile, { onProgress, signal, host }: DownloadOptions = {}): Promise<void> {
-  const target = modelPath(model);
-  const part = `${target}${PART}`;
-  await mkdir(path.dirname(target), { recursive: true });
-  try {
-    const response = await fetch(modelUrl(model, host), { signal, redirect: "follow" }).catch((error: unknown) => {
-      throw signal?.aborted ? error : new SpeechError(say("speech.download.cannotReach"), { cause: error });
-    });
-    if (!response.ok || !response.body) throw new SpeechError(say("speech.download.serverAnswered", { status: String(response.status) }));
-    const hash = createHash("sha256");
-    let done = 0;
-    const count = new Transform({
-      transform(chunk: Buffer, _, next) {
-        hash.update(chunk);
-        done += chunk.length;
-        onProgress?.(done, model.size);
-        next(null, chunk);
-      },
-    });
-    // The web app checks types with the browser's streams: the same stream, under another name.
-    await pipeline(Readable.fromWeb(response.body as unknown as NodeStream<Uint8Array>), count, createWriteStream(part), { signal });
-    if (done !== model.size) throw new SpeechError(say("speech.download.stoppedShort", { done, size: model.size }));
-    if (hash.digest("hex") !== model.sha256) throw new SpeechError(say("speech.download.wrongFile"));
-    await rename(part, target);
-  } finally {
-    await rm(part, { force: true });
-  }
+/** Downloads a model, whole or not at all (`downloadFile`). One the app was closed in the middle of is for `removeUnfinishedDownloads`. */
+export function downloadModel(model: ModelFile, { onProgress, signal, host }: DownloadOptions = {}): Promise<void> {
+  return downloadFile({ url: modelUrl(model, host), size: model.size, sha256: model.sha256 }, modelPath(model), { onProgress: (done) => onProgress?.(done, model.size), signal });
 }
 
 const FETCHING = Symbol.for("kinemate.pause-finder-download");

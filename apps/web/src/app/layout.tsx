@@ -42,7 +42,7 @@ async function savedLook() {
 const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, provider } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide, provider } = await savedLook();
   return (
     <html
       lang={locale()}
@@ -58,7 +58,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <WindowEdge />
         <FreshOnBack />
         <InLanguage locale={locale()}>
-          <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn }} provider={provider?.kind ?? null}>
+          <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide }} provider={provider?.kind ?? null}>
             <ShownTheme />
             {children}
           </SavedChoices>

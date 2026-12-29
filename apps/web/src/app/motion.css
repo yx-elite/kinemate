@@ -126,3 +126,9 @@
     transition-delay: 0s !important;
   }
 }
+
+/* Something that opens and closes cuts what is in it: this leaves room for the rings and shadows round a button or a field. */
+@utility reveal-room {
+  margin: -4px -4px -6px;
+  padding: 4px 4px 6px;
+}

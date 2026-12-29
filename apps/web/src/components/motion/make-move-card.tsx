@@ -322,7 +322,7 @@ export function MakeMoveCard({ draft, edited, measured, nameOf, onChange, onKind
         <Tool label={t("common.cancel")} keys="esc" render={<Button variant="raised" size="sm" onClick={onCancel} />}>
           {t("common.cancel")}
         </Tool>
-        <Tool label={t(edited ? "chat.move.edit.saveName" : "chat.move.makeName")} keys="enter" render={<Button size="sm" disabled={!ready} onClick={onMake} />}>
+        <Tool label={t(edited ? "chat.move.edit.saveName" : "chat.move.makeName")} keys="enter" render={<Button data-guide={edited ? undefined : "make-motion"} size="sm" disabled={!ready} onClick={onMake} />}>
           {t(edited ? "common.save" : "chat.move.make")}
         </Tool>
       </div>

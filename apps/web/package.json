@@ -21,6 +21,7 @@
     "@kinemate/ai": "workspace:*",
     "@kinemate/design": "workspace:*",
     "@kinemate/geometry": "workspace:*",
+    "@kinemate/library": "workspace:*",
     "@kinemate/schema": "workspace:*",
     "@kinemate/share": "workspace:*",
     "@kinemate/speech": "workspace:*",

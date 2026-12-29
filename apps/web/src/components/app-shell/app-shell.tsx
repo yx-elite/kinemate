@@ -6,6 +6,8 @@ import { createContext, type ReactNode, use, useEffect, useState } from "react";
 import { CommandSearch } from "@/components/command-search";
 import { DesktopRow } from "@/components/desktop/desktop-row";
 import type { TabPlace } from "@/components/desktop/use-tabs";
+import { GuideCard } from "@/components/guide/guide-card";
+import { GuideDialog } from "@/components/guide/guide-dialog";
 import { ShotMaker } from "@/components/machine/machine-shots";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
@@ -83,6 +85,8 @@ export function AppShell({ panelOpen, startWidth, children }: { panelOpen: boole
             {/* It keeps what it is for until it has faded out. */}
             <CommandSearch open={search.open} newTab={search.newTab} onOpenChange={(open) => setSearch((was) => (open ? { open } : { ...was, open }))} />
             <ShortcutsPanel />
+            <GuideCard />
+            <GuideDialog />
             <ShotMaker />
             <Toaster position="bottom-right" />
           </ProviderStatusProvider>

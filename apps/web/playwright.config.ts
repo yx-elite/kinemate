@@ -70,6 +70,8 @@ export const firstHelperEnv = {
   KINEMATE_TRASH: standInTrash,
   KINEMATE_TRASH_DIR: testTrashDir,
   KINEMATE_TRASH_FAIL_FILE: fakeTrashFail,
+  // No test asks the internet for the list of samples: there is none here, as on a computer with no internet.
+  KINEMATE_LIBRARY: `http://127.0.0.1:${port}/no-list.json`,
   // Offers the languages that aren't finished too, for language.spec.ts. Pages stay in English: the test browser asks for it.
   KINEMATE_DRAFT_LANGUAGES: "1",
 };

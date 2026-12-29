@@ -78,7 +78,7 @@ export const wayInOf = (transition: TourTransition = "glide") => waysIn().find((
 export function MoveGrid({ value, onPick }: { value: MoveKind | null; onPick: (move: CameraMove) => void }) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[aria-pressed=true]", [value]);
   return (
-    <div ref={track} role="group" aria-label={t("tour.move")} className="track relative isolate grid grid-cols-4 gap-0.5">
+    <div ref={track} data-guide="shot-move" role="group" aria-label={t("tour.move")} className="track relative isolate grid grid-cols-4 gap-0.5">
       {thumb}
       {PICKS.map((move) => {
         const { Icon } = MOVES[move];

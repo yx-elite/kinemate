@@ -38,12 +38,4 @@ export const speech = {
     serviceSaid: "It said: {{words}}",
     noText: "The speech service answered, but without any text.",
   },
-  download: {
-    cannotReach: "Kinemate can't reach the download. Check your internet connection, then try again.",
-    serverAnswered: "The download server answered {{status}}. Try again later.",
-    // Both are numbers of bytes.
-    stoppedShort: "The download stopped short: {{done}} of {{size}} bytes came. Try again.",
-    wrongFile: "The downloaded file is not the one Kinemate expects, so it was deleted. Try again.",
-    failed: "The download failed. Try again.",
-  },
 } as const;

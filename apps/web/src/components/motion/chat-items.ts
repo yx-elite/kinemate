@@ -1,4 +1,4 @@
-import { type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RunCost, type RunEvent } from "@kinemate/schema";
+import { type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RecordedTurn, type RunCost, type RunEvent } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { tourOfChange } from "@/lib/kinora-shots";
 
@@ -26,9 +26,9 @@ export type ChatItem =
 /**
  * A chat as the page shows it: its rows, how many turns it has, and of its newest turn when it
  * started (seconds after the chat did), what it cost so far, and how it ended, if it has. Also the
- * plan's limit.
+ * plan's limit, and of a turn that plays a recorded run, how long the real one took and how many of its events came.
  */
-export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; cost?: RunCost; limit?: PlanLimit; end?: Event<"end"> };
+export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; recorded?: RecordedTurn & { played: number }; cost?: RunCost; limit?: PlanLimit; end?: Event<"end"> };
 
 /** A change its run ended on, such as when Kinora's program stopped: it asks no more, and nothing changed. */
 const left = () => ({ result: "failed", failed: t("chat.change.runEnded") }) as const;
@@ -72,6 +72,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
         state.turnAt = event.at;
         state.cost = undefined;
         state.end = undefined;
+        state.recorded = event.recorded && { ...event.recorded, played: events.length - number - 1 };
         break;
       case "text":
         if (event.text.trim()) add({ kind: "text", key, at: event.at, text: event.text.trim() });

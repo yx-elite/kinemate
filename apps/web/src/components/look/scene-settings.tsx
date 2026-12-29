@@ -124,7 +124,7 @@ export function SceneSettings({ light, onLight, background, onBackground, style,
         onStyle({});
       }}
     >
-      <Group label={t("look.scene.style")}>
+      <Group guide="style" label={t("look.scene.style")}>
         {(labelId) => (
           <>
             <Tiles labelId={labelId} value={visual} onChange={(visual) => onStyle({ visual })} choices={styles} disabled={plain} />
@@ -132,7 +132,7 @@ export function SceneSettings({ light, onLight, background, onBackground, style,
           </>
         )}
       </Group>
-      <Group label={t("look.scene.background")} action={backgroundAction()}>
+      <Group guide="background" label={t("look.scene.background")} action={backgroundAction()}>
         {(labelId) => <Tiles labelId={labelId} value={backdrop} onChange={(backdrop) => onBackground({ ...background, backdrop })} choices={backdrops} />}
       </Group>
       {/* In a ray traced hall its own lamps are all the light there is. */}

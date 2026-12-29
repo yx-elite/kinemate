@@ -35,7 +35,7 @@ export function ShareButton({ onRead, small = false, ...machine }: Props) {
   };
   return (
     <>
-      <Button variant="raised" aria-label={t("share.button")} className={cn("on-stage", bare && "size-(--control) px-0")} onClick={() => show(true)}>
+      <Button data-guide="share" variant="raised" aria-label={t("share.button")} className={cn("on-stage", bare && "size-(--control) px-0")} onClick={() => show(true)}>
         <Share2 />
         {!bare && t("share.button")}
       </Button>

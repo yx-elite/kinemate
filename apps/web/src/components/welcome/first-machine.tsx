@@ -5,7 +5,10 @@ import { t, told } from "@kinemate/words";
 import { useRef, useState } from "react";
 import { AppDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
+import { SampleRow } from "@/components/guide/sample-row";
+import type { useSample } from "@/components/guide/use-sample";
 import { OpenFolderDialog } from "@/components/open-folder-dialog";
+import { useSavedChoices } from "@/components/saved-choices";
 import { StepPicker } from "@/components/step-slot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -30,6 +33,7 @@ export function useFirstMachine() {
   const [parent, setParent] = useParentFolder();
   const [refused, setRefused] = useState<string>();
   const action = useAction();
+  const { choose: save } = useSavedChoices();
   const made = useRef<{ workspace: string; of: string }>(null);
   const { make, sent, stop, forget } = useNewModule();
   // Whether the file is still wanted, for a workspace that is made after a Cancel.
@@ -66,6 +70,8 @@ export function useFirstMachine() {
       const { workspace } = made.current;
       const added = await make(workspace, nameFromFile(file.name) || name, file);
       if (!added) return;
+      // The guide goes on with your own machine.
+      await save({ guide: { workspaceId: workspace, moduleId: added, done: [], hidden: false } });
       return () => onOpen(moduleHref(workspace, added));
     });
 
@@ -76,20 +82,28 @@ export function useFirstMachine() {
 type FirstMachine = ReturnType<typeof useFirstMachine>;
 
 /**
- * The last step: your own STEP file, straight into the app. Or a colleague's folder, or a look around first. Once you chose a
+ * The last step: your own STEP file, straight into the app. Or the sample machine, a colleague's folder, or a look around first. Once you chose a
  * file it asks one more thing, the workspace's name.
  */
-export function machineView(machine: FirstMachine, onFile: (file: File) => void, onOpen: (href: string) => void): StepView {
+export function machineView(machine: FirstMachine, sample: ReturnType<typeof useSample>, onFile: (file: File) => void, onOpen: (href: string) => void): StepView {
   const { file, sent, busy, problem } = machine;
   if (!file) {
     return {
       id: "machine",
       title: t("welcome.machine.title"),
       text: t("welcome.machine.text"),
-      fields: <StepPicker title={t("welcome.machine.drop")} detail={t("welcome.machine.choose")} onFile={onFile} className="slot-in h-52 w-full" />,
-      busy,
-      error: machine.error,
-      others: (
+      fields: (
+        <>
+          <StepPicker title={t("welcome.machine.drop")} detail={t("welcome.machine.choose")} disabled={sample.busy !== undefined} onFile={onFile} className="slot-in h-44 w-full" />
+          <p className="mt-5 mb-1.5 text-xs text-muted-foreground">{t("guide.sample.noFile")}</p>
+          <SampleRow machine={sample} disabled={busy} onClick={() => void sample.start(onOpen)} />
+        </>
+      ),
+      busy: busy || sample.busy !== undefined,
+      error: machine.error ?? sample.error,
+      others: sample.busy === "downloading" ? (
+        <OtherWay label={t("common.cancel")} onClick={sample.cancel} />
+      ) : (
         <>
           <OpenFolderDialog
             trigger={

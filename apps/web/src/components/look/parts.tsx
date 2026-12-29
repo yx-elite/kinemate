@@ -38,10 +38,10 @@ export function Info({ label, children }: { label: string; children: ReactNode }
  * the right of the name's row, such as a way into a choice's own settings: it shows up there, so the
  * rows below never move.
  */
-export function Group({ label, info, action, children }: { label: string; info?: ReactNode; action?: ReactNode; children: (labelId: string) => ReactNode }) {
+export function Group({ label, info, action, guide, children }: { label: string; info?: ReactNode; action?: ReactNode; /** What the guide knows it by. */ guide?: string; children: (labelId: string) => ReactNode }) {
   const id = useId();
   return (
-    <div className="flex flex-col gap-2">
+    <div data-guide={guide} className={cn("flex flex-col gap-2", guide && "guide-area")}>
       <div className="flex h-5 items-center gap-1">
         <p id={id} className="text-[13px] font-medium">
           {label}

@@ -116,7 +116,7 @@ export function VersionNoteForm({ note: { typed, setTyped, save } }: { note: Ver
       }}
     >
       <NoteField typed={typed} onTyped={setTyped} hint={t("versions.note.enterSaves")} small>
-        <Button type="submit" size="sm" disabled={!!noteProblem(typed.trim())}>
+        <Button data-guide="save-note" type="submit" size="sm" disabled={!!noteProblem(typed.trim())}>
           {t("common.save")}
         </Button>
       </NoteField>

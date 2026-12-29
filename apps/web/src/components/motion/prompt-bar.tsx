@@ -479,7 +479,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
         {blocked && <div className="pr-1.5 pl-3.5">{blocked.line}</div>}
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 pt-2.5 pr-1.5 pb-1.5 pl-2" onClick={toBox}>
+          <form ref={ref} data-guide="ask" aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 pt-2.5 pr-1.5 pb-1.5 pl-2" onClick={toBox}>
             <div className="flex flex-col gap-2 px-1.5">
               {chips}
               {words}
@@ -511,7 +511,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
         {above}
         <motion.form
           ref={ref}
-          aria-label={t("chat.box.ask")}
+          data-guide="ask" aria-label={t("chat.box.ask")}
           onSubmit={submit}
           onClick={toBox}
           initial={false}

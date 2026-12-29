@@ -9,6 +9,7 @@ import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { useIconHover } from "@/components/animated-icon";
 import { BrandMark, BrandName } from "@/components/brand-name";
+import { GuideRow } from "@/components/guide/guide-row";
 import { HomeIcon } from "@/components/icons/home";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
@@ -131,6 +132,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
           <div className="side-shows w-[calc(var(--side)-16px)] empty:hidden">
             <UpdateCard />
           </div>
+          <GuideRow />
           <AiRow />
           <ProfileMenu you={you} />
         </div>

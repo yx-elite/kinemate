@@ -101,12 +101,14 @@ export function useRun(workspaceId: string, moduleId: string) {
      * Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what
      * moves, and the message is a hint. `steps` and `shots` are those you chose on the timeline and
      * `refs` the parts and groups you pointed at: the message is about them. `line` is the tour as the
-     * page shows it.
+     * page shows it. `recorded` plays the sample's recorded run, with no AI.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine }, choice: { model?: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine; recorded?: boolean }, choice: { model?: string; effort: string; ask: boolean }) =>
       afterEdits(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
+    /** Plays a recorded run to its end at once. */
+    skip: () => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id: "skip", skip: true }),
     /** Answers a question: your words, or null for Kinora's best guess. */
     answer: (id: string, answer: string | null) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, answer }),
     /** Allows or denies what Kinora asked to do. */

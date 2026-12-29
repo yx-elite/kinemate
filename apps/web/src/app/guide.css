@@ -1,0 +1,87 @@
+/* The guide's card, and the ring round the button it points at. The card is a grown `tip`: ink on a light page, light on a dark one. */
+@utility guide-card {
+  position: relative;
+  width: 288px;
+  padding: 14px;
+  border-radius: 12px;
+  background-color: var(--km-ink);
+  color: var(--km-shell);
+  box-shadow: var(--shadow-float);
+  outline: none;
+}
+@utility guide-text {
+  margin-top: 4px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: color-mix(in oklab, var(--km-shell) 78%, transparent);
+  & strong {
+    font-weight: 600;
+    color: var(--km-shell);
+  }
+}
+@utility guide-quiet {
+  color: color-mix(in oklab, var(--km-shell) 60%, transparent);
+}
+/* One step of the guide: filled once it is done or going on. */
+@utility guide-bar {
+  height: 2px;
+  flex: 1;
+  background-color: color-mix(in oklab, var(--km-shell) 24%, transparent);
+  transition: background-color 300ms var(--ease-fluid);
+}
+@utility guide-bar-on {
+  background-color: var(--km-shell);
+}
+@utility guide-act {
+  height: 28px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  font-size: 12px;
+  color: color-mix(in oklab, var(--km-shell) 82%, transparent);
+  transition: background-color 150ms var(--ease-fluid);
+  &:hover {
+    color: var(--km-shell);
+    background-color: color-mix(in oklab, var(--km-shell) 14%, transparent);
+  }
+  &:focus-visible {
+    outline: 2px solid var(--km-shell);
+    outline-offset: -2px;
+  }
+}
+/* A square turned on its corner, half of it under the card. */
+@utility guide-arrow {
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+  background-color: var(--km-ink);
+  rotate: 45deg;
+  &[data-side="top"] {
+    bottom: -4px;
+  }
+  &[data-side="bottom"] {
+    top: -4px;
+  }
+  &[data-side="left"] {
+    right: -4px;
+  }
+  &[data-side="right"] {
+    left: -4px;
+  }
+}
+/* A part of a panel the guide can point at, such as a group of pictures. It has no edge of its own, so this rounds the ring. */
+@utility guide-area {
+  border-radius: var(--radius-lg);
+}
+@layer utilities {
+  [data-guide-on] {
+    outline: 2px solid var(--ring);
+    outline-offset: 2px;
+  }
+  .guide-area[data-guide-on] {
+    outline-offset: 6px;
+  }
+  /* The parts fill their panel, which cuts what stands outside it. */
+  .guide-area[data-guide="parts"][data-guide-on] {
+    outline-offset: -4px;
+  }
+}

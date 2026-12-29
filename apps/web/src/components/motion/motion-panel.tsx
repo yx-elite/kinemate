@@ -12,6 +12,8 @@ import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { z } from "zod";
 import { useBuilder } from "@/components/builder-state";
+import { RecordingCard } from "@/components/guide/recording-card";
+import { useGuideRun } from "@/components/guide/use-guide-run";
 import { DeleteButton } from "@/components/delete-button";
 import { ErrorDetails } from "@/components/error-details";
 import { SearchField } from "@/components/search-field";
@@ -152,6 +154,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
   const [choice, changeChoice] = useAgentChoice();
   const noAi = useNoAi();
+  /** What the guide asks of the chat here: that it opens, and that Detect motion plays the sample's recording. */
+  const guided = useGuideRun(moduleId);
   /** The list of AIs, while it is open over the machine. */
   const [connecting, setConnecting] = useState<Connecting | null>(null);
   const blocked = useBlocked(setConnecting);
@@ -180,6 +184,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [opening, setOpening] = useState<string>();
   const current = followed && followed.run.id !== putAside ? followed : null;
   const going = current !== null && !ended;
+  /** The recorded run that plays now, in place of Kinora's. */
+  const playing = going ? chat?.recorded : undefined;
   const still = useReducedMotion();
   /** The things the chat's saved messages point at. */
   const savedRefs = useMemo(() => (current && chat ? chatRefsOf(chat) : []), [current, chat]);
@@ -284,6 +290,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     barMoves();
     onClose();
   };
+  const openForGuide = useEffectEvent(() => !open && openChat());
+  useEffect(() => {
+    if (guided.opens) openForGuide();
+  }, [guided.opens]);
   /** While the card is shut, the bar on the dock takes the words and opens wide; the card opens only when the dock shows news instead of the bar, or there is no dock. */
   const showBox = () => {
     if (!open && !(dock && docksBar)) openChat();
@@ -353,13 +363,13 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * `edited`, it rewinds the current chat to that message and sends it again with your new words: the
    * messages after it are gone, and Kinora stops first if it still works.
    */
-  const send = ({ message: words, find }: { message: string; find: boolean }, edited?: Extract<ChatItem, { kind: "you" }>) => {
+  const send = ({ message: words, find, recorded }: { message: string; find: boolean; recorded?: boolean }, edited?: Extract<ChatItem, { kind: "you" }>) => {
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined) return setEarly(draftStore.get());
     if (sent || (going && !editing) || (!find && !words)) return;
     // With no AI yet, sending asks for one first. Your words stay in the box.
-    if (noAi) return setConnecting({});
+    if (noAi && !recorded) return setConnecting({});
     const typed = draftStore.get();
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
@@ -379,7 +389,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const start = async () => {
       await afterPaint();
       const line = tour?.sent();
-      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }) }, choice);
+      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }), ...(recorded && { recorded }) }, choice);
     };
     start().then(
       ({ id }) => setSent((now) => now && { ...now, id }),
@@ -509,7 +519,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       return (
         <div className="flex w-full flex-col items-center gap-2">
           <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : playing ? "guide.recording.name" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }
@@ -608,11 +618,17 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 <Thinking words={t("chat.status.starting")} />
               </>
             )}
-            {followed !== undefined && !current && !sent && (canEdit ? <Welcome noAi={noAi} onFind={blocked ? undefined : () => send({ message: draftStore.get().trim(), find: true })} onConnect={() => setConnecting({})} onAddMotion={onAddMotion} /> : <OnlyBuilder />)}
+            {followed !== undefined && !current && !sent && (canEdit ? <Welcome noAi={noAi && !guided.recorded} recorded={guided.recorded} onFind={blocked && !guided.recorded ? undefined : () => send(guided.recorded ? { message: "", find: true, recorded: true } : { message: draftStore.get().trim(), find: true })} onConnect={() => setConnecting({})} onAddMotion={onAddMotion} /> : <OnlyBuilder />)}
             {looked && followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
           </ChatScroll>
           {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
-          {asking && open && <div className="shrink-0 px-2 pb-2">{bar("card")}</div>}
+          {asking && open && playing && (
+            <div className="shrink-0 px-2">
+              <RecordingCard recorded={playing} onSkip={run.skip} />
+            </div>
+          )}
+          {/* The line under it, how the run stands, brings its own room. */}
+          {asking && open && !playing && <div className={cn("shrink-0 px-2", !(current && chat) && "pb-2")}>{bar("card")}</div>}
           {current && chat && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
         </>
       )}
@@ -680,6 +696,8 @@ function useNoAi() {
 
 type WelcomeProps = {
   noAi: boolean;
+  /** Whether **Detect motion** plays the sample's recorded run. */
+  recorded: boolean;
   /** Starts Kinora. None while the AI can't run: the line over the box says why. */
   onFind?: () => void;
   onConnect: () => void;
@@ -690,7 +708,7 @@ type WelcomeProps = {
  * What the card says before a chat starts, with the two ways to motion side by side: Kinora finds it, or you add it
  * yourself, which needs no AI. Before an AI is connected, the first way is to connect one.
  */
-function Welcome({ noAi, onFind, onConnect, onAddMotion }: WelcomeProps) {
+function Welcome({ noAi, recorded, onFind, onConnect, onAddMotion }: WelcomeProps) {
   return (
     <section aria-label={t("chat.start.name")} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
       <h3 className="font-heading text-[15px] font-medium tracking-tight">{t("chat.start.title")}</h3>
@@ -700,11 +718,11 @@ function Welcome({ noAi, onFind, onConnect, onAddMotion }: WelcomeProps) {
       </div>
       <div className="flex flex-wrap items-center gap-2 pt-1.5">
         {noAi ? (
-          <Button size="sm" onClick={onConnect}>
+          <Button data-guide="connect" size="sm" onClick={onConnect}>
             {t("provider.connect.name")}
           </Button>
         ) : (
-          <Button size="sm" onClick={onFind} disabled={!onFind} title={t("chat.start.hint")}>
+          <Button data-guide="detect" size="sm" onClick={onFind} disabled={!onFind} title={t("chat.start.hint")}>
             {t("chat.find.name")}
           </Button>
         )}
@@ -713,7 +731,7 @@ function Welcome({ noAi, onFind, onConnect, onAddMotion }: WelcomeProps) {
             {t("model.menu.makeMove")}
           </Button>
         )}
-        {onFind && <RunsOn />}
+        {recorded ? <p className="text-xs text-muted-foreground">{t("guide.recording.name")}</p> : onFind && <RunsOn />}
       </div>
     </section>
   );
@@ -782,7 +800,8 @@ function EndNote({ chat }: { chat: ChatState }) {
  */
 function RunStatus({ chat, going, startedAt }: { chat: ChatState; going: boolean; startedAt: number }) {
   const { cost, end } = chat;
-  const spent = cost && `${usdText(cost)} · ${tokensText(cost)}`;
+  // A recorded run asked no AI, so it says that instead of a cost.
+  const spent = chat.recorded ? t("guide.recording.name") : cost && `${usdText(cost)} · ${tokensText(cost)}`;
   const bad = end !== undefined && end.end !== "done";
   return (
     <div role="status" className="flex min-h-9 shrink-0 flex-wrap items-center gap-x-2 px-3.5 py-1.5 text-xs text-muted-foreground tabular-nums">
