@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createEase, createPace, DETAILED, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, sharpnessOf, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
+import { createEase, createPace, createRest, DETAILED, EASE_FRAMES, EASE_SETTLES, LEAST_SHARE, sharpnessOf, SLOW_BELOW, SLOW_REPORTS } from "./pace.ts";
 
 const slow = SLOW_BELOW - 1;
 
@@ -128,5 +128,26 @@ describe("sharpnessOf", () => {
 
   it("keeps a small picture sharp while it moves", () => {
     expect(sharpnessOf(2, 600 * 400, { moving: true, busy: true, share: 1 })).toBe(2);
+  });
+});
+
+describe("createRest", () => {
+  const drawn = () => false;
+
+  it("rests for as long as the picture took, so half of the time is left for the rest of the computer", () => {
+    const rest = createRest();
+    expect(rest.rests(0, drawn)).toBe(false);
+    rest.drew(0);
+    expect(rest.rests(50, () => true)).toBe(true);
+    expect(rest.rests(100, drawn)).toBe(true);
+    expect(rest.rests(190, drawn)).toBe(true);
+    expect(rest.rests(200, drawn)).toBe(false);
+  });
+
+  it("goes on soon after a tab that was away for a minute", () => {
+    const rest = createRest();
+    rest.drew(0);
+    expect(rest.rests(60_000, drawn)).toBe(true);
+    expect(rest.rests(60_500, drawn)).toBe(false);
   });
 });

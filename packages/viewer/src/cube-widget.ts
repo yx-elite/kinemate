@@ -34,6 +34,7 @@ import {
   WebGLRenderer,
 } from "three";
 import { bevelledCube } from "./cube-shape.ts";
+import { createFence } from "./fence.ts";
 import type { ViewSide } from "./views.ts";
 
 // The view cube is a small 3D scene of its own, in its own canvas, so pointing at it never draws
@@ -391,27 +392,15 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
    * once by itself before the cube shows.
    */
   const unseen: Object3D[] = [ring, ringMarks, body, outline, farTiles, farSeams, cube, seams, axes];
-  const gl = renderer.getContext() as WebGL2RenderingContext;
-  /** Tells when the last of them is drawn. */
-  let drawn: WebGLSync | null = null;
-  /**
-   * Whether the last piece is still being drawn. It only asks, once a frame. Waiting for it would
-   * hold the page still, and for longer beside a big 3D view that draws at the same time.
-   */
-  function stillDrawing(): boolean {
-    if (drawn && gl.getSyncParameter(drawn, gl.SYNC_STATUS) === gl.UNSIGNALED) return true;
-    gl.deleteSync(drawn);
-    drawn = null;
-    return false;
-  }
+  /** Whether the last of them is still being drawn. */
+  const last = createFence(renderer.getContext() as WebGL2RenderingContext);
   /** Draws only `piece`. */
   function drawFirst(piece: Object3D) {
     const others = scene.children.filter((child) => child.visible && child !== piece && !(child instanceof Light));
     for (const other of others) other.visible = false;
     renderer.render(scene, camera);
     for (const other of others) other.visible = true;
-    drawn = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0);
-    gl.flush();
+    last.set();
   }
 
   let frame = 0;
@@ -432,7 +421,7 @@ export function createCubeWidget(box: HTMLElement, onPick: (side: ViewSide) => v
       if (canvas.width !== Math.round(width * renderer.getPixelRatio())) renderer.setSize(width, height, false);
       camera.aspect = width / height;
       camera.updateProjectionMatrix();
-      if (stillDrawing()) return ask();
+      if (last.waits) return ask();
       const piece = unseen.shift();
       if (piece) {
         drawFirst(piece);

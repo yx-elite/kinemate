@@ -1267,6 +1267,21 @@ The CI test "opening the model never holds the page still for long" guards this:
 conveyor and fails when the page stands still for more than 1.5 s at a time. CI's computers are
 about three times slower than this Mac, so the reflections alone would fail it there.
 
+The processor draws with every core. A machine that moves by itself, such as the film in the Share window or a
+cycle that plays, was drawn as often as the screen allows, and the rest of the computer waited for it. So the view now
+rests after each picture for as long as the picture took (`createRest` in `packages/viewer/src/pace.ts`), and starts no
+picture while the last one is still being drawn. Under your hand it never rests, and a canvas that is empty or holds another
+picture, such as a shot's small one, gets the view back with the next frame. With a graphics chip nothing changed.
+
+Measured on 2026-12-30 on GitHub's Windows computers (4 cores): the film of the test conveyor open in the Share
+window, then the page reloaded. 24 times each way, the two ways taking turns:
+
+| | Without the rest | With it |
+|---|---|---|
+| All cores busy | 99 to 100% | 61 to 88% |
+| Page reloaded after, middle one | 8.4 s | 0.3 s |
+| Page reloaded after, slowest | 67.7 s | 0.5 s |
+
 ## After the Look work and its review
 
 Measured on 2026-12-11 with `pnpm e2e:local`, same Mac, same window. Before is the Look work as it

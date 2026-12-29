@@ -65,6 +65,10 @@ const pretend = vi.hoisted(() => {
       this.compiled.push(made);
       return pretend.building;
     }
+    /** The browser's own way to draw, which says that a picture is ready `pretend.takes` milliseconds after it was sent. */
+    getContext() {
+      return { UNSIGNALED: 0, fenceSync: () => ({ ready: clock + pretend.takes }), getSyncParameter: ({ ready }: { ready: number }) => (clock < ready ? 0 : 1), deleteSync() {}, flush() {} };
+    }
     dispose() {}
     forceContextLoss() {}
   }
@@ -74,7 +78,7 @@ const pretend = vi.hoisted(() => {
   const extras: { path: string; side: number; at: [number, number, number] }[] = [];
   /** Small cubes that are all copies of one part, 0.1 m wide: their paths and centres. */
   const copies: { path: string; at: [number, number, number] }[] = [];
-  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras, copies };
+  return { Element, Renderer, renderer: undefined as unknown as Renderer, building: Promise.resolve(), size, extras, copies, takes: 0 };
 });
 
 vi.mock("three", async (importOriginal) => {
@@ -136,12 +140,18 @@ function play(count: number) {
   }
 }
 
+/** What the mouse's main button does over the 3D view: `x` and `y` pixels from its middle. */
+function mouse(type: "pointerdown" | "pointermove" | "pointerup", x: number, y: number) {
+  const canvas = pretend.renderer.domElement;
+  for (const target of type === "pointerdown" ? [canvas] : [canvas, canvas.ownerDocument])
+    target.dispatchEvent(Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX: 400 + x, clientY: 300 + y }));
+}
+
 /** Drags across the 3D view with the mouse's main button, by `x` and `y` pixels. */
 function drag(x: number, y: number) {
-  const canvas = pretend.renderer.domElement;
-  const pointer = (type: string, clientX: number, clientY: number) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button: 0, clientX, clientY });
-  canvas.dispatchEvent(pointer("pointerdown", 400, 300));
-  for (const type of ["pointermove", "pointerup"]) for (const target of [canvas, canvas.ownerDocument]) target.dispatchEvent(pointer(type, 400 + x, 300 + y));
+  mouse("pointerdown", 0, 0);
+  mouse("pointermove", x, y);
+  mouse("pointerup", x, y);
 }
 
 let stages: Stage[] = [];
@@ -152,6 +162,7 @@ afterEach(() => {
   pretend.size.splice(0, 3, 1, 1, 1);
   pretend.extras.length = 0;
   pretend.copies.length = 0;
+  pretend.takes = 0;
 });
 
 /** A stage on a page box of its own, until the test ends. */
@@ -1454,5 +1465,66 @@ describe("playing a cycle", () => {
     film.draw({ after: 1, ...picture });
     expect(clearness()).toBe(first);
     film.end();
+  });
+});
+
+describe("without a graphics chip", () => {
+  /** A stage in a browser that draws on the processor, where a picture takes `takes` milliseconds. */
+  async function plainStage(takes: number) {
+    const chip = { RENDERER: 1, getParameter: () => "SwiftShader", getExtension: () => null };
+    const make = document.createElement.bind(document);
+    const pages = vi.spyOn(document, "createElement").mockImplementation(((name: string) => Object.assign(make(name), { getContext: (kind: string) => (kind === "2d" ? paint : chip) })) as typeof document.createElement);
+    vi.resetModules();
+    const { createStage: createPlain } = await import("./stage.ts");
+    const stage = createPlain(new pretend.Element() as unknown as HTMLElement, false);
+    pages.mockRestore();
+    stages.push(stage);
+    pretend.takes = takes;
+    await stage.load("machine.glb");
+    play(60);
+    expect(stage.plain).toBe(true);
+    return stage;
+  }
+  const from = (x: number): CameraPose => ({ position: [x, -4, 1], target: [0, 0, 0.5] });
+  /** Moves the camera on by itself in each of `count` frames, as a film does, and counts the pictures. */
+  function film(stage: Stage, count: number) {
+    const { pictures } = pretend.renderer;
+    const made = pictures.length;
+    for (let frame = 0; frame < count; frame++) {
+      stage.steer(from(frame / 100));
+      play(1);
+    }
+    return pictures.length - made;
+  }
+
+  it("rests between the pictures of a machine that moves by itself, and leaves the computer half of the time", async () => {
+    const stage = await plainStage(100);
+    const pictures = film(stage, 120);
+    expect(pictures).toBeGreaterThanOrEqual(8);
+    expect(pictures).toBeLessThanOrEqual(10);
+  });
+
+  it("draws the view again at once after a small picture went over it, also while it rests", async () => {
+    const stage = await plainStage(100);
+    film(stage, 5);
+    const { pictures } = pretend.renderer;
+    play(1);
+    const made = pictures.length;
+    stage.snapshots([{ pose: from(1), at: 0 }], 100);
+    expect(pictures).toHaveLength(made + 1);
+    play(1);
+    expect(pictures).toHaveLength(made + 2);
+  });
+
+  it("never rests under your hand", async () => {
+    const stage = await plainStage(100);
+    const { pictures } = pretend.renderer;
+    const made = pictures.length;
+    mouse("pointerdown", 0, 0);
+    for (let pull = 1; pull <= 5; pull++) {
+      mouse("pointermove", pull * 20, 0);
+      play(1);
+    }
+    expect(pictures).toHaveLength(made + 5);
   });
 });
