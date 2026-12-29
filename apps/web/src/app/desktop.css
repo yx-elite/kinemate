@@ -22,7 +22,7 @@ html[data-desktop] {
   -webkit-app-region: no-drag;
 }
 
-/* A tab: as wide as its name while there is room, then slimmer. The raised look of the one that shows is the thumb's, which slides. */
+/* A tab: they are all as wide as each other, and share the row evenly once there are too many. The raised look of the one that shows is the thumb's, which slides. */
 @utility tab {
   @apply item;
   position: relative;
@@ -30,8 +30,8 @@ html[data-desktop] {
   flex: 0 1 auto;
   align-items: center;
   gap: 7px;
-  min-width: 120px;
-  max-width: 260px;
+  width: 200px;
+  min-width: 84px;
   height: 28px;
   padding: 0 10px 0 9px;
   color: var(--km-muted);
@@ -42,6 +42,20 @@ html[data-desktop] {
   }
   &[aria-selected="true"] {
     font-weight: 500;
+  }
+  /* A thin line tells two quiet tabs apart. It goes beside the one that shows, the one you point at and the end of a group. */
+  .tab + &::before {
+    content: "";
+    position: absolute;
+    left: -1px;
+    width: 1px;
+    height: 14px;
+    background-color: color-mix(in oklab, var(--km-ink) 16%, transparent);
+    transition: opacity 150ms var(--ease-fluid);
+  }
+  &:is(:hover, [data-checked])::before,
+  .tab:is(:hover, [data-checked], [data-last]) + &::before {
+    opacity: 0;
   }
 }
 /* Its words. While you point at the tab they fade out under its "x", so the tab never changes its width. */

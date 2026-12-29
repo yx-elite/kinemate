@@ -63,9 +63,10 @@ The app hides the system's title bar, and the page draws the window's top row it
 app's bridge (`window.kinemateDesktop`) is there.
 
 - **Tabs.** Each tab is one module you have open, with the icon of the page it shows and its name. Two
-  tabs with one name say their workspace too, and any tab says it when you point at it. Home, Settings
-  and every other page have no tab: the sidebar leads there, and no tab is raised. A link to a module
-  shows its tab, or opens one: right after the tab you came from, or at the end when you came from
+  tabs with one name say their workspace too, and any tab says it when you point at it. All tabs have
+  one width, 200 px. When they no longer fit they share the row evenly, down to 84 px each, and then
+  the row scrolls. Home, Settings and every other page have no tab: the sidebar leads there, and no
+  tab is raised. A link to a module shows its tab, or opens one: right after the tab you came from, or at the end when you came from
   another page. A tab remembers the page of the module it showed. "+" opens Search, to pick a module.
 - **The tab that shows follows from the page's address**, so every link, the search and the
   shortcuts work as before. Which tabs are open, their order, pins and groups are layout: the
