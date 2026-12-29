@@ -1,5 +1,7 @@
+import { once } from "node:events";
 import { readFileSync } from "node:fs";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { setTimeout as sleep } from "node:timers/promises";
+import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { openApp } from "./test/stand-in-electron.ts";
 
 // A test starts a real program as the helper, which takes a moment on a slow computer.
@@ -71,6 +73,59 @@ describe("when the helper stops by itself", () => {
     helper.send("now");
     await app.quits();
     expect(app.seen.box?.log).toBe("ready\nthe end\n");
+  });
+});
+
+describe("while Electron still gets ready", () => {
+  it("starts the helper already, and keeps the message of one that stops until it can show", async () => {
+    let ready = () => {};
+    const app = openApp(SILENT, { ready: new Promise((resolve) => (ready = resolve)) });
+    const helper = await app.helper();
+    const ended = once(helper, "close");
+    helper.kill("SIGKILL");
+    await ended;
+    // Longer than the message waits for the end of the log.
+    await sleep(1_200);
+    expect(app.seen.box).toBeUndefined();
+    ready();
+    await app.quits();
+    expect(app.seen.box?.title).toBe("Kinemate could not start");
+  });
+
+  it("starts no helper once you quit", async () => {
+    const app = openApp(SILENT, { ready: new Promise(() => {}) });
+    app.electron.app.quit();
+    await app.quits();
+    await sleep(200);
+    expect(app.hasHelper()).toBe(false);
+  });
+
+  it("starts no helper beside a Kinemate that is open", async () => {
+    const app = openApp(SILENT, { first: false });
+    await app.quits();
+    await sleep(200);
+    expect(app.hasHelper()).toBe(false);
+  });
+});
+
+describe("the look for a new version", () => {
+  it("waits until the app's window shows", async () => {
+    const app = openApp(answers(300));
+    const look = vi.spyOn(app.updater, "checkForUpdates").mockImplementation(async () => void expect(app.window().shown).toBe(true));
+    await app.shows();
+    expect(look).toHaveBeenCalledOnce();
+  });
+
+  it("doesn't wait for a start that takes long", async () => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    const app = openApp(SILENT);
+    const look = vi.spyOn(app.updater, "checkForUpdates");
+    await app.helper();
+    await new Promise(setImmediate);
+    expect(look).not.toHaveBeenCalled();
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(look).toHaveBeenCalledOnce();
   });
 });
 

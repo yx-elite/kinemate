@@ -12,7 +12,7 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    1120 × 740, in the middle of the screen, because the welcome page comes first. It grows to
    1400 × 900 once you go into the app (`followWelcome` in `window.cjs`). A window you made fill the
    screen stays as it is. Both windows open on the screen the pointer is on.
-2. It starts the helper, the Next.js server of `apps/web`, with Electron's own Node
+2. While Electron still gets ready, it starts the helper, the Next.js server of `apps/web`, with Electron's own Node
    (`ELECTRON_RUN_AS_NODE`), through `helper.cjs`, on `127.0.0.1`. The port is 3210, or the next
    free one up to 3229 when another program has it, else any free one. The page remembers its layout
    per address, so the app keeps one port while it can. What the helper says goes to `helper.log` in
@@ -33,7 +33,8 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    anew once it is gone, and in the new version when one waits.
 7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
-8. The app looks for a new version when it starts and every 4 hours (`updates.cjs`). See
+8. The app looks for a new version once its window shows, or after 10 seconds of a slow start, and then
+   every 4 hours (`updates.cjs`). See
    [Updates](#updates).
 
 ## The start screen
