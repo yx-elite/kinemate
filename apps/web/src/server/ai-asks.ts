@@ -1,6 +1,6 @@
 import { answerFrom, CantStartError, capabilitiesOf, errorText, forgetSession, QUESTION_INSTRUCTIONS, questionMessage, screenNow, startRun } from "@kinemate/ai";
 import { previewUpdate } from "@kinemate/geometry";
-import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
+import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION, NO_COST, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
 import { say, t } from "@kinemate/words";
 import { addUsage, currentRevision, type HeldLock, KinemateError, loadSettings, localQuestionsFolder, makeRunFolder, noteRun, readMotion, removeRunFolder, runInputs, usedModel } from "@kinemate/workspace";
 import { AiRunBusyError, helperRuns, QUIET_LIMIT_MS, type Runs, type Setup, yourSetup } from "./ai-runs";
@@ -93,7 +93,7 @@ export function createAsks({
     const startedAt = performance.now();
     const work = localQuestionsFolder();
     const sessions = new Set<string>();
-    let cost: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+    let cost = NO_COST;
     let limits: Pick<UsageLine, "limit" | "windows"> = {};
     const usage = (ended: RunEnd, end: RunCost & { seconds: number } = { ...cost, seconds: (performance.now() - startedAt) / 1000 }): UsageLine => {
       const model = usedModel(choice.model, ask.run?.models() ?? {});

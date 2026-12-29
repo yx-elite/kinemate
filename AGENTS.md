@@ -44,6 +44,8 @@ libraries that apps import.
   `docs/viewer.md`, also for how fast it is and how to measure that again (`pnpm e2e:local`)
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
   what stays, and short codes in place of part names. See `docs/share.md`
+- `packages/library/`: the sample machines you can download (`@kinemate/library`): the list of them on the internet,
+  their downloads, a workspace made from one, and the recorded run of Kinora's that comes with it. See `docs/samples.md`
 - `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
   folder, downloads, writing down what you said with the model on this computer
   (`transcribe-cpp`) or a cloud service, and the speech stand-in for tests
@@ -208,7 +210,7 @@ truth files say what moves and where each pin is; the score can't score them yet
   the person's language and `inEnglish` for the other. See `docs/languages.md`.
 - A new or changed English text gets its Chinese in the same change, with the fixed words of `docs/chinese-words.md`:
   a test in `packages/words` fails until it is there.
-- Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/programs` or `@kinemate/speech`. Only the
+- Screens never import `@kinemate/ai`, `@kinemate/geometry`, `@kinemate/library`, `@kinemate/programs` or `@kinemate/speech`. Only the
   helper (route handlers and `src/server`) uses them, because they start programs, read the keychain and load
   native code.
 - `@anthropic-ai/claude-agent-sdk` and its peers are pinned exactly. Kinemate always runs the
@@ -456,6 +458,10 @@ truth files say what moves and where each pin is; the score can't score them yet
       the playhead: a chip in the live colour with a slim 4 px corner. Play and Pause is a quiet button like the ones beside it.
       `tl-mark` is the one mark before a row's name: the icon of its kind while it rests, which turns into the moving dots
       (`tl-wave`) while the cycle plays and the row moves. The place is never empty and no name moves.
+    - `guide-card` and its parts (`apps/web/src/app/guide.css`): the card of the getting-started guide, a grown `tip`, 288 px
+      wide: ink on a light page and light on a dark one. It points at the next button, which wears a 2 px ring. The guide finds
+      its places by `data-guide` on the page: keep that mark when you change a screen. A place that is a
+      whole area, not a button, wears `guide-area`, so its ring is round too. See `docs/samples.md`.
     - `tip`: tooltips, through `<Tip>` in `components/tip.tsx`. A button with only an icon always has one, never the browser's
       `title`.
     - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,

@@ -427,6 +427,7 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
   return (
     <button
       type="button"
+      data-guide={covered || ghost ? undefined : "shot"}
       aria-label={said}
       title={said}
       aria-pressed={camera.chosenShot === shot}

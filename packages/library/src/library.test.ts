@@ -1,13 +1,15 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
 import path from "node:path";
 import { gzipSync } from "node:zlib";
 import { LibraryList, type LibrarySample } from "@kinemate/schema";
+import { findWorkspacePath, listModules } from "@kinemate/workspace";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { libraryList } from "./list.ts";
+import { openSample, recordingOf } from "./open-sample.ts";
 import { downloadSample, removeUnfinishedSamples, sampleFolder, sampleHere, sampleSize } from "./samples.ts";
 
 const STEP = Buffer.from("ISO-10303-21; ".repeat(5000));
@@ -121,5 +123,41 @@ describe("a sample", () => {
     await mkdir(`${sampleFolder(cell())}.part`, { recursive: true });
     await removeUnfinishedSamples();
     expect(await readdir(path.dirname(sampleFolder(cell())))).toEqual([]);
+  });
+});
+
+describe("opening a sample", () => {
+  it("makes a workspace of its own each time, and leaves the download as it was", async () => {
+    await downloadSample(cell());
+    const parent = path.join(home, "work");
+    await mkdir(parent);
+    const first = await openSample(cell(), parent);
+    const second = await openSample(cell(), parent);
+    expect((await readdir(parent)).sort()).toEqual(["Cell 2.kinemate", "Cell.kinemate"]);
+    expect(first.workspaceId).not.toBe(second.workspaceId);
+    const root = await findWorkspacePath(first.workspaceId);
+    expect((await listModules(root)).modules.map((module) => module.id)).toEqual([first.moduleId]);
+    expect(await readFile(path.join(root, "modules", first.moduleId, "source/rev01/model.step"))).toEqual(STEP);
+    expect(await sampleHere(cell())).toBe(true);
+  });
+
+  it("leaves no workspace behind when the sample can't be copied", async () => {
+    const parent = path.join(home, "work");
+    await mkdir(parent);
+    await expect(openSample(cell(), parent)).rejects.toThrow();
+    expect(await readdir(parent)).toEqual([]);
+  });
+});
+
+describe("a sample's recorded run", () => {
+  const way = { answer: "One carton", seconds: 340, after: [{ type: "text", text: "Done." }] };
+  const recording = { format: 1, sha256: sha(STEP), model: "a-model", before: [{ type: "text", text: "I look." }], question: "What?" };
+
+  it("is there only for the STEP file it is about", async () => {
+    await downloadSample(cell());
+    await writeFile(path.join(sampleFolder(cell()), "recording.json"), JSON.stringify({ ...recording, ways: [{ ...way, proposal: { belts: [], groups: [], stations: [], cycle: [] } }] }));
+    expect(await recordingOf("cell", sha(STEP))).toMatchObject({ question: "What?" });
+    expect(await recordingOf("cell", sha(MOTION))).toBeUndefined();
+    expect(await recordingOf("other", sha(STEP))).toBeUndefined();
   });
 });

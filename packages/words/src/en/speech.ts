@@ -38,7 +38,4 @@ export const speech = {
     serviceSaid: "It said: {{words}}",
     noText: "The speech service answered, but without any text.",
   },
-  download: {
-    failed: "The download failed. Try again.",
-  },
 } as const;

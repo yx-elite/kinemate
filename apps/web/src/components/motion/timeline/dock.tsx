@@ -160,7 +160,7 @@ const pause = (ms: number, signal: AbortSignal) => {
 /** What the stage shows: what the tour's camera sees at the playhead, or whatever you look at. */
 const views = () =>
   [
-    { value: "camera", label: t("tour.cameraView") },
+    { value: "camera", label: t("tour.cameraView"), guide: "camera-view" },
     { value: "free", label: t("timeline.dock.freeView") },
   ] as const;
 
@@ -552,7 +552,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
             <SkipBack />
           </Tool>
         )}
-        <Tool label={t(playing ? "common.pause" : "common.play")} shortcut="play" render={<Button variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
+        <Tool label={t(playing ? "common.pause" : "common.play")} shortcut="play" render={<Button data-guide="play" variant="quiet" size="icon-sm" disabled={timing.cycle === 0} onClick={player.toggle} />}>
           {playing ? <Pause /> : <Play />}
         </Tool>
         <Tool label={t("timeline.dock.nextStep")} render={<Button variant="quiet" size="icon-sm" disabled={order.length === 0} onClick={player.nextStep} />}>
@@ -611,7 +611,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
           )}
           {state.draft && canEdit && (
             <Tooltip>
-              <TooltipTrigger render={<Button size="sm" className="mx-1" onClick={state.accept} />}>{t("timeline.dock.acceptAll")}</TooltipTrigger>
+              <TooltipTrigger render={<Button data-guide="accept" size="sm" className="mx-1" onClick={state.accept} />}>{t("timeline.dock.acceptAll")}</TooltipTrigger>
               <TooltipContent side="top">{t("timeline.dock.acceptAllHint")}</TooltipContent>
             </Tooltip>
           )}

@@ -19,7 +19,7 @@ import { DropdownMenu, DropdownMenuContent, DropdownMenuDetail, DropdownMenuItem
  * place of its icon and detail while you point at it: what a click does. `note` is a quiet line over it, such as why it is off. `"line"` splits two groups.
  */
 export type MenuEntry =
-  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; pointed?: { icon: LucideIcon; detail: string }; note?: string; disabled?: boolean }
+  | { label: string; icon?: LucideIcon; shortcut?: ShortcutId; keys?: string; onClick?: () => void; href?: string; sub?: MenuEntry[]; onSub?: (id: string) => void; id?: string; on?: boolean; detail?: string; pointed?: { icon: LucideIcon; detail: string }; note?: string; disabled?: boolean; /** What the guide knows it by. */ guide?: string }
   | "line";
 
 /** Where a menu opens: at the pointer for a right-click, or under its "..." button. */
@@ -101,7 +101,7 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
     ) : (
       <Fragment key={entry.id ?? entry.label}>
         {entry.note && <p className={noteClass}>{entry.note}</p>}
-        <DropdownMenuItem disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))} className="group/row">
+        <DropdownMenuItem data-guide={entry.guide} disabled={entry.disabled} onClick={entry.onClick ?? (() => entry.id !== undefined && onSub?.(entry.id))} className="group/row">
           {words}
         </DropdownMenuItem>
       </Fragment>

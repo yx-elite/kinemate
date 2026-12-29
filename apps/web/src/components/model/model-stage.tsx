@@ -374,7 +374,7 @@ export function ModelStage({
       ...(page === "look" ? [{ label: t("model.menu.changeMaterial"), icon: Palette, onClick: () => { select(path); showDetails(); } }] : []),
       ...(facts && page === "model" ? [{ label: t(facts.fastener ? "model.menu.notFastener" : "model.menu.markFastener"), icon: Bolt, onClick: () => void fasteners.mark([path], !facts.fastener) }] : []),
       ...(mover ? [{ label: t("model.menu.showMover", { mover: mover.name }), icon: Boxes, onClick: () => setStepMarked(mover.parts) }] : []),
-      ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove([path]) }] : []),
+      ...(!mover && canMake && !makeMove.draft ? [{ label: t("model.menu.makeMove"), icon: Move, guide: "add-motion", onClick: () => startMove([path]) }] : []),
       ...(mover && canEditMotion && moverIn(motionFile.saved!, mover.id) ? [{ label: t("model.menu.editMove"), icon: Pencil, onClick: () => editMove(mover.id) }] : []),
       ...(films && !cameraLine.waiting && films.groups.some(({ id }) => id === mover?.id) ? [{ label: t("model.menu.followShot"), icon: LocateFixed, onClick: () => filmPart(path, true) }] : []),
       ...(films && !cameraLine.waiting ? [{ label: t("model.menu.showShot"), icon: Clapperboard, onClick: () => filmPart(path, false) }] : []),
@@ -608,7 +608,7 @@ export function ModelStage({
     ...(page === "model" ? [{ label: t("model.menu.material"), icon: Palette, href: lookHref(workspaceId, moduleId, asked) }] : []),
     ...(page === "look" ? [{ label: t("model.menu.changeMaterial"), icon: Palette, onClick: showDetails }] : []),
     ...(chosenFasteners && page === "model" ? [{ label: t(allFasteners ? "model.menu.notFasteners" : "model.menu.markFasteners"), icon: Bolt, onClick: () => void fasteners.mark(chosen, !allFasteners) }] : []),
-    ...(canMake && !makeMove.draft && !chosen.every((path) => beltOrGroupOf(path)) ? [{ label: t("model.menu.makeMove"), icon: Move, onClick: () => startMove(chosen) }] : []),
+    ...(canMake && !makeMove.draft && !chosen.every((path) => beltOrGroupOf(path)) ? [{ label: t("model.menu.makeMove"), icon: Move, guide: "add-motion", onClick: () => startMove(chosen) }] : []),
   ];
   const allMenu: MenuEntry[] | undefined = several
     ? [
@@ -858,7 +858,7 @@ export function ModelStage({
       {/* Where the chat's bar waits, for as long as the chat itself doesn't show: in the middle of the free part, or between the cube and the tools where that is narrow. */}
       {shown && !phone && (
         <div style={{ transform: `translate(${ask.x}px, ${-dockRoom - ask.lift}px)` }} className={cn("flow pointer-events-none absolute bottom-3 left-0 flex w-0 flex-col items-center", ((job && isLive(job)) || touring) && "invisible")}>
-          <div ref={setDock} style={{ width: ask.room }} className="flex justify-center" />
+          <div ref={setDock} data-guide="foot" style={{ width: ask.room }} className="flex justify-center" />
         </div>
       )}
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
@@ -899,7 +899,7 @@ export function ModelStage({
             belowFloor={belowFloor}
             onBelowFloor={(on) => keepBelow(on ? "on" : "off")}
           >
-            <Tool label={t("model.section.name")} render={<Button variant="quiet" size="icon-sm" aria-pressed={!filming && (section.editing || section.cut !== null)} onClick={() => {
+            <Tool label={t("model.section.name")} render={<Button data-guide="section" variant="quiet" size="icon-sm" aria-pressed={!filming && (section.editing || section.cut !== null)} onClick={() => {
               // The tour shows the machine whole, so a cut shows in Free view.
               if (!filming) return toggleSection();
               cameraLine.setMode("free");

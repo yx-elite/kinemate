@@ -335,6 +335,7 @@ export function StepCard({
             <Button
               variant="raised"
               size="sm"
+              data-guide={step.approved ? undefined : "approve"}
               aria-pressed={step.approved !== undefined}
               aria-label={t("timeline.step.approve")}
               title={step.approved ? approvedText(step.approved.by) : t("timeline.step.approveHint")}

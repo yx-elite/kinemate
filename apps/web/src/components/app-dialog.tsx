@@ -89,7 +89,7 @@ export const FootNote = ({ children }: { children: ReactNode }) => (
 );
 
 /** Cancel and the main button, for a dialog that is a form. `destructive` makes it the red delete button. `focusCancel` puts focus on Cancel so a stray Enter cancels instead of submitting. */
-export function FormFooter({ submitLabel, disabled, destructive, focusCancel, note }: { submitLabel: string; disabled: boolean; destructive?: boolean; focusCancel?: boolean; note?: ReactNode }) {
+export function FormFooter({ submitLabel, disabled, destructive, focusCancel, note, guide }: { submitLabel: string; disabled: boolean; destructive?: boolean; focusCancel?: boolean; note?: ReactNode; guide?: string }) {
   const cancelRef = useRef<HTMLButtonElement>(null);
   useLayoutEffect(() => {
     if (focusCancel) cancelRef.current?.focus();
@@ -98,7 +98,7 @@ export function FormFooter({ submitLabel, disabled, destructive, focusCancel, no
     <DialogFooter>
       {note && <FootNote>{note}</FootNote>}
       <DialogClose render={<Button ref={cancelRef} type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
-      <Button type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
+      <Button data-guide={guide} type="submit" variant={destructive ? "destructive" : "default"} disabled={disabled}>
         {submitLabel}
       </Button>
     </DialogFooter>

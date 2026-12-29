@@ -30,8 +30,11 @@ export function consumeWelcomeHandoff(): boolean {
   }
 }
 
-/** Opens and closes its content smoothly: the height grows or shrinks while it fades. With less motion asked for, it opens and closes at once. */
-export function Reveal({ show, children, className }: { show: boolean; children: ReactNode; className?: string }) {
+/**
+ * Opens and closes its content smoothly: the height grows or shrinks while it fades. It cuts what is in it, so `reveal-room`
+ * leaves room for the ring and shadow of a button or a field at its edge. With less motion asked for, it opens and closes at once.
+ */
+export function Reveal({ show, children }: { show: boolean; children: ReactNode }) {
   const reduce = useReducedMotion();
   return (
     <AnimatePresence initial={false}>
@@ -41,7 +44,7 @@ export function Reveal({ show, children, className }: { show: boolean; children:
           animate={{ height: "auto", opacity: 1 }}
           exit={{ height: 0, opacity: 0 }}
           transition={reduce ? { duration: 0 } : FLUID}
-          className={cn("overflow-hidden", className)}
+          className="reveal-room overflow-hidden"
         >
           {children}
         </motion.div>

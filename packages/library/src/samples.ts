@@ -12,6 +12,12 @@ export const sampleFolder = ({ id, edition }: LibrarySample) => path.join(editio
 /** Whether a sample is on this computer. Its folder gets its name only once every file in it is whole. */
 export const sampleHere = async (sample: LibrarySample) => (await stat(sampleFolder(sample)).catch(() => null))?.isDirectory() === true;
 
+/** The folder of sample `id` on this computer, its newest edition, or none. */
+export async function folderHere(id: string): Promise<string | undefined> {
+  const editions = (await readdir(editionsFolder(id)).catch(() => [])).filter((name) => /^\d+$/.test(name)).map(Number);
+  return editions.length > 0 ? path.join(editionsFolder(id), String(Math.max(...editions))) : undefined;
+}
+
 /** How many bytes a sample's download is. */
 export const sampleSize = ({ files }: LibrarySample) => files.reduce((sum, file) => sum + file.size, 0);
 

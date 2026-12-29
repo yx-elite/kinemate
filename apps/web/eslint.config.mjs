@@ -123,6 +123,7 @@ const helperImports = [
   { name: "@kinemate/ai", message: "Screens never use @kinemate/ai. Ask the helper through /api/provider." },
   { name: "@kinemate/geometry", message: "Screens never start the worker. Ask the helper through the jobs routes." },
   { name: "@kinemate/programs", message: "Screens never start programs. Only the helper does." },
+  { name: "@kinemate/library", message: "Screens never download samples. Ask the helper through /api/samples." },
   { name: "@kinemate/speech", message: "Screens never load speech models. Ask the helper through /api/speech." },
 ];
 

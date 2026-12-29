@@ -148,7 +148,7 @@ function PageLinks({ workspaceId, moduleId, current, viewing, bare }: { workspac
     <nav ref={track} aria-label={t("model.nav.pages")} className="menu relative isolate flex items-center gap-0.5 p-1">
       {thumb}
       {BAR_PAGES.map(({ page, icon }) => (
-        <PageLink key={page} href={modulePageHref(page, workspaceId, moduleId, viewing)} current={page === current} icon={icon} flat={placed} bare={bare}>
+        <PageLink key={page} guide={`page-${page}`} href={modulePageHref(page, workspaceId, moduleId, viewing)} current={page === current} icon={icon} flat={placed} bare={bare}>
           {t(`pages.${page}`)}
         </PageLink>
       ))}
@@ -161,7 +161,7 @@ function PageLinks({ workspaceId, moduleId, current, viewing, bare }: { workspac
  * window shows only the icons, so the module's name and its switch keep their room: then pointing
  * at one names it.
  */
-function PageLink({ href, current, icon: Icon, flat, bare, children }: { href: string; current: boolean; icon: AnimatedIcon; flat: boolean; bare: boolean; children: ReactNode }) {
+function PageLink({ guide, href, current, icon: Icon, flat, bare, children }: { /** What the guide knows it by. */ guide: string; href: string; current: boolean; icon: AnimatedIcon; flat: boolean; bare: boolean; children: ReactNode }) {
   const { ref, hover } = useIconHover<MouseEvent<HTMLAnchorElement>, FocusEvent<HTMLAnchorElement>>();
   return (
     <Tooltip>
@@ -169,6 +169,7 @@ function PageLink({ href, current, icon: Icon, flat, bare, children }: { href: s
         render={
           <Link
             href={href}
+            data-guide={current ? undefined : guide}
             aria-current={current ? "page" : undefined}
             className={cn("item flex h-7 items-center gap-2 px-2.5 text-[13px] transition-[background-color,box-shadow] aria-[current=page]:font-medium", flat && "segment-flat")}
             {...hover}

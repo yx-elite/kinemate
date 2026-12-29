@@ -1,6 +1,7 @@
 export type { Adapter, Capabilities, EndEvent, Run, RunSettings } from "./adapter.ts";
 export { adapterFor, capabilitiesOf, type Connection, deleteProviderKey, forgetSession, saveProviderKey, startRun } from "./registry.ts";
 export { runCheck } from "./checks.ts";
+export { recordedTurn, type RecordedRun, startRecording } from "./recording.ts";
 export { CantStartError } from "./run.ts";
 export { errorInEnglish, errorText } from "./problems.ts";
 export { aiChanges, providerEntry, quietStatus } from "./status.ts";

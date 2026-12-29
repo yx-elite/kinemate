@@ -194,12 +194,6 @@
   text-align: center;
 }
 
-/* Something that opens and closes cuts what is in it: this leaves room for the rings and shadows round a button or a field. */
-@utility welcome-room {
-  margin: -4px -4px -6px;
-  padding: 4px 4px 6px;
-}
-
 /* The empty place for a file, with a corner between the panel's and the button's. */
 @utility slot-in {
   border-radius: 16px;

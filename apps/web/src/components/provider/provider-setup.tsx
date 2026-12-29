@@ -145,7 +145,7 @@ function NextStep({ info, problem, beside, again, onCheck }: { info: ProviderInf
   const said = beside && (problem.problem === "missing" || problem.problem === "signed-out");
   const folded = problem.problem === "missing" && !open && !beside;
   return (
-    <div role="group" aria-label={t("provider.nextStep")} className={cn("flex flex-col pb-1", beside ? "items-start gap-2 pt-2" : "items-center gap-3 [&>div]:justify-center")}>
+    <div role="group" aria-label={t("provider.nextStep")} className={cn("flex flex-col pb-1", beside ? "items-start gap-2 pt-2" : "items-center gap-3 [&>div]:justify-center [&_code]:text-[11.5px]")}>
       {!said && <p className="text-[13px] leading-6 text-balance text-muted-foreground">{problem.message}</p>}
       {folded ? (
         <Button variant="raised" size="sm" onClick={() => setOpen(true)}>
@@ -178,7 +178,7 @@ function KeyWay({ keyOf, checks, offer, open, beside, onOpen, problem }: { keyOf
           {t("provider.key.useInstead")}
         </Button>
       </Reveal>
-      <Reveal show={open} className="welcome-room">
+      <Reveal show={open}>
         <div className="flex flex-col gap-2 pt-2">
           <ApiKeyField {...field} error={field.error ?? problem?.message} inputRef={input} />
           {!field.error && !problem && <p className="text-xs text-muted-foreground">{t("provider.key.kept")}</p>}

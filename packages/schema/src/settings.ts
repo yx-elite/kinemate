@@ -139,6 +139,26 @@ const USUAL_PANELS: PanelPlaces = { left: [["parts"]], right: [["details", "chat
 export const TextSize = z.enum(["small", "larger"]);
 export type TextSize = z.infer<typeof TextSize>;
 
+/** The steps of the guide, in order. `update` is only there with a sample, which has a newer STEP file waiting. */
+export const GUIDE_STEPS = ["look", "motion", "play", "time", "update", "share"] as const;
+/** Short lessons after them, which you pick in any order. They stand in the order of the work: the model, its motion, its look, and what you hand on. */
+export const GUIDE_LESSONS = ["section", "ask", "hand", "style", "tour", "video", "version"] as const;
+export const GuideStep = z.enum([...GUIDE_STEPS, ...GUIDE_LESSONS]);
+export type GuideStep = z.infer<typeof GuideStep>;
+/** The guide that shows you round Kinemate: the module it goes on with, and how far you are. */
+export const Guide = z.object({
+  workspaceId: z.uuid(),
+  moduleId: z.string().min(1).max(300),
+  /** The sample the module was made from. Left out for a machine of your own. */
+  sample: z.string().max(60).optional(),
+  done: z.array(GuideStep),
+  /** The step or lesson you picked in the list. Without one the guide goes on with the first step not done. */
+  now: GuideStep.optional(),
+  /** You closed it. It stays closed until you start it again. */
+  hidden: z.boolean(),
+});
+export type Guide = z.infer<typeof Guide>;
+
 export const AppSettings = z.object({
   format: z.literal(1),
   provider: Provider.nullable(),
@@ -184,6 +204,8 @@ export const AppSettings = z.object({
   share: withDefaults(ShareChoices.shape, USUAL_SHARE).default(USUAL_SHARE),
   /** What you last chose for a video there. Older files leave it out. */
   video: withDefaults(VideoChoices.shape, USUAL_VIDEO).default(USUAL_VIDEO),
+  /** The guide you follow now or followed last. Older files leave it out. */
+  guide: Guide.nullable().default(null),
   /** Voice input. Older files leave it out. */
   voice: VoiceSettings.default(DEFAULT_VOICE),
 });
@@ -218,6 +240,7 @@ export const SettingsChange = z
     textSize: TextSize,
     share: ShareChoices,
     video: VideoChoices,
+    guide: AppSettings.shape.guide.unwrap(),
     voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();

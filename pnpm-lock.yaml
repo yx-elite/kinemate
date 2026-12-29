@@ -242,6 +242,9 @@ importers:
       '@kinemate/geometry':
         specifier: workspace:*
         version: link:../../packages/geometry
+      '@kinemate/library':
+        specifier: workspace:*
+        version: link:../../packages/library
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -471,6 +474,9 @@ importers:
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
       '@kinemate/workspace':
         specifier: workspace:*
         version: link:../workspace

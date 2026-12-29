@@ -1,3 +1,5 @@
+// eslint-disable-next-line no-restricted-imports -- only tests use this file, and their folders are their own
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { FAKE_CLAUDE, fakeSessions, PYTHON, writeTwoPartMachine } from "@kinemate/ai/testing";
@@ -5,7 +7,7 @@ import { block, listOf } from "@kinemate/geometry/testing";
 import { CACHE_RECIPE, MotionFile } from "@kinemate/schema";
 import { addModule, createWorkspace, type HeldLock, importStep, modulePaths, publishCache, takeLock, updateRevision } from "@kinemate/workspace";
 import { vi } from "vitest";
-import type { Setup } from "./ai-runs";
+import type { Runs, Setup } from "./ai-runs";
 
 /** The way to the AI in tests of its runs: the stand-in Claude Code, with the real tool box. */
 export const fakeClaude = async (): Promise<Setup> => ({ connection: { kind: "claude-code", program: FAKE_CLAUDE }, python: PYTHON });
@@ -24,6 +26,14 @@ export async function makeLine(scratch: string): Promise<{ root: string; workspa
   const { revision } = await importStep(held, { name: "unit.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\nEND-ISO-10303-21;\r\n")]) });
   await writeTwoPartMachine(modulePaths(made.path, "infeed").revisionCache(revision.id));
   return { root: made.path, workspace: made.id, held };
+}
+
+/** After a test of AI runs: stops them, puts the home back and deletes `scratch`. */
+export async function endLine(scratch: string, runs?: Runs): Promise<void> {
+  await runs?.stopAll();
+  vi.unstubAllEnvs();
+  // Windows may hold a chat's folder a moment after the program that worked in it ended, as delete.ts knows.
+  await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
 }
 
 /** The same line, with a module Lift on rev01 whose table slides 100 mm. rev02 waits: it draws the table 40 mm up, which asks `place:lift`. */

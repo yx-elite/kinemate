@@ -32,7 +32,7 @@ import { MoreVideoChoices, VideoChoices } from "./video-choices";
 type Format = "html" | "video";
 const formats = (): Choice<Format | "bucket">[] => [
   { value: "html", label: t("share.format.html") },
-  { value: "video", label: t("share.format.video") },
+  { value: "video", label: t("share.format.video"), guide: "video" },
   { value: "bucket", label: t("share.format.bucket"), soon: t("share.format.bucketAbout") },
 ];
 
@@ -221,7 +221,7 @@ function ShareForm({ workspaceId, moduleId, name, versions, shown, hid, onRecord
                 ) : (
                   <DialogClose render={<Button type="button" variant="raised" />}>{t("common.cancel")}</DialogClose>
                 )}
-                <Button ref={main} type="submit" disabled={making || nameWrong !== undefined || cannot !== undefined}>
+                <Button ref={main} data-guide={film && !why ? "save-video" : undefined} type="submit" disabled={making || nameWrong !== undefined || cannot !== undefined}>
                   {why ? t("common.tryAgain") : film ? t(making ? "share.window.recording" : "share.window.saveVideo") : t(making ? "share.window.saving" : "share.window.saveFile")}
                 </Button>
               </>

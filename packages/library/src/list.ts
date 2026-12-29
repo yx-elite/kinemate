@@ -4,7 +4,7 @@ import { localDataFolder, readJson, writeJsonSafely } from "@kinemate/workspace"
 import { z } from "zod";
 
 /** Where the list is. Tests and a try-out of new samples name another place in KINEMATE_LIBRARY. */
-const listUrl = () => process.env.KINEMATE_LIBRARY || "https://kinemate3d.com/library/list.json";
+const listUrl = () => process.env.KINEMATE_LIBRARY || "https://github.com/yx-elite/kinemate-library/releases/latest/download/list.json";
 /** The list as this computer read it last. It is asked for again once it is this old, so nobody's network counts as busy. */
 const KEEP_MS = 24 * 60 * 60_000;
 const WAIT_MS = 10_000;

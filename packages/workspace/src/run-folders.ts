@@ -1,6 +1,6 @@
 import { mkdir, mkdtemp, rm } from "node:fs/promises";
 import path from "node:path";
-import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, NO_COST, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
@@ -145,11 +145,10 @@ export async function closeLeftoverRuns(now = new Date()): Promise<void> {
     const note = await readJson(path.join(folder, "note.json"), RunNote).catch(() => undefined);
     if (note) {
       const { usage, chat } = note;
-      const ended = { ...usage, at: now.toISOString(), ended: "app-closed" as const };
-      await addUsage(ended);
+      if (usage) await addUsage({ ...usage, at: now.toISOString(), ended: "app-closed" });
       if (chat) {
         await continueChat(chat.workspace, chat.module, chat.run)
-          .add({ type: "end", end: "app-closed", seconds: ended.seconds, ...costOf(ended) })
+          .add({ type: "end", end: "app-closed", seconds: usage?.seconds ?? 0, ...(usage ? costOf(usage) : NO_COST) })
           .catch(() => {});
       }
     }

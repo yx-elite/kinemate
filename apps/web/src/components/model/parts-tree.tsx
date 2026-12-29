@@ -299,7 +299,7 @@ export function PartsTree({
       {find.found === 0 ? (
         <p className="px-3 pb-3 text-(length:--fs-row) text-muted-foreground">{find.typed ? t("model.tree.noneNamed", { words: find.words.trim() }) : t("model.tree.noneHere")}</p>
       ) : (
-        <div className="relative flex min-h-0 flex-auto flex-col text-(length:--fs-row) pointer-coarse:text-(length:--fs-name)" style={{ "--stuck": `${stuckHigh}px` } as CSSProperties}>
+        <div data-guide="parts" className="guide-area relative flex min-h-0 flex-auto flex-col text-(length:--fs-row) pointer-coarse:text-(length:--fs-name)" style={{ "--stuck": `${stuckHigh}px` } as CSSProperties}>
           <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="tree-view px-1 pb-2.5">
             <div ref={lines} role="list" aria-label={label} className="relative" style={{ height: rows.length * high }}>
               {gone.map(({ row, at }) => at >= first && at < last && <GoneRow key={`gone:${row.key}`} {...faceOf(row)} at={at} high={high} />)}

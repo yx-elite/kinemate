@@ -49,7 +49,7 @@ function UpdateForm({ from, to, fileName, before, preview, items, answers, answe
     };
   };
   return (
-    <SavesFirstForm title={t("compare.update", { revision: to })} description={fileName} submitLabel={t("compare.update", { revision: to })} note={t("compare.dialog.foot", { revision: from })} change={change} close={close}>
+    <SavesFirstForm title={t("compare.update", { revision: to })} description={fileName} submitLabel={t("compare.update", { revision: to })} note={t("compare.dialog.foot", { revision: from })} guide="update-confirm" change={change} close={close}>
       <div className="flex min-w-0 flex-col gap-5">
         <Part title={t("compare.dialog.first")}>
           {/* The newest version may hold this very work already: then no other is saved. */}

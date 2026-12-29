@@ -18,6 +18,7 @@ export const AREAS = {
   "@sharing": "The Share window, the file it saves, and the page inside that file",
   "@versions": "Saving versions, the Versions page and its history",
   "@teamwork": "Building: the lock, teammates and what they see",
+  "@guide": "Getting started: the sample machine, its recorded run and the card that leads through it",
   "@desktop": "The desktop app's top row: its tabs and the window's buttons",
 } as const;
 
@@ -47,6 +48,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // Shared by every page.
   [web]: ALL,
   "packages/": ALL,
+  "packages/library/": ["@guide"],
   "package.json": ALL,
   "pnpm-lock.yaml": ALL,
   "pnpm-workspace.yaml": ALL,
@@ -86,6 +88,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${api}local-copies/`]: ["@settings", "@model"],
   [`${api}provider/`]: ["@settings", "@welcome", "@chat"],
   [`${api}search/`]: ["@home"],
+  [`${api}samples/`]: ["@guide"],
   [`${api}tabs/`]: ["@desktop"],
   [`${api}skills/`]: ["@settings", "@chat"],
   [`${api}speech/`]: ["@settings", "@chat"],
@@ -111,6 +114,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${parts}board/`]: ["@home"],
   [`${parts}compare/`]: ["@model", "@versions"],
   [`${parts}desktop/`]: ["@desktop"],
+  [`${parts}guide/`]: ["@guide", "@welcome", "@chat"],
   [`${parts}home/`]: ["@home"],
   [`${parts}look/`]: ["@look"],
   [`${parts}machine/`]: ["@home", "@model"],

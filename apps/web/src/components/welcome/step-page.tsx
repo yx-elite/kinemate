@@ -24,7 +24,7 @@ export function StepFoot({ view: { error, next, others } }: { view: StepView }) 
   return (
     <div className="mt-6">
       <ErrorNote className="mb-4">{error}</ErrorNote>
-      <Reveal show={!!next} className="welcome-room">
+      <Reveal show={!!next}>
         {next && (
           <Button size="lg" disabled={next.disabled} className="welcome-go" onClick={next.onClick}>
             <Swap id={next.label} scale={0.96}>

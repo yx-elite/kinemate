@@ -16,11 +16,11 @@ export function Spinner({ label }: { label: string }) {
   );
 }
 
-/** A command to type in a terminal, with a button that copies it. */
+/** A command to type in a terminal, with a button that copies it. In a narrow place its box grows with the lines. */
 export function CopyCommand({ command }: { command: string }) {
   return (
-    <span className="field inline-flex h-7 items-center gap-1 pr-0.5 pl-2.5">
-      <code className="font-mono text-[12.5px] text-foreground">{command}</code>
+    <span className="field inline-flex min-h-7 max-w-full items-center gap-1 pr-0.5 pl-2.5">
+      <code className="min-w-0 py-1 text-left font-mono text-[12.5px] leading-5 text-foreground">{command}</code>
       <CopyButton text={command} label={t("provider.copyCommand", { command })} />
     </span>
   );

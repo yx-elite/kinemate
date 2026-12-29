@@ -82,6 +82,7 @@ export function SectionCard({ cut, onChange, onPick, onRemove, onCancel, onDone 
   return (
     <div
       {...keys}
+      data-guide={cut ? "cut" : undefined}
       role="group"
       aria-label={t("model.section.name")}
       className="menu flex max-w-full items-center gap-1 p-1"

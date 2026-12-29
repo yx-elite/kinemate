@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxReply, ToolboxRequest } from "@kinemate/schema";
+import { NO_COST, Proposal, type RunCost, type RunEnd, type RunEvent, type SessionTotal, type Tokens, ToolboxChange, ToolboxQuestion, ToolboxReply, ToolboxRequest } from "@kinemate/schema";
 import { type Said, say, sentences, t, told } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { approvedQuestion } from "./approved-ask.ts";
@@ -203,7 +203,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       }
       const session = attempt?.session?.();
       if (session) settings.onEvent({ type: "session", ...session });
-      const cost: RunCost = attempt?.cost() ?? { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+      const cost: RunCost = attempt?.cost() ?? NO_COST;
       const event: EndEvent = { type: "end", end, ...(message && { message }), ...(log && { log }), seconds: (performance.now() - started) / 1000, ...cost };
       settings.onEvent(event);
       resolveEnded(event);

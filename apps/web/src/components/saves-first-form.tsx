@@ -13,6 +13,8 @@ type Props = {
   submitLabel: string;
   /** What the dialog's foot says beside the buttons. */
   note?: string;
+  /** What the guide knows the main button by. */
+  guide?: string;
   /** Asks the helper for the change. What it returns runs once that is done and the dialog is closed. */
   change: () => Promise<() => void>;
   close: () => void;
@@ -20,7 +22,7 @@ type Props = {
 };
 
 /** The form of a dialog that asks before the whole module changes, such as to an older version. The helper saves the work of now as a version first. */
-export function SavesFirstForm({ title, description, submitLabel, note, change, close, children }: Props) {
+export function SavesFirstForm({ title, description, submitLabel, note, guide, change, close, children }: Props) {
   const action = useAction();
   return (
     <form
@@ -44,7 +46,7 @@ export function SavesFirstForm({ title, description, submitLabel, note, change, 
           <ErrorNote>{action.error}</ErrorNote>
         </DialogBody>
       </DialogSheet>
-      <FormFooter submitLabel={submitLabel} disabled={action.pending} note={note} />
+      <FormFooter guide={guide} submitLabel={submitLabel} disabled={action.pending} note={note} />
     </form>
   );
 }

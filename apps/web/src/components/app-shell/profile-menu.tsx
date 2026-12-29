@@ -2,11 +2,12 @@
 
 import { type Person, shownName, type Theme } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { BookOpen, Bug, ChevronsUpDown, CircleUser, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
+import { BookOpen, Bug, ChevronsUpDown, CircleUser, GraduationCap, Info, Keyboard, RefreshCw, Settings, Sun } from "lucide-react";
 import { usePathname } from "next/navigation";
 import { cn } from "cn";
 import { ActionItem } from "@/components/action-menu";
 import { ErrorNote } from "@/components/error-note";
+import { askToStartGuide } from "@/components/guide/guide-dialog";
 import { PersonAvatar } from "@/components/person-avatar";
 import { SEGMENT_SM, segment } from "@/components/segmented";
 import { useThumb } from "@/hooks/use-thumb";
@@ -81,6 +82,7 @@ export function ProfileMenu({ you: { person, version, issueUrl } }: { you: You }
         <ThemeRow />
         <DropdownMenuSeparator />
         <ActionItem action={{ label: t("shortcuts.panel.title"), icon: Keyboard, onSelect: () => showShortcuts(true), shortcut: "shortcuts" }} />
+        <ActionItem action={{ label: t("guide.name"), icon: GraduationCap, onSelect: askToStartGuide }} />
         <ActionItem action={{ label: t("shell.profile.help"), icon: BookOpen, href: DOCS_URL }} />
         <ActionItem action={{ label: t("shell.profile.report"), icon: Bug, href: issueUrl }} />
         <DropdownMenuSeparator />

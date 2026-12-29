@@ -515,6 +515,9 @@ export const priceOf = ({ usd, usdExact, unpriced }: RunPrice): RunPrice => ({ u
 /** A run's cost as Kinemate keeps it, from anything that holds one, such as a cost or end event. */
 export const costOf = (cost: RunCost): RunCost => ({ tokens: cost.tokens, ...priceOf(cost) });
 
+/** What a run cost before it asked an AI anything. */
+export const NO_COST: RunCost = { tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+
 /**
  * Costs added up, such as the turns of a chat. `estimated` counts the costs that are Kinemate's
  * estimate from the tokens, and `unpriced` those that are unknown, which `usd` leaves out.
@@ -624,6 +627,10 @@ export type SessionTotal = z.infer<typeof SessionTotal>;
 export const QuestionSet = z.object({ id: z.string().min(1), place: z.number().int().min(0), of: z.number().int().min(2) });
 export type QuestionSet = z.infer<typeof QuestionSet>;
 
+/** Set on a turn that plays a recorded run: how long the real one took, in seconds, and about how many events there are to come. */
+export const RecordedTurn = z.object({ seconds: z.number().positive(), events: z.number().int().positive() });
+export type RecordedTurn = z.infer<typeof RecordedTurn>;
+
 /**
  * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
  * keeps it. A chat is a list of turns: each starts with a `turn` event (what you sent), then the
@@ -635,8 +642,8 @@ export type QuestionSet = z.infer<typeof QuestionSet>;
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -1002,7 +1009,8 @@ export const RunNote = z.object({
   format: z.literal(1),
   /** Left out for a run with no chat, such as one that answers a question of the compare page. */
   chat: z.object({ workspace: z.string().min(1), module: z.string().min(1), run: z.string().min(1) }).optional(),
-  usage: UsageLine,
+  /** Left out for a recorded run: no AI ran. */
+  usage: UsageLine.optional(),
 });
 export type RunNote = z.infer<typeof RunNote>;
 

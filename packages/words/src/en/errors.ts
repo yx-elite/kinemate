@@ -44,6 +44,8 @@ export const errors = {
   proposalNotFound: "Proposal {{proposal}} was not found. Run Detect motion again.",
   motionChanged: "The motion was changed in another window, so your change was not saved. The current motion is shown.",
   chatNotFound: "This chat isn't on this computer. Chats stay on the computer that ran them.",
+  sampleNotFound: "This sample is no longer offered. Restart Kinemate and try again.",
+  noRecording: "The recording is not on this computer. Start the guide again.",
   partListMissing: "Kinemate is still reading the STEP file. Run Detect motion once it is done.",
   modelNotReady: "Kinemate hasn't finished this STEP file's 3D model. Try again once the 3D view shows it.",
   // Someone hid every part of the machine and leaves the hidden ones out.
@@ -75,6 +77,7 @@ export const errors = {
     serverAnswered: "The download server answered {{status}}. Try again later.",
     // Both are numbers of bytes.
     stoppedShort: "The download stopped short: {{done}} of {{size}} bytes came. Try again.",
+    failed: "The download failed. Try again.",
     wrongFile: "The downloaded file is not the one Kinemate expects, so it was deleted. Try again.",
   },
 } as const;

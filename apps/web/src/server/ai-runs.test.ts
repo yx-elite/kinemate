@@ -40,7 +40,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { AiRunBusyError, AiRunNotFoundError, createRuns, EmptyMessageError, type Runs, type Setup, TourGoneError, UndoClashError, UndoOutdatedError } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { defineRoute } from "./define-route";
-import { fakeClaude, makeLine } from "./run-test-line";
+import { endLine, fakeClaude, makeLine } from "./run-test-line";
 
 // Every test starts the stand-in Claude Code and the real tool box. On a slow computer, such as the
 // CI machines, that takes seconds, more than the usual 5 s limit.
@@ -70,12 +70,7 @@ beforeEach(async () => {
   runs = helper();
 });
 
-afterEach(async () => {
-  await runs.stopAll();
-  vi.unstubAllEnvs();
-  // Windows may hold a chat's folder a moment after the program that worked in it ended, as delete.ts knows.
-  await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
-});
+afterEach(() => endLine(scratch, runs));
 
 /** Makes the stand-in play `steps` from its next run on. */
 async function willPlay(steps: Step[]) {

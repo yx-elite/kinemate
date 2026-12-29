@@ -241,7 +241,7 @@ export function ComparePage({ workspace, module, from, to, files: choosable, on,
 
   const why = canEdit ? t("compare.stays", { revision: from.id }) : t("compare.startFirst");
   const updateButton = (
-    <Button size={phone ? "sm" : undefined} disabled={!preview || !canEdit || asking || error !== undefined} aria-description={why}>
+    <Button data-guide={preview && canEdit ? "update" : undefined} size={phone ? "sm" : undefined} disabled={!preview || !canEdit || asking || error !== undefined} aria-description={why}>
       {t("compare.update", { revision: to.id })}
     </Button>
   );
