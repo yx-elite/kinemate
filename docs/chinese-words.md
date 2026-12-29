@@ -62,6 +62,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | hide, show | 隐藏、显示 | To mark parts in 3D is 突出显示 |
 | Display (the card) | 显示设置 | Never 显示 alone: that is Show |
 | Set up AI | 接入 AI | Never 设置 AI: that is the page AI 设置 |
+| Connect AI | 连接 AI | The button and the list over a machine |
 | collapse, expand (a panel, a row) | 收起、展开 | |
 | stage, 3D view | 3D 视图 | |
 | Fit to screen | 适合屏幕 | |

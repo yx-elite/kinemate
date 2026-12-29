@@ -45,3 +45,12 @@ it("takes a move back to its own kind once a step leans on it, with the name and
   expect(page.now.draft).toMatchObject({ kind: "slide", name: "Gate", travel: 20 });
   expect(page.now.edited?.kindStays).toBe(true);
 });
+
+it("opens with no part, and takes the ones you click", async () => {
+  motion = machine([]);
+  const page = await opened();
+  await page.does(() => page.now.start(null));
+  expect(page.now.draft).toMatchObject({ name: "New motion", parts: [] });
+  await page.does(() => page.now.toggle("Line/Lift"));
+  expect(page.now.draft?.parts).toEqual(["Line/Lift"]);
+});

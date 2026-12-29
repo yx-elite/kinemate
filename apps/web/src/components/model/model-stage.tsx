@@ -399,7 +399,7 @@ export function ModelStage({
     setPhoneParts(false);
     showDetails();
   };
-  const startMove = (path: string) => openMove(() => makeMove.start(path));
+  const startMove = (path: string | null) => openMove(() => makeMove.start(path));
   const editMove = (id: string) => openMove(() => makeMove.edit(id));
   /** The same from its row on the timeline: its parts may be small or behind others, so the 3D view goes to them and sees through what stands before them, until the card closes. */
   const editRow = (id: string) => {
@@ -660,6 +660,14 @@ export function ModelStage({
         onPending={setPending}
         listed={tree?.nodes}
         onRefs={onRefs}
+        onAddMotion={
+          canMake && !makeMove.draft
+            ? () => {
+                setPhoneChat(false);
+                startMove(selected);
+              }
+            : undefined
+        }
       />
       </TourProvider>
     </ViewsProvider>

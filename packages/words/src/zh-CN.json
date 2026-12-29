@@ -260,7 +260,9 @@
     "start": {
       "name": "关于 {{agent}}",
       "title": "设置运动",
-      "about": "{{agent}} 会查看零件和装配体，找出滑动、转动和输送的部分。不确定时它会问你，相机会跟随它的查看过程。你也可以询问有关模型的问题。",
+      "about": "{{agent}} 会找出这台机器上的运动部件。",
+      "connect": "连接 AI，让 {{agent}} 找出运动部件。",
+      "byHand": "也可以自行添加运动。",
       "hint": "你的消息会作为提示一起发送",
       "runsOn": "由 {{engine}} 运行",
       "onlyBuilder": "只有编辑者可以与 {{agent}} 对话。你可以查看它的识别结果。",
@@ -1851,7 +1853,20 @@
       }
     },
     "nextStep": "下一步",
-    "howToInstall": "如何安装"
+    "howToInstall": "如何安装",
+    "howToUpdate": "如何更新",
+    "connect": {
+      "name": "连接 AI",
+      "title": "由哪个 AI 运行 {{agent}}？",
+      "about": "选择你已有的 AI。",
+      "later": "之后可在设置中更改"
+    },
+    "stopped": {
+      "missing": "未安装 {{program}}",
+      "signed-out": "{{program}} 已退出登录",
+      "too-old": "{{program}} 需要更新",
+      "signingIn": "请在浏览器中完成登录"
+    }
   },
   "runs": {
     "end": {

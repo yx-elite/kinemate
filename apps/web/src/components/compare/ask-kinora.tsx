@@ -3,11 +3,11 @@
 import type { UpdateQuestion } from "@kinemate/schema";
 import { listText, t } from "@kinemate/words";
 import { Check, Sparkles } from "lucide-react";
-import Link from "next/link";
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { useBuilder } from "@/components/builder-state";
 import { Ticking, WorkingMark } from "@/components/motion/chat-steps";
 import { useProviderStatus } from "@/components/provider/ai-status";
+import { ConnectAi, type Connecting } from "@/components/provider/connect-ai";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { ENGINES } from "@/lib/agent";
@@ -46,16 +46,20 @@ export function AskKinora({ kinora, ...asked }: Asked & { kinora: Kinora }) {
   const { question, before, onAnswer } = asked;
   const { status } = useProviderStatus();
   const { canEdit } = useBuilder();
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
   const about = kinora.about(question);
   // Nothing to choose from, so nothing to ask.
   if ((question.asks === "which" && question.new.length === 0) || (question.asks === "reach" && question.steps.length === 0)) return null;
   if (!about) {
     if (status?.state === "not-chosen") {
       return (
-        <Link href="/settings/ai" className="card-row -mx-1.5 flex min-h-8 items-center gap-2.5 px-1.5 text-(length:--fs-row) text-muted-foreground">
-          <Mark />
-          {t("compare.kinora.connect")}
-        </Link>
+        <>
+          <button type="button" onClick={() => setConnecting({})} className="card-row -mx-1.5 flex min-h-8 items-center gap-2.5 px-1.5 text-left text-(length:--fs-row) text-muted-foreground">
+            <Mark />
+            {t("compare.kinora.connect")}
+          </button>
+          <ConnectAi open={connecting} onClose={() => setConnecting(null)} />
+        </>
       );
     }
     const why = !canEdit ? t("compare.startFirst") : kinora.elsewhere(question) ? t("compare.kinora.busy") : null;

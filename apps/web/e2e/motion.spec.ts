@@ -4,7 +4,7 @@ import { type Browser, expect, type Locator, type Page, test } from "@playwright
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
-import { changeSettings, fakeSays, readSettings } from "./provider";
+import { changeSettings, fakeFinishesSignIn, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
@@ -2929,4 +2929,58 @@ test("@local your real Claude Code finds what moves through the page, its propos
   expect(chats).toHaveLength(1);
   expect(answer).toMatch(/belt/i);
   expect(await proposals()).toBe(handedIn);
+});
+
+test("with no AI, the chat offers to connect one or to add motion, and sending keeps your words until one is connected", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await changeSettings({ provider: null });
+  await onMotion(page);
+  const chat = card(page);
+  await hintBox(page).fill("Which parts move?");
+  await sendButton(page).click();
+  const dialog = page.getByRole("dialog", { name: "Which AI runs Kinora?" });
+  // One that isn't here shows how to get it, and can't be used.
+  await dialog.getByRole("radio", { name: "Codex" }).click();
+  await expect(dialog.getByText("npm install -g @openai/codex")).toBeVisible();
+  await expect(dialog.getByRole("button", { name: "Use Codex" })).toBeDisabled();
+  await dialog.getByRole("button", { name: "Cancel" }).click();
+  await expect(hintBox(page)).toHaveValue("Which parts move?");
+
+  // Add motion needs no AI: its card opens with no part in it yet.
+  await hintBox(page).click();
+  await page.getByRole("button", { name: "Open chat" }).click();
+  await expect(findButton(welcome(chat))).toHaveCount(0);
+  await welcome(chat).getByRole("button", { name: "Add motion" }).click();
+  const made = page.getByRole("region", { name: "New motion" });
+  await expect(made.getByText("Click parts to add them.")).toBeVisible();
+  await expect(made.getByRole("button", { name: "Add motion" })).toBeDisabled();
+  await made.getByRole("button", { name: "Cancel", exact: true }).click();
+
+  await page.getByRole("button", { name: "Chat", exact: true }).first().click();
+  await welcome(chat).getByRole("button", { name: "Connect AI" }).click();
+  await dialog.getByRole("button", { name: "Use Claude Code" }).click();
+  await expect(dialog).toHaveCount(0);
+  await expect(findButton(welcome(chat))).toBeEnabled();
+  expect(await readSettings()).toMatchObject({ provider: { kind: "claude-code" } });
+  await script([{ say: "The stopper moves." }]);
+  await sendButton(chat).click();
+  await expect(steps(chat)).toContainText("The stopper moves.", { timeout: 20_000 });
+});
+
+test("a signed out AI holds the chat's box with one line, and Sign in there frees it", { tag: ["@motion", "@chat"] }, async ({ page, baseURL }) => {
+  await fakeSays("signed-out");
+  // A check makes the helper forget the status it kept.
+  await ask(baseURL!, "provider/check", { mode: "claude-code", step: "installed" });
+  await onMotion(page);
+  await hintBox(page).fill("Which parts move?");
+  await page.getByRole("button", { name: "Open chat" }).click();
+  const chat = card(page);
+  await expect(chat.getByText("Claude Code is signed out")).toBeVisible();
+  await expect(sendButton(chat)).toBeDisabled();
+  await expect(findButton(welcome(chat))).toBeDisabled();
+  await chat.getByRole("button", { name: "Sign in" }).click();
+  await expect(chat.getByText("Finish in your browser")).toBeVisible();
+  await fakeFinishesSignIn();
+  await expect(sendButton(chat)).toBeEnabled();
+  await expect(chat.getByText("Finish in your browser")).toHaveCount(0);
+  await expect(hintBox(chat)).toHaveValue("Which parts move?");
 });

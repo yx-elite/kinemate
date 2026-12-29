@@ -540,15 +540,14 @@
   }
 }
 
-/* A field or a pane 8 px inside a card, such as the chat's bar and Kinora's questions in the chat card: its corner is
-   the card's less those 8 px, so the two corners stay parallel. */
+/* The big boxes of the chat: its bar, and Kinora's questions above it. Rounder than a small field or pane, as a menu is. */
 @utility field-inset {
   @apply field;
-  border-radius: calc(var(--radius-xl) - 8px);
+  border-radius: calc(var(--radius-xl) - 4px);
 }
 @utility pane-inset {
   @apply pane;
-  border-radius: calc(var(--radius-xl) - 8px);
+  border-radius: calc(var(--radius-xl) - 4px);
 }
 
 /* The box beside an answer you tick with others: a ring with the slim corner, filled with a check once ticked (`data-on`). */

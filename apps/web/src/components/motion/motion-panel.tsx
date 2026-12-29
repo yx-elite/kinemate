@@ -47,7 +47,10 @@ import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
 import { useChats, usePastChat, useProposals, useRun } from "./use-run";
+import { useBlocked } from "@/components/provider/ai-line";
 import { useProviderStatus } from "@/components/provider/ai-status";
+import { ConnectAi, type Connecting } from "@/components/provider/connect-ai";
+import { useSavedChoices } from "@/components/saved-choices";
 import { ENGINES } from "@/lib/agent";
 import { EASE_FLUID } from "@/lib/glide";
 
@@ -101,6 +104,8 @@ type Props = {
   listed?: readonly Listed[];
   /** Hears the numbered things to pin in 3D, and the number under the pointer in the chat, if any. */
   onRefs?: (refs: readonly ChosenRef[], lit: number | null) => void;
+  /** Opens the card of a new motion, for making one without Kinora. None where the page can't make one now. */
+  onAddMotion?: () => void;
 };
 
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
@@ -119,7 +124,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onNewest, handle, clears = 0, names, motion, onAct, onPending, listed, onRefs }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onNewest, handle, clears = 0, names, motion, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
   const { canEdit } = useBuilder();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
@@ -142,6 +147,10 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The new words of a message you edited, when they couldn't be sent: its box opens again with them. */
   const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
   const [choice, changeChoice] = useAgentChoice();
+  const noAi = useNoAi();
+  /** The list of AIs, while it is open over the machine. */
+  const [connecting, setConnecting] = useState<Connecting | null>(null);
+  const blocked = useBlocked(setConnecting);
   const { skills, save: saveSkill } = useSkills();
   const [followKept, keepFollow] = useKept("km-motion-follow");
   const follow = followKept !== "off";
@@ -335,6 +344,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined || sent || (going && !editing) || (!find && !words)) return;
+    // With no AI yet, sending asks for one first. Your words stay in the box.
+    if (noAi) return setConnecting({});
     const typed = draftStore.get();
     const aside = putAside;
     const onward = current && (ended || editing) ? current.run.id : undefined;
@@ -441,7 +452,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       error={startError}
       onSend={() => send(messageOf(draftStore.get()))}
       onStop={run.stop}
-      choice={choice}
+      blocked={blocked}
+      choice={noAi ? undefined : choice}
       onChoice={changeChoice}
       skills={skills ?? []}
       note={note}
@@ -570,7 +582,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 <Thinking words={t("chat.status.starting")} />
               </>
             )}
-            {followed !== undefined && !current && !sent && (canEdit ? <Welcome onFind={() => send({ message: draftStore.get().trim(), find: true })} /> : <OnlyBuilder />)}
+            {followed !== undefined && !current && !sent && (canEdit ? <Welcome noAi={noAi} onFind={blocked ? undefined : () => send({ message: draftStore.get().trim(), find: true })} onConnect={() => setConnecting({})} onAddMotion={onAddMotion} /> : <OnlyBuilder />)}
             {looked && followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
           </ChatScroll>
           {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
@@ -579,6 +591,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         </>
       )}
       {dock && !open && createPortal(docked(), dock)}
+      <ConnectAi open={connecting} onClose={() => setConnecting(null)} />
     </div>
     </RefsProvider>
   );
@@ -632,17 +645,49 @@ function OnlyBuilder() {
   return <p className="px-1.5 py-1.5 text-(length:--fs-name) leading-relaxed text-muted-foreground">{t("chat.start.onlyBuilder")}</p>;
 }
 
-/** What the card says before a chat starts: what Kinora does, a way to start finding what moves, and what it runs on. */
-function Welcome({ onFind }: { onFind: () => void }) {
+/** Whether no AI is connected yet: as the page was sent, until the helper answered. */
+function useNoAi() {
+  const { status } = useProviderStatus();
+  const { provider } = useSavedChoices();
+  return status ? status.state === "not-chosen" : provider === null;
+}
+
+type WelcomeProps = {
+  noAi: boolean;
+  /** Starts Kinora. None while the AI can't run: the line over the box says why. */
+  onFind?: () => void;
+  onConnect: () => void;
+  onAddMotion?: () => void;
+};
+
+/**
+ * What the card says before a chat starts, with the two ways to motion side by side: Kinora finds it, or you add it
+ * yourself, which needs no AI. Before an AI is connected, the first way is to connect one.
+ */
+function Welcome({ noAi, onFind, onConnect, onAddMotion }: WelcomeProps) {
   return (
     <section aria-label={t("chat.start.name")} className="flex flex-col gap-1.5 px-1.5 pt-3 pb-2">
       <h3 className="font-heading text-[15px] font-medium tracking-tight">{t("chat.start.title")}</h3>
-      <p className="text-(length:--fs-name) leading-relaxed text-muted-foreground">{t("chat.start.about")}</p>
-      <div className="flex flex-wrap items-center gap-x-3 gap-y-1.5 pt-1.5">
-        <Button size="sm" onClick={onFind} title={t("chat.start.hint")}>
-          {t("chat.find.name")}
-        </Button>
-        <RunsOn />
+      <div className="text-(length:--fs-name) leading-relaxed text-muted-foreground">
+        <p>{t(noAi ? "chat.start.connect" : "chat.start.about")}</p>
+        {onAddMotion && <p>{t("chat.start.byHand")}</p>}
+      </div>
+      <div className="flex flex-wrap items-center gap-2 pt-1.5">
+        {noAi ? (
+          <Button size="sm" onClick={onConnect}>
+            {t("provider.connect.name")}
+          </Button>
+        ) : (
+          <Button size="sm" onClick={onFind} disabled={!onFind} title={t("chat.start.hint")}>
+            {t("chat.find.name")}
+          </Button>
+        )}
+        {onAddMotion && (
+          <Button variant="raised" size="sm" onClick={onAddMotion}>
+            {t("model.menu.makeMove")}
+          </Button>
+        )}
+        {onFind && <RunsOn />}
       </div>
     </section>
   );

@@ -304,8 +304,13 @@ going between them never loads the model again (`apps/web/src/components/motion/
   go through `/api/skills` (`skill-words.ts`, `skills.tsx`).
 - **On a phone** there is no dock: **Chat** in the top bar opens the chat as a drawer.
 - **Before a chat**, the card says what Kinora does, with a **Detect motion** button that sends
-  what is in the box as a hint, and the builder has the bar at its foot.
+  what is in the box as a hint, and the builder has the bar at its foot. Beside it, on the Motion page, **Add motion**
+  opens the card of a new motion, with the chosen part in it if there is one. That way needs no AI.
   Under it, everyone sees the newest proposal. Everyone but the builder sees no bar.
+- **With no AI connected**, **Connect AI** stands in the place of Detect motion, and sending a message opens the same
+  list of AIs. Your words stay in the box. While the AI you use is signed out, missing or too old, a line over the
+  box says so with the button that helps, and nothing is sent (`useBlocked` in `ai-line.tsx`). On the dock the line
+  shows while you use the bar. See [ai-provider.md](ai-provider.md#the-screens).
 - **While it runs**, the card shows what you sent on the right, then Kinora's words and each tool use in plain words, with how long
   it took, a bar that fills on the one that goes on, what it cost so far and **Stop**. A question
   shows as a card with its options as buttons, a box for your own words and "Let Kinora

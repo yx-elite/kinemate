@@ -46,7 +46,7 @@ function standing(making: Making | undefined, motion: MotionFile | null): Making
 }
 
 /**
- * Making a move by hand: `start` opens it for the part at `path`, a click on a part (`toggle`) adds
+ * Making a move by hand: `start` opens it for the part at `path`, or with no part yet, a click on a part (`toggle`) adds
  * it or takes it away, and a picked face (`picked`) sets the way it goes, and for a turn the point it
  * turns about. Meanwhile the stage shows `preview`: the motion with the new move in it, and an arrow
  * for its way. `make` adds it to `motion`, the saved motion, through `change`, so Undo takes it back.
@@ -94,9 +94,9 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
     box,
     preview,
     edited,
-    start(path: string) {
+    start(path: string | null) {
       latest.current = undefined;
-      setMaking(withParts(draftOf(path, nameOf(path), up)));
+      setMaking(withParts(draftOf(path, path === null ? t("chat.move.title") : nameOf(path), up)));
     },
     edit(id: string) {
       const mover = motion && moverIn(motion, id);

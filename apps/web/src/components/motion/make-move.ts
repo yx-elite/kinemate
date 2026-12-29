@@ -42,7 +42,7 @@ export function draftFrom(mover: Mover): MoveDraft {
 }
 
 /** A new slide of the part at `path`, named `name`, going up: the first thing most hand-made moves are. */
-export const draftOf = (path: string, name: string, up: Up): MoveDraft => ({ name, parts: [path], kind: "slide", axis: upAxis(up), pivot: null, travel: FIRST_TRAVEL.slide, drawnAt: 0, speed: 0 });
+export const draftOf = (path: string | null, name: string, up: Up): MoveDraft => ({ name, parts: path === null ? [] : [path], kind: "slide", axis: upAxis(up), pivot: null, travel: FIRST_TRAVEL.slide, drawnAt: 0, speed: 0 });
 
 /**
  * `draft` as another kind of move: a slide and a turn start again from their own first travel, as mm

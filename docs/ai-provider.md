@@ -98,6 +98,16 @@ thing to do: a link, or a command you can copy. **Try again** runs the ticks aga
 all three passed, they fold a moment later into one line, such as "3 checks passed · Answered in 2.2 s ·
 US $0.0003"; a click on it opens them again (`FoldingChecks`). Ticks with a failed one never fold.
 
+**Connect AI over a machine** (`connect-ai.tsx`). The chat and the compare page open the same list of AIs in a
+dialog, so you never leave the machine. It works as the welcome page's step does (`useProviderSetup`): the first AI
+that works is picked and tested, one that isn't ready shows its next step under its row, and **Use** saves the AI
+once its ticks passed.
+
+**The line over the chat's box** (`ai-line.tsx`). When the AI you use is signed out, not installed or too old, one
+calm line says so. **Sign in** starts Claude Code's sign-in at once and waits for it. Any other problem opens the
+dialog above on that AI. Once a check passes, the line goes away. Other problems may be over by the time you send, so
+they never hold the box.
+
 **The AI row.** A row at the foot of the sidebar, above your picture (`ai-row.tsx`), shows the AI's
 status with a small dot. The dot is green when the AI is ready, red when there is a problem, and missing
 when no AI is chosen. The row shows the mark of the AI you chose, and sparkles while none is set up.
