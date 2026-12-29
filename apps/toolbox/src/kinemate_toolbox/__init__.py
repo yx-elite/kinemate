@@ -461,7 +461,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             Path(request["questions"]), content, request["answerWithin"]
         )
         if answer == CHANGE_ACCEPTED:
-            facts = after() if after else check
+            facts = after() if after else cycles.said_check(check) if check else None
             return done if facts is None else f"{done}\n\n{facts}"
         if answer == CHANGE_REJECTED:
             return "The engineer rejected this change."
@@ -535,18 +535,20 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         return "Handed in. Kinemate shows it to the engineer now."
 
     @server.tool(annotations=LOOK)
-    def cycle() -> dict[str, Any]:
-        """The machine's cycle as the engineer sees it now: each step, when it starts and ends, and
-        whether the engineer approved it, what moves (`groups`: what each is mounted on, what it
-        carries from where, where it starts, and what holds each carried thing at the start), and
-        `check`: what holds what as the 3D view plays it, with a line that starts with "Wrong" for
-        each thing to fix. Read it before you change steps: the engineer may have approved or
-        changed some since."""
-        summary = read_cycle().summary()
-        check = Path(request["check"]) if "check" in request else None
-        if check is not None and check.exists():
-            summary["check"] = check.read_text(encoding="utf-8")
-        return summary
+    def cycle(after: str = "") -> dict[str, Any]:
+        """The machine's cycle as the engineer sees it now. First `check`: what holds what as the 3D
+        view plays it, with a line that starts with "Wrong" for each thing to fix. Then what moves
+        (`groups`: what each is mounted on, what it carries from where, where it starts, and what
+        holds each carried thing at the start), and each step: when it starts and ends, and whether
+        the engineer approved it. Read it before you change steps: the engineer may have approved
+        or changed some since. A long cycle takes more than one answer: `goesOn` says so, and
+        `after`, the id of the last step you got, gives the steps that follow it."""
+        kept = Path(request["check"]) if "check" in request else None
+        check = kept.read_text(encoding="utf-8") if kept is not None and kept.exists() else None
+        try:
+            return cycles.said_cycle(read_cycle().summary(), check, after)
+        except cycles.CycleError as problem:
+            raise ToolError(str(problem)) from None
 
     async def edit(make: Any, why: str) -> str:
         """Makes a change to the cycle as the engineer sees it. While Kinora's whole draft waits
@@ -744,18 +746,18 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         )
 
     @server.tool(annotations=LOOK)
-    def tour_guide(start: float = 0) -> dict[str, Any]:
+    def tour_guide(skip: int = 0) -> dict[str, Any]:
         """How to film a showcase tour of this machine, as a film crew would: read it before
         suggest_tour. The `playbook` and `recipes` by kind of machine say what to film and how;
         `machine` gives its box, up, front and right; `distances` how far a wide, station and
         close-up camera stands, in mm; `example` a wide shot worked out; and `cycle` what moves,
         with where each product and group stands as each step starts, so each camera is placed
-        where the product is at that time. With `start`, a second of the cycle, it gives only
-        `cycle` from there on: a long cycle takes more than one answer."""
+        where the product is at that time. A long cycle takes more than one answer: with `skip`, the
+        steps you have already, it gives only `cycle` after them."""
         facts = Path(request["tour"]) if "tour" in request else None
         known = facts.read_text(encoding="utf-8") if facts is not None and facts.exists() else None
-        if known is not None and start > 0:
-            return {"cycle": cycle_from(known, start)}
+        if known is not None and skip > 0:
+            return {"cycle": cycle_from(known, skip)}
         return guide(machine(), request.get("front"), known)
 
     def check_shots(shots: list[tuple[str, dict[str, Any]]], refused: str) -> None:
