@@ -34,7 +34,7 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
         const raw =
           request.method === "GET" || fileBody
             ? Object.fromEntries(new URL(request.url).searchParams)
-            : await request.json().catch(() => undefined);
+            : await jsonOf(request).catch(() => undefined);
         const parsed = input.safeParse(raw);
         if (!parsed.success) {
           const [problem] = problemsOf(parsed.error);
@@ -53,6 +53,12 @@ export function defineRoute<I = undefined, P = object>({ input, fileBody = false
       return fail(500, "INTERNAL", t("errors.crashed"));
     }
   };
+}
+
+/** The JSON body of `request`. The last save of a closing window may come as gzip (`postLast`). */
+function jsonOf(request: Request): Promise<unknown> {
+  if (request.headers.get("content-encoding") !== "gzip" || !request.body) return request.json();
+  return new Response(request.body.pipeThrough(new DecompressionStream("gzip"))).json();
 }
 
 function sameOrigin(request: Request): boolean {
