@@ -30,7 +30,7 @@ export { listProposals, readNewestProposal, saveProposal } from "./proposals.ts"
 export { closeLeftoverRuns, makeRunFolder, noteRun, removeRunFolder, type RunInputs, runInputs, writeRunCheck } from "./run-folders.ts";
 export { currentPerson, currentPersonWithProfile, currentProfile, isSamePerson } from "./person.ts";
 export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./recent.ts";
-export { fastenerList, fastenerName, readFasteners, withMark } from "./fasteners.ts";
+export { fastenerList, fastenerNames, readFasteners, withMarks } from "./fasteners.ts";
 export { cleanLeftovers } from "./leftovers.ts";
 export { currentRevision, importStep, type IncomingFile, listRevisions, showRevision } from "./revisions.ts";
 export { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";

@@ -65,6 +65,8 @@
 }
 /* What you click in a row: its name, or its arrow. The row itself shows the fill. */
 @utility tree-hit {
+  /* Shift and a click selects rows, never the words between them. */
+  user-select: none;
   border-radius: var(--radius-md);
   &:focus-visible {
     outline: 2px solid var(--ring);

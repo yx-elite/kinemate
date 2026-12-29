@@ -43,6 +43,8 @@ export const SHORTCUTS = {
   hide: { keys: "h", area: "parts" },
   showAll: { keys: "shift+h", area: "parts" },
   showOnly: { keys: "i", area: "parts" },
+  selectSeveral: { keys: "shift+click", area: "parts" },
+  addRow: { keys: "mod+click", area: "parts" },
   unselect: { keys: "esc", area: "parts" },
 
   play: { keys: "space", area: "timeline" },

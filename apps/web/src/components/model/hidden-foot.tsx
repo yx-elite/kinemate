@@ -30,14 +30,14 @@ export function FootLine({ icon, sub = false, children, buttons }: { icon?: Reac
 
 /**
  * The foot of the parts card: what is hidden, in words, one fact a line, each with the button that
- * undoes it. While one part shows alone, only that: its name and **Show the rest**. Otherwise how
+ * undoes it. While some parts show alone, only that: the part's name, or how many and **Show the rest**. Otherwise how
  * many parts you hid, with **Show all**, and the fasteners, which hide as a group at first, with
  * **Show** or **Hide**. In the builder's window a last line counts the parts that may be fasteners,
  * and **Check** lists them to answer. While the stage shows a tour's film, `hiding` is what that leaves out,
  * and someone who only watches has no Show all.
  * Nothing hidden and no fasteners: no foot. It stays while the list scrolls, so it has a line on top.
  */
-export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSelect }: { hiding: ShownHiding; fasteners: Fasteners; canEdit: boolean; selected: string | null; nameOf: (path: string) => string; onSelect: (path: string) => void }) {
+export function HiddenFoot({ hiding, fasteners, canEdit, hintsRest, onlyWords, onSelect }: { hiding: ShownHiding; fasteners: Fasteners; canEdit: boolean; /** Whether the key of Show only ends it now. */ hintsRest: boolean; /** What stands for the parts that show alone: a name, or how many. */ onlyWords: string; onSelect: (path: string) => void }) {
   const foot = useRef<HTMLDivElement>(null);
   const check = canEdit ? fasteners.check : [];
   const hasFasteners = fasteners.paths.length > 0;
@@ -50,7 +50,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
         key="only"
         icon={icon(Focus)}
         buttons={
-          <Tool label={t("model.show.rest")} shortcut={selected === null || selected === hiding.only ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showOnly(null)} />}>
+          <Tool label={t("model.show.rest")} shortcut={hintsRest ? "showOnly" : undefined} render={<Button variant="raised" size="sm" className={SLIM} onClick={() => hiding.showOnly(null)} />}>
             {t("model.show.rest")}
           </Tool>
         }
@@ -58,8 +58,8 @@ export function HiddenFoot({ hiding, fasteners, canEdit, selected, nameOf, onSel
         <span className="flex flex-col py-1 leading-tight">
           {drawn("model.hidden.only", {
             part: (
-              <span title={nameOf(hiding.only)} className="truncate font-medium text-foreground">
-                {nameOf(hiding.only)}
+              <span title={onlyWords} className="truncate font-medium text-foreground">
+                {onlyWords}
               </span>
             ),
           })}

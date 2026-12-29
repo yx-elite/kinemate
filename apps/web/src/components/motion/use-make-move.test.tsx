@@ -49,8 +49,15 @@ it("takes a move back to its own kind once a step leans on it, with the name and
 it("opens with no part, and takes the ones you click", async () => {
   motion = machine([]);
   const page = await opened();
-  await page.does(() => page.now.start(null));
+  await page.does(() => page.now.start([]));
   expect(page.now.draft).toMatchObject({ name: "New motion", parts: [] });
   await page.does(() => page.now.toggle("Line/Lift"));
   expect(page.now.draft?.parts).toEqual(["Line/Lift"]);
+});
+
+it("starts with every part you selected, but the ones that already move", async () => {
+  motion = machine([slide]);
+  const page = await opened();
+  await page.does(() => page.now.start(["Line/Lift", "Line/Stopper", "Line/Arm"]));
+  expect(page.now.draft).toMatchObject({ name: "Line/Lift", parts: ["Line/Lift", "Line/Arm"] });
 });

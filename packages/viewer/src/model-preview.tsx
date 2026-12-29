@@ -66,7 +66,7 @@ export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" 
  * the CAD colour decides. `onMaterials` hears the CAD colours of the machine and of the selected part.
  * `onSizes` hears how big each part is, by its path: the longest side of its own box, in metres.
  *
- * `selected` is the path of the part, or sub-assembly, that carries the selection mark, also in
+ * `selected` are the paths of the parts and sub-assemblies that carry the selection mark, also in
  * `data-selected`. `marked` are the paths of parts that carry the same mark, such as one moving
  * group, counted in `data-marked`. With
  * `onPick`, a click on the model says which part is under the pointer, or null beside the machine.
@@ -137,7 +137,7 @@ export function ModelPreview({
   factory = null,
   factoryHandles = false,
   onFactorySpace,
-  selected = null,
+  selected = NOTHING,
   marked = NOTHING,
   hidden = NOTHING,
   gone = false,
@@ -204,7 +204,7 @@ export function ModelPreview({
   factory?: FactoryLayout | null;
   factoryHandles?: boolean;
   onFactorySpace?: (space: number) => void;
-  selected?: string | null;
+  selected?: readonly string[];
   marked?: readonly string[];
   hidden?: readonly string[];
   /** The hidden parts count for nothing: the floor and the light keep to the parts that show, as in a file the others are not in. */
@@ -219,7 +219,8 @@ export function ModelPreview({
   pins?: readonly Pin[];
   /** Hears the middle and the box of each group of `motion` as drawn, in mm in the drawing's frame, once the model and the motion are both there. */
   onMiddles?: (middles: ReadonlyMap<string, readonly [number, number, number]>, boxes: ReadonlyMap<string, DrawnBox>) => void;
-  onPick?: (path: string | null) => void;
+  /** `adds` while Shift is held: the part joins the selected ones, or leaves them. */
+  onPick?: (path: string | null, adds: boolean) => void;
   onMenu?: (path: string | null, at: { x: number; y: number }) => void;
   pickFace?: PickKind;
   onFacePick?: (picked: FacePicked | null) => void;
@@ -405,9 +406,10 @@ export function ModelPreview({
     stage.current?.watchFactorySpace(onFactorySpace);
     return () => stage.current?.watchFactorySpace();
   }, [onFactorySpace]);
-  useEffect(() => stage.current?.setSelected(selected), [selected]);
-  useEffect(() => stage.current?.setMarked(marked), [marked]);
   // By value: a page may hand a new list of the same paths at each render.
+  const selectedKey = JSON.stringify(selected);
+  useEffect(() => stage.current?.setSelected(JSON.parse(selectedKey) as string[]), [selectedKey]);
+  useEffect(() => stage.current?.setMarked(marked), [marked]);
   const hiddenKey = hidden.join("\n");
   useEffect(() => stage.current?.setHidden(hiddenKey ? hiddenKey.split("\n") : [], gone), [hiddenKey, gone]);
   useEffect(() => {
@@ -488,5 +490,5 @@ export function ModelPreview({
 
   useEffect(() => onState?.(state), [state, onState]);
 
-  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected ?? undefined} data-marked={marked.length || undefined} data-pins={pins.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} data-cut={cut ? "" : undefined} className={className} />;
+  return <div ref={box} role="img" aria-label={label} data-state={state} data-drawings={state === "ready" ? shown.drawings : undefined} data-detail={state === "ready" ? shown.detail : undefined} data-turning={turns} data-up={up} data-front={front} data-footprint={footprint} data-selected={selected.join("\n") || undefined} data-marked={marked.length || undefined} data-pins={pins.length || undefined} data-hidden={hidden.length || undefined} data-see-through={seenThrough || undefined} data-face={faceHere === null ? undefined : faceHere ? "fits" : "unfit"} data-cut={cut ? "" : undefined} className={className} />;
 }

@@ -10,8 +10,8 @@ import type { PartIndex } from "./part-index.ts";
  */
 export type UsedMaterial = { colour: string; parts: number; paths: string[]; auto: Finish; autoColour: string };
 
-/** The CAD colours of the machine, the most used first, and the CAD colours of the selected part. */
-export type FoundMaterials = { used: UsedMaterial[]; selected: string[] };
+/** The CAD colours of the machine, the most used first, and those of each selected part or sub-assembly, by its path. */
+export type FoundMaterials = { used: UsedMaterial[]; selected: ReadonlyMap<string, readonly string[]> };
 
 /** A material as the model file gave it: its colour, how much of what is behind it it hides, and the side it is drawn on. */
 type Cad = { colour: Color; opacity: number; side: Side };

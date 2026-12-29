@@ -390,15 +390,29 @@ describe("AI runs", () => {
     const unhandled = vi.fn();
     process.on("unhandledRejection", unhandled);
     const { lock } = modulePaths(root, "infeed");
+    const drive = path.join(scratch, "Z");
+    await symlink(root, drive, "junction");
+    root = drive;
+    held = { ...held, root };
+    // The lock changes while the drive is away, so no check ever finds it missing, which would mean it is lost.
+    const whileAway = async (change: () => Promise<unknown>) => {
+      await rename(drive, `${drive}-away`);
+      await change();
+      await rename(`${drive}-away`, drive);
+    };
     await start([{ call: "ask_engineer", args: { question: "Which way?" } }]);
     const events = await follow(async (event, run) => {
       if (event.type !== "question") return;
       // Reading a folder as a file gives an error on every system.
-      await rename(lock, `${lock}-aside`);
-      await mkdir(lock);
+      await whileAway(async () => {
+        await rename(lock, `${lock}-aside`);
+        await mkdir(lock);
+      });
       await sleep(250);
-      await rm(lock, { recursive: true });
-      await rename(`${lock}-aside`, lock);
+      await whileAway(async () => {
+        await rm(lock, { recursive: true });
+        await rename(`${lock}-aside`, lock);
+      });
       runs.answer(infeed(), run, event.id, "Left");
     });
     await settled();

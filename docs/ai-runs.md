@@ -670,7 +670,7 @@ it, with the step tools:" with each step's fields as they are now (`chosenText` 
 `timeline-text.ts`). A shot's card has the same button: its chip goes in the same `steps`, by `shot` in
 place of `id`, and the first message gives that shot from the line (`chosenShotsText`).
 
-**Things you point at.** **Add to chat** in a part's menu (or the A key on the selected part) and
+**Things you point at.** **Add to chat** in a part's menu (or the A key on the selected parts, each with its own number) and
 **@** in the chat's box point Kinora at one thing of the machine: a part or sub-assembly by its
 path, which ends with its copy's number, so it is one copy at one place, or a belt or moving group
 by its id. Each gets a number, on its chip, on a pin on the thing in 3D (`pins.ts` in

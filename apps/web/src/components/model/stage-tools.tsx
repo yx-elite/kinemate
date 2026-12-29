@@ -59,7 +59,7 @@ export function useDoneKeys<T extends HTMLElement>(onDone: () => void, onCancel:
  * (`Readouts`), so the bar stays short.
  *
  * The keys work anywhere on the page but in a text field: ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) undo and
- * redo, 0 resets the view, F fits the `selected` part to the screen, or the whole model when none
+ * redo, 0 resets the view, F fits the `selected` parts to the screen, or the whole model when none
  * is, 1 to 6 look from each side, and Shift+1 to Shift+9 go to the first nine saved `views`.
  */
 export function StageTools({
@@ -74,7 +74,7 @@ export function StageTools({
   children,
 }: {
   view: RefObject<PreviewHandle | null>;
-  selected: string | null;
+  selected: readonly string[];
   views: SavedViews;
   /** Whether you may turn the camera below the floor. */
   belowFloor: boolean;
@@ -87,7 +87,7 @@ export function StageTools({
   style?: CSSProperties;
   children: ReactNode;
 }) {
-  const fit = () => (selected === null ? view.current?.fitView() : view.current?.fitPart(selected));
+  const fit = () => (selected.length === 0 ? view.current?.fitView() : view.current?.fitParts(selected));
   const press = useEffectEvent((event: KeyboardEvent) => {
     if (event.defaultPrevented || event.altKey || typing(event.target)) return;
     const key = event.key.toLowerCase();
@@ -117,7 +117,7 @@ export function StageTools({
         <Tool label={t("shortcuts.names.resetView")} shortcut="resetView" render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.resetView()} />}>
           <Scan size={16} />
         </Tool>
-        <Tool label={t(selected === null ? "shortcuts.names.fit" : "model.bar.fitPart")} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
+        <Tool label={t(selected.length === 0 ? "shortcuts.names.fit" : selected.length === 1 ? "model.bar.fitPart" : "model.bar.fitParts")} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={fit} />}>
           <Fullscreen size={16} />
         </Tool>
         <Tool label={t("model.bar.belowFloor")} render={<Button variant="quiet" size="icon-sm" aria-pressed={belowFloor} onClick={() => onBelowFloor(!belowFloor)} />}>

@@ -1177,6 +1177,7 @@
       "info": "按颜色指定。点击零件，更改它和它的相同件。",
       "reset": "还原材质",
       "resetPart": "还原此零件",
+      "resetParts": "还原这些零件",
       "finding": "正在读取材质",
       "finish": "材质类型",
       "finishes": {
@@ -1207,15 +1208,19 @@
       "clear": "还原材质",
       "selected": "所选零件",
       "selectedInfo": "适用于此零件及其相同件。按 Esc 查看所有材质。",
+      "selectedParts": "所选零件",
+      "selectedPartsInfo": "适用于这些零件及其相同件。按 Esc 查看所有材质。",
       "from": {
         "colour": "跟随颜色设定",
         "colours": "跟随各颜色设定",
         "chosen": "已为此零件单独设定",
+        "these": "已为这些零件单独设定",
         "copies_other": "已为全部 {{count}} 个相同件设定",
         "assembly": "与所属子装配体一致",
         "named": "与 {{assembly}} 一致"
       },
       "several": "使用各颜色对应的材质",
+      "different": "材质不同",
       "colour": "颜色"
     },
     "quality": {
@@ -1364,6 +1369,7 @@
     "bar": {
       "name": "视图",
       "fitPart": "聚焦所选零件",
+      "fitParts": "聚焦所选零件",
       "belowFloor": "转到地面以下",
       "playTour": "播放导览"
     },
@@ -1612,10 +1618,13 @@
       "list": "待确认的零件",
       "copies_other": "{{count}} 个相同件",
       "ask": "{{part}} 是紧固件吗",
-      "askThis": "它是紧固件吗"
+      "askThis": "它是紧固件吗",
+      "askThese": "它们是否为紧固件"
     },
     "part": {
       "name": "所选零件",
+      "names": "所选零件",
+      "more_other": "另有 {{count}} 种",
       "unselect": "取消选择",
       "notHere": "不在此修订版中",
       "notHereDetail": "{{revision}} 中没有此路径的零件。它可能来自其他修订版。",
@@ -1627,6 +1636,7 @@
       "onlyOne": "仅此一个",
       "oneOf": "共 {{all}} 个",
       "fastener": "紧固件",
+      "fasteners": "紧固件",
       "yesBuilder": "是，由编辑者确认",
       "noBuilder": "否，由编辑者确认",
       "maybe": "可能是，尚未确认",
@@ -1644,12 +1654,15 @@
       "changeMaterial": "更改材质",
       "markFastener": "标记为紧固件",
       "notFastener": "不是紧固件",
+      "markFasteners": "标记为紧固件",
+      "notFasteners": "不是紧固件",
       "showMover": "突出显示 {{mover}}",
       "makeMove": "添加运动",
       "editMove": "编辑运动",
       "followShot": "用新镜头跟随",
       "showShot": "用新镜头展示",
       "addToChat": "添加到对话",
+      "tooMany_other": "一条消息最多包含 {{count}} 个零件。",
       "addMover": "将 {{mover}} 添加到对话",
       "copyNumber": "复制零件号",
       "copiedNumber": "已复制 {{number}}",
@@ -2480,9 +2493,11 @@
       "lookFrom": "从某一侧查看",
       "savedView": "转到已保存的视图",
       "findPart": "查找零件",
-      "hide": "隐藏或显示零件",
+      "hide": "隐藏或显示所选零件",
       "showAll": "显示所有零件",
-      "showOnly": "只显示该零件",
+      "showOnly": "只显示所选零件",
+      "selectSeveral": "选择多个零件",
+      "addRow": "在零件树中添加或移除一行",
       "unselect": "取消选择",
       "play": "播放或暂停",
       "cycleStart": "回到开头",
@@ -2491,16 +2506,16 @@
       "deleteStep": "删除步骤或镜头",
       "splitShot": "在播放头处拆分镜头",
       "ask": "给 {{agent}} 发消息",
-      "addToChat": "将零件添加到对话",
+      "addToChat": "将所选零件添加到对话",
       "talk": "与 {{agent}} 语音对话",
       "send": "发送",
       "newLine": "换行",
       "tour": "开始或停止导览"
     },
     "inFilm": {
-      "hide": "在导览中隐藏或显示零件",
+      "hide": "在导览中隐藏或显示所选零件",
       "showAll": "显示导览中的所有零件",
-      "showOnly": "只显示该零件（自由视图）"
+      "showOnly": "只显示所选零件（自由视图）"
     },
     "areas": {
       "everywhere": "所有页面",

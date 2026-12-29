@@ -15,9 +15,9 @@ vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
 vi.mock("@/lib/api", () => ({
   api: {
     get: async () => file.fasteners,
-    post: async (path: string, _: unknown, body: { window: string; path: string; fastener: boolean | null }) => {
+    post: async (path: string, _: unknown, body: { window: string; answers: { path: string; fastener: boolean | null }[] }) => {
       if (file.refuses) throw new Error("Engineer B builds now.");
-      if (path === "fasteners") return answered(body.path, body.fastener);
+      if (path === "fasteners") return body.answers.reduce((_, one) => answered(one.path, one.fastener), file.fasteners);
       for (const [name, value] of Object.entries(without(body, "window"))) file.look = { ...file.look, [name]: value ?? undefined };
     },
   },
@@ -238,7 +238,7 @@ describe("Undo of a fastener answer", () => {
       const history = useHistory(true);
       return { history, fasteners: useFasteners("fasteners", "made", history) };
     });
-    await page.does(() => page.now.fasteners.mark("Line/Pin", true));
+    await page.does(() => page.now.fasteners.mark(["Line/Pin"], true));
     // Your own answer, read again, is no news.
     await page.does(moduleChanged);
     expect(page.now.history.canUndo).toBe(true);
@@ -248,6 +248,21 @@ describe("Undo of a fastener answer", () => {
     expect(page.now.fasteners.factsOf("Line/Pin")?.marked).toBe(false);
     await page.does(() => page.now.history.undo());
     expect(file.fasteners?.parts[0]?.marked).toBe(false);
+    expect(page.now.history.canUndo).toBe(false);
+  });
+
+  it("takes back one answer for several parts in one step, each to what it was", async () => {
+    const part = (name: string, marked: boolean | null) => ({ name, paths: [`Line/${name}`], found: "maybe", marked });
+    file.fasteners = { format: 1, parts: [part("Pin", null), part("Clip", false)] } as FastenerList;
+    const page = await openPage(() => {
+      const history = useHistory(true);
+      return { history, fasteners: useFasteners("fasteners", "made", history) };
+    });
+    const marks = () => file.fasteners?.parts.map((one) => one.marked);
+    await page.does(() => page.now.fasteners.mark(["Line/Pin", "Line/Clip"], true));
+    expect(marks()).toEqual([true, true]);
+    await page.does(() => page.now.history.undo());
+    expect(marks()).toEqual([null, false]);
     expect(page.now.history.canUndo).toBe(false);
   });
 });
@@ -270,7 +285,7 @@ describe("Undo of the parts you hid", () => {
     };
     const [undo, redo] = (["undo", "redo"] as const).map((way) => () => page.does(() => page.now.history[way]())) as [() => Promise<void>, () => Promise<void>];
     await page.does(() => page.now.hiding.toggle(["Line/Door"]));
-    await page.does(() => page.now.hiding.showOnly("Line/Lid"));
+    await page.does(() => page.now.hiding.showOnly(["Line/Lid"]));
 
     // On another STEP file the button is off, and a key pressed there does nothing here.
     await show("rev01");

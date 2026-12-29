@@ -124,10 +124,12 @@ test("parts smaller than the size hide as a group, one comes back alone, and a n
 
 test("showing only a part leaves out what lies beside it at each level, and nothing inside it", () => {
   const roots = ["Line"];
-  expect(outside("Line/Frame:1/Feet:1", roots, children).sort()).toEqual(["Line/Frame:1/Leg:1", "Line/Frame:1/Leg:2", "Line/Motor:1", "Line/Motor:10"]);
-  expect(hiddenOf(outside("Line/Frame:1/Feet:1", roots, children))).not.toContain("Line/Frame:1/Feet:1/Foot:1");
+  expect(outside(["Line/Frame:1/Feet:1"], roots, children).sort()).toEqual(["Line/Frame:1/Leg:1", "Line/Frame:1/Leg:2", "Line/Motor:1", "Line/Motor:10"]);
+  expect(hiddenOf(outside(["Line/Frame:1/Feet:1"], roots, children))).not.toContain("Line/Frame:1/Feet:1/Foot:1");
   // A name that only starts the same is another part.
-  expect(outside("Line/Motor:1", roots, children).sort()).toEqual(["Line/Frame:1", "Line/Motor:10"]);
-  expect(outside("Line", roots, children)).toEqual([]);
+  expect(outside(["Line/Motor:1"], roots, children).sort()).toEqual(["Line/Frame:1", "Line/Motor:10"]);
+  expect(outside(["Line"], roots, children)).toEqual([]);
+  // Several at once, wherever they are.
+  expect(outside(["Line/Frame:1/Leg:1", "Line/Motor:1"], roots, children).sort()).toEqual(["Line/Frame:1/Feet:1", "Line/Frame:1/Leg:2", "Line/Motor:10"]);
 });
 

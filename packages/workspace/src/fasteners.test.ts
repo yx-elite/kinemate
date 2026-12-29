@@ -1,6 +1,6 @@
 import type { PartsFile, Shape } from "@kinemate/schema";
 import { expect, test } from "vitest";
-import { fastenerList, withMark } from "./fasteners.ts";
+import { fastenerList, withMarks } from "./fasteners.ts";
 
 const shape = (name: string, fastener: Shape["fastener"]): Shape => ({ name, volume: 1, area: 1, moments: [1, 1, 1], box: [[0, 0, 0], [1, 1, 1]], triangles: 0, colour: null, fastener });
 const place = (path: string, shape: string) => ({ path, shape, transform: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1], box: [[0, 0, 0], [1, 1, 1]] as PartsFile["parts"][number]["box"], center: [0, 0, 0] as [number, number, number] });
@@ -32,10 +32,12 @@ test("the builder's answers come with the list, also for a part Kinemate found n
 });
 
 test("an answer is set, changed or taken back, and no answers left is none at all", () => {
-  expect(withMark(undefined, "Odd ring", true)).toEqual({ "Odd ring": true });
-  expect(withMark({ "Odd ring": true, Frame: false }, "Odd ring", false)).toEqual({ Frame: false, "Odd ring": false });
-  expect(withMark({ "Odd ring": true }, "Odd ring", null)).toBeUndefined();
+  expect(withMarks(undefined, [{ name: "Odd ring", fastener: true }])).toEqual({ "Odd ring": true });
+  expect(withMarks({ "Odd ring": true, Frame: false }, [{ name: "Odd ring", fastener: false }])).toEqual({ Frame: false, "Odd ring": false });
+  expect(withMarks({ "Odd ring": true }, [{ name: "Odd ring", fastener: null }])).toBeUndefined();
+  // Several at once, and the last one counts.
+  expect(withMarks({ Frame: false }, [{ name: "Pin", fastener: true }, { name: "Frame", fastener: null }, { name: "Pin", fastener: false }])).toEqual({ Pin: false });
   // Any name is kept, also one that means something to JavaScript, and none at all.
-  expect(Object.entries(withMark(undefined, "__proto__", false)!)).toEqual([["__proto__", false]]);
-  expect(withMark(undefined, "", true)).toEqual({ "": true });
+  expect(Object.entries(withMarks(undefined, [{ name: "__proto__", fastener: false }])!)).toEqual([["__proto__", false]]);
+  expect(withMarks(undefined, [{ name: "", fastener: true }])).toEqual({ "": true });
 });

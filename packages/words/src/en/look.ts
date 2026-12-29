@@ -163,6 +163,7 @@ export const look = {
     info: "Assigned by colour. Click a part to change it and its copies.",
     reset: "Reset materials",
     resetPart: "Reset this part",
+    resetParts: "Reset these parts",
     // While Kinemate reads the materials from the 3D model, for screen readers.
     finding: "Finding the materials",
     // What a part is made of, or how its surface looks.
@@ -201,12 +202,16 @@ export const look = {
     clear: "Reset material",
     selected: "Selected part",
     selectedInfo: "Applies to this part and its copies. Press Esc to see all materials.",
+    // The same two while several parts are selected.
+    selectedParts: "Selected parts",
+    selectedPartsInfo: "Applies to these parts and their copies. Press Esc to see all materials.",
     // Where the material of the selected part comes from. It stands after the finish: "Steel · Same as its colour".
     from: {
       colour: "Same as its colour",
       // The part has several colours.
       colours: "From its colours",
       chosen: "Set for this part",
+      these: "Set for these parts",
       copies_one: "Set for {{count}} copy",
       copies_other: "Set for all {{count}} copies",
       // A sub-assembly is a group of parts that belong together.
@@ -216,6 +221,8 @@ export const look = {
     },
     // In place of the finish, for a part with several colours.
     several: "Uses the materials of its colours",
+    // The same for several parts that are not made of the same.
+    different: "Different materials",
     colour: "Colour",
   },
 

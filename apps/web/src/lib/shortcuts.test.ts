@@ -61,9 +61,9 @@ describe("shortcuts", () => {
     const page = await openPage(useShortcutNames);
     const names = () => (["hide", "showAll", "showOnly", "fit"] as const).map((id) => page.now(id));
     const own = names();
-    expect(own).toEqual(["Hide or show the part", "Show all parts", "Show only the part", "Fit to screen"]);
+    expect(own).toEqual(["Hide or show selected parts", "Show all parts", "Show only selected parts", "Fit to screen"]);
     await page.does(() => keysForFilm(true));
-    expect(names()).toEqual(["Hide or show the part in the tour", "Show all parts in the tour", "Show only the part, in Free view", "Fit to screen"]);
+    expect(names()).toEqual(["Hide or show selected parts in the tour", "Show all parts in the tour", "Show only selected parts, in Free view", "Fit to screen"]);
     await page.does(() => keysForFilm(false));
     expect(names()).toEqual(own);
     vi.unstubAllGlobals();

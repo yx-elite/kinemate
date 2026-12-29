@@ -35,7 +35,7 @@ each file uses is in [formats.md](formats.md).
   plastic, rubber, glass, checker plate, light beam) and a colour chosen for a CAD colour change
   every part of it. With a part selected, the tab shows that part on top, with its finish and
   where it comes from (chosen for it, its sub-assembly's, or its colour's), and a choice changes
-  that part and wins over its colour's. **Reset this part** then takes back only the choices
+  that part and wins over its colour's. With several parts selected it changes them all, in one step for Undo. **Reset this part** then takes back only the choices
   for that part and the parts inside it. Esc or a click on empty space shows every colour again.
   The selected part's card on the Model page has a **Material** button that opens the Look page
   right on this tab, and the Look page opens on it too whenever a part is selected. Choices are saved as `materials` in
@@ -394,6 +394,16 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   hidden ones. Enter selects the first row found. Escape clears the words, then shuts the box. An
   empty box also shuts a moment after the pointer leaves the card.
   Shut, the box forgets its words and filter.
+- **Several at once.** Shift and a click in 3D adds a part, or takes it out again. In the tree Shift takes every
+  row from the last one you clicked to this one, and ⌘ or Ctrl adds or takes out one row. A plain click
+  selects one part again. Shift and a click beside the machine changes nothing, and Shift and a drag still moves the
+  camera. A sub-assembly stands for the parts in it, so a part chosen with its sub-assembly counts once
+  (`selection.ts`).
+- With several selected, the panel's title counts them, such as "6 parts", and lists them by number, one line for
+  each design, with "×4" for four copies. The 3D view shows only the marks, no numbers. Hide,
+  Show only, Fit, Material, the fastener answer, Add motion and Add to chat work on all of them, and one
+  Undo takes such a change back. A right-click on one of them opens one menu for all; on another part it selects
+  that part alone. One message takes 20 parts at most, and **Add to chat** says so above that.
 - The details panel, called Part here, says what is selected: its name, whether it is a part or a sub-assembly of
   how many parts, how many copies of its design the machine has, and what it sits inside.
 - **Escape**, the close button of a floating card, or a click beside the machine selects nothing. A drag turns
@@ -401,7 +411,8 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
 - The address carries the selection as `?part=<path>`, so a copied link or a reload opens with the
   same part selected, also after going between Model and Look, which keeps the selection. The
   **Material** button and the Look card's close button stay on the revision the address names. A
-  path the revision doesn't have shows a card that says so.
+  path the revision doesn't have shows a card that says so. Several parts are one `part` each. An address
+  over 6,000 characters would not open everywhere, so a selection that long stays out of it.
 
 How it works: the model file names the part of every drawn piece (`extras.part`, and
 `extras.paths` for a shape drawn many times, see [geometry.md](geometry.md)), and the far and the
@@ -426,7 +437,7 @@ is saved in the workspace. Builders and viewers can both do it, and nobody else 
 | --- | --- |
 | Parts tree | The eye at the end of the row you point at, in the place of its amount. On a touch screen every row has it |
 | Selected part's panel | **Hide**, under the facts. It says **Show** while the part is hidden |
-| Keys | H hides the selected part, or shows it again. Shift+H shows every hidden part. I shows only the selected part |
+| Keys | H hides the selected parts, or shows them again. Shift+H shows every hidden part. I shows only the selected parts |
 
 In Camera view on the Motion page the same buttons and keys change the film instead: see "Hidden parts" in
 `docs/motion.md`.
@@ -585,7 +596,7 @@ and a view cube at the bottom left do the rest, on the Model and Look pages:
 | --- | --- | --- |
 | Undo, Redo | ⌘Z and ⇧⌘Z (Ctrl+Z and Ctrl+Y) | Steps back and forward through your changes to the look |
 | Reset view | 0 | Frames the whole model from the side the camera starts on, front right and above |
-| Fit to screen | F | Frames the whole model from the side you look from now, or the selected part when one is selected. The part's card has a **Fit** button too |
+| Fit to screen | F | Frames the whole model from the side you look from now, or the selected parts when some are selected. The part's card has a **Fit** button too |
 | View cube | 1 to 6 | Front, back, left, right, top and bottom. A click on an edge or a corner looks from there |
 | Views | Shift+1 to Shift+9 | The views the builder saved, for everyone. See [Saved views](#saved-views) |
 | Placement | | Which axis is up, which side is the front, and the floor's height. See [Placement](#placement) |

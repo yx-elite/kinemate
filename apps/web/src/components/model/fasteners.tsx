@@ -22,6 +22,9 @@ const NONE: readonly string[] = [];
 /** What a part of the tree is, for its card: a fastener or not, and whether the builder said so. */
 export type FastenerFacts = { fastener: boolean; marked: boolean | null; found: FastenerPart["found"] };
 
+/** The builder's answer for the part at `path`: a fastener or not, or null for none. */
+type Answer = { path: string; fastener: boolean | null };
+
 const NOT_FOUND: FastenerFacts = { fastener: false, marked: null, found: null };
 
 /**
@@ -63,15 +66,15 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
   const byPath = useMemo(() => new Map(list?.parts.flatMap((part) => part.paths.map((at) => [at, part] as const))), [list]);
   const paths = useMemo(() => list?.parts.filter(isFastener).flatMap((part) => part.paths) ?? NONE, [list]);
   const check = useMemo(() => list?.parts.filter((part) => part.found === "maybe" && part.marked === null) ?? [], [list]);
-  /** Saves `fastener` as the answer for the part at `at`, or takes the answer back for null. */
-  const answer = (at: string, fastener: boolean | null) => {
+  /** Saves the answers for some parts at once, or takes back those that are null. */
+  const answer = (answers: readonly Answer[]) => {
     const asked = ++sent.current;
     // Answers are saved one after another, so each saved list is newer than the one before. Another
     // revision may have come meanwhile: its list wins.
     const keep = (list: FastenerList | null) => setRead((now) => (now?.key === key ? { key, list } : now));
     const send = async () => {
       try {
-        keep(await api.post(path, FastenerList, { window: windowId(), path: at, fastener }));
+        keep(await api.post(path, FastenerList, { window: windowId(), answers }));
       } catch (failure) {
         toast.error((failure as Error).message);
         // The file may still have changed, or another window saved meanwhile: read it again.
@@ -86,8 +89,8 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
   // another revision's list stays as it is.
   useEffect(() =>
     history.follow("fasteners", (value) => {
-      const step = value as { key: string; at: string; answer: boolean | null };
-      if (step.key === key) void answer(step.at, step.answer);
+      const step = value as { key: string; answers: Answer[] };
+      if (step.key === key) void answer(step.answers);
     }),
   );
   return {
@@ -103,15 +106,18 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
       return part ? { fastener: isFastener(part), marked: part.marked, found: part.found } : NOT_FOUND;
     },
     /**
-     * Saves the builder's answer for the part at `at`, for every part of its name. An answer that
-     * only repeats what Kinemate was sure of takes the answer back instead.
+     * Saves the builder's answer for the parts at `at`, for every part of their names, as one step to undo. An
+     * answer that only repeats what Kinemate was sure of takes the answer back instead.
      */
-    mark(at: string, fastener: boolean) {
-      const { found, marked } = byPath.get(at) ?? NOT_FOUND;
-      const same = found !== "maybe" && fastener === (found === "sure");
-      const after = same ? null : fastener;
-      if (after !== marked) history.record("fasteners", { key, at, answer: marked }, { key, at, answer: after }, { alone: true });
-      return answer(at, after);
+    mark(at: readonly string[], fastener: boolean) {
+      const before = at.map((path): Answer => ({ path, fastener: (byPath.get(path) ?? NOT_FOUND).marked }));
+      const after = at.map((path): Answer => {
+        const { found } = byPath.get(path) ?? NOT_FOUND;
+        const same = found !== "maybe" && fastener === (found === "sure");
+        return { path, fastener: same ? null : fastener };
+      });
+      if (after.some((one, n) => one.fastener !== before[n].fastener)) history.record("fasteners", { key, answers: before }, { key, answers: after }, { alone: true });
+      return answer(after);
     },
   };
 }
@@ -157,7 +163,7 @@ export function CheckList({
 }: {
   parts: FastenerPart[];
   note: RefObject<HTMLDivElement | null>;
-  onMark: (path: string, fastener: boolean) => Promise<unknown>;
+  onMark: (paths: readonly string[], fastener: boolean) => Promise<unknown>;
   onSelect: (path: string) => void;
   /** Sizes the button that opens the card. */
   className?: string;
@@ -180,7 +186,7 @@ export function CheckList({
                     <span className="truncate text-foreground">{part.name}</span>
                     <span className="shrink-0 font-normal text-muted-foreground">{t("model.fasteners.copies", { count: part.paths.length })}</span>
                   </Button>
-                  <YesNo label={t("model.fasteners.ask", { part: part.name })} fastener={null} onMark={(fastener) => onMark(first, fastener)} />
+                  <YesNo label={t("model.fasteners.ask", { part: part.name })} fastener={null} onMark={(fastener) => onMark([first], fastener)} />
                 </li>
               );
             })}

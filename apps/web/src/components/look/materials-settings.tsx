@@ -75,22 +75,24 @@ function tidy({ byColour, byPart }: Materials): Materials {
 const without = (list: Record<string, MaterialChoice> | undefined, drop: (key: string) => boolean) => Object.fromEntries(Object.entries(list ?? {}).filter(([key]) => !drop(key)));
 
 /**
- * `list` with `key` set to `choice`, or without it for null, and without the other keys `drop`
+ * `list` with each of `keys` set to `choice`, or without them for null, and without the other keys `drop`
  * names. A choice made again moves to the end, as the 3D view draws the one chosen last.
  */
-const withChoice = (list: Record<string, MaterialChoice> | undefined, key: string, choice: MaterialChoice | null, drop = (other: string) => other === key) => ({
+const withChoice = (list: Record<string, MaterialChoice> | undefined, keys: readonly string[], choice: MaterialChoice | null, drop = (other: string) => keys.includes(other)) => ({
   ...without(list, drop),
-  ...(choice && { [key]: choice }),
+  ...(choice && Object.fromEntries(keys.map((key) => [key, choice]))),
 });
 
 type Props = {
   /** The materials someone chose. What they leave out, the CAD colour decides. */
   materials: Materials;
   onChange: (materials: Materials) => void;
-  /** The CAD colours of the machine and of the selected part, once the 3D view found them. */
+  /** The CAD colours of the machine and of the selected parts, once the 3D view found them. */
   found?: FoundMaterials;
-  /** The path of the selected part, or null. */
-  selected: string | null;
+  /** The paths of the selected parts and sub-assemblies, none inside another. */
+  selected: readonly string[];
+  /** What stands for several of them, such as "6 parts". */
+  selectedName: string;
   /** The copies of each part, from the parts tree. */
   copies: PartCopies;
   /** Hears the paths of the parts in the material under the pointer, to mark them in the 3D view, or none. */
@@ -126,9 +128,9 @@ function MaterialsSkeleton() {
  * have it. Pointing at one marks its parts in the 3D view. A change applies to every part of that
  * colour. With a part selected, a change applies to that part and every copy of it, which the 3D
  * view always draws alike. The choice is saved under the copy it was made on, and replaces one
- * made on another copy.
+ * made on another copy. With several selected, one change applies to them all.
  */
-export function MaterialsSettings({ materials, onChange, found, selected, copies, onPoint, state }: Props) {
+export function MaterialsSettings({ materials, onChange, found, selected, selectedName, copies, onPoint, state }: Props) {
   const [open, setOpen] = useState<string | null>(null);
   // The list goes when a part is selected or the tab changes: nothing stays marked after it.
   useEffect(() => () => onPoint(NO_PATHS), [selected, onPoint]);
@@ -142,16 +144,18 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
     return auto ? { finish: auto.auto, colour: auto.autoColour } : { finish: "paint", colour: cad };
   };
 
-  // With a part selected, Reset takes back only the choices for that part, its copies and the parts inside them.
-  const mine = useMemo(() => (selected === null ? undefined : copies.about(selected)), [copies, selected]);
+  /** The selected ones, one for each design: a choice on it holds for its copies too. */
+  const designs = useMemo(() => [...new Map(selected.map((path) => [copies.of(path)[0], path])).values()], [copies, selected]);
+  // With parts selected, Reset takes back only the choices for those, their copies and the parts inside them.
+  const mine = useMemo(() => (designs.length === 0 ? undefined : copies.about(designs)), [copies, designs]);
   return (
     <Settings
       state={state}
-      reset={t(mine ? "look.materials.resetPart" : "look.materials.reset")}
+      reset={t(!mine ? "look.materials.reset" : selected.length > 1 ? "look.materials.resetParts" : "look.materials.resetPart")}
       chosen={mine ? without(materials.byPart, (key) => !mine(key)) : materials}
       onReset={() => onChange(mine ? tidy({ ...materials, byPart: without(materials.byPart, mine) }) : {})}
     >
-      {selected === null ? (
+      {designs.length === 0 ? (
         <Group label={t("look.materials.title")} info={t("look.materials.info")}>
           {(labelId) =>
             used.length === 0 ? (
@@ -198,7 +202,7 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
                             chosen={choice}
                             cad={entry.colour}
                             guessed={t("look.materials.guessed")}
-                            onChoose={(next) => onChange(tidy({ ...materials, byColour: withChoice(materials.byColour, entry.colour, next) }))}
+                            onChoose={(next) => onChange(tidy({ ...materials, byColour: withChoice(materials.byColour, [entry.colour], next) }))}
                           />
                         </div>
                       )}
@@ -211,15 +215,15 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
         </Group>
       ) : (
         <PartMaterial
-          path={selected}
-          copies={copies.of(selected)}
-          part={copies.isPart(selected)}
-          colours={found?.selected ?? []}
+          paths={designs}
+          several={selected.length > 1 ? selectedName : null}
+          copies={copies}
+          coloursOf={(path) => found?.selected.get(path) ?? []}
           materials={materials}
           colourShows={colourShows}
           onChoose={(next) => {
-            const all = new Set(copies.of(selected));
-            onChange(tidy({ ...materials, byPart: withChoice(materials.byPart, selected, next, (key) => all.has(key)) }));
+            const all = new Set(designs.flatMap((path) => copies.of(path)));
+            onChange(tidy({ ...materials, byPart: withChoice(materials.byPart, designs, next, (key) => all.has(key)) }));
           }}
         />
       )}
@@ -229,43 +233,59 @@ export function MaterialsSettings({ materials, onChange, found, selected, copies
 
 /**
  * The material of the selected part: a choice made on it or a copy, the choice of a sub-assembly
- * that holds it or a copy, or its colour's. `copies` are its copies, itself included.
+ * that holds it or a copy, or its colour's. For parts of several designs (`paths`), or `several` copies
+ * chosen together, it shows the material only when they all have the same one.
  */
 function PartMaterial({
-  path,
-  copies,
-  part,
-  colours,
+  paths,
+  several,
+  copies: all,
+  coloursOf,
   materials,
   colourShows,
   onChoose,
 }: {
-  path: string;
-  copies: string[];
-  part: boolean;
-  colours: string[];
+  paths: readonly string[];
+  /** What stands for several parts, such as "6 parts", or null for one. */
+  several: string | null;
+  copies: PartCopies;
+  /** The CAD colours of one of `paths`. */
+  coloursOf: (path: string) => readonly string[];
   materials: Materials;
   colourShows: (cad: string) => Shown;
   onChoose: (choice: MaterialChoice | null) => void;
 }) {
-  const { own, around } = sourceOf(materials.byPart ?? {}, copies, part);
-  const cad = colours.length === 1 ? colours[0] : undefined;
-  const choice = own ?? around?.choice;
-  const shown: Partial<Shown> = choice ? { finish: choice.finish, colour: choice.colour ?? FINISHES[choice.finish].colour ?? cad } : cad ? colourShows(cad) : {};
+  const found = paths.map((one) => {
+    const colours = coloursOf(one);
+    const cad = colours.length === 1 ? colours[0] : undefined;
+    const { own, around } = sourceOf(materials.byPart ?? {}, all.of(one), all.isPart(one));
+    const choice = own ?? around?.choice;
+    const shown: Partial<Shown> = choice ? { finish: choice.finish, colour: choice.colour ?? FINISHES[choice.finish].colour ?? cad } : cad ? colourShows(cad) : {};
+    return { own, around, shown, cad };
+  });
+  const [path] = paths;
+  const copies = all.of(path);
+  const [{ around }] = found;
+  // The one CAD colour they all have, if any.
+  const cad = found.every((one) => one.cad === found[0].cad) ? found[0].cad : undefined;
+  const alike = found.every(({ shown }) => shown.finish === found[0].shown.finish && shown.colour === found[0].shown.colour);
+  const shown = alike ? found[0].shown : {};
+  const own = alike && found.every((one) => one.own) ? found[0].own : undefined;
   let from = t(cad ? "look.materials.from.colour" : "look.materials.from.colours");
-  if (own) from = copies.length > 1 ? t("look.materials.from.copies", { count: copies.length }) : t("look.materials.from.chosen");
+  if (several !== null) from = own ? t("look.materials.from.these") : "";
+  else if (own) from = copies.length > 1 ? t("look.materials.from.copies", { count: copies.length }) : t("look.materials.from.chosen");
   // A sub-assembly that holds another copy, not this one, is named, so you know where to reset it.
   else if (around) from = path.startsWith(`${around.path}/`) ? t("look.materials.from.assembly") : t("look.materials.from.named", { assembly: around.path.split("/").at(-1)! });
   return (
     <>
-      <Group label={t("look.materials.selected")} info={t("look.materials.selectedInfo")}>
+      <Group label={t(several === null ? "look.materials.selected" : "look.materials.selectedParts")} info={t(several === null ? "look.materials.selectedInfo" : "look.materials.selectedPartsInfo")}>
         {() => (
           // The track's 11 px corner is the picture's 6 px corner plus the 5 px around it. The picture is as tall as the two lines of words, 36 px, so those 5 px are the same above, below and on the left.
           <div className="track flex items-center gap-2.5 p-[5px] pr-3">
             <span aria-hidden style={{ ...(shown.finish && shown.colour ? finishPicture(shown as Shown) : { background: "var(--km-hover)" }), width: 36, height: 36 }} className="tile shrink-0 border" />
             <span className="flex min-w-0 flex-col">
-              <span className="truncate text-[13px] leading-5 font-medium">{path.split("/").at(-1)}</span>
-              <span className="truncate text-xs leading-4 text-muted-foreground">{shown.finish ? `${t(`look.materials.finishes.${shown.finish}`)} · ${from}` : t("look.materials.several")}</span>
+              <span className="truncate text-[13px] leading-5 font-medium">{several ?? path.split("/").at(-1)}</span>
+              <span className="truncate text-xs leading-4 text-muted-foreground">{shown.finish ? [t(`look.materials.finishes.${shown.finish}`), from].filter(Boolean).join(" · ") : t(several === null ? "look.materials.several" : "look.materials.different")}</span>
             </span>
           </div>
         )}

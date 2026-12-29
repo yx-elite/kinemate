@@ -198,8 +198,8 @@ const overlaid = (path: string) => {
 };
 
 /** Presses and lets go of a mouse button in the middle of the 3D view: the main one, or the right one for 2. */
-function click(button = 0) {
-  const pointer = (type: string) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button, clientX: 400, clientY: 300 });
+function click(button = 0, keys: { shiftKey?: boolean } = {}) {
+  const pointer = (type: string) => Object.assign(new Event(type), { pointerId: 1, pointerType: "mouse", isPrimary: true, button, shiftKey: false, ...keys, clientX: 400, clientY: 300 });
   for (const type of ["pointerdown", "pointerup"]) pretend.renderer.domElement.dispatchEvent(pointer(type));
 }
 
@@ -217,7 +217,7 @@ describe("createStage", () => {
     const stage = await staged();
     const told = vi.fn();
     stage.watchView(told);
-    stage.setSelected("Machine/Box");
+    stage.setSelected(["Machine/Box"]);
     play(10);
     const { pictures } = pretend.renderer;
     const before = pictures.length;
@@ -653,6 +653,20 @@ describe("camera poses and fitting a part", () => {
     expect(cut!.at).toBeCloseTo(0.52, 3);
   });
 
+  it("says whether a click adds to what is selected: only with Shift held", async () => {
+    const stage = await staged();
+    stage.viewFrom(VIEWS.front);
+    play(60);
+    const picked = vi.fn();
+    stage.watchPick(picked);
+    click();
+    click(0, { shiftKey: true });
+    expect(picked.mock.calls).toEqual([
+      ["Machine/Box", false],
+      ["Machine/Box", true],
+    ]);
+  });
+
   it("picks what shows in a cut, by a click, the menu or a face, and never what the cut took away", async () => {
     // A cover in front of the machine's box, seen from the front.
     pretend.extras.push({ path: "Machine/Cover", side: 0.4, at: [0, -1.1, 0.5] });
@@ -1011,7 +1025,7 @@ describe("a carried thing that leaves the machine", () => {
 
   it("is marked again once it is back, when it is the selected part", async () => {
     const stage = await withPallet();
-    stage.setSelected("Machine/Pallet");
+    stage.setSelected(["Machine/Pallet"]);
     play(1);
     expect(overlaid("Machine/Pallet")).toHaveLength(1);
     stage.setPlayhead(0.5);
@@ -1255,7 +1269,7 @@ describe("playing a cycle", () => {
     const lift = () => drawn((mesh) => mesh.userData.part === "Machine/Lift");
     const mark = () => drawn((mesh) => mesh.material instanceof MeshMatcapMaterial && mesh.geometry === lift().geometry);
     stage.setMotion(lifting);
-    stage.setSelected("Machine/Lift");
+    stage.setSelected(["Machine/Lift"]);
     play(1);
     const first = mark();
     stage.setPlayhead(1);
@@ -1290,7 +1304,7 @@ describe("playing a cycle", () => {
     stage.setGlass(["Machine/Lift"]);
     play(40);
     // Picked in the parts list while the step sees through it.
-    stage.setSelected("Machine/Lift");
+    stage.setSelected(["Machine/Lift"]);
     play(2);
     stage.setGlass(null);
     play(40);
