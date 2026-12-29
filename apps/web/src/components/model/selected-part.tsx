@@ -26,6 +26,7 @@ import { designName } from "./tree-rows";
  * back. `hidden` says whether it is hidden, also by a sub-assembly it sits in. **Show only** leaves
  * out everything else, and **Show the rest** (`only`) brings it back. **Fit** frames it on the
  * screen, from the side you look from. The three ways to look stand right under the facts, each with its word.
+ * **Select all** beside its copies selects every one of them.
  * Its material is a row of the facts, as **Open in Look** leaves this page. A part says whether
  * it is a fastener, once the fasteners are known, and in the builder's window `onMark` answers it.
  */
@@ -38,6 +39,7 @@ export function SelectedPart({
   only,
   fastener,
   onMark,
+  onCopies,
   onHide,
   onOnly,
   onFit,
@@ -51,6 +53,7 @@ export function SelectedPart({
   only: boolean;
   fastener?: FastenerFacts;
   onMark?: (fastener: boolean) => Promise<unknown>;
+  onCopies: () => void;
   onHide: () => void;
   onOnly: () => void;
   onFit: () => void;
@@ -85,7 +88,14 @@ export function SelectedPart({
               <dt>{t("model.part.type")}</dt>
               <dd className="text-foreground">{found.node.kind === "assembly" ? t("model.part.typeAssembly", { count: found.inside }) : t("model.part.typePart")}</dd>
               <dt>{t("model.part.copies")}</dt>
-              <dd className="text-foreground">{found.copies === 1 ? t("model.part.onlyOne") : t("model.part.oneOf", { all: found.copies })}</dd>
+              <dd className="flex items-center justify-between gap-3 text-foreground">
+                {found.copies === 1 ? t("model.part.onlyOne") : t("model.part.oneOf", { all: found.copies })}
+                {found.copies > 1 && (
+                  <Tool label={t("shortcuts.names.selectCopies")} shortcut="selectCopies" render={<Button variant="link" size="sm" className="-my-[5px] text-(length:--fs-row) text-foreground" onClick={onCopies} />}>
+                    {t("model.part.selectAll")}
+                  </Tool>
+                )}
+              </dd>
               {fastener && found.node.kind === "part" && (
                 <>
                   <dt>{t("model.part.fastener")}</dt>

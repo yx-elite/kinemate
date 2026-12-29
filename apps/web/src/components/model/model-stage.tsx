@@ -8,7 +8,7 @@ import { toast } from "sonner";
 import { AnimatePresence, motion } from "motion/react";
 import dynamic from "next/dynamic";
 import Link from "next/link";
-import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Pencil, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
+import { ArrowDownFromLine, Axis3d, Bolt, Box, Boxes, ChartNoAxesGantt, ChevronDown, ChevronsDownUp, ChevronUp, Clapperboard, Copy, Eye, EyeOff, FileBox, Focus, Fullscreen, Group, ListTree, LoaderCircle, LocateFixed, type LucideIcon, MessageSquarePlus, MonitorX, Move, Palette, Pencil, Scan, ScissorsLineDashed, Search, TriangleAlert } from "lucide-react";
 import { useSearchParams } from "next/navigation";
 import { type CSSProperties, type ReactNode, type Ref, useCallback, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
 import { ActionButton } from "@/components/action-button";
@@ -271,6 +271,7 @@ export function ModelStage({
   /** The parts you hid, on this browser only, for this revision. */
   const hiding = useHiddenParts(`km-hidden:${workspaceId}/${moduleId}/${revision}`, tree?.nodes ?? NO_NODES, groups, history);
   const nodeOf = useMemo(() => new Map((tree?.nodes ?? NO_NODES).map((node) => [node.path, node])), [tree]);
+  const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
   const nameOf = (path: string) => nodeOf.get(path)?.name ?? path;
   /** What stands for the parts at `paths`: the name of one, or how many they are, with those inside sub-assemblies. */
   const wordsOf = useCallback(
@@ -383,6 +384,7 @@ export function ModelStage({
       { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: hidden, onClick: () => view.current?.fitPart(path) },
       { label: t(only ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(only ? null : [path]) },
       ...hideRows([path], { label: t(hidden ? "model.show.show" : "model.show.hide"), icon: hidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle([path]) }),
+      ...copiesRow([path]),
       ...more,
       ...(onPage.length > 0 ? ["line" as const, ...onPage] : []),
       "line",
@@ -499,6 +501,11 @@ export function ModelStage({
     selectAll(next);
     if (page === "model" && next.paths.length > 0 && !chatInTheWay) showDetails();
   };
+  /** Selects every copy of the parts at `paths`, anywhere in the machine, also hidden ones. The tree stays where it is. */
+  const selectCopies = (paths: readonly string[]) => chooseAll({ paths: copies.all(paths), lead: null });
+  /** The menu line for that, while there is a copy to add. Not while a click adds parts to a move. */
+  const copiesRow = (paths: readonly string[]): MenuEntry[] =>
+    !makeMove.draft && copies.more(paths) ? [{ label: t("shortcuts.names.selectCopies"), icon: Group, shortcut: "selectCopies" as const, onClick: () => selectCopies(paths) }] : [];
   /** A click on the model chooses its part, and with Shift (`adds`) adds it or takes it out. Beside the machine it clears everything: no part, no marked group, no chosen step, nothing see-through. With Shift it changes nothing there. */
   const pick = (path: string | null, adds: boolean) => {
     // While you make a move, a click on a part adds it to the move or takes it away.
@@ -554,7 +561,6 @@ export function ModelStage({
   });
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
-  const copies = useMemo(() => partCopies(tree?.nodes ?? NO_NODES), [tree]);
   const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes, fasteners: hiding.fastenerGroup });
   useEffect(() => {
     tookShots.current = showcase.took;
@@ -582,6 +588,7 @@ export function ModelStage({
   const stageHiding: ShownHiding = film.on ? film.shown : hiding;
   const onlyWords = stageHiding.only === null ? "" : wordsOf(stageHiding.only);
   useHideKeys(chosen, stageHiding, film.on, !touring);
+  useShortcut("selectCopies", () => selectCopies(chosen), chosen.length > 0 && !makeMove.draft && !touring);
   useEffect(() => {
     keysForFilm(film.on);
     return () => keysForFilm(false);
@@ -615,6 +622,7 @@ export function ModelStage({
         { label: t("shortcuts.names.fit"), icon: Fullscreen, shortcut: "fit" as const, disabled: allHidden, onClick: fitChosen },
         { label: t(isOnly ? "model.show.rest" : "model.show.only"), icon: Focus, shortcut: "showOnly" as const, disabled: film.on, onClick: () => hiding.showOnly(isOnly ? null : chosen) },
         ...hideRows(chosen, { label: t(allHidden ? "model.show.show" : "model.show.hide"), icon: allHidden ? Eye : EyeOff, shortcut: "hide" as const, onClick: () => hiding.toggle(chosen) }),
+        ...copiesRow(chosen),
         ...(allOnPage.length > 0 ? ["line" as const, ...allOnPage] : []),
         ...(canEdit && shown ? ["line" as const, { label: t("model.menu.addToChat"), icon: MessageSquarePlus, shortcut: "addToChat" as const, onClick: () => addToChat(chosen) }] : []),
       ]
@@ -746,6 +754,7 @@ export function ModelStage({
       only={isOnly}
       fastener={fasteners.factsOf(selected)}
       onMark={canEdit ? (fastener) => fasteners.mark([selected], fastener) : undefined}
+      onCopies={() => selectCopies([selected])}
       onHide={() => hiding.toggle([selected])}
       onOnly={() => hiding.showOnly(isOnly ? null : [selected])}
       onFit={() => view.current?.fitPart(selected)}
@@ -753,7 +762,7 @@ export function ModelStage({
     />
   ));
   const partsTree = tree && revision && (
-    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} drawerOpen={phoneParts} onDrawer={setPhoneParts} away={touring} look={look} change={changeLook} selection={selection} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onSelectAll={makeMove.draft ? undefined : chooseAll} allMenu={allMenu} hintsRest={chosen.length === 0 || isOnly} chosenWords={chosenWords} onlyWords={onlyWords} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} kindOf={kindOf} />
+    <TreePlace nodes={tree.nodes} revision={revision} phone={phone} drawerOpen={phoneParts} onDrawer={setPhoneParts} away={touring} look={look} change={changeLook} selection={selection} onSelect={makeMove.draft ? makeMove.toggle : choosePart} onSelectAll={makeMove.draft ? undefined : chooseAll} allMenu={allMenu} hintsRest={chosen.length === 0 || isOnly} chosenWords={chosenWords} onlyWords={onlyWords} onShow={() => panels.show("parts")} hiding={stageHiding} hideIn={film.on && film.canEdit && <HideIn film={film} />} hideRows={hideRows} handle={treeHandle} fasteners={fasteners} canEdit={canEdit} menuOf={menuOf} copiesRow={copiesRow} kindOf={kindOf} />
   );
   const readingTree = !phone && revision && !tree && (tree === undefined || (job && isLive(job)));
 
@@ -1334,6 +1343,7 @@ function TreePlace({
   fasteners,
   canEdit,
   menuOf,
+  copiesRow,
   kindOf,
 }: {
   nodes: TreeFile["nodes"];
@@ -1369,6 +1379,8 @@ function TreePlace({
   fasteners: Fasteners;
   canEdit: boolean;
   menuOf: (path: string, more?: MenuEntry[]) => MenuEntry[];
+  /** The line that selects every copy of the parts at `paths`, if there are more. */
+  copiesRow: (paths: readonly string[]) => MenuEntry[];
   /** What moves the part at a path, for the small sign on its row. */
   kindOf: ReturnType<typeof moverKinds>;
 }) {
@@ -1434,7 +1446,8 @@ function TreePlace({
     const own = { label: t(hideAll, { count: row.copies }), icon: hidden ? Eye : EyeOff, onClick: () => hiding.toggle?.(row.paths) };
     // The fasteners hide as a group, in the film too, with their own button.
     const hideAllRows = row.fasteners ? (hiding.toggle ? [own] : []) : hideRows(row.paths, own);
-    return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", ...hideAllRows];
+    // Those under this row may not be all: other sub-assemblies can have the same part.
+    return [{ label: t(row.open ? "model.tree.close" : "model.tree.open"), icon: row.open ? ChevronUp : ChevronDown, onClick: () => state.toggle(row) }, ...openAll, ...(row.fasteners ? [] : [copyNumber(row.label)]), "line", ...hideAllRows, ...(row.fasteners ? [] : copiesRow(row.paths.slice(0, 1)))];
   };
   const tree = <PartsTree tree={state} label={t("model.tree.of", { revision })} selected={selection.paths} lead={selection.lead} onSelect={onSelect} onSelectAll={onSelectAll} isHidden={hiding.isHidden} onHide={hiding.toggle} onMenu={(row, at) => setMenu({ row, at })} menuFor={menu?.row.key ?? null} showingOnly={hiding.only !== null} kindOf={kindOf} />;
   const foot = <HiddenFoot hiding={hiding} fasteners={fasteners} canEdit={canEdit} hintsRest={hintsRest} onlyWords={onlyWords} onSelect={onSelect} />;

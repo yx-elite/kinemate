@@ -1248,6 +1248,41 @@ test("Shift and a click select several parts, and every action works on all of t
   await page.keyboard.up("Shift");
 });
 
+test("Select all copies selects every copy of a part in the machine, from its card, its menu and by its keys", { tag: ["@model"] }, async ({ page }) => {
+  const truth = await conveyorTruth();
+  await processed(page, conveyor);
+  await openModel(page);
+  const tree = parts(page).getByRole("list");
+  const one = page.getByRole("region", { name: "Selected part", exact: true });
+  const several = page.getByRole("region", { name: "Selected parts", exact: true });
+  const plates = truth.pallets.map(({ path: pallet }: { path: string }) => `${truth.name}/${pallet}/Pallet Plate 320:1`).sort();
+  const selected = async () => ((await preview(page).getAttribute("data-selected")) ?? "").split("\n").filter(Boolean).sort();
+  const plate = tree.getByRole("button", { name: "Pallet Plate 320:1", exact: true }).first();
+  await tree.getByRole("button", { name: /^Pallet \(SUB\) ×/ }).click();
+  await tree.getByRole("button", { name: `Expand ${truth.pallets[0].path}` }).click();
+
+  // Each plate is in a pallet of its own, and all of them are found.
+  await plate.click();
+  await expect(one).toContainText(`One of ${plates.length}`);
+  await one.getByRole("button", { name: "Select all" }).click();
+  await expect.poll(selected).toEqual(plates);
+  await expect(several.getByRole("listitem")).toHaveText([`1Pallet Plate 320×${plates.length}`]);
+
+  await plate.click();
+  await expect.poll(selected).toHaveLength(1);
+  await page.keyboard.press("ControlOrMeta+Alt+a");
+  await expect.poll(selected).toEqual(plates);
+
+  await plate.click();
+  await plate.click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Select all copies" }).click();
+  await expect.poll(selected).toEqual(plates);
+  // With all of them selected there is no more to add.
+  await plate.click({ button: "right" });
+  await expect(page.getByRole("menuitem", { name: "Fit to screen" })).toBeVisible();
+  await expect(page.getByRole("menuitem", { name: "Select all copies" })).toHaveCount(0);
+});
+
 test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", { tag: ["@model"] }, async ({ page }) => {
   const truth = await conveyorTruth();
   const unit = "Pop-up Unit (SUB):1";

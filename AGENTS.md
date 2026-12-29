@@ -438,7 +438,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       same 4 px corner as its handle, `thumb`: a slim `knob`. `switch-knob` is the knob of a switch.
     - `tree-view`, `tree-edge`, `tree-row`, `tree-hit` and `tree-gone` (`apps/web/src/app/details.css`): the parts tree.
       A row is 24 px high with a 6 px corner, 32 px for a finger, and ends with its amount (`tree-amount`), in whose place its
-      20 px buttons (`tree-act`) show while you point at it. The buttons under the tree are 22 px (`btn-slim`).
+      20 px buttons (`tree-act`) show while you point at it. Its fill starts at the row's own level (`--row-in`), never over the
+      lines of the levels above. The buttons under the tree are 22 px (`btn-slim`).
     - `card-fresh`, `card-fields` and `card-row`, in the same file: what is in the details panel. New content fades in
       softly, a field takes the size of the words beside it, and a row you click fills like `item`. `kinora-note` is the quiet
       fill under a question's answers with what Kinora says to it. The panel's cards

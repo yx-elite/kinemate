@@ -301,7 +301,7 @@ export function PartsTree({
       ) : (
         <div className="relative flex min-h-0 flex-auto flex-col text-(length:--fs-row) pointer-coarse:text-(length:--fs-name)" style={{ "--stuck": `${stuckHigh}px` } as CSSProperties}>
           <ScrollArea viewportRef={setList} className="flex-auto" viewportClassName="tree-view px-1 pb-2.5">
-            <div ref={lines} role="list" aria-label={label} className="relative" style={{ height: rows.length * high }}>
+            <div ref={lines} role="list" aria-label={label} className="relative isolate" style={{ height: rows.length * high }}>
               {gone.map(({ row, at }) => at >= first && at < last && <GoneRow key={`gone:${row.key}`} {...faceOf(row)} at={at} high={high} />)}
               {rows.slice(first, last).map((row, at) => (
                 <Row
@@ -451,6 +451,8 @@ function RowFace({ row, words, kind, hidden }: Face) {
 const arrowOf = (row: TreeRow) => <ChevronRight aria-hidden className={cn("size-3 shrink-0 text-muted-foreground transition-transform", GLIDE_CLASS, row.open && "rotate-90")} />;
 /** The place of a row's arrow, over the start of the row. */
 const arrowAt = (row: TreeRow) => ({ left: ARROW + row.depth * STEP, width: ARROW_WIDE });
+/** Where a row's fill starts: just right of the last guide line. A top row has none. */
+const fillFrom = (row: TreeRow) => ({ "--row-in": `${row.depth === 0 ? 0 : ARROW + 1 + row.depth * STEP}px` }) as CSSProperties;
 const nameAt = (row: TreeRow) => ({ paddingLeft: NAME + row.depth * STEP });
 
 /**
@@ -513,13 +515,13 @@ function Row({
         if (!touching()) onMenu({ x: event.clientX, y: event.clientY });
       }}
       className="tree-row absolute inset-x-0 top-0 [-webkit-touch-callout:none]"
-      style={{ transform: `translateY(${at * high}px)`, height: high }}
+      style={{ ...fillFrom(row), transform: `translateY(${at * high}px)`, height: high }}
     >
       <Guides depth={row.depth} high={high} />
       {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
-          <button type="button" aria-pressed={selected} onClick={(event) => onMany(event) || onSelect(path)} className={shared} style={nameAt(row)}>
+          <button type="button" data-name aria-pressed={selected} onClick={(event) => onMany(event) || onSelect(path)} className={shared} style={nameAt(row)}>
             <RowFace row={row} {...face} />
           </button>
           {row.canOpen && (
@@ -530,7 +532,7 @@ function Row({
         </>
       ) : (
         // A row of copies or fasteners stands for no one part, so a click only opens or closes it.
-        <button type="button" aria-expanded={row.open} aria-pressed={selected || undefined} onClick={(event) => onMany(event) || onToggle(event.altKey)} className={shared} style={nameAt(row)}>
+        <button type="button" aria-expanded={row.open} data-name aria-pressed={selected || undefined} onClick={(event) => onMany(event) || onToggle(event.altKey)} className={shared} style={nameAt(row)}>
           <span className="absolute grid h-full place-items-center" style={arrowAt(row)}>
             {arrowOf(row)}
           </span>
@@ -577,7 +579,7 @@ function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...fac
           onMenu({ x: event.clientX, y: event.clientY });
         }}
         className="tree-row relative size-full"
-        style={{ transform: `translateY(${slid}px)` }}
+        style={{ ...fillFrom(row), transform: `translateY(${slid}px)` }}
       >
         <Guides depth={row.depth} high={high} />
         <button type="button" tabIndex={-1} data-chosen={selected || undefined} onClick={onGo} className="tree-hit flex size-full items-center gap-1.5 pr-2 text-left" style={nameAt(row)}>

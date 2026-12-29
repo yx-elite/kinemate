@@ -404,6 +404,10 @@ of the parts tree selects that part or sub-assembly. Both show the same selectio
   Show only, Fit, Material, the fastener answer, Add motion and Add to chat work on all of them, and one
   Undo takes such a change back. A right-click on one of them opens one menu for all; on another part it selects
   that part alone. One message takes 20 parts at most, and **Add to chat** says so above that.
+- **Select all copies** selects every copy of the selected parts, anywhere in the machine, also hidden ones: in the
+  menu of a part or a row of copies, by ⌥⌘A (Ctrl+Alt+A on Windows), and as **Select all** beside "One of 4" in the panel.
+  Copies are the parts with one `design` in the parts tree (`part-copies.ts`), so two parts that only look alike are not
+  copies.
 - The details panel, called Part here, says what is selected: its name, whether it is a part or a sub-assembly of
   how many parts, how many copies of its design the machine has, and what it sits inside.
 - **Escape**, the close button of a floating card, or a click beside the machine selects nothing. A drag turns

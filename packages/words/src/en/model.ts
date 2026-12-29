@@ -403,6 +403,8 @@ export const model = {
     copies: "Copies",
     onlyOne: "The only one",
     oneOf: "One of {{all}}",
+    // A button beside "One of 4", which selects all 4.
+    selectAll: "Select all",
     // A bolt, a nut or a washer. The answers under it say who said so.
     fastener: "Fastener",
     fasteners: "Fasteners",

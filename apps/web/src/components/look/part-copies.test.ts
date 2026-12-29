@@ -33,6 +33,25 @@ describe("partCopies", () => {
     expect(copies.isPart("Line/Pallet:1/Plate:1")).toBe(true);
   });
 
+  it("finds the copies of several parts, each once", () => {
+    expect(copies.all(["Line/Pallet:2/Plate:1", "Line/Pallet:1/Plate:1", "Line/Frame A:1", "Line/Gone:1"])).toEqual(["Line/Pallet:1/Plate:1", "Line/Pallet:2/Plate:1", "Line/Frame A:1", "Line/Gone:1"]);
+  });
+
+  it("keeps a path the tree doesn't have, also one that reads like a design", () => {
+    const plates = ["Line/Pallet:1/Plate:1", "Line/Pallet:2/Plate:1"];
+    expect(copies.all([plates[0], "#5"])).toEqual([...plates, "#5"]);
+    expect(copies.all(["#5", plates[0]])).toEqual(["#5", ...plates]);
+  });
+
+  it("knows whether there is a copy left to add, and counts those inside a sub-assembly of the list", () => {
+    expect(copies.more(["Line/Pallet:1"])).toBe(true);
+    expect(copies.more(["Line/Pallet:1", "Line/Pallet:2"])).toBe(false);
+    expect(copies.more(["Line/Frame A:1"])).toBe(false);
+    const bolts = ["Line/Frame A:1/Bolt:1", "Line/Frame B:1/Bolt:1"];
+    expect(copies.more(["Line/Pallet:1", ...bolts])).toBe(true);
+    expect(copies.more(["Line/Pallet:1", "Line/Pallet:2", ...bolts])).toBe(false);
+  });
+
   it("resets a part from any copy, whichever copy its choice was made on", () => {
     const mine = copies.about(["Line/Pallet:2/Plate:1"]);
     expect(mine("Line/Pallet:1/Plate:1")).toBe(true);

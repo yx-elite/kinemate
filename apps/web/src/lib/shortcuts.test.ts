@@ -40,6 +40,9 @@ describe("shortcuts", () => {
     expect(pressed(press("T", { ctrlKey: true, shiftKey: true }), "mod+shift+t")).toBe(true);
     expect(pressed(press("t", { ctrlKey: true }), "mod+shift+t")).toBe(false);
     expect(pressed(press("\\", { metaKey: true }), SHORTCUTS.sidePanel.keys)).toBe(true);
+    // With ⌥ a Mac may name the letter it types, and on Windows AltGr types letters of its own.
+    const composed = (key: string, held: object) => ({ ...press(key, { altKey: true, ...held }), code: "KeyA" }) as KeyboardEvent;
+    expect([composed("a", { metaKey: true }), composed("å", { metaKey: true }), composed("ą", { ctrlKey: true }), composed("q", { metaKey: true })].map((event) => pressed(event, "mod+alt+a"))).toEqual([true, true, false, false]);
     expect(pressed(press("Home"), SHORTCUTS.cycleStart.keys)).toBe(true);
     expect(pressed(press("Home", { shiftKey: true }), SHORTCUTS.cycleStart.keys)).toBe(false);
     // "?" needs Shift on some keyboards and not on others.
