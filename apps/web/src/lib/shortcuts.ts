@@ -45,6 +45,7 @@ export const SHORTCUTS = {
   showOnly: { keys: "i", area: "parts" },
   selectSeveral: { keys: "shift+click", area: "parts" },
   addRow: { keys: "mod+click", area: "parts" },
+  selectCopies: { keys: "mod+alt+a", area: "parts" },
   unselect: { keys: "esc", area: "parts" },
 
   play: { keys: "space", area: "timeline" },
@@ -175,7 +176,9 @@ export function pressed(event: KeyboardEvent, way: string) {
   if (held("mod") !== (event.metaKey || event.ctrlKey) || held("alt") !== event.altKey) return false;
   // A sign such as "?" needs Shift on some keyboards and not on others.
   if (/^[a-z0-9]$|^.{2,}$/.test(key) && held("shift") !== event.shiftKey) return false;
-  return event.key.toLowerCase() === (EVENT_KEYS[key] ?? key);
+  if (event.key.toLowerCase() === (EVENT_KEYS[key] ?? key)) return true;
+  // With ⌥ held a Mac may say the letter it would type, such as "å" for A. Windows never gets here: there Ctrl+Alt also types a letter, such as "ą", which is no shortcut.
+  return held("alt") && event.metaKey && !/^[a-z]$/i.test(event.key) && event.code === `Key${key.toUpperCase()}`;
 }
 
 /**

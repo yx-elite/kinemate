@@ -22,10 +22,22 @@
 }
 
 /* A row of the parts tree, 24 px high with a 6 px corner. It fills while you point at it or its menu is open, and rises while
-   its part is the chosen one. Its buttons (`tree-act`) take the place of its amount (`tree-amount`) then. On a touch screen
-   its eye always shows, beside the amount. */
+   its part is the chosen one. The fill starts at the row's own level (`--row-in`), so it never lies over the lines of the
+   levels above. Its buttons (`tree-act`) take the place of its amount (`tree-amount`) then. On a touch screen its eye always
+   shows, beside the amount. */
 @utility tree-row {
-  border-radius: var(--radius-md);
+  isolation: isolate;
+  /* Over the row below, which would cut the focus ring of its buttons. */
+  &:has(:focus-visible) {
+    z-index: 1;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0 0 0 var(--row-in, 0px);
+    z-index: -1;
+    border-radius: var(--radius-md);
+  }
   & .tree-act {
     --item-corner: calc(var(--radius-md) - 1px);
     opacity: 0;
@@ -38,14 +50,18 @@
     margin-left: -6px;
   }
   @media (hover: hover) {
-    &:hover {
+    &:hover::before {
       background-color: var(--km-hover);
     }
   }
-  &[data-menu] {
+  &[data-menu]::before {
     background-color: var(--km-hover);
   }
-  &:has(> [aria-pressed="true"], > [data-chosen]) {
+  &:has(> [data-name]:focus-visible)::before {
+    outline: 2px solid var(--ring);
+    outline-offset: -2px;
+  }
+  &:has(> [aria-pressed="true"], > [data-chosen])::before {
     background-color: var(--fill-raised);
     background-image: var(--sheen-raised);
     box-shadow: var(--shadow-raised);
@@ -68,9 +84,13 @@
   /* Shift and a click selects rows, never the words between them. */
   user-select: none;
   border-radius: var(--radius-md);
-  &:focus-visible {
+  &:focus-visible:not([data-name]) {
     outline: 2px solid var(--ring);
     outline-offset: -2px;
+  }
+  /* The name is as wide as the row, so the row's own fill shows the focus. */
+  &[data-name] {
+    outline: none;
   }
 }
 /* A row that was just closed: it fades out quickly, while the rows below glide up over it. */

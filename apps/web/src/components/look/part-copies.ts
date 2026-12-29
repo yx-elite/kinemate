@@ -8,6 +8,10 @@ import { isUnder, type MaterialChoice, type TreeNode } from "@kinemate/schema";
 export type PartCopies = {
   /** Every copy of the part or sub-assembly at `path`, itself included. */
   of(path: string): string[];
+  /** Every copy of the parts and sub-assemblies at `paths`, each once. */
+  all(paths: readonly string[]): string[];
+  /** Whether those at `paths` have a copy that is not one of them, nor inside one of them. */
+  more(paths: readonly string[]): boolean;
   /**
    * A test for the choices about the parts at `paths`: one made on them or on any copy, and, for a
    * sub-assembly, one made on any part inside it, wherever that part's choice was made.
@@ -27,8 +31,16 @@ export function partCopies(nodes: readonly TreeNode[]): PartCopies {
     if (list) list.push(path);
     else byDesign.set(design, [path]);
   }
+  const of = (path: string) => byDesign.get(designOf.get(path) ?? "") ?? [path];
+  // Each design's list once, so thousands of copies of one screw are added once. A path the tree doesn't have stays itself.
+  const all = (paths: readonly string[]) => [...new Set(paths.map((path) => byDesign.get(designOf.get(path) ?? "") ?? path))].flat();
   return {
-    of: (path) => byDesign.get(designOf.get(path) ?? "") ?? [path],
+    of,
+    all,
+    more(paths) {
+      const own = new Set(paths);
+      return all(paths).some((path) => !isUnder(own, path));
+    },
     about(paths) {
       const own = new Set(paths);
       const designs = new Set(nodes.filter((node) => isUnder(own, node.path)).map((node) => node.design));

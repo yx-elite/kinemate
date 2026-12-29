@@ -27,6 +27,8 @@ export const shortcuts = {
     // A click with a key held. The first one adds a part in the 3D view, and in the parts tree selects all rows up to it.
     selectSeveral: "Select several parts",
     addRow: "Add or remove a row in the parts tree",
+    // Every copy of the selected parts, anywhere in the machine.
+    selectCopies: "Select all copies",
     unselect: "Clear selection",
     play: "Play or pause",
     cycleStart: "Go to start",
