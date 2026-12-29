@@ -260,6 +260,9 @@ going between them never loads the model again (`apps/web/src/components/motion/
 - **A message that can't be sent**, such as while Kinora works in another module, is not lost. It comes back
   into the box with its chips, before what you wrote since (`withSince` in `refs.ts`). An edited one stays
   open in its box. The bar says why. **New chat** waits until a message on its way has arrived.
+- **A message you send before the page knows the chat**, just after it opened or while the helper is slow, waits in the
+  box with Send off, and goes as soon as the page knows whether a chat is there to go on in. Words you change before that
+  wait for you to send them.
 - **The open chat** is a panel, on the right at first (see "The panels" in [viewer.md](viewer.md#the-panels)). It shares
   its place with the details panel: a click on a step brings the step to the front, a message you send brings the chat,
   and their upright names switch between them. Put the chat away with the button at the end of its title, and the bar flows

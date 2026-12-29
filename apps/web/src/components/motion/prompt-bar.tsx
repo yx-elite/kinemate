@@ -162,6 +162,8 @@ type Props = {
   onStop: () => Promise<unknown>;
   /** What holds the box while the AI can't run: its line stands over it and nothing is sent. Your words stay. */
   blocked?: Blocked;
+  /** Words that are sent already and wait until the page knows the chat: Send is off until they go or you change them. */
+  early?: string;
   /** The model and effort of the next run. None before an AI is connected. */
   choice?: AgentChoice;
   onChoice: (change: Partial<AgentChoice>) => void;
@@ -220,7 +222,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blocked, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blocked, early, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
   const text = useDraft(draft);
   const onText = draft.set;
   const ref = useRef<HTMLFormElement>(null);
@@ -392,7 +394,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
     </ScrollArea>
   );
   const send = (
-    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked} className="relative">
+    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked || text === early} className="relative">
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
         <ArrowUp />
       </motion.span>

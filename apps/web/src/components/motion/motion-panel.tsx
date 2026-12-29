@@ -145,6 +145,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const [chips, setChips] = useState<Chosen[]>([]);
   /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
   const [lit, setLit] = useState<number | null>(null);
+  /** The words you sent before the page knew the chat here: they wait in the bar, and go as soon as it does. */
+  const [early, setEarly] = useState<string>();
   const [startError, setStartError] = useState<string>();
   /** The new words of a message you edited, when they couldn't be sent: its box opens again with them. */
   const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
@@ -354,7 +356,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   const send = ({ message: words, find }: { message: string; find: boolean }, edited?: Extract<ChatItem, { kind: "you" }>) => {
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
-    if (followed === undefined || sent || (going && !editing) || (!find && !words)) return;
+    if (followed === undefined) return setEarly(draftStore.get());
+    if (sent || (going && !editing) || (!find && !words)) return;
     // With no AI yet, sending asks for one first. Your words stay in the box.
     if (noAi) return setConnecting({});
     const typed = draftStore.get();
@@ -394,6 +397,17 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       },
     );
   };
+  const known = followed !== undefined;
+  const sendEarly = useEffectEvent((words: string) => {
+    setEarly(undefined);
+    // Words you changed since wait for you to send them.
+    if (draftStore.get() === words) send(messageOf(words));
+  });
+  useEffect(() => {
+    if (!known || early === undefined) return;
+    const soon = setTimeout(() => sendEarly(early));
+    return () => clearTimeout(soon);
+  }, [known, early]);
   const newChat = () => {
     // A new chat counts from 1 again: the chips that wait and your words are numbered anew.
     const settled = settle(chips, [], draftStore.get());
@@ -464,6 +478,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       onSend={() => send(messageOf(draftStore.get()))}
       onStop={run.stop}
       blocked={blocked}
+      early={early}
       choice={noAi ? undefined : choice}
       onChoice={changeChoice}
       skills={skills ?? []}
