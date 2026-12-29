@@ -72,8 +72,10 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const rooms = new Map<RaysPicture["room"], Promise<Texture>>();
   /** Puts the picture that shows on the canvas once more. */
   let again: (() => void) | undefined;
-  /** Kept between `frame()` calls so moving parts update in place. */
-  let kept: { scene: Scene; eye: PerspectiveCamera; aroundKey: string; tone: Tone; brightness: number; width: number; height: number } | undefined;
+  /** The scene the tracer holds, kept between pictures: a camera or a part that moved changes it in place. */
+  let kept: { eye: PerspectiveCamera; aroundKey: string; tone: Tone; brightness: number } | undefined;
+  /** How big the canvas is. */
+  let sized = { width: 0, height: 0 };
 
   const yieldTick = () =>
     new Promise<void>((done) => {
@@ -126,17 +128,14 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   }
 
   /** The scene that `picture` shows, how its light turns into colours, and how bright the lens is. */
-  async function sceneOf(picture: RaysPicture, stopped: () => boolean, synced?: { meshes: Object3D[] }): Promise<{ scene: Scene; tone: Tone; brightness: number }> {
-    const { things, around, room, lit, floor, middle, radius, exposure } = picture;
+  async function sceneOf(picture: RaysPicture, meshes: readonly Object3D[]): Promise<{ scene: Scene; tone: Tone; brightness: number }> {
+    const { around, room, lit, floor, middle, radius, exposure } = picture;
     const scene = new Scene();
-    await copier.ready();
     const ground = { middle: floor, radius };
-    const all: Object3D[] = around.kind === "hall" ? [...things, around.hall] : [...things];
     if (around.kind === "room") {
       scene.add(copier.concrete(studio.stand(ground)));
     }
-    const copied = synced ? synced.meshes : await copier.copy(all, stopped);
-    if (copied.length > 0) scene.add(...copied);
+    if (meshes.length > 0) scene.add(...meshes);
     if (around.kind === "hall") {
       scene.add(...hallLamps(around.middle));
       scene.background = HALL.sky;
@@ -159,19 +158,49 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
     return { scene, tone: "true", brightness };
   }
 
+  /**
+   * Has the tracer hold what `picture` shows. Building its scene stops the page for a quarter of a second, so while the
+   * same things show, only what moved is changed. Null when `stopped`. `copied` is when the copy was done.
+   */
+  async function stand(picture: RaysPicture, stopped: () => boolean) {
+    const { things, around, camera, focus, width, height } = picture;
+    if (sized.width !== width || sized.height !== height) {
+      renderer.setSize(width, height, false);
+      sized = { width, height };
+    }
+    await copier.ready();
+    const { meshes, rebuilt, moved, materialsChanged } = await copier.sync(around.kind === "hall" ? [...things, around.hall] : things, stopped);
+    // The copier has let go of what the tracer holds: a picture that stops here must leave the next one to build it anew.
+    if (rebuilt) kept = undefined;
+    if (stopped()) return null;
+    const copied = performance.now();
+    const aroundKey = aroundKeyOf(picture);
+    if (kept?.aroundKey === aroundKey) {
+      syncEye(kept.eye, camera, focus);
+      tracer.updateCamera();
+      if (materialsChanged) tracer.updateMaterials();
+      if (moved) tracer.updateTransforms();
+      return { ...kept, copied, rebuilt: false };
+    }
+    kept = undefined;
+    const { scene, tone, brightness } = await sceneOf(picture, meshes);
+    if (stopped()) return null;
+    scene.updateMatrixWorld(true);
+    const eye = new PhysicalCamera() as PerspectiveCamera;
+    // The stage frames the machine in the part its panels leave free: `aspect` is of that part, and `view` makes the whole picture of it.
+    syncEye(eye, camera, focus);
+    await tracer.setScene(scene, eye);
+    kept = { eye, aroundKey, tone, brightness };
+    return { ...kept, copied, rebuilt: true };
+  }
+
   return {
     async draw(picture, stopped, shown) {
-      const { camera, focus, width, height } = picture;
       again = undefined;
-      kept = undefined;
-      renderer.setSize(width, height, false);
-      const { scene, tone, brightness } = await sceneOf(picture, stopped);
-      if (stopped()) return;
-      scene.updateMatrixWorld(true);
-      const eye = new PhysicalCamera() as PerspectiveCamera;
-      // The stage frames the machine in the part its panels leave free: `aspect` is of that part, and `view` makes the whole picture of it.
-      syncEye(eye, camera, focus);
-      await tracer.setScene(scene, eye);
+      const stood = await stand(picture, stopped);
+      if (!stood || stopped()) return;
+      const { tone, brightness } = stood;
+      tracer.stableNoise = false;
       let done = false;
       const finished = () => (done = true);
       tracer.addEventListener("complete", finished);
@@ -202,39 +231,10 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
       if (dead) return null;
       if (lost) throw raysLostError(lost);
       const t0 = performance.now();
-      const { things, around, camera, focus, width, height } = picture;
       again = undefined;
-      if (!kept || kept.width !== width || kept.height !== height) renderer.setSize(width, height, false);
-      await copier.ready();
-      const all: Object3D[] = around.kind === "hall" ? [...things, around.hall] : [...things];
-      const { meshes, rebuilt: copyRebuilt, materialsChanged } = await copier.sync(all, stopped);
-      if (stopped()) return null;
-      const tCopy = performance.now();
-
-      const aroundKey = aroundKeyOf(picture);
-      const needsScene = !kept || copyRebuilt || kept.aroundKey !== aroundKey;
-      let tone: Tone;
-      let brightness: number;
-      if (needsScene || !kept) {
-        const built = await sceneOf(picture, stopped, { meshes });
-        if (stopped()) return null;
-        built.scene.updateMatrixWorld(true);
-        const eye = new PhysicalCamera() as PerspectiveCamera;
-        syncEye(eye, camera, focus);
-        await tracer.setScene(built.scene, eye);
-        kept = { scene: built.scene, eye, aroundKey, tone: built.tone, brightness: built.brightness, width, height };
-        tone = built.tone;
-        brightness = built.brightness;
-      } else {
-        kept.width = width;
-        kept.height = height;
-        syncEye(kept.eye, camera, focus);
-        tracer.updateCamera();
-        if (materialsChanged) tracer.updateMaterials();
-        tracer.updateTransforms();
-        tone = kept.tone;
-        brightness = kept.brightness;
-      }
+      const stood = await stand(picture, stopped);
+      if (!stood) return null;
+      const { tone, brightness, copied, rebuilt } = stood;
       // Same noise pattern for each picture, so the denoiser doesn't crawl between them.
       tracer.stableNoise = true;
       const tBuild = performance.now();
@@ -283,12 +283,12 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
         // Copy in the same task as `again()`, before Safari can clear the canvas.
         onDrawn?.(canvas);
         return {
-          copy: tCopy - t0,
-          build: tBuild - tCopy,
+          copy: copied - t0,
+          build: tBuild - copied,
           trace: (denoiseStart ?? tDone) - tBuild,
           denoise: denoiseStart !== undefined ? tDone - denoiseStart : 0,
           total: tDone - t0,
-          rebuilt: needsScene,
+          rebuilt,
         };
       } finally {
         tracer.removeEventListener("complete", finished);

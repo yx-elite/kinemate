@@ -178,12 +178,14 @@ itself, three times (`PASSES` in `rays/index.ts`: 8, 32 and 80 rays a pixel).
 `packages/viewer/src/rays`, is big, so it is a door of its own (`@kinemate/viewer/rays`) that loads only for the Look page or
 a ray traced video. In short:
 
-- **`copy.ts`** copies what shows, for the tracer has a graphics device of its own. For a film (`sync`), it keeps the copied
-  shapes and materials between pictures and updates moving transforms (`updateTransforms`) and fading opacities
-  (`updateMaterials`, for `kmGlass` and `kmFade`) in place, rebuilding the scene tree only when parts hide, show or change
-  material. **`shape.ts`** rounds sharp edges a little, so they catch the light. **`skins.ts`** and **`floor.ts`** turn each
+- **`copy.ts`** copies what shows, for the tracer has a graphics device of its own. It keeps the copied
+  shapes and materials between pictures (`sync`). **`shape.ts`** rounds sharp edges a little, so they catch the light. **`skins.ts`** and **`floor.ts`** turn each
   finish into a surface, with no pictures to load. A brown part is wood when it is long or full of gaps, and cardboard when
   not (`isTimber`).
+- **A scene is kept while the same things show** (`stand` in `rays/index.ts`), for a still and a film alike. Building one stops
+  the page for about 0.27 s, so a camera that moved only gets its new place (`updateCamera`). Parts that moved
+  (`updateTransforms`) and fading opacities (`updateMaterials`, for `kmGlass` and `kmFade`) change in place too. It is built
+  anew when parts hide, show or change material, when the light or background changes, and when a rack of the hall steps out of the camera's way.
 - **`grade.ts`** turns light into colours. A place is graded as a photo; a studio keeps every colour true.
 - **`frame()`** traces one film picture with fixed noise (`stableNoise = true`) so the denoiser doesn't crawl between frames,
   and watches progress events from the tracer and denoiser with a 60 s stall limit (plus `device.lost` and uncaptured GPU
@@ -198,6 +200,7 @@ a ray traced video. In short:
 Measured on an Apple M4 in Chromium on the palletizing cell:
 
 - Still on Look (factory, 1920 × 1000): first picture after 12 s, done after 50 s.
+- The same in a window of 1440 × 900, after a small move of the camera: first picture after 3.6 s, and the page doesn't stop for a new scene (2026-12-29).
 - Video at 1080p in the factory: first picture 10.7 s (4.6 s copy, 0.3 s tree, 5.1 s trace, 0.7 s denoise); after that, 4.3 s a picture at Good (8 rays) and 10.4 s at Best (24 rays), with in-place transform updates taking ~47 ms vs ~284 ms for a rebuild.
 - Video at 1080p in a studio: first picture 8.7 s; after that, 2.3 s at Good and 5.2 s at Best.
 - Video at 4K in the factory: 15.3 s a picture at Good and 40.6 s at Best.

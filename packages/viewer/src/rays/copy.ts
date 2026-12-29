@@ -110,8 +110,8 @@ export function createCopier() {
     return undefined;
   }
 
-  /** Keeps the last scene's meshes and updates transforms and fades in place when the same pieces show. */
-  async function sync(things: readonly Object3D[], stopped: () => boolean): Promise<{ meshes: Mesh[]; rebuilt: boolean; materialsChanged: boolean }> {
+  /** The solids of `things` that show, each where it stands in the scene. Keeps the last scene's meshes and updates transforms and fades in place when the same pieces show. */
+  async function sync(things: readonly Object3D[], stopped: () => boolean): Promise<{ meshes: Mesh[]; rebuilt: boolean; moved: boolean; materialsChanged: boolean }> {
     const used = new Set<string>();
     const pieces: { piece: Mesh; look: Material }[] = [];
     for (const thing of things)
@@ -125,7 +125,7 @@ export function createCopier() {
     const items: { looks: string; shapeKey: string; laid: boolean; plain: boolean; shadow: boolean; opacity?: number; material: Material; piece: Mesh; size: Vector3; stands: Matrix4[]; tints: Color[]; tintsKey: string }[] = [];
     for (const { piece, look } of pieces) {
       await breathe();
-      if (stopped()) return { meshes: [], rebuilt: true, materialsChanged: false };
+      if (stopped()) return { meshes: [], rebuilt: true, moved: false, materialsChanged: false };
       const timber = look instanceof MeshStandardMaterial && boardLike(look.color) && isTimber(piece.geometry);
       // Paint wears off, down to the floor under it.
       const looks = `${looksOf(look)} ${timber} ${look.name === "paint" && ground?.getHex()}`;
@@ -179,6 +179,7 @@ export function createCopier() {
 
     if (same) {
       let meshAt = 0;
+      let moved = false;
       let materialsChanged = false;
       for (const item of items) {
         if (item.laid) {
@@ -191,14 +192,18 @@ export function createCopier() {
           materialsChanged = true;
         }
         if (mesh instanceof InstancedMesh) {
+          const stood = item.stands.every((stand, copy) => stand.elements.every((value, at) => mesh.instanceMatrix.array[copy * 16 + at] === Math.fround(value)));
+          if (stood) continue;
           for (let copy = 0; copy < item.stands.length; copy++) mesh.setMatrixAt(copy, item.stands[copy]!);
           mesh.instanceMatrix.needsUpdate = true;
         } else {
+          if (mesh.matrix.equals(item.stands[0]!)) continue;
           mesh.matrix.copy(item.stands[0]!);
           mesh.matrixWorldNeedsUpdate = true;
         }
+        moved = true;
       }
-      return { meshes: last!.meshes, rebuilt: false, materialsChanged };
+      return { meshes: last!.meshes, rebuilt: false, moved, materialsChanged };
     }
 
     const made: Mesh[] = [];
@@ -219,7 +224,7 @@ export function createCopier() {
     for (const [key, shape] of shapes) if (!used.has(key)) shape.dispose(), shapes.delete(key);
     for (const [key, material] of materials) if (!used.has(key)) material && !floors.has(material) && material.dispose(), materials.delete(key);
     last = { entries, meshes: made };
-    return { meshes: made, rebuilt: true, materialsChanged: false };
+    return { meshes: made, rebuilt: true, moved: false, materialsChanged: false };
   }
 
   return {
@@ -231,11 +236,6 @@ export function createCopier() {
     /** `shape`, which lies in the scene as it is, of bare concrete. */
     concrete: (shape: BufferGeometry) => floorOf(plainShape(shape, new Vector3(1, 1, 1)), floors.of(), [new Matrix4()])[0]!,
     sync,
-    /** The solids of `things` that show, each where it stands in the scene. A copy that `stopped` has only some of them. */
-    async copy(things: readonly Object3D[], stopped: () => boolean): Promise<Mesh[]> {
-      last = undefined;
-      return (await sync(things, stopped)).meshes;
-    },
     dispose() {
       last = undefined;
       for (const shape of shapes.values()) shape.dispose();
