@@ -405,9 +405,16 @@ test("a renamed module's tab takes the new name, and a deleted module's tab clos
 
 test("with more tabs than fit, the row scrolls and lists every tab", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
   const names = ["Infeed", "Outfeed", "Lift", "Gripper", "Labeller", "Packer", "Wrapper", "Sorter", "Buffer", "Turner"];
+  const widths = () => row(page).getByRole("tab").evaluateAll((tabs) => [...new Set(tabs.map((each) => Math.round(each.getBoundingClientRect().width)))]);
   await page.setViewportSize({ width: 900, height: 700 });
   await openTabs(page, baseURL!, "win32", ...names);
   await expect(row(page).getByRole("tab")).toHaveCount(10);
+  // All tabs are as wide as each other: the least width here, and their full one in a wide window.
+  await expect.poll(widths).toEqual([84]);
+  await page.setViewportSize({ width: 2400, height: 700 });
+  await expect.poll(widths).toEqual([200]);
+  await page.setViewportSize({ width: 900, height: 700 });
+  await expect.poll(widths).toEqual([84]);
   const strip = row(page).getByRole("tablist");
   const inSight = async (name: string) => {
     const [box, around] = [(await tab(page, name).boundingBox())!, (await strip.boundingBox())!];
