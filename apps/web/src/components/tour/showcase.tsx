@@ -15,13 +15,10 @@ import { useFullScreen } from "@/hooks/use-full-screen";
 import { EASE_FLUID } from "@/lib/glide";
 import { keyText } from "@/lib/shortcuts";
 import { CalloutWords, CaptionWords, CinemaWords, useArrive } from "./tour-words";
+import { TOUR_LOOKS, tourPlaying } from "./tour-meta";
 import type { TourFrame, TourPlayer } from "./use-tour";
 
-/** Whether a tour plays: it takes Escape, Space and the arrows for itself. */
-export const tourPlaying = () => document.querySelector("[data-tour-plays]") !== null;
-
-/** The three looks of a tour on screen, in the order you pick one. */
-export const TOUR_LOOKS: readonly TourLook[] = ["cinema", "caption", "callout"];
+export { TOUR_LOOKS, tourPlaying };
 const tourLooks = () => TOUR_LOOKS.map((value) => ({ value, label: t(`tour.looks.${value}`) }));
 
 /** How long the controls stay after the pointer stops, in ms. */

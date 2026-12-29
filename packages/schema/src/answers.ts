@@ -140,6 +140,29 @@ export const SearchIndex = z.object({
 });
 export type SearchIndex = z.infer<typeof SearchIndex>;
 
+/** One module's id and name, for the desktop tab strip. */
+export const TabModule = z.object({
+  id: z.string(),
+  name: z.string(),
+});
+export type TabModule = z.infer<typeof TabModule>;
+
+/** One workspace as the desktop tab strip checks it: names and problems only, no revision or mtime scans. */
+export const TabWorkspace = z.object({
+  id: z.uuid(),
+  name: z.string(),
+  modules: z.array(TabModule),
+  broken: z.array(BrokenModule),
+  problem: z.string().nullable(),
+});
+export type TabWorkspace = z.infer<typeof TabWorkspace>;
+
+/** Only the workspaces currently open in desktop tabs, so navigation never scans every recent workspace. */
+export const TabWorkspaces = z.object({
+  workspaces: z.array(TabWorkspace),
+});
+export type TabWorkspaces = z.infer<typeof TabWorkspaces>;
+
 /**
  * A job of one module, as its screens show it. A finished job leaves the list: its result is in the
  * cache. A failed one stays, with its reason and the worker's last log lines, until it runs again.

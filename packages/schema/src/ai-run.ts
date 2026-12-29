@@ -277,8 +277,13 @@ export type Proposal = z.infer<typeof Proposal>;
 export function proposalProblems(proposal: { belts: Pick<Belt, "id" | "on" | "speed">[]; groups: Group[]; stations?: Pick<Station, "name">[]; cycle: LinkedStep[] }): Said[] {
   const problems: Said[] = [];
   const copies = proposal.groups.flatMap((group) => (group.kind === "carried" ? (group.copies ?? []).map((copy) => ({ ...copy, of: group.id })) : []));
-  const ids = [...proposal.belts, ...proposal.groups, ...copies, ...proposal.cycle].map((found) => found.id);
-  for (const id of new Set(ids.filter((id, at) => ids.indexOf(id) !== at))) problems.push(say("motion.problems.nameTwice", { name: id }));
+  const seenIds = new Set<string>();
+  const twice = new Set<string>();
+  for (const { id } of [...proposal.belts, ...proposal.groups, ...copies, ...proposal.cycle]) {
+    if (seenIds.has(id)) twice.add(id);
+    else seenIds.add(id);
+  }
+  for (const id of twice) problems.push(say("motion.problems.nameTwice", { name: id }));
   for (const { id } of [...proposal.belts, ...proposal.groups, ...copies].filter(({ id }) => id === GROUND || id === AWAY)) problems.push(say("motion.problems.nameKept", { name: id }));
   const belts = new Map(proposal.belts.map((belt) => [belt.id, belt]));
   const movers = new Map(proposal.groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const])));
@@ -344,9 +349,34 @@ const AT_ONCE = 1e-9;
 /** Two moves of one group at the same time, in the cycle's order: the group can't go two ways at once. Other groups may move together. */
 function movesAtOnce(cycle: readonly LinkedStep[]): Said[] {
   const { times } = timing(cycle);
-  const moves = cycle.filter((found) => found.do === "move");
-  const meet = (a: StepTime, b: StepTime) => a.start < b.end - AT_ONCE && b.start < a.end - AT_ONCE;
-  return moves.flatMap((a, at) => moves.slice(at + 1).flatMap((b) => (b.group === a.group && meet(times.get(a.id)!, times.get(b.id)!) ? [say("motion.problems.movesAtOnce", { one: a.id, other: b.id, group: a.group })] : [])));
+  type TimedMove = { id: string; order: number; start: number; end: number };
+  const byGroup = new Map<string, TimedMove[]>();
+  for (const [order, found] of cycle.entries()) {
+    if (found.do !== "move") continue;
+    const { start, end } = times.get(found.id)!;
+    const list = byGroup.get(found.group);
+    const item = { id: found.id, order, start, end };
+    if (list) list.push(item);
+    else byGroup.set(found.group, [item]);
+  }
+  const pairs: { first: number; second: number; one: string; other: string; group: string }[] = [];
+  for (const [group, moves] of byGroup) {
+    if (moves.length < 2) continue;
+    moves.sort((a, b) => a.start - b.start || a.order - b.order);
+    let active: TimedMove[] = [];
+    for (const current of moves) {
+      active = active.filter((prev) => current.start < prev.end - AT_ONCE);
+      for (const prev of active) {
+        if (prev.start < current.end - AT_ONCE) {
+          const [a, b] = prev.order < current.order ? [prev, current] : [current, prev];
+          pairs.push({ first: a.order, second: b.order, one: a.id, other: b.id, group });
+        }
+      }
+      active.push(current);
+    }
+  }
+  pairs.sort((a, b) => a.first - b.first || a.second - b.second);
+  return pairs.map(({ one, other, group }) => say("motion.problems.movesAtOnce", { one, other, group }));
 }
 
 /** What the checks need of a step: its name, its start rule, its time, and what it moves, runs or passes. The motion file's steps have these too. */
@@ -354,12 +384,18 @@ type LinkedStep = { id: string; start: Start; time: number } & ({ do: "move"; gr
 
 /** A loop in `before`, which gives what each name points at, as the names around it, or undefined. */
 function loopIn(before: ReadonlyMap<string, string | undefined>): string[] | undefined {
+  const safe = new Set<string>();
   for (const first of before.keys()) {
+    if (safe.has(first)) continue;
     const seen: string[] = [];
-    for (let at: string | undefined = first; at !== undefined; at = before.get(at)) {
-      if (seen.includes(at)) return [...seen.slice(seen.indexOf(at)), at];
+    const index = new Map<string, number>();
+    for (let at: string | undefined = first; at !== undefined && !safe.has(at); at = before.get(at)) {
+      const start = index.get(at);
+      if (start !== undefined) return [...seen.slice(start), at];
+      index.set(at, seen.length);
       seen.push(at);
     }
+    for (const name of seen) safe.add(name);
   }
   return undefined;
 }

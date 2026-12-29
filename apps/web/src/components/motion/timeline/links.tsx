@@ -25,13 +25,17 @@ export type LinkMap = {
   sizes: Sizes;
 };
 
+/** Vertical pixel slice currently visible (plus buffer), for culling offscreen links while keeping spanning lines. */
+export type ViewY = { top: number; bottom: number };
+
 /** The line that starts step `id`, or null for one on the same row, off the chart, or out of what is drawn. */
-function linkTo(map: LinkMap, id: string): (LinkShape & { hue: Hue }) | null {
+export function linkTo(map: LinkMap, id: string, viewY?: ViewY): (LinkShape & { hue: Hue }) | null {
   const step = map.steps.get(id);
   const before = step && waitsFor(step.start);
   const [from, to] = [before === undefined ? undefined : map.places.get(before), map.places.get(id)];
   const [first, second] = [before === undefined ? undefined : map.times.get(before), map.times.get(id)];
   if (!step || !from || !to || !first || !second || Math.abs(from.y - to.y) < 1) return null;
+  if (viewY && (Math.max(from.y, to.y) < viewY.top || Math.min(from.y, to.y) > viewY.bottom)) return null;
   const { perSecond, from: left, to: right } = map.scale;
   const xOf = (seconds: number) => placeOf(seconds, perSecond);
   if (xOf(Math.max(first.end, second.end)) < left || xOf(Math.min(first.start, second.start)) > right) return null;
@@ -42,8 +46,8 @@ function linkTo(map: LinkMap, id: string): (LinkShape & { hue: Hue }) | null {
 type Kind = "chosen" | "pointed" | "chain" | "all" | "live";
 
 /** One line, and with `lit` the small light that runs along it to the step it starts, a short bright part and a longer faint tail. */
-function Link({ map, id, kind, lit }: { map: LinkMap; id: string; kind: Kind; lit: boolean }) {
-  const link = linkTo(map, id);
+function Link({ map, id, kind, lit, viewY }: { map: LinkMap; id: string; kind: Kind; lit: boolean; viewY?: ViewY }) {
+  const link = linkTo(map, id, viewY);
   if (!link) return null;
   const takes = Math.max(LIGHT.least, Math.min(LIGHT.most, link.long / LIGHT.speed));
   const light = (tail: number, shows: number) => <path d={link.d} className="tl-light" style={{ "--tail": `${tail}px`, "--shows": shows, "--takes": `${takes.toFixed(2)}s` } as CSSProperties} />;
@@ -65,19 +69,19 @@ const around = (map: LinkMap, id: string) => [id, ...(map.after.get(id) ?? [])];
  * The lines from a step to the ones that wait for it: those of the step you chose, all along the
  * critical path when it is on (`chain`), and every line with `all`.
  */
-export const Links = memo(function Links({ map, selected, chain, all }: { map: LinkMap; selected: string | null; chain?: ReadonlySet<string>; all: boolean }) {
+export const Links = memo(function Links({ map, selected, chain, all, viewY }: { map: LinkMap; selected: string | null; chain?: ReadonlySet<string>; all: boolean; viewY?: ViewY }) {
   const chosen = new Set(selected === null ? [] : around(map, selected));
   const onChain = [...(chain ?? [])].filter((id) => !chosen.has(id));
   const others = all ? [...map.places.keys()].filter((id) => !chosen.has(id) && !chain?.has(id)) : [];
   return (
     <>
       {others.map((id) => (
-        <Link key={id} map={map} id={id} kind="all" lit={false} />
+        <Link key={id} map={map} id={id} kind="all" lit={false} viewY={viewY} />
       ))}
       {onChain.map((id) => (
-        <Link key={id} map={map} id={id} kind="chain" lit={false} />
+        <Link key={id} map={map} id={id} kind="chain" lit={false} viewY={viewY} />
       ))}
-      {/* A step you just chose: the light goes along its lines twice, also while nothing plays. */}
+      {/* A step you just chose: the light goes along its lines twice, also while nothing plays. Never culled on scroll so the light doesn't replay. */}
       <g key={selected} data-fresh="">
         {[...chosen].map((id) => (
           <Link key={id} map={map} id={id} kind="chosen" lit />

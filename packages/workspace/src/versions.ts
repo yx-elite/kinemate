@@ -2,14 +2,14 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { type BrokenVersion, NoteFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
+import { type BrokenVersion, LookFile, MotionFile, NoteFile, OldLookFile, PlacementFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
 import { NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { makeModuleFolder } from "./fs/create-new.ts";
 import { exists } from "./fs/exists.ts";
 import { listRecords, moveToNextNumberedFolder, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
-import { readJson } from "./fs/read-json.ts";
+import { parseJsonText, readJson, readJsonText } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
-import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { formatJson, writeJsonSafely } from "./fs/write-json-safely.ts";
 import { recordEvent } from "./history.ts";
 import { assertStillMine, type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
 import { type Machine, readMachine, writeMachineCopy } from "./machine.ts";
@@ -62,15 +62,52 @@ export async function saveVersion(held: HeldLock, note?: string): Promise<SaveRe
   return { kind: "saved", version: { ...withId(id, saved), ...(note ? { note } : {}) } };
 }
 
+/** Reads a file as UTF-8 text within the JSON size limit, or null when missing. */
+const readTextOrNull = async (file: string): Promise<string | null> => (await readJsonText(file)) ?? null;
+
+/** How many older candidate versions `versionLike` checks at once after checking the newest alone. */
+const VERSION_CHECK_BATCH = 4;
+
 /**
  * The newest of `versions` that keeps the module just as `machine` on `revision`. Only a full version
  * can. A version whose files can't be read is no match: it must not stop a save or the list.
+ * Checks the newest candidate alone first (the usual hit right after a save or restore), then older
+ * candidates in parallel batches. Each version's files are read at most once: equal formatted JSON
+ * bytes are a fast-path "yes" (skipping Zod parsing), and unequal bytes parse the text already read.
  */
 export async function versionLike(paths: ModulePaths, versions: Version[], revision: string, machine: Machine): Promise<Version | undefined> {
-  for (const version of versions) {
-    if (!version.full || version.revision !== revision) continue;
-    const kept = await readMachine(paths.version(version.id)).catch(() => undefined);
-    if (isDeepStrictEqual(kept, machine)) return version;
+  const candidates = versions.filter((version) => version.full && version.revision === revision);
+  if (candidates.length === 0) return undefined;
+  const expected = {
+    motion: machine.motion ? formatJson(machine.motion) : null,
+    look: formatJson(machine.look),
+    placement: formatJson(machine.placement),
+  };
+  const matches = async (version: Version): Promise<boolean> => {
+    const files = paths.version(version.id);
+    try {
+      const [motionText, lookText, placementText] = await Promise.all([readTextOrNull(files.motion), readTextOrNull(files.look), readTextOrNull(files.placement)]);
+      if (motionText === expected.motion && lookText === expected.look && placementText === expected.placement) return true;
+      const motion = motionText === null ? null : motionText === expected.motion ? machine.motion : parseJsonText(files.motion, MotionFile, motionText);
+      const look = lookText === null ? ({ format: 1 } as const) : lookText === expected.look ? machine.look : parseJsonText(files.look, LookFile, lookText);
+      let placement: Machine["placement"];
+      if (placementText === expected.placement) placement = machine.placement;
+      else if (placementText !== null) placement = parseJsonText(files.placement, PlacementFile, placementText);
+      else {
+        const old = lookText === null ? undefined : parseJsonText(files.look, OldLookFile, lookText);
+        placement = old?.up ? { format: 1, up: old.up } : { format: 1 };
+      }
+      return isDeepStrictEqual({ motion, look, placement }, machine);
+    } catch {
+      return false;
+    }
+  };
+  if (await matches(candidates[0])) return candidates[0];
+  for (let i = 1; i < candidates.length; i += VERSION_CHECK_BATCH) {
+    const batch = candidates.slice(i, i + VERSION_CHECK_BATCH);
+    const results = await Promise.all(batch.map(matches));
+    const hit = results.indexOf(true);
+    if (hit !== -1) return batch[hit];
   }
   return undefined;
 }

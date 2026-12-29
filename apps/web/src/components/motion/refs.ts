@@ -77,6 +77,23 @@ export function withSince(message: { chips: readonly Chosen[]; draft: string }, 
 /** A number written in words, such as "@2". */
 export const MENTION = /@(\d{1,2})(?!\d)/g;
 
+/** Single-pass early-exit match over `named`: collects at most `limit` prefix matches and `limit` substring matches. */
+export function topMatches<Named extends { name: string }>(named: readonly Named[], asked: string, limit: number): Named[] {
+  if (limit <= 0) return [];
+  const starts: Named[] = [];
+  const contains: Named[] = [];
+  for (const one of named) {
+    const lower = one.name.toLowerCase();
+    if (lower.startsWith(asked)) {
+      starts.push(one);
+      if (starts.length >= limit) return starts;
+    } else if (contains.length < limit && lower.includes(asked)) {
+      contains.push(one);
+    }
+  }
+  return starts.length === 0 ? contains.slice(0, limit) : [...starts, ...contains].slice(0, limit);
+}
+
 /** The paths of the parts a numbered thing stands for: the part itself, or the parts of its belt or group. */
 export function pathsOf(ref: { path: string } | { mover: string }, motion: Pick<MotionFile, "belts" | "groups"> | null | undefined): readonly string[] {
   if ("path" in ref) return [ref.path];

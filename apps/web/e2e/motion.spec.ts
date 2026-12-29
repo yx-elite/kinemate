@@ -1034,6 +1034,35 @@ test("a bar you drag past another row's step moves its row, and is saved where y
   await page.mouse.move(top.x + 6 + top.width, ruler.y + ruler.height / 2, { steps: 3 });
   await page.mouse.up();
   await savedMotion((motion) => !("first" in motion.steps.find((step) => step.id === "top-run")!.start));
+
+  // A quick drag that lets go before the next animation frame still saves its final place, and cancels its pending preview frame.
+  const lowBar = (await dock.getByRole("group", { name: "Steps on the timeline" }).getByRole("button", { name: /^Bottom belt runs/ }).boundingBox())!;
+  const ly = lowBar.y + lowBar.height / 2;
+  await page.mouse.move(lowBar.x + 6, ly);
+  await page.evaluate(() => {
+    const held = new Map<number, FrameRequestCallback>();
+    const rawRaf = window.requestAnimationFrame.bind(window);
+    const rawCancel = window.cancelAnimationFrame.bind(window);
+    let nextId = 1_000_000;
+    window.requestAnimationFrame = (cb: FrameRequestCallback) => {
+      const id = nextId++;
+      held.set(id, cb);
+      return id;
+    };
+    window.cancelAnimationFrame = (id: number) => {
+      if (!held.delete(id)) rawCancel(id);
+    };
+    (window as unknown as { __releaseDragRaf: () => void }).__releaseDragRaf = () => {
+      window.requestAnimationFrame = rawRaf;
+      window.cancelAnimationFrame = rawCancel;
+      for (const cb of held.values()) rawRaf(cb);
+    };
+  });
+  await page.mouse.down();
+  await page.mouse.move(lowBar.x + 6 + lowBar.width, ly);
+  await page.mouse.up();
+  await page.evaluate(() => (window as unknown as { __releaseDragRaf: () => void }).__releaseDragRaf());
+  await savedMotion((motion) => JSON.stringify(motion.steps.find((step) => step.id === "low-run")!.start) !== JSON.stringify({ first: true, wait: 0.2 }));
 });
 
 test("a drag that would move one group two ways at the same time is refused, and the motion stays as saved", { tag: ["@motion"] }, async ({ page }) => {
@@ -2803,6 +2832,65 @@ test("the keyboard alone reaches the message box and sends, and Escape shuts a c
   await expect(motion).toBeVisible();
   await page.keyboard.press("Escape");
   await expect(motion).toBeHidden();
+});
+
+test("the chat stays at the bottom while fast lines stream in, and stays put once you scroll up", { tag: ["@chat"] }, async ({ page }) => {
+  let batch = 0;
+  let releaseStream!: () => void;
+  const waitStream = new Promise<void>((resolve) => (releaseStream = resolve));
+  let releaseMore!: () => void;
+  const waitMore = new Promise<void>((resolve) => (releaseMore = resolve));
+  const run = { id: "fast-stream", startedAt: new Date().toISOString(), hint: "Explain each part.", ended: false };
+  const line = (n: number) => `Fast line ${n}: the stopper rises, holds the pallet, and drops back once the conveyor clears.`;
+  await page.route("**/ai/runs/current*", async (route) => {
+    batch++;
+    if (batch === 1) {
+      await route.fulfill({ json: { run, events: [{ type: "turn", at: 0, message: "Explain each part.", find: false }], next: 1 } });
+      return;
+    }
+    if (batch === 2) await waitStream;
+    if (batch <= 25) {
+      await new Promise((resolve) => setTimeout(resolve, 12));
+      await route.fulfill({ json: { run, events: [{ type: "text", at: batch * 0.01, text: line(batch) }], next: batch } });
+      return;
+    }
+    if (batch === 26) {
+      await waitMore;
+      const tail = Array.from({ length: 5 }, (_, i) => ({ type: "text", at: (26 + i) * 0.01, text: line(26 + i) }));
+      await route.fulfill({ json: { run, events: tail, next: 31 } });
+      return;
+    }
+    if (batch === 27) {
+      await route.fulfill({ json: { run: { ...run, ended: true }, events: [{ type: "end", at: 1, end: "done", seconds: 1 }], next: 32 } });
+      return;
+    }
+    await new Promise(() => {});
+  });
+
+  await onMotion(page);
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  const motion = card(page);
+  await expect(motion).toBeVisible();
+  releaseStream();
+  await expect(steps(motion)).toContainText("Fast line 25:", { timeout: 15_000 });
+
+  const gap = () =>
+    motion.evaluate((el) => {
+      const box = el.querySelector<HTMLElement>("[data-fade-top], [data-fade-bottom], .scroll-fade");
+      return box ? box.scrollHeight - box.scrollTop - box.clientHeight : -1;
+    });
+  await expect.poll(gap).toBeLessThanOrEqual(4);
+
+  // Scrolling up lets go of the bottom, so more incoming lines keep the reader's place.
+  const stayedAt = await motion.evaluate((el) => {
+    const box = el.querySelector<HTMLElement>("[data-fade-top], [data-fade-bottom], .scroll-fade")!;
+    box.scrollTop = 0;
+    return box.scrollTop;
+  });
+  expect(stayedAt).toBe(0);
+  releaseMore();
+  await expect(steps(motion)).toContainText("Fast line 30:", { timeout: 15_000 });
+  expect(await gap()).toBeGreaterThan(100);
 });
 
 // Costs real money: your own Claude Code, signed in, finds what moves on the test conveyor through

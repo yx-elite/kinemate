@@ -445,6 +445,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
         ? { ...grab.step, time: Number(Math.max(NUDGE, Math.round((was.end - was.start + dx / grab.perSecond) / NUDGE) * NUDGE).toFixed(2)), by: "you", guess: undefined }
         : { ...grab.step, start: startAt(motion.steps, base.times, grab.step.id, was.start + dx / grab.perSecond, SNAP / grab.perSecond), by: "you" };
       if (next.guess === undefined) delete next.guess;
+      if (grab.last && grab.last.time === next.time && sameStart(grab.last.start, next.start)) return;
       grab.last = next;
       onDrag(next, false);
     },
@@ -652,7 +653,7 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
                 return <span key={`was:${was.id}`} aria-hidden data-was={was.id} className="bar-was pointer-events-none absolute" style={{ top: line.top + top, height, left: px(was.start), width: longOf(was.start, was.end, perSecond) }} />;
               })}
               <svg aria-hidden className="pointer-events-none absolute top-0 left-0 z-[2] overflow-visible" width={1} height={1}>
-                <Links map={map} selected={selected} chain={chainOn ? chain : undefined} all={linksOn} />
+                <Links map={map} selected={selected} chain={chainOn ? chain : undefined} all={linksOn} viewY={linksOn || chainOn ? { top: rowsAt.top - MORE_ROWS, bottom: rowsAt.top + rowsAt.tall + MORE_ROWS } : undefined} />
                 <PointedLinks map={map} store={pointed} selected={selected} />
                 {player.playing && <LiveLinks map={map} phase={phase} selected={selected} />}
               </svg>
@@ -689,6 +690,9 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
 
 const NO_STEPS: readonly MotionStep[] = [];
 const NO_ROUNDS = { rounds: [], roundNow: -1, roundDone: 0 };
+
+const sameStart = (a: MotionStep["start"], b: MotionStep["start"]): boolean =>
+  a.wait === b.wait && (("first" in a && "first" in b) || ("after" in a && "after" in b && a.after === b.after) || ("with" in a && "with" in b && a.with === b.with));
 
 /**
  * The lines to draw: those there now, and those that just went, each still after the line it stood

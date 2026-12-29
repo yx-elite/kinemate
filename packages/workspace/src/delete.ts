@@ -7,7 +7,7 @@ import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { isWorkspaceFolder, modulePaths, workspacePaths } from "./paths.ts";
-import { idOnList } from "./recent.ts";
+import { forgetWorkspacePath, idOnList } from "./recent.ts";
 import { forgetDeleted } from "./settings-store.ts";
 import { moveToTrash } from "./trash.ts";
 
@@ -33,11 +33,13 @@ export async function deleteWorkspace(root: string, id: string, options: { perma
     try {
       await removeHidden(hidden);
     } finally {
+      forgetWorkspacePath(root);
       await forgetDeleted(id);
     }
     return;
   }
   await moveToTrash(root);
+  forgetWorkspacePath(root);
   await forgetDeleted(id);
 }
 

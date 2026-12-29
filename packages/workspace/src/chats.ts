@@ -3,6 +3,7 @@ import path from "node:path";
 import { type Chat, ChatHead, type ChatListed, ModuleFile, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError, NotAWorkspaceError } from "./errors.ts";
+import { fileCache } from "./fs/file-cache.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
@@ -73,6 +74,9 @@ export async function aboutModuleNow(root: string, moduleId: string): Promise<(c
   return ({ moduleMadeAt }) => !module || !moduleMadeAt || moduleMadeAt === module.createdAt;
 }
 
+/** Per-file chat summaries cached by file stamp so listing chats doesn't re-parse unchanged JSONL history. */
+const chatSummaryCache = fileCache<ChatListed>("kinemate.chats.summary", 256);
+
 /** The module's chats on this computer, newest first, by their first lines. */
 export async function listChats(workspaceId: string, moduleId: string): Promise<ChatListed[]> {
   if (nameProblem(workspaceId) || nameProblem(moduleId)) return [];
@@ -81,11 +85,15 @@ export async function listChats(workspaceId: string, moduleId: string): Promise<
     names.map(async (name) => {
       const id = name.endsWith(".jsonl") ? name.slice(0, -".jsonl".length) : "";
       const file = chatFile(workspaceId, moduleId, id);
-      const [head, ...events] = file ? await readJsonLines(file, z.unknown()) : [];
-      const parsed = ChatHead.safeParse(head);
-      if (!parsed.success) return [];
-      const ended = endedOf(events.flatMap((event) => RunEvent.safeParse(event).data ?? []));
-      return [{ ...listedHead(id, parsed.data), ...(ended && { ended }) }];
+      if (!file) return [];
+      const summary = await chatSummaryCache.read(file, async () => {
+        const [head, ...events] = await readJsonLines(file, z.unknown());
+        const parsed = ChatHead.safeParse(head);
+        if (!parsed.success) return undefined;
+        const ended = endedOf(events.flatMap((event) => RunEvent.safeParse(event).data ?? []));
+        return { ...listedHead(id, parsed.data), ...(ended && { ended }) };
+      });
+      return summary ? [summary] : [];
     }),
   );
   const root = await findWorkspacePath(workspaceId).catch(() => undefined);
@@ -108,6 +116,7 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
   if (!file) throw new ChatNotFoundError();
   try {
     await retryWhileBusy(() => rm(file));
+    chatSummaryCache.delete(file);
   } catch (error) {
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ChatNotFoundError();
     throw error;

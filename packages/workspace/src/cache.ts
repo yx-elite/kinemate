@@ -1,14 +1,16 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, open, rm, stat } from "node:fs/promises";
+import { mkdir, open, rm } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, type Shape, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { InvalidFileError } from "./errors.ts";
+import { fileCache, type FileStamp, sameStamp, statStamp } from "./fs/file-cache.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
 import { readFolder } from "./fs/read-folder.ts";
-import { type FileSchema, readJson } from "./fs/read-json.ts";
-import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
+import { type FileSchema, readJson, readJsonWithText } from "./fs/read-json.ts";
+import { formatJson } from "./fs/write-json-safely.ts";
+import { assertStillMine, type HeldLock, writeAsBuilder, writeTextAsBuilder } from "./lock/lock.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 
 /** The files in a revision's cache folder, each with its shape. */
@@ -23,10 +25,15 @@ type CacheShape<K extends CacheKind> = z.infer<(typeof CACHE_FILES)[K]["shape"]>
 /** The damaged cache files already reported, so a screen that asks again and again doesn't fill the log. */
 const reported = new Set<string>();
 
+/** Bounded LRU caches for large JSON cache files (`parts.json` and `tree.json`), expiring after 3 min idle. `model.json` always reads fresh. */
+const CACHE_IDLE_MS = 3 * 60_000;
+const partsCache = fileCache<PartsFile>("kinemate.cache.parts", 2, { idleMs: CACHE_IDLE_MS });
+const treeCache = fileCache<{ data: TreeFile; text: string }>("kinemate.cache.tree", 4, { idleMs: CACHE_IDLE_MS });
+
 /** A cache file, or undefined when it is missing or damaged: cut short, or of another shape. A file a newer Kinemate wrote still fails. */
-async function readCacheFile<S extends FileSchema>(file: string, shape: S): Promise<z.infer<S> | undefined> {
+async function readCacheFile<S extends FileSchema>(file: string, shape: S): Promise<{ data: z.infer<S>; text: string } | undefined> {
   try {
-    return await readJson(file, shape);
+    return await readJsonWithText(file, shape);
   } catch (error) {
     if (!(error instanceof InvalidFileError)) throw error;
     if (!reported.has(file)) console.error("Kinemate can't read a cache file, so it counts as missing and is made again:", error.message);
@@ -35,26 +42,47 @@ async function readCacheFile<S extends FileSchema>(file: string, shape: S): Prom
   }
 }
 
+const matchesRevision = (revision: RevisionFile | undefined, found: { sha256: string; recipe: number } | undefined): boolean =>
+  Boolean(revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE);
+
 /**
  * Reads one cache file of revision `revisionId`. Null when it is missing, when it can't be read, or
  * when it was made from another STEP file or by another recipe, such as after someone copied
  * folders by hand. Then it is made again: a cache file only repeats what the STEP file holds.
  */
 export async function readCache<K extends CacheKind>(root: string, moduleId: string, revisionId: string, kind: K): Promise<CacheShape<K> | null> {
-  const { shape, file } = CACHE_FILES[kind];
-  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), readCacheFile(modulePaths(root, moduleId).revisionCache(revisionId)[file], shape)]);
-  const current = revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE;
-  return current ? (found as CacheShape<K>) : null;
+  const target = modulePaths(root, moduleId).revisionCache(revisionId)[CACHE_FILES[kind].file];
+  const load =
+    kind === "parts"
+      ? partsCache.read(target, async () => (await readCacheFile(target, PartsFile))?.data)
+      : kind === "tree"
+        ? treeCache.read(target, () => readCacheFile(target, TreeFile)).then((entry) => entry?.data)
+        : readCacheFile(target, ModelFile).then((entry) => entry?.data);
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), load]);
+  return matchesRevision(revision, found) ? (found as CacheShape<K>) : null;
+}
+
+/**
+ * Like `readCache` for `tree`, returning the validated JSON text directly from cache so HTTP routes
+ * don't re-stringify a multi-MB tree on every request. Null when missing, damaged, or stale.
+ */
+export async function readCacheText(root: string, moduleId: string, revisionId: string, kind: "tree"): Promise<string | null> {
+  const target = modulePaths(root, moduleId).revisionCache(revisionId)[CACHE_FILES[kind].file];
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), treeCache.read(target, () => readCacheFile(target, TreeFile))]);
+  return matchesRevision(revision, found?.data) ? found!.text : null;
 }
 
 /**
  * Saves a cache file of revision `revisionId`, for the builder, in one step. It is written without
  * spaces, because a part list can be tens of MB and only Kinemate reads it. Fails with
- * `LockLostError` after a takeover.
+ * `LockLostError` after a takeover. Pass `{ checked: true }` only when `data` was just parsed
+ * against its shape and never mutated, to skip a duplicate multi-MB Zod pass.
  */
-export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>): Promise<void> {
+export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>, { checked = false }: { checked?: boolean } = {}): Promise<void> {
   const { shape, file } = CACHE_FILES[kind];
-  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file], shape, data, { compact: true });
+  const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file];
+  if (checked) await writeTextAsBuilder(held, target, formatJson(data, true));
+  else await writeAsBuilder(held, target, shape, data, { compact: true });
 }
 
 /**
@@ -63,8 +91,8 @@ export async function publishCache<K extends CacheKind>(held: HeldLock, revision
  */
 export type PartCounts = { placed: number; skipped: number; size: [number, number, number] | null };
 
-/** The counts of each part list read so far, by its path, with the size and time of the file they came from. */
-const counted = new Map<string, { bytes: number; changed: number; counts: PartCounts | null }>();
+/** The counts of each part list read so far, by its path, with the file stamp they came from. */
+const counted = new Map<string, { stamp: FileStamp; counts: PartCounts | null }>();
 
 /**
  * A shape this many times longer than its volume spreads is damaged. A STEP file can hold a face or an edge that runs off for
@@ -102,13 +130,13 @@ function sizeOf({ parts, shapes }: PartsFile): PartCounts["size"] {
  */
 export async function readPartCounts(root: string, moduleId: string, revisionId: string): Promise<PartCounts | null> {
   const file = modulePaths(root, moduleId).revisionCache(revisionId).parts;
-  const found = await stat(file).catch(() => undefined);
-  if (!found) return null;
+  const stamp = await statStamp(file).catch(() => undefined);
+  if (!stamp) return null;
   const known = counted.get(file);
-  if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.counts;
+  if (known && sameStamp(known.stamp, stamp)) return known.counts;
   const parts = await readCache(root, moduleId, revisionId, "parts");
   const counts = parts && { placed: parts.parts.length, skipped: parts.skipped.length, size: sizeOf(parts) };
-  counted.set(file, { bytes: found.size, changed: found.mtimeMs, counts });
+  counted.set(file, { stamp, counts });
   return counts;
 }
 

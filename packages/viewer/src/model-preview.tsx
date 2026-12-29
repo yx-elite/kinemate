@@ -32,7 +32,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure" | "saveRays"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "snapshotBlob" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure" | "saveRays"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -234,8 +234,12 @@ export function ModelPreview({
 }) {
   const box = useRef<HTMLDivElement>(null);
   const stage = useRef<Stage>(null);
-  const [shown, setShown] = useState<{ src: string; state: PreviewState; drawings?: number; detail?: "far" | "full" }>({ src, state: "loading" });
-  const state = shown.src === src ? shown.state : "loading";
+  const [target, setTarget] = useState({ src, far, triangles, token: 0 });
+  if (target.src !== src || target.far !== far || target.triangles !== triangles) {
+    setTarget({ src, far, triangles, token: target.token + 1 });
+  }
+  const [shown, setShown] = useState<{ token: number; state: PreviewState; drawings?: number; detail?: "far" | "full" }>({ token: -1, state: "loading" });
+  const state = shown.token === target.token ? shown.state : "loading";
   const darkAtStart = useRef(dark);
   const [turns, setTurns] = useState(false);
   /** The floor plan the floor and the factory stand around, in mm along X and Y, such as "1200×400". */
@@ -281,6 +285,7 @@ export function ModelPreview({
     floorUnder: (point) => stage.current?.floorUnder(point) ?? null,
     middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
     snapshots: (shots, width, format) => stage.current?.snapshots(shots, width, format) ?? [],
+    snapshotBlob: (shot, width, format) => stage.current?.snapshotBlob(shot, width, format) ?? Promise.resolve(null),
     shotPicture: (shot, width) => stage.current?.shotPicture(shot, width),
     film: (width, height, options) => stage.current?.film(width, height, options) ?? null,
     fitPart: (path) => stage.current?.fitPart(path),
@@ -456,29 +461,30 @@ export function ModelPreview({
     return () => stage.current?.watchSquare();
   }, [onSquare]);
 
+  const { src: loadSrc, far: loadFar, triangles: loadTriangles, token: loadToken } = target;
   useEffect(() => {
     let live = true;
     const made = stage.current;
     const show = (detail: "far" | "full") => (model: { drawings: number }) => {
-      if (live) setShown({ src, state: "ready", detail, ...model });
+      if (live) setShown({ token: loadToken, state: "ready", detail, ...model });
       return true;
     };
     (async () => {
       if (!made) throw new Error("This browser can't draw 3D.");
       // A far copy that can't be opened is no reason to stop: the full model may still open.
-      const first = far !== undefined && (await made.load(far).then(show("far"), () => false));
+      const first = loadFar !== undefined && (await made.load(loadFar).then(show("far"), () => false));
       // A newer model took this one's place meanwhile: its own load must not be pushed aside.
       if (!live) return;
-      if (first && made.plain && triangles > MOST_WITHOUT_CHIP) return;
+      if (first && made.plain && loadTriangles > MOST_WITHOUT_CHIP) return;
       // And a full model that can't be opened leaves the far copy on the stage.
-      await made.load(src, first).then(show("full"), (error) => {
+      await made.load(loadSrc, first).then(show("full"), (error) => {
         if (!first) throw error;
       });
-    })().catch(() => live && setShown({ src, state: "failed" }));
+    })().catch(() => live && setShown({ token: loadToken, state: "failed" }));
     return () => {
       live = false;
     };
-  }, [src, far, triangles]);
+  }, [loadSrc, loadFar, loadTriangles, loadToken]);
 
   useEffect(() => onState?.(state), [state, onState]);
 

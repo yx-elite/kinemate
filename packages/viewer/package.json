@@ -4,6 +4,9 @@
   "version": "0.1.0",
   "private": true,
   "type": "module",
+  "sideEffects": [
+    "./src/picking.ts"
+  ],
   "exports": {
     ".": "./src/index.ts",
     "./rays": "./src/rays/index.ts"
