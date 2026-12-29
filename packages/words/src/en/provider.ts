@@ -131,4 +131,20 @@ export const provider = {
   // On the first start: what the AI you picked still needs.
   nextStep: "Next step",
   howToInstall: "How to install",
+  howToUpdate: "How to update",
+  // The dialog that lists every AI over the 3D view. `name` is the button that opens it.
+  connect: {
+    name: "Connect AI",
+    title: "Which AI runs {{agent}}?",
+    about: "Use one you already have.",
+    later: "Change it later in Settings",
+  },
+  // One line over the chat's box while the AI can't run.
+  stopped: {
+    missing: "{{program}} is not installed",
+    "signed-out": "{{program}} is signed out",
+    "too-old": "{{program}} needs an update",
+    // You clicked Sign in, and the sign-in page is open in the browser.
+    signingIn: "Finish in your browser",
+  },
 } as const;

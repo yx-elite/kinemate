@@ -30,7 +30,11 @@ export const chat = {
   start: {
     name: "About {{agent}}",
     title: "Set up motion",
-    about: "{{agent}} looks through the parts and assemblies to find what slides, turns or carries. It asks you when it isn't sure, and the camera follows its work. You can also ask about the model.",
+    about: "{{agent}} finds what moves on this machine.",
+    // The same line before an AI is connected.
+    connect: "Connect an AI and {{agent}} finds what moves.",
+    // After either line: the way that needs no AI, the button "Add motion".
+    byHand: "Or add motion yourself.",
     // Shows when you point at the button "Detect motion". Your message is what stands in the chat's box.
     hint: "Includes your message as a hint",
     // `engine` is the name of an AI, such as "Claude" or "Codex".

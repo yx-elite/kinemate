@@ -12,6 +12,7 @@ import { Button } from "@/components/ui/button";
 import { itemClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import type { Blocked } from "@/components/provider/ai-line";
 import { useVoice } from "@/components/voice/use-voice";
 import { drawn } from "@/lib/drawn";
 import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
@@ -159,8 +160,10 @@ type Props = {
   error?: string;
   onSend: () => void;
   onStop: () => Promise<unknown>;
-  /** The model and effort of the next run. */
-  choice: AgentChoice;
+  /** What holds the box while the AI can't run: its line stands over it and nothing is sent. Your words stay. */
+  blocked?: Blocked;
+  /** The model and effort of the next run. None before an AI is connected. */
+  choice?: AgentChoice;
   onChoice: (change: Partial<AgentChoice>) => void;
   /** The skills / lists. */
   skills: readonly Skill[];
@@ -217,7 +220,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blocked, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
   const text = useDraft(draft);
   const onText = draft.set;
   const ref = useRef<HTMLFormElement>(null);
@@ -327,7 +330,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, cho
     if (busy) {
       setStopping(true);
       onStop().catch(sayWhyNotSent).finally(() => setStopping(false));
-    } else onSend();
+    } else if (!blocked) onSend();
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
     if (live) return;
@@ -389,7 +392,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, cho
     </ScrollArea>
   );
   const send = (
-    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty} className="relative">
+    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked} className="relative">
       <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
         <ArrowUp />
       </motion.span>
@@ -418,17 +421,19 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, cho
       </Popover>
     </>
   );
-  const choiceMenu = (
+  const choiceMenu = choice && (
     <div className="flex min-w-0 items-center">
       <ChoiceMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
       <AskMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
     </div>
   );
   const strip = (className: string) => voice.recording !== null && <VoiceStrip started={voice.recording} level={voice.level} onCancel={voice.cancel} onDone={voice.done} className={className} />;
+  // The dock says why it can't send once you use it, not over the machine all the time.
+  const tucked = blocked ? dock && (wide || blocked.stays) && blocked.line : note;
   const above = (
     <>
       <AnimatePresence>
-        {note && !listing && (
+        {tucked && !listing && (
           <motion.div
             key="note"
             initial={{ y: "100%", opacity: 0 }}
@@ -437,7 +442,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, cho
             transition={still ? { duration: 0 } : { duration: 0.36, ease: EASE_FLUID }}
             className={cn("absolute inset-x-3 bottom-full -mb-3 px-3 pt-2.5 pb-[22px]", dock ? "menu" : "pane")}
           >
-            {note}
+            {tucked}
           </motion.div>
         )}
       </AnimatePresence>
@@ -469,9 +474,10 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, cho
   if (!dock) {
     return (
       <div className="flex flex-col gap-1.5">
+        {blocked && <div className="pr-1.5 pl-3.5">{blocked.line}</div>}
         <div className="relative" {...focusMoves}>
           {above}
-          <form ref={ref} aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 px-2 pt-2.5 pb-1.5" onClick={toBox}>
+          <form ref={ref} aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 pt-2.5 pr-1.5 pb-1.5 pl-2" onClick={toBox}>
             <div className="flex flex-col gap-2 px-1.5">
               {chips}
               {words}

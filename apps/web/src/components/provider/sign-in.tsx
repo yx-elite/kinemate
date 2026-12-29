@@ -19,7 +19,7 @@ type Shown = SignInState | { state: "starting" } | { state: "unreachable"; messa
  * Signs in with one click. The helper starts your own Claude Code's sign-in, which opens your
  * browser, and the screen waits until it ends. Signed in, `onSignedIn` runs the ticks again.
  */
-function useSignIn(onSignedIn: () => void) {
+export function useSignIn(onSignedIn: () => void) {
   const [shown, setShown] = useState<Shown>({ state: "idle" });
   // A closed menu stops asking. The sign-in itself goes on, and Sign in finds it again.
   const mounted = useRef(true);
@@ -58,7 +58,7 @@ function useSignIn(onSignedIn: () => void) {
 }
 
 /** A short note on how the last sign-in ended, or nothing. */
-function endNote(shown: Shown): string | null {
+export function endNote(shown: Shown): string | null {
   if (shown.state === "unreachable") return shown.message;
   if (shown.state !== "done") return null;
   if (shown.ended === "timed-out") return t("provider.signIn.timedOut");

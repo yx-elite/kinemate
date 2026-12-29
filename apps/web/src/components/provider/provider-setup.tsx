@@ -22,15 +22,15 @@ import { fixOf, infoOf, PROVIDERS, type ProviderId, type ProviderInfo } from "./
 import { useProviders } from "./use-providers";
 
 /**
- * Picking the AI that runs Kinora on the welcome page. Every AI on this computer is looked at at once, so the list is
- * ready before you get to it. Once the step shows (`active`), the first on the list that works is picked and tested,
+ * Picking the AI that runs Kinora, on the welcome page and in the list over a machine. Every AI on this computer is looked at at once, so the list is
+ * ready before you get to it. Once the step shows (`active`), the first on the list that works, or `start`, is picked and tested,
  * without waiting for the slower ones further down. Picking a ready AI starts its ticks with its own sign-in. One that
  * isn't ready shows its next step instead (Sign in, or how to install it) and Check again, which starts its ticks. An
  * AI that takes an API key offers that way too, and starts the ticks when you check the key; a key that passes is kept
  * in the keychain. Nothing is chosen until `keep`, which saves the AI whose ticks passed.
  */
-export function useProviderSetup(active: boolean) {
-  const [picked, setPicked] = useState<ProviderId | null>(null);
+export function useProviderSetup(active: boolean, start?: ProviderId) {
+  const [picked, setPicked] = useState<ProviderId | null>(start ?? null);
   const checks = useProviderChecks();
   const { entries, refresh } = useProviders(null);
   // Until you pick one, the first AI that works, or the first on the list for its next step.
@@ -80,10 +80,8 @@ export function useProviderSetup(active: boolean) {
  * whether it works, or the one thing it needs. An API key is offered only to one that needs something: the others can take
  * one later, in Settings. While Continue saves (`saving`), all of it waits, so the AI saved is the one on screen.
  */
-export function ProviderPicks({ setup: { id, info, status, entries, checks, choose, checkAgain, keyFor, openKey }, saving }: { setup: ReturnType<typeof useProviderSetup>; saving: boolean }) {
-  const stopped = stoppedBy(checks.list?.ticks);
-  const problem = stopped ?? (status?.state === "problem" && !checks.list ? status.check : undefined);
-  const typing = !!id && keyFor === id;
+export function ProviderPicks({ setup, saving }: { setup: ReturnType<typeof useProviderSetup>; saving: boolean }) {
+  const { id, info, entries, choose } = setup;
   return (
     <fieldset disabled={saving} className="flex min-w-0 flex-col items-center">
       <RadioGroup aria-label={t("provider.name")} value={id ?? ""} onValueChange={(next) => choose(next as ProviderId)} disabled={saving} className="flex gap-2">
@@ -99,6 +97,24 @@ export function ProviderPicks({ setup: { id, info, status, entries, checks, choo
       </RadioGroup>
       <div className="mt-6 min-h-12 w-full">
         <p className="text-sm leading-6 font-medium">{info?.name}</p>
+        <PickedNeeds setup={setup} />
+      </div>
+    </fieldset>
+  );
+}
+
+/**
+ * How the AI you picked is doing: that its test runs or passed, or its next step, with the key field for one that takes a
+ * key. `beside` is for a list, under the AI's own row: the row says how the test goes, the words start under its name, and
+ * the install command shows at once.
+ */
+export function PickedNeeds({ setup: { id, info, status, checks, checkAgain, keyFor, openKey }, beside = false }: { setup: ReturnType<typeof useProviderSetup>; beside?: boolean }) {
+  const stopped = stoppedBy(checks.list?.ticks);
+  const problem = stopped ?? (status?.state === "problem" && !checks.list ? status.check : undefined);
+  const typing = !!id && keyFor === id;
+  return (
+    <div className={cn(beside && "pr-2 pl-10")}>
+      {!beside && (
         <Reveal show={!problem && !(typing && !checks.list)}>
           <p role="status" className="flex h-6 items-center justify-center gap-1.5 text-[13px] text-muted-foreground">
             {checks.passed ? (
@@ -114,21 +130,23 @@ export function ProviderPicks({ setup: { id, info, status, entries, checks, choo
             )}
           </p>
         </Reveal>
-        <Reveal show={!!info && !!problem && !typing}>{info && problem && <NextStep key={info.id} info={info} problem={problem} again={t(stopped ? "common.tryAgain" : "provider.checkAgain")} onCheck={stopped ? () => void checks.retry(stopped.step) : checkAgain} />}</Reveal>
-        {info?.key && <KeyWay key={info.id} keyOf={info.key} checks={checks} offer={!!problem} open={typing} onOpen={() => openKey(info.id)} problem={typing ? stopped : undefined} />}
-      </div>
-    </fieldset>
+      )}
+      <Reveal show={!!info && !!problem && !typing}>{info && problem && <NextStep key={info.id} info={info} problem={problem} beside={beside} again={t(stopped ? "common.tryAgain" : "provider.checkAgain")} onCheck={stopped ? () => void checks.retry(stopped.step) : checkAgain} />}</Reveal>
+      {info?.key && <KeyWay key={info.id} keyOf={info.key} checks={checks} offer={!!problem} open={typing} beside={beside} onOpen={() => openKey(info.id)} problem={typing ? stopped : undefined} />}
+    </div>
   );
 }
 
 /** What an AI that isn't ready needs: why, then Sign in, or how to install it behind "How to install", and Check again. */
-function NextStep({ info, problem, again, onCheck }: { info: ProviderInfo; problem: CheckProblem; again: string; onCheck: () => void }) {
+function NextStep({ info, problem, beside, again, onCheck }: { info: ProviderInfo; problem: CheckProblem; beside: boolean; again: string; onCheck: () => void }) {
   const windows = useWindows();
   const [open, setOpen] = useState(false);
-  const folded = problem.problem === "missing" && !open;
+  // In a list, the AI's row says these two already.
+  const said = beside && (problem.problem === "missing" || problem.problem === "signed-out");
+  const folded = problem.problem === "missing" && !open && !beside;
   return (
-    <div role="group" aria-label={t("provider.nextStep")} className="flex flex-col items-center gap-3 pb-1 [&>div]:justify-center">
-      <p className="text-[13px] leading-6 text-balance text-muted-foreground">{problem.message}</p>
+    <div role="group" aria-label={t("provider.nextStep")} className={cn("flex flex-col pb-1", beside ? "items-start gap-2 pt-2" : "items-center gap-3 [&>div]:justify-center")}>
+      {!said && <p className="text-[13px] leading-6 text-balance text-muted-foreground">{problem.message}</p>}
       {folded ? (
         <Button variant="raised" size="sm" onClick={() => setOpen(true)}>
           {t("provider.howToInstall")}
@@ -141,7 +159,7 @@ function NextStep({ info, problem, again, onCheck }: { info: ProviderInfo; probl
 }
 
 /** The other way for an AI that takes one: a quiet line that opens the key field, which then starts the ticks. `problem` is what stopped them. */
-function KeyWay({ keyOf, checks, offer, open, onOpen, problem }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks>; offer: boolean; open: boolean; onOpen: () => void; problem?: CheckProblem }) {
+function KeyWay({ keyOf, checks, offer, open, beside, onOpen, problem }: { keyOf: NonNullable<ProviderInfo["key"]>; checks: ReturnType<typeof useProviderChecks>; offer: boolean; open: boolean; beside: boolean; onOpen: () => void; problem?: CheckProblem }) {
   const input = useRef<HTMLInputElement>(null);
   const field = useKeyField(keyOf, checks, { save: false });
   return (
@@ -150,7 +168,7 @@ function KeyWay({ keyOf, checks, offer, open, onOpen, problem }: { keyOf: NonNul
         <Button
           variant="link"
           size="sm"
-          className="mt-1.5"
+          className={beside ? "-ml-2.5" : "mt-1.5"}
           onClick={() => {
             onOpen();
             checks.reset();
@@ -165,7 +183,7 @@ function KeyWay({ keyOf, checks, offer, open, onOpen, problem }: { keyOf: NonNul
           <ApiKeyField {...field} error={field.error ?? problem?.message} inputRef={input} />
           {!field.error && !problem && <p className="text-xs text-muted-foreground">{t("provider.key.kept")}</p>}
           {problem?.fix && "href" in problem.fix && (
-            <a href={problem.fix.href} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "link", size: "sm" }), "self-center")}>
+            <a href={problem.fix.href} target="_blank" rel="noreferrer" className={cn(buttonVariants({ variant: "link", size: "sm" }), beside ? "-ml-2.5 self-start" : "self-center")}>
               {problem.fix.label}
             </a>
           )}

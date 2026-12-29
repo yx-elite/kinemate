@@ -12,7 +12,7 @@ export const aTurn = () => new Promise<void>((resolve) => setImmediate(resolve))
  */
 export async function openPage<T>(use: () => T) {
   const window = Object.assign(new EventTarget(), { HTMLIFrameElement: class {} });
-  const document = Object.assign(new EventTarget(), { nodeType: 9, defaultView: window, visibilityState: "visible" });
+  const document = Object.assign(new EventTarget(), { nodeType: 9, defaultView: window, documentElement: { lang: "en" }, visibilityState: "visible" });
   for (const [name, value] of Object.entries({ window, document, IS_REACT_ACT_ENVIRONMENT: true })) vi.stubGlobal(name, value);
   const { createRoot } = await import("react-dom/client");
   const root = createRoot(Object.assign(new EventTarget(), { nodeType: 1, tagName: "DIV", ownerDocument: document }) as unknown as HTMLElement);

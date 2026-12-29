@@ -4,7 +4,7 @@ import type { MotionFile } from "@kinemate/schema";
 import { expect, type Page, test } from "@playwright/test";
 import { ask, choose, freshLine, openAndBuild, ready, sourceCard, stillBox } from "./helpers";
 import { machineFiles, makeMachine, script } from "./motion-page";
-import { changeSettings, freshAi } from "./provider";
+import { freshAi } from "./provider";
 
 // The compare page, with the test cell and the same cell after a designer's changes: a longer gantry beam and a
 // gripper plate with a new shape, an arm drawn at the other end of its turn, a bracket that is gone and a new sensor.
@@ -102,15 +102,12 @@ test("Kinora answers one question of the compare page: her answer waits for your
   const ask = swing.getByRole("button", { name: "Ask Kinora", exact: true });
   const chosen = (name: string) => expect(swing.getByRole("radio", { name })).toBeChecked();
 
-  // No AI yet: only the way to one.
+  // No AI yet: only the way to one, which opens over the machine.
   await row(page, "Swing clamp").click();
-  await expect(swing.getByRole("link", { name: "Connect an AI to ask Kinora" })).toBeVisible();
   await expect(ask).toHaveCount(0);
-
-  await changeSettings({ provider: { kind: "claude-code" } });
-  await page.reload();
-  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  await row(page, "Swing clamp").click();
+  await swing.getByRole("button", { name: "Connect an AI to ask Kinora" }).click();
+  await page.getByRole("dialog", { name: "Which AI runs Kinora?" }).getByRole("button", { name: "Use Claude Code" }).click();
+  await expect(ask).toBeEnabled();
   await script([{ hang: true }]);
   await ask.click();
   await expect(note).toContainText("Kinora is checking the change");
