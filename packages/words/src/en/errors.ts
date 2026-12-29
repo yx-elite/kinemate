@@ -69,4 +69,12 @@ export const errors = {
   badAnswer: "Kinemate's answer couldn't be read. Reload the page, then try again.",
   uploadCut: "Kinemate stopped answering during the upload. Check that it is running, then import the file again.",
   uploadCancelled: "The upload was cancelled.",
+  // A file that Kinemate downloads, such as a speech model or a sample machine.
+  download: {
+    cannotReach: "Kinemate can't reach the download. Check your internet connection, then try again.",
+    serverAnswered: "The download server answered {{status}}. Try again later.",
+    // Both are numbers of bytes.
+    stoppedShort: "The download stopped short: {{done}} of {{size}} bytes came. Try again.",
+    wrongFile: "The downloaded file is not the one Kinemate expects, so it was deleted. Try again.",
+  },
 } as const;

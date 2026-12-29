@@ -1013,7 +1013,13 @@
     "noAnswer": "Kinemate 没有响应。请确认它正在运行，然后重试。",
     "badAnswer": "无法读取 Kinemate 的响应。请重新加载页面，然后重试。",
     "uploadCut": "上传过程中 Kinemate 停止了响应。请确认它正在运行，然后重新导入文件。",
-    "uploadCancelled": "上传已取消。"
+    "uploadCancelled": "上传已取消。",
+    "download": {
+      "cannotReach": "Kinemate 无法连接下载服务器。检查网络连接，然后重试。",
+      "serverAnswered": "下载服务器返回了 {{status}}。请稍后重试。",
+      "stoppedShort": "下载提前中断：只收到 {{done}} / {{size}} 字节。请重试。",
+      "wrongFile": "下载的文件与预期不符，已删除。请重试。"
+    }
   },
   "home": {
     "description": "用 AI 为 STEP 文件制作设备动画。",
@@ -2578,10 +2584,6 @@
       "noText": "语音服务有响应，但没有返回文字。"
     },
     "download": {
-      "cannotReach": "Kinemate 无法连接下载服务器。检查网络连接，然后重试。",
-      "serverAnswered": "下载服务器返回了 {{status}}。请稍后重试。",
-      "stoppedShort": "下载提前中断：只收到 {{done}} / {{size}} 字节。请重试。",
-      "wrongFile": "下载的文件与预期不符，已删除。请重试。",
       "failed": "下载失败，请重试。"
     }
   },

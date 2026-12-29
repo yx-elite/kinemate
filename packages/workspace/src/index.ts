@@ -5,6 +5,7 @@ export { aboutModuleNow, chatFolder, type ChatWriter, continueChat, deleteChat, 
 export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readCacheText, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
+export { type Download, DownloadError, downloadFile, PART } from "./download.ts";
 export * from "./errors.ts";
 export { readJson } from "./fs/read-json.ts";
 export { removeScratch } from "./fs/remove-scratch.ts";

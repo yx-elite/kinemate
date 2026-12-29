@@ -1,8 +1,8 @@
 import { deleteSecret, readSecret, saveSecret, type Secret } from "@kinemate/ai";
 import type { CloudSpeech, SpeechState } from "@kinemate/schema";
-import { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isReady, SPEECH_MODELS, SpeechError, speechModel, unloadModel, warmModel } from "@kinemate/speech";
+import { deleteModelFiles, downloadModel, fetchPauseFinder, installedModels, isReady, SPEECH_MODELS, speechModel, unloadModel, warmModel } from "@kinemate/speech";
 import { type Said, say, t, told } from "@kinemate/words";
-import { KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
+import { DownloadError, KinemateError, loadSettings, saveVoice } from "@kinemate/workspace";
 import { inKeychain } from "./in-keychain";
 
 /** The keychain entry of each cloud service's key. */
@@ -73,8 +73,8 @@ export function startDownload(id: string): void {
     })
     .catch((error: unknown) => {
       if (going.controller.signal.aborted) return;
-      if (!(error instanceof SpeechError)) console.error(error);
-      problems.set(id, error instanceof SpeechError ? error.said : say("speech.download.failed"));
+      if (!(error instanceof DownloadError)) console.error(error);
+      problems.set(id, error instanceof DownloadError ? error.said : say("speech.download.failed"));
     })
     .finally(() => downloads.delete(id));
 }

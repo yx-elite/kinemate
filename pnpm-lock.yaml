@@ -466,6 +466,25 @@ importers:
         specifier: ^6.0.3
         version: 6.0.3
 
+  packages/library:
+    dependencies:
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@kinemate/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
   packages/programs:
     devDependencies:
       '@types/node':

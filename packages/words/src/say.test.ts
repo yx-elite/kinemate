@@ -24,7 +24,7 @@ describe("a text that is written later", () => {
   });
 
   it("writes numbers for its reader, and as they are for Kinora and the logs", () => {
-    const said = say("speech.download.stoppedShort", { done: 1200, size: 5000000 });
+    const said = say("errors.download.stoppedShort", { done: 1200, size: 5000000 });
     setLocale("de-DE");
     expect(told(said)).toContain("1.200 of 5.000.000 bytes");
     expect(inEnglish(said)).toContain("1200 of 5000000 bytes");
