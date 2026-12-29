@@ -142,8 +142,11 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
   return { ask, electron, logs: folder("logs"), resources, run, seen, windows };
 }
 
-/** Opens the whole app (`main.cjs`), with this code as its helper's server. */
-export function openApp(server: string) {
+/**
+ * Opens the whole app (`main.cjs`), with this code as its helper's server. `ready` settles when Electron is
+ * ready, at once unless a test says otherwise, and `first` says that no other Kinemate is open.
+ */
+export function openApp(server: string, { ready = Promise.resolve(), first = true }: { ready?: Promise<void>; first?: boolean } = {}) {
   const updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => {}, quitAndInstall: (..._how: boolean[]) => electron.app.quit() });
   let helper: programs.ChildProcess | undefined;
   const { ask, electron, logs, resources, run, seen, windows } = standInElectron({
@@ -172,6 +175,8 @@ export function openApp(server: string) {
       },
     },
   });
+  electron.app.whenReady = () => ready;
+  electron.app.requestSingleInstanceLock = () => first;
   const bundle = path.join(resources, "bundle");
   mkdirSync(path.join(bundle, "web", "apps", "web"), { recursive: true });
   cpSync(path.join(desktop, "helper.cjs"), path.join(bundle, "helper.cjs"));
@@ -191,6 +196,8 @@ export function openApp(server: string) {
     },
     /** The app's own window. The start screen is the one before it. */
     window: () => windows[1],
+    /** Whether the app has started a helper. */
+    hasHelper: () => helper !== undefined,
     /** The helper, once the app has started it. */
     helper: () => vi.waitFor(() => helper ?? Promise.reject(new Error("The app started no helper.")), { timeout: 10_000 }),
     /** Settles once the app's own window shows and the start screen is gone. */

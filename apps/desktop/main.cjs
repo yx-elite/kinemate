@@ -22,9 +22,13 @@ const START_WITHIN = 3 * 60 * 1000;
 const QUIT_WITHIN = 8_000;
 // How long the box about a helper that stopped waits for the end of its log.
 const LOGGED_WITHIN = 1_000;
+// A start this slow looks for a new version before its page shows: a version that can't start may be mended by the next.
+const LOOK_WITHIN = 10_000;
 let helper;
 // The app itself stops the helper, to quit or for an update.
 let stopping = false;
+// The app's own window has taken over from the start screen.
+let opened = false;
 let quitting = false;
 // You opened Kinemate again while it was still quitting.
 let openAgain = false;
@@ -136,10 +140,36 @@ else {
   // A Mac starts no second Kinemate: a click in the Dock or the Finder comes here.
   app.on("activate", () => (openAgain = quitting));
   handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
-  app.whenReady().then(open);
+  // The helper starts while Electron still gets ready: the two take their time side by side.
+  const launched = launch();
+  app.whenReady().then(() => open(launched));
 }
 
-async function open() {
+// Starts the helper at its port, and says why Kinemate quits when it stops by itself, now or later: without it no
+// page works. Gives nothing when you quit first.
+async function launch() {
+  const port = await freePort();
+  if (quitting) return undefined;
+  const { child, logFile, logged } = startHelper(port);
+  helper = child;
+  const giveUp = (title, why) => {
+    dialog.showErrorBox(title, `${why}\n\n${t("desktop.failed.log")}\n${logFile}`);
+    app.quit();
+  };
+  child.once("exit", async (code, signal) => {
+    // Its last words may still be on their way to the log, and nothing moves while the box shows. Not
+    // for long: a program it left behind can hold its outputs open.
+    await Promise.race([logged, sleep(LOGGED_WITHIN)]);
+    // It may stop before Electron is ready, and the box needs the language, which `open` sets first.
+    await app.whenReady();
+    if (stopping) return;
+    // As text: a number gets commas, and Windows' long codes are looked up without them.
+    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));
+  });
+  return { port, child, giveUp };
+}
+
+async function open(launched) {
   useLanguage(setMenu);
   setMenu();
   // You see the start screen at once, so a slow first start never looks like nothing happened.
@@ -155,7 +185,9 @@ async function open() {
   });
   connectWindow(window);
   followWelcome(window);
-  const port = await freePort();
+  const begun = await launched;
+  if (!begun) return;
+  const { port, child, giveUp } = begun;
   const url = `http://127.0.0.1:${port}`;
   // Kinemate has one window. A link of its own that asks for another one, such as with a ⌘-click, opens
   // in this one, a module in its tab. A link that leaves Kinemate, such as "Report on GitHub", opens in
@@ -165,24 +197,10 @@ async function open() {
     else if (/^https?:\/\//.test(link)) shell.openExternal(link);
     return { action: "deny" };
   });
-  const { child, logFile, logged } = startHelper(port);
-  helper = child;
-  const giveUp = (title, why) => {
-    dialog.showErrorBox(title, `${why}\n\n${t("desktop.failed.log")}\n${logFile}`);
-    app.quit();
-  };
-  let opened = false;
-  // Without the helper no page works. When it stops by itself, now or later, Kinemate says why and quits.
-  child.once("exit", async (code, signal) => {
-    // Its last words may still be on their way to the log, and nothing moves while the box shows. Not
-    // for long: a program it left behind can hold its outputs open.
-    await Promise.race([logged, sleep(LOGGED_WITHIN)]);
-    if (stopping) return;
-    // As text: a number gets commas, and Windows' long codes are looked up without them.
-    giveUp(t(opened ? "desktop.failed.gone" : "desktop.failed.title"), signal ? t("desktop.failed.signal", { signal }) : t("desktop.failed.stopped", { code: String(code) }));
-  });
   // The helper stops first, so the installer finds none of the app's programs running.
-  installUpdate = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
+  const updates = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
+  installUpdate = updates.install;
+  const slow = setTimeout(updates.look, LOOK_WITHIN);
   try {
     await waitFor(port, child);
     if (hasEnded(child)) return;
@@ -193,6 +211,8 @@ async function open() {
     await Promise.race([drawn, window.loadURL(url).then(() => sleep(1000))]);
     start.handOver(window);
     opened = true;
+    clearTimeout(slow);
+    updates.look();
   } catch (error) {
     // You closed the start screen, or quit, while Kinemate started.
     if (quitting || hasEnded(child)) return;

@@ -53,7 +53,7 @@ it("installs the version its notice names, also when the download of a newer one
   const looked = async () => (await looks.mock.results.at(-1)!.value)?.downloadPromise?.catch(() => {});
 
   const page = new electron.BrowserWindow();
-  run("updates.cjs").startUpdates({ window: page, ours: () => true, beforeInstall: async () => {} });
+  run("updates.cjs").startUpdates({ window: page, ours: () => true, beforeInstall: async () => {} }).look();
   await looked();
   expect(page.heard).toEqual([["update:ready", "0.1.1"]]);
 

@@ -502,6 +502,8 @@ const coloursOf = (within: Locator) =>
 
 test("picking a face keeps the timeline, with the tools over it and beside the chat", { tag: ["@motion"] }, async ({ page }) => {
   const dock = await draftOnTimeline(page);
+  // The timeline comes with the draft, at the end of the run: the first run on a slow computer takes a while.
+  await expect(dock).toBeVisible({ timeout: 20_000 });
   const hint = page.getByRole("status", { name: "Section" });
   await page.getByRole("button", { name: "Section", exact: true }).click();
   await expect(hint).toBeVisible();
