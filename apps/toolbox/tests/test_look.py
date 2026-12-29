@@ -10,6 +10,7 @@ from typing import Any
 import anyio
 import pytest
 from kinemate_toolbox import machine, read_request
+from kinemate_toolbox.cycle import SAID_AT_ONCE
 from mcp import Client, StdioServerParameters
 from mcp.server.mcpserver import MCPServer
 from toolbox_runs import answer, call, conveyor_run, error, line_run, make_server_for
@@ -321,15 +322,22 @@ def test_the_tour_guide_gives_a_long_cycle_in_stretches(
     told = answer(server, "tour_guide")
     first = told["cycle"].split("\n")
     assert first[0] == "The cycle lasts 152 s."
-    goes_on = len(first) - 2
-    assert first[-1].endswith(f"call tour_guide with `start` {goes_on} for the rest.")
-    # From there on it gives the cycle alone, with the step that still goes on then.
-    more = answer(server, "tour_guide", start=goes_on)
-    assert list(more) == ["cycle"]
-    assert more["cycle"].startswith(f"- {goes_on - 1} s to {goes_on + 1} s, step s{goes_on - 1}")
-    assert len(more["cycle"]) < 65_000
-    assert "step s149" in answer(server, "tour_guide", start=140)["cycle"]
-    assert answer(server, "tour_guide", start=200)["cycle"] == "No step goes on after 200 s."
+    known = len(first) - 2
+    assert first[-1].endswith(f"call tour_guide with `skip` {known} for the rest.")
+    # From there on it gives the cycle alone, from the next step to the end.
+    got = first[1:-1]
+    while known < len(steps):
+        more = answer(server, "tour_guide", skip=known)
+        assert list(more) == ["cycle"] and len(more["cycle"]) <= SAID_AT_ONCE
+        lines = more["cycle"].split("\n")
+        got += lines if lines[-1] == end else lines[:-1]
+        known = len(got) - (lines[-1] == end)
+    assert got == [*steps, end]
+    # Many steps at one moment still come one after another.
+    steps = [f"- 1 s to 2 s, step s{at}: {'x' * 1000}" for at in range(100)]
+    facts.write_text("\n".join(steps), encoding="utf-8")
+    assert answer(server, "tour_guide", skip=60)["cycle"] == "\n".join(steps[60:])
+    assert answer(server, "tour_guide", skip=100)["cycle"] == "The cycle has only 100 steps."
 
 
 def test_refuses_a_camera_inside_a_part_or_looking_away(

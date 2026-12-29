@@ -380,7 +380,7 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options, several, recommended, more)` | Asks the engineer a question the part list can't settle, and waits for the answer. With `several` they may tick more than one option; `recommended` marks the options Kinora would pick. `more` holds further questions, four at most in all: the engineer answers them one after the other, may go back, and sends all answers together (each question file then has a `set`) |
 | `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
-| `cycle()` | The cycle as it stands: each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, each group with what it rides or is mounted on, from where it carries, where it starts, whether it spins or turns with a belt and its copies, each belt's speed, and the check (below) |
+| `cycle(after?)` | The cycle as it stands, in several answers when it is long (below): each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, each group with what it rides or is mounted on, from where it carries, where it starts, whether it spins or turns with a belt and its copies, each belt's speed, and the check (below) |
 | `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
 | `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
 | `remove_step(step, why)` | Takes one step out of the cycle |
@@ -564,6 +564,12 @@ hand while the run goes on (`motionChanged`, from the motion route), and it puts
 answer (`check` in `ToolboxAnswer`). The tool's answer is then "Done. …" with the check under it,
 and `cycle()` gives it as `check`. So Kinora sees at once when its change made the cycle jump or
 put two pallets in one place, and fixes it before it stops.
+
+**A long cycle.** AI programs refuse a very long answer of a tool: Claude Code puts it in a file,
+which Kinora can't read. So one answer of `cycle()` holds 45,000 characters at most (`SAID_AT_ONCE`):
+the check first, then what moves and as many steps as fit. `goesOn` then says how many steps are
+left, and `cycle(after)` gives those after that step. A check longer than half of that says
+its Wrong lines first, and how many lines it left out, also in a change's answer.
 
 **Parts to see through.** `propose_see_through(step, parts, why)` names parts that hide a saved
 step's move, such as a guard over a pop-up. It goes through the same change path, never asking

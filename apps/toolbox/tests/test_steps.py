@@ -13,7 +13,7 @@ from typing import Any
 import anyio
 import pytest
 from jsonschema import Draft202012Validator
-from kinemate_toolbox.cycle import Cycle, approval_problems
+from kinemate_toolbox.cycle import SAID_AT_ONCE, Cycle, approval_problems
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 from mcp import Client
@@ -655,6 +655,59 @@ def test_gives_belts_speeds_and_groups_start_places_and_hands_back_the_check(
     far = {"startsAt": 99}
     assert "past its travel" in error(server, "change_group", id="stop1", change=far, why="?")
     assert len(taken) == 2
+
+
+def _long_cycle(folder: Path, steps: int) -> list[str]:
+    """Makes the saved motion `steps` steps long, one after another, and gives their ids."""
+    motion = json.loads((folder / "motion.json").read_text(encoding="utf-8"))
+    move = next(step for step in motion["steps"] if step["do"] == "move")
+    first = move | {"id": "s0", "start": {"first": True}}
+    rest = [move | {"id": f"s{at}", "start": {"after": f"s{at - 1}"}} for at in range(1, steps)]
+    motion["steps"] = [first, *rest]
+    write_json(folder / "motion.json", motion)
+    return [step["id"] for step in motion["steps"]]
+
+
+def test_a_long_cycle_comes_in_several_answers_with_the_check_first(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    check = tmp_path / "check.txt"
+    check.write_text("What holds what:\n- Wrong: two boxes in one place.", encoding="utf-8")
+    server = _server(conveyor, tmp_path, check=str(check))
+    ids = _long_cycle(tmp_path, 800)
+    first = call(server, "cycle")
+    said = first.structured_content
+    assert next(iter(said)) == "check" and "Wrong" in said["check"]
+    assert said["cycleTime"] > 0 and said["groups"]
+    got: list[str] = []
+    after = ""
+    while True:
+        answer = call(server, "cycle", after=after)
+        assert len(_text(answer)) <= SAID_AT_ONCE
+        said = answer.structured_content
+        got += [step["id"] for step in said["steps"]]
+        if "goesOn" not in said:
+            break
+        after = got[-1]
+        assert said["goesOn"].endswith(f'call cycle with `after` "{after}" for them.')
+    assert got == ids
+    assert 'There is no step "gone"' in error(server, "cycle", after="gone")
+
+
+def test_a_very_long_check_says_what_is_wrong_first(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    fine = [f"- Box {at} is on the belt. {'x' * 100}" for at in range(1000)]
+    long = "\n".join(["What holds what:", *fine, "- Wrong: box 7 jumps."])
+    check = tmp_path / "check.txt"
+    check.write_text(long, encoding="utf-8")
+    server = _server(conveyor, tmp_path, check=str(check))
+    _takes_changes(tmp_path / "questions", check=long)
+    told = call(server, "change_group", id="top", change={"speed": 200}, why="200 mm/s.")
+    for said in (call(server, "cycle").structured_content["check"], _text(told)):
+        assert "What holds what:\n- Wrong: box 7 jumps.\n- Box 0 is" in said
+        assert said.endswith("more lines are left out here, 0 of them Wrong.")
+        assert len(said) < SAID_AT_ONCE
 
 
 def _tool_shapes(conveyor: tuple[Path, dict[str, Any]], tmp_path: Path) -> dict[str, Any]:

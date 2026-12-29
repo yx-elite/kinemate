@@ -8,6 +8,7 @@ import math
 import re
 from typing import Any
 
+from .cycle import SAID_AT_ONCE
 from .machine import Machine
 
 FIELD_OF_VIEW = 35
@@ -25,8 +26,6 @@ SHOULDERS = 225
 """The room a walker takes to each side, in mm."""
 KNEE = 350
 """What lies lower than this over the floor, such as a cable duct, a walker steps over, in mm."""
-SAID_AT_ONCE = 60_000
-"""How much of the cycle one answer holds, in characters: AI programs refuse a much longer one."""
 STEP_SAID = re.compile(r"- ([\d.]+) s to ([\d.]+) s, step ")
 """How the helper's facts say a step (`tourText`): from when to when it goes, then what it does."""
 
@@ -118,21 +117,23 @@ def _side_name(way: list[float]) -> str:
     return f"{'+' if way[axis] > 0 else '-'}{'XYZ'[axis]}"
 
 
-def cycle_from(facts: str, start: float) -> str:
-    """The helper's facts of the cycle from `start` seconds on: as many steps as one answer holds,
-    then where the next answer goes on. From 0 it says what moves first."""
+def cycle_from(facts: str, skip: int) -> str:
+    """The helper's facts of the cycle after its first `skip` steps: as many steps as one answer
+    holds, at least one, then where the next answer goes on. It counts steps, not seconds, as many
+    may run at one moment. From 0 it says what moves first."""
     told: list[str] = []
-    room = SAID_AT_ONCE
+    room = SAID_AT_ONCE - 100
+    steps = 0
     for line in facts.split("\n"):
-        step = STEP_SAID.match(line)
-        if start > 0 and (step is None or float(step[2]) <= start):
+        steps += STEP_SAID.match(line) is not None
+        if skip > 0 and steps <= skip:
             continue
-        room -= len(line)
-        if step is not None and room < 0:
-            told.append(f"The cycle goes on: call tour_guide with `start` {step[1]} for the rest.")
+        room -= len(line) + 1
+        if room < 0 and steps > skip + 1:
+            told.append(f"The cycle goes on: call tour_guide with `skip` {steps - 1} for the rest.")
             break
         told.append(line)
-    return "\n".join(told) or f"No step goes on after {start:g} s."
+    return "\n".join(told) or f"The cycle has only {steps} steps."
 
 
 def guide(machine: Machine, front: str | None, facts: str | None) -> dict[str, Any]:

@@ -26,6 +26,11 @@ ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
 
 
+SAID_AT_ONCE = 45_000
+"""How much of a long cycle one answer holds, in characters. AI programs refuse a much longer one:
+Claude Code took 49,000 characters of a cycle and refused 181,000."""
+
+
 class CycleError(Exception):
     """Something Kinora can read and act on, such as a step that isn't there."""
 
@@ -315,6 +320,60 @@ class Cycle:
             if self.approved
             else "None approved yet.",
         }
+
+
+def said_check(check: str) -> str:
+    """The helper's check, or the part of a very long one that leaves room for the steps: what is
+    wrong comes first then, as those are the lines to act on."""
+    room = SAID_AT_ONCE // 2
+    if len(check) <= room:
+        return check
+    title, *lines = check.split("\n")
+    lines.sort(key=lambda line: not line.startswith("- Wrong"))
+    told = [title]
+    for line in lines:
+        room -= len(line) + 1
+        if room < 0:
+            break
+        told.append(line)
+    left = lines[len(told) - 1 :]
+    wrong = sum(line.startswith("- Wrong") for line in left)
+    told.append(f"{len(left)} more lines are left out here, {wrong} of them Wrong.")
+    return "\n".join(told)
+
+
+def said_cycle(summary: dict[str, Any], check: str | None, after: str) -> dict[str, Any]:
+    """One answer of the cycle tool: the check first, as it matters most, then what moves and as
+    many steps as fit, then where the next answer goes on. After a step it gives only the steps
+    that follow it."""
+    steps = summary["steps"]
+    if after:
+        at = next((at for at, step in enumerate(steps) if step["id"] == after), None)
+        if at is None:
+            raise CycleError(f'There is no step "{after}". Call cycle without `after`.')
+        said: dict[str, Any] = {}
+        steps = steps[at + 1 :]
+    else:
+        said = {} if check is None else {"check": said_check(check)}
+        said |= {key: value for key, value in summary.items() if key != "steps"}
+    # Room is kept for `goesOn` and the list around the steps.
+    room = SAID_AT_ONCE - _length(said) - 200
+    fits = 0
+    for step in steps:
+        room -= _length(step)
+        if room < 0 and fits:
+            break
+        fits += 1
+    said["steps"] = steps[:fits]
+    if left := len(steps) - fits:
+        last = steps[fits - 1]["id"]
+        said["goesOn"] = f'{left} more steps: call cycle with `after` "{last}" for them.'
+    return said
+
+
+def _length(said: dict[str, Any]) -> int:
+    """How many characters `said` takes in an answer."""
+    return len(json.dumps(said, ensure_ascii=False, separators=(",", ":"))) + 1
 
 
 def _changed(step: dict[str, Any], change: dict[str, Any]) -> dict[str, Any] | None:
