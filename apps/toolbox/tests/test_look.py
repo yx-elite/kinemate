@@ -53,6 +53,18 @@ def test_offers_its_tools_and_those_that_look_only_read(server: MCPServer) -> No
     assert not any(found[name].annotations.read_only_hint for name in speak)
 
 
+def test_offers_only_the_look_tools_and_one_answer_for_a_question(
+    conveyor: tuple[Path, dict[str, Any]],
+) -> None:
+    server = make_server_for(conveyor[0], asks="question")
+
+    async def tools() -> Any:
+        async with Client(server) as client:
+            return (await client.list_tools()).tools
+
+    assert {tool.name for tool in anyio.run(tools)} == LOOK_TOOLS | {"answer_question"}
+
+
 def test_overview_counts_every_part_of_the_truth_file(
     server: MCPServer, truth: dict[str, Any]
 ) -> None:

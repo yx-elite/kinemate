@@ -158,6 +158,12 @@ export const localRunsFolder = () => path.join(localCacheFolder(), "runs");
 export const localChatsFolder = () => path.join(localCacheFolder(), "chats");
 
 /**
+ * Where the AI program works while it answers a question of the compare page. One empty folder for them all, because
+ * Claude Code keeps a folder of its own for each folder it ever ran in.
+ */
+export const localQuestionsFolder = () => path.join(localCacheFolder(), "questions");
+
+/**
  * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it
  * when that changes, such as new read settings or a new OpenCascade, so no fast reopen copy made
  * the old way is ever opened. Making the 3D files differently doesn't change it: that is the cache

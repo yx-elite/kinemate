@@ -268,6 +268,40 @@ describe("the shared run", () => {
     await run.ended;
   });
 
+  it("hands the answer to its one question to the helper, and tells the tool box what it said", async () => {
+    /** What the tool box reads after it hands in `reply` in a run with this `onReply`. */
+    const told = async (reply: object, onReply?: RunSettings["onReply"]) => {
+      const folder = await runFolder();
+      const { questions } = JSON.parse(await readFile(path.join(folder, "request.json"), "utf8")) as { questions: string };
+      const { settings, events } = settingsFor(folder, onReply && { onReply });
+      const run = await startRunWith(talkOf([() => ({ ending: new Promise<Ending>(() => {}) })]), settings);
+      await writeFile(path.join(questions, "r1.reply.json"), JSON.stringify(reply));
+      const said = await vi.waitFor(async () => JSON.parse(await readFile(path.join(questions, "r1.answer.json"), "utf8")) as { answer: string }, 3000);
+      run.stop();
+      await run.ended;
+      expect(events.map(({ type }) => type)).toEqual(["end"]);
+      return said.answer;
+    };
+    const reply = { format: 1, answer: "100", why: "The new name says 100." };
+    expect(await told(reply, async ({ answer, why }) => `${answer}: ${why}`)).toBe("100: The new name says 100.");
+    expect(await told(reply)).toBe("This run has no question to answer.");
+    expect(await told({ format: 1, answer: "100" }, async () => "Taken.")).toMatch(/^Kinemate couldn't read the answer/);
+    expect(await told(reply, () => Promise.reject(new Error("The disk is full.")))).toBe("Kinemate couldn't take the answer: The disk is full.");
+  });
+
+  it("asks before the web only, when that is what the run asks for", async () => {
+    let permit!: AttemptInput["permit"];
+    const { settings, events } = settingsFor(await runFolder(), { ask: "web" });
+    const run = await startRunWith(talkOf([(input) => ((permit = input.permit), { ending: new Promise<Ending>(() => {}) })]), settings);
+    expect(await permit("t1", { name: "overview", kind: "toolbox" }, {})).toBe(true);
+    const web = permit("t2", { name: "WebSearch", kind: "web" }, { query: "DFM-32-100" });
+    expect(events).toMatchObject([{ type: "permission", id: "t2" }]);
+    run.permit("t2", false);
+    expect(await web).toBe(false);
+    run.stop();
+    await run.ended;
+  });
+
   it("keeps the end it was given when the program stops", async () => {
     const { settings } = settingsFor(await runFolder());
     const run = await startRunWith(talkOf([() => ({ ending: new Promise<Ending>(() => {}) })]), settings);

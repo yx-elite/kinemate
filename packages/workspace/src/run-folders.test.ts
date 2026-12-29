@@ -107,6 +107,17 @@ it("keeps the chats of a copied workspace apart from the first one's", async () 
 });
 
 describe("run folders", () => {
+  it("looks at a revision that waits, as the machine will stand there, when a run asks about it", async () => {
+    await imported();
+    const { revision } = await importStep(held, { name: "line-b.stp", body: Readable.from([stepText("b")]) }, undefined, { waits: true });
+    const { folder, tree, parts } = modulePaths(root, "infeed").revisionCache(revision.id);
+    await mkdir(folder, { recursive: true });
+    await Promise.all([writeFile(tree, "{}"), writeFile(parts, "{}")]);
+
+    expect(await runInputs(held)).toMatchObject({ revision: "rev01" });
+    expect(await runInputs(held, { revision: "rev02", placement: { format: 1, up: "y" } })).toMatchObject({ revision: "rev02", sha256: revision.sha256, up: "y", tree, parts });
+  });
+
   it("holds the tool box's request.json, on this computer's own disk", async () => {
     const { folder, request } = await makeRunFolder({ tree: "/t/tree.json", parts: "/t/parts.json", up: "z", front: "-y", answerWithin: 1800, motion: "/m/motion.json", proposals: "/m/proposals" });
 
@@ -130,7 +141,7 @@ describe("run folders", () => {
     });
   });
 
-  it("ends a run the app closed in the middle of: its usage line, the end of its chat, and its folder gone", async () => {
+  it("ends the runs the app closed in the middle of: the usage line, the end of its chat, and its folder gone", async () => {
     const run = randomUUID();
     const chat = await startChat(workspace, "infeed", run, {
       format: 1,
@@ -161,6 +172,9 @@ describe("run folders", () => {
     };
     const { folder } = await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 1800 });
     await noteRun(folder, { format: 1, chat: { workspace, module: "infeed", run }, usage });
+    // A question of the compare page has no chat, only what it cost.
+    const question = { ...usage, usd: 0.05, asked: "How far does it travel now?" };
+    await noteRun((await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 60, asks: "question" })).folder, { format: 1, usage: question });
     // A folder from a run that ended before it wrote its first note.
     await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 1800 });
 
@@ -168,7 +182,9 @@ describe("run folders", () => {
     await closeLeftoverRuns(now);
 
     expect(await readdir(localRunsFolder())).toEqual([]);
-    expect((await usageSummary(now)).recent).toEqual([{ ...usage, at: now.toISOString() }]);
+    const { recent } = await usageSummary(now);
+    expect(recent).toHaveLength(2);
+    expect(recent).toEqual(expect.arrayContaining([usage, question].map((line) => ({ ...line, at: now.toISOString() }))));
     expect((await readChat(workspace, "infeed", run)).events.at(-1)).toEqual({ type: "end", end: "app-closed", seconds: 30, tokens, usd: 0.12, usdExact: false });
   });
 });

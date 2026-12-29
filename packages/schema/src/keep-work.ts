@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REPLY_WHY_MAX, RunEnd } from "./ai-run.ts";
 import { Vector } from "./cache.ts";
 
 // What carrying the work over to a newer revision asks its person, and what else it says changed:
@@ -81,6 +82,27 @@ export type UpdateQuestion = z.infer<typeof UpdateQuestion>;
 /** The answers so far, by the id of the question. One that doesn't fit its question counts as none. */
 export const UpdateAnswers = z.record(z.string(), z.union([z.array(Path.nullable()), z.array(z.number()), z.number(), z.string(), z.null()]));
 export type UpdateAnswers = z.infer<typeof UpdateAnswers>;
+
+/** The answer to one question. */
+export const UpdateAnswer = UpdateAnswers.valueType;
+export type UpdateAnswer = z.infer<typeof UpdateAnswer>;
+
+/** What Kinora said to one question: an answer with its reason, or only why she can't tell. */
+export const UpdateReply = z.discriminatedUnion("says", [
+  z.object({ says: z.literal("answer"), answer: UpdateAnswer, why: z.string().max(REPLY_WHY_MAX) }),
+  z.object({ says: z.literal("unsure"), why: z.string().max(REPLY_WHY_MAX) }),
+  /** The run ended without an answer. */
+  z.object({ says: z.literal("nothing"), end: RunEnd, message: z.string().optional() }),
+]);
+export type UpdateReply = z.infer<typeof UpdateReply>;
+
+/** A question of the compare page the person asked Kinora, as it was then, and her reply once there is one. She changes nothing: the person accepts her answer. */
+export const AskedKinora = z.object({ question: UpdateQuestion, startedAt: z.iso.datetime(), reply: UpdateReply.optional() });
+export type AskedKinora = z.infer<typeof AskedKinora>;
+
+/** What was asked about one newer revision on this computer. `news` goes up with each change, for a page that waits for the next one. */
+export const AskedNews = z.object({ news: z.int(), asked: z.array(AskedKinora) });
+export type AskedNews = z.infer<typeof AskedNews>;
 
 /**
  * One line in the list of what else changed: parts that changed the same way together. A sub-assembly

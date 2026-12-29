@@ -1,5 +1,5 @@
 import type { Secret } from "./keychain.ts";
-import type { AiModel, CheckResult, CheckStep, PlanUsage, Proposal, ProviderKind, ProviderStatus, RunEffort, RunEnd, RunEvent, SessionTotal, Tokens, ToolboxChange } from "@kinemate/schema";
+import type { AiModel, CheckResult, CheckStep, PlanUsage, Proposal, ProviderKind, ProviderStatus, RunEffort, RunEnd, RunEvent, SessionTotal, Tokens, ToolboxChange, ToolboxReply } from "@kinemate/schema";
 
 /**
  * What one way to the AI can do. The helper and the page read these, never the provider's name,
@@ -50,8 +50,10 @@ export type RunSettings = {
   model: string;
   /** How hard the model thinks, such as "high". Without one, the model's own default. */
   effort?: RunEffort;
-  /** Asks the engineer before every tool use, the tool box's too. Without it the tool box's tools run at once. */
-  ask?: boolean;
+  /** Asks the engineer before every tool use, the tool box's too, or before the web's only ("web"). Without it both run at once. */
+  ask?: boolean | "web";
+  /** What the AI is told it is and does, in place of Kinora's instructions for a chat. */
+  instructions?: string;
   /** Where a run stops, in US dollars. Without it a run never stops for its cost: a plan has its own limits. */
   spendingLimitUsd?: number;
   /** How long Kinora may go without doing anything before the run stops (`time-limit`). Time it waits for you doesn't count. */
@@ -72,6 +74,11 @@ export type RunSettings = {
    * every change is refused.
    */
   onChange?: (id: string, change: ToolboxChange, ended: AbortSignal) => Promise<string | null | { answer: string; check?: string }>;
+  /**
+   * Takes the answer to the one question the run was given (`asks` in request.json), and gives what the
+   * tool box tells the AI: that it is taken, or what to put right. Without it, every one is refused.
+   */
+  onReply?: (reply: ToolboxReply) => Promise<string>;
 };
 
 export type EndEvent = Extract<RunEvent, { type: "end" }>;

@@ -33,6 +33,7 @@ export const TOOLBOX_TOOLS = [
   "add_shot",
   "remove_shot",
   "hide_in_tour",
+  "answer_question",
 ];
 
 /** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */

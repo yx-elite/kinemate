@@ -72,9 +72,7 @@ async function playOn(kind: ProviderKind, model?: string): Promise<{ line: Usage
   if (isClaude(kind)) {
     const script = path.join(scratch, "script.json");
     await writeFile(script, JSON.stringify({ steps: [{ say: "A stopper rises 25 mm." }] }));
-    await mkdir(path.join(scratch, "sessions"), { recursive: true });
     vi.stubEnv("FAKE_CLAUDE_SCRIPT", script);
-    vi.stubEnv("FAKE_CLAUDE_SESSIONS", path.join(scratch, "sessions"));
   }
   await runs.start(held, "", { ...(model && { model }), effort: "high", ask: false });
   const until = Date.now() + 45_000;

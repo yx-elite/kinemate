@@ -304,7 +304,7 @@ export function choicesOf(question: UpdateQuestion, before: Before): Choice[] {
   }
 }
 
-const same = (a: Answer, b: Answer) => JSON.stringify(a) === JSON.stringify(b);
+export const same = (a: Answer, b: Answer) => JSON.stringify(a) === JSON.stringify(b);
 
 /** The answer a question has now: yours, or the suggested one. */
 export const answerOf = (question: UpdateQuestion, answers: UpdateAnswers): Answer => (question.id in answers ? answers[question.id]! : question.suggested);

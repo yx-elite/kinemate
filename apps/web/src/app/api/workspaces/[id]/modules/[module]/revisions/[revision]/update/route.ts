@@ -1,6 +1,7 @@
 import { updateModule } from "@kinemate/geometry";
 import { UpdateAnswers } from "@kinemate/schema";
 import { listModules } from "@kinemate/workspace";
+import { helperAsks } from "@/server/ai-asks";
 import { AiRunBusyError, helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
 import { builderChangeRoute, type ModuleParams, revisionOf } from "@/server/module-ref";
@@ -18,6 +19,9 @@ export const POST = builderChangeRoute({ answers: UpdateAnswers }, (module, wind
       const { modules } = await listModules(module.root);
       throw new AiRunBusyError(modules.find(({ id }) => id === module.moduleId)?.name ?? module.moduleId);
     }
-    return updateModule(held, revisionOf(params), answers);
+    const saved = await updateModule(held, revisionOf(params), answers);
+    // What Kinora said was about the update that is done now.
+    helperAsks().forget(module);
+    return saved;
   }),
 );

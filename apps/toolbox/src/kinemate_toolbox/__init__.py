@@ -37,6 +37,7 @@ from .run_folder import (
     ask_for,
     ask_set,
     hand_change,
+    hand_reply,
     marks_of,
     watch_heartbeat,
 )
@@ -198,6 +199,9 @@ GroupChange = Annotated[dict[str, Any], WithJsonSchema(_group_change_shape())]
 MOST_QUESTIONS = 4
 """How many questions one ask_engineer call may hold."""
 
+MOST_WHY = 180
+"""The longest reason an answer to the compare page's question may have, as the schema says."""
+
 FEW_PARTS = 3
 """How many parts of a long list an answer about every shot names."""
 
@@ -356,6 +360,28 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         and centre. For a part also its volume, whether it is long and round, its main centre line,
         and the other parts whose centre sits on that line, such as a rod in its barrel."""
         return machine().info(path)
+
+    if request.get("asks") == "question":
+        # A run that answers one question of the compare page only looks, and hands in its answer.
+        @server.tool(annotations=SPEAK)
+        async def answer_question(why: str, answer: str = "", cannot_tell: bool = False) -> str:
+            """Hands in your answer to the engineer's question, once. `answer` is written exactly as
+            the question says, such as "100" or "same". `why` is the reason, for the engineer: one
+            or two short sentences, about 20 words. When nothing you find settles it, leave
+            `answer` out, set `cannot_tell`, and say in `why` what is missing and what to check."""
+            if not cannot_tell and not answer.strip():
+                raise ToolError("Give an answer, or set cannot_tell.")
+            if not why.strip() or len(why.strip()) > MOST_WHY:
+                raise ToolError(f"Give why, in {MOST_WHY} characters at most.")
+            reply = {"why": why.strip()}
+            if not cannot_tell:
+                reply["answer"] = answer.strip()
+            said = await hand_reply(Path(request["questions"]), reply, request["answerWithin"])
+            if said is None:
+                raise ToolError("Kinemate didn't take the answer in time. Hand it in again.")
+            return said
+
+        return server
 
     @server.tool(annotations=SPEAK)
     async def ask_engineer(
