@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { CRASHED, estimateStep, type JobEnd, type ProgressMessage, runRevisionJob } from "@kinemate/geometry";
-import { type JobKind, type ModuleJob, type Person, shownName } from "@kinemate/schema";
-import { type CacheKind, currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, readCache, readRevision, watchJobs } from "@kinemate/workspace";
+import { type JobKind, ModuleFile, type ModuleJob, type Person, shownName } from "@kinemate/schema";
+import { aboutModuleNow, type CacheKind, currentPerson, type HeldLock, isSamePerson, type JobWatch, KinemateError, modulePaths, readCache, readJson, readRevision, watchJobs } from "@kinemate/workspace";
 import { type Said, say, told } from "@kinemate/words";
 import { type ModuleRef, moduleKey } from "./module-ref";
 
@@ -39,10 +39,12 @@ const LASTING: ReadonlySet<string> = new Set<Extract<JobEnd, { state: "failed" }
 /**
  * A job in the queue. `bytes` is the size of the STEP file it reads now, the whole file or a
  * piece, and `reopen` says the running "read" opens the fast reopen copy, both for the estimate.
- * `started` and `stepStarted` are times on this computer's clock, in ms.
+ * `started` and `stepStarted` are times on this computer's clock, in ms. `moduleMadeAt` says which module
+ * it is of: another one may take its folder later.
  */
 type Job = Pick<ModuleJob, "id" | "kind" | "revision" | "state" | "step" | "count" | "pieces"> & {
   module: string;
+  moduleMadeAt?: string;
   error: { code: string; said: Said; log: string[] } | null;
   bytes: number;
   work: JobWork;
@@ -100,7 +102,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
   const sameJob = (module: ModuleRef, kind: JobKind, revision: string) => jobs.find((other) => other.module === moduleKey(module) && other.kind === kind && other.revision === revision);
 
   /** Queues a job, unless the same one is waiting or running. A failed one is tried again. Gives its id. */
-  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; work: JobWork }): string {
+  function add(module: ModuleRef, job: { kind: JobKind; revision: string; bytes?: number; moduleMadeAt?: string; work: JobWork }): string {
     const key = moduleKey(module);
     const same = sameJob(module, job.kind, job.revision);
     if (same && same.state !== "failed") return same.id;
@@ -118,6 +120,17 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
   }
 
   const ofModule = (module: ModuleRef) => jobs.filter((job) => job.module === moduleKey(module));
+
+  /**
+   * Drops the failed jobs of a module that was deleted by hand or on another computer, once another was made in
+   * its folder: the new one's files may have the same names. Only a failed job stays, so only then the disk is asked.
+   */
+  async function dropOfOldModule(module: ModuleRef): Promise<void> {
+    const failed = ofModule(module).filter((job) => job.state === "failed");
+    if (failed.length === 0) return;
+    const about = await aboutModuleNow(module.root, module.moduleId);
+    for (const job of failed) if (!about(job)) remove(job);
+  }
 
   /**
    * The jobs of the module that other computers run, from their job.json. A job of yours here is in
@@ -164,6 +177,7 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
      * only come back then stays, until a person presses Try again.
      */
     async start(held: HeldLock, revisionId: string, kind: JobKind, { byItself = false } = {}): Promise<void> {
+      await dropOfOldModule(held);
       const failed = sameJob(held, kind, revisionId);
       const saved = await Promise.all(KINDS[kind].caches.map((cache) => readCache(held.root, held.moduleId, revisionId, cache)));
       if (saved.every(Boolean)) {
@@ -171,13 +185,14 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
         return;
       }
       if (byItself && failed?.error && LASTING.has(failed.error.code)) return;
-      const bytes = (await readRevision(held.root, held.moduleId, revisionId))?.bytes;
+      const [revision, moduleMadeAt] = await Promise.all([readRevision(held.root, held.moduleId, revisionId), madeAt(held)]);
       const work: JobWork = (signal, onMessage) => runRevisionJob(held, revisionId, kind, { signal, onMessage });
-      add(held, { kind, revision: revisionId, bytes, work });
+      add(held, { kind, revision: revisionId, bytes: revision?.bytes, moduleMadeAt, work });
     },
 
     /** The module's jobs on this computer, in the order they were asked for, then those other computers run. */
     async list(module: ModuleRef): Promise<ModuleJob[]> {
+      await dropOfOldModule(module);
       const now = clock();
       const here = ofModule(module).map((job) => shown(job, now));
       return [...here, ...(await elsewhere(module))];
@@ -208,6 +223,9 @@ export function createJobs({ clock = Date.now, you = currentPerson(), kept = { j
     },
   };
 }
+
+/** When the module in the folder now was made, or undefined when nobody can tell. */
+const madeAt = ({ root, moduleId }: ModuleRef) => readJson(modulePaths(root, moduleId).file, ModuleFile).then((module) => module?.createdAt, () => undefined);
 
 function showProgress(job: Job, message: ProgressMessage, now: number) {
   if (message.type === "step") {

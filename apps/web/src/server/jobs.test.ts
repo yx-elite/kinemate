@@ -255,6 +255,19 @@ describe("the job queue", () => {
     expect(await jobs.list(held)).toEqual([]);
   });
 
+  it("forgets a failed job once its module was deleted by hand and another was made in its folder", async () => {
+    const { held, revision } = await oneImport();
+    vi.stubEnv("KINEMATE_WORKER", path.join(held.root, "no-worker"));
+    const made = (createdAt: string) => writeFile(modulePaths(held.root, "infeed").file, JSON.stringify({ format: 1, id: "infeed", name: "Infeed", kind: "module", createdAt, createdBy: held.lock.builder }));
+    await made("2026-12-01T10:00:00.000Z");
+    const jobs = createJobs();
+    await jobs.start(held, revision.id, "scan");
+    await expect.poll(async () => (await jobs.list(held)).map((job) => job.state)).toEqual(["failed"]);
+
+    await made("2026-12-02T10:00:00.000Z");
+    expect(await jobs.list(held)).toEqual([]);
+  });
+
   it("runs the job again when its saved result can't be read", async () => {
     const { held, revision } = await oneImport();
     const tree = modulePaths(held.root, "infeed").revisionCache(revision.id).tree;
