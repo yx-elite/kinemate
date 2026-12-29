@@ -322,6 +322,8 @@ export function answerText(question: UpdateQuestion, answer: Answer, before: Bef
   if (question.asks === "which") return t("compare.ask.which.found", { found: (answer as (string | null)[]).filter(Boolean).length, all: question.old.length });
   if (question.asks === "reach" && question.steps.length === 0) return t("compare.ask.reach.keep", { at: amount(question.to, turns(before, question.things[0]!)) });
   const choice = chosenOf(choicesOf(question, before), answer);
+  // Kinora may name a way that is none of the choices.
+  if (!choice && question.asks === "way") return axisText(answer as unknown as Vec3, turns(before, question.things[0]!));
   if (!choice?.own) return choice?.label ?? "";
   if (choice.own === "thing") return t("compare.ask.joins.with", { name: thingName(before, answer as string) });
   const at = amount(answer as number, turns(before, question.things[0]!));

@@ -8,8 +8,12 @@ export type Ask = AskedKinora & {
   moduleName: string;
   to: string;
   run?: Run;
-  /** A stop asked for while the run was starting. */
+  /** The stop asked for: a run that still starts ends with it, and an answer that comes later doesn't count. */
   stopWith?: Parameters<Run["stop"]>[0];
+  /** Forgotten, but its run hasn't ended yet: no page shows it, and the next run still waits for it. */
+  hidden?: boolean;
+  /** Its run ended and wrote everything. */
+  over?: boolean;
   /** Done once its usage line is written and its folder is gone. */
   finished?: Promise<void>;
 };
@@ -25,11 +29,10 @@ export function keptAsks(): AsksKept {
   return (store[KEY] ??= { asks: new Set(), news: 0, waiting: new Set() });
 }
 
-/** Ends a question's run, now or once it has started. */
+/** Ends a question's run, now or once it has started. Also one that has its answer: the AI may still work, which costs. */
 export function stopAsk(ask: Ask, end: NonNullable<Ask["stopWith"]>) {
-  if (ask.reply) return;
-  if (ask.run) ask.run.stop(end);
-  else ask.stopWith = end;
+  ask.stopWith ??= end;
+  ask.run?.stop(end);
 }
 
 /** Wakes every page in `waiting`. */

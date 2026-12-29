@@ -41,7 +41,7 @@ export function createAsks({
   }
 
   /** What was asked about the update to `to`. One whose question is still being read isn't there yet. */
-  const about = (module: ModuleRef, to: string) => [...kept.asks].filter((ask) => ask.key === moduleKey(module) && ask.to === to && "asks" in ask.question);
+  const about = (module: ModuleRef, to: string) => [...kept.asks].filter((ask) => ask.key === moduleKey(module) && ask.to === to && !ask.hidden && "asks" in ask.question);
 
   const shown = (module: ModuleRef, to: string): AskedNews => ({
     news: kept.news,
@@ -145,7 +145,10 @@ export function createAsks({
           if (words === undefined) reply({ says: "unsure", why });
           else {
             const answer = answerFrom(ask.question, words);
-            if (!(await fits(held, ask, answers, answer))) return `Not taken: "${words}" doesn't fit the question. Write the answer exactly as the message says, or set cannot_tell.`;
+            const taken = await fits(held, ask, answers, answer);
+            // You may have stopped her meanwhile.
+            if (ask.stopWith) return "The engineer stopped you. You are done.";
+            if (!taken) return `Not taken: "${words}" doesn't fit the question. Write the answer exactly as the message says, or set cannot_tell.`;
             reply({ says: "answer", answer, why });
           }
           return TAKEN;
@@ -168,6 +171,8 @@ export function createAsks({
       await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", errorText(error)));
       await Promise.all([...sessions].map((session) => forget(session, work).catch(() => {})));
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", errorText(error)));
+      if (ask.hidden) kept.asks.delete(ask);
+      else ask.over = true;
     });
   }
 
@@ -189,7 +194,8 @@ export function createAsks({
     forget(module: ModuleRef) {
       for (const ask of [...kept.asks].filter(({ key }) => key === moduleKey(module))) {
         stopAsk(ask, "stopped");
-        if (ask.reply) kept.asks.delete(ask);
+        if (ask.over) kept.asks.delete(ask);
+        else ask.hidden = true;
       }
       wake();
     },

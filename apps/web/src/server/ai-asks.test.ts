@@ -63,7 +63,7 @@ const lines = async (file: string) => (await readFile(file, "utf8")).trim().spli
 it("gives Kinora's answer and its reason, changes nothing, and leaves only what it cost", async () => {
   await ask([answer({ answer: "moved" })]);
   expect(await replied()).toMatchObject({ question: { id: ID, asks: "place" }, reply: { says: "answer", answer: "moved", why: WHY } });
-  await runs.stopAll();
+  await [...kept.asks][0]!.finished;
 
   expect(await currentRevision(held.root, "lift")).toBe("rev01");
   expect(await readMotion(held.root, "lift")).toMatchObject({ groups: [{ modelledAt: 0 }] });
@@ -116,6 +116,25 @@ it("stops when this computer no longer builds the module, and forgets the replie
   await replied();
   asks.forget(lift());
   expect((await asks.news(lift(), "rev02")).asked).toEqual([]);
+});
+
+it("ends the run of one that has her answer, and the next run waits for a forgotten one until then", async () => {
+  await ask([answer({ answer: "moved" }), { hang: true }]);
+  await replied();
+  const [first] = kept.asks;
+  asks.forget(lift());
+  expect((await asks.news(lift(), "rev02")).asked).toEqual([]);
+  expect(kept.asks).toContain(first);
+  await first!.finished;
+  expect(kept.asks.size).toBe(0);
+  expect(await lines(usagePath())).toMatchObject([{ ended: "stopped" }]);
+});
+
+it("drops an answer that comes after Stop", async () => {
+  await ask([answer({ answer: "moved" })]);
+  // As a Stop while the answer is being checked, just before it reaches the run.
+  [...kept.asks][0]!.stopWith = "stopped";
+  expect((await replied())?.reply?.says).not.toBe("answer");
 });
 
 it("refuses a question that isn't asked any more, and starts nothing", async () => {

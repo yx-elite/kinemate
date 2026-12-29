@@ -21,6 +21,12 @@ export function useAsks(workspaceId: string, moduleId: string, to: string, answe
   const [sent, setSent] = useState<Sent>();
   const [again, setAgain] = useState(0);
   const route = moduleApi(workspaceId, moduleId, `revisions/${to}/update/ask`);
+  // Another window of yours may have asked her meanwhile.
+  useEffect(() => {
+    const look = () => setAgain((was) => was + 1);
+    window.addEventListener("focus", look);
+    return () => window.removeEventListener("focus", look);
+  }, []);
   // Only while she works on one is there news to wait for.
   useEffect(() => {
     const stop = new AbortController();
@@ -60,6 +66,13 @@ export function useAsks(workspaceId: string, moduleId: string, to: string, answe
         setSent(undefined);
         setAgain((was) => was + 1);
       } catch (error) {
+        // She may have started, with only the answer lost on its way: then the news says so.
+        const news = await api.get(route, AskedNews).catch(() => undefined);
+        if (news?.asked.some((one) => !one.reply && same(one.question, question))) {
+          setAsked(news.asked);
+          setSent(undefined);
+          return setAgain((was) => was + 1);
+        }
         setSent({ ...mine, failed: (error as Error).message });
       }
     },
