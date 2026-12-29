@@ -9,18 +9,18 @@ const FileUrl = z.url().refine((text) => {
 /** One name of a folder or a file inside a sample: it can't lead out of the sample's folder, and works on macOS and Windows. */
 const NAME = String.raw`[A-Za-z0-9_][A-Za-z0-9_-]*(?:\.[A-Za-z0-9_-]+)*`;
 
-/** One file of a sample: where it goes in the sample's folder, and where it comes from. */
-export const LibraryFile = z.object({
-  /** Its path in the sample's folder, with "/", such as "module/motion.json". */
-  path: z.string().max(200).regex(new RegExp(`^${NAME}(?:/${NAME})*$`)),
+/** Where a file goes in a sample's folder, with "/", such as "module/motion.json". */
+export const SamplePath = z.string().max(200).regex(new RegExp(`^${NAME}(?:/${NAME})*$`));
+
+/** The one zip file a sample comes in. */
+const SampleZip = z.object({
   url: FileUrl,
   /** How many bytes come, and their SHA-256. */
   size: z.number().int().positive(),
   sha256: z.string().regex(/^[0-9a-f]{64}$/),
-  /** Set when it comes packed with gzip: how many bytes it has once unpacked. */
-  unpacked: z.number().int().positive().optional(),
+  /** How many bytes its files have together once unpacked, so a wrong one can't fill the disk. */
+  unpacked: z.number().int().positive(),
 });
-export type LibraryFile = z.infer<typeof LibraryFile>;
 
 /** A name in each language it has. English is always there, for the languages it lacks. */
 const LibraryName = z.object({ en: z.string().min(1).max(40) }).catchall(z.string().min(1).max(40));
@@ -32,7 +32,7 @@ export const LibrarySample = z.object({
   /** Goes up by one with each new edition, so a computer with an older one downloads it again. */
   edition: z.number().int().positive(),
   name: LibraryName,
-  files: z.array(LibraryFile).min(1).max(200).refine((files) => new Set(files.map((file) => file.path.toLowerCase())).size === files.length, "Two files have the same path."),
+  zip: SampleZip,
 });
 export type LibrarySample = z.infer<typeof LibrarySample>;
 

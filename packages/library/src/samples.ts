@@ -3,6 +3,7 @@ import path from "node:path";
 import type { LibrarySample } from "@kinemate/schema";
 import { downloadFile, PART } from "@kinemate/workspace";
 import { libraryFolder } from "./list.ts";
+import { unzip } from "./unzip.ts";
 
 const editionsFolder = (id: string) => path.join(libraryFolder(), "samples", id);
 
@@ -18,11 +19,8 @@ export async function folderHere(id: string): Promise<string | undefined> {
   return editions.length > 0 ? path.join(editionsFolder(id), String(Math.max(...editions))) : undefined;
 }
 
-/** How many bytes a sample's download is. */
-export const sampleSize = ({ files }: LibrarySample) => files.reduce((sum, file) => sum + file.size, 0);
-
 /**
- * Downloads a sample into a folder beside its own, and names it once every file is whole. So a sample is here whole or
+ * Downloads a sample and unpacks it into a folder beside its own, and names that once every file is whole. So a sample is here whole or
  * not at all. Older editions go then: what someone made from one is a copy of their own.
  */
 export async function downloadSample(sample: LibrarySample, { onProgress, signal }: { onProgress?: (done: number) => void; signal?: AbortSignal } = {}): Promise<void> {
@@ -32,11 +30,11 @@ export async function downloadSample(sample: LibrarySample, { onProgress, signal
   await rm(part, { recursive: true, force: true });
   await mkdir(part, { recursive: true });
   try {
-    let before = 0;
-    for (const file of sample.files) {
-      await downloadFile(file, path.join(part, ...file.path.split("/")), { signal, onProgress: (done) => onProgress?.(before + done) });
-      before += file.size;
-    }
+    // No file of a sample begins with a dot.
+    const zip = path.join(part, ".zip");
+    await downloadFile(sample.zip, zip, { signal, onProgress });
+    await unzip(zip, part, sample.zip.unpacked, signal);
+    await rm(zip);
     await rename(part, folder);
   } finally {
     await rm(part, { recursive: true, force: true });

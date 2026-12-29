@@ -1,4 +1,4 @@
-import { downloadSample, libraryList, openSample, sampleHere, sampleName, sampleSize } from "@kinemate/library";
+import { downloadSample, libraryList, openSample, sampleHere, sampleName } from "@kinemate/library";
 import type { Guide, LibrarySample, Samples } from "@kinemate/schema";
 import { say, told } from "@kinemate/words";
 import { defaultFolder, KinemateError, saveSettings } from "@kinemate/workspace";
@@ -11,7 +11,7 @@ export async function sampleStates(): Promise<Samples> {
   const list = await libraryList();
   const samples = (list?.items ?? []).map(async (sample) => {
     const problem = downloads.problem(sample.id);
-    return { id: sample.id, name: sampleName(sample), size: sampleSize(sample), here: await sampleHere(sample), done: downloads.done(sample.id), ...(problem && { problem: told(problem) }) };
+    return { id: sample.id, name: sampleName(sample), size: sample.zip.size, here: await sampleHere(sample), done: downloads.done(sample.id), ...(problem && { problem: told(problem) }) };
   });
   return { samples: await Promise.all(samples), offline: list === null };
 }
