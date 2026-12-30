@@ -9,6 +9,7 @@ import type { TabPlace } from "@/components/desktop/use-tabs";
 import { GuideCard } from "@/components/guide/guide-card";
 import { GuideDialog } from "@/components/guide/guide-dialog";
 import { ShotMaker } from "@/components/machine/machine-shots";
+import { LooksAtMachine } from "@/components/kinora-sign";
 import { ProviderStatusProvider } from "@/components/provider/ai-status";
 import { Toaster } from "@/components/ui/sonner";
 import { TooltipProvider } from "@/components/ui/tooltip";
@@ -88,6 +89,7 @@ export function AppShell({ panelOpen, startWidth, children }: { panelOpen: boole
             <GuideCard />
             <GuideDialog />
             <ShotMaker />
+            <LooksAtMachine />
             <Toaster position="bottom-right" />
           </ProviderStatusProvider>
         </TooltipProvider>

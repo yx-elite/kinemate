@@ -119,32 +119,57 @@ function keyChoice(yours: YourChoice): YourChoice {
 /** A run's own Codex folder, ready: the provider it runs on, if one of yours, the sign-in it got, and the saved key it runs with. */
 export type PreparedHome = { home: string; provider?: OwnProvider; signIn?: string; apiKey?: string };
 
+/** The Codex folders a Codex works in now, each with the folder of yours its sign-in came from. */
+const inUse = new Map<PreparedHome, string>();
+
+let turns = Promise.resolve();
+/** Runs `work` once all before it is done. Two hand-overs of a sign-in at once could put the older one back, and a run that starts meanwhile would copy the old one. */
+function inTurn<T>(work: () => Promise<T>): Promise<T> {
+  const done = turns.then(work);
+  turns = done.then(() => {}, () => {});
+  return done;
+}
+
 /**
  * Makes the chat's own Codex folder `home` ready for a run: writes its settings from yours
  * (`privateConfig`) and copies your sign-in (`auth.json`), when you have one. Nothing else of
  * yours is copied. Gives the sign-in as copied, so `keepRefreshedSignIn` can tell a change. When
  * yours is gone or can't be read, such as after `codex logout`, the copy an earlier run left goes too.
  * With `apiKey`, your saved OpenAI key, it runs on OpenAI with the key instead, and copies no sign-in.
+ * Several runs may go on at once: a sign-in another one renewed meanwhile comes back to yours first, so this one never starts on the old one.
  */
 export async function prepareHome(yourHome: string, home: string, apiKey?: string): Promise<PreparedHome> {
   await mkdir(home, { recursive: true, mode: 0o700 });
   const yours = await readYourChoice(yourHome);
   const choice = apiKey ? keyChoice(yours) : yours;
   await writeFile(path.join(home, "config.toml"), privateConfig(choice), { mode: 0o600 });
-  const signIn = apiKey ? undefined : await readFile(path.join(yourHome, "auth.json"), "utf8").catch(() => undefined);
+  const signIn = apiKey ? undefined : await inTurn(() => newestSignIn(yourHome));
   const copy = path.join(home, "auth.json");
   if (signIn === undefined) await rm(copy, { force: true });
   else await writeFile(copy, signIn, { mode: 0o600 });
   const provider = apiKey ? undefined : ownProvider(choice);
-  return { home, ...(provider && { provider }), ...(signIn !== undefined && { signIn }), ...(apiKey && { apiKey }) };
+  const prepared = { home, ...(provider && { provider }), ...(signIn !== undefined && { signIn }), ...(apiKey && { apiKey }) };
+  if (signIn !== undefined) inUse.set(prepared, yourHome);
+  return prepared;
 }
 
 /**
  * Codex may renew a ChatGPT sign-in during a run, and the old one may then stop working. When the
  * run's copy changed and yours is still the one copied, the renewed one goes back to your Codex
- * folder, so your own Codex stays signed in. A sign-in you changed meanwhile is left as it is.
+ * folder, so your own Codex stays signed in. A sign-in you changed meanwhile is left as it is. Call it once the run's Codex ended.
  */
 export async function keepRefreshedSignIn(yourHome: string, prepared: PreparedHome): Promise<void> {
+  inUse.delete(prepared);
+  await inTurn(() => giveBack(yourHome, prepared));
+}
+
+/** Your sign-in, once what the runs that go on renewed is back in your folder. */
+async function newestSignIn(yourHome: string): Promise<string | undefined> {
+  for (const [other, from] of [...inUse]) if (from === yourHome) await giveBack(yourHome, other).catch(() => {});
+  return readFile(path.join(yourHome, "auth.json"), "utf8").catch(() => undefined);
+}
+
+async function giveBack(yourHome: string, prepared: PreparedHome): Promise<void> {
   if (prepared.signIn === undefined) return;
   const renewed = await readFile(path.join(prepared.home, "auth.json"), "utf8").catch(() => undefined);
   if (renewed === undefined || renewed === prepared.signIn) return;
@@ -156,6 +181,7 @@ export async function keepRefreshedSignIn(yourHome: string, prepared: PreparedHo
     await writeFile(temp, renewed, { mode: 0o600 });
     if ((await readFile(yours, "utf8").catch(() => undefined)) !== prepared.signIn) return;
     await rename(temp, yours);
+    prepared.signIn = renewed;
   } finally {
     await rm(temp, { force: true });
   }

@@ -36,7 +36,7 @@ beforeEach(async () => {
   ({ held } = await makeUpdate(scratch));
   vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", path.join(scratch, "runs.jsonl"));
   forgotten = [];
-  kept = { asks: new Set(), news: 0, waiting: new Set() };
+  kept = { asks: new Set(), news: 0, waiting: new Set(), folders: new Set() };
   runs = createRuns({ setup: fakeClaude, forget: async () => {}, asks: kept });
   asks = createAsks({ setup: fakeClaude, forget: async (_, folder) => void forgotten.push(folder), runs, kept });
 });
@@ -93,14 +93,14 @@ it("shows why she can't tell, and that a run ended with no answer", async () => 
   expect((await replied())?.reply).toMatchObject({ says: "nothing", end: "plan-limit" });
 });
 
-it("goes one at a time with the chats, and Stop is as if you never asked", async () => {
+it("goes one at a time with the chat of its machine, and Stop is as if you never asked", async () => {
   await ask([{ hang: true }]);
-  expect(runs.busy()).toBe(true);
+  expect(runs.running(lift())).toBe("Lift");
   await expect(runs.start(held, "What moves?")).rejects.toBeInstanceOf(AiRunBusyError);
   await expect(ask([])).rejects.toBeInstanceOf(AiRunBusyError);
   asks.stop(lift(), "rev02", ID);
   expect(await replied()).toBeUndefined();
-  expect(runs.busy()).toBe(false);
+  expect(runs.running(lift())).toBeUndefined();
 
   await writeFile(path.join(scratch, "script.json"), JSON.stringify({ steps: [{ hang: true }] }));
   await runs.start(held, "What moves?");
@@ -139,6 +139,6 @@ it("drops an answer that comes after Stop", async () => {
 
 it("refuses a question that isn't asked any more, and starts nothing", async () => {
   await expect(asks.start(held, "rev02", "travel:lift", {}, CHOICE)).rejects.toBeInstanceOf(QuestionGoneError);
-  expect(runs.busy()).toBe(false);
+  expect(runs.running(lift())).toBeUndefined();
   expect((await asks.news(lift(), "rev02")).asked).toEqual([]);
 });

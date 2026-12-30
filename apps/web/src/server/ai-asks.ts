@@ -21,8 +21,8 @@ type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 
 /**
  * Asks Kinora one question of the compare page. She looks at the newer file through the tool box, and hands in an answer that fits the
- * question or says that she can't tell. It changes nothing: the page shows it, and the person accepts it. One run at a time on this
- * computer, a chat's or a question's. See "One question of the compare page" in docs/ai-runs.md.
+ * question or says that she can't tell. It changes nothing: the page shows it, and the person accepts it. One run at a time on a
+ * module, a chat's or a question's. See "One question of the compare page" in docs/ai-runs.md.
  */
 export function createAsks({
   setup = yourSetup,
@@ -52,9 +52,9 @@ export function createAsks({
   async function start(held: HeldLock, to: string, id: string, answers: UpdateAnswers, choice: Choice): Promise<void> {
     // Read before anything is awaited: another window, in another language, may ask for a page meanwhile.
     const screen = screenNow();
-    const busy = runs.running();
+    const busy = runs.running(held);
     if (busy) throw new AiRunBusyError(busy);
-    const before = [...kept.asks];
+    const before = [...kept.asks].filter(({ key }) => key === moduleKey(held));
     const ask: Ask = { key: moduleKey(held), moduleName: held.moduleId, to, startedAt: new Date().toISOString(), question: { id } as UpdateQuestion };
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.asks.add(ask);
@@ -65,12 +65,13 @@ export function createAsks({
       if (!question) throw new QuestionGoneError();
       ask.question = question;
       // An older answer to the same question goes, and so do those about another file.
-      for (const other of before) if (other.key === ask.key && (other.to !== to || other.question.id === id)) kept.asks.delete(other);
+      for (const other of before) if (other.to !== to || other.question.id === id) kept.asks.delete(other);
       wake();
       const [from, inputs, motion, how] = await Promise.all([currentRevision(held.root, held.moduleId), runInputs(held, { revision: to, placement: preview.machine.placement }), readMotion(held.root, held.moduleId), setup()]);
       ask.moduleName = inputs.module.name;
+      ask.place = { workspace: inputs.workspace.id, module: inputs.module.id };
       // One that has its answer may still be writing its usage line.
-      await Promise.all([...before.map((other) => other.finished), runs.finished()]);
+      await Promise.all([...before.map((other) => other.finished), runs.finished(held)]);
       ({ folder } = await makeRunFolder({ ...inputs, motion: undefined, proposals: undefined, answerWithin: 60, asks: "question" }));
       const model = choice.model ?? defaultModelOf(how.connection.kind);
       const message = questionMessage({ question, motion: motion ?? EMPTY_MOTION, changes: preview.changes, from: from ?? "the file from before", to, screen });
@@ -91,7 +92,6 @@ export function createAsks({
 
   async function begin(ask: Ask, held: HeldLock, answers: UpdateAnswers, choice: Choice, how: Setup, folder: string, inputs: Awaited<ReturnType<typeof runInputs>>, message: string) {
     const startedAt = performance.now();
-    const work = localQuestionsFolder();
     const sessions = new Set<string>();
     let cost = NO_COST;
     let limits: Pick<UsageLine, "limit" | "windows"> = {};
@@ -120,6 +120,12 @@ export function createAsks({
       wake();
     };
     const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
+    // The first folder no other question works in now.
+    let number = 1;
+    while (kept.folders.has(number)) number += 1;
+    kept.folders.add(number);
+    const leave = () => void kept.folders.delete(number);
+    const work = localQuestionsFolder(number);
     const run = await startRun(
       {
         python: how.python,
@@ -155,7 +161,10 @@ export function createAsks({
         },
       },
       how.connection,
-    );
+    ).catch((error: unknown) => {
+      leave();
+      throw error;
+    });
     ask.run = run;
     if (ask.stopWith) run.stop(ask.stopWith);
     ask.finished = run.ended.then(async (end) => {
@@ -173,6 +182,7 @@ export function createAsks({
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", errorText(error)));
       if (ask.hidden) kept.asks.delete(ask);
       else ask.over = true;
+      leave();
     });
   }
 

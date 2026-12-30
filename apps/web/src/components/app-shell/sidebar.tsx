@@ -15,9 +15,11 @@ import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SearchIcon } from "@/components/icons/search";
 import { Keys } from "@/components/keys";
+import { SignCorner, signWords, useKinoraSigns, withSign } from "@/components/kinora-sign";
 import { type AnimatedIcon, still } from "@/components/still-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { WorkspaceMenu } from "@/components/workspace-menu";
+import type { KinoraSign } from "@kinemate/schema";
 import { TAKES_ROOM } from "@/hooks/use-reflow";
 import { useThumb } from "@/hooks/use-thumb";
 import { workspaceHref } from "@/lib/hrefs";
@@ -31,7 +33,7 @@ import { UpdateCard } from "./update-card";
 export type SideWorkspace = { id: string; name: string; path: string };
 
 /** What an icon is, and its shortcut's keys, while the sidebar is shut. Open, the words stand beside it, so it needs no tip. */
-export function SideTip({ label, shortcut, always, children }: { label: string; shortcut?: ShortcutId; /** It has no words beside it when the sidebar is open either. */ always?: boolean; children: ReactElement }) {
+export function SideTip({ label, shortcut, always, children }: { label: string; shortcut?: ShortcutId; /** It has something to say when the sidebar is open too. */ always?: boolean; children: ReactElement }) {
   const { folded } = useFold();
   return (
     <Tooltip disabled={!folded && !always}>
@@ -46,14 +48,17 @@ export function SideTip({ label, shortcut, always, children }: { label: string; 
 
 const WorkspaceIcon = still(Folder);
 
-/** A row that goes to a page: its icon, and its name while the sidebar is open. `action`, such as a "..." button, stands at its end and not in the link. */
-function SideLink({ href, name, label = name, icon: Icon, current, action }: { href: string; name: string; label?: string; icon: AnimatedIcon; current: boolean; action?: ReactNode }) {
+/** A row that goes to a page: its icon, and its name while the sidebar is open. `sign` is what Kinora does on the machines there. `action`, such as a "..." button, stands at its end and not in the link. */
+function SideLink({ href, name, label = name, icon: Icon, current, sign, action }: { href: string; name: string; label?: string; icon: AnimatedIcon; current: boolean; sign?: KinoraSign; action?: ReactNode }) {
   const { ref, hover } = useIconHover();
   return (
     <div className="group relative">
-      <SideTip label={label}>
-        <Link href={href} aria-label={label} aria-current={current ? "page" : undefined} className="side-row" {...hover}>
-          <Icon ref={ref} size={17} />
+      <SideTip label={withSign(label, sign)} always={sign !== undefined}>
+        <Link href={href} aria-label={label} aria-description={sign && signWords(sign)} aria-current={current ? "page" : undefined} className="side-row" {...hover}>
+          <span className="sign-cut relative grid size-9 place-items-center">
+            <Icon ref={ref} size={17} />
+            <SignCorner sign={sign} />
+          </span>
           <span className={cn("side-words", action && "pr-9!")}>
             <span className="min-w-0 truncate">{name}</span>
           </span>
@@ -80,6 +85,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
   const { ref: searchRef, hover: searchHover } = useIconHover();
   const { track, thumb, placed } = useThumb<HTMLDivElement>('[aria-current="page"]', [pathname], "side");
   const here = current && workspaceHref(current.id);
+  const signs = useKinoraSigns();
   return (
     <nav
       ref={ref}
@@ -118,10 +124,10 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
         </SideTip>
         <div ref={track} data-slides={placed ? "" : undefined} className="side-links">
           {thumb}
-          <SideLink href="/" name={t("shell.home")} icon={HomeIcon} current={pathname === "/"} />
+          <SideLink href="/" name={t("shell.home")} icon={HomeIcon} current={pathname === "/"} sign={signs(({ workspace }) => workspace !== current?.id)} />
           {current && here && (
             <WorkspaceMenu workspace={current} leaveOnRemove className={dotsOnHover}>
-              {(dots) => <SideLink href={here} name={current.name} label={t("shell.currentWorkspace", { name: current.name })} icon={WorkspaceIcon} current={pathname.startsWith(here)} action={dots} />}
+              {(dots) => <SideLink href={here} name={current.name} label={t("shell.currentWorkspace", { name: current.name })} icon={WorkspaceIcon} current={pathname.startsWith(here)} sign={signs(({ workspace }) => workspace === current.id)} action={dots} />}
             </WorkspaceMenu>
           )}
         </div>

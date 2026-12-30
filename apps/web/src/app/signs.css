@@ -1,0 +1,35 @@
+/* ---------- What Kinora does on a machine ----------
+   One small sign, the same on a tab, in the sidebar's lists and in the corner of an icon: moving dots while she works, an
+   amber dot with a soft ring while she waits for you, a green dot once she is done and a red one when a fault stopped her. */
+@utility sign {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 16px;
+  height: 16px;
+  & > .tl-wave {
+    --dot: 3px;
+  }
+}
+/* In the corner of an icon of 17 px, in a box of 36. The icon is cut away round it, so it stands clear on any ground, also on the raised row. */
+@utility sign-corner {
+  position: absolute;
+  top: 5px;
+  right: 5px;
+  & .sign {
+    width: 12px;
+    height: 12px;
+  }
+  & .tl-wave {
+    --dot: 2px;
+  }
+}
+@utility sign-cut {
+  --cut: 5.5px;
+  &:has([data-sign="work"]) {
+    --cut: 7.5px;
+  }
+  &:has(> .sign-corner) svg {
+    mask-image: radial-gradient(circle at 15.5px 1.5px, transparent calc(var(--cut) - 0.5px), black var(--cut));
+  }
+}

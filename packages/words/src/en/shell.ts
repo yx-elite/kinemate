@@ -36,6 +36,16 @@ export const shell = {
   notResponding: "Not responding",
   // Where a module is, such as "Infeed in Line 4".
   moduleIn: "{{module}} in {{workspace}}",
+  // The small sign of a module on its tab and in the lists: what {{agent}} does there now, or how it ended.
+  sign: {
+    work: "{{agent}} is working",
+    ask: "{{agent}} needs your answer",
+    done: "{{agent}} is done",
+    // A fault stopped it, such as a used-up plan. Not when the person stopped it.
+    bad: "{{agent}} stopped",
+  },
+  // A name with its sign in words. `of` is the name of a module, a workspace or a page, and `sign` one of the four above.
+  signOf: "{{of}} · {{sign}}",
 
   // The AI at the foot of the side panel.
   ai: {

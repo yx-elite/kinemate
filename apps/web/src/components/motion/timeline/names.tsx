@@ -3,23 +3,13 @@
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { ChevronRight } from "lucide-react";
-import { type CSSProperties, memo } from "react";
+import { memo } from "react";
+import { Wave } from "@/components/wave";
 import { GLIDE } from "@/lib/glide";
 import { KIND_ICONS } from "../proposal-view";
 import { ApproveButton, type Approved } from "./approve-check";
 import type { Sizes } from "./lane";
 import type { Row, Section } from "./layout";
-
-/** Nine dots in a wave, in the live colour, while what is around it (`data-on`) moves and the cycle plays. */
-export function Wave({ className }: { className?: string }) {
-  return (
-    <span aria-hidden className={cn("tl-wave shrink-0", className)}>
-      {Array.from({ length: 9 }, (_, at) => (
-        <i key={at} style={{ "--n": (at % 3) + Math.floor(at / 3) } as CSSProperties} />
-      ))}
-    </span>
-  );
-}
 
 type LineProps = { top: number; sizes: Sizes; out?: boolean; /** Whether something on it moves now. */ on: boolean };
 const place = (top: number, height: number) => ({ height, transform: `translateY(${top}px)` });

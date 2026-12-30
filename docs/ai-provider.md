@@ -846,7 +846,8 @@ whole chat, because Codex keeps its threads there. Before every start, Kinemate 
 
 Codex may renew a ChatGPT sign-in during a run. When the run's copy changed and yours is still the
 one copied, Stop and the end of a run write the renewed one back to your folder, so your own Codex
-stays signed in. A sign-in you changed meanwhile is left alone. Kinemate never reads the keys in it
+stays signed in. While Kinora works on several machines, a run that starts first takes over what the
+others renewed, so it never starts with an old sign-in. A sign-in you changed meanwhile is left alone. Kinemate never reads the keys in it
 and never logs them.
 
 **Your own provider.** When your Codex settings choose a provider other than OpenAI, such as one a

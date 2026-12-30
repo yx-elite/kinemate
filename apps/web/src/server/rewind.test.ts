@@ -118,7 +118,7 @@ async function send(words: string, does: Does, chat?: string, until: (event: Run
   const { id } = await runs.start(held, words, undefined, { chat, find: false });
   const start = (await events()).findLastIndex((event) => event.type === "turn");
   await vi.waitFor(async () => expect((await events()).slice(start).some(until)).toBe(true));
-  await runs.finished();
+  await runs.finished(infeed());
   return id;
 }
 
@@ -250,7 +250,7 @@ describe("an edited message after a rewind", () => {
     will = [{ say: "x" }];
     const next = await runs.start(held, words, undefined, { chat: id, find: false, from });
     await vi.waitFor(async () => expect((await events()).at(-1)?.type).toBe("end"));
-    await runs.finished();
+    await runs.finished(infeed());
     return next.id;
   };
 

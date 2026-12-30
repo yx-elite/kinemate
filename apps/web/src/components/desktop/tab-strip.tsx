@@ -7,6 +7,7 @@ import { AnimatePresence, motion, Reorder } from "motion/react";
 import { usePathname, useRouter, useSearchParams } from "next/navigation";
 import { type RefObject, Suspense, useEffect, useEffectEvent, useLayoutEffect, useMemo, useState } from "react";
 import { useFold } from "@/components/app-shell/app-shell";
+import { SignSlot, useKinoraSigns } from "@/components/kinora-sign";
 import { type MenuAnchor, PartMenu } from "@/components/model/part-menu";
 import { FLUID } from "@/components/reveal";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
@@ -164,6 +165,10 @@ export function TabStrip() {
   const [naming, setNaming] = useState<string | null>(null);
   const [menu, setMenu] = useState<{ item: StripItem; at: MenuAnchor } | null>(null);
   const items = stripOf(state, active, held);
+  const signs = useKinoraSigns();
+  const signOf = (tab: ModuleTab) => signs((place) => tabKey(place) === tabKey(tab));
+  /** The sign of the tabs a folded group hides. */
+  const hiddenSign = (id: string) => signs((place) => tabKey(place) !== active && state.tabs.some((tab) => tab.group === id && tabKey(tab) === tabKey(place)));
   // All that moves the raised tab: what stands in the row, and how wide each one is.
   const layout = items.map((item) => ("tab" in item ? `${item.key} ${item.tab.name} ${item.tab.workspaceName} ${item.tab.pinned}` : `${item.key} ${item.group.name} ${item.count} ${item.group.folded} ${naming}`)).join();
   const { track, thumb, placed } = useThumb<HTMLDivElement>(byKey(active ?? ""), [active, layout]);
@@ -245,13 +250,14 @@ export function TabStrip() {
               const last = group !== undefined && !(next && "tab" in next && next.tab.group === group);
               const shared = { value: key, last, held: key === held, onHold: (now: boolean) => setHeld(now ? key : null), onPress: () => press(item), onMenu: (at: MenuAnchor) => setMenu({ item, at }) };
               return "tab" in item ? (
-                <TabItem key={key} {...shared} tab={item.tab} on={key === active} flat={placed && held === null} twin={names.filter((name) => name === item.tab.name).length > 1} tip={menu === null && held === null} onClose={() => close([key])} />
+                <TabItem key={key} {...shared} tab={item.tab} on={key === active} flat={placed && held === null} twin={names.filter((name) => name === item.tab.name).length > 1} sign={signOf(item.tab)} tip={menu === null && held === null} onClose={() => close([key])} />
               ) : (
                 <GroupItem
                   key={key}
                   {...shared}
                   group={item.group}
                   count={item.count}
+                  sign={item.group.folded ? hiddenSign(item.group.id) : undefined}
                   naming={naming === item.group.id}
                   onNamed={(name) => {
                     setNaming(null);
@@ -282,6 +288,7 @@ export function TabStrip() {
                   <Icon size={14} />
                   <span className="min-w-0 truncate">{tab.name}</span>
                   <span className="ml-auto max-w-32 shrink-0 truncate pl-6 text-xs text-muted-foreground">{tab.workspaceName}</span>
+                  <SignSlot sign={signOf(tab)} />
                 </DropdownMenuItem>
               );
             })}

@@ -45,6 +45,7 @@ export async function withCodex<T>(program: string, { yourHome, apiKey }: CodexW
       const home = await prepareHome(yourHome, path.join(folder, "home"), apiKey);
       if (closed) {
         // Too late: the time ran out and the folder was deleted. Never start Codex, and take your sign-in away again.
+        await keepRefreshedSignIn(yourHome, home).catch(() => {});
         await rm(folder, { recursive: true, force: true });
         throw new ProbeTimeout(CODEX, Math.round(timeoutMs / 1000));
       }

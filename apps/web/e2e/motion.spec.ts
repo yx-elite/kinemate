@@ -27,7 +27,7 @@ test.beforeEach(async ({ baseURL }, testInfo) => {
 });
 
 test.afterEach(async ({ page, browser, baseURL }) => {
-  // This computer runs one run at a time, so a run a failed test left going is stopped here.
+  // A run a failed test left going would go on beside the next test.
   await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
   await closeWindows(browser);
   // The helper may still finish writing a file there, and Windows then refuses for a moment.

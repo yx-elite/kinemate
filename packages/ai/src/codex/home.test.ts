@@ -1,10 +1,23 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { parse } from "smol-toml";
-import { describe, expect, it } from "vitest";
+import { describe, expect, it, vi } from "vitest";
 import { scratchFolder } from "../testing/scratch.ts";
 import { KEY_VARIABLE, keepRefreshedSignIn, ownProvider, prepareHome, readYourChoice, SEALED, yourCodexHome } from "./home.ts";
 import { codexCapabilities, codexEnvironment } from "./run.ts";
+
+// Holds the next hand-over of a sign-in just before it swaps yours, while a test says so.
+const swap = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const rename: typeof real.rename = async (...args) => {
+    const { held } = swap;
+    swap.held = undefined;
+    await held;
+    return real.rename(...args);
+  };
+  return { ...real, rename };
+});
 
 /** Your Codex folder with `files` in it, and an empty folder for the run's own. */
 async function folders(files: Record<string, string>) {
@@ -86,6 +99,35 @@ describe("a run's own Codex folder", () => {
     await keepRefreshedSignIn(yours, again);
     expect(await readFile(path.join(yours, "auth.json"), "utf8")).toBe("you signed in again");
     expect(await readdir(yours)).toEqual(["auth.json"]);
+  });
+
+  it("starts a second run on the sign-in the first one renewed, and takes a later one of the first back too", async () => {
+    const { yours, home } = await folders({ "auth.json": "old" });
+    const first = await prepareHome(yours, home);
+    await writeFile(path.join(home, "auth.json"), "renewed");
+    const other = path.join(yours, "..", "other-chat", "codex-home");
+    const second = await prepareHome(yours, other);
+    expect([second.signIn, await readFile(path.join(other, "auth.json"), "utf8"), await readFile(path.join(yours, "auth.json"), "utf8")]).toEqual(["renewed", "renewed", "renewed"]);
+    await keepRefreshedSignIn(yours, second);
+    await writeFile(path.join(home, "auth.json"), "renewed twice");
+    await keepRefreshedSignIn(yours, first);
+    expect(await readFile(path.join(yours, "auth.json"), "utf8")).toBe("renewed twice");
+  });
+
+  it("hands sign-ins over one at a time, so no older one comes back and no run starts on one", async () => {
+    const { yours, home } = await folders({ "auth.json": "old" });
+    const chat = (name: string) => path.join(yours, "..", name, "codex-home");
+    const first = await prepareHome(yours, home);
+    await writeFile(path.join(home, "auth.json"), "renewed");
+    swap.held = new Promise((resolve) => setTimeout(resolve, 200));
+    const second = prepareHome(yours, chat("second"));
+    // The hand-over for the second run waits at its swap now. The first run's Codex renews again, and that run ends.
+    await vi.waitFor(() => expect(swap.held).toBeUndefined(), { interval: 5 });
+    await writeFile(path.join(home, "auth.json"), "renewed twice");
+    const over = keepRefreshedSignIn(yours, first);
+    const third = await prepareHome(yours, chat("third"));
+    await Promise.all([second, over]);
+    expect([third.signIn, await readFile(path.join(yours, "auth.json"), "utf8")]).toEqual(["renewed twice", "renewed twice"]);
   });
 
   it("takes the chat's copy of your sign-in away once you signed out", async () => {

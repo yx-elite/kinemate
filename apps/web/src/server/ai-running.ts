@@ -1,5 +1,6 @@
 import type { Run } from "@kinemate/ai";
 import type { AskedKinora } from "@kinemate/schema";
+import type { Place } from "./kinora-signs";
 
 /** One question of the compare page Kinora was asked, with its run. */
 export type Ask = AskedKinora & {
@@ -7,6 +8,10 @@ export type Ask = AskedKinora & {
   key: string;
   moduleName: string;
   to: string;
+  /** The module and its workspace as the pages know them, once known. */
+  place?: Place;
+  /** You looked at the module since her answer came, so no sign says so any more. */
+  seen?: boolean;
   run?: Run;
   /** The stop asked for: a run that still starts ends with it, and an answer that comes later doesn't count. */
   stopWith?: Parameters<Run["stop"]>[0];
@@ -18,15 +23,15 @@ export type Ask = AskedKinora & {
   finished?: Promise<void>;
 };
 
-/** The questions asked since the helper started, and the pages that wait for news of them. */
-export type AsksKept = { asks: Set<Ask>; news: number; waiting: Set<() => void> };
+/** The questions asked since the helper started, and the pages that wait for news of them. `folders` are the work folders in use, by number. */
+export type AsksKept = { asks: Set<Ask>; news: number; waiting: Set<() => void>; folders: Set<number> };
 
 const KEY = Symbol.for("kinemate.ai-asks.kept");
 
-/** What the helper keeps of the questions, on globalThis like the runs of the chats: both must know of each other, as only one run goes on at a time. */
+/** What the helper keeps of the questions, on globalThis like the runs of the chats: both must know of each other, as a module has only one run at a time. */
 export function keptAsks(): AsksKept {
   const store = globalThis as { [KEY]?: AsksKept };
-  return (store[KEY] ??= { asks: new Set(), news: 0, waiting: new Set() });
+  return (store[KEY] ??= { asks: new Set(), news: 0, waiting: new Set(), folders: new Set() });
 }
 
 /** Ends a question's run, now or once it has started. Also one that has its answer: the AI may still work, which costs. */

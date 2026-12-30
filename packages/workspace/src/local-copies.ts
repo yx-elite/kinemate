@@ -2,7 +2,7 @@ import { lstat, readdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { readFolder } from "./fs/read-folder.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
-import { localCacheFolder, localChatsFolder, localHelpersFolder, localJobsFolder, localQuestionsFolder, localRunsFolder } from "./paths.ts";
+import { isQuestionsFolder, localCacheFolder, localChatsFolder, localHelpersFolder, localJobsFolder, localRunsFolder } from "./paths.ts";
 
 /** What this computer's local cache holds: where it is, how many STEP files it has copies of, and its size. */
 export type LocalCopies = { folder: string; steps: number; bytes: number };
@@ -24,14 +24,14 @@ export async function localCopies(): Promise<LocalCopies> {
  * Deletes everything in the local cache. It can all be made again: the next job copies the STEP
  * file in from the workspace again and checks it, and the next processing makes a new reopen copy. A file in use, such
  * as an import still streaming in on Windows, stays. So do the folders of the jobs and the AI runs: each
- * deletes its own, and one can start while this runs. The empty folder the questions run in stays for the same reason, and so does the
+ * deletes its own, and one can start while this runs. The empty folders the questions run in stay for the same reason, and so does the
  * one where a helper shows it runs. The AI program of a run works in its chat's folder, so the folder of a chat that
  * goes on (`goesOn`, by its id) stays too.
  */
 export async function clearLocalCopies(goesOn: (chat: string) => boolean = () => false): Promise<void> {
   const folder = localCacheFolder();
-  const stays = [localJobsFolder(), localRunsFolder(), localHelpersFolder(), localQuestionsFolder(), localChatsFolder()];
-  const targets = (await readFolder(folder)).map((entry) => path.join(folder, entry.name)).filter((target) => !stays.includes(target));
+  const stays = [localJobsFolder(), localRunsFolder(), localHelpersFolder(), localChatsFolder()];
+  const targets = (await readFolder(folder)).map((entry) => path.join(folder, entry.name)).filter((target) => !stays.includes(target) && !isQuestionsFolder(target));
   const chats = await readFolder(localChatsFolder());
   for (const target of [...targets, ...chats.map((chat) => path.join(localChatsFolder(), chat.name))]) {
     // Asked right before each one goes: a chat can go on while this runs.

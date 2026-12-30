@@ -36,9 +36,9 @@ export async function endLine(scratch: string, runs?: Runs): Promise<void> {
   await rm(scratch, { recursive: true, force: true, maxRetries: 5 });
 }
 
-/** The same line, with a module Lift on rev01 whose table slides 100 mm. rev02 waits: it draws the table 40 mm up, which asks `place:lift`. */
-export async function makeUpdate(scratch: string): Promise<{ root: string; workspace: string; held: HeldLock }> {
-  const { root, workspace } = await makeLine(scratch);
+/** The same line, with a module Lift on rev01 whose table slides 100 mm. rev02 waits: it draws the table 40 mm up, which asks `place:lift`. `held` is the lock of Lift, and `infeed` the other's. */
+export async function makeUpdate(scratch: string): Promise<{ root: string; workspace: string; held: HeldLock; infeed: HeldLock }> {
+  const { root, workspace, held: infeed } = await makeLine(scratch);
   await addModule(root, "Lift");
   const held = await takeLock(root, "lift");
   for (const up of [0, 40]) {
@@ -55,5 +55,5 @@ export async function makeUpdate(scratch: string): Promise<{ root: string; works
   const lift = { id: "lift", name: "Lift", kind: "slide", parts: ["Unit/Table:1"], axis: [0, 1, 0], travel: 100, modelledAt: 0, evidence: "Drawn so.", sure: "high" };
   const motion = MotionFile.parse({ format: 1, belts: [], groups: [lift], stations: [], steps: [] });
   await updateRevision(held, "rev01", (machine) => ({ ...machine, motion }));
-  return { root, workspace, held };
+  return { root, workspace, held, infeed };
 }

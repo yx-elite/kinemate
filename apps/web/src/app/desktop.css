@@ -58,13 +58,14 @@ html[data-desktop] {
     opacity: 0;
   }
 }
-/* Its words. While you point at the tab they fade out under its "x", so the tab never changes its width. */
+/* Its words. They fade out under the sign of what Kinora does there, and under the "x" while you point at the tab, so the tab never changes its width. */
 @utility tab-words {
   display: flex;
   flex: 1 1 auto;
   gap: 6px;
   min-width: 0;
-  .tab:is(:hover, :focus-visible) &:has(+ button) {
+  .tab:is(:hover, :focus-visible) &:has(+ button),
+  &:has(~ .tab-sign) {
     mask-image: linear-gradient(to right, black calc(100% - 26px), transparent calc(100% - 12px));
   }
 }
@@ -98,6 +99,19 @@ html[data-desktop] {
   }
   .tab:is(:hover, :focus-visible) & {
     opacity: 1;
+  }
+}
+
+/* What Kinora does on its machine (`sign`), where the "x" shows while you point at the tab. A pinned tab has no "x", so there it stays. */
+@utility tab-sign {
+  position: absolute;
+  right: 6px;
+  .tab-x + & {
+    transition: opacity 150ms ease-out;
+  }
+  .tab:is(:hover, :focus-visible) .tab-x + & {
+    opacity: 0;
+    pointer-events: none;
   }
 }
 

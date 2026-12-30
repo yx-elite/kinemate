@@ -90,8 +90,8 @@ The run tests need the tool box installed: run `uv sync` first.
 
 ## The helper runs it
 
-`apps/web/src/server/ai-runs.ts` runs one AI run at a time on this computer, so two runs never
-share your plan's limit by surprise. Only the window that builds the module can start, answer or
+`apps/web/src/server/ai-runs.ts` runs one AI run at a time on each machine, and any number of machines
+at the same time (see [Several machines at once](#several-machines-at-once)). Only the window that builds the module can start, answer or
 stop one (`Builders.asBuilder`), and only once the STEP file the module is on has its part list. A run uses
 the model and effort you chose in the bar (on Claude, Opus 5.5 at high effort unless you change it;
 another AI runs on the first model it lists, or on its program's own default when it lists none),
@@ -127,14 +127,18 @@ written before the locks are freed.
 
 | Route | What it does |
 | --- | --- |
-| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
+| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another run or question goes on in this module, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
 | `GET ai/runs/current?after=<n>&run=<id>&writing&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. `writing` is there while the page shows that Kinora writes, so a change of that is news too. A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
-| `DELETE ai/runs/<run>` | Stop: `{ window }` |
+| `DELETE ai/runs/<run>` | Stop: `{ window }`. Runs on other machines go on |
+| `POST ai/looked` | You look at the machine: its green or red sign goes away, in every window |
 | `GET ai/chats` and `GET ai/chats/<run>` | This computer's past chats of the module, newest first, and one of them |
 | `GET ai/chats/<run>/rewind?turn=<n>` | What **Rewind to here** on the message of turn `n` would do (`RewindLook`): whether the machine is another one since, how many edits by hand go too, and whether the module is on another STEP file, which rules a rewind out. Writes nothing |
 | `POST ai/chats/<run>/rewind` | `{ window, how }`: `how` is `{ turn, keepsChat }` to rewind to that message, or `{ undo }` with the id of the chat's newest rewind to take it back. See [Rewinding](#rewinding) |
 | `GET proposals` | The module's saved proposals, newest first, for everyone |
+
+`GET /api/ai/signs` gives what Kinora does on each machine of this computer (`KinoraSigns`), for the signs on the
+tabs and in the sidebar. It never waits, and leaves out a workspace you took off your list.
 
 `GET /api/usage` gives this computer's totals for today, this week from Monday and this month, the
 newest 20 runs and the plan's limit as the newest run left it (`UsageSummary`), for Settings.
@@ -145,6 +149,43 @@ Each event carries `at`: when it happened, in seconds after the chat started, as
 The page shows how long each tool use took from it. Chats kept before it had times have none.
 `GET ai/chats` lists each chat with how its newest turn ended, and the time and cost of all its
 turns, once it has.
+
+## Several machines at once
+
+Kinora works on as many machines as you like at the same time. On one machine it does one thing at a time: a
+second message or a question about a new STEP file is refused with `AI_RUN_BUSY` until the first is done. A rewind and
+an edited message stop the chat's run first instead.
+
+**What each run has for itself:** its folder, its events, its chat, its questions and permissions, its proposals and
+changes, its session of the AI program, its spending limit and its line in the usage. Stop ends only the run of the
+machine you are on. Handing a machine back, losing its lock or deleting it ends only the run there. Closing
+Kinemate stops them all.
+
+**What they share:** your plan. Two runs use up its limit about twice as fast. Settings, usage and the AI program's
+sign-in are safe to share: each write waits for the one before it (for Codex, see
+[ai-provider.md](ai-provider.md)).
+
+**The signs** (`kinora-signs.ts` on the helper, `components/kinora-sign.tsx` on the page) say what Kinora does on each
+machine, on its tab in the desktop app and in the sidebar:
+
+| Sign | When |
+| --- | --- |
+| Moving dots | Kinora works |
+| An amber dot with a soft ring | Kinora waits for your answer, your permission or your yes to a change |
+| A green dot | Kinora is done, and you have not looked at that machine since |
+| A red dot | A fault, a limit or a lost lock stopped the run, and you have not looked since |
+
+A run you stopped yourself has no sign, and none comes back after a restart. One poller for the whole page asks
+`GET /api/ai/signs` every 2 seconds while Kinora works somewhere and every 5 seconds otherwise, and at once when something
+happens in the run the page follows. It pauses while the window is hidden. When a read shows a green or red sign for the
+machine you look at, the page tells the helper (`ai/looked`), again with each read until the sign is gone. One icon that
+stands for several machines, such as a workspace in the shut sidebar, shows the sign that needs you most: question,
+stopped, done, working.
+
+**Waiting for news** takes one of the browser's connections. It opens only six to one address, for all its windows
+together. So `followNews` (`lib/follow-news.ts`), which follows a run and the questions of the compare page, lets at most
+three windows wait at once (Web Locks, which all windows share). The others ask once a second instead, and
+a hidden window gives its connection back.
 
 ## Turns
 
@@ -898,11 +939,13 @@ Her answer changes nothing until you accept it.
   When nothing settles it, she says so and what to check.
 - **Asking first.** You asked her to look, so the tool box runs at once. With **Ask first** on, a web lookup the AI
   program asks about is refused, because this card can't ask you.
-- **One at a time.** A question and a chat's turn never run at once on this computer.
+- **One at a time on a machine.** A question and a chat's turn never run at once on the same machine. On another
+  machine they do.
 - **What is kept.** The questions and replies stay in the helper's memory until the module changes files, so a reload
   keeps them and a restart doesn't. The usage line stays, with the question in `asked`. The run folder and the
-  program's session go. All questions work in one empty folder (`questions` in the local cache), because Claude Code
-  keeps a folder of its own for each folder it ran in.
+  program's session go. Questions work in an empty folder (`questions` in the local cache), the same one again each
+  time, because Claude Code keeps a folder of its own for each folder it ran in. Questions that run at once have one
+  each (`questions-2` and so on), so their settings and sign-ins never mix.
 - **The route** is `update/ask` of the newer revision: `POST` asks, `GET` gives the news (with `wait`, once there is
   some) and `DELETE` stops her.
 
