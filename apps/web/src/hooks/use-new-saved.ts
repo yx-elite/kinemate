@@ -21,12 +21,17 @@ export function useNewSaved<T>(saved: T, changed: (before: T) => void): void {
  * save can arrive just after it. What it brings is then one of those values (`isOld`): no news, and never to go over
  * the newer one. Nobody else saves meanwhile, and a change of Kinora's to the tour is made in this window too, so nothing
  * is missed.
+ *
+ * A switch of the whole module, such as a rewind, is news also when it brings such a value back. `on` is the module's last
+ * switch as the page was read, and `switched` is true in the one drawing that shows a new one: what the page brings then is the file.
  */
-export function useOwnSaves<T>(building: boolean) {
-  const [turn, setTurn] = useState<{ building: boolean; held: readonly T[] }>({ building, held: [] });
-  if (turn.building !== building) setTurn({ building, held: [] });
+export function useOwnSaves<T>(building: boolean, on?: string) {
+  const [turn, setTurn] = useState<{ building: boolean; on?: string; held: readonly T[] }>({ building, on, held: [] });
+  const switched = turn.on !== on;
+  if (turn.building !== building || switched) setTurn({ building, on, held: [] });
   return {
     landed: (before: T, now: T) => setTurn((turn) => ({ ...turn, held: [...turn.held, before, now] })),
-    isOld: (value: T) => building && turn.building && turn.held.some((one) => sameContents(one, value)),
+    switched: switched && building,
+    isOld: (value: T) => building && turn.building && !switched && turn.held.some((one) => sameContents(one, value)),
   };
 }

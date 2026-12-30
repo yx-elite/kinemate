@@ -178,6 +178,32 @@ export const chat = {
     editName: "Edit your message",
     editAbout: "{{agent}} answers again from here. Later messages are removed.",
     sendEdited: "Send the edited message",
+    // Puts the machine back to how it was just before this message. "Rewind" as you wind back a film.
+    rewind: "Rewind to here",
+    // In its place, on the button that can't work: the message is from before Kinemate kept a rewind point with each.
+    noRewind: "No rewind point for this message",
+  },
+  // The small menu of "Rewind to here", and the line in the chat after it.
+  rewind: {
+    // `time` is when the message was sent, such as "2:41 PM".
+    to: "Rewind to {{time}}",
+    // The two choices: the machine and the chat, or only the machine.
+    everything: "Rewind everything",
+    keepChat: "Rewind, keep the chat",
+    // Under the choices.
+    saved: "Your current work is saved first.",
+    // Before that line, when the person changed the machine by hand after the message.
+    edits_one: "This also undoes {{count}} edit made by hand.",
+    edits_other: "This also undoes {{count}} edits made by hand.",
+    // In place of both lines, with the choices off.
+    otherFile: "The module is on another STEP file since this message.",
+    // While Kinemate stops {{agent}} first.
+    going: "Rewinding",
+    done: "Rewound to {{time}}",
+    // The button on that line. `undoName` is its tooltip, and what a screen reader says.
+    undo: "Undo rewind",
+    undoName: "Undo rewind to {{time}}",
+    cant: "Kinemate couldn't rewind.",
   },
   // One thing {{agent}} did, such as "Looking at Lift", with a mark for how it ended.
   tool: {
@@ -386,6 +412,8 @@ export const chat = {
       count_other: "{{count}} chats on this computer",
       about: "Deletes all chats about this module from this computer. Saved proposals are kept.",
       aboutWorking: "Deletes all chats about this module from this computer, except the one still working. Saved proposals are kept.",
+      // After one of these two, when one of the chats holds a rewind of the machine.
+      rewinds: "Their rewinds can't be undone any more.",
       submit: "Delete chats",
       done: "History cleared",
     },
@@ -394,6 +422,8 @@ export const chat = {
       name: "Delete chat: {{chat}}",
       title: "Delete this chat?",
       about: "Deletes “{{chat}}” from this computer. Saved proposals are kept.",
+      // After it, when the chat holds a rewind of the machine.
+      rewinds: "Its rewinds can't be undone any more.",
       submit: "Delete chat",
       done: "Chat deleted",
     },

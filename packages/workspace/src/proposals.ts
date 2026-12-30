@@ -50,18 +50,19 @@ export async function saveProposal(held: HeldLock, file: ProposalFile): Promise<
 
 /** Every proposal of a module, newest first, the ones that are no draft any more marked `past`. Anyone can read them. */
 export async function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
-  const [proposals, isPast] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile), pastProposals(root, moduleId)]);
-  return proposals.map((proposal) => (isPast(proposal) ? { ...proposal, past: true } : proposal));
+  const [proposals, { isPast, isStray }] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile), standing(root, moduleId)]);
+  return proposals.filter((proposal) => !isStray(proposal)).map((proposal) => (isPast(proposal) ? { ...proposal, past: true } : proposal));
 }
 
 /** The module's newest finished proposal, marked `past` when it is no draft any more, or undefined when there is none. */
 export async function readNewestProposal(root: string, moduleId: string): Promise<ProposalListed | undefined> {
   const records = proposalsIn(modulePaths(root, moduleId));
-  const [names, isPast] = await Promise.all([namesIn(records.parent), pastProposals(root, moduleId)]);
+  const [names, { isPast, isStray }] = await Promise.all([namesIn(records.parent), standing(root, moduleId)]);
   for (const { name } of numbered(names, records)) {
     const saved = await readJson(records.record(name), ProposalFile);
     if (!saved) continue;
     const listed = withId(name, saved);
+    if (isStray(listed)) continue;
     return isPast(listed) ? { ...listed, past: true } : listed;
   }
   return undefined;
@@ -71,10 +72,18 @@ export async function readNewestProposal(root: string, moduleId: string): Promis
  * Says of a proposal whether it is no draft any more: it, or the start of its run, is from before the last
  * restore or update. A plain import ends no draft.
  */
-export async function pastProposals(root: string, moduleId: string): Promise<(proposal: Pick<ProposalListed, "id" | "mark">) => boolean> {
+export const pastProposals = async (root: string, moduleId: string) => (await standing(root, moduleId)).isPast;
+
+/**
+ * How the module's proposals stand: `isPast` as in `pastProposals`, and `isStray` for the copy a rewind made just before
+ * it failed, or a crash stopped it. That one never waited, so it counts for nothing and must not hide a draft that does.
+ */
+async function standing(root: string, moduleId: string) {
   const current = await readCurrent(modulePaths(root, moduleId));
   const last = current?.pastProposal ? numberOf(current.pastProposal) : 0;
-  return ({ id, mark }) => numberOf(id) <= last || mark !== current?.mark;
+  const isPast = ({ id, mark }: Pick<ProposalListed, "id" | "mark">) => numberOf(id) <= last || mark !== current?.mark;
+  const isStray = ({ id, mark, copyOf }: Pick<ProposalListed, "id" | "mark" | "copyOf">) => copyOf !== undefined && numberOf(id) > last && mark !== current?.mark;
+  return { isPast, isStray };
 }
 
 /** The number in a proposal's id: 12 in "p012". */

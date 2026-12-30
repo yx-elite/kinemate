@@ -1,0 +1,77 @@
+import { type ChangedGroup, FIRST_TOUR, holdOf, type LookFile, mergeProposal, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type Tour, toursOf } from "@kinemate/schema";
+import type { Machine } from "@kinemate/workspace";
+import { withShots } from "@/lib/kinora-shots";
+import { type MadeChange, madeChanges } from "./made-changes";
+
+/** How many things of `now` are as none of the lists `known` has them. A thing that is gone counts too, unless one of the lists lacks it. */
+function unlike<T>(now: readonly T[], known: readonly (readonly T[])[], key: (thing: T) => string): number {
+  const [current, ...others] = [now, ...known].map((list) => new Map(list.map((thing) => [key(thing), thing])));
+  const all = new Set([now, ...known].flatMap((list) => list.map(key)));
+  return [...all].filter((id) => !others.some((other) => sameContents(current!.get(id), other.get(id)))).length;
+}
+
+/** Steps as what they do: who approved one is no edit. */
+const plain = (steps: readonly MotionStep[] = []) => steps.map((step) => ({ ...step, approved: undefined }));
+
+/** `steps` as Kinora's changes `made` left them. */
+function changedBy(steps: readonly MotionStep[], made: readonly MadeChange[]): MotionStep[] {
+  const next = new Map(steps.map((step) => [step.id, step]));
+  for (const { id, after } of made.flatMap((change) => change.steps)) {
+    if (after) next.set(id, after);
+    else next.delete(id);
+  }
+  return [...next.values()];
+}
+
+/** `movers`, groups or belts, with what holds each as the last of Kinora's changes to it left it. */
+const heldBy = <T extends MotionFile["groups"][number] | MotionFile["belts"][number]>(movers: readonly T[], held: readonly ChangedGroup[]): T[] =>
+  movers.map((mover) => {
+    const last = held.findLast((change) => change.id === mover.id);
+    return last ? { ...mover, ...Object.fromEntries(Object.keys(holdOf(mover)).map((key) => [key, undefined])), ...last.after } : mover;
+  });
+
+/** How many parts of the motion somebody changed besides Kinora, between `was` and `now`. */
+function motionEdits(was: MotionFile | null, now: MotionFile | null, made: readonly MadeChange[], proposals: readonly Proposal[]): number {
+  if (sameContents(was, now)) return 0;
+  const known = [was, ...proposals.map((proposal) => mergeProposal(was, "p001", proposal))].map((motion) => ({ belts: motion?.belts ?? [], groups: motion?.groups ?? [], stations: motion?.stations ?? [], steps: motion?.steps ?? [] }));
+  const held = made.flatMap((change) => change.groups);
+  /** Each list of a kind as Kinora may have left it: before and after her changes. */
+  const lists = <T>(of: (motion: (typeof known)[number]) => T[], after: (list: T[]) => T[] = (list) => list) => known.flatMap((motion) => [of(motion), after(of(motion))]);
+  return (
+    unlike(plain(now?.steps), lists((motion) => motion.steps, (steps) => changedBy(steps, made)).map(plain), (step) => step.id) +
+    unlike(now?.groups ?? [], lists((motion) => motion.groups, (groups) => heldBy(groups, held)), (group) => group.id) +
+    unlike(now?.belts ?? [], lists((motion) => motion.belts, (belts) => heldBy(belts, held)), (belt) => belt.id) +
+    unlike(now?.stations ?? [], lists((motion) => motion.stations), (station) => station.name) +
+    Number(was?.target !== now?.target)
+  );
+}
+
+/**
+ * Whether somebody besides Kinora changed a tour, whose own changes to it are `made`. `written` are the shots an automatic tour got as
+ * she changed it first. A camera that follows a thing goes along by itself when its step moves, so the cameras of a tour she changed don't count.
+ */
+function tourEdited(was: Tour | undefined, now: Tour | undefined, made: readonly MadeChange[], written: Tour["shots"]): boolean {
+  if (sameContents(was, now)) return false;
+  if (!was || !now || made.length === 0) return true;
+  const hiding = made.some((change) => change.hides);
+  const still = ({ shots, hides, ...rest }: Tour) => ({ ...rest, ...(!hiding && { hides }), shots: shots?.map((shot) => ({ ...shot, camera: undefined })) });
+  return !sameContents(still(now), still({ ...was, shots: withShots(was.shots ?? written ?? [], made.flatMap((change) => change.shots)) }));
+}
+
+/**
+ * About how many things somebody changed by hand between `was` and `now`: steps, groups and the like one by one, a
+ * tour as one, and each choice of the look. What Kinora changed in `events`, or handed in (`proposals`) and the
+ * engineer took over, is no edit by hand. A rewind says it before it takes them back, and rather too often than not at all.
+ */
+export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly Proposal[]): number {
+  const made = madeChanges(events);
+  const [before, after] = [was.look, now.look].map((look) => new Map(toursOf(look).map((tour) => [tour.id, tour])));
+  const about = (tourId: string | undefined, id: string) => (tourId ?? FIRST_TOUR) === id;
+  const tours = [...new Set([...before!.keys(), ...after!.keys()])].filter((id) => {
+    const written = events.find((event) => event.type === "change-end" && event.made && about(event.tourId, id));
+    const filmed = made.filter((change) => (change.shots.length > 0 || change.hides) && about(change.tourId, id));
+    return tourEdited(before!.get(id), after!.get(id), filmed, written?.type === "change-end" ? written.made : undefined);
+  });
+  const choices = [...new Set([...Object.keys(was.look), ...Object.keys(now.look)] as (keyof LookFile)[])].filter((key) => key !== "tours" && !sameContents(was.look[key], now.look[key]));
+  return motionEdits(was.motion, now.motion, made, proposals) + tours.length + choices.length + Number(!sameContents(was.placement, now.placement));
+}

@@ -327,6 +327,13 @@ export class ModuleSwitchedError extends KinemateError {
   }
 }
 
+/** What a chat kept of the machine at one of its messages is missing or damaged on this computer. Nothing changed. */
+export class CheckpointGoneError extends KinemateError {
+  constructor() {
+    super("CHECKPOINT_GONE", say("errors.checkpointGone"));
+  }
+}
+
 /** A version is made from a STEP file, and the module has none yet. Nothing was saved. */
 export class NoSourceRevisionError extends KinemateError {
   constructor() {

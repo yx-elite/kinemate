@@ -132,6 +132,8 @@ written before the locks are freed.
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
 | `DELETE ai/runs/<run>` | Stop: `{ window }` |
 | `GET ai/chats` and `GET ai/chats/<run>` | This computer's past chats of the module, newest first, and one of them |
+| `GET ai/chats/<run>/rewind?turn=<n>` | What **Rewind to here** on the message of turn `n` would do (`RewindLook`): whether the machine is another one since, how many edits by hand go too, and whether the module is on another STEP file, which rules a rewind out. Writes nothing |
+| `POST ai/chats/<run>/rewind` | `{ window, how }`: `how` is `{ turn, keepsChat }` to rewind to that message, or `{ undo }` with the id of the chat's newest rewind to take it back. See [Rewinding](#rewinding) |
 | `GET proposals` | The module's saved proposals, newest first, for everyone |
 
 `GET /api/usage` gives this computer's totals for today, this week from Monday and this month, the
@@ -211,14 +213,15 @@ its answer, the end of Kinora's words (1,500 characters), each proposal it hande
 group and station, and every step of its cycle), and whether the turn ended early. Older turns get
 one line each. Past 16,000 characters, about 4,000 tokens, the oldest lines go first.
 
-**Rewind** (`start` with `from`) starts a new session from the chat so far of the kept turns, in a
+**An edited message** (`start` with `from`) starts a new session from the chat so far of the kept turns, in a
 new chat with its own folder, so Claude Code really forgets the turns after the cut. Claude Code
 can fork a session at one message (`forkSession` with `resumeSessionAt`), but the fork point must
 be exactly the last entry of the kept turn in Claude Code's own file, which Kinemate can't check
 without a real Claude Code; a summary of the kept turns is safe and costs one turn. The old chat's
 session and folder are deleted with its file, once the new run has started. When it can't start, the
 new chat's file goes instead, and the old chat shows again, whole. If Kinemate closes in between, both
-chats stay in Past chats.
+chats stay in Past chats. An edit changes only the chat: to put the machine back too, there is
+**Rewind to here** (see [Rewinding](#rewinding)).
 
 **What it costs.** A resumed session sends the whole chat again on every turn, also every tool
 answer, and part lists are large. Most of it is cached input, which costs about a tenth of new
@@ -268,13 +271,14 @@ going between them never loads the model again (`apps/web/src/components/motion/
   until **New chat**. The bar flows in a soft arc into the chat's own bar, at the foot of its
   panel. **Open chat**, in the wide bar, opens the chat without sending, for past chats.
 - **Under each message**, while you point at it: the time it was sent and **Copy**. Your own
-  messages also have **Edit**, even while Kinora still works. Edit puts your words in a box; Send
-  (or Enter) rewinds the chat to that message: Kinora stops if it works, the messages after it are
+  messages also have **Rewind to here** (see [Rewinding](#rewinding)) and **Edit**, even while Kinora still works. Edit puts your words in a box; Send
+  (or Enter) takes the chat back to that message: Kinora stops if it works, the messages after it are
   removed, and Kinora answers the edited one from the turns before it. The edited message is still about
   the steps, shots and numbered things you sent it with, and each number keeps its thing, also one from a
   removed message that your new words name (`chosenAgain` in `refs.ts`). The chat stays one chat in
   Past chats. The helper writes the kept turns to a new file, starts a new Claude Code session from
-  them, and then deletes the old file and session (`start` with `from`, the message's turn). A proposal
+  them, and then deletes the old file and session (`start` with `from`, the message's turn). The motion keeps every
+  change made after that message. A proposal
   handed in after that message stays the module's newest, so Kinora still sees it.
 - **A message that can't be sent**, such as while Kinora works in another module, is not lost. It comes back
   into the box with its chips, before what you wrote since (`withSince` in `refs.ts`). An edited one stays
@@ -368,11 +372,61 @@ going between them never loads the model again (`apps/web/src/components/motion/
   another chat.
   The trash on a chat deletes it from this computer after asking, once its run has ended. At the
   foot, **New chat**, **Clear history** (every chat but one still going, after asking) and how many
-  chats and what they cost. What a chat handed in stays with the module. Deleting the module, or its
+  chats and what they cost. When a chat holds a rewind, the window that asks says that it can't be undone any
+  more: its Undo goes with the chat. What a chat handed in stays with the module. Deleting the module, or its
   workspace, deletes your chats about it too.
 - **The page follows the run** with the long poll above (`use-run.ts`): its first question answers
   at once, and each one after waits for news. A reload, or another window, starts from the first
   event and shows the same chat.
+
+## Rewinding
+
+**Rewind to here**, under each message you sent, puts the machine back to how it was just before that message. Only the
+window that builds the module has it, also while Kinora still works: the run stops first. Its small menu has two choices:
+
+- **Rewind everything:** the machine and the chat. The message and all after it leave the chat, and the message stands in the
+  box again, with its chips, to send it in other words.
+- **Rewind, keep the chat:** only the machine. Every message stays, and Kinora's changes that went say "Undone." It is off
+  when the machine is the same as then.
+
+The menu says how many of your own edits since then go too, and that your work is saved first. A rewind leaves a line in
+the chat, "Rewound to 2:41 PM", with **Undo rewind**, which brings back what was there before it. Only the newest rewind has
+it. Once you send the next message, the line gets small and quiet.
+
+**What goes back** is the motion with its approvals, the look with the tours, and the placement. A draft of
+Kinora's that waited then waits again. The STEP file never changes: once the module is on another one, the menu says so and both
+choices are off. No saved version is added, but for the one case below.
+
+**The rewind points.** Before each turn starts, the helper keeps the machine beside the chat (`saveCheckpoint`; see
+[workspace-files.md](workspace-files.md#your-settings)), and the `turn` event names it (`point`). A file is named by its content,
+so a machine that didn't change takes no more room. A message from a chat before Kinemate kept them has no point: its button is off
+and says "No rewind point for this message".
+
+**How it is done** (`rewindMachine` in `src/server/rewind.ts`), in this order, so nothing is ever lost:
+
+1. The point is read and checked. When a file of it is missing or damaged, nothing changes, and the page says so.
+2. The run stops, if one goes on.
+3. The machine as it is now is kept beside the chat, as a point of its own.
+4. A `rewound` event goes into the chat, with both points, and is on the disk before the next step.
+5. The machine changes, all at once, as in a restore ("All at once" in [workspace-files.md](workspace-files.md)), and gets a new
+   `mark`. So a page or a run from before the rewind can't write over it.
+
+Undo is the same the other way, with a `rewind-undone` event. When step 5 fails, a `rewind-failed` event follows and the rewind
+counts for nothing. After a crash between 4 and 5 the helper sees it as it reads the chat back, since the module still has its old
+mark, and adds that event itself (`unfinishedRewind`). So the chat and the machine always say the same.
+
+**One chat goes on.** The file only grows: it keeps every turn, and `shownEvents` in `@kinemate/schema` works out what the chat shows. The
+next message after **Rewind everything** goes on in the same chat, so its Undo stays in reach, also after more messages, an edit
+or a restart. After that Undo the old messages show again, followed by the ones sent since.
+
+- **Kinora forgets what went.** Its session still remembers the turns that went, so the next message starts a new one from the chat as it
+  shows (`rememberedEvents`). Undo before you send anything goes back to the old session.
+- **What you made since the rewind** isn't lost either: when an Undo would take changes away, they are first saved as a version, with the
+  note "Before undoing a rewind".
+- **A draft Kinora handed in since the rewind** waits on after its Undo.
+- **Undo on a change of Kinora's** from before still works after a rewind, when that change is in the machine.
+- **An edited message in a chat that holds a rewind** takes the whole file along to the new chat, points too, so the Undo still works. When the
+  points can't be shared, as on a full disk, the edit is refused and the old chat stays.
 
 ## The tool box
 

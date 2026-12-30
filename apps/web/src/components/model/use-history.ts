@@ -80,6 +80,12 @@ export function useHistory(canEdit: boolean, held?: string) {
     setSteps(({ done, undone, made, now }) => ({ done: others(done), undone: others(undone), made, now: without(now, name) }));
   }
 
+  /** The module was put on another version, STEP file or rewind: every step that changed it goes. What you only see yourself stays. */
+  function forgetModule() {
+    const personal = (steps: Step[]) => steps.filter((step) => step.personal);
+    setSteps(({ done, undone, made }) => ({ done: personal(done), undone: personal(undone), made, now: {} }));
+  }
+
   const back = useMemo(() => done.findLast((step) => stands(step, "after", now)), [done, now]);
   const forth = useMemo(() => undone.findLast((step) => stands(step, "before", now)), [undone, now]);
 
@@ -113,6 +119,7 @@ export function useHistory(canEdit: boolean, held?: string) {
     record,
     found,
     forget,
+    forgetModule,
     /** How `name` puts a value back, without counting as a new change. */
     follow: (name: string, put: (value: unknown) => void) => void apply.set(name, put),
   };

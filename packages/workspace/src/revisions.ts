@@ -131,16 +131,16 @@ export async function currentRevision(root: string, moduleId: string): Promise<s
 /**
  * Puts the module on revision `id`, for its builder, until a newer one is imported. A restore or an update
  * gives its `work`: with a `machine`, the motion, look and placement change with it, in one step (`switchTo`),
- * and `pastProposal` is the newest proposal then. Drafts and open pages from before it count no more. Without
- * `work`, as in a plain import, they do. Fails with `RevisionNotFoundError`, and with `LockLostError` when someone took over: then nothing changed.
+ * `pastProposal` is the newest proposal then, and `mark` names the switch, a new one when left out. Drafts and
+ * open pages from before it count no more. Without `work`, as in a plain import, they do. Fails with `RevisionNotFoundError`, and with `LockLostError` when someone took over: then nothing changed.
  */
-export async function showRevision(held: HeldLock, id: string, work?: { machine?: Machine; pastProposal?: string }): Promise<void> {
+export async function showRevision(held: HeldLock, id: string, work?: { machine?: Machine; pastProposal?: string; mark?: string }): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
   await settle(held);
   const newest = await newestShown(paths);
   if (!newest) throw new RevisionNotFoundError();
   const last = await readCurrent(paths);
-  const [past, mark] = [work?.pastProposal ?? last?.pastProposal, work ? newMark() : last?.mark];
+  const [past, mark] = [work?.pastProposal ?? last?.pastProposal, work ? (work.mark ?? newMark()) : last?.mark];
   await switchTo(held, { revision: id, newest, ...(past && { pastProposal: past }), ...(mark && { mark }), ...(work?.machine && { machine: work.machine }) });
 }
 

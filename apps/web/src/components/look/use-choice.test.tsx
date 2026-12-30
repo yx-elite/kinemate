@@ -23,6 +23,12 @@ function Stage({ saved, builds }: { saved: Light; builds: boolean }) {
   useEffect(() => void (light = now));
   return null;
 }
+/** The page of someone who builds, on one switch of the module. */
+function Switched({ on, saved }: { on: string; saved: Light }) {
+  const now = useChoice<Light>({ path: "look", on }, "light", saved, true, useHistory(true));
+  useEffect(() => void (light = now));
+  return null;
+}
 /** Longer than a change waits before it is saved. */
 const settle = () => act(async () => void (await vi.advanceTimersByTimeAsync(500)));
 const choose = async (next: Light) => {
@@ -71,20 +77,15 @@ describe("a change you make while the save before it is on its way", () => {
 
 it("a change goes with the switch its page showed, also when the module is switched before it is sent", async () => {
   const { show } = testPage();
-  function Page({ on, saved }: { on: string; saved: Light }) {
-    const now = useChoice<Light>({ path: "look", on }, "light", saved, true, useHistory(true));
-    useEffect(() => void (light = now));
-    return null;
-  }
   const sent: string[] = [];
   vi.stubGlobal("fetch", async (_: string, init: RequestInit) => {
     sent.push(JSON.parse(init.body as string).on);
     return Response.json({});
   });
-  await show(<Page on="first" saved={studio} />);
+  await show(<Switched on="first" saved={studio} />);
   await act(async () => light.change(lab));
   // Such as Restore, pressed right after the change.
-  await show(<Page on="second" saved={hall} />);
+  await show(<Switched on="second" saved={hall} />);
   await settle();
   await act(async () => light.change(studio));
   await settle();
@@ -184,4 +185,17 @@ describe("a look you tried while you didn't build", () => {
     await show(<Stage saved={studio} builds={false} />);
     expect(light.chosen).toEqual(studio);
   });
+});
+
+it("a rewind shows the light it brought back at once, also one this window saved over before, and your next change goes on from there", async () => {
+  const { show } = testPage();
+  await show(<Switched on="first" saved={studio} />);
+  await choose(lab);
+  await choose(hall);
+  // The page was sent the studio last, and is sent it again.
+  await show(<Switched on="second" saved={{ ...studio }} />);
+  expect(light).toMatchObject({ chosen: studio, state: "saved" });
+  await choose(lab);
+  await show(<Switched on="third" saved={hall} />);
+  expect(light.chosen).toEqual(hall);
 });

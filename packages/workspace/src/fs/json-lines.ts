@@ -5,9 +5,9 @@ import type { z } from "zod";
 /**
  * Adds `value` as one line at the end of `file`, making its folder first. A crash can cut only the
  * last line short, which `readJsonLines` skips. The next line then starts on a line of its own, so it
- * isn't lost with the cut one.
+ * isn't lost with the cut one. `flush` waits until the disk has it, and every line before it: a power cut then keeps them.
  */
-export async function appendJsonLine(file: string, value: unknown): Promise<void> {
+export async function appendJsonLine(file: string, value: unknown, { flush = false }: { flush?: boolean } = {}): Promise<void> {
   await mkdir(path.dirname(file), { recursive: true });
   const lines = await open(file, "a+");
   try {
@@ -16,6 +16,7 @@ export async function appendJsonLine(file: string, value: unknown): Promise<void
     if (size > 0) await lines.read(last, 0, 1, size - 1);
     const cut = size > 0 && last.toString() !== "\n";
     await lines.appendFile(`${cut ? "\n" : ""}${JSON.stringify(value)}\n`);
+    if (flush) await lines.sync();
   } finally {
     await lines.close();
   }

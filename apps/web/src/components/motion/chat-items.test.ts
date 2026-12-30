@@ -1,5 +1,5 @@
 import { messageOf, type RunEvent } from "@kinemate/schema";
-import { describe, expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { allAsked, askedText, changesMade, changeWaiting, chatOf, newestLook } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
@@ -161,4 +161,31 @@ test("keeps the shots a message is about, and those a change of Kinora's touched
   ]);
   expect(chat.items[0]).toMatchObject({ kind: "you", shots: [{ shot: "lift" }] });
   expect(changeWaiting(chat)).toMatchObject({ id: "1.c1", steps: [], shots: [{ id: "lift", after: { seconds: 3 } }] });
+});
+
+describe("a rewind in the chat", () => {
+  const point = { revision: "rev01", look: "a".repeat(64), placement: "b".repeat(64) };
+  const turn = (message: string, at: number, more = {}): RunEvent => ({ type: "turn", message, find: false, model: "m", at, point, ...more });
+  const end: RunEvent = { type: "end", end: "done", seconds: 1, tokens: { in: 0, out: 0, cacheRead: 0, cacheWrite: 0 }, usd: 0, usdExact: false };
+  const rewound = (id: string, turn: number, sentAt: number, keepsChat = false): RunEvent => ({ type: "rewound", id, turn, sentAt, keepsChat, before: point, to: point });
+  const talk = [turn("one", 0), end, turn("two", 60), end];
+
+  it("is a line in place of the messages it took away, which its Undo brings back", () => {
+    const chat = chatOf([...talk, rewound("r1", 1, 60)]);
+    expect(chat.items).toMatchObject([{ kind: "you", message: "one", rewinds: true }, { kind: "rewound", to: 60, keepsChat: false, newest: true }]);
+    expect(chat).toMatchObject({ turns: 1, rewound: true });
+    expect(chatOf([...talk, rewound("r1", 1, 60), { type: "rewind-undone", id: "r1" }]).items).toMatchObject([{ message: "one" }, { message: "two" }]);
+  });
+
+  it("leaves nothing going on after one to the first message, and only the newest can be undone", () => {
+    expect(chatOf([turn("one", 0), rewound("r1", 0, 0)])).toMatchObject({ turns: 0, rewound: true, items: [{ kind: "rewound" }] });
+    const lines = chatOf([...talk, rewound("r1", 1, 60, true), rewound("r2", 0, 0, true)]).items.filter((item) => item.kind === "rewound");
+    expect(lines).toMatchObject([{ id: "r1", newest: false }, { id: "r2", newest: true }]);
+  });
+
+  it("knows a message with no machine kept from a recorded run's, which has no way back", () => {
+    const { items } = chatOf([turn("old", 0, { point: undefined }), end, turn("recorded", 9, { point: undefined, recorded: { model: "m", seconds: 1, events: 1 } })]);
+    expect(items).toMatchObject([{ rewinds: false }, { message: "recorded" }]);
+    expect(items[1]).not.toHaveProperty("rewinds");
+  });
 });

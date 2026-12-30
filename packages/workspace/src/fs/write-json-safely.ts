@@ -22,11 +22,14 @@ type SafeWrite = { makeFolder?: boolean; beforeRename?: () => Promise<void> };
  * power cut could keep the rename and lose the text. The folder is made when it is missing, unless
  * `makeFolder` is false: then a missing folder fails the write.
  */
-export async function writeTextSafely(target: string, text: string, { makeFolder = true, beforeRename }: SafeWrite = {}): Promise<void> {
+export const writeTextSafely = (target: string, text: string, options?: SafeWrite): Promise<void> => writeFileSafely(target, text, options);
+
+/** As `writeTextSafely`, also for content that is no text, such as a packed file. */
+export async function writeFileSafely(target: string, content: string | Uint8Array, { makeFolder = true, beforeRename }: SafeWrite = {}): Promise<void> {
   if (makeFolder) await mkdir(path.dirname(target), { recursive: true });
   const temp = `${target}.${randomUUID()}.tmp`;
   try {
-    await writeFile(temp, text, { flush: true });
+    await writeFile(temp, content, { flush: true });
     await beforeRename?.();
     await retryWhileBusy(() => rename(temp, target));
   } catch (error) {
