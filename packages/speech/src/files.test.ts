@@ -67,7 +67,7 @@ describe("speech model files", () => {
     await expect(downloadModel(tiny({ revision: "gone" }), { host })).rejects.toThrow("answered 404");
   });
 
-  it("deletes its part file when cancelled", async () => {
+  it("deletes its half file when cancelled", async () => {
     const cancel = new AbortController();
     const going = downloadModel(tiny({ file: "tiny.gguf?slow" }), { host, signal: cancel.signal, onProgress: () => cancel.abort() });
     await expect(going).rejects.toThrow();

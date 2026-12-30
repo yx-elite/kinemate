@@ -8,14 +8,18 @@ import { readFolder } from "./fs/read-folder.ts";
 import { localHelpersFolder } from "./paths.ts";
 
 /**
- * The folders a helper makes on this computer for work that goes on, one per job and per AI run. Two
- * helpers can share them, such as the desktop app and `pnpm dev`, and each deletes what a dead one
- * left as it starts. So a folder's name says whose it is, `run-<helper>-<id>`, and a helper shows it lives by
+ * What a helper makes on this computer for work that goes on: a folder per job and per AI run, and a half one per
+ * download. Two helpers can share them, such as the desktop app and `pnpm dev`, and each deletes what a dead one
+ * left as it starts. So the name says whose it is, `run-<helper>-<id>` or `<name>.<helper>-<id>.part`, and a helper shows it lives by
  * a local socket (a named pipe on Windows) it listens on. The system closes that the moment the helper
  * ends, also after a crash, so there is no time to wait out, no clock, and no process number that another
  * program may have by now.
  */
 const NAMED = /^[a-z]+-([0-9a-f]{12})-/;
+const NAMED_PART = /\.([0-9a-f]{12})-[0-9a-f]+\.part$/;
+
+/** A download on its way, a file or a folder, ends in this. */
+const PART = ".part";
 
 /** How long to wait for a helper's socket before it counts as alive: a folder left a while longer does no harm. */
 const ANSWER_MS = 2000;
@@ -76,10 +80,31 @@ export async function makeOwnFolder(parent: string, kind: "job" | "run"): Promis
   return mkdtemp(path.join(parent, `${kind}-${id}-`));
 }
 
-/** The folders in `parent` whose helper no longer runs. One that names no helper is from an older Kinemate, and counts too. */
-export async function leftoverFolders(parent: string): Promise<string[]> {
-  const folders = (await readFolder(parent)).filter((entry) => entry.isDirectory()).map(({ name }) => ({ name, owner: NAMED.exec(name)?.[1] }));
-  const owners = [...new Set(folders.flatMap(({ owner }) => owner ?? []))];
+/** Where this helper keeps what it downloads for `target` until it is whole: beside it, under a name no other download has. */
+export async function ownPart(target: string): Promise<string> {
+  return `${target}.${await ownId()}-${randomBytes(4).toString("hex")}${PART}`;
+}
+
+/** Those of `paths` whose helper, which `named` finds in the name, no longer runs. One that names no helper is from an older Kinemate, and counts too. */
+async function leftovers(paths: string[], named: RegExp): Promise<string[]> {
+  const owned = paths.map((where) => ({ where, owner: named.exec(path.basename(where))?.[1] }));
+  const owners = [...new Set(owned.flatMap(({ owner }) => owner ?? []))];
   const alive = new Set((await Promise.all(owners.map(async (owner) => ((await lives(owner)) ? [owner] : [])))).flat());
-  return folders.filter(({ owner }) => !owner || !alive.has(owner)).map(({ name }) => path.join(parent, name));
+  return owned.filter(({ owner }) => !owner || !alive.has(owner)).map(({ where }) => where);
+}
+
+/** The folders in `parent` whose helper no longer runs. */
+export async function leftoverFolders(parent: string): Promise<string[]> {
+  const folders = (await readFolder(parent)).filter((entry) => entry.isDirectory());
+  return leftovers(folders.map(({ name }) => path.join(parent, name)), NAMED);
+}
+
+/**
+ * Deletes the half downloads (`ownPart`) a helper that no longer runs left in the folders in `parent`, such as after a
+ * crash. Call it when the helper starts. Those of another Kinemate that is open on this computer stay.
+ */
+export async function removeLeftoverParts(parent: string): Promise<void> {
+  const folders = (await readFolder(parent)).filter((entry) => entry.isDirectory()).map(({ name }) => path.join(parent, name));
+  const parts = await Promise.all(folders.map(async (folder) => (await readFolder(folder)).filter(({ name }) => name.endsWith(PART)).map(({ name }) => path.join(folder, name))));
+  await Promise.all((await leftovers(parts.flat(), NAMED_PART)).map((part) => rm(part, { recursive: true, force: true })));
 }

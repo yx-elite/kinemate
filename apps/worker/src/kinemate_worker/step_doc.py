@@ -6,7 +6,6 @@ from __future__ import annotations
 import os
 import shutil
 import sys
-import uuid
 from collections.abc import Callable, Iterator
 from contextlib import contextmanager
 from dataclasses import dataclass
@@ -38,11 +37,14 @@ from .scan import BOM, OLD_LETTERS, PIECE, text_page
 from .tree_paths import TreePaths
 
 
-def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TDocStd_Document:
+def read_step(
+    path: Path, on_step: Callable[[str], None] = lambda _: None, work: Path | None = None
+) -> TDocStd_Document:
     """The whole STEP file as an OpenCascade document, with names and colours, in mm.
 
     It takes two long OpenCascade calls that can't tell how far they are: reading the text, then
-    building the shapes. `on_step` hears "read" and "shapes" as each one starts.
+    building the shapes. `on_step` hears "read" and "shapes" as each one starts. `work` is the job's
+    folder, for a copy it may need while it reads.
 
     A change to how this reads, such as a new setting or a new OpenCascade, changes what a fast
     reopen copy holds: raise READ_RECIPE in packages/workspace/src/paths.ts with it, so no copy
@@ -59,7 +61,7 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
     reader.SetNameMode(True)
     reader.SetColorMode(True)
     on_step("read")
-    with _without_mark(path) as plain:
+    with _without_mark(path, work) as plain:
         read = reader.ReadFile(str(plain))
     if read != IFSelect_RetDone:
         raise ValueError(f"could not read the STEP file {path}")
@@ -70,14 +72,14 @@ def read_step(path: Path, on_step: Callable[[str], None] = lambda _: None) -> TD
 
 
 @contextmanager
-def _without_mark(path: Path) -> Iterator[Path]:
+def _without_mark(path: Path, work: Path | None) -> Iterator[Path]:
     """The STEP file at `path` for OpenCascade, which can't read one that starts with a byte order
-    mark: a copy without it then, for as long as it is read. See `save_copy` for its name."""
+    mark: a copy without it then, in `work` or beside it, for as long as it is read."""
     with path.open("rb") as file:
         if file.read(len(BOM)) != BOM:
             yield path
             return
-        plain = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
+        plain = (work or path.parent) / f".plain-{path.name}"
         try:
             with plain.open("wb") as copy:
                 shutil.copyfileobj(file, copy, PIECE)
@@ -104,13 +106,12 @@ def _file_name(path: Path) -> TCollection_ExtendedString:
     return TCollection_ExtendedString(str(path), True)
 
 
-def save_copy(doc: TDocStd_Document, path: Path) -> None:
+def save_copy(doc: TDocStd_Document, path: Path, work: Path) -> None:
     """Saves the fast reopen copy of a document `read_step` made, in one step: a reader sees all
     of it or none of it. The copy only saves time, so a failure, such as a full disk, is only
-    logged."""
-    # Cancel can stop the worker before it deletes this, so the helper deletes any ".saving-" file
-    # it finds before the next job (removeUnfinishedSaves in packages/workspace).
-    temp = path.with_name(f".saving-{uuid.uuid4().hex}{path.suffix}")
+    logged. Until it is whole it stands in `work`, the job's folder: Cancel can stop the worker
+    before it deletes it, and then it goes with that folder."""
+    temp = work / f".saving-{path.name}"
     try:
         path.parent.mkdir(parents=True, exist_ok=True)
         status = _application().SaveAs(doc, _file_name(temp))

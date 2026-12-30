@@ -254,7 +254,7 @@ def test_reads_a_file_with_blank_lines_or_a_byte_order_mark_before_its_header(
     assert code == 0, messages
     assert parts is not None and parts["parts"]
     # The copy OpenCascade read, without the mark, is gone again.
-    assert not list(tmp_path.glob(".saving-*"))
+    assert not list(tmp_path.rglob(".*"))
 
 
 def test_a_full_disk_says_so_where_opencascade_only_says_it_failed(
@@ -354,4 +354,4 @@ def test_a_broken_reopen_copy_falls_back_to_the_step_and_is_made_again(
     ]
     assert parts is not None and len(parts["parts"]) > 0
     assert copy.stat().st_size == len(saved)
-    assert not [name for name in copy.parent.iterdir() if name.name.startswith(".saving-")]
+    assert not list(tmp_path.rglob(".saving-*"))

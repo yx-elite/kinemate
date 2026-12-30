@@ -1,6 +1,6 @@
-import { readdir, rm, stat } from "node:fs/promises";
+import { rm, stat } from "node:fs/promises";
 import path from "node:path";
-import { downloadFile, localDataFolder, PART } from "@kinemate/workspace";
+import { downloadFile, localDataFolder, removeLeftoverParts } from "@kinemate/workspace";
 import { type ModelFile, modelUrl, SPEECH_MODELS, VAD_MODEL } from "./catalog.ts";
 
 /** Where speech models are downloaded, one folder per model. They are big (up to 900 MB) and belong to this computer. */
@@ -26,17 +26,8 @@ export async function deleteModelFiles(model: ModelFile): Promise<void> {
   await rm(path.join(speechModelsFolder(), model.id), { recursive: true, force: true });
 }
 
-/**
- * Deletes what downloads left that never ended, such as when Kinemate was closed in the middle of one. Call
- * it when the helper starts, before any download.
- */
-export async function removeUnfinishedDownloads(): Promise<void> {
-  const files = await readdir(speechModelsFolder(), { recursive: true }).catch((error: NodeJS.ErrnoException) => {
-    if (error.code === "ENOENT") return [];
-    throw error;
-  });
-  await Promise.all(files.filter((file) => file.endsWith(PART)).map((file) => rm(path.join(speechModelsFolder(), file), { force: true })));
-}
+/** Deletes the half downloads of a Kinemate that no longer runs (`removeLeftoverParts`). Call it when the helper starts. */
+export const removeUnfinishedDownloads = () => removeLeftoverParts(speechModelsFolder());
 
 type DownloadOptions = {
   /** Hears how many bytes came so far, and how many there are in all. */

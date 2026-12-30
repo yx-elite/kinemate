@@ -149,6 +149,26 @@ def test_a_new_cut_recipe_never_reuses_a_cut_out_made_the_old_way(
     assert all((tmp_path / "pieces" / f"{key}.step").is_file() for key in new)
 
 
+def test_what_the_cut_job_still_writes_stands_in_its_own_folder(
+    line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    # Two copies of Kinemate can cut the same file at once, into the same folder.
+    pieces, job = tmp_path / "pieces", tmp_path / "job"
+    job.mkdir()
+    seen = []
+    copy = cutter._copy
+
+    def look(*args: Any) -> None:
+        seen.append(([p for p in pieces.iterdir() if p.name[0] == "."], list(job.iterdir())))
+        copy(*args)
+
+    monkeypatch.setattr(cutter, "_copy", look)
+    request = {"step": str(line["step"]), "sha256": "0" * 64, "recipe": 1, "most": MOST}
+    cut_job({**request, "pieces": str(pieces), "out": str(job / "pieces.json")})
+    assert seen and all(beside == [] and len(own) == 1 for beside, own in seen)
+    assert [file.name for file in job.iterdir()] == ["pieces.json"]
+
+
 def test_a_cut_out_that_fails_to_write_leaves_nothing_behind(
     line: dict[str, Any], tmp_path: Path, monkeypatch: pytest.MonkeyPatch
 ) -> None:
@@ -166,6 +186,7 @@ def test_a_cut_out_that_fails_to_write_leaves_nothing_behind(
     with pytest.raises(OSError):
         cutter.write_cut(links, found, out / "piece.step")
     assert list(out.iterdir()) == []
+    assert not (tmp_path / "index" / "piece.step").exists()
 
 
 def _parts(records: Records, *branches: Branch) -> dict[str, str]:

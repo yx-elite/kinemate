@@ -808,7 +808,8 @@ folder of the runs. So a helper only ends the runs of a helper that is gone (`ow
   Kinemate again a second later. A process number can't say this: another program may have it by now.
 - **In doubt it lives.** An answer that doesn't come in 2 seconds, or any other error, leaves the folder for the next start.
 
-The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`).
+The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`), and so are
+the half downloads of speech models and samples (`<name>.<helper>-<id>.part`, `removeLeftoverParts`).
 
 ## Real runs and the score
 

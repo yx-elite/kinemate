@@ -34,13 +34,13 @@ def _count(done: int, total: int) -> None:
     say({"type": "count", "done": done, "total": total})
 
 
-def _read(step: Path) -> TDocStd_Document:
+def _read(step: Path, work: Path) -> TDocStd_Document:
     with step.open("rb") as file:
         check_step(file.read(HEADER_BYTES))
     try:
         # After a broken copy this says "read" again, now for the STEP text, so the helper's
         # estimate starts again at the speed of reading it.
-        return read_step(step, lambda name: say({"type": "step", "step": name}))
+        return read_step(step, lambda name: say({"type": "step", "step": name}), work)
     except ValueError as error:
         raise JobError("READ_FAILED") from error
 
@@ -54,8 +54,8 @@ def process_job(request: dict[str, Any]) -> None:
         say({"type": "step", "step": "read", "reopen": True})
         doc = open_copy(reopen)
     if doc is None:
-        doc = _read(Path(request["step"]))
-        save_copy(doc, reopen)
+        doc = _read(Path(request["step"]), out)
+        save_copy(doc, reopen, out)
 
     found = designs(doc, request.get("parts"))
     say({"type": "step", "step": "triangles"})

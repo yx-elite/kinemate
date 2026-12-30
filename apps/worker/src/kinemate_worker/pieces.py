@@ -140,17 +140,18 @@ def cut_job(request: dict[str, Any]) -> None:
     step = Path(request["step"])
     folder = Path(request["pieces"])
     folder.mkdir(parents=True, exist_ok=True)
+    out = Path(request["out"])
     records = read_records(step)
     whole = tree(records)
-    # Cancel can stop the worker before it deletes the index, so the helper deletes any ".index-"
-    # folder it finds before the next job (removeUnfinishedSaves in packages/workspace).
+    # In the job's folder, never beside the cut-outs, which every Kinemate on this computer shares:
+    # Cancel can stop the worker before it deletes this, and then it goes with the job's folder.
     with tempfile.TemporaryDirectory(
-        dir=folder, prefix=".index-", ignore_cleanup_errors=True
+        dir=out.parent, prefix="index-", ignore_cleanup_errors=True
     ) as temp:
         pieces = _cut_pieces(step, records, whole, folder, Path(temp), int(request["most"]))
     made_from = {"sha256": request["sha256"], "recipe": request["recipe"]}
     nodes = [node.node for node in whole]
-    write_json(Path(request["out"]), {"format": 1, **made_from, "pieces": pieces, "nodes": nodes})
+    write_json(out, {"format": 1, **made_from, "pieces": pieces, "nodes": nodes})
 
 
 def _cut_pieces(
