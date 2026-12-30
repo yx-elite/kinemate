@@ -12,17 +12,20 @@ import { PYTHON, REPO } from "./test-helpers.ts";
 import { keepProposal, narrator, partList, realRunFolder, score, testMachine } from "../testing/real-machine.ts";
 
 // @local: one real run of your Claude Code (about US $0.30 of your plan). It prints what Claude
-// does, the cost and, on the test conveyor, the score. Questions get no answer, so Claude goes
-// with its evidence. Everything is kept in .cache/real-runs/. See docs/ai-runs.md.
+// does, the cost and, on a test machine, the score. Questions get no answer, so Claude goes with its
+// evidence. Everything is kept in .cache/real-runs/. See docs/ai-runs.md.
 //
-//   KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/real-run.test.ts --silent=false
+//   KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/claude/real-run.test.ts --silent=false
 //
-// KINEMATE_REAL_RUN can also be a STEP file of your own, with KINEMATE_REAL_RUN_UP=z when Z is up.
-// Only the test conveyor can be scored, and only a run of it that gets every point is saved for
-// the playback test, with KINEMATE_RECORD_RUN=1.
+// KINEMATE_REAL_RUN can also be "cell", or a STEP file of your own, with KINEMATE_REAL_RUN_UP=z when Z
+// is up. KINEMATE_REAL_RUN_HINT is what the engineer writes, such as a cycle with many rounds,
+// KINEMATE_REAL_RUN_MODEL another model, and KINEMATE_REAL_RUN_USD another spending limit.
+// Only the test machines can be scored, and only a run of the conveyor that gets every point is saved
+// for the playback test, with KINEMATE_RECORD_RUN=1.
 const WHAT = process.env.KINEMATE_REAL_RUN;
-const MODEL = "claude-opus-5-5";
-const SPENDING_LIMIT_USD = 2;
+const HINT = process.env.KINEMATE_REAL_RUN_HINT ?? "";
+const MODEL = process.env.KINEMATE_REAL_RUN_MODEL || "claude-opus-5-5";
+const SPENDING_LIMIT_USD = Number(process.env.KINEMATE_REAL_RUN_USD || 2);
 const TIME_LIMIT_MS = 15 * 60_000;
 
 it.skipIf(!WHAT)(
@@ -33,11 +36,11 @@ it.skipIf(!WHAT)(
     const folder = path.join(REPO, ".cache", "real-runs", new Date().toISOString().replace(/[:.]/g, "-"));
     await mkdir(folder, { recursive: true });
 
-    const conveyor = WHAT === "conveyor";
-    const machine = conveyor ? await testMachine("conveyor", folder) : { step: path.resolve(WHAT!), truth: "" };
+    const known = WHAT === "conveyor" || WHAT === "cell";
+    const machine = known ? await testMachine(WHAT, folder) : { step: path.resolve(WHAT!), truth: "" };
     const lists = await partList(machine.step, folder);
     const run = path.join(folder, "run");
-    const up: Up = process.env.KINEMATE_REAL_RUN_UP === "z" ? "z" : "y";
+    const up: Up = process.env.KINEMATE_REAL_RUN_UP === "z" || WHAT === "cell" ? "z" : "y";
     const { request, parts } = await realRunFolder(run, lists, up);
 
     const events: RunEvent[] = [];
@@ -48,7 +51,7 @@ it.skipIf(!WHAT)(
     started = await startRun({
       python: PYTHON,
       folder: run,
-      message: runMessage(""),
+      message: runMessage(HINT),
       model: MODEL,
       spendingLimitUsd: SPENDING_LIMIT_USD,
       quietLimitMs: TIME_LIMIT_MS,
@@ -76,12 +79,12 @@ it.skipIf(!WHAT)(
     expect(end.end).toBe("done");
     const proposal = await readFile(request.proposal, "utf8").catch(() => undefined);
     expect(proposal, "Claude handed in no proposal").toBeTruthy();
-    if (!conveyor) return;
+    if (!known) return;
 
     const scored = await score(request.proposal, machine.truth);
     console.log(scored.stdout);
     await writeFile(path.join(run, "score.txt"), scored.stdout);
-    if (scored.ok && process.env.KINEMATE_RECORD_RUN) await writeFile(RUN_RECORDING, recordingText(messages));
+    if (scored.ok && WHAT === "conveyor" && !HINT && process.env.KINEMATE_RECORD_RUN) await writeFile(RUN_RECORDING, recordingText(messages));
     expect(scored.ok, "Not every point is right").toBe(true);
   },
   20 * 60_000,
