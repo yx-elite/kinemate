@@ -284,9 +284,11 @@ Kinemate/                      the folder above
 │           ├── .cutting-<id>.step    a cut-out that is still being written
 │           └── .saving-<id>.xbf      a piece's fast reopen copy that is still being saved
 ├── jobs/
-│   └── job-<id>/              a job that runs on this computer
+│   └── job-<helper>-<id>/     a job that runs on this computer
 ├── runs/
-│   └── run-<id>/              an AI run that goes on on this computer
+│   └── run-<helper>-<id>/     an AI run that goes on on this computer
+├── helpers/
+│   └── <helper>.sock          where a helper that runs listens, on macOS and Linux
 ├── chats/
 │   └── <chat id>/             the folder the AI program works in for one chat
 └── .copying-<id>              a STEP file that is still being copied in
@@ -300,8 +302,9 @@ Kinemate/                      the folder above
 | `steps/<SHA-256>/pieces/<key>.step` | For a file too big for this computer's memory: the cut-out of one piece, a smaller STEP file that holds only some of its sub-assemblies. The key is a fingerprint of what the piece holds and of how cut-outs are made (`CUT_RECIPE` in the worker), so a piece that comes out the same next time is cut only once, and a newer way of cutting never opens an old cut-out. See [geometry.md](geometry.md#piece-by-piece). | The first time this computer processes the file piece by piece |
 | `steps/<SHA-256>/pieces/<key>-reopen-r2.xbf` | The fast reopen copy of one piece. | When that piece is first read |
 | `steps/<SHA-256>/pieces/.index-<id>/`, `.cutting-<id>.step` and `.saving-<id>.xbf` | What the cut job and the piece reads are still writing: the cut job's record index, a cut-out on its way to `<key>.step` and a fast reopen copy on its way to `<key>-reopen-r2.xbf`. **Cancel** stops the worker before it can delete them, so the next processing of the same file deletes any it finds. | While a cut job runs, or a piece is read |
-| `jobs/job-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and the helper deletes any that a crash left when it starts again. | While a job runs |
-| `runs/run-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Kinora's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When the helper starts, it turns any folder a crash left into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
+| `jobs/job-<helper>-<id>/` | One job that runs on this computer: its request, the worker's log and what the worker made, such as each piece's part list and raw GLB. Teammates can change files in the workspace, so a job's files never go there. The job deletes its folder when it ends, and a helper that starts deletes any that a crash left, never those of another Kinemate that is open. | While a job runs |
+| `runs/run-<helper>-<id>/` | One AI run that goes on on this computer: the tool box's `request.json`, Kinora's questions and the engineer's answers, the heartbeat `beat`, the proposal as handed in, and `note.json`, the run's usage so far. The run deletes its folder when it ends. When a helper starts, it turns any folder a crash left, never one of another Kinemate that is open, into an `app-closed` usage line, then deletes it. See [ai-runs.md](ai-runs.md). | While an AI run goes on |
+| `helpers/<helper>.sock` | An empty socket. Another Kinemate that starts knocks on it to see that this one still runs, so it leaves its jobs and runs alone. On Windows it is a named pipe, with no file. See [ai-runs.md](ai-runs.md#if-the-app-closes-mid-run). | While a helper runs, from its first job or run on |
 | `chats/<chat id>/` | The folder the AI program works in for one chat, the same for every turn, so the next turn finds the session the last one left. For Claude Code it is empty: the session itself is in your Claude Code folder (`~/.claude/projects/`). Other programs may find their instructions and settings for the chat in it. Deleting the chat deletes the folder, and with Claude Code, Codex and Antigravity the session too. Gemini CLI and OpenCode keep theirs in their own storage. If it goes, the next turn starts a new session from the chat so far. See [ai-runs.md](ai-runs.md#turns). | When a chat's first turn starts |
 | `.copying-<id>` | A copy on its way, from an import or from the workspace. It becomes `steps/<SHA-256>/model.step` when it is complete and checked. A crash can leave one behind. | During an import, or before a job on a file this computer didn't import |
 
@@ -313,7 +316,7 @@ Everything here can be made again, so it is safe to delete:
 - Without `pieces/`, the next processing cuts the file again.
 
 **Settings → Workspaces → Local copies** shows how much disk they use, with **Clear local copies**.
-It deletes everything in the folder but `jobs/`, `runs/` and the folder of a chat Kinora is working in,
+It deletes everything in the folder but `jobs/`, `runs/`, `helpers/` and the folder of a chat Kinora is working in,
 so an AI run goes on undisturbed. What a crashed import left goes too. While processing runs on this
 computer it deletes nothing, because the worker may be reading the files, and says "Processing is
 running on this computer. Clear the local copies when it ends."

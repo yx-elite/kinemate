@@ -24,6 +24,7 @@ const PROGRAMS = [
   "packages/geometry/src/revision-job.test.ts",
   "packages/geometry/src/run-job.test.ts",
   "packages/programs/src/programs.test.ts",
+  "packages/workspace/src/own-folders.test.ts",
 ];
 
 /**

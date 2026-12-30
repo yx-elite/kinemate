@@ -151,6 +151,9 @@ export const localJobsFolder = () => path.join(localCacheFolder(), "jobs");
  */
 export const localRunsFolder = () => path.join(localCacheFolder(), "runs");
 
+/** Where each helper that runs on this computer listens, so another one can tell it is alive (see `own-folders.ts`). */
+export const localHelpersFolder = () => path.join(localCacheFolder(), "helpers");
+
 /**
  * Where Claude Code works for each chat on this computer: one folder per chat, the same for every
  * turn, because Claude Code keeps its sessions by the folder it ran in.

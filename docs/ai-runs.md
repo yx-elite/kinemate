@@ -102,7 +102,7 @@ default or the model Gemini CLI on Auto answered with.
 
 1. **Start.** A restore or an update that stopped halfway is finished first, because the tool box reads
    the module's own files. When that can't be, no run starts. Then the helper makes a run folder on this
-   computer (`runs/run-<id>/` in the local cache) with the tool box's `request.json`, starts the run's
+   computer (`runs/run-<helper>-<id>/` in the local cache) with the tool box's `request.json`, starts the run's
    chat file, and starts the AI you picked in Settings with `startRun`, with your sign-in or your API key.
 2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
    happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
@@ -790,12 +790,25 @@ a big machine on a busy computer (a load of 43), a helper that was fine wrote no
 The tool box doesn't simply end its parent: on Windows that is the `.venv` launcher that started its
 Python, not Claude Code.
 
-When the helper starts again, it ends what such a run left (`closeLeftoverRuns`): it writes the
+When a helper starts, it ends what such a run left (`closeLeftoverRuns`): it writes the
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
 estimate; adds that end to the run's chat, if it has one; and deletes the run folder. Deleting the folder also
 deletes `beat`, so a Claude Code that still runs is ended by its tool box at once. A
 proposal handed in before the close is already saved. The run itself never goes on, but the chat
 does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).
+
+**Two copies of Kinemate** can be open on one computer, such as the desktop app and `pnpm dev`, and they share the
+folder of the runs. So a helper only ends the runs of a helper that is gone (`own-folders.ts` in `packages/workspace`):
+
+- **Whose run it is** stands in the folder's name, `run-<helper>-<id>`, from the moment the folder is there. The
+  helper's part is 12 random letters and digits, new at each start.
+- **Whether that helper still runs:** each one listens on a local socket of its own, `helpers/<helper>.sock` in the
+  local cache, or a named pipe on Windows. The one that starts knocks: when nobody listens, the helper is gone. The
+  system closes a socket the moment its program ends, also after a crash, so a run is closed even when you open
+  Kinemate again a second later. A process number can't say this: another program may have it by now.
+- **In doubt it lives.** An answer that doesn't come in 2 seconds, or any other error, leaves the folder for the next start.
+
+The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`).
 
 ## Real runs and the score
 

@@ -1,6 +1,7 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { readFolder } from "./fs/read-folder.ts";
+import { leftoverFolders, makeOwnFolder } from "./own-folders.ts";
 import { localJobsFolder, localPaths } from "./paths.ts";
 
 /**
@@ -11,18 +12,16 @@ import { localJobsFolder, localPaths } from "./paths.ts";
 const UNFINISHED = [".saving-", ".index-", ".cutting-"];
 
 /** A new, empty folder for one job on this computer's own disk. The job deletes it when it ends. */
-export async function makeLocalJobFolder(): Promise<string> {
-  await mkdir(localJobsFolder(), { recursive: true });
-  return mkdtemp(path.join(localJobsFolder(), "job-"));
+export function makeLocalJobFolder(): Promise<string> {
+  return makeOwnFolder(localJobsFolder(), "job");
 }
 
 /**
- * Deletes the job folders an earlier run of the helper left behind, such as after a crash. Call it
- * when the helper starts, before any job runs: one helper uses this computer's local cache, so every
- * folder in it is then a leftover.
+ * Deletes the job folders a helper that no longer runs left behind, such as after a crash. Call it
+ * when the helper starts. The jobs of another Kinemate that is open on this computer stay.
  */
-export function removeLocalJobFolders(): Promise<void> {
-  return rm(localJobsFolder(), { recursive: true, force: true });
+export async function removeLocalJobFolders(): Promise<void> {
+  await Promise.all((await leftoverFolders(localJobsFolder())).map((folder) => rm(folder, { recursive: true, force: true })));
 }
 
 /**

@@ -47,7 +47,7 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | **Claude Code** | your own install, found by `packages/ai` | The agent. It runs sealed: none of your settings, hooks, skills or other MCP servers, no shell and no file editing. Only the tool box and two web tools |
 | **Claude model** | Anthropic, over HTTPS | Thinks. Claude Code talks to it with your login or your API key |
 | **Tool box** | `apps/toolbox`, Python, an MCP server | The only way Kinora acts. Its tools read the part list, the cycle and the camera's shots, ask you, hand in proposals, change steps and shots, suggest views, and plan and suggest a tour |
-| **Run folder** | `runs/run-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt`, `camera.json` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
+| **Run folder** | `runs/run-<helper>-<id>/` in the local cache | `request.json`, the `questions/` folder, the `beat` file, `check.txt`, `camera.json` and `proposal.json`. The tool box and the helper talk only through it: no port is opened |
 | **Part list** | `tree.json` and `parts.json` in the cache | What the tool box answers from |
 | **Module** | the workspace, shared | `motion.json`, the tours in `look.json` and `proposals/pNNN/`. Only the helper writes here, through the one change path |
 | **Chat file** | `chats/<workspace>/<module>/<id>.jsonl` on this computer | Every event of every turn, one line each, written the moment it happens |

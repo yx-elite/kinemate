@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -844,7 +844,14 @@ describe("chats with more than one turn", () => {
     expect(edited).not.toBe(id);
     expect((await runs.chats(workspace, "infeed")).map((chat) => chat.id)).toEqual([edited]);
 
+    // The next start finds the run's folder as a helper that no longer runs left it, once its first note is written: a
+    // copy, because Windows doesn't rename a folder while anything in it is open.
+    const own = await runFolders();
+    const folder = path.join(scratch, "home", "cache", "runs", own[0]!);
+    await vi.waitFor(async () => expect(await readdir(folder)).toContain("note.json"));
+    await cp(folder, folder.replace(/-[0-9a-f]{12}-/, "-000000000000-"), { recursive: true });
     await helper().closeLeftovers();
+    expect(await runFolders()).toEqual(own);
     expect(await readChat(workspace, "infeed", id)).toEqual(whole);
     expect(forgotten).toEqual([]);
   });

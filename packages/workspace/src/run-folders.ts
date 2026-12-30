@@ -1,15 +1,15 @@
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, NO_COST, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
 import { exists } from "./fs/exists.ts";
-import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { settle, switchMark } from "./machine.ts";
+import { leftoverFolders, makeOwnFolder } from "./own-folders.ts";
 import { localRunsFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { readPlacement } from "./placement.ts";
 import { idOnList } from "./recent.ts";
@@ -82,8 +82,7 @@ export async function runInputs(held: HeldLock, other?: { revision: string; plac
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
 export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, asks }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "asks">): Promise<{ folder: string; request: ToolboxRequest }> {
-  await mkdir(localRunsFolder(), { recursive: true });
-  const folder = await mkdtemp(path.join(localRunsFolder(), "run-"));
+  const folder = await makeOwnFolder(localRunsFolder(), "run");
   const request: ToolboxRequest = {
     format: 1,
     tree,
@@ -134,14 +133,14 @@ export function removeRunFolder(folder: string): Promise<void> {
 }
 
 /**
- * Ends the runs an earlier start of the helper left behind, such as after a crash or a hard quit:
+ * Ends the runs a helper that no longer runs left behind, such as after a crash or a hard quit:
  * each one's usage line goes into the usage file, ended "app-closed", its chat gets that end too,
  * and its folder goes. Deleting the folder also deletes the heartbeat, so a Claude Code that still
- * runs is ended by its tool box at once. Only call it when the helper starts, before any run.
+ * runs is ended by its tool box at once. The runs of another Kinemate that is open on this computer
+ * go on untouched. Call it when the helper starts.
  */
 export async function closeLeftoverRuns(now = new Date()): Promise<void> {
-  const folders = (await readFolder(localRunsFolder())).filter((entry) => entry.isDirectory()).map((entry) => path.join(localRunsFolder(), entry.name));
-  for (const folder of folders) {
+  for (const folder of await leftoverFolders(localRunsFolder())) {
     const note = await readJson(path.join(folder, "note.json"), RunNote).catch(() => undefined);
     if (note) {
       const { usage, chat } = note;
