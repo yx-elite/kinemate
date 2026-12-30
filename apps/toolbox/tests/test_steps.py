@@ -194,11 +194,11 @@ def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_i
     # A step added, and one that can't go because another waits for it.
     back = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s2"}}
     back |= {"time": 0.3, "why": "Lets the pallet go."}
-    _text(call(server, "add_step", step=back))
+    _text(call(server, "change_steps", add=[back]))
     assert taken[1]["steps"] == [{"id": "s3", "step": back}]
     assert taken[1]["why"] == "Lets the pallet go."
-    assert 'There is no step "s9"' in error(server, "remove_step", step="s9")
-    assert 'waits for "s1", which is not a step' in error(server, "remove_step", step="s1")
+    assert 'There is no step "s9"' in error(server, "change_steps", remove=["s9"])
+    assert 'waits for "s1", which is not a step' in error(server, "change_steps", remove=["s1"])
     assert len(taken) == 2
 
 
@@ -232,7 +232,7 @@ def test_refuses_to_change_an_approved_step_until_the_engineer_allows_it(
         "Ask first with ask_to_change_approved."
     )
     assert taken == []
-    assert "can't remove it" in error(server, "remove_step", step="s2")
+    assert "can't remove it" in error(server, "change_steps", remove=["s2"])
     whole = _proposal(conveyor[1])
     whole["cycle"][1]["to"] = 10
     assert 'not change "to"' in error(server, "submit_proposal", proposal=whole)
@@ -510,10 +510,10 @@ def test_while_a_draft_waits_step_edits_go_into_it(
     assert _handed_in(tmp_path)["cycle"][0]["time"] == 2.5
     back = {"id": "s3", "do": "move", "group": "stop1", "to": 0, "start": {"after": "s2"}}
     back |= {"time": 0.3, "why": "Lets the pallet go."}
-    assert not call(server, "add_step", step=back).is_error
+    assert not call(server, "change_steps", add=[back]).is_error
     assert [step["id"] for step in _handed_in(tmp_path)["cycle"]] == ["s1", "s2", "s3"]
-    assert "already" in error(server, "add_step", step=back)
-    assert not call(server, "remove_step", step="s3", why="Not needed.").is_error
+    assert "already" in error(server, "change_steps", add=[back])
+    assert not call(server, "change_steps", remove=["s3"], why="Not needed.").is_error
     assert [step["id"] for step in _handed_in(tmp_path)["cycle"]] == ["s1", "s2"]
     # An approved step's allowed change stays in later drafts.
     _answer_later(tmp_path / "questions", "Allow")
@@ -533,7 +533,7 @@ def test_deny_keeps_the_step(conveyor: tuple[Path, dict[str, Any]], tmp_path: Pa
         server, "ask_to_change_approved", step="s2", change={"remove": True}, why="Not needed."
     )
     assert result.content[0].text == "The engineer kept this step as it is. Skip it."
-    assert "can't remove it" in error(server, "remove_step", step="s2")
+    assert "can't remove it" in error(server, "change_steps", remove=["s2"])
     assert "isn't approved" in error(
         server, "ask_to_change_approved", step="s1", change={"time": 1}, why="Faster."
     )

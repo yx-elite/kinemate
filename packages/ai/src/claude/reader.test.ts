@@ -91,10 +91,23 @@ describe("the run reader", () => {
 
   it("counts a whole proposal and a change to single steps as hand-ins, and says each in plain words", () => {
     const reader = new RunReader();
-    const tools = ["submit_proposal", "change_steps", "add_step", "remove_step", "cycle", "ask_to_change_approved"];
+    const tools = ["submit_proposal", "change_steps", "change_group", "cycle", "ask_to_change_approved"];
     tools.forEach((tool, at) => reader.read(turn(`m${at}`, [{ type: "tool_use", id: `t${at}`, name: `mcp__kinemate__${tool}`, input: {} }])));
-    expect(tools.map((_, at) => reader.tools.handsIn(`t${at}`))).toEqual([true, true, true, true, false, false]);
-    expect(toolWords("change_steps", { changes: [{}, {}] }).words).toBe("Changing 2 steps");
+    expect(tools.map((_, at) => reader.tools.handsIn(`t${at}`))).toEqual([true, true, true, false, false]);
+    expect(toolWords("submit_proposal", { proposal: {} }).words).toBe("Submitting the detected motion");
+    expect(toolWords("submit_proposal", { proposal: {}, more: true }).words).toBe("Submitting the motion in parts");
+    const steps = (input: Record<string, unknown>) => toolWords("change_steps", input).words;
+    expect(steps({ changes: [{}, {}] })).toBe("Changing 2 steps");
+    expect(steps({ add: [{}] })).toBe("Adding a step");
+    expect(steps({ add: [{}, {}], changes: [] })).toBe("Adding 2 steps");
+    // It may be a step, a group or a belt.
+    expect(steps({ remove: ["lift"] })).toBe("Removing an item from the motion");
+    expect(steps({ remove: ["lift", "s1"] })).toBe("Removing 2 items from the motion");
+    expect(steps({ changes: [{}], add: [{}], remove: ["s1"], groups: [{ id: "lift" }] })).toBe("Changing the motion");
+    expect(steps({ changes: [{}], add: [{}], groups: [{ id: "lift" }] })).toBe("Changing 2 steps");
+    expect(steps({ groups: [{ id: "lift" }], belts: [{ id: "top" }] })).toBe("Changing top and lift");
+    expect(steps({ stations: [{ name: "Outfeed", at: [100, 0, 0] }] })).toBe("Changing Outfeed");
+    expect(steps({ repeat: { first: "a", last: "b", rounds: [{}, {}, {}, {}] } })).toBe("Repeating steps for 4 more rounds");
     expect(toolWords("ask_to_change_approved", {}).words).toBe("Asking to change a step you approved");
     const group = (id: string, change: object) => toolWords("change_group", { id, change }).words;
     expect(group("top", { on: "lift" })).toBe("Changing what top is mounted on");

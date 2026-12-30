@@ -1271,6 +1271,57 @@ test("the steps you chat about reach Kinora as chips; with Ask before on its cha
   await savedMotion((saved) => saved.steps[1].time === 0.5);
 });
 
+/** The card of Kinora's that waits over the timeline stands under the page's tabs, in the window, with all of its `kept` in sight. */
+async function cardFits(page: Page, asks: Locator, kept: Locator[]) {
+  const tabs = (await page.getByRole("navigation", { name: "Module pages" }).boundingBox())!;
+  // It rises and the panels glide first.
+  await expect.poll(async () => (await asks.boundingBox())!.y).toBeGreaterThanOrEqual(tabs.y + tabs.height);
+  for (const one of kept) await expect(one).toBeInViewport({ ratio: 1 });
+}
+
+/** Send, beside the box for your own words, stands inside its question's card, as far from its side as the words are. */
+async function sendInside(question: Locator) {
+  const side = async (one: Locator) => {
+    const box = (await one.boundingBox())!;
+    return { left: box.x, right: box.x + box.width };
+  };
+  const [around, own, send] = await Promise.all([question, question.getByRole("textbox"), question.getByRole("button", { name: /^Send/ })].map(side));
+  expect(around!.right - send!.right).toBeCloseTo(own!.left - around!.left, 0);
+}
+
+test("a card of Kinora's with much in it stays under the page's tabs: its lines and a long question scroll, its title and its buttons stay in sight", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { dock } = await acceptedOnTimeline(page);
+  await page.setViewportSize({ width: 1100, height: 700 });
+  const rounds = Array.from({ length: 12 }, (_, at) => ({ name: `r${at + 2}` }));
+  const options = Array.from({ length: 12 }, (_, at) => `Station ${at + 1}, where the pallet waits until the one before it has left the lift`);
+  await script([{ call: "change_steps", args: { repeat: { first: "run", last: "lift", rounds }, why: "Twelve more pallets." } }, { call: "ask_engineer", args: { question: "Which stations stop a pallet? ".repeat(6).trim(), options, several: true } }]);
+  await hintBox(page).fill("Run it 12 more times.");
+  await sendButton(page).click();
+  const shut = card(page).getByRole("button", { name: "Close chat" });
+  await shut.or(page.getByRole("region", { name: "Kinora asks to change the motion" })).first().waitFor();
+  if (await shut.isVisible()) await shut.click();
+
+  const asks = page.getByRole("region", { name: "Kinora asks to change the motion" });
+  const accept = asks.getByRole("button", { name: "Accept" });
+  await expect(asks).toContainText("and 14 more steps");
+  await cardFits(page, asks, [asks.getByText("Kinora asks", { exact: true }), accept, asks.getByRole("button", { name: "Reject" })]);
+  await asks.getByText("Because twelve more pallets.").scrollIntoViewIfNeeded();
+  await cardFits(page, asks, [asks.getByText("Because twelve more pallets."), accept]);
+  await accept.click();
+
+  const question = page.getByRole("region", { name: "Kinora needs your answer" });
+  await cardFits(page, question, [question.getByRole("textbox"), question.getByRole("button", { name: "Let Kinora decide" })]);
+  await sendInside(question);
+  // The same question in the chat, a slimmer card, keeps what you ticked.
+  await question.getByRole("button", { name: "Station 12" }).click();
+  await question.getByRole("button", { name: "Open chat" }).click();
+  const inChat = card(page).getByRole("region", { name: "Kinora asks" });
+  await sendInside(inChat);
+  await inChat.getByRole("button", { name: /^Send/ }).click();
+  await expect(inChat).toContainText("You: Station 12");
+  await expect(dock).toBeVisible();
+});
+
 test("a message you edit is still about the step and the numbered group you chose for it", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   const { dock } = await acceptedOnTimeline(page);
   await stepBars(dock).nth(1).click();

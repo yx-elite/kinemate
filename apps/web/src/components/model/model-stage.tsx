@@ -655,6 +655,8 @@ export function ModelStage({
   const floatRight = chatRoom + (usual("details") && (cameraLine.chosenShot ?? chosenStep) ? EDGE + DETAILS_WIDTH : 0);
   /** What lies round the film's picture: the panels, the bars along the top and the foot, and a gap. */
   const filmArea = { left: left + floatLeft + EDGE, right: right + floatRight + EDGE, top: TOP_ROOM + (version || otherFile ? NOTE_ROOM : 0), bottom: dockRoom + FOOT_ROOM + ask.lift };
+  /** How high what waits over the timeline may be: a card of Kinora's with much in it scrolls inside, and stays under the bar at the top. */
+  const askHigh = panels.box ? Math.max(LEAST_ASK, panels.box.height - filmArea.top - dockRoom - ask.lift - EDGE) : undefined;
   /** How the small picture of what the tour's camera sees stands in Free view: under the bars at the top, smaller in a narrow free part. */
   const picture = free - floatLeft - floatRight < LEAST_FOR_PICTURE ? null : { top: filmArea.top, width: free - floatLeft - floatRight < 900 ? 208 : 240 };
 
@@ -867,7 +869,7 @@ export function ModelStage({
       {/* Where the chat's bar waits, for as long as the chat itself doesn't show: in the middle of the free part, or between the cube and the tools where that is narrow. */}
       {shown && !phone && (
         <div style={{ transform: `translate(${ask.x}px, ${-dockRoom - ask.lift}px)` }} className={cn("flow pointer-events-none absolute bottom-3 left-0 flex w-0 flex-col items-center", ((job && isLive(job)) || touring) && "invisible")}>
-          <div ref={setDock} data-guide="foot" style={{ width: ask.room }} className="flex justify-center" />
+          <div ref={setDock} data-guide="foot" style={{ width: ask.room, maxHeight: askHigh }} className="flex justify-center" />
         </div>
       )}
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
@@ -1128,6 +1130,8 @@ const ASK_WIDE = 340;
 const ASK_OPEN = 560;
 /** How wide a card of Kinora's that waits for you is, over that bar. */
 const ASK_CARD = 420;
+/** The least height it gets, with the bar under it: its title, its buttons and a line or two between them. */
+const LEAST_ASK = 220;
 const READOUTS = 96;
 const CUBE = 188;
 /** How tall a bar at the stage's foot is, with the gap over it. */

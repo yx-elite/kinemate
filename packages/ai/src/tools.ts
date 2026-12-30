@@ -18,8 +18,6 @@ export const TOOLBOX_TOOLS = [
   "submit_proposal",
   "cycle",
   "change_steps",
-  "add_step",
-  "remove_step",
   "change_group",
   "ask_to_change_approved",
   "play",
@@ -36,8 +34,8 @@ export const TOOLBOX_TOOLS = [
   "answer_question",
 ];
 
-/** The tools that hand in a draft: a whole proposal, or a change to single steps or one group of the cycle. */
-const HAND_INS = new Set(["submit_proposal", "change_steps", "add_step", "remove_step", "change_group"]);
+/** The tools that may hand in a draft: a proposal, or a change to steps or groups of the cycle. A part of a big proposal writes none yet. */
+const HAND_INS = new Set(["submit_proposal", "change_steps", "change_group"]);
 
 /**
  * A tool as the shared run knows it. `toolbox`: one of the tool box's, by its own name. `web`: a tool
@@ -90,6 +88,21 @@ const pathsIn = (list: unknown): string[] => (Array.isArray(list) ? list.filter(
 /** A number of seconds as the chat writes it: "1.25", not "1.250". */
 const secondsOf = (value: unknown) => (typeof value === "number" && Number.isFinite(value) ? Math.round(value * 100) / 100 : undefined);
 
+/** What a call of `change_steps` does: it may repeat, add, change and remove steps, belts, groups and stations at once. */
+function stepWords({ changes, add, remove, repeat, belts, groups, stations }: Record<string, unknown>): string {
+  if (repeat && typeof repeat === "object" && "rounds" in repeat) return t("ai.doing.repeatingSteps", { count: lengthOf(repeat.rounds) });
+  const [changed, added, removed] = [changes, add, remove].map((list) => lengthOf(list, 0));
+  const named = (list: unknown, key: string) => (Array.isArray(list) ? list.flatMap((one: unknown) => (one && typeof one === "object" && key in one ? [String((one as Record<string, unknown>)[key])] : [])) : []);
+  const things = [...named(belts, "id"), ...named(groups, "id"), ...named(stations, "name")];
+  const count = changed! + added! + removed!;
+  // What goes may be a step, a group or a belt, so it is no step of a count of steps.
+  if (removed! > 0 && (count > removed! || things.length > 0)) return t("ai.doing.changingMotion");
+  if (count === 0 && things.length > 0) return t("ai.doing.changing", { what: listText(things) });
+  if (things.length === 0 && count > 0 && count === added) return t("ai.doing.addingSteps", { count });
+  if (removed! > 0) return t("ai.doing.removing", { count });
+  return t("ai.doing.changingSteps", { count: count || 1 });
+}
+
 /**
  * Plain words for one tool use, and the parts or the space it looks at, so the page and the camera
  * can follow. `name` is the tool box's name for its own tools, or `web_search` or `web_fetch`.
@@ -115,15 +128,11 @@ export function toolWords(name: string, input: Record<string, unknown>): ToolWor
     case "ask_engineer":
       return { words: t("ai.doing.asking"), paths: [] };
     case "submit_proposal":
-      return { words: t("ai.doing.handingIn"), paths: [] };
+      return { words: t(input.more ? "ai.doing.handingInParts" : "ai.doing.handingIn"), paths: [] };
     case "cycle":
       return { words: t("ai.doing.readingCycle"), paths: [] };
     case "change_steps":
-      return { words: t("ai.doing.changingSteps", { count: lengthOf(input.changes) }), paths: [] };
-    case "add_step":
-      return { words: t("ai.doing.addingStep"), paths: [] };
-    case "remove_step":
-      return { words: t("ai.doing.removingStep", { step: String(input.step) }), paths: [] };
+      return { words: stepWords(input), paths: [] };
     case "change_group": {
       const id = String(input.id);
       const change = input.change && typeof input.change === "object" ? input.change : {};

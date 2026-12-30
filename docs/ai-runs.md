@@ -401,11 +401,9 @@ one run, as `python -m kinemate_toolbox <run folder>`, and it is the only MCP se
 | `parts_in_region(low, high)` | Parts whose centre lies in a box in space |
 | `part_info(path)` | Everything known about one part or assembly (below) |
 | `ask_engineer(question, options, several, recommended, more)` | Asks the engineer a question the part list can't settle, and waits for the answer. With `several` they may tick more than one option; `recommended` marks the options Kinora would pick. `more` holds further questions, four at most in all: the engineer answers them one after the other, may go back, and sends all answers together (each question file then has a `set`) |
-| `submit_proposal(proposal)` | Hands in what moves and a first draft of the cycle (below) |
+| `submit_proposal(proposal, more)` | Hands in what moves and a first draft of the cycle. With `more`, it is only the first part of a big one, and `submit_proposal()` with nothing hands it in once it is whole (below) |
 | `cycle(after?)` | The cycle as it stands, in several answers when it is long (below): each step with its start and end in seconds, whether it is approved, the cycle time and which steps are approved, each group with what it rides or is mounted on, from where it carries, where it starts, whether it spins or turns with a belt and its copies, each belt's speed, and the check (below) |
-| `change_steps(changes)` | Changes only the steps it names: their start, time, `to`, profile, and a pass step's `at`, with a reason |
-| `add_step(step)` | Adds one step to the cycle: a move, a run or a pass |
-| `remove_step(step, why)` | Takes one step out of the cycle |
+| `change_steps(changes, add, remove, repeat, belts, groups, stations, why)` | Changes only what it names, as much as belongs together in one call: fields of steps, new steps, steps and groups to take out, a round again for another printer, nest or pallet, and new or changed belts, groups and stations. All of it goes in, or nothing (below) |
 | `change_group(id, change, why)` | Changes one group or belt: what it carries, what it is mounted on or who holds it, where it starts, whether it spins or turns with a belt, its copies, or a belt's speed (below) |
 | `ask_to_change_approved(step, change, why)` | Asks the engineer before it changes or removes a step they approved (below) |
 | `select_steps(steps)` | Chooses steps on the engineer's timeline, so they see which ones Kinora talks about |
@@ -512,20 +510,92 @@ A wrong proposal comes back as an error that lists up to ten problems, and nothi
 Claude fixes them and hands in again. A later good proposal replaces the earlier one in the run
 folder, and the helper saves each into the module as its own proposal.
 
+**A big motion in parts.** A cycle of up to about 150 steps goes in one call. A longer one would be
+one very long answer, and an AI can only write so much in one: 1,081 steps in one proposal took
+96,522 output tokens and nine minutes, and one mistake meant writing it all again. So Kinora builds a
+big one as a coding agent builds a file:
+
+1. `submit_proposal` with `more`: the belts, the groups, the stations and the first steps.
+2. `change_steps`, as often as it takes: more steps, about 100 in a call, or a round again (below).
+3. `submit_proposal()` with nothing: the motion is whole, hand it in.
+
+Each part has the same checks as a whole proposal, so a mistake comes back at once and costs only
+that part: what was in before it stays. Only steps the engineer approved may still be missing, until
+the last call. The answer says how many steps there are and how long the cycle is so far, and
+`cycle` shows it under "Not handed in yet".
+
+Nothing is written into the run folder before the last call, so the helper and the engineer never
+see a half-built cycle. The last call checks the whole motion again, and only then it is a draft,
+or one change card when the cycle is the engineer's. What Kinora built stays until the engineer says yes
+or no: when no answer comes in time, or the change can't be made, it can hand it in again. While the
+engineer looks at it, a new part is refused, as their answer ends what was built. The parts
+live only in the tool box: when the turn ends before the last call, they are gone, and the engineer's
+motion is as it was. The instructions say so, and so do the errors a later turn gets when it goes on
+with parts that aren't there. To add very
+many steps to the cycle that is there, Kinora starts with `more` and no proposal.
+
+**The engineer's edits meanwhile** stay. Such a change is put on the cycle as it is at the last call,
+field by field (`onto` in `cycle.py`): Kinora's new time and the engineer's new start of one step
+both count. Where the two meet, the last call is refused and names the step, belt, group or station:
+
+- Both changed the same field, or one removed what the other changed: what Kinora built gets the
+  engineer's version of it. Kinora may change it again, now that it knows, and the change card shows it.
+- Both added something with the same name: Kinora must give its own another name.
+
+The rest of what Kinora built is kept, so it puts right only that.
+
 ## Changing single steps
 
-To fix one step, Kinora doesn't hand in the whole proposal again. `change_steps`, `add_step` and
-`remove_step` (`cycle.py` in the tool box) start from the newest cycle: this run's own proposal,
+To fix something, Kinora doesn't hand in the whole proposal again. It says only what is different, as
+a coding agent edits a file. `change_steps` (`cycle.py` in the tool box) starts from the motion it is
+building in parts, if there is one. Else it starts from the newest cycle: this run's own proposal,
 else the module's newest proposal while it is not accepted whole and no restore or update came after
 its run started, else the saved `motion.json`.
-They change only the steps they name, with the same checks as `submit_proposal`. Where it goes
-depends on whose the cycle is:
+
+One call holds all that belongs together, such as a new gripper, its steps and the later start of
+the step after them. All of it goes in, or nothing: a mistake in one step leaves the cycle as it was.
+Kinora gives only the fields that change, and the steps the engineer approved stay protected as
+they are in a proposal.
+
+What comes out has the same checks as `submit_proposal`. Where it goes depends on whose the cycle is:
 
 - **While Kinora's draft waits** (the newest proposal is not accepted whole), the result is handed
   in as the newest proposal, which the timeline shows as Kinora's draft, and the engineer accepts it
   like any other. The tool answers "Done. The engineer sees it on the timeline as your draft."
 - **Once the cycle is the engineer's** (`motion.json` took the newest proposal), only the steps it
   touched go to the helper as a change, through the run folder, and the tool waits for the answer.
+- **A change of the machine itself** on the engineer's cycle, such as a new or removed group or belt,
+  another axis or travel, or a station, goes as a draft to accept too: a change card holds only
+  steps, and how groups hold and move.
+
+**A round again.** Big cycles are mostly the same steps again, for another printer, nest or pallet.
+Kinora writes one round out, and `repeat` of `change_steps` writes the others (`rounds.py`):
+
+```json
+{
+  "first": "open", "last": "close",
+  "rounds": [
+    { "name": "p2", "swap": [{ "from": "door-1", "to": "door-2" }, { "from": "Printer 1", "to": "Printer 2" }] },
+    { "name": "p3", "swap": [{ "from": "door-1", "to": "door-3" }, { "group": "gantry", "from": 400, "to": 1200 }], "without": ["wipe"] }
+  ]
+}
+```
+
+- The steps from `first` to `last`, in the cycle's order, come again for each round. "open" becomes
+  "open-p2", waits for the steps of its own round, and all times stay as they are.
+- `swap` puts one group, belt, carried thing or station in place of another, and the same words in the
+  reasons. With `group` and two numbers it changes where that group moves to.
+- `changes` sets fields of single steps, and `without` leaves steps out.
+- A round starts once the round before it is over, or at its `start`. No step of it can wait for a
+  round after it: nobody could say yet when this round is over.
+- A step the engineer set by hand has no reason of Kinora's, so its copies get the `why` of the call.
+
+What would quietly come to nothing is an error: a swap that finds nothing, a swap that only finds
+"Door 1" in the reasons while the steps still move door 1, swaps that change only words, two changes
+for one step, or a `start` when `changes` gives every step that opens the round its own.
+
+The tool box writes the steps out in full, so a proposal, a change and `motion.json` hold only plain
+steps, and nothing else in Kinemate knows about rounds.
 
 **A change to the engineer's motion.** The tool box writes `c1.change.json` (the `ToolboxChange`
 shape: why, each step it changes, adds or takes away, each group whose mount or carrying it
@@ -536,7 +606,9 @@ as `ask_engineer` waits, with the same time limit. The shared runner (`run.ts`) 
 1. reads the motion as it is now and makes the change on it (`kinoraChange` in `packages/schema`):
    a step whose start alone moves keeps who set it and its approval, any other becomes Kinora's,
    with its reason;
-2. adds a `change` event to the chat, with each step before and after, and `ask`;
+2. adds a `change` event to the chat, with each step before and after, and `ask`. The card and the
+   chat name the steps that go first, then those that change, then the new ones, ten at most, so a
+   big change never hides what it takes away;
 3. with **Ask before Kinora changes the motion** on (Settings › AI, on unless you turned it off),
    waits for the engineer's Accept or Reject on the change card in the chat. Steps the engineer
    allowed in this run don't ask again;
@@ -558,8 +630,8 @@ changed after Kinora's change …"), so no edit of the engineer's is ever lost (
 once the module was restored or updated to another STEP file since, because the change names parts from before.
 
 **Changing one group or belt.** `change_group(id, change, why)` changes only the fields of one
-group or belt that say how it holds and moves, so Kinora doesn't hand in a whole new proposal for
-it. Each kind takes its own fields, and null clears one:
+group or belt that say how it holds and moves, for a quick fix. With steps, or for several groups,
+`change_steps` takes them in its `groups` and `belts`. Each kind takes its own fields, and null clears one:
 
 - a slide: `on` (the slide or turn it is mounted on), `carries` (`{ from, way }`), `startsAt` and
   `pinnedTo` (`{ group, at }`);
@@ -568,7 +640,8 @@ it. Each kind takes its own fields, and null clears one:
 - a belt: `on` and `speed`.
 
 A field of another kind is refused in words, such as `"top" is a belt, so "carries" can't be
-changed on it. Change "on" or "speed", or hand in a whole new proposal.` A belt's change rides in the same `groups` part as a group's. It takes the same path
+changed on it. Change "on" or "speed", or use the `groups` or `belts` of change_steps.` A belt's
+change rides in the same `groups` part as a group's. It takes the same path
 as a step change: into the draft while Kinora's draft waits; else a change with a `groups` part,
 each group with only these fields as they are after. The helper turns that into each group's
 `before` and `after` (`ChangedGroup`), the change card says it in words ("Pop-up: carries from 10 →
@@ -742,7 +815,7 @@ out can wait for another, a turn can be set to spin past its travel, and a new d
 station or the gripper it names. Then:
 
 - **Allow** lets that one change through, for this run: Kinora gets "The engineer allowed it. Now
-  make exactly that change with change_steps, submit_proposal (for its group) or remove_step." The proposal it
+  make exactly that change with change_steps: a step in `changes` or `remove`, its group in `groups`." The proposal it
   hands in names the step in `allowed`, with the time of the approval you saw
   (`{ "id": "s2", "at": "2026-12-13T09:00:00.000Z" }`), which only the tool box writes, so the
   draft takes the change. Kinora can't write `allowed` itself: the tool box drops it. Approve the
@@ -826,8 +899,10 @@ conveyor, and the run stops at a US $2 spending limit.
 KINEMATE_REAL_RUN=conveyor pnpm exec vitest run packages/ai/src/claude/real-run.test.ts --silent=false
 ```
 
-`KINEMATE_REAL_RUN` can also be a STEP file of your own (add `KINEMATE_REAL_RUN_UP=z` when Z is up).
-Its run can't be scored, and is never recorded.
+`KINEMATE_REAL_RUN` can also be `cell`, the other test machine, or a STEP file of your own (add
+`KINEMATE_REAL_RUN_UP=z` when Z is up). A run on your own file can't be scored, and is never recorded.
+`KINEMATE_REAL_RUN_HINT` is what you would write in the chat, such as a cycle with many rounds,
+`KINEMATE_REAL_RUN_MODEL` picks another model, and `KINEMATE_REAL_RUN_USD` another spending limit.
 
 The same turn on another program is recorded with `scripts/record-turn.ts`, which also prints the
 score: `record:acp` for the ACP programs (see "ACP programs" in [ai-provider.md](ai-provider.md)),
@@ -900,6 +975,19 @@ because it is not a conveyor. The truth file's `kind` picks the checks. The poin
 
 A real file costs more: it has more different parts to look at, and Claude thinks longer. Its
 runs are checked by eye against notes on what really moves, since it has no truth file.
+
+**A big cycle, in one answer and in parts** (Claude Opus 5.6, Claude Code 2.1.357, 30 December 2026, one
+run each). The test cell, with the request to run one full cycle and then 40 more empty ones. Both runs
+made 748 steps with nothing Wrong in the check:
+
+| Handed in | Score | Largest answer | All answers | Time | US dollars |
+| --- | --- | --- | --- | --- | --- |
+| Whole, in one answer | 18/19 | 46,553 tokens | 63,922 tokens | 427 s | 2.34 |
+| In parts, with `repeat` | 18/19 | 7,426 tokens | 18,127 tokens | 147 s | 1.20 |
+
+The missing point is the request, not a mistake: the score wants the index table to turn 90 degrees a
+cycle, and 41 rounds turn it 41 times that. The cell with no request, 25 steps in one
+`submit_proposal`, got 19/19 in 120 s.
 
 What tuning changed:
 

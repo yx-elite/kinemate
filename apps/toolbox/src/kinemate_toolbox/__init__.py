@@ -1,7 +1,7 @@
 """Kinemate's tool box: an MCP server that lets Claude look at one machine module, ask the engineer,
-hand in a proposal of what moves, change single steps of the cycle or how one group carries or is
-mounted, show steps on the timeline, name the parts that hide a step's move, suggest views and a
-showcase tour, and change single shots of the tour.
+hand in a proposal of what moves, whole or in parts, change only what changes in it, show steps on
+the timeline, name the parts that hide a step's move, suggest views and a showcase tour, and change
+single shots of the tour.
 
 Claude Code starts it for one run as `python -m kinemate_toolbox <run folder>`. The run folder holds
 request.json (the ToolboxRequest shape in packages/schema). See docs/ai-runs.md.
@@ -13,20 +13,23 @@ import argparse
 import json
 import sys
 from collections.abc import Callable
+from dataclasses import dataclass, field
 from functools import cache
 from pathlib import Path
-from typing import Annotated, Any
+from typing import Annotated, Any, NamedTuple
 from uuid import uuid4
 
+from jsonschema import Draft202012Validator
 from kinemate_worker.messages import write_json
-from kinemate_worker.shapes import SCHEMAS, shape_problem
+from kinemate_worker.shapes import SCHEMAS, problem_with, shape_problem
 from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
-from pydantic import WithJsonSchema
+from pydantic import Field, WithJsonSchema
 
 from . import cycle as cycles
 from . import proposal as proposals
+from . import rounds
 from .machine import Machine
 from .proposal import TOO_LONG, ZERO, number, too_long
 from .run_folder import (
@@ -134,6 +137,65 @@ def _approved_change_shape() -> dict[str, Any]:
     }
 
 
+def _things_shape(kind: str) -> dict[str, Any]:
+    """The belts or groups of a change: any field of each, null to clear one that may go."""
+    if kind == "belts":
+        fields = dict(_proposal_shape()["properties"]["belts"]["items"]["properties"])
+    else:
+        kinds = {"type": "string", "enum": ["slide", "turn", "carried"]}
+        fields = _group_shape_fields() | {"kind": kinds}
+    may_go = {
+        key: {"anyOf": [fields[key], {"type": "null"}]} for key in cycles.ALL_HOLDS if key in fields
+    }
+    return {
+        "type": "array",
+        "items": {
+            "type": "object",
+            "properties": fields | may_go,
+            "required": ["id"],
+            "additionalProperties": False,
+        },
+    }
+
+
+def _repeat_shape() -> dict[str, Any]:
+    """Steps to repeat, and what is different in each round."""
+    text, place = {"type": "string", "minLength": 1}, {"type": "number", "minimum": 0}
+    change = _change_shape()
+    swap = {
+        "type": "object",
+        "properties": {
+            "from": {"anyOf": [text, place]},
+            "to": {"anyOf": [text, place]},
+            "group": text,
+        },
+        "required": ["from", "to"],
+        "additionalProperties": False,
+    }
+    one = {
+        "type": "object",
+        "properties": {
+            "name": {"type": "string", "pattern": "^[a-z0-9][a-z0-9-]*$"},
+            "start": _step_fields()["start"],
+            "swap": {"type": "array", "items": swap},
+            "changes": {"type": "array", "items": change | {"required": ["step"]}},
+            "without": {"type": "array", "items": text},
+        },
+        "required": ["name"],
+        "additionalProperties": False,
+    }
+    return {
+        "type": "object",
+        "properties": {
+            "first": text,
+            "last": text,
+            "rounds": {"type": "array", "items": one, "minItems": 1},
+        },
+        "required": ["first", "last", "rounds"],
+        "additionalProperties": False,
+    }
+
+
 def _group_change_shape() -> dict[str, Any]:
     """A change to one group or belt: each field change_group may set, each null to clear."""
     shape = _proposal_shape()["properties"]
@@ -176,7 +238,6 @@ def _new_shot_shape() -> dict[str, Any]:
     }
 
 
-Proposal = Annotated[dict[str, Any], WithJsonSchema(_proposal_shape())]
 Views = Annotated[list[dict[str, Any]], WithJsonSchema(_shared_shape("SuggestedViews"))]
 # The longest name a view may have, as the shared shape says.
 VIEW_NAME_MAX: int = _shared_shape("SuggestedViews")["items"]["properties"]["name"]["maxLength"]
@@ -188,10 +249,29 @@ ShotChanges = Annotated[
     WithJsonSchema({"type": "array", "items": _shot_change_shape(), "minItems": 1}),
 ]
 NewShot = Annotated[dict[str, Any], WithJsonSchema(_new_shot_shape())]
-Step = Annotated[dict[str, Any], WithJsonSchema(_step_shape())]
+
+
+def _no_default(shape: dict[str, Any]) -> None:
+    """Takes out the default of a field that may be left out: null, which no program wants in a
+    field that holds a list."""
+    shape.pop("default", None)
+
+
+LEFT_OUT = Field(json_schema_extra=_no_default)
+Proposal = Annotated[dict[str, Any] | None, WithJsonSchema(_proposal_shape()), LEFT_OUT]
+Listed = list[dict[str, Any]] | None
+NewSteps = Annotated[Listed, WithJsonSchema({"type": "array", "items": _step_shape()}), LEFT_OUT]
 StepChanges = Annotated[
-    list[dict[str, Any]], WithJsonSchema({"type": "array", "items": _change_shape(), "minItems": 1})
+    Listed, WithJsonSchema({"type": "array", "items": _change_shape()}), LEFT_OUT
 ]
+Belts = Annotated[Listed, WithJsonSchema(_things_shape("belts")), LEFT_OUT]
+Groups = Annotated[Listed, WithJsonSchema(_things_shape("groups")), LEFT_OUT]
+Stations = Annotated[Listed, WithJsonSchema(_proposal_shape()["properties"]["stations"]), LEFT_OUT]
+Names = Annotated[
+    list[str] | None, WithJsonSchema({"type": "array", "items": {"type": "string"}}), LEFT_OUT
+]
+REPEAT = Draft202012Validator(_repeat_shape())
+Repeat = Annotated[dict[str, Any] | None, WithJsonSchema(_repeat_shape()), LEFT_OUT]
 ApprovedChange = Annotated[dict[str, Any], WithJsonSchema(_approved_change_shape())]
 GroupChange = Annotated[dict[str, Any], WithJsonSchema(_group_change_shape())]
 
@@ -302,6 +382,40 @@ def unfit_fields(fields: dict[str, Any]) -> list[str]:
             if key not in camera
         ]
     return problems
+
+
+@dataclass
+class Build:
+    """A motion Kinora hands in part by part. The engineer sees nothing of it until it is whole."""
+
+    draft: dict[str, Any]
+    basis: dict[str, Any] | None = None
+    """The cycle it goes on from, as it was then. None for a whole new proposal."""
+    whys: list[str] = field(default_factory=list)
+    waits: bool = False
+    """Whether the engineer looks at it now, before they accept or reject it."""
+
+
+class Answer(NamedTuple):
+    """What came of a change that went to the helper."""
+
+    said: str
+    settled: bool = True
+    """False when nobody decided about it: no answer came in time, or it couldn't be made."""
+
+
+NOT_OUTLIVED = (
+    "What you hand in part by part doesn't outlive a turn: if it was from an earlier one, start "
+    "again with submit_proposal and `more`."
+)
+MOST_WHYS = 3
+"""How many reasons of single steps stand for a change that gives none of its own."""
+
+
+def one_why(whys: list[str]) -> str:
+    """One reason for a change of many steps, from the reasons of its steps."""
+    told = [*dict.fromkeys(why.strip() for why in whys if why.strip())]
+    return " ".join(told[:MOST_WHYS])
 
 
 def read_request(folder: Path) -> dict[str, Any]:
@@ -423,17 +537,19 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             raise ToolError(str(problem)) from None
 
     def checked(
-        proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str
+        proposal: dict[str, Any], cycle: cycles.Cycle | None, refused: str, part: bool = False
     ) -> dict[str, Any]:
         """A whole draft, checked against the part list and the engineer's approvals, with the
-        approved steps the engineer let it change in `allowed`."""
+        approved steps the engineer let it change in `allowed`. A `part` of one may still miss
+        approved steps."""
         proposal = {key: value for key, value in proposal.items() if key != "allowed"}
         problems = proposals.check(proposal, machine().nodes)
         allowed: list[dict[str, str]] = []
         if cycle is not None and cycle.saved is not None and not problems:
             allowed = cycle.allowed(proposal)
+            here = {found["id"] for found in proposal["cycle"]}
             problems = cycles.approval_problems(
-                cycle.saved["steps"],
+                [step for step in cycle.saved["steps"] if not part or step["id"] in here],
                 proposal["cycle"],
                 allowed,
                 cycle.saved["groups"],
@@ -442,7 +558,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         if problems:
             listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
             raise ToolError(f"{refused}\n{listed}")
-        if allowed:
+        if allowed and not part:
             proposal["allowed"] = sorted(allowed, key=lambda one: one["id"])
         return proposal
 
@@ -452,7 +568,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
 
     async def change(
         content: dict[str, Any], done: str, after: Callable[[], str] | None = None
-    ) -> str:
+    ) -> Answer:
         """Hands a change to the saved motion or the tour to the helper and waits until the
         engineer accepted or rejected it, or until it is in, when they don't ask first. Then it
         says `done`, and the facts after it: the helper's check, or what `after` finds in the run
@@ -462,16 +578,73 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         )
         if answer == CHANGE_ACCEPTED:
             facts = after() if after else cycles.said_check(check) if check else None
-            return done if facts is None else f"{done}\n\n{facts}"
+            return Answer(done if facts is None else f"{done}\n\n{facts}")
         if answer == CHANGE_REJECTED:
-            return "The engineer rejected this change."
+            return Answer("The engineer rejected this change.")
         if answer is None:
-            return "No answer came in time, so nothing changed."
-        return f"Nothing changed: {answer}"
+            return Answer("No answer came in time, so nothing changed.", settled=False)
+        return Answer(f"Nothing changed: {answer}", settled=False)
+
+    # What Kinora hands in part by part. It lives only as long as the run.
+    build: Build | None = None
+
+    def open_build() -> Build | None:
+        """What Kinora builds now. While the engineer looks at it nothing goes in: their answer ends
+        it, and a part that came in meanwhile would be lost."""
+        if build is not None and build.waits:
+            raise ToolError(
+                "Nothing changed. The engineer still looks at what you handed in. Wait for their "
+                "answer, then try again."
+            )
+        return build
+
+    def progress(part: Build) -> str:
+        steps = part.draft["cycle"]
+        end = max((end for _, end in proposals.timing(steps).values()), default=0)
+        return (
+            f"This part is in. So far: {len(steps)} steps, {number(round(end, 3))} s. The engineer "
+            "sees nothing yet. Add the rest with change_steps, then call submit_proposal with "
+            "nothing to hand it all in."
+        )
+
+    async def deliver(draft: dict[str, Any], cycle: cycles.Cycle, why: str, refused: str) -> Answer:
+        """Hands over `draft`, a change to the `cycle` the engineer sees. While Kinora's whole draft
+        waits for them, it goes into that draft, as a new proposal. Once the cycle is the
+        engineer's own, it goes to them as a change they see, and accept or reject when they ask
+        first. Only a change to what moves that such a change can't hold comes as a draft again."""
+        if cycle.waiting:
+            hand_in(draft, cycle, refused)
+            return Answer("Done. The engineer sees it on the timeline as your draft.")
+        if not cycles.only_holds(cycle.draft, draft):
+            hand_in(draft, cycle, refused)
+            return Answer(
+                "Done. It changes what moves, so the engineer sees it as your draft of the whole "
+                "motion, and accepts it there."
+            )
+        draft = checked(draft, cycle, refused)
+        steps = cycles.changed_steps(cycle.draft, draft)
+        groups = cycles.changed_groups(cycle.draft, draft)
+        if not steps and not groups:
+            return Answer("Nothing to change: the steps are like that already.")
+        content: dict[str, Any] = {"why": why.strip() or "No reason given."}
+        if steps:
+            content["steps"] = steps
+        if groups:
+            content["groups"] = groups
+        if "allowed" in draft:
+            content["allowed"] = draft["allowed"]
+        return await change(content, "Done. It is on the engineer's timeline now.")
 
     @server.tool(annotations=SPEAK)
-    def submit_proposal(proposal: Proposal) -> str:
+    async def submit_proposal(proposal: Proposal = None, more: bool = False) -> str:
         """Hands in what moves and a first draft of the cycle, in the drawing's own axes, in mm.
+
+        Up to about 150 steps go in one call. For more, hand it in part by part. First call it with
+        `more` true: every belt, group and station, and the first steps. The engineer sees none of
+        it. Then add steps with change_steps, about 100 in a call, and write a round that comes
+        again only once, with its `repeat`. Each call is checked by itself. When the cycle is whole,
+        call submit_proposal with nothing: that hands it all in. To add very many steps to the cycle
+        as it stands, start with `more` true and no proposal.
 
         belts: each belt, its parts, `direction` (the way it carries things) and `surface` (the
         height of its top along the up axis). A machine without a belt hands in `belts: []`.
@@ -528,11 +701,59 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         A cycle repeats, so each slide and turn ends it where it started it.
         Every finding says why (`evidence`) and how `sure` you are. Steps the engineer approved
         must stay as they are but for their start. A wrong proposal comes back with what to fix;
-        hand it in again. To change a few steps, use change_steps, add_step or remove_step; to
-        change how one group carries or what a group or belt is mounted on, change_group."""
+        hand it in again. To change what is handed in already, use change_steps, never a whole
+        proposal again; to change how one group carries or what a group or belt is mounted on,
+        change_group."""
+        nonlocal build
+        build = open_build()
         cycle = read_cycle() if "motion" in request else None
-        hand_in(proposal, cycle, "Not handed in. Fix these, then hand it in again:")
-        return "Handed in. Kinemate shows it to the engineer now."
+        refused = "Not handed in. Fix these, then hand it in again:"
+        shown = "Handed in. Kinemate shows it to the engineer now."
+        if proposal is not None and more:
+            build = Build(checked(proposal, cycle, refused, part=True))
+            return progress(build)
+        if proposal is not None:
+            hand_in(proposal, cycle, refused)
+            build = None
+            return shown
+        if more:
+            if build is None:
+                if cycle is None or cycle.draft is None:
+                    raise ToolError("There is no cycle yet. Give a proposal with the first part.")
+                build = Build(cycle.draft, cycle.draft)
+            return progress(build)
+        if build is None:
+            raise ToolError(f"There is nothing to hand in. Give a proposal. {NOT_OUTLIVED}")
+        refused = "Not handed in. Fix these with change_steps, then hand it in again:"
+        if build.basis is None or cycle is None or cycle.draft is None:
+            hand_in(build.draft, cycle, refused)
+            build = None
+            return shown
+        # The engineer may have changed the cycle meanwhile: their changes stay.
+        merged = cycles.onto(cycle.draft, build.basis, build.draft)
+        build.draft, build.basis = merged.draft, merged.basis
+        if merged.clashes:
+            listed = [f"- {clash}" for clash in merged.clashes[: cycles.NAMES_AT_ONCE]]
+            if left := len(merged.clashes) - len(listed):
+                listed.append(f"- And {left} more like these.")
+            raise ToolError(
+                "Not handed in. The engineer changed the cycle while you built yours, and their "
+                "work stays:\n"
+                + "\n".join(listed)
+                + "\nThe rest of what you built is kept. Put it "
+                "right with change_steps, and change again only what you still need, then call "
+                "submit_proposal with nothing."
+            )
+        build.waits = True
+        try:
+            answer = await deliver(build.draft, cycle, one_why(build.whys), refused)
+        finally:
+            build.waits = False
+        if not answer.settled:
+            kept = "What you built is kept: call submit_proposal with nothing to hand it in again."
+            return f"{answer.said}\n\n{kept}"
+        build = None
+        return answer.said
 
     @server.tool(annotations=LOOK)
     def cycle(after: str = "") -> dict[str, Any]:
@@ -541,74 +762,105 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         (`groups`: what each is mounted on, what it carries from where, where it starts, and what
         holds each carried thing at the start), and each step: when it starts and ends, and whether
         the engineer approved it. Read it before you change steps: the engineer may have approved
-        or changed some since. A long cycle takes more than one answer: `goesOn` says so, and
+        or changed some since. While you hand in a cycle part by part, it gives those parts instead,
+        with no check. A long cycle takes more than one answer: `goesOn` says so, and
         `after`, the id of the last step you got, gives the steps that follow it."""
         kept = Path(request["check"]) if "check" in request else None
         check = kept.read_text(encoding="utf-8") if kept is not None and kept.exists() else None
+        found = read_cycle()
+        summary = found.summary()
+        if build is not None:
+            summary = cycles.Cycle(found.saved, build.draft, True).summary()
+            summary |= {"cycle": "Not handed in yet, so the engineer doesn't see it."}
+            check = None
         try:
-            return cycles.said_cycle(read_cycle().summary(), check, after)
+            return cycles.said_cycle(summary, check, after)
         except cycles.CycleError as problem:
             raise ToolError(str(problem)) from None
 
-    async def edit(make: Any, why: str) -> str:
-        """Makes a change to the cycle as the engineer sees it. While Kinora's whole draft waits
-        for the engineer, it goes into that draft, as a new proposal. Once the cycle is the
-        engineer's own, it goes to them as a change they see, and accept or reject when they ask
-        first: never a whole new proposal over their motion."""
+    async def edit(make: Callable[[dict[str, Any]], dict[str, Any]], why: str) -> str:
+        """Makes a change to the cycle as the engineer sees it, or to the one Kinora hands in part
+        by part. All of it goes in, or nothing."""
+        build = open_build()
         cycle = read_cycle()
-        if cycle.draft is None:
+        base = cycle.draft if build is None else build.draft
+        if base is None:
             raise ToolError("There is no cycle yet. Find what moves and hand in a proposal first.")
         try:
-            draft = make(cycle)
+            draft = make(base)
         except cycles.CycleError as problem:
-            raise ToolError(str(problem)) from None
+            gone = build is None and isinstance(problem, cycles.MissingError)
+            hint = f" {NOT_OUTLIVED}" if gone else ""
+            raise ToolError(f"Nothing changed. {problem}{hint}") from None
         refused = "Nothing changed. Fix these, then try again:"
-        if cycle.waiting:
-            hand_in(draft, cycle, refused)
-            return "Done. The engineer sees it on the timeline as your draft."
-        draft = checked(draft, cycle, refused)
-        steps = cycles.changed_steps(cycle.draft, draft)
-        groups = cycles.changed_groups(cycle.draft, draft)
-        if not steps and not groups:
-            return "Nothing changed: the steps are like that already."
-        content: dict[str, Any] = {"why": why.strip() or "No reason given."}
-        if steps:
-            content["steps"] = steps
-        if groups:
-            content["groups"] = groups
-        if "allowed" in draft:
-            content["allowed"] = draft["allowed"]
-        return await change(content, "Done. It is on the engineer's timeline now.")
+        if build is None:
+            if cycles.names_nothing(draft):
+                refused = f"Nothing changed. {NOT_OUTLIVED} Else fix these, then try again:"
+            return (await deliver(draft, cycle, why, refused)).said
+        build.draft = checked(draft, cycle, refused, part=True)
+        build.whys.append(why)
+        return progress(build)
 
     @server.tool(annotations=SPEAK)
-    async def change_steps(changes: StepChanges) -> str:
-        """Changes fields of the steps you name and leaves every other step as it is: `start`,
-        `time` (seconds), `to` (mm or degrees for a move, the station for a run, the new holder
-        for a pass), `profile` (how a move speeds up and slows down) or `at` (the station a
-        passed thing shows up at).
-        Each change names its `step` and says `why`. Use this to fix single steps, never a whole
-        new proposal. A step the engineer approved may only get a new start. Once the cycle is
-        the engineer's, they may be asked to accept each change first: this waits for that."""
-        whys = dict.fromkeys(str(found.get("why", "")).strip() for found in changes)
-        return await edit(
-            lambda cycle: cycles.change_steps(cycle.draft, changes, cycle),
-            " ".join(why for why in whys if why),
-        )
+    async def change_steps(
+        changes: StepChanges = None,
+        add: NewSteps = None,
+        remove: Names = None,
+        repeat: Repeat = None,
+        belts: Belts = None,
+        groups: Groups = None,
+        stations: Stations = None,
+        why: str = "",
+    ) -> str:
+        """Changes the cycle, and leaves all you don't name as it is. Use it for every correction,
+        never a whole new proposal. Give all that belongs together in one call: all of it goes in,
+        or nothing when something is wrong. Say `why` in one short sentence.
+        - `changes`: fields of single steps: `start`, `time` (seconds), `to` (mm or degrees for a
+          move, the station for a run, the new holder for a pass), `profile` (how a move speeds up
+          and slows down) or `at` (the station a passed thing shows up at). Each names its `step`
+          and says `why`.
+        - `add`: whole new steps, each with its own new name, as in submit_proposal.
+        - `remove`: the names of steps, groups or belts that go. Steps that wait for one that goes
+          must get another start in the same call.
+        - `belts`, `groups`, `stations`: a new one whole, as in submit_proposal; for one that is
+          there only its `id` (a station its `name` and `at`) and the fields that change, null to
+          clear one.
+        - `repeat`: a round again, for another printer, nest or pallet. Write the round once, then
+          give its `first` and `last` step in the cycle's order and the other `rounds`. Kinemate
+          writes the steps out: "open" becomes "open-p2" in the round with the `name` "p2", waits
+          for the steps of its own round, and keeps its times. In each round:
+          `swap` [{from, to}] puts one group, belt, carried thing or station in place of another,
+          and the same words in the reasons ("Printer 1" to "Printer 2"); {group, from, to} with
+          numbers changes where that group moves to;
+          `changes` sets fields of single steps, by their names in the round you repeat, and
+          `without` leaves steps out;
+          `start` is when the round starts, or left out, once the round before it is over.
+        A step the engineer approved may only get a new start. Once the cycle is the engineer's,
+        they may be asked to accept each call first: this waits for that."""
 
-    @server.tool(annotations=SPEAK)
-    async def add_step(step: Step) -> str:
-        """Adds one step to the cycle, with its own new name: a move, a belt's run, or a pass of
-        a carried thing to a new holder (see submit_proposal). A workpiece set on its pallet, or
-        a cap pressed onto a housing, passes `to` that carried thing and then moves with it."""
-        return await edit(
-            lambda cycle: cycles.add_step(cycle.draft, step), str(step.get("why", ""))
-        )
+        def make(draft: dict[str, Any]) -> dict[str, Any]:
+            draft = cycles.remove(draft, remove or [])
+            found = {"belts": belts, "groups": groups, "stations": stations}
+            for kind, things in found.items():
+                draft = cycles.put(draft, kind, things or [])
+            draft = cycles.change_steps(draft, changes or [])
+            draft = cycles.add_steps(draft, add or [])
+            if repeat is None:
+                return draft
+            problem = problem_with(REPEAT, repeat)
+            if problem is not None:
+                raise cycles.CycleError(f"`repeat` doesn't fit its shape: {problem}.")
+            # The steps it repeats may be new in this call, so their shape comes first.
+            if shape_problem("Proposal", draft) is not None:
+                return draft
+            names = {id: thing["name"] for id, thing in cycles.things_in(draft).items()}
+            again = rounds.repeat(draft["cycle"], repeat, names, why)
+            return draft | {"cycle": [*draft["cycle"], *again]}
 
-    @server.tool(annotations=SPEAK)
-    async def remove_step(step: str, why: str = "") -> str:
-        """Takes one step out of the cycle, and says `why` in one short sentence. Steps that wait
-        for it must wait for another first."""
-        return await edit(lambda cycle: cycles.remove_step(cycle.draft, step, cycle), why)
+        if not any((changes, add, remove, repeat, belts, groups, stations)):
+            raise ToolError("Say what to change, add, remove or repeat.")
+        steps = [*(changes or []), *(add or [])]
+        return await edit(make, why or one_why([str(found.get("why", "")) for found in steps]))
 
     @server.tool(annotations=SPEAK)
     async def change_group(id: str, change: GroupChange, why: str) -> str:
@@ -637,7 +889,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
           out). Steps then name each copy by its id.
         Use this instead of a whole new proposal. Once the cycle is the engineer's, they may be
         asked to accept the change first: this waits for that."""
-        return await edit(lambda cycle: cycles.change_group(cycle.draft, id, change), why)
+        return await edit(lambda draft: cycles.change_group(draft, id, change), why)
 
     @server.tool(annotations=LOOK)
     def play(start: float = 0, end: float | None = None) -> str:
@@ -680,7 +932,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
                 "parts once they have."
             )
         if not any(found["id"] == step for found in cycle.saved["steps"]):
-            names = ", ".join(found["id"] for found in cycle.saved["steps"]) or "none"
+            names = cycles.names_of([found["id"] for found in cycle.saved["steps"]])
             raise ToolError(f'There is no step "{step}". The steps are: {names}.')
         unknown = [path for path in parts if path not in machine().nodes]
         if not parts or unknown:
@@ -693,10 +945,11 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             "why": why.strip() or "It hides the move.",
             "seeThrough": {"step": step, "parts": parts},
         }
-        return await change(
+        answer = await change(
             content,
             "Proposed. The engineer sees the parts on the step's card and accepts or removes them.",
         )
+        return answer.said
 
     @server.tool(annotations=LOOK)
     def suggest_views(views: Views) -> str:
@@ -853,7 +1106,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             now = [few_parts(shot) for shot in line["shots"] if shot["id"] in named]
             return json.dumps(short({"shots": now, "gaps": line["gaps"]}), ensure_ascii=False)
 
-        return await change(content, "Done. It is on the engineer's camera row now.", after)
+        return (await change(content, "Done. It is on the engineer's camera row now.", after)).said
 
     @server.tool(annotations=LOOK)
     def camera_line(shot: str = "", hidden: bool = False) -> dict[str, Any]:
@@ -951,14 +1204,16 @@ def make_server(request: dict[str, Any]) -> MCPServer:
             return json.dumps(now, ensure_ascii=False)
 
         content = {"why": why.strip() or "No reason given.", "hiding": hiding}
-        return await change(content, "Done. The film of the engineer's tour shows it now.", after)
+        return (
+            await change(content, "Done. The film of the engineer's tour shows it now.", after)
+        ).said
 
     @server.tool(annotations=SPEAK)
     async def ask_to_change_approved(step: str, change: ApprovedChange, why: str) -> str:
         """Asks the engineer to allow one change to a step they approved: its `time`, `to`,
         `profile` or `at`, the `axis`, `origin` (a turn's) or `travel` of the group a move step
         moves, or `remove` it. Say `why` in one short sentence. Waits for Allow or Deny. After
-        Allow, make exactly that change with change_steps, submit_proposal or remove_step."""
+        Allow, make exactly that change with change_steps."""
         cycle = read_cycle()
         approved = cycle.approved.get(step)
         if approved is None:
@@ -995,8 +1250,8 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         if answer == ALLOW:
             allowances[step] = {"change": change, "at": approved["approved"]["at"]}
             return (
-                "The engineer allowed it. Now make exactly that change with change_steps, "
-                "submit_proposal (for its group) or remove_step."
+                "The engineer allowed it. Now make exactly that change with change_steps: a "
+                "step in `changes` or `remove`, its group in `groups`."
             )
         if answer is None or answer == "Deny":
             return "The engineer kept this step as it is. Skip it."

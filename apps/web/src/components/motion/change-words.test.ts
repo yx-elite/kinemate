@@ -19,12 +19,24 @@ describe("changeLines", () => {
       { id: "s1", before: step, after: { ...step, to: 20, profile: "smooth", seeThrough: { parts: ["/m/guard"], why: "It hides the rod.", accepted: false } } },
     ]);
     expect(lines).toEqual([
+      "Stopper: step removed (Stopper to 25 mm)",
       "Stopper: time 0.6 → 0.4 s",
       "Stopper: time 0.2 → 0.15 s",
-      "Stopper: new step, Stopper to 0 mm, 0.3 s, after Stopper",
-      "Stopper: step removed (Stopper to 25 mm)",
       "Stopper: to 25 → 20 mm, air → smooth profile, 1 part transparent during the step",
+      "Stopper: new step, Stopper to 0 mm, 0.3 s, after Stopper",
     ]);
+  });
+
+  it("names the first steps of a big change and counts the rest, so its buttons stay in sight", () => {
+    const added = (count: number) => Array.from({ length: count }, (_, at) => ({ id: `n${at}`, before: null, after: { ...step, id: `n${at}` } }));
+    expect(changeLines(motion as never, added(11))).toHaveLength(11);
+    const lines = changeLines(motion as never, added(200), [{ id: "stop1", before: {}, after: { startsAt: 5 } }]);
+    expect(lines).toHaveLength(12);
+    expect(lines.slice(-2)).toEqual(["and 190 more steps", "Stopper: starts at 0 → 5 mm"]);
+    // The tool box names a step that goes last, and one that changes among the new ones.
+    const [gone, slower, ...rest] = changeLines(motion as never, [...added(30), { id: "s1", before: step, after: { ...step, time: 0.4 } }, { id: "s2", before: step, after: null }]);
+    expect([gone, slower]).toEqual(["Stopper: step removed (Stopper to 25 mm)", "Stopper: time 0.6 → 0.4 s"]);
+    expect(rest.at(-1)).toBe("and 22 more steps");
   });
 
   it("says what a group or belt is mounted on now and how a group carries", () => {
@@ -79,12 +91,12 @@ describe("changeLines", () => {
       { id: "p2", before: { ...pass, id: "p2", thing: "part", to: "pallet-1" }, after: { ...pass, id: "p2", thing: "part", to: "stop1" } },
     ]);
     expect(lines).toEqual([
-      "Pallet 1: new step, Pallet 1 passes to Stopper, 0.5 s, first",
       "Pallet 1: passes to Stopper → away",
       "Pallet 1: passes to away → Top belt, appears at Station 1",
       "Top belt: runs to Station 2",
-      "Part: new step, Part goes onto Pallet 1, 0.5 s, first",
       "Part: passes to Pallet 1 → Stopper",
+      "Pallet 1: new step, Pallet 1 passes to Stopper, 0.5 s, first",
+      "Part: new step, Part goes onto Pallet 1, 0.5 s, first",
     ]);
   });
 

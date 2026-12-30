@@ -156,8 +156,8 @@ arrives, then the pop-up lifts it":
 - **After `/find`**, the description guides a whole new proposal: everything that moves, and a first
   draft of the cycle shaped by your words. It comes as a draft you review, and your approved steps
   stay as they are.
-- **Without `/find`**, once you accepted a cycle, Kinora changes only the steps it needs with its step
-  tools (`add_step`, `change_steps`), and each change waits on a change card.
+- **Without `/find`**, once you accepted a cycle, Kinora changes only the steps it needs with
+  `change_steps`, and each change waits on a change card.
 
 **Your skills** are hints you keep, to ask again. A skill is a name and a hint (`Skill` in
 `packages/schema`), such as `/belts-run-right`. Picking it writes `/find` with its hint, so a skill
@@ -251,9 +251,9 @@ and **Approve step** on the step card approves one step.
 
 ## When Kinora changes your motion
 
-Kinora changes single steps with `change_steps`, `add_step`, `remove_step` and `change_group`,
-instead of handing in the whole proposal again. Where the change goes depends on whose the cycle
-is.
+Kinora changes only what is different, with `change_steps` and `change_group`, instead of handing in the
+whole proposal again. One call may hold many steps and groups, and shows as one change card. Where the
+change goes depends on whose the cycle is.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="diagrams/kinora-change.dark.svg">

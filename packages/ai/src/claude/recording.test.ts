@@ -4,8 +4,8 @@ import { describe, expect, it } from "vitest";
 import { readTestQuestion } from "./read-errors.ts";
 import { RECORDING, RUN_RECORDING, readRecording, recorder } from "./recording.ts";
 import { TOOLBOX } from "../tools.ts";
-import { RunReader } from "./reader.ts";
-import { CLAUDE_TOOLBOX_TOOLS, CLAUDE_WEB } from "./run.ts";
+import { PREFIX, RunReader } from "./reader.ts";
+import { CLAUDE_WEB } from "./run.ts";
 
 describe("recorder", () => {
   it("drops ids, paths, account details, skill names and the plan's usage share, and keeps what Kinemate reads", () => {
@@ -77,7 +77,9 @@ describe("the recorded real run on the test conveyor", () => {
   it("shows Claude Code really started sealed: the tool box connected, the web, and no other tools", async () => {
     const init = (await readRecording(RUN_RECORDING)).find((message) => message.type === "system" && message.subtype === "init");
     expect(init).toMatchObject({ mcp_servers: [{ name: TOOLBOX, status: "connected" }], apiKeySource: "none" });
-    expect((init as { tools: string[] }).tools.every((tool) => [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB].includes(tool))).toBe(true);
+    // The recording may hold a tool the tool box has no more, so this only asks whose each tool is.
+    const others = (init as { tools: string[] }).tools.filter((tool) => !CLAUDE_WEB.includes(tool) && !tool.startsWith(PREFIX));
+    expect(others).toEqual([]);
   });
 });
 

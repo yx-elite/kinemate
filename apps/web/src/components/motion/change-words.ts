@@ -42,18 +42,25 @@ export const whyText = (change: Pick<Change, "shots" | "hides"> & { why: string 
 /** That Kinora asks to change the motion, or the tour. */
 export const asksText = (change: Pick<Change, "shots" | "hides">) => t(isOfTour(change) ? "chat.change.asks.tour" : "chat.change.asks.motion");
 
+/** Where a step stands among the lines: one that goes comes first, then one that changes, then a new one, so a big change never hides what it takes away. */
+const placeOf = ({ before, after }: ChangedStep) => (after === null ? 0 : before === null ? 2 : 1);
+
+/** How many steps of one change have a line. More would push Accept and Reject out of the window: the timeline shows them all. */
+const MOST_STEPS = 10;
+
 /**
  * Each step and each group a change of Kinora's touched, in one short line, for its card and its
- * line in the chat: what moves, then what changed from before to after, such as "Stopper: time 0.6
- * → 0.4 s" or "Pop-up: carries from 10 → 12 mm". Names come from `motion`, what moves on the
- * timeline now.
+ * line in the chat: the steps that go, the ones that change, the new ones, and how many more there
+ * are after the first ones. A line says what moves, then what changed from before to after, such as
+ * "Stopper: time 0.6 → 0.4 s" or "Pop-up: carries from 10 → 12 mm". Names come from `motion`, what
+ * moves on the timeline now.
  */
 export function changeLines(motion: Pick<MotionFile, "belts" | "groups" | "steps"> | null, steps: readonly ChangedStep[], groups: readonly ChangedGroup[] = []): string[] {
   const known = [...(motion?.steps ?? []), ...steps.flatMap((step) => [step.before, step.after].filter((one): one is MotionStep => one !== null))];
   const words = wordsFor(motion ?? { belts: [], groups: [] }, known);
   const nameOf = (step: MotionStep) => words.nameOf(ownerOf(step));
   const turns = (id: string) => motion?.groups.find((group) => group.id === id)?.kind === "turn";
-  const lines = steps.map(({ before, after }) => {
+  const lines = [...steps].sort((a, b) => placeOf(a) - placeOf(b)).slice(0, steps.length > MOST_STEPS + 1 ? MOST_STEPS : undefined).map(({ before, after }) => {
     if (!before && after) return t("chat.changed.newStep", { name: nameOf(after), what: words.what(after), time: t("when.seconds", { seconds: seconds(after.time) }), start: words.start(after) });
     if (before && !after) return t("chat.changed.removed", { name: nameOf(before), what: words.what(before) });
     if (!before || !after) return "";
@@ -75,7 +82,8 @@ export function changeLines(motion: Pick<MotionFile, "belts" | "groups" | "steps
     if (glass && JSON.stringify(glass) !== JSON.stringify(before.seeThrough)) changed.push(t("chat.changed.seeThrough", { count: glass.parts.length }));
     return lineOf(nameOf(after), changed);
   });
-  return [...lines, ...groups.map((group) => groupLine(motion, words, group))];
+  const left = steps.length - lines.length;
+  return [...lines, ...(left > 0 ? [t("chat.changed.more", { count: left })] : []), ...groups.map((group) => groupLine(motion, words, group))];
 }
 
 /** A name, then what changed about it. */
