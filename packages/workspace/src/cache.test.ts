@@ -9,9 +9,9 @@ import { LockLostError, NewerFormatError } from "./errors.ts";
 import { makeLocalJobFolder, removeLocalJobFolders } from "./local-jobs.ts";
 import { type HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { localCacheFolder, modulePaths } from "./paths.ts";
+import { localCacheFolder, localJobsFolder, modulePaths } from "./paths.ts";
 import { importStep } from "./revisions.ts";
-import { finishedModel, partsFile, stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
+import { finishedModel, leftByCrash, partsFile, stepText, tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
 useTempHome();
 
@@ -228,9 +228,10 @@ describe("local job folders", () => {
     expect(first).not.toBe(second);
     expect(path.relative(localCacheFolder(), first)).not.toMatch(/^\.\./);
     await writeFile(path.join(first, "request.json"), "{}");
+    await Promise.all([first, second].map(leftByCrash));
 
     await removeLocalJobFolders();
-    expect(await tree(localCacheFolder())).not.toContain("jobs/");
+    expect((await readdir(localJobsFolder())).sort()).toEqual([first, second].map((folder) => path.basename(folder)).sort());
     // The next job still gets its folder.
     await expect(makeLocalJobFolder()).resolves.toBeTruthy();
   });

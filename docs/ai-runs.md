@@ -61,9 +61,26 @@ sends one `end` event with the time and the cost:
 | `done` | Claude Code finished |
 | `stopped` / `lock-lost` | `stop()`, by the engineer or because the builder lock went |
 | `spending-limit` | Claude Code's own limit, or Kinemate's estimate passed it first |
-| `time-limit` | Claude did nothing for longer than the quiet limit: it hung. A busy run never stops for time: each event, and each piece of a message or of its thinking (`working`), starts the clock again. Empty pieces and news such as the room left in the session don't. Time a question or a permission waits for you doesn't count |
+| `time-limit` | Claude did nothing for longer than the quiet limit: it hung. A busy run never stops for time: each event, and each piece of a message, of its thinking or of a tool's input (`working`), starts the clock again. Empty pieces and news such as the room left in the session don't. Time a question or a permission waits for you doesn't count. The chat says the AI didn't respond for 10 minutes, and that your next message continues from here |
 | `plan-limit` | Your plan's usage limit was reached |
 | `failed` | Anything else, also a tool box that didn't connect: Claude Code only marks it `failed` and goes on without it (measured), so the runner stops the run itself |
+
+**A long hand-in is no silence.** The cycle of a big machine can have a thousand steps, and Claude writes
+them all as the input of one tool call. Claude Code tells of a call only once its input is whole, so that took
+10 minutes with no message, and the run was stopped while it worked. So the run asks for the pieces too
+(`includePartialMessages`), about a thousand a minute. `PieceReader` (`claude/pieces.ts`) looks at each one only to see
+that it isn't empty and which tool it is for: it makes no event, and never reaches the chat, the costs or a
+recording. A cycle of 200 steps (21,000 characters) took a real Claude Code 66 s to write (Opus 5.6 at low
+effort, 30 December 2026): the longest silence was 66.4 s without the pieces and 1.5 s with them.
+While the input of a tool that hands in motion comes in, the run says so through `onWriting`.
+
+The other programs can't tell this yet, so with them a tool input that takes over 10 minutes to write still
+ends the run:
+
+- **Codex** (0.179.0) has pieces for its words and its thinking, but none for the input of an MCP tool: it
+  tells of the call with `item/started`, when the input is whole.
+- **ACP** has a way: a call is `pending` while its input comes in, and a `tool_call_update` with more of it counts as work.
+  Antigravity (1.5.25) doesn't use it in our recordings: it tells of a call with its whole input.
 
 **The stand-in.** Tests never run the real Claude Code. `packages/ai/test/fake-claude.mjs` has a
 run mode (`fake-claude-run.mjs`): it reads the tool box's settings from the SDK's `initialize`
@@ -78,18 +95,20 @@ share your plan's limit by surprise. Only the window that builds the module can 
 stop one (`Builders.asBuilder`), and only once the STEP file the module is on has its part list. A run uses
 the model and effort you chose in the bar (on Claude, Opus 5.5 at high effort unless you change it;
 another AI runs on the first model it lists, or on its program's own default when it lists none),
-the spending limit set in Settings (US $2 unless you change it), a 10-minute quiet limit (a run that does nothing for 10 minutes stops; a busy one never does) and 30
+the spending limit set in Settings (US $2 unless you change it), a 10-minute quiet limit (a run that does nothing for 10 minutes stops; a busy one never does, however long it takes) and 30
 minutes for each answer. The chat file keeps the model you chose. The usage line keeps the model the
 run used (`usedModel`): the one you chose, or the program's own when it kept it, such as Codex's
 default or the model Gemini CLI on Auto answered with.
 
 1. **Start.** A restore or an update that stopped halfway is finished first, because the tool box reads
    the module's own files. When that can't be, no run starts. Then the helper makes a run folder on this
-   computer (`runs/run-<id>/` in the local cache) with the tool box's `request.json`, starts the run's
+   computer (`runs/run-<helper>-<id>/` in the local cache) with the tool box's `request.json`, starts the run's
    chat file, and starts the AI you picked in Settings with `startRun`, with your sign-in or your API key.
 2. **As it goes.** Each event is kept for the page and added to the chat file the moment it
    happens, so a crash keeps the chat up to that point. After each cost or limit event, the helper
    rewrites `note.json` in the run folder: the usage line so far, and which chat is the run's.
+   While Kinora writes motion to hand in, no event comes, so the page hears it apart: `writing` in the run's
+   news, and the line under the chat says "Writing the motion" in place of "Thinking". It is never kept.
    Every 5 seconds it checks that this computer still builds the module. While the workspace's
    network drive is away, the run goes on and the next check asks again.
 3. **The proposal.** The moment the tool box takes a proposal, the helper saves it into the module
@@ -109,7 +128,7 @@ written before the locks are freed.
 | Route | What it does |
 | --- | --- |
 | `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another runs, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
-| `GET ai/runs/current?after=<n>&run=<id>&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. A reload starts again from 0 and never stops the run |
+| `GET ai/runs/current?after=<n>&run=<id>&writing&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. `writing` is there while the page shows that Kinora writes, so a change of that is news too. A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
 | `DELETE ai/runs/<run>` | Stop: `{ window }` |
 | `GET ai/chats` and `GET ai/chats/<run>` | This computer's past chats of the module, newest first, and one of them |
@@ -771,12 +790,25 @@ a big machine on a busy computer (a load of 43), a helper that was fine wrote no
 The tool box doesn't simply end its parent: on Windows that is the `.venv` launcher that started its
 Python, not Claude Code.
 
-When the helper starts again, it ends what such a run left (`closeLeftoverRuns`): it writes the
+When a helper starts, it ends what such a run left (`closeLeftoverRuns`): it writes the
 usage line from the run's last `note.json`, ended `app-closed`, with the US dollars as Kinemate's
 estimate; adds that end to the run's chat, if it has one; and deletes the run folder. Deleting the folder also
 deletes `beat`, so a Claude Code that still runs is ended by its tool box at once. A
 proposal handed in before the close is already saved. The run itself never goes on, but the chat
 does: its next turn resumes the chat's Claude Code session (see [Turns](#turns)).
+
+**Two copies of Kinemate** can be open on one computer, such as the desktop app and `pnpm dev`, and they share the
+folder of the runs. So a helper only ends the runs of a helper that is gone (`own-folders.ts` in `packages/workspace`):
+
+- **Whose run it is** stands in the folder's name, `run-<helper>-<id>`, from the moment the folder is there. The
+  helper's part is 12 random letters and digits, new at each start.
+- **Whether that helper still runs:** each one listens on a local socket of its own, `helpers/<helper>.sock` in the
+  local cache, or a named pipe on Windows. The one that starts knocks: when nobody listens, the helper is gone. The
+  system closes a socket the moment its program ends, also after a crash, so a run is closed even when you open
+  Kinemate again a second later. A process number can't say this: another program may have it by now.
+- **In doubt it lives.** An answer that doesn't come in 2 seconds, or any other error, leaves the folder for the next start.
+
+The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`).
 
 ## Real runs and the score
 

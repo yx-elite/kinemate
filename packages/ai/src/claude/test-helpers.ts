@@ -25,6 +25,10 @@ export type ScriptStep = {
   input?: object;
   limit?: object;
   hang?: true;
+  writes?: string;
+  pieces?: number;
+  every?: number;
+  empty?: true;
   crash?: string;
 };
 

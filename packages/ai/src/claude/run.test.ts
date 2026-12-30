@@ -224,6 +224,27 @@ describe("a run", () => {
     expect(end.seconds).toBeGreaterThanOrEqual(7);
   }, 20_000);
 
+  it("goes on past the quiet limit while Kinora writes a long hand-in, says so, and keeps the pieces out of the chat", async () => {
+    const writing: boolean[] = [];
+    const { run: started, events } = await run([{ writes: "submit_proposal", pieces: 35, every: 200 }, { call: "submit_proposal", args: { proposal: PROPOSAL } }], {
+      quietLimitMs: 5000,
+      onWriting: (now) => writing.push(now),
+    });
+    const end = await started.ended;
+    expect(end).toMatchObject({ end: "done", usdExact: true });
+    // 7 s of writing, with no event in it.
+    expect(end.seconds).toBeGreaterThanOrEqual(7);
+    expect(writing).toEqual([true, false]);
+    expect(kinds(events)).toEqual(["session", "tool", "tool-end", "session", "end"]);
+  }, 20_000);
+
+  it("stops a run that sends only empty pieces: it hangs", async () => {
+    const writing: boolean[] = [];
+    const { run: started } = await run([{ writes: "submit_proposal", pieces: 100, every: 200, empty: true }], { quietLimitMs: 5000, onWriting: (now) => writing.push(now) });
+    expect((await started.ended).end).toBe("time-limit");
+    expect(writing).toEqual([]);
+  }, 20_000);
+
   it("stops at once when the tool box didn't start", async () => {
     const { run: started } = await run([{ call: "overview" }], { python: path.join(REPO, "no-such-python") });
     expect(await started.ended).toMatchObject({ end: "failed", message: "Kinora's tools didn't start. Restart Kinemate. If it happens again, install it again.", log: expect.arrayContaining([expect.stringContaining("ENOENT")]) });

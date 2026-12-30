@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
+import { cp, mkdir, mkdtemp, readdir, readFile, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
@@ -46,7 +46,7 @@ import { endLine, fakeClaude, makeLine } from "./run-test-line";
 // CI machines, that takes seconds, more than the usual 5 s limit.
 vi.setConfig({ testTimeout: 20_000 });
 
-type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true };
+type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true; writes?: string; pieces?: number; every?: number };
 
 let scratch: string;
 let root: string;
@@ -821,6 +821,17 @@ describe("chats with more than one turn", () => {
     expect(shown.events.flatMap((event) => (event.type === "turn" ? [event.message] : []))).toEqual(["the rod lifts", "how far?", "how long?"]);
   });
 
+  it("tells a page that waits when Kinora starts to write motion, and when that is over, with no event in the chat", async () => {
+    const { id } = await start([{ writes: "submit_proposal", pieces: 10, every: 50 }, { say: "Done." }], "the rod lifts");
+    let { run, next } = await runs.news(infeed());
+    while (!run?.writing) ({ run, next } = await runs.news(infeed(), { after: next, run: id, waitMs: 10_000 }));
+    // The page knows now, so its next question waits until it changes.
+    const over = await runs.news(infeed(), { after: next, run: id, writing: true, waitMs: 10_000 });
+    expect(over.run?.writing).toBeUndefined();
+    expect(kinds(await follow())).toEqual(["turn", "text", "end"]);
+    await settled();
+  });
+
   it("still has the whole chat when Kinemate closes while an edited message starts", async () => {
     const { id } = await firstTurn();
     const whole = await readChat(workspace, "infeed", id);
@@ -833,7 +844,14 @@ describe("chats with more than one turn", () => {
     expect(edited).not.toBe(id);
     expect((await runs.chats(workspace, "infeed")).map((chat) => chat.id)).toEqual([edited]);
 
+    // The next start finds the run's folder as a helper that no longer runs left it, once its first note is written: a
+    // copy, because Windows doesn't rename a folder while anything in it is open.
+    const own = await runFolders();
+    const folder = path.join(scratch, "home", "cache", "runs", own[0]!);
+    await vi.waitFor(async () => expect(await readdir(folder)).toContain("note.json"));
+    await cp(folder, folder.replace(/-[0-9a-f]{12}-/, "-000000000000-"), { recursive: true });
     await helper().closeLeftovers();
+    expect(await runFolders()).toEqual(own);
     expect(await readChat(workspace, "infeed", id)).toEqual(whole);
     expect(forgotten).toEqual([]);
   });

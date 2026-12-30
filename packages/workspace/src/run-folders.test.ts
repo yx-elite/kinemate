@@ -15,7 +15,7 @@ import { localRunsFolder, modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
 import { importStep } from "./revisions.ts";
 import { closeLeftoverRuns, makeRunFolder, noteRun, runInputs } from "./run-folders.ts";
-import { stepText, tempFolder, useTempHome } from "./test-helpers.ts";
+import { leftByCrash, stepText, tempFolder, useTempHome } from "./test-helpers.ts";
 import { usageSummary } from "./usage.ts";
 
 useTempHome();
@@ -177,11 +177,15 @@ describe("run folders", () => {
     await noteRun((await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 60, asks: "question" })).folder, { format: 1, usage: question });
     // A folder from a run that ended before it wrote its first note.
     await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 1800 });
+    const own = await readdir(localRunsFolder());
+    for (const name of own) await leftByCrash(path.join(localRunsFolder(), name));
+    // One from a Kinemate whose folders didn't say yet which helper made them.
+    await mkdir(path.join(localRunsFolder(), "run-a1B2c3"));
 
     const now = new Date("2026-12-16T11:00:00.000Z");
     await closeLeftoverRuns(now);
 
-    expect(await readdir(localRunsFolder())).toEqual([]);
+    expect(await readdir(localRunsFolder())).toEqual(own);
     const { recent } = await usageSummary(now);
     expect(recent).toHaveLength(2);
     expect(recent).toEqual(expect.arrayContaining([usage, question].map((line) => ({ ...line, at: now.toISOString() }))));

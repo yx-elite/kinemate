@@ -60,6 +60,11 @@ export type RunSettings = {
   quietLimitMs: number;
   onEvent: (event: RunEvent) => void;
   /**
+   * Hears when Kinora starts to write motion to hand in, and when that is over: no event comes meanwhile, and it can
+   * take minutes. Only for a program that says what it writes, such as Claude Code.
+   */
+  onWriting?: (writing: boolean) => void;
+  /**
    * Saves a proposal the moment the tool box took it, and gives its id, such as "p001", for the
    * "proposal" event. Undefined saves nothing. The run ends only after it is done.
    */

@@ -10,6 +10,7 @@ import { type Attempt, type AttemptInput, startRunWith } from "../run.ts";
 import { whyNoToolbox } from "../toolbox-failure.ts";
 import { TOOLBOX, TOOLBOX_TOOLS } from "../tools.ts";
 import { cleanEnvironment } from "./environment.ts";
+import { PieceReader } from "./pieces.ts";
 import { claudeProcess } from "./process.ts";
 import { CLAUDE_WEB_TOOLS, PREFIX, RunReader, toolOf } from "./reader.ts";
 
@@ -27,7 +28,7 @@ export type ClaudeConnection = {
    * the run goes where `runsOn` says even if the file changes in between. Left out, it is read at the start.
    */
   provider?: Record<string, string>;
-  /** Each message Claude Code sends, as it is, for a recording. */
+  /** Each whole message Claude Code sends, as it is, for a recording. The pieces it writes them in are left out. */
   onMessage?: (message: SDKMessage) => void;
 };
 
@@ -57,6 +58,7 @@ export function startClaudeRun(settings: RunSettings, connection: ClaudeConnecti
 /** One start of Claude Code, until it says how the turn ended. */
 function claudeAttempt({ prompt, resume, before, settings, work, request, tools, emit, working, permit, signal }: AttemptInput, connection: ClaudeConnection): Attempt {
   const reader = new RunReader({ resumed: resume, before }, tools);
+  const pieces = new PieceReader();
   let stderr = "";
   const claude = claudeProcess((text) => (stderr += text));
   const abort = new AbortController();
@@ -91,6 +93,8 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
     allowedTools: settings.ask ? [] : [...CLAUDE_TOOLBOX_TOOLS, ...CLAUDE_WEB],
     // Claude Code keeps the chat's session in your Claude Code folder, so the next turn resumes it.
     persistSession: true,
+    // Without the pieces, nothing comes while Claude writes the input of a tool: 10 minutes for a cycle of a thousand steps, as if it hung.
+    includePartialMessages: true,
     systemPrompt: settings.instructions ?? RUN_INSTRUCTIONS,
     model: settings.model,
     // Claude thinks before it acts at every effort; the effort says how hard.
@@ -108,6 +112,11 @@ function claudeAttempt({ prompt, resume, before, settings, work, request, tools,
   const played = (async (): Promise<Ending> => {
     try {
       for await (const message of query({ prompt, options })) {
+        if (message.type === "stream_event") {
+          const piece = pieces.read(message.event);
+          if (piece) working(piece.tool);
+          continue;
+        }
         connection.onMessage?.(message);
         // Long thinking says only how much it thought so far, which makes no event.
         if (message.type === "system" && message.subtype === "thinking_tokens") working();

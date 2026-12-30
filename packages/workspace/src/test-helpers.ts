@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
+import { cp, mkdtemp, readdir, rm, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { CACHE_RECIPE, type ModelFile, type PartsFile, type Shape } from "@kinemate/schema";
@@ -13,6 +13,14 @@ export async function tempFolder(label: string): Promise<string> {
   const folder = await mkdtemp(path.join(os.tmpdir(), `km-${label}-`));
   made.push(folder);
   return folder;
+}
+
+/**
+ * Puts a copy of a run's or a job's folder beside it, as one that a helper that no longer runs left. A copy, because
+ * Windows doesn't rename a folder while anything in it is open.
+ */
+export function leftByCrash(folder: string): Promise<void> {
+  return cp(folder, folder.replace(/-[0-9a-f]{12}-/, "-000000000000-"), { recursive: true });
 }
 
 const standInTrash = path.resolve(import.meta.dirname, "..", "test", "stand-in-trash.mjs");

@@ -271,6 +271,7 @@
     "status": {
       "working": "工作中",
       "thinking": "思考中",
+      "writing": "正在编写运动",
       "starting": "正在启动 {{agent}}",
       "stopped": "已停止"
     },
@@ -283,6 +284,7 @@
     "ended": {
       "name": "停止原因",
       "kept": "已有的结果会保留。",
+      "goesOn": "已有的结果会保留。发送下一条消息即可从这里继续。",
       "goOn": "可继续的时间：{{time}}。",
       "openUsage": "打开用量",
       "details": "错误详情",
@@ -2018,7 +2020,7 @@
       "done": "已完成",
       "stopped": "由你停止",
       "spending-limit": "达到费用上限，已停止",
-      "time-limit": "已停止：10 分钟没有活动",
+      "time-limit": "已停止：AI 10 分钟没有响应",
       "plan-limit": "套餐额度已用完",
       "lock-lost": "已停止：此窗口不再编辑该模块",
       "failed": "出错了",

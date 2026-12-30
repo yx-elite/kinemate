@@ -7,7 +7,7 @@ import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter
 import { approvedQuestion } from "./approved-ask.ts";
 import { priceOf } from "./prices.ts";
 import { errorInEnglish, errorText } from "./problems.ts";
-import { runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
+import { handsInMotion, runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
 
 /** What one start of the program gets from the shared run. */
 export type AttemptInput = {
@@ -25,8 +25,11 @@ export type AttemptInput = {
   tools: ToolUses;
   /** Hands on one run event. */
   emit(event: RunEvent): void;
-  /** Tells the run Kinora is at work with nothing to show yet, such as a piece of a message or its thinking, so it isn't quiet. */
-  working(): void;
+  /**
+   * Tells the run Kinora is at work with nothing to show yet, such as a piece of a message or its thinking, so it
+   * isn't quiet. `writes` is the tool whose input it is writing, when the program says so.
+   */
+  working(writes?: Tool): void;
   /**
    * Asks the engineer if `tool` may run, and waits for the answer. A tool box or web tool runs at
    * once unless they chose Ask first. `id` is the program's own id for the request, if it has one.
@@ -124,7 +127,15 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   const waiting = new Set<string>();
   /** When Kinora last did something, or the engineer last answered. A busy run never stops for time, only one that went quiet. */
   let heard = performance.now();
-  const working = () => void (heard = performance.now());
+  /** Whether the input of a tool that hands in motion is on its way: the longest thing Kinora writes. */
+  let writing = false;
+  const working = (writes?: Tool) => {
+    heard = performance.now();
+    const now = writes !== undefined && handsInMotion(writes);
+    if (now === writing || ended) return;
+    writing = now;
+    settings.onWriting?.(now);
+  };
   const wait = (id: string) => waiting.add(id);
   const answered = (id: string) => {
     if (!waiting.delete(id)) return false;
@@ -187,6 +198,7 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     for (const event of held ?? []) settings.onEvent(event);
     held = undefined;
     for (const event of tools.closeOpen()) settings.onEvent(event);
+    working();
     ended = true;
     clearInterval(beat);
     clearInterval(look);

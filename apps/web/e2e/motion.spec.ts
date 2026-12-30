@@ -2487,11 +2487,13 @@ test("with the chat shut, what Kinora waits on rises from the dock as a stack: a
 });
 
 test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@motion", "@chat"] }, async ({ page }) => {
-  await script([{ say: "I look around." }, { hang: true }]);
+  await script([{ say: "I look around." }, { writes: "submit_proposal", pieces: 2, every: 100 }, { hang: true }]);
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
   await expect(steps(motion)).toContainText("I look around.");
+  // No event comes while Kinora writes the input of a tool, so the line under the chat says it.
+  await expect(steps(motion)).toContainText("Writing the motion");
   // A Stop that didn't reach Kinora says so, and you can press it again.
   await page.route("**/ai/runs/*", (route) => (route.request().method() === "DELETE" ? route.fulfill(refused("Kinemate doesn't answer.")) : route.fallback()));
   await motion.getByRole("button", { name: "Stop", exact: true }).click();

@@ -3,7 +3,10 @@
 // It answers in the message shapes of Claude Code 2.1.337. Set by the test:
 //   FAKE_CLAUDE_SCRIPT      a JSON file: { steps, end, usage }. Each step is one of
 //                           { say: text }, { call: tool, args }, { web: tool, args, fails? }, { permission: tool, input? }, { limit: info },
-//                           { hang: true }, { crash: words }, or { together: [steps] }, played at the same time.
+//                           { hang: true }, { crash: words }, { writes: tool, pieces, every, empty? }, or
+//                           { together: [steps] }, played at the same time.
+//                           `writes` sends a tool's input in `pieces` pieces, one `every` ms, as Claude Code does while
+//                           it writes one, and only when it was asked for them. With `empty`, nothing is in them.
 //                           `end` is "success" (the default), "budget", "error" (the turn failed, with the words
 //                           `error`) or "limit" (the plan's limit stopped it).
 //                           `usage` is what each turn costs in tokens. `web` uses one of Claude Code's own web
@@ -18,6 +21,7 @@
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
+import { setTimeout as sleep } from "node:timers/promises";
 import { Client } from "@modelcontextprotocol/sdk/client/index.js";
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js";
 
@@ -59,6 +63,15 @@ export async function playRun({ send, ask, servers, system, prompt, session }) {
       process.stderr.write(`${step.crash}\n`);
       process.exit(3);
     }
+    if (step.writes && process.argv.includes("--include-partial-messages")) {
+      const piece = (event) => send({ type: "stream_event", event: { index: 1, ...event }, parent_tool_use_id: null });
+      piece({ type: "content_block_start", content_block: { type: "tool_use", id: "toolu_pieces", name: `mcp__kinemate__${step.writes}`, input: {} } });
+      for (let sent = 0; sent < step.pieces; sent += 1) {
+        await sleep(step.every);
+        piece({ type: "content_block_delta", delta: { type: "input_json_delta", partial_json: step.empty ? "" : '{"step": ' } });
+      }
+      piece({ type: "content_block_stop" });
+    } else if (step.writes) await sleep(step.pieces * step.every);
     if (step.permission) {
       const response = await ask({ subtype: "can_use_tool", tool_name: step.permission, input: step.input ?? {}, tool_use_id: randomUUID() });
       note({ permission: response.behavior });

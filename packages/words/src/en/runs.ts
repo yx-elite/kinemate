@@ -5,7 +5,7 @@ export const runs = {
     done: "Done",
     stopped: "Stopped by you",
     "spending-limit": "Stopped at the spending limit",
-    "time-limit": "Stopped: no activity for 10 minutes",
+    "time-limit": "Stopped: the AI didn't respond for 10 minutes",
     "plan-limit": "Your plan's usage limit is reached",
     "lock-lost": "Stopped: this window is no longer building the module",
     failed: "Something went wrong",
