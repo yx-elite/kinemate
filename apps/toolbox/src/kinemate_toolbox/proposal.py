@@ -8,6 +8,7 @@ packages/schema/test/proposal-problems.json holds cases both must pass.
 from __future__ import annotations
 
 import math
+import re
 from collections.abc import Collection
 from typing import Any
 
@@ -26,11 +27,18 @@ def too_long(profile: object) -> bool:
     return isinstance(profile, dict) and profile["speedUp"] + profile["slowDown"] > 1
 
 
+def _named(proposal: dict[str, Any], problem: str) -> str:
+    """The name of what a shape `problem` is in, as its place in a long list says little."""
+    found = re.search(r" at \['(belts|groups|cycle)', (\d+)", problem)
+    thing = proposal[found[1]][int(found[2])] if found else None
+    return f' ("{thing["id"]}")' if isinstance(thing, dict) and "id" in thing else ""
+
+
 def check(proposal: dict[str, Any], paths: Collection[str]) -> list[str]:
     """Everything wrong with a proposal, in plain words, or nothing. `paths` are the part list's."""
     problem = shape_problem("Proposal", proposal)
     if problem is not None:
-        return [f"It doesn't fit the shape: {problem}."]
+        return [f"It doesn't fit the shape: {problem}{_named(proposal, problem)}."]
     findings = [*proposal["belts"], *proposal["groups"]]
     # The checks of the shape that JSON Schema can't write.
     problems = [
@@ -196,10 +204,10 @@ def proposal_problems(proposal: dict[str, Any]) -> list[str]:
                 problems.append(
                     f'{name} puts "{thing}" at "{found["at"]}", which is not a station.'
                 )
-        before = _waits_for(found["start"])
+        before = waits_for(found["start"])
         if before is not None and before not in steps:
             problems.append(f'{name} waits for "{before}", which is not a step.')
-    loop = _loop_in({found["id"]: _waits_for(found["start"]) for found in proposal["cycle"]})
+    loop = _loop_in({found["id"]: waits_for(found["start"]) for found in proposal["cycle"]})
     if loop:
         problems.append(f"Steps wait for each other in a loop: {' → '.join(loop)}.")
     else:
@@ -348,30 +356,27 @@ def timing(cycle: list[dict[str, Any]]) -> dict[str, tuple[float, float]]:
     """When each step starts and ends, as `timing` in packages/schema works it out."""
     by_id = {found["id"]: found for found in cycle}
     times: dict[str, tuple[float, float]] = {}
-    busy: set[str] = set()
-
-    def time_of(id: str) -> tuple[float, float]:
-        if id in times:
-            return times[id]
-        found = by_id[id]
-        start = found["start"]
-        before = start.get("after", start.get("with"))
-        wait = start.get("wait", 0)
-        at = wait if "first" in start else 0
-        busy.add(id)
-        if before in by_id and before not in busy:
-            other = time_of(before)
-            at = (other[1] if "after" in start else other[0]) + wait
-        busy.discard(id)
-        times[id] = (at, at + found["time"])
-        return times[id]
-
-    for found in cycle:
-        time_of(found["id"])
+    for first in by_id:
+        # The steps it waits for, back to one that is known. A big cycle can wait a thousand deep,
+        # too deep for a function that calls itself.
+        chain: dict[str, None] = {}
+        at: str | None = first
+        while at in by_id and at not in times and at not in chain:
+            chain[at] = None
+            at = waits_for(by_id[at]["start"])
+        for id in reversed(chain):
+            start = by_id[id]["start"]
+            wait = start.get("wait", 0)
+            before = times.get(waits_for(start) or "")
+            begins = wait if "first" in start else 0
+            if before is not None:
+                begins = (before[1] if "after" in start else before[0]) + wait
+            times[id] = (begins, begins + by_id[id]["time"])
     return times
 
 
-def _waits_for(start: dict[str, Any]) -> str | None:
+def waits_for(start: dict[str, Any]) -> str | None:
+    """The step a start waits for, or None for one at the start of the cycle."""
     return start.get("after", start.get("with"))
 
 

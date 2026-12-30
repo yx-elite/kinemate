@@ -30,10 +30,15 @@ def _validator(name: str) -> Draft202012Validator:
 def shape_problem(name: str, data: Any) -> str | None:
     """The first way `data` doesn't fit the shape `name`, such as "WorkerRequest", or None when
     it fits."""
+    return problem_with(_validator(name), data)
+
+
+def problem_with(validator: Draft202012Validator, data: Any) -> str | None:
+    """The first way `data` doesn't fit the shape of `validator`, or None when it fits."""
     # As jsonschema's best_match, but data that fits none of a few kinds, such as a step that is
     # a "move" or a "run", is judged by the one kind its `kind` or `do` names. Another kind only
     # says that name is wrong, which would send Claude to fix the wrong thing.
-    best = max(_validator(name).iter_errors(data), key=relevance, default=None)
+    best = max(validator.iter_errors(data), key=relevance, default=None)
     if best is None:
         return None
     while best.context:

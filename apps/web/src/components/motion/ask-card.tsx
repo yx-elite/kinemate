@@ -11,7 +11,7 @@ import { Button } from "@/components/ui/button";
 import { useShotNames } from "@/components/tour/suggested-tour";
 import { asksText, askText } from "./change-words";
 import type { Asked } from "./chat-items";
-import { Answers, type Question, QuestionSet, sayWhyNotSent, setOf } from "./answers";
+import { Answers, CardScroll, type Question, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { ALLOW, AllowOrDeny, ChangeAsk, DENY, Ticking, WorkingMark } from "./chat-steps";
 import { CORNER_WIDE, OPEN } from "./prompt-bar";
 
@@ -22,6 +22,8 @@ const PEEK = 7;
 const SHRINK = 0.05;
 /** A card's corner, as the dock's bar has once it opens wide. The strip behind keeps this much below its peek, so its round corners stay under the front card's. */
 const CORNER = CORNER_WIDE;
+/** What Kinora asks, on the card. */
+const ASKED = "text-[15px] font-medium leading-snug";
 
 type Props = {
   /** What Kinora waits on, oldest first. The oldest is in front. */
@@ -43,7 +45,8 @@ type Props = {
  * **Skip, use your best guess**; a request to use a tool shows **Allow** and **Deny**; a change to the
  * motion or the tour shows what it changes and why, with **Accept** and **Reject**. More than one
  * waits as a stack: the oldest in front, up to two more peeking out behind it, and "1 of 3" in its
- * corner. Answer one and the next comes forward. **Open the chat** opens the whole chat.
+ * corner. Answer one and the next comes forward. **Open the chat** opens the whole chat. A card is never
+ * higher than its place on the stage: what it says scrolls, and its title and its buttons stay in sight.
  */
 export function AskStack({ waiting, chatStart, ...answers }: Props) {
   const still = useReducedMotion();
@@ -59,8 +62,8 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
   if (!front) return null;
   const behind = Math.min(cards.length - 1, MOST_BEHIND);
   return (
-    <div className="pointer-events-auto relative w-[420px] max-w-full" style={{ paddingTop: behind * PEEK }}>
-      <div className="relative">
+    <div className="pointer-events-auto relative flex min-h-0 w-[420px] max-w-full flex-col" style={{ paddingTop: behind * PEEK }}>
+      <div className="relative flex min-h-0 flex-col">
         {Array.from({ length: behind }, (_, index) => {
           const depth = behind - index;
           return (
@@ -85,7 +88,7 @@ export function AskStack({ waiting, chatStart, ...answers }: Props) {
             transition={still ? { duration: 0 } : OPEN}
             // The frosted card itself fades: inside a box that fades, a card can't blur what is behind it, and would start clear.
             style={{ borderRadius: CORNER }}
-            className="menu relative origin-top"
+            className="menu relative flex min-h-0 origin-top flex-col"
           >
             <AskCard item={front} together={front.kind === "question" ? setOf(front, waiting) : []} place={cards.length > 1 ? t("chat.ask.place", { place: 1, all: cards.length }) : undefined} since={front.at === undefined ? undefined : chatStart + front.at * 1000} {...answers} />
           </motion.div>
@@ -114,8 +117,8 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
   const set = together.length > 0;
   const tag = item.kind === "change" ? "change" : set ? "questions" : question ? "question" : allows ? "approvedStep" : "toolRequest";
   return (
-    <section data-guide={item.kind === "question" ? "question" : undefined} aria-label={item.kind === "change" ? asksText(item) : t("chat.ask.needsAnswer")} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
-      <div className="flex h-7 items-center gap-2 text-muted-foreground">
+    <section data-guide={item.kind === "question" ? "question" : undefined} aria-label={item.kind === "change" ? asksText(item) : t("chat.ask.needsAnswer")} aria-live="polite" inert={!present} aria-hidden={!present || undefined} className={cn("flex min-h-0 flex-col px-card pt-4 text-(length:--fs-name)", !question && "pb-1")}>
+      <div className="flex h-7 shrink-0 items-center gap-2 text-muted-foreground">
         <WorkingMark />
         <span>{t("chat.ask.asks")}</span>
         <Tag>{t(`chat.ask.kinds.${tag}`)}</Tag>
@@ -128,28 +131,29 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
           </Button>
         </span>
       </div>
-      {!set && (
-        <p className="mt-2 mb-3.5 text-[15px] font-medium leading-snug">
-          {item.kind === "question" ? item.question : item.kind === "change" ? askText(item, names).headline : t("chat.ask.asksFirstWhat", { what: item.words })}
-        </p>
-      )}
       {set ? (
-        <div className="mt-2 mb-4">
+        <div className="mt-2 mb-4 flex min-h-0 flex-col">
           <QuestionSet questions={together} onAnswer={onAnswer} big />
         </div>
       ) : item.kind === "change" ? (
-        <div className="mb-3 flex flex-col gap-2">
+        <div className="mt-2 mb-3 flex min-h-0 flex-col gap-2">
+          <p className={cn(ASKED, "shrink-0")}>{askText(item, names).headline}</p>
           <ChangeAsk change={item} motion={motion} disabled={sending} onDecide={(accept) => send(onDecide(item.id, accept))} onCard />
         </div>
       ) : question ? (
-        <div className="mb-3 flex flex-col gap-2">
-          <Answers question={item} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
+        <div className="mt-2 mb-3 flex min-h-0 flex-col gap-2">
+          <Answers question={item} lead={<p className={cn(ASKED, "mb-1.5")}>{item.question}</p>} disabled={sending} onSend={(answer) => send(onAnswer(item.id, answer))} />
         </div>
       ) : (
-        <AllowOrDeny className="mb-3" disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? ALLOW : DENY) : onPermit(item.id, allow))} />
+        <div className="mt-2 mb-3 flex min-h-0 flex-col gap-3.5">
+          <CardScroll>
+            <p className={ASKED}>{item.kind === "question" ? item.question : t("chat.ask.asksFirstWhat", { what: item.words })}</p>
+          </CardScroll>
+          <AllowOrDeny disabled={sending} onAnswer={(allow) => send(item.kind === "question" ? onAnswer(item.id, allow ? ALLOW : DENY) : onPermit(item.id, allow))} />
+        </div>
       )}
       {question && !set && (
-        <div className="flex h-10 items-center border-t">
+        <div className="flex h-10 shrink-0 items-center border-t">
           <Button variant="link" size="sm" disabled={sending} className="-ml-2.5" onClick={() => send(onAnswer(item.id, null))}>
             {t("chat.ask.skipGuess")}
           </Button>

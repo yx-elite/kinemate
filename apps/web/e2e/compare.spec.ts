@@ -129,7 +129,8 @@ test("Kinora answers one question of the compare page: her answer waits for your
   const why = "The clamp's bracket is mounted the other way round.";
   await script([{ call: "answer_question", args: { answer: "moved", why } }]);
   await ask.click();
-  await expect(note).toContainText("Kinora suggests");
+  // A whole run of Kinora's, as in `runDone`.
+  await expect(note).toContainText("Kinora suggests", { timeout: 20_000 });
   await expect(note).toContainText(why);
   await chosen("Same motion");
   // A reload keeps what she said.

@@ -136,11 +136,20 @@ export const ai = {
     onePlace: "Looking at the parts in one place",
     asking: "Asking you a question",
     handingIn: "Submitting the detected motion",
+    // The first part of a big motion, which {{agent}} submits in several parts.
+    handingInParts: "Submitting the motion in parts",
     readingCycle: "Reading the cycle",
     changingSteps_one: "Changing a step",
     changingSteps_other: "Changing {{count}} steps",
-    addingStep: "Adding a step",
-    removingStep: "Removing step {{step}}",
+    addingSteps_one: "Adding a step",
+    addingSteps_other: "Adding {{count}} steps",
+    changingMotion: "Changing the motion",
+    // Steps, groups and belts alike: only their names are known then.
+    removing_one: "Removing an item from the motion",
+    removing_other: "Removing {{count}} items from the motion",
+    // The same steps again, such as for each of four more printers.
+    repeatingSteps_one: "Repeating steps for one more round",
+    repeatingSteps_other: "Repeating steps for {{count}} more rounds",
     // `what` is a name, or one or more of the lines under `group`.
     changing: "Changing {{what}}",
     askingApproved: "Asking to change a step you approved",

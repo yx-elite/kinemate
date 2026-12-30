@@ -582,7 +582,7 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
       animate={{ opacity: 1, y: 0 }}
       transition={OPEN}
       style={{ width: DOCK_SMALL }}
-      className="menu group pointer-events-auto flex h-9 max-w-full items-center gap-2.5 pr-2.5 pl-3.5 text-left text-(length:--fs-name)"
+      className="menu group pointer-events-auto flex h-9 max-w-full shrink-0 items-center gap-2.5 pr-2.5 pl-3.5 text-left text-(length:--fs-name)"
     >
       <span aria-hidden className="grid shrink-0 place-items-center">
         {mark}

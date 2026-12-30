@@ -44,7 +44,7 @@ def test_offers_its_tools_and_those_that_look_only_read(server: MCPServer) -> No
             return (await client.list_tools()).tools
 
     found = {tool.name: tool for tool in anyio.run(tools)}
-    speak = {"ask_engineer", "submit_proposal", "change_steps", "add_step", "remove_step"}
+    speak = {"ask_engineer", "submit_proposal", "change_steps"}
     speak |= {"change_group", "ask_to_change_approved", "propose_see_through"}
     speak |= {"change_shots", "add_shot", "remove_shot", "hide_in_tour"}
     shows = {"cycle", "play", "select_steps", "suggest_views", "tour_guide", "suggest_tour"}

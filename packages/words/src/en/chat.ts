@@ -265,6 +265,9 @@ export const chat = {
     // A step of the motion that is new. `what` is what it does, such as "Lift to 25 mm", `time` how long it takes, and `start` when it starts, such as "after Belt".
     newStep: "{{name}}: new step, {{what}}, {{time}}, {{start}}",
     removed: "{{name}}: step removed ({{what}})",
+    // After the first steps of a change of many steps.
+    more_one: "and {{count}} more step",
+    more_other: "and {{count}} more steps",
     // Both blanks are words such as "first" and "after Belt, wait 0.5 s".
     starts: "starts {{from}} → {{to}}",
     time: "time {{from}} → {{to}} s",

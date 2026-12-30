@@ -10,7 +10,6 @@ that change (`ask_to_change_approved`). packages/schema/test/approval-problems.j
 
 from __future__ import annotations
 
-import copy
 import json
 import re
 from collections.abc import Collection
@@ -20,7 +19,7 @@ from typing import Any
 
 from kinemate_worker.shapes import shape_problem
 
-from .proposal import number, timing
+from .proposal import number, timing, waits_for
 
 ENGINEER_WHY = "Set by the engineer."
 """The reason a step of the engineer's carries in a draft, which needs one for every step."""
@@ -33,6 +32,21 @@ Claude Code took 49,000 characters of a cycle and refused 181,000."""
 
 class CycleError(Exception):
     """Something Kinora can read and act on, such as a step that isn't there."""
+
+
+class MissingError(CycleError):
+    """It names a step, group or belt that isn't there."""
+
+
+NAMES_AT_ONCE = 40
+"""How many names an answer lists: a big cycle has a thousand steps."""
+
+
+def names_of(names: Collection[str]) -> str:
+    """The first of `names`, and how many more there are."""
+    told = ", ".join([*names][:NAMES_AT_ONCE]) or "none"
+    left = len(names) - NAMES_AT_ONCE
+    return told if left <= 0 else f"{told} and {left} more"
 
 
 OWNER = {"move": "group", "run": "belt", "pass": "thing"}
@@ -85,6 +99,11 @@ def same_beyond_start(a: dict[str, Any] | None, b: dict[str, Any] | None) -> boo
 
 def _either(words: list[str]) -> str:
     return words[0] if len(words) < 2 else f"{', '.join(words[:-1])} or {words[-1]}"
+
+
+def _and(fields: list[str]) -> str:
+    named = [f'"{field}"' for field in fields]
+    return named[0] if len(named) < 2 else f"{', '.join(named[:-1])} and {named[-1]}"
 
 
 SHAPE = ("axis", "origin", "travel")
@@ -203,7 +222,7 @@ def _cycle_step(step: dict[str, Any]) -> dict[str, Any]:
     return kept | {key: step[key] for key in ("belt", "thing", "to", "at") if key in step}
 
 
-def _things(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
+def things_in(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
     """Every belt and group of a motion or a draft, and every copy of a carried thing, by id. A copy
     with no name of its own is named after its thing, as `carriedThings` in packages/schema does."""
     things = {thing["id"]: thing for thing in (*found["belts"], *found["groups"])}
@@ -236,7 +255,7 @@ class Cycle:
         steps = self.draft["cycle"] if self.draft else []
         found = next((found for found in steps if found["id"] == id), None)
         if found is None:
-            names = ", ".join(found["id"] for found in steps) or "none"
+            names = names_of([found["id"] for found in steps])
             raise CycleError(f'There is no step "{id}". The steps are: {names}.')
         return found
 
@@ -281,7 +300,7 @@ class Cycle:
         """What the cycle tool tells Kinora."""
         if self.draft is None:
             return {"cycle": "None yet. Find what moves and hand in a proposal first.", "steps": []}
-        names = {id: thing["name"] for id, thing in _things(self.draft).items()}
+        names = {id: thing["name"] for id, thing in things_in(self.draft).items()}
         times = timing(self.draft["cycle"])
         saved = {found["id"]: found for found in (self.saved["steps"] if self.saved else [])}
         steps = []
@@ -461,31 +480,180 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
 EDITABLE = ("start", "time", "to", "profile", "at")
 
 
-def change_steps(
-    draft: dict[str, Any], changes: list[dict[str, Any]], cycle: Cycle
-) -> dict[str, Any]:
+def names_nothing(draft: dict[str, Any]) -> bool:
+    """Whether a step of `draft` waits for a step, or moves a thing, that isn't there. The steps may
+    be of any shape still."""
+    steps, things = {step.get("id") for step in draft["cycle"]}, set(things_in(draft))
+    for step in draft["cycle"]:
+        start = step.get("start")
+        before = waits_for(start) if isinstance(start, dict) else None
+        moved = {step[key] for key in OWNER.values() if isinstance(step.get(key), str)}
+        if (before is not None and before not in steps) or not moved <= things:
+            return True
+    return False
+
+
+def with_fields(step: dict[str, Any], change: dict[str, Any]) -> dict[str, Any]:
+    """`step` with the fields of `change` set, which may also say `why`."""
+    id = step["id"]
+    unknown = sorted(set(change) - {"step", "why", *EDITABLE})
+    if unknown:
+        raise CycleError(
+            f'Step "{id}": "{unknown[0]}" can\'t be changed here. Change '
+            f"{', '.join(EDITABLE)} and why, or remove the step and add a new one."
+        )
+    if step["do"] != "move" and "profile" in change:
+        raise CycleError(f'Step "{id}" is no move: it has no "profile".')
+    if step["do"] != "pass" and "at" in change:
+        raise CycleError(f'Step "{id}" is no pass: it has no "at".')
+    return step | {key: change[key] for key in (*EDITABLE, "why") if key in change}
+
+
+def change_steps(draft: dict[str, Any], changes: list[dict[str, Any]]) -> dict[str, Any]:
     """The draft with fields of named steps changed. Each change names its `step` and says `why`."""
-    changed = copy.deepcopy(draft)
+    steps = {found["id"]: found for found in draft["cycle"]}
     for change in changes:
         id = change.get("step")
         if not isinstance(id, str):
             raise CycleError('Each change names its step, such as {"step": "s2", "time": 0.4}.')
-        cycle.step(id)
-        found = next(found for found in changed["cycle"] if found["id"] == id)
-        unknown = sorted(set(change) - {"step", "why", *EDITABLE})
-        if unknown:
-            raise CycleError(
-                f'Step "{id}": "{unknown[0]}" can\'t be changed here. Change '
-                f"{', '.join(EDITABLE)} and why, or remove the step and add a new one."
-            )
+        if id not in steps:
+            raise MissingError(f'There is no step "{id}". The steps are: {names_of(steps)}.')
+        steps[id] = with_fields(steps[id], change)
         if not set(change) & set(EDITABLE):
             raise CycleError(f'Step "{id}": say what to change: {", ".join(EDITABLE)}.')
-        if found["do"] != "move" and "profile" in change:
-            raise CycleError(f'Step "{id}" is no move: it has no "profile".')
-        if found["do"] != "pass" and "at" in change:
-            raise CycleError(f'Step "{id}" is no pass: it has no "at".')
-        found.update({key: change[key] for key in (*EDITABLE, "why") if key in change})
-    return changed
+    return draft | {"cycle": [*steps.values()]}
+
+
+def add_steps(draft: dict[str, Any], steps: list[dict[str, Any]]) -> dict[str, Any]:
+    """The draft with `steps` at the end of its cycle, each with a name of its own."""
+    taken = {found["id"] for found in draft["cycle"]}
+    for step in steps:
+        if step.get("id") in taken:
+            raise CycleError(
+                f'There is a step "{step["id"]}" already. Give the new step its own name.'
+            )
+        taken.add(step.get("id"))
+    return draft | {"cycle": [*draft["cycle"], *steps]}
+
+
+FOUND = ("belts", "groups", "stations")
+"""What a draft finds, beside its cycle."""
+
+
+def _key(kind: str) -> str:
+    """The field that names a belt, a group or a step, and a station."""
+    return "name" if kind == "stations" else "id"
+
+
+def put(draft: dict[str, Any], kind: str, things: list[dict[str, Any]]) -> dict[str, Any]:
+    """The draft with `things` in its belts, groups or stations: a new one whole, and only the
+    given fields of one that is there, where None clears one."""
+    key = _key(kind)
+    rows = {found[key]: found for found in draft[kind]}
+    for thing in things:
+        name = thing.get(key)
+        if name not in rows and ("at" if kind == "stations" else "parts") not in thing:
+            raise MissingError(
+                f'There is no "{name}" in the {kind}. They are: {names_of(rows)}. To add one, give '
+                "all its fields, as in submit_proposal."
+            )
+        whole = rows.get(name, {}) | thing
+        rows[name] = {field: value for field, value in whole.items() if value is not None}
+    return draft | {kind: [*rows.values()]}
+
+
+def remove(draft: dict[str, Any], ids: list[str]) -> dict[str, Any]:
+    """The draft without the steps, groups and belts `ids` name."""
+    known = {found["id"] for kind in ("cycle", "groups", "belts") for found in draft[kind]}
+    if gone := [id for id in ids if id not in known]:
+        raise MissingError(f'There is no step "{gone[0]}", nor a group or belt with that name.')
+    return draft | {
+        kind: [found for found in draft[kind] if found["id"] not in ids]
+        for kind in ("cycle", "groups", "belts")
+    }
+
+
+@dataclass
+class Merged:
+    """What Kinora built, on the cycle as it is now."""
+
+    draft: dict[str, Any]
+    basis: dict[str, Any]
+    """The cycle that `draft` goes on from: `now`, but for what both sides added under one name."""
+    clashes: list[str]
+    """Where both sides changed the same thing. `draft` has the engineer's version of it."""
+
+
+LABEL = {"belts": "Belt", "groups": "Group", "stations": "Station", "cycle": "Step"}
+
+
+def _what_it_is(kind: str, row: dict[str, Any]) -> Any:
+    """What a row is about. A step that moves another group now is another step, and its time and
+    place say nothing about the one before."""
+    return (row["do"], owner_of(row)) if kind == "cycle" else row.get("kind")
+
+
+def _merged_fields(
+    was: dict[str, Any], mine: dict[str, Any], theirs: dict[str, Any]
+) -> tuple[dict[str, Any], list[str]]:
+    """The engineer's row with the fields Kinora changed, and the fields both changed, which stay
+    the engineer's. A reason never clashes: it goes with the change it is for."""
+    row, both = dict(theirs), []
+    for key in dict.fromkeys((*was, *mine, *theirs)):
+        # None for a field that isn't there: no row holds one that is null.
+        old, new, now = was.get(key), mine.get(key), theirs.get(key)
+        if new in (old, now):
+            continue
+        if now != old and key != "why":
+            both.append(key)
+        elif new is None:
+            row.pop(key, None)
+        else:
+            row[key] = new
+    return row, both
+
+
+def onto(now: dict[str, Any], before: dict[str, Any], after: dict[str, Any]) -> Merged:
+    """Everything that made `after` from `before`, done to `now`, field by field, so what the
+    engineer changed while Kinora built its change stays. Where both changed the same field, or one
+    removed what the other changed, the engineer's version stays and Kinora is told. Where both
+    added something with the same name, both wait until Kinora gives its own another one."""
+    draft, basis, clashes = dict(now), dict(now), list[str]()
+    for kind in (*FOUND, "cycle"):
+        key = _key(kind)
+        was, mine, theirs = ({row[key]: row for row in one[kind]} for one in (before, after, now))
+        rows, twice = list[dict[str, Any]](), set[str]()
+        for name in dict.fromkeys((*theirs, *mine)):
+            old, new, there = was.get(name), mine.get(name), theirs.get(name)
+            row, clash = there, None
+            if new in (old, there):
+                pass
+            elif there == old:
+                row = new
+            elif old is None:
+                row, clash = new, "the engineer added one with this name too. Remove yours, and"
+                clash += " add it again with another name"
+                twice.add(name)
+            elif there is None:
+                clash = "you changed it, and the engineer removed it. It is gone here too"
+            elif new is None:
+                clash = "you removed it, and the engineer changed it. It is back, as they have it"
+            elif len({_what_it_is(kind, one) for one in (old, new, there)}) > 1:
+                clash = "you both changed it, and it is about something else now. It is as the"
+                clash += " engineer has it"
+            else:
+                row, both = _merged_fields(old, new, there)
+                if both:
+                    has = {field: there.get(field) for field in both}
+                    clash = f"you both changed {_and(both)}. It has the engineer's: "
+                    clash += json.dumps(has, ensure_ascii=False)
+            if row is not None:
+                rows.append(row)
+            if clash is not None:
+                clashes.append(f'{LABEL[kind]} "{name}": {clash}.')
+        draft[kind] = rows
+        basis[kind] = [row for row in now[kind] if row[key] not in twice]
+    return Merged(draft, basis, clashes)
 
 
 def changed_steps(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
@@ -533,11 +701,23 @@ def change_group(draft: dict[str, Any], id: str, change: dict[str, Any]) -> dict
         what = "a belt" if kind == "belts" else f"a {found['kind']} group"
         raise CycleError(
             f'"{id}" is {what}, so "{unknown[0]}" can\'t be changed on it. Change '
-            f"{_words(fields)}, or hand in a whole new proposal."
+            f"{_words(fields)}, or use the `groups` or `belts` of change_steps."
         )
     changed = {key: value for key, value in found.items() if key not in change}
     changed |= {key: value for key, value in change.items() if value is not None}
     return draft | {kind: [changed if other is found else other for other in draft[kind]]}
+
+
+def only_holds(before: dict[str, Any], after: dict[str, Any]) -> bool:
+    """Whether `after` finds the same as `before` but for the fields change_group may set. Only
+    then can a change of the saved motion hold it: a new group or a longer travel can't."""
+
+    def rest(draft: dict[str, Any]) -> list[Any]:
+        things = [*draft["groups"], *draft["belts"]]
+        bare = [{key: one[key] for key in one if key not in HOLDS[_kind(one)]} for one in things]
+        return [bare, draft["stations"]]
+
+    return rest(before) == rest(after)
 
 
 def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[str, Any]]:
@@ -554,24 +734,13 @@ def changed_groups(before: dict[str, Any], after: dict[str, Any]) -> list[dict[s
     return changed
 
 
-def add_step(draft: dict[str, Any], step: dict[str, Any]) -> dict[str, Any]:
-    if any(found["id"] == step.get("id") for found in draft["cycle"]):
-        raise CycleError(f'There is a step "{step["id"]}" already. Give the new step its own name.')
-    return draft | {"cycle": [*draft["cycle"], step]}
-
-
-def remove_step(draft: dict[str, Any], id: str, cycle: Cycle) -> dict[str, Any]:
-    cycle.step(id)
-    return draft | {"cycle": [found for found in draft["cycle"] if found["id"] != id]}
-
-
 def approved_ask(
     step: dict[str, Any], change: dict[str, Any], motion: dict[str, Any], why: str
 ) -> dict[str, Any]:
     """What a question to change an approved step asks, as the ApprovedAsk shape: the step by the
     names on the timeline, each thing that would change, from what to what, and why. No changes
     mean the step would go. The helper says it in the engineer's language."""
-    things = _things(motion)
+    things = things_in(motion)
 
     def name(id: str) -> str:
         return things.get(id, {}).get("name", id)

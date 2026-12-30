@@ -13,7 +13,7 @@ import { timeText } from "@/components/settings/plan-limits";
 import { Button } from "@/components/ui/button";
 import { drawn } from "@/lib/drawn";
 import { secondsText } from "@/lib/run-text";
-import { Answers, QuestionSet, sayWhyNotSent, setOf } from "./answers";
+import { Answers, CardScroll, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { asksText, askText, isOfTour, linesOf, whyText } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -568,15 +568,15 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
 /**
  * A change of Kinora's that waits for you, in the chat and on the card that rises from the dock, under its
  * headline: each step or shot it touches in one line, why, then Accept and Reject. Without `onDecide` it waits for the
- * builder. `onCard` sets the lines and buttons a little closer to the card's title and foot.
+ * builder. `onCard` sets the lines and buttons a little closer to the card's title and foot, and lets the lines scroll.
  */
 export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { change: Change; motion: MotionFile | null; disabled: boolean; onDecide?: (accept: boolean) => void; onCard?: boolean }) {
   const { facts, lines, rows } = askText(change, useShotNames(motion, change.tour));
-  return (
+  const told = (
     <>
-      {facts && <p className={cn("text-muted-foreground tabular-nums", onCard && "-mt-2.5")}>{facts}</p>}
+      {facts && <p className="text-muted-foreground tabular-nums">{facts}</p>}
       {rows.length > 0 && (
-        <ul className={cn("flex flex-col", onCard && "-mt-1.5")}>
+        <ul className="flex flex-col">
           {rows.map(({ id, name, title, says, detail }) => (
             <li key={id} className="flex gap-2.5 py-1 leading-5 tabular-nums">
               <span className="min-w-13 shrink-0 text-muted-foreground">{name}</span>
@@ -590,13 +590,18 @@ export function ChangeAsk({ change, motion, disabled, onDecide, onCard }: { chan
         </ul>
       )}
       {lines.length > 0 && (
-        <ul className={cn("flex flex-col gap-0.5 leading-snug", onCard && "-mt-1.5")}>
+        <ul className="flex flex-col gap-0.5 leading-snug">
           {lines.map((line, at) => (
             <li key={at}>{line}</li>
           ))}
         </ul>
       )}
       {change.why && <p className="text-xs leading-5 text-muted-foreground">{whyText(change)}</p>}
+    </>
+  );
+  return (
+    <>
+      {onCard ? <CardScroll>{told}</CardScroll> : told}
       {onDecide ? <AllowOrDeny yes={t("chat.change.accept")} no={t("chat.change.reject")} disabled={disabled} onAnswer={onDecide} className={cn(onCard && "pt-1")} /> : <p className="text-muted-foreground">{t("chat.ask.waiting")}</p>}
     </>
   );

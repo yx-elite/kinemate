@@ -3,14 +3,28 @@
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronLeft, Send } from "lucide-react";
-import { type FormEvent, useState, useSyncExternalStore } from "react";
+import { type FormEvent, type ReactNode, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
+import { ScrollArea } from "@/components/ui/scroll-area";
 import type { ChatItem } from "./chat-items";
 
 export type Question = Pick<Extract<ChatItem, { kind: "question" }>, "id" | "keptAs" | "question" | "options" | "several" | "recommended" | "set">;
+
+/**
+ * The part of the card on the stage that scrolls when the card has no room for all of it: the card's
+ * title and its buttons stand outside, so they are always in sight. It is as wide as the card, so
+ * the bar floats at the card's edge and no button's edge is cut off.
+ */
+export function CardScroll({ children }: { children: ReactNode }) {
+  return (
+    <ScrollArea fade className="-mx-card -my-1" viewportClassName="flex flex-col gap-2 px-card py-1">
+      {children}
+    </ScrollArea>
+  );
+}
 
 /** Says in a toast why your answer, Accept or Reject didn't reach the builder, so you can send it again. */
 export const sayWhyNotSent = (failed: unknown) => toast.error(failed instanceof Error ? failed.message : t("chat.ask.notSent"));
@@ -107,34 +121,37 @@ export function Radio({ on }: { on: boolean }) {
 /** The box for your own words. With several answers they add to your ticks; with one they take the place of the option. */
 function OwnWords({ question, draft, disabled, onDraft }: { question: Question; draft: Draft; disabled: boolean; onDraft: (draft: Draft) => void }) {
   const placeholder = t(question.several ? "chat.ask.ownHint.add" : question.options.length > 0 ? "chat.ask.ownHint.beside" : "chat.ask.ownHint.alone");
-  return <Input aria-label={t("chat.ask.own")} placeholder={placeholder} maxLength={2000} value={draft.own} onChange={(event) => onDraft({ own: event.target.value, ticked: question.several ? draft.ticked : [] })} disabled={disabled} className="h-7" />;
+  return <Input aria-label={t("chat.ask.own")} placeholder={placeholder} maxLength={2000} value={draft.own} onChange={(event) => onDraft({ own: event.target.value, ticked: question.several ? draft.ticked : [] })} disabled={disabled} className="h-7 min-h-7" />;
 }
 
 /**
  * The answers to one question: its options, and a box for your own words. With one answer to give, a
  * click on an option sends it. With several, you tick all that apply, add words if you like, and send
- * them together.
+ * them together. On the card on the stage, `lead` is the question itself, which scrolls with the options.
  */
-export function Answers({ question, disabled, onSend }: { question: Question; disabled: boolean; onSend: (answer: string) => void }) {
+export function Answers({ question, disabled, onSend, lead }: { question: Question; disabled: boolean; onSend: (answer: string) => void; lead?: ReactNode }) {
   const { options, recommended = [] } = question;
   const [draft, setDraft] = useKeptHere(draftKey(question), NO_DRAFT);
+  const offer = (offered: ReactNode) => (lead ? <CardScroll>{lead}{offered}</CardScroll> : offered);
   if (!question.several)
     return (
       <>
-        {options.length > 0 && (
-          <div className="flex flex-wrap gap-1.5">
-            {options.map((option) => {
-              const pick = recommended.includes(option);
-              return (
-                <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left leading-5 whitespace-normal" onClick={() => onSend(option)}>
-                  <span>
-                    {option}
-                    {pick && <span className="font-normal opacity-70"> · {t("chat.ask.recommended")}</span>}
-                  </span>
-                </Button>
-              );
-            })}
-          </div>
+        {offer(
+          options.length > 0 && (
+            <div className="flex flex-wrap gap-1.5">
+              {options.map((option) => {
+                const pick = recommended.includes(option);
+                return (
+                  <Button key={option} variant={pick ? "default" : "raised"} size="sm" disabled={disabled} className="h-auto min-h-7 max-w-full py-1 text-left leading-5 whitespace-normal" onClick={() => onSend(option)}>
+                    <span>
+                      {option}
+                      {pick && <span className="font-normal opacity-70"> · {t("chat.ask.recommended")}</span>}
+                    </span>
+                  </Button>
+                );
+              })}
+            </div>
+          ),
         )}
         <OwnAnswer offered={options.length > 0} disabled={disabled} onSend={onSend} />
       </>
@@ -148,8 +165,8 @@ export function Answers({ question, disabled, onSend }: { question: Question; di
   };
   const count = draft.ticked.length + (draft.own.trim() ? 1 : 0);
   return (
-    <form onSubmit={submit} className="flex flex-col gap-2">
-      <Picks question={question} draft={draft} disabled={disabled} onDraft={setDraft} />
+    <form onSubmit={submit} className="flex min-h-0 flex-col gap-2">
+      {offer(<Picks question={question} draft={draft} disabled={disabled} onDraft={setDraft} />)}
       <div className="flex gap-1.5">
         <OwnWords question={question} draft={draft} disabled={disabled} onDraft={setDraft} />
         <Button type="submit" size="sm" disabled={disabled || answer === null} className="tabular-nums">
@@ -226,11 +243,17 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
     setDraft({ ticked: [], own: "", skipped: true });
     if (!last) setAt(index + 1);
   };
-  return (
-    <form onSubmit={submit} className="flex flex-col gap-2.5">
+  const asked = (
+    <>
       <p className={cn("font-medium leading-snug", big && "text-[15px]")}>{question.question}</p>
-      <div className="flex flex-col gap-2">
-        <Picks question={question} draft={draft} disabled={sending} onDraft={setDraft} onPicked={last ? undefined : () => setAt(index + 1)} />
+      <Picks question={question} draft={draft} disabled={sending} onDraft={setDraft} onPicked={last ? undefined : () => setAt(index + 1)} />
+    </>
+  );
+  return (
+    <form onSubmit={submit} className="flex min-h-0 flex-col gap-2.5">
+      <div className="flex min-h-0 flex-col gap-2">
+        {/* Another question starts at its top again. */}
+        {big ? <CardScroll key={question.id}>{asked}</CardScroll> : asked}
         <OwnWords question={question} draft={draft} disabled={sending} onDraft={setDraft} />
         {draft.skipped && <p className="text-xs text-muted-foreground">{t("chat.ask.skipped")}</p>}
       </div>
