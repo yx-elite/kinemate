@@ -201,6 +201,17 @@ async function standStill<T>(page: Page, read: () => Promise<T | null>, same: (a
  */
 export const stillModel = (page: Page, first?: Drawn): Promise<Drawn> => standStill(page, () => drawnModel(page), (a, b) => drift(a, b) < 1, "The model", first);
 
+/**
+ * The box around the drawn model once it stands still somewhere else than at `from`, such as after a key that turns the view.
+ * Without a graphics chip the view rests up to half a second after each picture, so right after a key two looks may
+ * both see the picture from before it, and `stillModel` would take that one.
+ */
+export async function movedModel(page: Page, from: Drawn): Promise<Drawn> {
+  let now = from;
+  await expect(async () => expect(drift((now = await stillModel(page)), from)).toBeGreaterThan(20)).toPass({ timeout: 15_000 });
+  return now;
+}
+
 /** Where `element` is on the page once it stands still, such as after a card's glide ends. */
 export const stillBox = (element: Locator) =>
   standStill(element.page(), () => element.boundingBox(), (a, b) => a.x === b.x && a.y === b.y && a.width === b.width && a.height === b.height, "The box");

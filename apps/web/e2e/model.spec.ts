@@ -7,7 +7,7 @@ import { secondHelper, secondHome, standInPids, testMachines } from "../playwrig
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, openAndBuild, openModelPage, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, movedModel, openAndBuild, openModelPage, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
 import { readSettings } from "./provider";
 
 const line = freshLine("model");
@@ -407,24 +407,26 @@ test("a tree row marks its part in 3D, a click on the part finds its row, and a 
   await expect(card.getByRole("heading")).toHaveText(truth.pallets[1].path);
   await expect(card).toContainText(`One of ${truth.pallets.length}`);
   expect(new URL(page.url()).searchParams.get("part")).toBe(pallet);
-  // The mark changed the picture where the pallet is drawn.
-  let marked: Awaited<ReturnType<typeof changedPixel>> = null;
-  // About 2,500 pixels: one pallet, not a stray pixel and not the whole machine (about 98,000).
+  // Without a graphics chip the picture may still be the one from before the card opened and the machine moved over
+  // for it. A click then lands beside the pallet, and the next try looks for it again.
   await expect(async () => {
-    marked = await changedPixel(page, unmarked, await shot());
+    if ((await preview(page).getAttribute("data-selected")) !== pallet) await tree.getByRole("button", { name: truth.pallets[1].path, exact: true }).click();
+    // The mark changed the picture where the pallet is drawn: about 2,500 pixels, one pallet, not a stray pixel and
+    // not the whole machine (about 98,000).
+    const marked = await changedPixel(page, unmarked, await shot());
     expect(marked?.count).toBeGreaterThan(1000);
     expect(marked?.count).toBeLessThan(20_000);
+
+    // Escape selects nothing: the mark, the card and the address all go.
+    await page.keyboard.press("Escape");
+    await expect(preview(page)).not.toHaveAttribute("data-selected");
+    await expect(card).toBeHidden();
+    expect(new URL(page.url()).searchParams.has("part")).toBe(false);
+
+    // A click where the pallet was marked selects a part of that pallet, and the tree shows its row.
+    await page.mouse.click(marked!.x, marked!.y);
+    await expect(preview(page)).toHaveAttribute("data-selected", new RegExp(`^${pallet.replace(/[()]/g, "\\$&")}(/|$)`), { timeout: 1000 });
   }).toPass();
-
-  // Escape selects nothing: the mark, the card and the address all go.
-  await page.keyboard.press("Escape");
-  await expect(preview(page)).not.toHaveAttribute("data-selected");
-  await expect(card).toBeHidden();
-  expect(new URL(page.url()).searchParams.has("part")).toBe(false);
-
-  // A click where the pallet was marked selects a part of that pallet, and the tree shows its row.
-  await page.mouse.click(marked!.x, marked!.y);
-  await expect(preview(page)).toHaveAttribute("data-selected", new RegExp(`^${pallet.replace(/[()]/g, "\\$&")}(/|$)`));
   const picked = (await preview(page).getAttribute("data-selected"))!;
   await expect(tree.getByRole("button", { name: picked.split("/").at(-1)!, exact: true, pressed: true })).toBeVisible();
 
@@ -1340,11 +1342,12 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
     await page.keyboard.press("Escape");
     await expect(views).toBeHidden();
   };
+  const whole = await stillModel(page);
   await page.keyboard.press("4");
-  const fromRight = await stillModel(page);
+  const fromRight = await movedModel(page, whole);
   await saveView("Right end");
   await page.keyboard.press("5");
-  const fromTop = await stillModel(page);
+  const fromTop = await movedModel(page, fromRight);
   await saveView("Top");
   await expect.poll(names).toEqual(["Right end", "Top"]);
 
@@ -1417,12 +1420,14 @@ test("a view that says its parts frames them afresh from its own side, and from 
   opened.searchParams.set("part", foot);
   await page.goto(opened.toString());
   await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  const whole = await stillModel(page);
   await page.keyboard.press("4");
+  const fromRight = await movedModel(page, whole);
   const card = page.getByRole("region", { name: "Selected part" });
   await card.getByRole("button", { name: "Fit to screen" }).click();
   await page.keyboard.press("Escape");
   await expect(card).toBeHidden();
-  const fitted = await stillModel(page);
+  const fitted = await movedModel(page, fromRight);
 
   await page.keyboard.press("0");
   await expect.poll(async () => drift((await drawnModel(page))!, fitted)).toBeGreaterThan(40);
