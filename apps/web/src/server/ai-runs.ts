@@ -207,6 +207,8 @@ type Current = {
    */
   rewound?: { id: string; sessions: string[] };
   ended: boolean;
+  /** Kinora writes motion to hand in now, which can take minutes with no event. */
+  writing?: boolean;
   /**
    * The timeline the chat's session `session` was told in its last turn, once that turn is done, so the next
    * one doesn't tell it the same again. Not kept in the chat's file: after a restart the next turn tells it whole.
@@ -556,6 +558,11 @@ export function createRuns({
       wake();
     };
 
+    const onWriting = (writing: boolean) => {
+      current.writing = writing;
+      wake();
+    };
+
     const onProposal: RunSettings["onProposal"] = async (proposal) => {
       const file: ProposalFile = {
         format: 1,
@@ -668,7 +675,7 @@ export function createRuns({
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
-      const settings: RunSettings = { python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onProposal, onChange };
+      const settings: RunSettings = { python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onWriting, onProposal, onChange };
       current.run = await (recording ? startRecording(recording, settings) : launch(settings, how.connection));
     } catch (error) {
       onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
@@ -715,9 +722,10 @@ export function createRuns({
     /**
      * The module's run and its events after number `after`. With `waitMs`, when the page already
      * knows everything, also the end, it waits up to that long for news, so a page never asks again
-     * and again. `run` is the run the page knows: for another one, its events come from the first.
+     * and again. `run` is the run the page knows: for another one, its events come from the first. `writing` is
+     * whether the page shows that Kinora writes motion: a change of that is news too.
      */
-    async news(module: ModuleRef, { after = 0, run, waitMs = 0 }: { after?: number; run?: string; waitMs?: number } = {}): Promise<RunNews> {
+    async news(module: ModuleRef, { after = 0, run, writing = false, waitMs = 0 }: { after?: number; run?: string; writing?: boolean; waitMs?: number } = {}): Promise<RunNews> {
       const key = moduleKey(module);
       // Someone may have deleted the module and made another in its folder: then the last chat is about the old one.
       const last = ofModule(module);
@@ -737,13 +745,13 @@ export function createRuns({
         if (!current) return { run: null, events: [], next: 0 };
         const from = run === current.id ? after : 0;
         return {
-          run: { id: current.id, hint: current.hint, startedAt: current.startedAt, ended: current.ended },
+          run: { id: current.id, hint: current.hint, startedAt: current.startedAt, ended: current.ended, ...(current.writing && { writing: true }) },
           events: current.events.slice(from),
           next: current.events.length,
         };
       };
       const now = shown();
-      if (waitMs > 0 && now.events.length === 0 && now.run?.id === run) await newsOrTimeout(kept.waiting, waitMs);
+      if (waitMs > 0 && now.events.length === 0 && now.run?.id === run && !!now.run?.writing === writing) await newsOrTimeout(kept.waiting, waitMs);
       return shown();
     },
 

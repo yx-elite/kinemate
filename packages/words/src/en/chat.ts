@@ -46,6 +46,8 @@ export const chat = {
   status: {
     working: "Working",
     thinking: "Thinking",
+    // In place of "Thinking" while it writes the steps it is about to hand in, which can take minutes on a big machine.
+    writing: "Writing the motion",
     starting: "Starting {{agent}}",
     // Before why it stopped, such as "Stopped · Plan limit".
     stopped: "Stopped",
@@ -61,6 +63,8 @@ export const chat = {
   ended: {
     name: "Why it stopped",
     kept: "Results so far are kept.",
+    // The same after "Stopped: the AI didn't respond for 10 minutes": the chat goes on with the next message.
+    goesOn: "Results so far are kept. Your next message continues from here.",
     // `time` is when the plan's limit starts again, such as "3:00 PM".
     goOn: "You can continue at {{time}}.",
     openUsage: "Open Usage",

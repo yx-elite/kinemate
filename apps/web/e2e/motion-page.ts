@@ -32,7 +32,7 @@ export async function scoreProposal(folder: string, proposal: unknown, truth = c
 }
 
 /** One step the stand-in plays: see packages/ai/test/fake-claude-run.mjs. */
-export type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true } | { together: Step[] };
+export type Step = { say: string } | { call: string; args?: object } | { permission: string } | { hang: true } | { writes: string; pieces: number; every: number } | { together: Step[] };
 
 /** What the stand-in plays in the next run. "budget" ends it at the spending limit. */
 export const script = (steps: Step[], end: "success" | "budget" = "success") => writeFile(fakeClaudeScript, JSON.stringify({ steps, end }));

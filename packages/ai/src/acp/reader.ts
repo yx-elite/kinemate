@@ -190,12 +190,14 @@ export class AcpReader {
   }
 
   /**
-   * True for an update in which Kinora says or thinks something, or begins a tool call, also when it
-   * makes no event yet. An empty piece, a notice of the program's or news of the session, such as its
+   * True for an update in which Kinora says or thinks something, begins a tool call, or writes more of its
+   * input, also when it makes no event yet. An empty piece, a notice of the program's or news of the session, such as its
    * title or the room left in it, comes from a program that hangs too.
    */
   atWork(update: Record<string, unknown>): boolean {
     if (update.sessionUpdate === "tool_call") return true;
+    // In ACP a call is pending while its input still comes in. The programs known so far tell a call only once its input is whole.
+    if (update.sessionUpdate === "tool_call_update") return update.status === "pending" && isObject(update.rawInput) && Object.keys(update.rawInput).length > 0;
     if (update.sessionUpdate !== "agent_message_chunk" && update.sessionUpdate !== "agent_thought_chunk") return false;
     const text = isObject(update.content) ? update.content.text : undefined;
     return typeof text === "string" && text.trim() !== "" && !this.spec.notice?.test(text);

@@ -65,7 +65,7 @@ export function useRun(workspaceId: string, moduleId: string) {
           if (stop.signal.aborted) return;
           immediate = true;
         }
-        const asked = new URLSearchParams({ ...(!immediate && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }) });
+        const asked = new URLSearchParams({ ...(!immediate && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }), ...(known?.run.writing && { writing: "1" }) });
         const news = await api.get(`${route}?${asked}`, RunNews, stop.signal).catch(() => undefined);
         if (stop.signal.aborted) return;
         if (!news) {

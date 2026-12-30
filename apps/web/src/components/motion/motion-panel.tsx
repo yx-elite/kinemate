@@ -601,7 +601,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t("chat.status.thinking") : undefined}
+                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t(current.run.writing ? "chat.status.writing" : "chat.status.thinking") : undefined}
                 onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item) : undefined}
                 unsentEdit={unsentEdit?.chat === current.run.id ? unsentEdit : undefined}
                 onEditLeft={() => setUnsentEdit(undefined)}
@@ -773,7 +773,7 @@ function EndNote({ chat }: { chat: ChatState }) {
           {endText(end.end)}
         </p>
         <p className="text-xs leading-5 text-muted-foreground [overflow-wrap:anywhere]">
-          {end.message ?? t("chat.ended.kept")}
+          {end.message ?? t(end.end === "time-limit" ? "chat.ended.goesOn" : "chat.ended.kept")}
           {plan && limit?.resetsAt && ` ${t("chat.ended.goOn", { time: timeText(limit.resetsAt) })}`}
         </p>
         {plan && (

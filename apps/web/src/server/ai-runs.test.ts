@@ -46,7 +46,7 @@ import { endLine, fakeClaude, makeLine } from "./run-test-line";
 // CI machines, that takes seconds, more than the usual 5 s limit.
 vi.setConfig({ testTimeout: 20_000 });
 
-type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true };
+type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true; writes?: string; pieces?: number; every?: number };
 
 let scratch: string;
 let root: string;
@@ -819,6 +819,17 @@ describe("chats with more than one turn", () => {
     const shown = await runs.news(infeed());
     expect(shown.run?.id).toBe(id);
     expect(shown.events.flatMap((event) => (event.type === "turn" ? [event.message] : []))).toEqual(["the rod lifts", "how far?", "how long?"]);
+  });
+
+  it("tells a page that waits when Kinora starts to write motion, and when that is over, with no event in the chat", async () => {
+    const { id } = await start([{ writes: "submit_proposal", pieces: 10, every: 50 }, { say: "Done." }], "the rod lifts");
+    let { run, next } = await runs.news(infeed());
+    while (!run?.writing) ({ run, next } = await runs.news(infeed(), { after: next, run: id, waitMs: 10_000 }));
+    // The page knows now, so its next question waits until it changes.
+    const over = await runs.news(infeed(), { after: next, run: id, writing: true, waitMs: 10_000 });
+    expect(over.run?.writing).toBeUndefined();
+    expect(kinds(await follow())).toEqual(["turn", "text", "end"]);
+    await settled();
   });
 
   it("still has the whole chat when Kinemate closes while an edited message starts", async () => {

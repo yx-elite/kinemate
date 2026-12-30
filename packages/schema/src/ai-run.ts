@@ -975,11 +975,12 @@ export type UsageReport = z.infer<typeof UsageReport>;
 /**
  * A module's chat as the page follows it: the chat on this computer, or null when there is none,
  * and its events from number `after` on. Ask again with `after` set to `next`. `id` is the chat's,
- * `hint` its first message, `startedAt` when it started, and `ended` whether its newest turn ended.
+ * `hint` its first message, `startedAt` when it started, `ended` whether its newest turn ended, and `writing`
+ * is there while Kinora writes motion to hand in, which is no event: ask again with it, to hear when it changes.
  * A chat stays here until the next one starts, so a reload still shows how it ended.
  */
 export const RunNews = z.object({
-  run: z.object({ id: z.string().min(1), hint: z.string(), startedAt: z.iso.datetime(), ended: z.boolean() }).nullable(),
+  run: z.object({ id: z.string().min(1), hint: z.string(), startedAt: z.iso.datetime(), ended: z.boolean(), writing: z.literal(true).optional() }).nullable(),
   events: z.array(RunEvent),
   next: z.int().nonnegative(),
 });

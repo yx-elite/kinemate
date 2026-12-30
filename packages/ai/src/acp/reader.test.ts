@@ -86,12 +86,14 @@ describe("the reader", () => {
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "A stopper " } },
       { sessionUpdate: "agent_thought_chunk", content: { type: "text", text: "The rod" } },
       { sessionUpdate: "tool_call", toolCallId: "call_1", status: "pending" },
+      { sessionUpdate: "tool_call_update", toolCallId: "call_1", status: "pending", rawInput: { proposal: "{" } },
     ])
       expect(reader.atWork(update), JSON.stringify(update)).toBe(true);
     for (const update of [
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "" } },
       { sessionUpdate: "agent_message_chunk", content: { type: "text", text: "\n⚠ Model produced invalid output." } },
       { sessionUpdate: "agent_thought_chunk" },
+      { sessionUpdate: "tool_call_update", toolCallId: "call_1", status: "pending" },
       { sessionUpdate: "usage_update", used: 1200, size: 200_000 },
       { sessionUpdate: "session_info_update", title: "Stoppers" },
     ])

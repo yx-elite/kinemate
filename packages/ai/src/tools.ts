@@ -54,6 +54,9 @@ export function runsWithoutAsking(tool: Tool): boolean {
   return tool.kind !== "other";
 }
 
+/** True when `tool` hands in motion: a whole draft, or a change to it. */
+export const handsInMotion = (tool: Tool) => tool.kind === "toolbox" && HAND_INS.has(tool.name);
+
 /** Each field change_group may set, as the chat says it. */
 const GROUP_FIELDS = ["on", "carries", "startsAt", "spins", "drivenBy", "pinnedTo", "speed", "copies"] as const;
 
@@ -194,7 +197,7 @@ export class ToolUses {
   start(id: string, tool: Tool, input: Record<string, unknown>): RunEvent {
     this.open.add(id);
     const ours = tool.kind === "toolbox";
-    if (ours && HAND_INS.has(tool.name)) this.handIns.add(id);
+    if (handsInMotion(tool)) this.handIns.add(id);
     const { show, views, tour, ...said } = toolWords(tool.name, input);
     return { type: "tool", id, tool: tool.name, ...said, ...(show && ours && { show }), ...(views && ours && { views }), ...(tour && ours && { tour }) };
   }
