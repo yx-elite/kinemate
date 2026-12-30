@@ -1285,8 +1285,11 @@ async function sendInside(question: Locator) {
     const box = (await one.boundingBox())!;
     return { left: box.x, right: box.x + box.width };
   };
-  const [around, own, send] = await Promise.all([question, question.getByRole("textbox"), question.getByRole("button", { name: /^Send/ })].map(side));
-  expect(around!.right - send!.right).toBeCloseTo(own!.left - around!.left, 0);
+  // Again and again while the card still slides in: its parts are measured one after the other.
+  await expect(async () => {
+    const [around, own, send] = await Promise.all([question, question.getByRole("textbox"), question.getByRole("button", { name: /^Send/ })].map(side));
+    expect(around!.right - send!.right).toBeCloseTo(own!.left - around!.left, 0);
+  }).toPass({ timeout: 5000 });
 }
 
 test("a card of Kinora's with much in it stays under the page's tabs: its lines and a long question scroll, its title and its buttons stay in sight", { tag: ["@motion", "@chat"] }, async ({ page }) => {
