@@ -1,8 +1,7 @@
 import { randomBytes } from "node:crypto";
 import { rmSync } from "node:fs";
-import { mkdir, mkdtemp, rm } from "node:fs/promises";
+import { mkdir, mkdtemp, rm, stat } from "node:fs/promises";
 import { connect, createServer } from "node:net";
-import os from "node:os";
 import path from "node:path";
 import { readFolder } from "./fs/read-folder.ts";
 import { localHelpersFolder } from "./paths.ts";
@@ -15,8 +14,15 @@ import { localHelpersFolder } from "./paths.ts";
  * ends, also after a crash, so there is no time to wait out, no clock, and no process number that another
  * program may have by now.
  */
-const NAMED = /^[a-z]+-([0-9a-f]{12})-/;
-const NAMED_PART = /\.([0-9a-f]{12})-[0-9a-f]+\.part$/;
+const NAMED = /^[a-z]+-((?:mute)?[0-9a-f]{12})-/;
+const NAMED_PART = /\.((?:mute)?[0-9a-f]{12})-[0-9a-f]+\.part$/;
+
+/**
+ * The id of a helper that couldn't listen, such as when its folder can't be written, starts with this. Nobody can ask it
+ * whether it lives, so what it makes stays for a week: no run, job or download goes on that long.
+ */
+const MUTE = "mute";
+const MUTE_KEEP_MS = 7 * 24 * 60 * 60_000;
 
 /** A download on its way, a file or a folder, ends in this. */
 const PART = ".part";
@@ -26,11 +32,14 @@ const ANSWER_MS = 2000;
 
 const KEY = Symbol.for("kinemate.workspace.life");
 
-/** Where helper `id` listens. The socket's path has a limit of about 100 bytes, so a long one goes in the system's temporary folder. */
+/**
+ * Where helper `id` listens. The socket's path has a limit of about 100 bytes, so a long one goes in /tmp: the system's
+ * temporary folder (TMPDIR) can be another one for each program, and then no helper would find the other's.
+ */
 function addressOf(id: string): string {
   if (process.platform === "win32") return `\\\\.\\pipe\\kinemate-${id}`;
   const own = path.join(localHelpersFolder(), `${id}.sock`);
-  return Buffer.byteLength(own) <= 100 ? own : path.join(os.tmpdir(), `kinemate-${id}.sock`);
+  return Buffer.byteLength(own) <= 100 ? own : `/tmp/kinemate-${id}.sock`;
 }
 
 /** Listens as helper `id` for as long as this program runs, without keeping it from ending. */
@@ -44,18 +53,22 @@ async function live(id: string): Promise<void> {
   if (process.platform !== "win32") process.once("exit", () => rmSync(address, { force: true }));
 }
 
-/** This helper's own id, once it listens. Kept on globalThis, because Next.js may load this file more than once. */
+/** This helper's own id, once it listens, or a mute one when it can't. Kept on globalThis, because Next.js may load this file more than once. */
 function ownId(): Promise<string> {
   const store = globalThis as { [KEY]?: Promise<string> };
   return (store[KEY] ??= (async () => {
     const id = randomBytes(6).toString("hex");
-    // Without its socket the work still goes on; only a second Kinemate would take it for a dead one's.
-    await live(id).catch((error: unknown) => console.error("Kinemate couldn't show other copies of it that it runs:", error));
-    return id;
+    try {
+      await live(id);
+      return id;
+    } catch (error) {
+      console.error("Kinemate couldn't show other copies of it that it runs:", error);
+      return `${MUTE}${id}`;
+    }
   })());
 }
 
-/** Whether helper `id` still runs. Only a socket nobody listens on says no. */
+/** Whether helper `id` still runs. Only a socket nobody listens on says no, and a mute helper has none. */
 async function lives(id: string): Promise<boolean> {
   if (id === (await ownId())) return true;
   const address = addressOf(id);
@@ -85,12 +98,19 @@ export async function ownPart(target: string): Promise<string> {
   return `${target}.${await ownId()}-${randomBytes(4).toString("hex")}${PART}`;
 }
 
-/** Those of `paths` whose helper, which `named` finds in the name, no longer runs. One that names no helper is from an older Kinemate, and counts too. */
+/** Whether nothing was put into the folder, or written to the file, at `where` for a week. */
+const isOld = async (where: string) => ((await stat(where).catch(() => null))?.mtimeMs ?? Infinity) < Date.now() - MUTE_KEEP_MS;
+
+/**
+ * Those of `paths` whose helper, which `named` finds in the name, no longer runs, or is a mute one and they are old. One
+ * that names no helper is from an older Kinemate, and counts too.
+ */
 async function leftovers(paths: string[], named: RegExp): Promise<string[]> {
   const owned = paths.map((where) => ({ where, owner: named.exec(path.basename(where))?.[1] }));
   const owners = [...new Set(owned.flatMap(({ owner }) => owner ?? []))];
   const alive = new Set((await Promise.all(owners.map(async (owner) => ((await lives(owner)) ? [owner] : [])))).flat());
-  return owned.filter(({ owner }) => !owner || !alive.has(owner)).map(({ where }) => where);
+  const left = owned.filter(({ owner }) => !owner || !alive.has(owner));
+  return (await Promise.all(left.map(async ({ where, owner }) => (!owner?.startsWith(MUTE) || (await isOld(where)) ? [where] : [])))).flat();
 }
 
 /** The folders in `parent` whose helper no longer runs. */
