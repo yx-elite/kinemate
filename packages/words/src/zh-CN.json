@@ -99,6 +99,9 @@
       "undoClash_other": "没有撤销：{{names}} 在 {{agent}} 更改之后又被改动过，撤销会丢失那次改动。请手动更改。",
       "tourGone": "没有撤销：你删除了 {{agent}} 更改过的导览。先撤销删除。",
       "undoOutdated": "没有撤销：{{agent}} 的这项更改是在较早的版本或 STEP 文件上进行的。",
+      "noCheckpoint": "无法回退：Kinemate 没有保留此消息时的设备状态。",
+      "otherStepFile": "无法回退：此模块之后已换到其他 STEP 文件。",
+      "rewindGone": "此次回退已撤销，或之后又有新的回退。",
       "findWhatMoves": "识别运动部件"
     },
     "doing": {
@@ -393,7 +396,22 @@
       "edit": "编辑",
       "editName": "编辑你的消息",
       "editAbout": "{{agent}} 会从这里重新回答，之后的消息将被移除。",
-      "sendEdited": "发送编辑后的消息"
+      "sendEdited": "发送编辑后的消息",
+      "rewind": "回退到此处",
+      "noRewind": "此消息没有回退点"
+    },
+    "rewind": {
+      "to": "回退到 {{time}}",
+      "everything": "全部回退",
+      "keepChat": "回退，保留对话",
+      "saved": "会先保存当前的工作。",
+      "edits_other": "这也会撤销 {{count}} 处手动更改。",
+      "otherFile": "发送此消息后，模块已换到其他 STEP 文件。",
+      "going": "正在回退",
+      "done": "已回退到 {{time}}",
+      "undo": "撤销回退",
+      "undoName": "撤销回退：{{time}}",
+      "cant": "Kinemate 无法回退。"
     },
     "tool": {
       "done": "完成",
@@ -559,6 +577,7 @@
         "count_other": "这台电脑上的 {{count}} 个对话",
         "about": "会从这台电脑上删除关于此模块的所有对话。已保存的方案会保留。",
         "aboutWorking": "会从这台电脑上删除关于此模块的所有对话，仍在进行的除外。已保存的方案会保留。",
+        "rewinds": "其中的回退将无法再撤销。",
         "submit": "删除对话",
         "done": "历史记录已清除"
       },
@@ -566,6 +585,7 @@
         "name": "删除对话：{{chat}}",
         "title": "删除此对话？",
         "about": "会从这台电脑上删除“{{chat}}”。已保存的方案会保留。",
+        "rewinds": "其中的回退将无法再撤销。",
         "submit": "删除对话",
         "done": "对话已删除"
       }
@@ -1027,6 +1047,7 @@
       "wrongFile": "下载的文件与预期不符，已删除。请重试。",
       "failed": "下载失败，请重试。"
     },
+    "checkpointGone": "Kinemate 为此消息保留的设备状态已丢失或损坏。没有任何更改。",
     "sampleNotFound": "此示例已不再提供。重启 Kinemate 后重试。",
     "noRecording": "这台电脑上没有此录制内容。请重新开始入门引导。"
   },

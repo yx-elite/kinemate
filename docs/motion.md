@@ -202,7 +202,8 @@ its steps as Kinora's guesses (`acceptProposal` in `@kinemate/workspace`, throug
 `POST …/modules/<module>/motion` with `{ accept: "p001" }`). After that the saved motion plays. A
 newer proposal plays as a draft again until you accept it. Restoring a version or updating to a new STEP
 file ends the draft too: a proposal from before that never plays over the motion you brought back or carried over,
-and can't be accepted. A plain import of a STEP file ends no draft (see "Versions and restore" in
+and can't be accepted. **Rewind to here** in the chat ends it as well, but a draft that waited at that message waits
+again (see [ai-runs.md](ai-runs.md#rewinding)). A plain import of a STEP file ends no draft (see "Versions and restore" in
 [workspace-files.md](workspace-files.md#versions-and-restore)).
 
 The draft is always the saved motion with Kinora's proposal laid over it (`mergeProposal`): a step
@@ -443,7 +444,8 @@ as the first one. Once the cycle is yours, each change Kinora makes goes into th
 Either way, a change in the motion is one line in the chat with **Undo**, and one step of the page's
 Undo too, also when two of Kinora's changes land at the same time: each is built from its own
 steps, in the order they went in. **Undo all**, at the chat's end, takes back every change Kinora made in that chat, and
-only those. When a step changed since, Undo refuses in words, so your own edit is never lost.
+only those. When a step changed since, Undo refuses in words, so your own edit is never lost. To take back
+everything since a message, your own edits too, use **Rewind to here** under it.
 
 **Kinora's cursor.** A lime pointer on carbon, named Kinora, acts each change out on the timeline:
 it glides to the bar, then drags it to its new start or pulls its right edge, about half a second

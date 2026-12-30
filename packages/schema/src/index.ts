@@ -19,6 +19,7 @@ export * from "./places.ts";
 export * from "./playback.ts";
 export * from "./provider.ts";
 export * from "./revision.ts";
+export * from "./rewind.ts";
 export * from "./settings.ts";
 export { problemsOf } from "./said.ts";
 export * from "./share.ts";

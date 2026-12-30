@@ -124,6 +124,10 @@ export const ai = {
     tourGone: "Not undone: you deleted the tour {{agent}} changed. Undo that first.",
     // A version was restored, or the module was updated to another STEP file, since that change.
     undoOutdated: "Not undone: {{agent}} made this change on an earlier version or STEP file.",
+    // Rewind to here: the machine goes back to how it was just before one of the person's messages in this chat.
+    noCheckpoint: "Can't rewind: Kinemate didn't keep the machine at this message.",
+    otherStepFile: "Can't rewind: the module is on another STEP file since then.",
+    rewindGone: "This rewind was undone already, or a newer one came after it.",
     // Stands for a message with no words that asked {{agent}} to find what moves.
     findWhatMoves: "Detect motion",
   },

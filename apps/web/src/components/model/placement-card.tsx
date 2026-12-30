@@ -34,13 +34,17 @@ export function usePlacement(path: string, { chosen: saved, guess, on }: SavedPl
   const [kept, setKept] = useState(saved);
   /** Whether you changed it yourself while someone else builds. It stays yours until you leave the page or build. */
   const [yours, setYours] = useState(false);
-  const own = useOwnSaves<PlacementChoice>(canSave);
+  const own = useOwnSaves<PlacementChoice>(canSave, on);
   useNewSaved(saved, () => {
     if (own.isOld(saved)) return;
     // A save of this window's own still on its way stays too.
     if (!yours && same(chosen, kept)) setChosen(saved);
     setKept(saved);
   });
+  if (own.switched) {
+    setChosen(saved);
+    setKept(saved);
+  }
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
   if (yours && canSave) setYours(false);

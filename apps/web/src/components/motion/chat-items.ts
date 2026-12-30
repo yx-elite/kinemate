@@ -1,4 +1,4 @@
-import { type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RecordedTurn, type RunCost, type RunEvent } from "@kinemate/schema";
+import { type ChangedGroup, type ChangedHides, type ChangedShot, type ChangedStep, type ChosenRef, type ChosenShot, type ChosenStep, costOf, type PlanLimit, type QuestionSet, type RecordedTurn, lastRewind, type RunCost, type RunEvent, shownEvents } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { tourOfChange } from "@/lib/kinora-shots";
 
@@ -13,8 +13,10 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  * for your Accept while `ask` is set and `result` undefined, and `undone` once you took it back.
  */
 export type ChatItem =
-  /** What you sent: `turn` counts from 0, the chat's first message. `steps` and `shots` are those you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
-  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] }
+  /** What you sent: `turn` counts from 0, the chat's first message. `rewinds` says whether Kinemate kept the machine from before it to rewind to, and is left out for a recorded run, which has no way back. `steps` and `shots` are those you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
+  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; rewinds?: boolean }
+  /** You rewound the machine to the message sent `to` seconds after the chat started, and the chat too unless `keepsChat`. Only the `newest` can be undone. */
+  | { kind: "rewound"; key: string; at?: number; id: string; to?: number; keepsChat: boolean; newest: boolean }
   | { kind: "text"; key: string; at?: number; text: string }
   | { kind: "tool"; key: string; at?: number; id: string; tool?: string; words: string; paths: string[]; box?: Event<"tool">["box"]; show?: Event<"tool">["show"]; views?: Event<"tool">["views"]; tour?: Event<"tool">["tour"]; state: "running" | "done" | "failed" | "sent-back"; seconds?: number; why?: string }
   /** `id` counts from q1 again in each turn, and so does its set's. `keptAs` and the id of `set` here are its own among all chats and turns. */
@@ -26,9 +28,9 @@ export type ChatItem =
 /**
  * A chat as the page shows it: its rows, how many turns it has, and of its newest turn when it
  * started (seconds after the chat did), what it cost so far, and how it ended, if it has. Also the
- * plan's limit, and of a turn that plays a recorded run, how long the real one took and how many of its events came.
+ * plan's limit, whether it was `rewound` since its newest turn, so nothing goes on, and of a turn that plays a recorded run, how long the real one took and how many of its events came.
  */
-export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; recorded?: RecordedTurn & { played: number }; cost?: RunCost; limit?: PlanLimit; end?: Event<"end"> };
+export type ChatState = { items: ChatItem[]; turns: number; turnAt?: number; recorded?: RecordedTurn & { played: number }; cost?: RunCost; limit?: PlanLimit; end?: Event<"end">; rewound?: boolean };
 
 /** A change its run ended on, such as when Kinora's program stopped: it asks no more, and nothing changed. */
 const left = () => ({ result: "failed", failed: t("chat.change.runEnded") }) as const;
@@ -46,10 +48,12 @@ function close(items: readonly ChatItem[]) {
 }
 
 /**
- * Reads the events of chat `id`, in order, into its rows. Events for a row that isn't there are left out.
+ * Reads the events of chat `id`, in order, into its rows, as they show after each rewind. Events for a row that isn't there are left out.
  * A chat from before turns has no `turn` event: `first` is what its one turn asked.
  */
-export function chatOf(events: readonly RunEvent[], first?: { message: string; find: boolean }, id = ""): ChatState {
+export function chatOf(all: readonly RunEvent[], first?: { message: string; find: boolean }, id = ""): ChatState {
+  const events = shownEvents(all);
+  const newest = lastRewind(events);
   const items: ChatItem[] = [];
   const byId = new Map<string, ChatItem>();
   const state: ChatState = { items, turns: 0 };
@@ -57,7 +61,7 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
     items.push(item);
     if ("id" in item) byId.set(`${item.kind}:${item.id}`, item);
   };
-  if (first && events[0]?.type !== "turn") {
+  if (first && all[0]?.type !== "turn" && !(events[0]?.type === "rewound" && !events[0].keepsChat)) {
     add({ kind: "you", key: "first", turn: 0, message: first.message, find: first.find });
     state.turns = 1;
   }
@@ -67,8 +71,9 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
       case "turn":
         // A turn that Kinemate closed in the middle of has no end.
         close(items);
-        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }), ...(event.shots && { shots: event.shots }), ...(event.refs && { refs: event.refs }) });
+        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }), ...(event.shots && { shots: event.shots }), ...(event.refs && { refs: event.refs }), ...(!event.recorded && { rewinds: event.point !== undefined }) });
         state.turns += 1;
+        state.rewound = undefined;
         state.turnAt = event.at;
         state.cost = undefined;
         state.end = undefined;
@@ -130,6 +135,11 @@ export function chatOf(events: readonly RunEvent[], first?: { message: string; f
           const change = byId.get(`change:${id}`);
           if (change?.kind === "change") change.undone = true;
         }
+        break;
+      case "rewound":
+        close(items);
+        add({ kind: "rewound", key, at: event.at, id: event.id, to: event.sentAt, keepsChat: event.keepsChat, newest: event === newest });
+        state.rewound = true;
         break;
       case "cost":
         state.cost = costOf(event);

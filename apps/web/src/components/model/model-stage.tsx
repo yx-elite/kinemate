@@ -200,6 +200,12 @@ export function ModelStage({
   /** The same, if it is one to a tour, to its shots or to what it hides: until you answer, nothing else changes them. */
   const tourWaits = pending && (pending.shots.length > 0 || pending.hides) ? pending : null;
   const history = useHistory(canEdit, tourWaits ? "tours" : undefined);
+  // After a switch of the whole module, such as a rewind, an old step would bring half of the machine from before it back.
+  const [on, setOn] = useState(savedPlacement.on);
+  if (on !== savedPlacement.on) {
+    setOn(savedPlacement.on);
+    history.forgetModule();
+  }
   /** The module's versions, for the switch beside its name, which says whether one keeps the module just as it is now. */
   const [versions, readVersions] = useVersions(workspaceId, moduleId);
   // Pre-warm the other stage panels during idle time so switching /model ↔ /look ↔ /motion stays instant.

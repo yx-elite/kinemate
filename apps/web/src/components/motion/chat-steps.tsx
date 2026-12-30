@@ -3,7 +3,7 @@
 import { ALLOW_OR_DENY, allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Box, Brain, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, Search, ScanSearch, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Brain, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, RotateCcw, Search, ScanSearch, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -19,6 +19,7 @@ import { askedText, type ChatItem, changesMade } from "./chat-items";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
 import { type Chosen, chosenKey, isRef, isShot } from "./refs";
+import { RewindButton, type RewindTo, sayNotRewound } from "./rewind";
 import { SuggestedViewsCard } from "./suggested-views";
 import { SuggestedTourCard, useShotNames } from "@/components/tour/suggested-tour";
 import type { RichText } from "./rich-text";
@@ -163,11 +164,11 @@ const ACTION = "size-[18px] [&_svg]:size-3!";
 
 /**
  * The small row under a message: when it was sent, then its buttons. It shows while you point at the
- * message or move into it with the keyboard, and fades.
+ * message or move into it with the keyboard, and while a menu of it is open, and fades.
  */
 function MessageActions({ end, at, children }: { end?: boolean; at?: number; children: ReactNode }) {
   return (
-    <div className={cn("flex h-6 items-center gap-px opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 motion-reduce:transition-none", end ? "flex-row-reverse" : "-ml-1")}>
+    <div className={cn("flex h-6 items-center gap-px opacity-0 transition-opacity duration-150 group-hover/message:opacity-100 group-focus-within/message:opacity-100 has-aria-expanded:opacity-100 motion-reduce:transition-none", end ? "flex-row-reverse" : "-ml-1")}>
       {children}
       {at !== undefined && <time dateTime={new Date(at).toISOString()} className="px-1 text-[11px] text-muted-foreground tabular-nums">{timeText(new Date(at))}</time>}
     </div>
@@ -175,12 +176,12 @@ function MessageActions({ end, at, children }: { end?: boolean; at?: number; chi
 }
 
 /**
- * What you sent, with Copy and Edit. Editing turns the bubble into a box with your words: Enter or
+ * What you sent, with Copy, Edit and Rewind to here. Editing turns the bubble into a box with your words: Enter or
  * Send rewinds the chat to this message and sends it again, so the messages after it are gone, and
  * Kinora stops first if it still works. Escape or Cancel puts the bubble back. With `unsent`, the new
  * words couldn't be sent: the box is open with them.
  */
-function YourMessage({ item, at, onEdit, unsent, onLeft }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; unsent?: string; onLeft?: () => void }) {
+function YourMessage({ item, at, onEdit, rewind, unsent, onLeft }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; rewind?: RewindTo; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; unsent?: string; onLeft?: () => void }) {
   const [editing, setEditing] = useState(unsent);
   const leave = () => {
     setEditing(undefined);
@@ -234,6 +235,7 @@ function YourMessage({ item, at, onEdit, unsent, onLeft }: { item: Extract<ChatI
     <div className="group/message flex flex-col items-end py-1">
       <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.shots ?? []), ...(item.refs ?? [])]} />
       <MessageActions end at={at}>
+        {rewind && item.rewinds !== undefined && <RewindButton turn={item.turn} at={at === undefined ? "" : timeText(new Date(at))} rewind={item.rewinds ? rewind : undefined} className={ACTION} />}
         {onEdit && (
           <Tip label={t("chat.yours.edit")} render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
             <Pencil />
@@ -313,6 +315,9 @@ type Props = {
   /** The new words of an edited message that couldn't be sent, by its turn, and hears once you leave them. */
   unsentEdit?: { turn: number; words: string };
   onEditLeft?: () => void;
+  /** Rewinds to a message, and takes the newest rewind back. Undefined where you can't: you don't build, or it is a past chat. */
+  rewind?: RewindTo;
+  onUndoRewind?: (rewound: Extract<ChatItem, { kind: "rewound" }>) => Promise<unknown>;
   /** When the chat started, in ms, so each message shows its time. */
   startedAt?: number;
   /** What moves on the timeline now, which names the steps of Kinora's changes. */
@@ -323,12 +328,15 @@ type Props = {
   onUndo?: (id?: string) => Promise<unknown>;
 };
 
+/** Brings a rewind's line into sight as it comes: you clicked further up, and its Undo stands here. */
+const intoSight = (line: HTMLElement | null) => line?.scrollIntoView({ block: "nearest" });
+
 /**
  * The chat's rows: Kinora's words, each tool use in plain words with how long it took, Kinora's
  * questions and requests with buttons while you can answer, and what it handed in. A tool use that
  * looks at parts or at a space is a button: it shows them in 3D.
  */
-export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, unsentEdit, onEditLeft, startedAt, motion, onDecide, onUndo }: Props) {
+export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, unsentEdit, onEditLeft, rewind, onUndoRewind, startedAt, motion, onDecide, onUndo }: Props) {
   const sentAt = (item: ChatItem) => (startedAt === undefined ? undefined : startedAt + (item.at ?? 0) * 1000);
   const made = changesMade(items);
   return (
@@ -338,9 +346,29 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "you":
             return (
               <li key={item.key}>
-                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} unsent={unsentEdit?.turn === item.turn ? unsentEdit.words : undefined} onLeft={onEditLeft} />
+                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} rewind={rewind} unsent={unsentEdit?.turn === item.turn ? unsentEdit.words : undefined} onLeft={onEditLeft} />
               </li>
             );
+          case "rewound": {
+            const time = item.to === undefined || startedAt === undefined ? "" : timeText(new Date(startedAt + item.to * 1000));
+            // Once you sent the next message, it is a small note of what happened.
+            const wentOn = items.slice(items.indexOf(item)).some(({ kind }) => kind === "you");
+            return (
+              <li
+                key={item.key}
+                ref={item === items.at(-1) ? intoSight : undefined}
+                className={cn("flex items-center gap-2 px-1.5", wentOn ? "min-h-7 text-(length:--fs-row) text-muted-foreground" : "mt-1 min-h-9 scroll-mb-4 text-(length:--fs-name)")}
+              >
+                <RotateCcw size={14} className="shrink-0 text-muted-foreground" />
+                <span className="min-w-0 flex-1 truncate">{t("chat.rewind.done", { time })}</span>
+                {onUndoRewind && item.newest && (
+                  <UndoButton quiet={wentOn} label={t("chat.rewind.undoName", { time })} className={cn(wentOn && "text-(length:--fs-row)")} onUndo={() => onUndoRewind(item).catch(sayNotRewound)}>
+                    {t("chat.rewind.undo")}
+                  </UndoButton>
+                )}
+              </li>
+            );
+          }
           case "text":
             return (
               <li key={item.key} className="group/message px-1.5 pt-1.5">
@@ -493,8 +521,11 @@ function Wipe() {
   );
 }
 
-/** Takes back Kinora's changes. A change that can't be undone, because a step changed since, says why in a toast. */
-function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => Promise<unknown>; children: ReactNode }) {
+/**
+ * Takes back Kinora's changes, or a rewind. A `quiet` one has no fill until you point at it, its words end where the
+ * row does, and it is taller for a finger. A change that can't be undone, because a step changed since, says why in a toast.
+ */
+function UndoButton({ label, quiet = false, className, onUndo, children }: { label: string; quiet?: boolean; className?: string; onUndo: () => Promise<unknown>; children: ReactNode }) {
   const [undoing, setUndoing] = useState(false);
   const undo = () => {
     setUndoing(true);
@@ -503,8 +534,8 @@ function UndoButton({ label, onUndo, children }: { label: string; onUndo: () => 
       .finally(() => setUndoing(false));
   };
   return (
-    <Button variant="raised" size="sm" aria-label={label} title={label} disabled={undoing} onClick={undo}>
-      <Undo2 />
+    <Button variant={quiet ? "quiet" : "raised"} size="sm" aria-label={label} title={label} disabled={undoing} className={cn(quiet && "-mr-2.5 pointer-coarse:h-9", className)} onClick={undo}>
+      <Undo2 className={quiet ? "size-3.5" : undefined} />
       {children}
     </Button>
   );
@@ -544,23 +575,25 @@ function ChangeRow({ change, motion, live, onDecide, onUndo }: { change: Change;
     );
   const ended = changeEnd(change);
   const Icon = isOfTour(change) ? Clapperboard : SlidersHorizontal;
+  // The icon and the button stand on the middle of the first line, 18 px high. The button reaches past that line, so it
+  // never makes the row taller, and the reason stands right under the lines.
   return (
-    <section aria-label={t("chat.change.name")} data-change={change.id} className="flex flex-col gap-2 px-1.5 text-(length:--fs-name)">
-      <div className="flex items-start gap-2">
-        <Icon aria-hidden size={14} className="mt-[3px] shrink-0 text-muted-foreground" />
-        <ul className={cn("flex min-w-0 flex-1 flex-col gap-0.5 leading-snug", ended && "text-muted-foreground")}>
+    <section aria-label={t("chat.change.name")} data-change={change.id} className="flex items-start gap-2 px-1.5 py-0.5 text-(length:--fs-name) leading-4.5 pointer-coarse:py-1.5">
+      <Icon aria-hidden size={14} className="mt-0.5 shrink-0 text-muted-foreground" />
+      <div className="flex min-w-0 flex-1 flex-col gap-0.5">
+        <ul className={cn("flex flex-col gap-0.5", ended && "text-muted-foreground")}>
           {linesOf(change, names).map((line, at) => (
             <li key={at}>{line}</li>
           ))}
         </ul>
-        {change.result === "applied" && !change.undone && onUndo && (
-          <UndoButton label={t("chat.change.undoOne")} onUndo={() => onUndo(change.id)}>
-            {t("common.undo")}
-          </UndoButton>
-        )}
+        {change.why && <p className="text-(length:--fs-row) text-muted-foreground">{whyText(change)}</p>}
+        {ended && <p className="text-(length:--fs-row) text-muted-foreground">{ended}</p>}
       </div>
-      {change.why && <p className="ml-[22px] text-xs leading-5 text-muted-foreground">{whyText(change)}</p>}
-      {ended && <p className="ml-[22px] text-xs text-muted-foreground">{ended}</p>}
+      {change.result === "applied" && !change.undone && onUndo && (
+        <UndoButton quiet label={t("chat.change.undoOne")} className="-my-1.25 pointer-coarse:-my-2.25" onUndo={() => onUndo(change.id)}>
+          {t("common.undo")}
+        </UndoButton>
+      )}
     </section>
   );
 }

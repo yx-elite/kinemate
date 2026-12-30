@@ -312,7 +312,8 @@ can do these.
 | You | Route | What happens |
 | --- | --- | --- |
 | **Stop** | `DELETE ai/runs/<run>` | The run ends `stopped`: open tools close, Claude Code ends, the usage and the chat are saved. Your next message goes on in the same chat |
-| **Edit** a message you sent, then Send | `POST ai/runs` with `from` | Kinora stops if it works. The chat is cut at that message, and a new Claude Code session starts from the turns before it, so Kinora really forgets what came after. A proposal handed in after that message stays the module's newest |
+| **Edit** a message you sent, then Send | `POST ai/runs` with `from` | Kinora stops if it works. The chat is cut at that message, and a new Claude Code session starts from the turns before it, so Kinora really forgets what came after. The motion stays as it is, and a proposal handed in after that message stays the module's newest |
+| **Rewind to here** on a message you sent | `POST ai/chats/<chat>/rewind` | Kinora stops if it works. The machine goes back to just before that message, and the chat too unless you keep it. The work of now is kept first, so **Undo rewind** on the chat's "Rewound" line brings it all back. See "Rewinding" in [ai-runs.md](ai-runs.md#rewinding) |
 | **Undo** on a change, or **Undo all** | `POST ai/chats/<chat>/undo` | The helper puts each step back as it was before Kinora's change, in one write. It refuses in words when a step changed since, so your own edit is never lost |
 | **Change the cycle** yourself while Kinora works | `POST …/motion` with `changes` | Your edit goes through the same queue as Kinora's. The helper rewrites `check.txt` (`motionChanged`), so Kinora's next change or `cycle()` sees it, and the next turn starts from the timeline as it is |
 

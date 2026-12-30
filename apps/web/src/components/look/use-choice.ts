@@ -24,7 +24,7 @@ export type LookApi = { path: string; on?: string };
  * window builds. Each change goes into `history`, so you can undo it.
  * When the builder saves a new choice while you watch, it shows here too, unless you tried one of
  * your own: that stays until `reset`, which then brings back the new one, also when the builder
- * saved the same meanwhile. `onStep` hears of each undo and redo of the group, with what it was and is now.
+ * saved the same meanwhile. A switch of the whole module, such as a rewind, shows what it brought at once. `onStep` hears of each undo and redo of the group, with what it was and is now.
  */
 export function useChoice<T extends object>({ path, on }: LookApi, name: Exclude<keyof LookFile, "format" | "fasteners">, saved: T | undefined, canSave: boolean, history: History, onStep?: (was: T, now: T) => void) {
   const [chosen, setChosen] = useState<T>(saved ?? ({} as T));
@@ -37,14 +37,18 @@ export function useChoice<T extends object>({ path, on }: LookApi, name: Exclude
   const [kept, setKept] = useState<T>(saved ?? ({} as T));
   /** Whether you tried a choice of your own while someone else builds. Reset ends it, and building here does. */
   const [trying, setTrying] = useState(false);
-  const own = useOwnSaves<T>(canSave);
+  const own = useOwnSaves<T>(canSave, on);
   /** How many saves are waiting or on their way. */
   const [saving, setSaving] = useState(0);
   /** The saved choice the page was sent last. */
   const [sent, setSent] = useState(saved);
   /** Whether someone else saved another choice under the one that stays here. */
   const [behind, setBehind] = useState(false);
-  if (sent !== saved) {
+  if (own.switched) {
+    setSent(saved);
+    setChosen(saved ?? ({} as T));
+    setKept(saved ?? ({} as T));
+  } else if (sent !== saved) {
     setSent(saved);
     const next = saved ?? ({} as T);
     // While you build, the same as last time was read before your own save.

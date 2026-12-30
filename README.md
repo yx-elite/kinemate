@@ -48,7 +48,7 @@
 ## What you get
 
 - **A motion timeline** with one bar for each step, and lines that show which step waits for which.
-- **Kinora beside the 3D view.** Type or talk. It asks when it is not sure.
+- **Kinora beside the 3D view.** Type or talk. It asks when it is not sure. Rewind the machine to any message you sent.
 - **Looks:** backgrounds, light and materials, from a plain grid to a factory hall.
 - **Showcase tours:** the camera goes from shot to shot while the machine runs. Keep several, such as a long film and a short clip.
 - **Sharing:** save the machine as one HTML file that plays offline in a browser, or as a video.

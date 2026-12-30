@@ -14,8 +14,8 @@ let files: PlacementChoice[];
 /** The saves sent and not answered yet: each lands, or is refused. */
 let waiting: { lands: () => void; isRefused: () => void }[];
 let placement: ReturnType<typeof usePlacement>;
-function Stage({ saved, builds = true }: { saved: PlacementChoice; builds?: boolean }) {
-  const now = usePlacement("placement", { chosen: saved, guess: "z" }, builds);
+function Stage({ saved, builds = true, on }: { saved: PlacementChoice; builds?: boolean; on?: string }) {
+  const now = usePlacement("placement", { chosen: saved, guess: "z", on }, builds);
   useEffect(() => void (placement = now));
   return null;
 }
@@ -106,4 +106,12 @@ it("a placement you tried goes back to the saved one once you start building, an
   // The next change starts from the saved one.
   await place({ floor: 20 });
   expect(files).toEqual([{ format: 1, up: "z", front: "+x", floor: 20 }]);
+});
+
+it("a rewind shows the placement it brought back, also the one the page was sent before you changed it", async () => {
+  const { show } = testPage();
+  await show(<Stage saved={{}} on="first" />);
+  await place({ up: "y" });
+  await show(<Stage saved={{}} on="second" />);
+  expect(placement.placed).toMatchObject({ up: "z" });
 });

@@ -116,6 +116,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | accept, Accept all | 采纳、全部采纳 | |
 | approve, approved | 批准、已批准 | |
 | undo, redo | 撤销、重做 | |
+| rewind (to a message) | 回退 | Never 恢复: that is for a version |
 | Allow, Deny | 允许、拒绝 | |
 | Recommended | 推荐 | |
 | skill | 技能 | |

@@ -1,7 +1,7 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testWorkspaces } from "../playwright.config";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testHome, testWorkspaces } from "../playwright.config";
 import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeFinishesSignIn, fakeSays, readSettings } from "./provider";
@@ -1476,6 +1476,167 @@ test("each of Kinora's changes is its own Undo, also two that land together: Und
   expect(once.steps.filter((step) => step.time === 0.3)).toHaveLength(1);
   await undo.click();
   await savedMotion((saved) => saved.steps[0].time === 0.4 && saved.steps[1].time === 0.5);
+});
+
+/**
+ * The cycle accepted, and a chat about it: "Make it faster" set the stopper's step from 0.5 to 0.3 s, and "Faster still" to
+ * 0.2 s, both at once. Gives the chat and what a rewind in it takes.
+ */
+async function chatToRewind(page: Page) {
+  await changeSettings({ askBeforeChange: false });
+  const { cycleTime } = await acceptedOnTimeline(page);
+  const motion = card(page);
+  const send = async (words: string, time: number) => {
+    await script([timeOf("lift", time, "The pallet is light."), { say: `It takes ${time} s.` }]);
+    await hintBox(motion).fill(words);
+    await sendButton(motion).click();
+    // The turn before says "Done" already, so Kinora's words of this one come first.
+    await expect(steps(motion)).toContainText(`It takes ${time} s.`, { timeout: 20_000 });
+    await runDone(motion);
+    await stepTakes(time);
+  };
+  await send("Make it faster", 0.3);
+  await send("Faster still", 0.2);
+  const message = (words: string) => steps(motion).getByRole("listitem").filter({ has: page.getByText(words, { exact: true }) });
+  return {
+    motion,
+    cycleTime,
+    send,
+    message,
+    /** The line a rewind leaves in the chat, and its Undo. */
+    rewound: steps(motion).getByRole("listitem").filter({ hasText: /^Rewound to/ }),
+    undo: motion.getByRole("button", { name: /^Undo rewind to/ }),
+    /** Opens **Rewind to here** of the message `words`, and gives its menu. */
+    async menuOf(words: string) {
+      await message(words).hover();
+      await message(words).getByRole("button", { name: "Rewind to here" }).click();
+      return page.getByRole("menu");
+    },
+  };
+}
+
+/** Waits until the stopper's step takes `time` seconds in motion.json. */
+const stepTakes = (time: number) => savedMotion((saved) => saved.steps[1].time === time);
+
+test("Rewind everything takes the machine and the chat back to before a message, and its Undo stays in the chat after a new message and a reload", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { motion, cycleTime, send, message, rewound, undo, menuOf } = await chatToRewind(page);
+  const menu = await menuOf("Make it faster");
+  await expect(menu).toContainText("Your current work is saved first.");
+  await menu.getByRole("menuitem", { name: "Rewind everything" }).click();
+  await expect(rewound).toBeVisible();
+  await stepTakes(0.5);
+  await expect(cycleTime).toContainText("Cycle 0.9 s");
+  await expect(message("Make it faster")).toHaveCount(0);
+  await expect(message("Faster still")).toHaveCount(0);
+  // The message stands in the box again, to send it in other words.
+  await expect(hintBox(motion)).toHaveValue("Make it faster");
+
+  await send("Make it slower", 1);
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await expect(undo).toHaveText("Undo rewind");
+  // The change's Undo stands on the middle of its line, and leaves the reason right under it.
+  const change = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  const [line, reason, button] = await Promise.all([change.getByRole("listitem"), change.getByText("Because the pallet is light."), change.getByRole("button", { name: "Undo this change" })].map((part) => part.boundingBox()));
+  expect(Math.abs(button!.y + button!.height / 2 - (line!.y + line!.height / 2))).toBeLessThan(1);
+  expect(reason!.y - (line!.y + line!.height)).toBeLessThan(4);
+  // Still one chat, and the window that deletes it says what goes with it.
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  const history = motion.getByRole("region", { name: "Past chats" });
+  await expect(history.getByRole("listitem")).toHaveCount(1);
+  await history.getByRole("button", { name: /^Delete chat/ }).click();
+  const ask = page.getByRole("dialog", { name: "Delete this chat?" });
+  await expect(ask).toContainText("Its rewinds can't be undone any more.");
+  await ask.getByRole("button", { name: "Cancel" }).click();
+
+  await page.reload();
+  await hintBox(page).click();
+  await bar(page).getByRole("button", { name: "Open chat" }).click();
+  await expect(message("Make it slower")).toBeVisible();
+  await undo.press("Enter");
+  await expect(rewound).toHaveCount(0);
+  await stepTakes(0.2);
+  await expect(cycleTime).toContainText("Cycle 0.6 s");
+  for (const words of ["Make it faster", "Faster still", "Make it slower"]) await expect(message(words)).toHaveCount(1);
+});
+
+test("Rewind, keep the chat takes back only the machine, says how many edits by hand go too, and its Undo brings all of it back", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { motion, cycleTime, message, rewound, undo, menuOf } = await chatToRewind(page);
+  await stopperTakesOneSecond(page);
+  await stepTakes(1);
+  await rightPanel(page, "Chat").click();
+  const menu = await menuOf("Faster still");
+  await expect(menu).toContainText("This also undoes 1 edit made by hand. Your current work is saved first.");
+  await menu.getByRole("menuitem", { name: "Rewind, keep the chat" }).click();
+  await expect(rewound).toBeVisible();
+  await stepTakes(0.3);
+  await expect(cycleTime).toContainText("Cycle 0.7 s");
+  // Every message stays, and the change that went says so.
+  await expect(message("Faster still")).toBeVisible();
+  const changes = motion.getByRole("region", { name: "Kinora\u2019s change" });
+  await expect(changes.nth(1)).toContainText("Undone.");
+  await expect(changes.nth(0)).not.toContainText("Undone.");
+  await expect(hintBox(motion)).toHaveValue("");
+
+  await undo.click();
+  await expect(rewound).toHaveCount(0);
+  await stepTakes(1);
+  await expect(cycleTime).toContainText("Cycle 1.4 s");
+  await expect(changes.nth(1)).not.toContainText("Undone.");
+});
+
+test("a message from before Kinemate kept rewind points has Rewind to here switched off, and its tooltip says why", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const motion = await twoChats(page);
+  // The first chat as an older Kinemate wrote it: no machine beside its message.
+  const chats = path.join(testHome, "chats", line.workspace.id, "infeed");
+  for (const name of (await readdir(chats)).filter((name) => name.endsWith(".jsonl"))) {
+    const text = await readFile(path.join(chats, name), "utf8");
+    if (!text.includes('"Belt"')) continue;
+    const older = text.split("\n").map((event) => (event.includes('"type":"turn"') ? JSON.stringify({ ...JSON.parse(event), point: undefined }) : event));
+    expect(older.join("\n")).not.toBe(text);
+    await writeFile(path.join(chats, name), older.join("\n"));
+  }
+  await motion.getByRole("button", { name: "Past chats" }).click();
+  await motion.getByRole("region", { name: "Past chats" }).getByRole("button", { name: /^Detect motion: Belt/ }).click();
+  await motion.getByRole("button", { name: "Continue" }).click();
+  const sent = steps(motion).getByRole("listitem").filter({ hasText: "Detect motion: Belt" });
+  await sent.hover();
+  await expect(sent.getByRole("button", { name: "Edit" })).toBeVisible();
+  await expect(sent.getByRole("button", { name: "Rewind to here" })).toHaveCount(0);
+  const off = sent.getByRole("button", { name: "No rewind point for this message" });
+  await expect(off).toBeDisabled();
+  await off.hover();
+  await expect(page.locator('[data-slot="tooltip-content"]')).toHaveText("No rewind point for this message");
+});
+
+test("a rewind shows in your other window at once, which can only take it back once it builds", { tag: ["@motion", "@chat", "@teamwork"] }, async ({ page, context }) => {
+  const { menuOf, rewound } = await chatToRewind(page);
+  const other = await context.newPage();
+  await other.goto(motionUrl());
+  const theirCycle = other.getByRole("region", { name: "Timeline" }).getByLabel("Cycle time");
+  await expect(theirCycle).toContainText("Cycle 0.6 s", { timeout: 30_000 });
+  // A window that doesn't build opens its chat with this button.
+  await other.getByRole("button", { name: "View detected motion" }).click();
+  const theirs = steps(card(other));
+  const theirMessage = theirs.getByRole("listitem").filter({ hasText: "Faster still" });
+  await theirMessage.hover();
+  await expect(theirMessage.getByRole("button", { name: "Copy" })).toBeVisible();
+  await expect(theirMessage.getByRole("button", { name: "Rewind to here" })).toHaveCount(0);
+
+  await (await menuOf("Faster still")).getByRole("menuitem", { name: "Rewind everything" }).click();
+  await expect(rewound).toBeVisible();
+  await expect(theirs).toContainText(/Rewound to/, { timeout: 10_000 });
+  await expect(theirMessage).toHaveCount(0);
+  await expect(theirCycle).toContainText("Cycle 0.7 s", { timeout: 10_000 });
+  const undo = card(other).getByRole("button", { name: /^Undo rewind to/ });
+  await expect(undo).toHaveCount(0);
+
+  await buildInThisWindow(other);
+  await undo.click();
+  await stepTakes(0.2);
+  await expect(theirCycle).toContainText("Cycle 0.6 s");
+  await expect(theirMessage).toBeVisible();
+  // And back in the first window.
+  await expect(rewound).toHaveCount(0, { timeout: 10_000 });
 });
 
 test("Kinora names parts to see through on a step: its card lists them with the reason, Accept turns them see-through while it plays; with less motion no cursor plays", { tag: ["@motion", "@chat"] }, async ({ page }) => {

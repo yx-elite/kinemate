@@ -8,6 +8,7 @@ import { cn } from "cn";
 import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
 import { z } from "zod";
@@ -25,6 +26,8 @@ import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { useKept } from "@/hooks/use-kept";
 import { afterPaint } from "@/lib/after-paint";
+import { moduleChanged } from "@/lib/module-signals";
+import { same } from "@/hooks/use-new-saved";
 import { byDay, timeText } from "@/lib/when";
 import { api } from "@/lib/api";
 import { windowId } from "@/lib/window-id";
@@ -44,6 +47,7 @@ import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
 import { type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
+import { sayNotRewound } from "./rewind";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
@@ -112,6 +116,9 @@ type Props = {
   onAddMotion?: () => void;
 };
 
+/** What stands in the box: the chips over it and your words. */
+type Box = { chips: readonly Chosen[]; draft: string };
+
 type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
 
 /**
@@ -130,6 +137,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  */
 export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onNewest, handle, clears = 0, names, motion, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
   const { canEdit } = useBuilder();
+  const router = useRouter();
   const run = useRun(workspaceId, moduleId);
   const { followed } = run;
   const tour = useTourHere();
@@ -168,7 +176,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events, undefined, followed.run.id) : undefined), [followed]);
-  const ended = chat?.end !== undefined;
+  const ended = chat?.end !== undefined || chat?.rewound === true;
   const turns = chat?.turns ?? 0;
   const handedIn = chat?.items.filter((item) => item.kind === "proposal").length ?? 0;
   // Read again each time a turn starts, hands in or ends.
@@ -228,9 +236,15 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     if (!followed) return;
     const was = seen.current;
     seen.current = { run: followed.run.id, events: followed.events };
-    if (!was || was.run !== followed.run.id || !onAct) return;
-    for (const act of actsOf(was.events, followed.events.slice(was.events.length), followed.run.id)) onAct(act);
-  }, [followed, onAct]);
+    if (!was || was.run !== followed.run.id) return;
+    const added = followed.events.slice(was.events.length);
+    // A rewind put another machine under this page, and under every other window that shows the chat: all of it is read again.
+    if (added.some((event) => event.type === "rewound" || event.type === "rewind-undone")) {
+      router.refresh();
+      moduleChanged();
+    }
+    if (onAct) for (const act of actsOf(was.events, added, followed.run.id)) onAct(act);
+  }, [followed, onAct, router]);
   /** The change that waits for your Accept, whose preview the timeline shows. */
   const pending = current && chat ? changeWaiting(chat) : undefined;
   useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, hides: pending.hides, tour: pending.tour } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -367,7 +381,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined) return setEarly(draftStore.get());
-    if (sent || (going && !editing) || (!find && !words)) return;
+    if (sent || rewinding || (going && !editing) || (!find && !words)) return;
     // With no AI yet, sending asks for one first. Your words stay in the box.
     if (noAi && !recorded) return setConnecting({});
     const typed = draftStore.get();
@@ -406,6 +420,42 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
         setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
       },
     );
+  };
+  /** Whether a rewind, or its Undo, is on its way. */
+  const [rewinding, setRewinding] = useState(false);
+  /** What stood in the box before each rewind of this page's that put a message back into it, and what then stood there: its Undo puts the first back unless you changed it since. */
+  const boxes = useRef<{ was: Box; now: Box }[]>([]);
+  const boxNow = (): Box => ({ chips: latest.current.chips, draft: draftStore.get() });
+  const fillBox = ({ chips, draft }: Box) => {
+    setChips([...chips]);
+    draftStore.set(draft);
+  };
+  /**
+   * Rewinds the machine to just before the message of turn `turn`, and the chat too unless `keepsChat`: then the message
+   * stands in the box again, with what it was about, over the words that were there. The chat's news shows the rest.
+   */
+  const rewindTo = (turn: number, keepsChat: boolean) => {
+    const item = chat?.items.find((item) => item.kind === "you" && item.turn === turn);
+    if (item?.kind !== "you" || rewinding) return;
+    const earlier = chatRefsOf({ items: before(chat!.items, turn) });
+    setRewinding(true);
+    run
+      .rewind({ turn, keepsChat })
+      .then(() => {
+        if (keepsChat) return;
+        const was = boxNow();
+        const now = withSince({ chips: chosenAgain(item, item.message, [], earlier), draft: item.find ? `/find ${item.message}`.trim() : item.message }, was, earlier);
+        boxes.current.push({ was, now });
+        fillBox(now);
+        focusBox();
+      })
+      .catch(sayNotRewound)
+      .finally(() => setRewinding(false));
+  };
+  const undoRewind = async ({ id, keepsChat }: { id: string; keepsChat: boolean }) => {
+    await run.rewind({ undo: id });
+    const box = keepsChat ? undefined : boxes.current.pop();
+    if (box && same(box.now, boxNow())) fillBox(box.was);
   };
   const known = followed !== undefined;
   const sendEarly = useEffectEvent((words: string) => {
@@ -483,7 +533,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       draft={draftStore}
       busy={going}
       where={where}
-      asks={current && ended ? "followUp" : "first"}
+      asks={current && ended && turns > 0 ? "followUp" : "first"}
       error={startError}
       onSend={() => send(messageOf(draftStore.get()))}
       onStop={run.stop}
@@ -601,10 +651,12 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 proposals={proposals}
                 shown={shown}
                 onShow={showParts}
-                waiting={going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t(current.run.writing ? "chat.status.writing" : "chat.status.thinking") : undefined}
-                onEdit={canEdit && !sent ? (item, message) => send({ message, find: item.find }, item) : undefined}
+                waiting={rewinding && going ? t("chat.rewind.going") : going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t(current.run.writing ? "chat.status.writing" : "chat.status.thinking") : undefined}
+                onEdit={canEdit && !sent && !rewinding ? (item, message) => send({ message, find: item.find }, item) : undefined}
                 unsentEdit={unsentEdit?.chat === current.run.id ? unsentEdit : undefined}
                 onEditLeft={() => setUnsentEdit(undefined)}
+                rewind={canEdit && !sent && !rewinding ? { look: run.rewindLook, go: rewindTo } : undefined}
+                onUndoRewind={canEdit && !sent && !rewinding ? undoRewind : undefined}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}
                 onUndo={canEdit ? (change) => run.undo(change).then((after) => onAct?.({ kind: "motion", key: `undo:${Date.now()}`, after })) : undefined}
@@ -628,8 +680,8 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
             </div>
           )}
           {/* The line under it, how the run stands, brings its own room. */}
-          {asking && open && !playing && <div className={cn("shrink-0 px-2", !(current && chat) && "pb-2")}>{bar("card")}</div>}
-          {current && chat && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
+          {asking && open && !playing && <div className={cn("shrink-0 px-2", !(current && chat && turns > 0) && "pb-2")}>{bar("card")}</div>}
+          {current && chat && turns > 0 && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
         </>
       )}
       {dock && !open && createPortal(docked(), dock)}
@@ -939,6 +991,7 @@ function PastChats({
                 onDone={onDeleted}
               >
                 {t(going ? "chat.past.clear.aboutWorking" : "chat.past.clear.about")}
+                {clearable.some((chat) => chat.rewinds) && <span className="mt-1 block">{t("chat.past.clear.rewinds")}</span>}
               </DeleteButton>
               <span className="ml-auto pr-0.5 text-xs text-muted-foreground tabular-nums">
                 {t("chat.past.count", { count: all.length })} · {totalUsdText(costOfChats(all))}
@@ -1092,6 +1145,7 @@ function DeleteChat({ workspaceId, moduleId, chat, disabled, className, onDelete
       onDone={onDeleted}
     >
       {t("chat.past.delete.about", { chat: title })}
+      {chat.rewinds && <span className="mt-1 block">{t("chat.past.delete.rewinds")}</span>}
     </DeleteButton>
   );
 }

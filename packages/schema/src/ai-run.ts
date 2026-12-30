@@ -579,6 +579,8 @@ export const ProposalFile = z.object({
   proposal: Proposal,
   /** Claude's questions and the engineer's answers. `answer` is null when none came in time. */
   questions: z.array(z.object({ question: z.string().min(1), options: z.array(z.string()), answer: z.string().nullable() })),
+  /** Set on a copy a rewind made, so that proposal `copyOf` waits again: which one waits goes by the newest number. */
+  copyOf: ProposalId.optional(),
 });
 export type ProposalFile = z.infer<typeof ProposalFile>;
 
@@ -631,6 +633,23 @@ export type QuestionSet = z.infer<typeof QuestionSet>;
 export const RecordedTurn = z.object({ seconds: z.number().positive(), events: z.number().int().positive() });
 export type RecordedTurn = z.infer<typeof RecordedTurn>;
 
+/** What names one thing a checkpoint keeps: the SHA-256 of its JSON. */
+const Kept = z.string().regex(/^[0-9a-f]{64}$/);
+
+/**
+ * The machine as it was at one moment of a chat, to rewind to: the STEP file it was on, and what names its
+ * motion (none before a proposal was accepted), its look with the tours, and its placement. The files stand beside
+ * the chat's own, each kept once. `draft` is the proposal of Kinora's that waited for the engineer then.
+ */
+export const Checkpoint = z.object({ revision: RevisionId, motion: Kept.optional(), look: Kept, placement: Kept, draft: ProposalId.optional() });
+export type Checkpoint = z.infer<typeof Checkpoint>;
+
+/** Whether two checkpoints keep the same machine. The draft that waited counts too. */
+export const sameCheckpoint = (a: Checkpoint, b: Checkpoint) => (["revision", "motion", "look", "placement", "draft"] as const).every((part) => a[part] === b[part]);
+
+/** The module's last switch before and after a rewind or its Undo (`mark` in `CurrentFile`): both leave the STEP file, so what named its parts before still does. */
+const switched = { was: z.string().min(1).optional(), mark: z.string().min(1).optional() };
+
 /**
  * One thing that happened in a chat, as the helper tells the page, and as each line of a chat file
  * keeps it. A chat is a list of turns: each starts with a `turn` event (what you sent), then the
@@ -642,8 +661,8 @@ export type RecordedTurn = z.infer<typeof RecordedTurn>;
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. `point` is the machine just before it, to rewind to: a chat from before Kinemate kept those has none. `from` on an edited message, in a chat that holds a rewind: it stands in place of turn `from` (0 is the first of those the chat showed then) and the ones after it. */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional(), point: Checkpoint.optional(), from: z.number().int().min(0).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -697,6 +716,15 @@ export const RunEvent = z.discriminatedUnion("type", [
   z.object({ ...when, type: z.literal("change-end"), id: z.string().min(1), result: z.enum(["applied", "rejected", "failed", "no-answer"]), why: z.string().max(2000).optional(), steps: z.array(ChangedStep).optional(), groups: z.array(ChangedGroup).optional(), shots: z.array(ChangedShot).optional(), hides: ChangedHides.optional(), tourId: TourId.optional(), made: z.array(TourShot).optional(), mark: z.string().min(1).optional() }),
   /** The engineer took back Kinora's changes `ids`, with Undo or Undo all. */
   z.object({ ...when, type: z.literal("undone"), ids: z.array(z.string().min(1)).min(1) }),
+  /**
+   * The engineer rewound to just before the message of turn `turn` (0 is the first of those the chat showed then),
+   * sent at `sentAt`. The machine went from `before` to `to`, and the chat too, unless `keepsChat`. See `shownEvents`.
+   */
+  z.object({ ...when, type: z.literal("rewound"), id: z.string().min(1), turn: z.number().int().min(0), sentAt: when.at, keepsChat: z.boolean(), before: Checkpoint, to: Checkpoint, ...switched }),
+  /** The engineer took back rewind `id`: the machine and the chat are as they were before it. */
+  z.object({ ...when, type: z.literal("rewind-undone"), id: z.string().min(1), ...switched }),
+  /** The rewind, or the Undo of one, whose switch would have been `mark` never reached the machine, as after a crash or on a full disk: it counts for nothing. */
+  z.object({ ...when, type: z.literal("rewind-failed"), mark: z.string().min(1) }),
 ]);
 export type RunEvent = z.infer<typeof RunEvent>;
 
@@ -986,10 +1014,11 @@ export const RunNews = z.object({
 });
 export type RunNews = z.infer<typeof RunNews>;
 
-/** A past chat as the list shows it: its first line, its id, and how its newest turn ended, with the time and cost of all its turns, once it has. */
+/** A past chat as the list shows it: its first line, its id, and how its newest turn ended, with the time and cost of all its turns, once it has. `rewinds`: it shows a rewind, whose Undo goes with the chat. */
 export const ChatListed = ChatHead.omit({ format: true }).extend({
   id: z.string().min(1),
   ended: CostSum.extend({ end: RunEnd, seconds: z.number().nonnegative() }).optional(),
+  rewinds: z.literal(true).optional(),
 });
 export type ChatListed = z.infer<typeof ChatListed>;
 

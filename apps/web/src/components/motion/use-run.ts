@@ -1,6 +1,6 @@
 "use client";
 
-import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, MotionFile, ProposalListed, type RunEvent, RunNews, type SentLine } from "@kinemate/schema";
+import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, MotionFile, ProposalListed, RewindLook, type RunEvent, RunNews, type SentLine } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -117,6 +117,13 @@ export function useRun(workspaceId: string, moduleId: string) {
     decide: (id: string, accept: boolean) => afterEdits(runRoute("/answer"), z.unknown(), { window: windowId(), id, accept }),
     /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion. Refused in words when a step or a shot changed since. */
     undo: (change?: string) => afterEdits(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }) }),
+    /** What a rewind to turn `turn` would do, once your own changes here are saved: they count too. */
+    rewindLook: async (turn: number) => {
+      await editsLanded();
+      return api.get(`${moduleApi(workspaceId, moduleId, `ai/chats/${runId}/rewind`)}?turn=${turn}`, RewindLook);
+    },
+    /** Rewinds the machine to just before turn `turn`, and the chat too unless `keepsChat`, or takes rewind `undo` back. Your own changes here are saved first, so that undo has them. */
+    rewind: (how: { turn: number; keepsChat: boolean } | { undo: string }) => afterEdits(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/rewind`), z.unknown(), { window: windowId(), how }),
   };
 }
 

@@ -1,6 +1,6 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { type Chat, ChatHead, type ChatListed, ModuleFile, nameProblem, RunEvent, sumPrices, WorkspaceFile } from "@kinemate/schema";
+import { type Chat, ChatHead, type ChatListed, lastRewind, ModuleFile, nameProblem, RunEvent, shownEvents, sumPrices, WorkspaceFile } from "@kinemate/schema";
 import { z } from "zod";
 import { ChatNotFoundError, NotAWorkspaceError } from "./errors.ts";
 import { fileCache } from "./fs/file-cache.ts";
@@ -29,9 +29,16 @@ function chatFile(workspaceId: string, moduleId: string, runId: string): string 
   return path.join(chatsFolder(workspaceId, moduleId), `${runId}.jsonl`);
 }
 
+/** Where a chat keeps what it knows on this computer: its events, and `points`, the machine as it was at its messages. Fails with `ChatNotFoundError` for ids that could reach outside. */
+export function chatFiles(workspaceId: string, moduleId: string, runId: string): { events: string; points: string } {
+  const events = chatFile(workspaceId, moduleId, runId);
+  if (!events) throw new ChatNotFoundError();
+  return { events, points: events.replace(/jsonl$/, "points") };
+}
+
 export type ChatWriter = {
-  /** Adds one event at the end of the chat, after every one added before it. */
-  add(event: RunEvent): Promise<void>;
+  /** Adds one event at the end of the chat, after every one added before it. With `flush` it is on the disk once this is done. */
+  add(event: RunEvent, options?: { flush?: boolean }): Promise<void>;
 };
 
 /**
@@ -55,8 +62,8 @@ export function continueChat(workspaceId: string, moduleId: string, runId: strin
 function writer(file: string): ChatWriter {
   let queue = Promise.resolve();
   return {
-    add(event) {
-      const added = queue.then(() => appendJsonLine(file, RunEvent.parse(event)));
+    add(event, options) {
+      const added = queue.then(() => appendJsonLine(file, RunEvent.parse(event), options));
       // One line that failed to land never holds back the ones after it.
       queue = added.catch(() => {});
       return added;
@@ -90,8 +97,9 @@ export async function listChats(workspaceId: string, moduleId: string): Promise<
         const [head, ...events] = await readJsonLines(file, z.unknown());
         const parsed = ChatHead.safeParse(head);
         if (!parsed.success) return undefined;
-        const ended = endedOf(events.flatMap((event) => RunEvent.safeParse(event).data ?? []));
-        return { ...listedHead(id, parsed.data), ...(ended && { ended }) };
+        const happened = events.flatMap((event) => RunEvent.safeParse(event).data ?? []);
+        const ended = endedOf(happened);
+        return { ...listedHead(id, parsed.data, happened), ...(ended && { ended }) };
       });
       return summary ? [summary] : [];
     }),
@@ -107,13 +115,13 @@ export async function readChat(workspaceId: string, moduleId: string, runId: str
   const [head, ...events] = file ? await readJsonLines(file, z.unknown()) : [];
   const parsed = ChatHead.safeParse(head);
   if (!parsed.success) throw new ChatNotFoundError();
-  return { head: listedHead(runId, parsed.data), events: events.flatMap((event) => RunEvent.safeParse(event).data ?? []) };
+  const happened = events.flatMap((event) => RunEvent.safeParse(event).data ?? []);
+  return { head: listedHead(runId, parsed.data, happened), events: happened };
 }
 
-/** Deletes one chat on this computer. Fails with `ChatNotFoundError` when there is none. */
+/** Deletes one chat on this computer, with the machines it kept to rewind to. Fails with `ChatNotFoundError` when there is none. */
 export async function deleteChat(workspaceId: string, moduleId: string, runId: string): Promise<void> {
-  const file = chatFile(workspaceId, moduleId, runId);
-  if (!file) throw new ChatNotFoundError();
+  const { events: file, points } = chatFiles(workspaceId, moduleId, runId);
   try {
     await retryWhileBusy(() => rm(file));
     chatSummaryCache.delete(file);
@@ -121,6 +129,7 @@ export async function deleteChat(workspaceId: string, moduleId: string, runId: s
     if ((error as NodeJS.ErrnoException).code === "ENOENT") throw new ChatNotFoundError();
     throw error;
   }
+  await retryWhileBusy(() => rm(points, { recursive: true, force: true }));
 }
 
 /**
@@ -168,6 +177,9 @@ function endedOf(events: readonly RunEvent[]): ChatListed["ended"] {
   return { end: last.end, seconds: ends.reduce((sum, end) => sum + end.seconds, 0), ...sumPrices(ends) };
 }
 
-function listedHead(id: string, { format: _, ...head }: ChatHead): ChatListed {
-  return { id, ...head };
+/** A chat as the list names it: by its first message, which is another than its first line says once you rewound to that one and sent something else. */
+function listedHead(id: string, { format: _, ...head }: ChatHead, events: readonly RunEvent[]): ChatListed {
+  const shown = shownEvents(events);
+  const first = shown.find((event) => event.type !== "rewound" && event.type !== "undone");
+  return { id, ...head, ...(first?.type === "turn" && { hint: first.message, find: first.find }), ...(lastRewind(shown) && { rewinds: true }) };
 }

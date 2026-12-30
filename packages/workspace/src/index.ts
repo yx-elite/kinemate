@@ -2,6 +2,7 @@ export { addModule } from "./add-module.ts";
 export { renameModule } from "./rename-module.ts";
 export { moveWorkspaceFolder, renameWorkspace } from "./rename-workspace.ts";
 export { aboutModuleNow, chatFolder, type ChatWriter, continueChat, deleteChat, listChats, makeChatFolder, readChat, readModuleChat, removeChatFolder, startChat } from "./chats.ts";
+export { type ChatRef, checkpointNow, readCheckpoint, saveCheckpoint, shareCheckpoints, switchToCheckpoint } from "./checkpoints.ts";
 export { type CacheKind, makeJobFolder, MODEL_FILES, type ModelFileName, openModelFile, publishCache, publishModel, readCache, readCacheText, readPartCounts, readRevision } from "./cache.ts";
 export { createWorkspace } from "./create-workspace.ts";
 export { deleteModule, deleteWorkspace } from "./delete.ts";
