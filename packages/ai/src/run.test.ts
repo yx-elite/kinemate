@@ -92,6 +92,20 @@ describe("the shared run", () => {
     expect(events.filter((event) => event.type === "end")).toHaveLength(1);
   });
 
+  it("no longer says Kinora writes motion once it starts again with a new session", async () => {
+    const said: (boolean | "starts again")[] = [];
+    const { settings } = settingsFor(await runFolder(), { resume: "an-old-session", fresh: "The chat so far.", onWriting: (now) => said.push(now) });
+    const run = await startRunWith(
+      talkOf([
+        ({ working }) => (working({ name: "submit_proposal", kind: "toolbox" }), { ending: Promise.resolve({ end: "failed", message: "The connection broke." }) }),
+        () => (said.push("starts again"), { ending: Promise.resolve({ end: "done" }) }),
+      ]),
+      settings,
+    );
+    await run.ended;
+    expect(said).toEqual([true, false, "starts again"]);
+  });
+
   it("starts no new session when Stop comes while the old one ends", async () => {
     const { settings } = settingsFor(await runFolder(), { resume: "an-old-session", fresh: "The chat so far." });
     let cleaned!: () => void;

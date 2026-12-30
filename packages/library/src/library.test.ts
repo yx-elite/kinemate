@@ -111,6 +111,12 @@ describe("a sample", () => {
     expect(await readdir(path.dirname(sampleFolder(cell())))).toEqual(["2"]);
   });
 
+  it("of an older edition, from a copy of Kinemate with an older list, never takes a newer one away", async () => {
+    await downloadSample(cell());
+    await downloadSample(cell({ edition: 1 }));
+    expect((await readdir(path.dirname(sampleFolder(cell())))).sort()).toEqual(["1", "2"]);
+  });
+
   const nothingLeft = async () => {
     expect(await sampleHere(cell())).toBe(false);
     expect(await readdir(path.dirname(sampleFolder(cell())))).toEqual([]);

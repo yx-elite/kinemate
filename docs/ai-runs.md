@@ -803,12 +803,16 @@ folder of the runs. So a helper only ends the runs of a helper that is gone (`ow
 - **Whose run it is** stands in the folder's name, `run-<helper>-<id>`, from the moment the folder is there. The
   helper's part is 12 random letters and digits, new at each start.
 - **Whether that helper still runs:** each one listens on a local socket of its own, `helpers/<helper>.sock` in the
-  local cache, or a named pipe on Windows. The one that starts knocks: when nobody listens, the helper is gone. The
+  local cache, or a named pipe on Windows. When that path is too long for a socket (over 100 bytes), it is
+  `/tmp/kinemate-<helper>.sock`, never in `TMPDIR`, which can differ from one program to the next. The one that starts knocks: when nobody listens, the helper is gone. The
   system closes a socket the moment its program ends, also after a crash, so a run is closed even when you open
   Kinemate again a second later. A process number can't say this: another program may have it by now.
 - **In doubt it lives.** An answer that doesn't come in 2 seconds, or any other error, leaves the folder for the next start.
+- **A helper that can't listen,** such as when its folder can't be written, still works. Its part of the name starts with
+  `mute`, and a starting helper leaves what it made for a week, because it can't ask. No run goes on that long.
 
-The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`).
+The folders of the geometry jobs (`jobs/job-<helper>-<id>/`) are kept apart the same way (`removeLocalJobFolders`), and so are
+the half downloads of speech models and samples (`<name>.<helper>-<id>.part`, `removeLeftoverParts`).
 
 ## Real runs and the score
 

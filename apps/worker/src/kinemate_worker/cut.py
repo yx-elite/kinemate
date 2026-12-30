@@ -28,7 +28,6 @@ from __future__ import annotations
 
 import os
 import re
-import uuid
 from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
@@ -309,11 +308,10 @@ def _without(text: bytes, dropped: set[int]) -> bytes | None:
 
 def write_cut(links: Links, found: Cut, out: Path) -> int:
     """Writes the cut-out to `out` in one step, so a reader sees all of it or none of it. Gives
-    its size in bytes. A write that fails, such as on a full disk, leaves nothing behind. Cancel
-    stops the worker before it can delete its file, so the helper deletes any ".cutting-" file it
-    finds before the next job (removeUnfinishedSaves in packages/workspace)."""
+    its size in bytes. A write that fails, such as on a full disk, leaves nothing behind. Until it
+    is whole it stands beside the index, in the job's folder."""
     index = links.index
-    temp = out.with_name(f".cutting-{uuid.uuid4().hex}{out.suffix}")
+    temp = index.folder / out.name
     try:
         with index.path.open("rb") as source, temp.open("wb") as target:
             target.write(index.head + b"\n")

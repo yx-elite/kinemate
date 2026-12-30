@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { createWriteStream } from "node:fs";
+import { createReadStream, createWriteStream } from "node:fs";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { Readable, Transform } from "node:stream";
@@ -7,6 +7,8 @@ import { pipeline } from "node:stream/promises";
 import type { ReadableStream as NodeStream } from "node:stream/web";
 import { type Said, say } from "@kinemate/words";
 import { KinemateError } from "./errors.ts";
+import { retryWhileBusy } from "./fs/retry-while-busy.ts";
+import { ownPart } from "./own-folders.ts";
 
 /** A file could not be downloaded, or what came is not the file it should be. */
 export class DownloadError extends KinemateError {
@@ -14,9 +16,6 @@ export class DownloadError extends KinemateError {
     super("DOWNLOAD", said, options);
   }
 }
-
-/** A download on its way ends in this. */
-export const PART = ".part";
 
 export type Download = {
   url: string;
@@ -30,13 +29,25 @@ type DownloadOptions = {
   signal?: AbortSignal;
 };
 
+/** Whether there is a file at `file` with this SHA-256. */
+async function isFile(file: string, sha256: string): Promise<boolean> {
+  const hash = createHash("sha256");
+  try {
+    for await (const chunk of createReadStream(file)) hash.update(chunk as Buffer);
+  } catch {
+    return false;
+  }
+  return hash.digest("hex") === sha256;
+}
+
 /**
- * Downloads a file to `<target>.part`, checks its size and SHA-256 as it comes in, and only then names it
- * `target`. So a file there is always whole: a failed or cancelled download deletes its `.part`, and the old
- * file, if any, stays as it was. One the app was closed in the middle of leaves its `.part` behind.
+ * Downloads a file to a `.part` of its own beside `target` (`ownPart`), checks its size and SHA-256 as it comes in, and
+ * only then names it `target`. So a file there is always whole: a failed or cancelled download deletes its `.part`, and
+ * the old file, if any, stays as it was. One the app was closed in the middle of leaves its `.part` behind, for
+ * `removeLeftoverParts`. Two copies of Kinemate can download the same file at once: the later one takes the place of the first.
  */
 export async function downloadFile({ url, size, sha256 }: Download, target: string, { onProgress, signal }: DownloadOptions = {}): Promise<void> {
-  const part = `${target}${PART}`;
+  const part = await ownPart(target);
   await mkdir(path.dirname(target), { recursive: true });
   try {
     const response = await fetch(url, { signal, redirect: "follow" }).catch((error: unknown) => {
@@ -59,7 +70,10 @@ export async function downloadFile({ url, size, sha256 }: Download, target: stri
     await pipeline(Readable.fromWeb(response.body as unknown as NodeStream<Uint8Array>), watch, createWriteStream(part), { signal });
     if (done !== size) throw new DownloadError(say("errors.download.stoppedShort", { done, size }));
     if (hash.digest("hex") !== sha256) throw wrongFile();
-    await rename(part, target);
+    await retryWhileBusy(() => rename(part, target)).catch(async (error: unknown) => {
+      // Windows never replaces a file in use, such as a model another copy of Kinemate downloaded first and has loaded. It is just as good.
+      if (!(await isFile(target, sha256))) throw error;
+    });
   } finally {
     await rm(part, { force: true });
   }

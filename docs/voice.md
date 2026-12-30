@@ -84,10 +84,12 @@ while the graphics chip gets ready; after that it takes a moment.
 | Nemotron 3.5 | 27 languages, including Arabic, Hindi and Japanese. | Very good | 751 MB | OpenMDW-1.1 |
 
 Each model is one GGUF file on Hugging Face, pinned to one revision in
-`packages/speech/src/catalog.ts`, with its size and SHA-256. A download goes to `<file>.part`, is
+`packages/speech/src/catalog.ts`, with its size and SHA-256. A download goes to `<file>.<helper>-<id>.part`, is
 hashed while it comes in, and is checked for size and hash before it gets its real name. A failed
 or cancelled download deletes its `.part`, so a model file is always whole. When Kinemate is closed in
-the middle of a download, the next start deletes the `.part`. **Delete** lets go of the model if it is
+the middle of a download, the next start deletes the `.part`, but never one of another Kinemate that is
+open: the name says whose it is (see [Two copies of Kinemate](ai-runs.md#if-the-app-closes-mid-run)).
+Two copies can download the same model at once, each into its own `.part`. **Delete** lets go of the model if it is
 loaded, then deletes its folder.
 
 The first model you download, or the first cloud service you set up, is used at once. Each model

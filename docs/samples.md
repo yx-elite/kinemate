@@ -18,8 +18,9 @@ A sample with one of them missing is left out. The helper asks for the list once
 a sample. With no internet it goes on with the list from before. A zip comes over https only. An item of a kind this app
 doesn't know is left out, so later kinds can stand in the same list.
 
-A zip is downloaded and unpacked in `library/samples/<id>/<edition>.part` in the local data folder, which gets its name once
-every file is whole. So a sample is here whole or not at all. A zip with another SHA-256, with more bytes than the list says,
+A zip is downloaded and unpacked in `library/samples/<id>/<edition>.<helper>-<id>.part` in the local data folder, which becomes
+`<edition>` once every file is whole. So a sample is here whole or not at all. When Kinemate starts, it deletes the half ones a closed
+Kinemate left, never those of another copy that is open (see [Two copies of Kinemate](ai-runs.md#if-the-app-closes-mid-run)). A zip with another SHA-256, with more bytes than the list says,
 or with a file that would land outside that folder is refused. A higher edition takes the place of the older one.
 
 The list and the zips are in the releases of [kinemate-library](https://github.com/yx-elite/kinemate-library): one release

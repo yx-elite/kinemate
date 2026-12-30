@@ -11,7 +11,7 @@ export async function register() {
   // A job folder whose helper no longer runs is a leftover, such as from a crash. Another Kinemate that is
   // open keeps its own. Leftovers do no harm, so failing to delete them never stops the helper.
   await removeLocalJobFolders().catch((error: unknown) => console.error("Kinemate couldn't delete old job folders:", error));
-  // No model downloads yet, so a half one is from when the app closed in the middle of it.
+  // The same goes for a half download.
   await Promise.all([removeUnfinishedDownloads(), removeUnfinishedSamples()]).catch((error: unknown) => console.error("Kinemate couldn't delete unfinished downloads:", error));
   // A run folder whose helper no longer runs is from a run the app closed in the middle of.
   await helperRuns()
