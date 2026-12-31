@@ -1,0 +1,6 @@
+© Microsoft Corporation. All rights reserved.
+
+These files are Microsoft's own, unchanged: msvcp140.dll, vcruntime140.dll, vcomp140.dll and others of
+their kind. They are not open source. Microsoft's terms for them:
+https://visualstudio.microsoft.com/license-terms/
+https://learn.microsoft.com/visualstudio/releases/2022/redistribution

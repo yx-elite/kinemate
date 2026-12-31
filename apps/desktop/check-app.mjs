@@ -5,12 +5,13 @@
 //      routes answer; it quits when asked, and on its own when the app is ended by force;
 //   3. the private Python imports every module of the worker and the tool box;
 //   4. a STEP file becomes a 3D model: the private Python processes the test conveyor and the packer
-//      packs it. Only when the test conveyor was built (the private Python's build does that).
+//      packs it. Only when the test conveyor was built (the private Python's build does that);
+//   5. a packed app has the licences of everything in it beside the bundle.
 // With no arguments it checks .cache/bundle with the Electron of this folder. Give a bundle folder and
 // a program to check a packed or installed app: node check-app.mjs <bundle> <Kinemate program>.
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
-import { existsSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
 import path from "node:path";
 import { setTimeout as sleep } from "node:timers/promises";
@@ -124,6 +125,16 @@ if (packs) {
   } finally {
     if (job) rmSync(job, { recursive: true, force: true });
   }
+}
+
+// 5. The licences, in a packed or installed app: the bundle alone has none yet.
+if (process.argv[3]) {
+  const notices = path.join(bundle, "..", "ThirdPartyNotices.txt");
+  const text = existsSync(notices) ? readFileSync(notices, "utf8") : "";
+  const missing = ["Open CASCADE Technology", "FreeImage", "react", "three", "electron-updater", "numpy", "Python", "@fontsource-variable/geist"].filter((name) => !text.includes(`\n  ${name} `));
+  if (missing.length > 0) problems.push(`${notices} ${text ? `does not name ${missing.join(", ")}` : "is missing or empty"}.`);
+  // Electron's own, which the notices point to: beside the bundle on a Mac, beside the program on Windows.
+  for (const file of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) if (![bundle, program].some((place) => existsSync(path.join(path.dirname(place), file)))) problems.push(`${file} is missing.`);
 }
 
 if (problems.length > 0) {

@@ -19,3 +19,10 @@ Lobe Icons (MIT License, Copyright (c) 2023 LobeHub)
   - The colour marks of Antigravity and Gemini CLI, and the AI brand colours
     (apps/web/src/components/provider-mark.tsx, packages/design/src/tokens.ts,
     docs/images/ai/).
+
+lucide-animated (MIT License, Copyright (c) 2024-2026 pqoqubbw)
+  - The animated icons (apps/web/src/components/icons/).
+
+shadcn/ui (MIT License, Copyright (c) 2023 shadcn)
+  - The base of the menus, dialogs, buttons and other parts of the screens
+    (apps/web/src/components/ui/).

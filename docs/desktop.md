@@ -126,6 +126,31 @@ then refuses to open it. So the build compiles all of its Python code ahead, in 
 without reading the source again, and a `sitecustomize.py` tells it never to write what it compiles,
 whichever program starts it.
 
+## The licences it carries
+
+`ThirdPartyNotices.txt` stands beside the bundle, in the app's resources folder. It holds Kinemate's own
+licence and [NOTICE](../NOTICE), a list of everything from others that ships, and the full text of each
+licence once, with the packages it is for over it. `dist` makes it new each time (`build-notices.mjs`), so nobody
+writes it by hand and it never goes into git. Electron and Chromium bring their own files,
+`LICENSE.electron.txt` and `LICENSES.chromium.html`: beside it on a Mac, beside `Kinemate.exe` on Windows.
+
+- **From npm**: every package our own ones depend on, as pnpm installed them. The build melts most of them into a
+  few files, so no folder says which ones ship. A few of the names only help another package and are not in the app.
+  A build tool that leaves something of its own in the app, such as a font, is named in `build-notices.mjs`: add
+  the next one there.
+- **From the private Python**: every package in it, and the Rust ones built into them.
+- **By hand**: `licences/libraries.json`, for libraries that ship inside another package with no licence text,
+  such as those of OpenCascade, VTK, libvips and Python itself. Each has its version, its source and its texts, taken
+  from there. A package with no licence file gets the standard text in `licences/standard`, with its author.
+
+The build stops, and says why, in three cases. The licences we take are in two short lists at the top of `licences.mjs`:
+
+- **A package has no licence we can find.** Look for it at its source, and write it down in `libraries.json`.
+- **A licence is not on the lists.** Add a new permissive one to `ALLOWED`. Any other one is a decision, not
+  a fix: `BY_NAME` allows it for that one package only. Ask first, and never add GPL or AGPL without an exception that allows us to ship it.
+- **`libraries.json` no longer fits**, after an update of OpenCascade, VTK, libvips or numpy. Look at which
+  libraries the new version holds, take their texts from their own sources, and change the versions.
+
 ## Build it
 
 From the repo root, after `pnpm install` and `uv sync`:
@@ -166,7 +191,8 @@ reaching someone's computer:
 2. the helper starts as the app starts it, and the main pages and helper routes answer. It quits
    when asked, and on its own when its app is ended by force;
 3. the private Python imports every module of the worker and the tool box, cut off from the repo;
-4. the test conveyor goes all the way to a 3D model, through the private Python and the packer.
+4. the test conveyor goes all the way to a 3D model, through the private Python and the packer;
+5. a packed or installed app has `ThirdPartyNotices.txt`, with the names that must be in it, and Electron's own two files.
 
 `check-update.mjs` proves an installed app updates itself. It offers the same installer under a
 higher version number from a web server on the same computer, and waits for the app to download it,
