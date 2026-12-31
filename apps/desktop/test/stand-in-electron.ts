@@ -11,6 +11,8 @@ import * as words from "../../../packages/words/src/index.ts";
 const desktop = path.join(import.meta.dirname, "..");
 const load = createRequire(import.meta.url);
 
+type MenuItem = { type?: string; label?: string; enabled?: boolean; click?: () => void };
+
 /** A window that is never drawn. It keeps what the app does with it. */
 class StandInWindow extends EventEmitter {
   /** The address it shows. */
@@ -21,12 +23,16 @@ class StandInWindow extends EventEmitter {
   options: { titleBarStyle?: string; titleBarOverlay?: object; backgroundColor?: string };
   /** What its page heard from the app, such as ["update:ready", "0.2.0"]. */
   heard: unknown[][] = [];
+  /** What a menu did in its page, such as "paste". */
+  edits: string[] = [];
   /** What the app answers when a page asks for a window of its own, as a ⌘-click does. */
   opens: (asked: { url: string }) => { action: string } = () => ({ action: "allow" });
   webContents = Object.assign(new EventEmitter(), {
     setWindowOpenHandler: (answer: StandInWindow["opens"]) => void (this.opens = answer),
     send: (...message: unknown[]) => void this.heard.push(message),
     executeJavaScript: async () => {},
+    // What a menu does with the words in a field.
+    ...Object.fromEntries(["undo", "redo", "cut", "copy", "paste", "selectAll"].map((edit) => [edit, () => void this.edits.push(edit)])),
   });
   constructor(options: StandInWindow["options"]) {
     super();
@@ -111,6 +117,8 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
     outside: [] as string[],
     /** The switches the app gave Chromium before Electron was ready to read them. */
     switches: [] as string[],
+    /** The right-click menus that opened, and where. */
+    menus: [] as { items: MenuItem[]; at: object }[],
   };
   const folder = (name: string) => {
     mkdirSync(path.join(temp, name), { recursive: true });
@@ -151,7 +159,7 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
     dialog: { showErrorBox: (title: string, text: string) => void (seen.box = { title, words: text, log: readFileSync(path.join(folder("logs"), "helper.log"), "utf8") }) },
     shell: { openExternal: (link: string) => void seen.outside.push(link) },
     ipcMain: Object.assign(new EventEmitter(), { handle: (channel: string, answer: (event: object) => unknown) => void answers.set(channel, answer) }),
-    Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({}) },
+    Menu: { setApplicationMenu() {}, buildFromTemplate: (items: MenuItem[]) => ({ popup: (at: object) => void seen.menus.push({ items, at }) }) },
     nativeTheme: new StandInTheme(),
     systemPreferences: { getColor: (name: string) => `the system's ${name}` },
     net: {} as object,

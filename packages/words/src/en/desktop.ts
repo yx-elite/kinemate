@@ -25,6 +25,7 @@ export const desktop = {
     programs: "**Choose** from five AI programs",
   },
   // The menu at the top of a Mac's screen. Take the words Apple itself uses in your language.
+  // The right-click menu of a text field takes its words from here too, also on Windows.
   menu: {
     about: "About Kinemate",
     hide: "Hide Kinemate",

@@ -6,6 +6,7 @@ const { connect, createServer } = require("node:net");
 const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { bundle } = require("./app-files.cjs");
+const { followFields } = require("./field-menu.cjs");
 const { t, useLanguage } = require("./language.cjs");
 const { openStart } = require("./start.cjs");
 const { startUpdates } = require("./updates.cjs");
@@ -192,6 +193,7 @@ async function open(launched) {
   connectWindow(window);
   followTheme(window);
   followWelcome(window);
+  followFields(window);
   const begun = await launched;
   if (!begun) return;
   const { port, child, giveUp } = begun;

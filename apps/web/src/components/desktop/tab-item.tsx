@@ -14,6 +14,7 @@ import { FLUID } from "@/components/reveal";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { modulePageOf } from "@/lib/hrefs";
+import { typing } from "@/lib/shortcuts";
 import type { ModuleTab, TabGroup } from "@/lib/tabs";
 
 /** The icon of each page of a module: a tab wears the one of the page it shows, or comes back to. */
@@ -57,6 +58,8 @@ function Item({ ref, value, last, held, onHold, onPress, onMenu, raised, still, 
         onPress();
       }}
       onContextMenu={(event) => {
+        // While you name a group, its field has the system's own menu.
+        if (typing(event.target)) return;
         event.preventDefault();
         onMenu({ x: event.clientX, y: event.clientY });
       }}

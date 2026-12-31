@@ -1,6 +1,6 @@
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeApp, inDesktopApp as inApp, type WindowState } from "./desktop-app";
-import { ask, freshLine, stillBox, tile } from "./helpers";
+import { ask, freshLine, leftToSystem, stillBox, tile } from "./helpers";
 
 // The desktop app's top row, with the tabs. The app hides the system's title bar and the page draws the
 // row, but never the window's buttons: those are the system's, and no test here can see them. The tests
@@ -283,6 +283,8 @@ test("a group of tabs gets a name, folds away with a click, and is there again a
   const name = row(page).getByLabel("Group name");
   await expect(name).toBeFocused();
   await expect(name).toHaveValue("Line");
+  // A right-click in the field is the system's, for Cut, Copy and Paste, not the group's own menu.
+  expect(await leftToSystem(name)).toBe(true);
   await page.keyboard.type("Pallets");
   await page.keyboard.press("Enter");
   await pick(page, tab(page, "Lift"), "Add to group", "Pallets");

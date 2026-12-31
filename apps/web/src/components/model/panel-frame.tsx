@@ -8,6 +8,7 @@ import { type CSSProperties, type HTMLAttributes, type PointerEvent, type ReactN
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useThumb } from "@/hooks/use-thumb";
 import { EASING_FLUID, lessMotion } from "@/lib/glide";
+import { typing } from "@/lib/shortcuts";
 import { useStored, type ValueStore, valueStore } from "@/lib/value-store";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { useIconHover } from "@/components/animated-icon";
@@ -116,7 +117,8 @@ export function usePanelGrips(panels: Panels, stage: RefObject<HTMLElement | nul
   const grip = (id: PanelId, byName = false): HTMLAttributes<HTMLElement> => ({
     onPointerDown: (event) => take(id, event as PointerEvent<HTMLElement>, byName),
     onContextMenu(event) {
-      if (!panels.docks) return;
+      // A field in the title, such as a shot's, has the system's own menu.
+      if (!panels.docks || typing(event.target)) return;
       event.preventDefault();
       setMenu({ id, at: { x: event.clientX, y: event.clientY } });
     },

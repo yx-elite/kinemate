@@ -265,3 +265,6 @@ export async function heldAnswer(page: Page, url: string): Promise<{ asked: Prom
   });
   return { asked: asked.promise, answer: answered.resolve };
 }
+
+/** Whether the page leaves a right-click here to the system. The desktop app then opens the system's own menu (`field-menu.cjs`). */
+export const leftToSystem = (place: Locator) => place.evaluate((element) => element.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true })));
