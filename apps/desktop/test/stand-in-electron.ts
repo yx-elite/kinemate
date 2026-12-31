@@ -82,6 +82,8 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
     relaunches: 0,
     /** The addresses opened in the person's own browser. */
     outside: [] as string[],
+    /** The switches the app gave Chromium before Electron was ready to read them. */
+    switches: [] as string[],
   };
   const folder = (name: string) => {
     mkdirSync(path.join(temp, name), { recursive: true });
@@ -89,6 +91,7 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
   };
   const app = Object.assign(new EventEmitter(), {
     isPackaged: true,
+    commandLine: { appendSwitch: (name: string) => void seen.switches.push(name) },
     requestSingleInstanceLock: () => true,
     whenReady: async () => {},
     getPath: folder,

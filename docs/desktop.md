@@ -37,6 +37,18 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    every 4 hours (`updates.cjs`). See
    [Updates](#updates).
 
+## The graphics chip
+
+Windows often runs an app on the slow chip of a laptop with two, unless the app asks for the fast one. So on
+Windows `main.cjs` gives Chromium the switch `force_high_performance_gpu` before Electron is ready, and the 3D
+view, ray tracing and the video use the fast chip.
+
+- It costs battery: the fast chip stays awake while Kinemate is open. There is no setting for it.
+- With one chip or none, Chromium ignores the switch. Macs with Apple chips have one, so they don't get it.
+- When the driver of the fast chip keeps failing, Chromium goes on without a graphics chip, not with the slow one. Start
+  Kinemate with `--force_low_power_gpu` to use the slow chip: that switch wins over ours.
+- To see which chip works, look at Task Manager › Performance while a video is made.
+
 ## The start screen
 
 `start.cjs` opens it and `start/` holds its page: a machine at work on a floor grid, the version, the

@@ -126,6 +126,10 @@ async function waitFor(port, child) {
   throw new Error(t("desktop.failed.late"));
 }
 
+// Windows often gives an app the slow chip of a laptop with two, so Kinemate asks for the fast one. Chromium reads this only
+// before Electron is ready, and ignores it on a computer with one chip or none.
+if (process.platform === "win32") app.commandLine.appendSwitch("force_high_performance_gpu");
+
 // One Kinemate at a time: a second start brings the open window to the front instead. One that is
 // quitting has no window left, so Kinemate opens anew once it is gone.
 if (!app.requestSingleInstanceLock()) app.quit();
