@@ -18,6 +18,10 @@ import { Sha256 } from "./revision.ts";
  * 5: a top part or assembly with no name is called "Unnamed", so its path is never empty,
  * a ball screw, a lead screw or a screw conveyor is no fastener, and a part in a big file read
  * piece by piece is never listed twice.
+ *
+ * Raising it takes every machine made before off the screen until someone builds it again, and for good
+ * when its STEP file is gone, so raise it only when the old files are wrong to show. A new fastener rule
+ * is no such change: a part list made before keeps what the old rule said, and both can be compared.
  */
 export const CACHE_RECIPE = 5;
 

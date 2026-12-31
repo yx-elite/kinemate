@@ -531,14 +531,23 @@ what matters. A note at the bottom of the stage says how many hide, with **Show*
 once they show. On a phone it stands under the builder's chip, and steps aside while a part's card
 is open there. Pins, circlips, keys, springs and wall plugs are no fasteners: they stay on screen.
 So do screws and nuts that drive an axis or carry goods, such as a ball screw, a lead screw or a
-screw conveyor.
+screw conveyor, and parts that only have to do with screws, such as a screw hopper.
 
 - The worker decides for each shape while it makes the part list (`fasteners.py`), and writes it in
   `parts.json` as `fastener`. A name with a standard word or number, such as "SHCS", "Washer M6",
   "Sechskantschraube" or "DIN 912", makes it **sure**. A name that says pin, circlip, spring and
   the like makes it none, and so does "Ball Screw", "Lead Screw Nut" or "Screw Conveyor". A "Ball
-  Screw Lock Nut" is still sure. A name decides before the shape is looked at. Any other name is a
-  **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
+  Screw Lock Nut" is still sure. A name decides before the shape is looked at.
+- The last main word of a name counts. "Screw Hopper", "Bolt Bracket" and "Schraubendreher" are none.
+  Sizes, codes and words that only describe a fastener (`DESCRIBES`, such as "Zinc" or "Grade") don't
+  count, and neither does what stands behind a comma or "for" and "with": "Screw M5 x 12 Zinc" and "Slot
+  Nut for Profile 40" are sure, "Bracket for Bolt M8" is none. With a thread size before the last
+  word, as in "Bolt M8 Gearbox", the shape decides. A part longer than 500 mm, or wider than 120 mm on
+  two sides, is never a fastener.
+- A machine keeps what the rule said when it was processed. A newer rule counts for STEP files imported from
+  then on: the cache recipe stays, because raising it takes every machine off the screen until someone builds
+  it. In a machine from before, answer **Fastener: No** on the part's card.
+- Any other name is a **maybe** when the shape looks like a fastener: a round shank of a standard size with a wider
   head on its line, a six-sided block with a hole, or a thin ring, and never bigger than 80 mm.
   Only the sure ones hide. A part whose box is longer than 120 mm is never measured face by face
   (the box can be up to half again bigger than the part). In the shape check, round faces on more
