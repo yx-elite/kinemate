@@ -8,12 +8,13 @@ export const ICON_CANVAS = 1024;
 
 /**
  * Each system's icon. macOS draws its icons on a grid: an 824 px tile in the middle of the canvas,
- * with room round it for a soft shadow. Windows fills the square, and its small sizes (16 to 32 px)
- * need a bigger mark to stay readable.
+ * with room round it for a soft shadow. Windows has no grid, but most of its icons keep a small margin:
+ * a tile that fills the square looks bigger than its neighbours, so ours takes 90% of it. Its small
+ * sizes (16 to 32 px) need a bigger mark than on macOS to stay readable.
  */
 const SYSTEMS: Record<IconSystem, { tile: number; mark: number }> = {
   mac: { tile: 824, mark: 0.74 },
-  windows: { tile: 1024, mark: 0.84 },
+  windows: { tile: 920, mark: 0.8 },
 };
 
 /** How square the macOS tile's corners are: a superellipse, close to Apple's continuous corner. */
@@ -31,12 +32,13 @@ export function appIconSvg(system: IconSystem): string {
   const { tile, mark } = SYSTEMS[system];
   const markSize = tile * mark;
   const at = (ICON_CANVAS - markSize) / 2;
+  const margin = (ICON_CANVAS - tile) / 2;
   const mac = system === "mac";
   const ring = RING[system];
   const shape = (grow: number, attrs: SvgNode["attrs"]): SvgNode =>
     mac
       ? { tag: "path", attrs: { d: superellipse(ICON_CANVAS / 2, tile / 2 - grow), ...attrs } }
-      : { tag: "rect", attrs: { x: grow, y: grow, width: tile - 2 * grow, height: tile - 2 * grow, rx: tile * WINDOWS_CORNER - grow, ...attrs } };
+      : { tag: "rect", attrs: { x: margin + grow, y: margin + grow, width: tile - 2 * grow, height: tile - 2 * grow, rx: tile * WINDOWS_CORNER - grow, ...attrs } };
   return toSvg(
     [
       ...(mac ? [{ tag: "defs", attrs: {}, children: [shadowFilter()] } satisfies SvgNode] : []),
