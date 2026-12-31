@@ -105,7 +105,6 @@ export const timeline = {
     // The scale of seconds over the rows.
     ruler: "Ruler",
     // The playhead is the upright line that shows which moment of the cycle you see.
-    rulerHint: "Click or drag to move the playhead",
     // The cycle time you aim for, on the ruler. `time` is such as "60 s".
     target: "Target {{time}}",
     inSight: "Visible part of the cycle",
@@ -293,7 +292,6 @@ export const timeline = {
     // The button's name, then what it says before and after you approved the step.
     approve: "Approve step",
     approved: "Approved",
-    approveHint: "Approve this step",
     // Why the step is there. `name` is {{agent}} with its colon, in bold.
     why: "{{name}} {{why}}",
     whyName: "{{agent}}:",

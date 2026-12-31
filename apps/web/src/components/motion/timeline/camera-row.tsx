@@ -286,9 +286,9 @@ function CameraRow({ scale, camera, showcase, film, onFindHidden, canEdit, edits
             {cycles > 1 &&
               (cycles <= MOST_CYCLES ? (
                 // What the numbers are stands before them, where it has the room: else it wraps out of sight, before the name is cut. Slim, so it fits the folded row too and nothing moves as the row folds.
-                <span className="-m-0.5 ml-auto flex h-7 min-w-min shrink-[1000] flex-row-reverse flex-wrap items-center gap-x-1.5 gap-y-4 overflow-hidden p-0.5 text-(length:--fs-note) text-muted-foreground" title={t("timeline.camera.cycleHint")}>
+                <span className="-m-0.5 ml-auto flex h-7 min-w-min shrink-[1000] flex-row-reverse flex-wrap items-center gap-x-1.5 gap-y-4 overflow-hidden p-0.5 text-(length:--fs-note) text-muted-foreground">
                   <Segmented size="sm" label={t("timeline.camera.cycles")} value={String(cycle)} onChange={(next) => camera.clock.pickCycle(Number(next))} choices={Array.from({ length: cycles }, (_, at) => ({ value: String(at + 1), label: String(at + 1) }))} className="[&>*]:h-[18px] [&>*]:px-2 [&>*]:text-(length:--fs-note)" />
-                  <span>{t("timeline.camera.cycle")}</span>
+                  <span data-says={t("timeline.camera.cycleHint")}>{t("timeline.camera.cycle")}</span>
                 </span>
               ) : (
                 <Tool label={t("timeline.camera.nextCycle")} render={<Button variant="raised" size="sm" className="ml-auto" onClick={() => camera.clock.pickCycle((cycle % cycles) + 1)} />}>
@@ -319,7 +319,7 @@ function CameraRow({ scale, camera, showcase, film, onFindHidden, canEdit, edits
           }}
         >
           {(bare ? [] : lane.gaps).map(({ from, to }) => (
-            <span key={`gap:${from}`} title={t("timeline.camera.gap")} className="shot-gap absolute inset-y-1 grid place-items-center overflow-hidden" style={{ left: px(from), width: Math.max(0, px(to) - px(from) - SEAM) }}>
+            <span key={`gap:${from}`} role="img" aria-label={t("timeline.camera.gap")} data-says={t("timeline.camera.gap")} data-says-side="bottom" className="shot-gap absolute inset-y-1 grid place-items-center overflow-hidden" style={{ left: px(from), width: Math.max(0, px(to) - px(from) - SEAM) }}>
               {px(to) - px(from) > 28 && <ChevronsRight aria-hidden size={14} />}
             </span>
           ))}
@@ -352,7 +352,7 @@ function CameraRow({ scale, camera, showcase, film, onFindHidden, canEdit, edits
             const Icon = WAY_ICONS[way.way];
             const wayIn = { way: wayInOf(way.way).label };
             return (
-              <button key={`chip:${way.id}`} type="button" aria-label={t("timeline.camera.wayInNow", wayIn)} title={t(way.skips ? "timeline.camera.waySkips" : "timeline.camera.wayNext", wayIn)} aria-haspopup="menu" aria-expanded={menu?.of === "way" && menu.id === way.id} onClick={(event) => onMenu({ of: "way", id: way.id, at: event.currentTarget })} className="seam-chip absolute top-3 z-[3] grid size-5 place-items-center" style={{ left: px((way.from + way.to) / 2) - 10 }}>
+              <button key={`chip:${way.id}`} type="button" aria-label={t("timeline.camera.wayInNow", wayIn)} data-says-side="bottom" data-says={t(way.skips ? "timeline.camera.waySkips" : "timeline.camera.wayNext", wayIn)} aria-haspopup="menu" aria-expanded={menu?.of === "way" && menu.id === way.id} onClick={(event) => onMenu({ of: "way", id: way.id, at: event.currentTarget })} className="seam-chip absolute top-3 z-[3] grid size-5 place-items-center" style={{ left: px((way.from + way.to) / 2) - 10 }}>
                 <Icon aria-hidden size={12} />
               </button>
             );
@@ -429,7 +429,9 @@ function ShotBlock({ bar: { shot, n, from, to, starts, ends, covered }, left, wi
       type="button"
       data-guide={covered || ghost ? undefined : "shot"}
       aria-label={said}
-      title={said}
+      // The bar and the ruler say the rest. What it hides or changes shows nowhere else in words.
+      data-says={covered || ghost ? said : shot.title}
+      data-says-side="bottom"
       aria-pressed={camera.chosenShot === shot}
       data-running={running || undefined}
       data-ghost={ghost || undefined}

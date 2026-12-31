@@ -343,7 +343,6 @@
     },
     "voice": {
       "speak": "说话",
-      "speakKeys": "说话（{{keys}}）",
       "pickModel": "先在“{{page}}”中选择一个语音模型。",
       "page": "设置 › 语音",
       "writing": "正在转写…",
@@ -433,7 +432,6 @@
     "tool": {
       "done": "完成",
       "failed": "失败",
-      "show": "{{what}}：在 3D 中显示",
       "sentBack": "Kinemate 发现错误，{{agent}} 正在更正。",
       "why": "原因",
       "hideWhy": "收起"
@@ -565,7 +563,6 @@
       "add": "添加",
       "addAll": "全部添加",
       "added": "已添加",
-      "show": "在 3D 中显示“{{view}}”",
       "addOne": "将“{{view}}”添加到已保存的视图",
       "takeOut": "将“{{view}}”从已保存的视图中移除",
       "nothingShows": "“{{view}}”中的零件目前都未显示。",
@@ -586,7 +583,6 @@
       "replay": "回放",
       "stopReplay": "停止",
       "continue": "继续",
-      "continueAbout": "继续此对话",
       "busyElsewhere": "{{agent}} 正在另一个对话中工作",
       "clear": {
         "name": "清除历史记录",
@@ -909,7 +905,6 @@
     "modules_other": "{{count}} 个模块",
     "steps_other": "{{count}} 个步骤",
     "shots_other": "{{count}} 个镜头",
-    "movingGroups_other": "{{count}} 个运动组",
     "groups_other": "{{count}} 组",
     "runs_other": "{{count}} 次运行",
     "tokens_other": "{{tokens}} token"
@@ -1704,8 +1699,6 @@
       "motion": "运动",
       "shot": "镜头",
       "chat": "对话",
-      "open": "展开{{panel}}",
-      "fold": "收起{{panel}}",
       "foldThis": "收起面板",
       "leftNames": "左侧面板",
       "rightNames": "右侧面板",
@@ -2872,7 +2865,6 @@
       "ok": "OK",
       "okHint": "已批准",
       "ruler": "标尺",
-      "rulerHint": "点击或拖动来移动播放头",
       "target": "目标 {{time}}",
       "inSight": "当前可见的循环区段",
       "zoomOut": "缩小",
@@ -3024,7 +3016,6 @@
       "speedInfo": "设为 0 时，每个物料用整段运行时间到达工位。",
       "approve": "批准步骤",
       "approved": "已批准",
-      "approveHint": "批准此步骤",
       "why": "{{name}}{{why}}",
       "whyName": "{{agent}}：",
       "seeThrough": {

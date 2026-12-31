@@ -42,7 +42,7 @@ test("a new workspace is still there after a restart, and opens from the list", 
   await dialog(page).getByLabel("Name").fill("Test Line");
   // Its folder shows the name as you type, and the foot says where it goes, with the whole path when you point at it.
   await expect(dialog(page).getByText("Test Line", { exact: true })).toBeVisible();
-  await expect(dialog(page).getByTitle(parent, { exact: true })).toContainText("Saved in");
+  await expect(dialog(page).locator(`[data-says=${JSON.stringify(parent)}]`)).toContainText("Saved in");
   await dialog(page).getByRole("button", { name: "Create workspace" }).click();
 
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
@@ -308,7 +308,7 @@ test("Settings sets the default folder and clears the recent list", { tag: ["@ho
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 
   await main(page).getByRole("button", { name: "New workspace" }).click();
-  await expect(dialog(page).getByTitle(elsewhere, { exact: true })).toContainText("Saved in");
+  await expect(dialog(page).locator(`[data-says=${JSON.stringify(elsewhere)}]`)).toContainText("Saved in");
 });
 
 test("New workspace turns to the folders and back, and keeps the name", { tag: ["@home"] }, async ({ page }) => {
@@ -325,9 +325,9 @@ test("New workspace turns to the folders and back, and keeps the name", { tag: [
   await dialog(page).getByRole("button", { name: "Change" }).click();
   await dialog(page).getByRole("group", { name: "Folders" }).getByRole("button", { name: "Elsewhere" }).click();
   // The foot names the folder you are in.
-  await expect(dialog(page).getByTitle(elsewhere, { exact: true })).toHaveText("Elsewhere");
+  await expect(dialog(page).locator(`[data-says=${JSON.stringify(elsewhere)}]`)).toHaveText("Elsewhere");
   await dialog(page).getByRole("button", { name: "Use this folder" }).click();
-  await expect(dialog(page).getByText(/^Saved in/)).toHaveAttribute("title", elsewhere);
+  await expect(dialog(page).getByText(/^Saved in/)).toHaveAttribute("data-says", elsewhere);
   await dialog(page).getByRole("button", { name: "Create workspace" }).click();
   await expect(main(page).getByRole("heading", { name: "Line 9" })).toBeVisible();
   expect(await onDisk(path.join(elsewhere, "Line 9.kinemate", "workspace.json"))).toBe(true);

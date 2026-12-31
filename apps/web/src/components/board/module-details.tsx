@@ -48,7 +48,7 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
   return (
     <div className="flex h-full flex-col">
       <div className="flex h-band shrink-0 items-center gap-2 pr-2.5 pl-4">
-        <h2 title={module.name} className="min-w-0 flex-1 truncate font-heading text-[15px] font-semibold tracking-tight">
+        <h2 data-says={module.name} className="min-w-0 flex-1 truncate font-heading text-[15px] font-semibold tracking-tight">
           {module.name}
         </h2>
         <span className="flex items-center gap-0.5">
@@ -77,7 +77,7 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
             )}
             {module.cycle === null ? (
               // A button that can't be pressed says nothing to the pointer, so the box round it says why.
-              <span title={noMotionText(module)} className="flex *:flex-1">
+              <span data-says={noMotionText(module)} className="flex *:flex-1">
                 <ActionButton icon={RouteIcon} variant="raised" disabled>
                   {t("pages.motion")}
                 </ActionButton>
@@ -150,7 +150,7 @@ function Facts({ module, machine }: { module: ModuleCard; machine: MachineNow | 
       {facts.map(({ name, value }) => (
         <div key={name} className="flex gap-4">
           <dt className="shrink-0 text-muted-foreground">{name}</dt>
-          <dd title={value} className="min-w-0 flex-1 truncate text-right font-medium tabular-nums">
+          <dd data-says={value} className="min-w-0 flex-1 truncate text-right font-medium tabular-nums">
             {value ?? <Skel at={0} className="ml-auto inline-block h-3 w-16" />}
           </dd>
         </div>
@@ -185,7 +185,7 @@ function Line({ id, title, faint, at, tag }: { id: string; title: string; faint?
   return (
     <li className="flex h-7.5 items-center gap-2.5 text-[13px]">
       <span className="w-9 shrink-0 text-muted-foreground tabular-nums">{id}</span>
-      <span title={title} className={cn("min-w-0 truncate", faint && "text-muted-foreground")}>
+      <span data-says={title} className={cn("min-w-0 truncate", faint && "text-muted-foreground")}>
         {title}
       </span>
       {tag}
@@ -199,7 +199,7 @@ function Location({ workspace, moduleId }: { workspace: BoardWorkspace; moduleId
   const { path, start, end } = moduleFolder(workspace, moduleId);
   return (
     <div className="track flex h-8 items-center gap-1 pr-0.5 pl-2.5">
-      <code title={path} className="flex min-w-0 flex-1 font-mono text-[11.5px]">
+      <code data-says={path} className="flex min-w-0 flex-1 font-mono text-[11.5px]">
         <span className="min-w-6 truncate text-muted-foreground">{start}</span>
         <span className="max-w-[78%] shrink-0 truncate">{end}</span>
       </code>

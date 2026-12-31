@@ -40,7 +40,7 @@ function Names({ rows }: { rows: HiddenRow[] }) {
     <div className="ml-26 flex flex-col pt-0.5 pb-1.5 text-xs text-muted-foreground">
       <div role="list" aria-label={t("share.leaveOut.name")}>
         {(all ? rows : rows.slice(0, LISTED)).map(({ key, label, amount }) => (
-          <div key={key} role="listitem" title={label} className="flex h-6 items-center gap-2">
+          <div key={key} role="listitem" aria-label={label} data-says={label} className="flex h-6 items-center gap-2">
             <span className="min-w-0 flex-1 truncate">{label}</span>
             <span className="shrink-0 tabular-nums">{amount}</span>
           </div>

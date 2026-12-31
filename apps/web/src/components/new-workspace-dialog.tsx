@@ -74,7 +74,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                     most={NAME_MAX}
                   />
                   <div className="-mt-1 flex min-h-7 min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span title={parent} className="truncate">
+                    <span data-says={parent} className="truncate">
                       {parent === undefined ? t("shell.newWorkspace.findingFolder") : parent ? t("shell.newWorkspace.savedIn", { folder: shortPath(parent) }) : t("shell.newWorkspace.noFolder")}
                     </span>
                     {/* Pulled out by its padding, so its word ends where the field does. */}

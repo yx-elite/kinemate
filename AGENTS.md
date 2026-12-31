@@ -471,7 +471,9 @@ truth files say what moves and where each pin is; the score can't score them yet
       its places by `data-guide` on the page: keep that mark when you change a screen. A place that is a
       whole area, not a button, wears `guide-area`, so its ring is round too. See `docs/samples.md`.
     - `tip`: tooltips, through `<Tip>` in `components/tip.tsx`. A button with only an icon always has one, never the browser's
-      `title`.
+      `title`: a lint rule fails on it. A name that may be cut off, and a row of a long list, takes `data-says="..."` instead
+      (`components/says.tsx`): all of them share one tooltip, so a row costs nothing, and it shows only when it says more than
+      the screen does. While a menu is open only its own rows have a tooltip, beside the menu.
     - `keys`: the keys of a shortcut, through `<Keys>`: plain muted signs in the main font, with no box,
       ring or fill, the same in a menu row, a tooltip, a sentence and the shortcuts panel. On a tooltip
       they take the tooltip's own muted words. A Mac's signs (⌘ ⌃ ⌥ ⇧) are drawn as icons, never

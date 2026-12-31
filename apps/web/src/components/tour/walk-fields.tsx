@@ -69,7 +69,7 @@ export function WalkFields({ camera: line, walk: { camera, way, spots }, showcas
                 <span className="grid w-[22px] shrink-0 place-items-center">
                   <TriangleAlert aria-hidden size={14} className="text-bad" />
                 </span>
-                <span className="min-w-0 flex-1 truncate" title={line.spotWords(spot)}>
+                <span className="min-w-0 flex-1 truncate" data-says={line.spotWords(spot)}>
                   {line.spotWords(spot)}
                 </span>
                 <Button variant="link" size="sm" className="px-0 text-(length:--fs-row)" onClick={() => line.lookThrough(spot.paths)}>

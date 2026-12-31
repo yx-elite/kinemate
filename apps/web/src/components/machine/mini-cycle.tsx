@@ -103,8 +103,7 @@ export function MiniCycle({ motion, ref, words, short, runs = true, paused, onPa
       )}
       <div role="img" aria-label={t("machine.cycle.picture", { cycle: secondsText(cycle) })} className="mini-cycle">
         {lanes.map(({ id, name, hue, path }) => (
-          <svg key={id} data-hue={hue} viewBox="0 0 1000 1" preserveAspectRatio="none">
-            <title>{name}</title>
+          <svg key={id} data-says={name} data-hue={hue} viewBox="0 0 1000 1" preserveAspectRatio="none">
             <path d={path} />
           </svg>
         ))}

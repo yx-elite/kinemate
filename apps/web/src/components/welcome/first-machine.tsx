@@ -141,7 +141,7 @@ export function machineView(machine: FirstMachine, sample: ReturnType<typeof use
 function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachine }) {
   return (
     <p className="mt-3 flex h-7 items-center justify-center text-[13px] text-muted-foreground">
-      <span className="truncate" title={parent}>
+      <span className="truncate" data-says={parent}>
         {parent ? t("shell.newWorkspace.savedIn", { folder: folderName(parent) }) : t("shell.newWorkspace.noFolder")}
       </span>
       <AppDialog

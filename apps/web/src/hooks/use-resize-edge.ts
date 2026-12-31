@@ -57,7 +57,7 @@ export function useResizeEdge({ label, width, least, most, onWidth, onReset, sid
       "aria-valuemax": most,
       "aria-valuenow": width,
       "data-active": dragging || undefined,
-      title: t("common.resizeEdge"),
+      "data-says": t("common.resizeEdge"),
       onPointerDown(event: PointerEvent<HTMLElement>) {
         // No text gets selected while the edge moves.
         event.preventDefault();

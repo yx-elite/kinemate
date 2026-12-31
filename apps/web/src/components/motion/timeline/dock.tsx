@@ -585,14 +585,14 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
         {!phone && <Segmented size="sm" label={t("timeline.dock.view")} value={camera.mode} onChange={camera.setMode} onAgain={() => camera.setMode(camera.mode)} choices={views()} className="mx-1 shrink-0 *:px-2 *:text-(length:--fs-row)" />}
         <div className="@container/note min-w-0 flex-1 px-1.5 text-(length:--fs-note) text-muted-foreground @max-[1060px]/bar:invisible">
           {/* Gone where only its first letters would fit. */}
-          <p className="truncate @max-[72px]/note:invisible">
+          <p data-says={phone || playing ? undefined : note.join(" · ")} className="truncate @max-[72px]/note:invisible">
             {phone ? null : playing ? (
               <span data-on="" className="flex items-center gap-2 text-foreground tabular-nums">
                 <Wave />
                 {player.phase.running.size === 0 ? t("timeline.dock.waiting") : t("timeline.dock.moving", { count: player.phase.running.size })}
               </span>
             ) : (
-              <span title={note.join(" · ")} className="tabular-nums">
+              <span className="tabular-nums">
                 {note.map((piece, at) => (
                   <Fragment key={at}>
                     {at > 0 && " · "}

@@ -155,14 +155,14 @@ export function StepCard({
         <Icon aria-hidden size={14} className="mt-[7px] shrink-0" />
         <div className="min-w-0 flex-1 pt-[5px]">
           <div className="flex items-center gap-0.5">
-            <h2 title={name} className="min-w-0 truncate text-(length:--fs-name) leading-4.5 font-semibold">
+            <h2 data-says={name} className="min-w-0 truncate text-(length:--fs-name) leading-4.5 font-semibold">
               {name}
             </h2>
             {!why && <span className="-my-1">{help}</span>}
           </div>
           {why && (
             <div className="flex items-start gap-0.5 text-muted-foreground">
-              <p title={why} className="line-clamp-2 min-w-0 leading-4.5">
+              <p data-says={why} className="line-clamp-2 min-w-0 leading-4.5">
                 {why}
               </p>
               <span className="-my-px">{help}</span>
@@ -338,7 +338,7 @@ export function StepCard({
               data-guide={step.approved ? undefined : "approve"}
               aria-pressed={step.approved !== undefined}
               aria-label={t("timeline.step.approve")}
-              title={step.approved ? approvedText(step.approved.by) : t("timeline.step.approveHint")}
+              data-says={step.approved && approvedText(step.approved.by)}
               className="flex-1"
               onClick={() => onApprove(!step.approved)}
             >
@@ -377,7 +377,7 @@ function StartedStep({ motion, timing, words, step, onChoose }: { motion: Motion
   const does = words.does(step, moveFrom(motion, timing.times, step.id));
   return (
     <li>
-      <button type="button" title={t("timeline.about", { name, says: does })} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">
+      <button type="button" data-says={t("timeline.about", { name, says: does })} disabled={!onChoose} onClick={() => onChoose?.(step)} className="card-row flex h-6.5 w-full items-center gap-2 px-1.5 text-left">
         <Icon aria-hidden size={12} className="shrink-0" />
         <span className="max-w-[60%] shrink-0 truncate font-medium">{name}</span>
         <span className="min-w-0 flex-1 truncate text-muted-foreground">{shortWhy(step) ?? does}</span>
@@ -414,7 +414,7 @@ function SeeThroughList({ glass, onGlass }: { glass: StepSeeThrough; onGlass?: (
       </p>
       <ul className="pane flex flex-col px-2.5 py-1.5 leading-5">
         {glass.parts.map((path) => (
-          <li key={path} title={path} className="truncate">
+          <li key={path} data-says={path} className="truncate">
             {partName(path)}
           </li>
         ))}
@@ -446,7 +446,7 @@ export function PickMenu({ label, value, options, disabled, onChange, className 
     <DropdownMenu>
       <DropdownMenuTrigger disabled={disabled} aria-label={label} className={cn("field group flex h-7 w-44 shrink-0 items-center gap-1.5 px-2 text-left transition-shadow disabled:opacity-50", className)}>
         {Icon && <Icon aria-hidden size={13} className="shrink-0" />}
-        <span title={chosen?.label ?? value} className="min-w-0 flex-1 truncate">
+        <span data-says={chosen?.label ?? value} className="min-w-0 flex-1 truncate">
           {chosen?.label ?? value}
         </span>
         <ChevronDown aria-hidden size={14} className={cn("shrink-0 text-muted-foreground transition-transform group-aria-expanded:rotate-180", GLIDE)} />

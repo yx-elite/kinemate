@@ -172,7 +172,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         return /[a-z]{2}/i.test(words.replace(/\S*(?:[\d/\\]|\.\w)\S*/g, " ").replace(same, " "));
       };
       for (const labelled of [element, ...element.querySelectorAll("*")]) {
-        for (const name of ["aria-label", "title", "placeholder", "alt"]) {
+        for (const name of ["aria-label", "title", "data-says", "data-tip", "placeholder", "alt"]) {
           const text = labelled.getAttribute(name)?.trim();
           if (text && missed(text)) missing.add(`${name}: ${text}`);
         }
@@ -185,7 +185,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
         if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
         if (missed(text)) missing.add(text);
         // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
-        if (!/^\[[^/\\]*\]$/.test(text) || [parent.closest("[title]")?.getAttribute("title"), parent.closest("[data-tip]")?.getAttribute("data-tip")].some((whole) => whole?.includes(text))) continue;
+        if (!/^\[[^/\\]*\]$/.test(text) || ["data-says", "data-tip"].map((name) => parent.closest(`[${name}]`)?.getAttribute(name)).some((whole) => whole?.includes(text))) continue;
         const range = document.createRange();
         range.selectNodeContents(node);
         const { right } = range.getBoundingClientRect();

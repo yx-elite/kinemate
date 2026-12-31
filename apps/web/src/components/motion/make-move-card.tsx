@@ -304,7 +304,7 @@ export function MakeMoveCard({ draft, edited, measured, nameOf, onChange, onKind
               <div className="-mt-1 flex flex-col text-(length:--fs-note)">
                 <ul aria-label={t("chat.move.partsName")} className="flex flex-col">
                   {draft.parts.map((path) => (
-                    <li key={path} title={path} className="flex h-7 items-center gap-2">
+                    <li key={path} data-says={path} className="flex h-7 items-center gap-2">
                       <span className="min-w-0 flex-1 truncate">{nameOf(path)}</span>
                       <Button variant="quiet" size="icon-sm" aria-label={t("chat.move.takeOut", { part: nameOf(path) })} onClick={() => onRemove(path)} className="-mr-1.5">
                         <X size={14} />

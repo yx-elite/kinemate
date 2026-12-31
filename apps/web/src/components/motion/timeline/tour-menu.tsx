@@ -93,7 +93,7 @@ export function TourMenu({ showcase, film, onFindHidden, canEdit, edits, onAddCy
     <>
       <DropdownMenu>
         {/* Its words stand where those of the rows under it do. */}
-        <DropdownMenuTrigger render={<Button ref={button} variant="quiet" size="sm" title={name} aria-label={t("shell.chosen", { label: t("timeline.camera.tours"), choice: name })} className="group -ml-2.5 min-w-0 shrink gap-0.5 pr-1 pl-1.5 text-(length:--fs-note) font-semibold text-foreground" />}>
+        <DropdownMenuTrigger render={<Button ref={button} variant="quiet" size="sm" data-says={name} aria-label={t("shell.chosen", { label: t("timeline.camera.tours"), choice: name })} className="group -ml-2.5 min-w-0 shrink gap-0.5 pr-1 pl-1.5 text-(length:--fs-note) font-semibold text-foreground" />}>
           <span className="truncate">{name}</span>
           <ChevronDown aria-hidden className="size-3 text-muted-foreground transition-transform duration-200 group-aria-expanded:rotate-180" />
         </DropdownMenuTrigger>
@@ -103,7 +103,7 @@ export function TourMenu({ showcase, film, onFindHidden, canEdit, edits, onAddCy
             {all.map((one, at) => (
               <DropdownMenuCheckItem key={one.id} value={one.id} detail={facts(one)}>
                 <Clapperboard aria-hidden />
-                <span title={tourName(one)} className="truncate">
+                <span data-says={tourName(one)} className="truncate">
                   {tourName(one)}
                 </span>
                 {at === 0 && all.length > 1 && <Tag>{t("timeline.camera.main")}</Tag>}

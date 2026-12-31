@@ -92,7 +92,7 @@ function Tiles({ groups, broken }: { groups: ModuleGroup[]; broken: BrokenModule
                 <BrokenNote newer={newer} />
               </span>
             </span>
-            <h3 title={problem} className="mt-1 flex h-8 items-center px-2 text-[13px] font-semibold tracking-tight">
+            <h3 data-says={problem} className="mt-1 flex h-8 items-center px-2 text-[13px] font-semibold tracking-tight">
               <span className="truncate">{folder}</span>
             </h3>
           </article>

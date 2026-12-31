@@ -10,6 +10,7 @@ import { CODE_FIELD } from "@/components/code-field";
 import { FootNote, SplitSheet } from "@/components/app-dialog";
 import { ErrorNote } from "@/components/error-note";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { DialogFooter } from "@/components/ui/dialog";
@@ -131,9 +132,11 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = t
             void go(typed);
           }}
         >
-          <Button type="button" variant="raised" size="icon-sm" disabled={!listing?.parent} onClick={() => go(listing?.parent ?? undefined)} aria-label={t("shell.folders.up")} title={t("shell.folders.up")}>
-            <ArrowUp />
-          </Button>
+          <Tip label={t("shell.folders.up")}>
+            <Button type="button" variant="raised" size="icon-sm" disabled={!listing?.parent} onClick={() => go(listing?.parent ?? undefined)} aria-label={t("shell.folders.up")}>
+              <ArrowUp />
+            </Button>
+          </Tip>
           <Input
             ref={pathBox}
             onBlur={() => requestAnimationFrame(showPathEnd)}
@@ -161,7 +164,7 @@ export function FolderBrowser({ title, description, mode, start, cancelLabel = t
         {target && (
           <FootNote>
             <Folder aria-hidden className="size-3.5 shrink-0" />
-            <span title={target} className="truncate">
+            <span data-says={target} className="truncate">
               {folderName(target)}
             </span>
           </FootNote>

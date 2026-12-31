@@ -185,9 +185,7 @@ export function MaterialsSettings({ materials, onChange, found, selected, select
                           <span className="ml-1.5 hidden text-[11px] text-muted-foreground uppercase group-hover:inline group-focus-visible:inline tabular-nums">{entry.colour}</span>
                         </span>
                         {choice && (
-                          <span title={t("look.materials.changed")} className="size-1.5 shrink-0 rounded-full bg-foreground">
-                            <span className="sr-only">{t("look.materials.changed")}</span>
-                          </span>
+                          <span role="img" aria-label={t("look.materials.changed")} data-says={t("look.materials.changed")} className="size-1.5 shrink-0 rounded-full bg-foreground" />
                         )}
                         <Tag className="shrink-0 tabular-nums">
                           <span className="sr-only">{t("counts.parts", { count: entry.parts })}</span>

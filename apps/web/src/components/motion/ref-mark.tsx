@@ -36,7 +36,7 @@ export function RefMark({ n }: { n: number }) {
   return (
     <button
       type="button"
-      title={ref.words}
+      data-says={ref.words}
       aria-label={`${n}: ${ref.words}`}
       disabled={!onGo}
       onPointerEnter={() => onLit?.(n)}

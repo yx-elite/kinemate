@@ -288,7 +288,7 @@ function Progress({ shots, index, numbered = false }: { shots: readonly TourShot
   return (
     <ol aria-label={t("tour.shots")} className="flex min-w-0 flex-1 items-center gap-1.5">
       {shots.map((shot, at) => (
-        <li key={shot.id} aria-current={at === index ? "step" : undefined} className="flex min-w-0 flex-1 items-center gap-1.5" title={shot.title}>
+        <li key={shot.id} aria-label={shot.title} aria-current={at === index ? "step" : undefined} className="flex min-w-0 flex-1 items-center gap-1.5" data-says={shot.title}>
           {numbered && <span className={cn("text-[10.5px] tabular-nums", at === index ? "text-paper" : "text-paper/50")}>{at + 1}</span>}
           <Line done={at < index} on={at === index} at={at} className="flex-1" />
         </li>

@@ -65,7 +65,7 @@ test("saves a version with a note, shows it on the row, and refuses a note that 
   await twoVersions(page, "  Before the gripper change  ");
 
   await expect(rows(page).first()).toContainText("v002");
-  await expect(rows(page).first().getByTitle("Before the gripper change")).toBeVisible();
+  await expect(rows(page).first().locator('[data-says="Before the gripper change"]')).toBeVisible();
   await expect(rows(page).last()).toContainText("No note");
   expect(JSON.parse(await readFile(path.join(versionsFolder(), "v002", "note.json"), "utf8"))).toEqual({ format: 1, note: "Before the gripper change" });
   expect(await readdir(path.join(versionsFolder(), "v001"))).not.toContain("note.json");
@@ -91,7 +91,7 @@ test("saves a version with a note, shows it on the row, and refuses a note that 
   await noteBox(page).fill(long);
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved as v003")).toBeVisible();
-  const shown = rows(page).first().getByTitle(long);
+  const shown = rows(page).first().locator(`[data-says="${long}"]`);
   await expect(shown).toBeVisible();
   expect((await shown.boundingBox())!.height).toBeLessThan(24);
 });
@@ -177,7 +177,7 @@ test("on the 3D stage the builder's card saves a version with a note, and the Ov
   await toOverview(page);
   await expect(rows(page)).toHaveCount(1);
   await expect(rows(page).first()).toContainText("v001");
-  await expect(rows(page).first().getByTitle("Before the gripper change")).toBeVisible();
+  await expect(rows(page).first().locator('[data-says="Before the gripper change"]')).toBeVisible();
 });
 
 test("the save keys never open the browser's box: one says Kinemate saves by itself, the other opens the note's card while you build", { tag: ["@versions", "@model"] }, async ({ page }) => {
@@ -358,7 +358,7 @@ test("the Versions page writes, changes and removes a version's note", { tag: ["
   await page.keyboard.press("Enter");
   await expect(page.getByText("Saved the note of v001")).toBeVisible();
   await expect(dialog).toHaveCount(0);
-  await expect(pageRows(page).last().getByTitle("First import")).toBeVisible();
+  await expect(pageRows(page).last().locator('[data-says="First import"]')).toBeVisible();
   expect(await moduleFile("versions", "v001", "note.json")).toEqual({ format: 1, note: "First import" });
 
   // The box opens with the note, and an empty box removes it.
@@ -459,7 +459,16 @@ test("the module's name is the switch that says what the stage shows, and leads 
   await expect(switchRow(page, "v002")).toHaveAttribute("aria-current", "true");
   await expect(switchRow(page, "v002")).toContainText("Before the gripper change");
   // Who saved it shows when you point at the row.
-  await expect(switchRow(page, "v002")).toHaveAttribute("title", /rev02 · Engineer A/);
+  await expect(switchRow(page, "v002")).toHaveAttribute("data-says", /rev02 · Engineer A/);
+  // It stands beside the menu, never on its rows, and nothing else has a tip while the menu is open.
+  const tip = page.locator("[data-slot=tooltip-content]");
+  await expect(tip).toHaveCount(0);
+  await switchRow(page, "v002").hover();
+  await expect(tip).toContainText("rev02 · Engineer A");
+  const menuBox = (await switchMenu(page).boundingBox())!;
+  await expect.poll(async () => (await tip.boundingBox())!.x).toBeGreaterThanOrEqual(menuBox.x + menuBox.width);
+  // No page wears the browser's own tips.
+  await expect(page.locator("[title]:not(iframe), svg title")).toHaveCount(0);
   await expect(switchRow(page, "v001")).toContainText("No note");
   await expect(switchMenu(page).getByRole("menuitem", { name: "Save version…" })).toBeVisible();
 
@@ -599,7 +608,7 @@ test("Stop building asks first when there are changes no version keeps: save and
   await expect(page.getByText("Saved as v001", { exact: true })).toBeVisible();
   await expect(stopDialog(page)).toHaveCount(0);
   await expect(startBuilding(page)).toBeVisible();
-  await expect(rows(page).first().getByTitle("Belt done")).toBeVisible();
+  await expect(rows(page).first().locator('[data-says="Belt done"]')).toBeVisible();
 
   // v001 keeps the module as it is: Stop stops at once.
   await startBuilding(page).click();

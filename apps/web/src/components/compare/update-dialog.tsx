@@ -93,7 +93,7 @@ function Line({ icon, aside, children }: { icon: ReactNode; aside?: string; chil
       <span aria-hidden className="grid h-5 place-items-center self-start">
         {icon}
       </span>
-      <span title={children} className="truncate font-medium">
+      <span data-says={children} className="truncate font-medium">
         {children}
       </span>
       {aside && (
