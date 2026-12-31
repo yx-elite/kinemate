@@ -106,7 +106,7 @@ It writes `test-conveyor.step` to `.cache/test-machines/`.
 
 ## AI providers
 
-Kinora runs on the AI you already have. Kinemate needs no account and adds no cost of its own.
+Kinora runs on the AI you already have. The app needs no account and adds no cost of its own.
 
 | Provider | Connect with |
 | --- | --- |
