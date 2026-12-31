@@ -1011,7 +1011,8 @@ hand and never by Kinora, so they follow every change of the cycle.
   (`arrows`), with Undo, and the preview takes it as `arrowChoices`.
 - **Labels** name each belt, each group that moves on its own and each station, as small tags in
   the pins' colours (`createLabels()` in `pins.ts`, the same marker layer as the pins). A label that
-  would cover another steps up above it.
+  would cover another steps up above it, and a thin line leads back to its point. So does a pin that would
+  cover another pin.
 
 `createMotionArrows()` in `motion-arrows.ts` draws the arrows. The blue is `stageArrow` in
 `@kinemate/design`, the one place besides the view cube that uses blue. Under **Display** on the
@@ -1089,6 +1090,17 @@ red for removed (`stageCompare` in `@kinemate/design`).
 - The four sums over the list are switches. One leaves its colour to its own kind (`only`), and the list shows
   only that kind. A question always stays: it waits for an answer.
 - **Hide** beside the unchanged parts takes them out of the view (`hidesSame`).
+
+### Its numbers and tags
+
+A question has a number on its parts, and a change a small tag such as "Removed" (`pins.ts`). Two of them never
+lie on each other, also when both mark the same place:
+
+- The tags come first, then the numbers. One that would cover another steps straight up, just over it, and a
+  thin line leads back to its point, behind what it passed. With no room above it steps down (`stepUp`).
+- All marks of one picture share one list of taken places (`taken` of `draw`), and so do the two halves of the slider.
+- It stays away until it has 8 px of room, so it never flickers while the view turns. The step is a short glide in
+  CSS, so the 3D view draws nothing more for it. There is no glide when the computer asks for less motion.
 
 ### Its dimensions
 
