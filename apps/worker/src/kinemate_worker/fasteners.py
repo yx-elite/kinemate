@@ -3,18 +3,21 @@
 A part's name decides first. A standard word or number ("SHCS", "Washer M6", "DIN 912") makes it
 a sure fastener, and a word for something else ("pin", "circlip", "spring") makes it none, however
 it looks. Pins, keys, springs and the like stay on screen, and so do the screws and nuts that drive
-an axis, such as a ball screw. A part whose name says neither is a maybe when its shape looks like
-one: a round shank of a standard size with a wider head on the same centre line, a six-sided block
-with a hole, or a thin ring. A maybe stays on screen until the builder says. Tried on a real machine
-of 9,292 parts: no name was wrong, and half the maybes were fittings, a silencer and a shaft, which
-is why the shape alone never hides a part.
+an axis, such as a ball screw. The last main word says what a part is: a "Screw Hopper" is a hopper,
+and a "Hopper Screw M5 Zinc" is a screw. A part far too big is none, whatever its name.
+
+A part whose name doesn't settle it is a maybe when its shape looks like a fastener: a round shank
+of a standard size with a wider head on the same centre line, a six-sided block with a hole, or a
+thin ring. A maybe stays on screen until the builder says. Tried on a real machine of 9,292 parts:
+no name was wrong, and half the maybes were fittings, a silencer and a shaft, which is why the shape
+alone never hides a part.
 """
 
 from __future__ import annotations
 
 import math
 import re
-from collections.abc import Iterator
+from collections.abc import Iterator, Sequence
 from typing import Literal
 
 import numpy as np
@@ -29,11 +32,12 @@ Fastener = Literal["sure", "maybe"]
 
 # ISO metric thread sizes, in mm.
 METRIC = (1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 36)
-# Words and standards for screws, bolts, nuts and washers, in English and German, where words join
-# ("Sechskantschraube"). "FW", "SW" and "LW" are flat, spring and lock washers; "NAT_" starts a
-# nut's name in one library.
+# In German, words join ("Sechskantschraube").
+GERMAN_WORDS = re.compile(r"SCHRAUBE|MUTTER|UNTERLEGSCHEIBE", re.IGNORECASE)
+# Words and standards for screws, bolts, nuts and washers. "FW", "SW" and "LW" are flat, spring and
+# lock washers; "NAT_" starts a nut's name in one library.
 FASTENER_WORDS = re.compile(
-    r"\b(SHCS|BHCS|FHCS|SSS|SCREWS?|BOLTS?|NUTS?|WASHERS?|FW|SW|LW)\b|SCHRAUBE|MUTTER|UNTERLEGSCHEIBE"
+    r"\b(SHCS|BHCS|FHCS|SSS|SCREWS?|BOLTS?|NUTS?|WASHERS?|FW|SW|LW)\b"
     r"|\bHEX(AGON)?\s*(HEAD|SOCKET|BOLT|NUT)|SCREW_|NUT[-_]|[-_]NUT\b|^NAT_"
     r"|\bISO\s*(4762|4014|4017|4032|4035|7380|10642|7045|7046|7089|7090|7091|7092|7093|10511|10673)\b"
     r"|\bDIN\s*(912|931|933|7984|7991|7985|965|966|934|985|439|125|9021|433|6798|127|913|914|916)\b",
@@ -58,6 +62,37 @@ DRIVE_WORDS = re.compile(
     r"|KUGEL(GEWINDE|UMLAUF)[^\W_]*MUTTER|TRAPEZGEWINDEMUTTER|SPINDELMUTTER|SCHRAUBENF(Ö|OE)RDERER",
     re.IGNORECASE,
 )
+# Parts of a name that each say what the part is, such as "1234.567 - FHCS - SS - M4X12".
+FIELDS = re.compile(r"\s-|-\s")
+# What stands behind one of these is not the part, but what it is for or comes with: "Bracket for
+# Hex Bolt M8", "Cover (screws M5)".
+ASIDES = re.compile(
+    r"[,;()]|\bW/|\b(WITH|WTH|FOR|TO|OF|FROM|USED|COMES?|SUPPLIED|MIT|FÜR|FUER)\b", re.IGNORECASE
+)
+# Words behind a fastener's name that only describe it: its form, size, finish or material, and what
+# a design program adds. "ED" at the end does too, such as "plated" and "slotted", but not "feed".
+DESCRIBES = re.compile(
+    r"\b([^\W\d_]{2,}[^\W\d_E]ED|(INNEN)?SECHSKANT|VERZINKT|(EDEL)?STAHL"
+    r"|CAP(?=\s+SOCKET)|FLANGE(?=\s+(HEAD|HEX))|(?<=HEX )(FLANGE|DRIVE)"
+    r"|HEX|HEXAGON(AL)?|HEADS?|SOCKET|BUTTON|PAN|FLAT|ROUND|SQUARE|OVAL|DOME|CHEESE|TRUSS|CSK"
+    r"|COUNTERSINK|PHILLIPS|POZIDRIV|TORX|ALLEN|INTERNAL|EXTERNAL|TOOTH|SELF|TAPPING|DRILLING|EYE|WING"
+    r"|LOCK|LOCKING|NYLOCK?|PLAIN|THREAD|FULL|PARTIAL|LONG|SHORT|LOW|HIGH|THIN|THICK|HEAVY|LIGHT|LARGE"
+    r"|SMALL|WIDE|NARROW|LEFT|RIGHT|HAND|TOP|BOTTOM|UPPER|LOWER|FRONT|REAR|INNER|OUTER"
+    r"|GRADE|CLASS|TYPE|STYLE|FORM|SIZE|SERIES|LENGTH|METRIC|COARSE|FINE|PITCH|STANDARD|ANSI|ASME|JIS"
+    r"|UNC|UNF|DIN|ISO|STAINLESS|STEEL|SST|INOX|ALLOY|ZINC|OXIDE|NICKEL|CHROME|BRASS|BRONZE|COPPER"
+    r"|ALUMINI?UM|TITANIUM|NYLON|PLASTIC|RUBBER|PTFE|PEEK|POM|BLACK|BLUE|YELLOW|WHITE|RED|GREEN|GR[EA]Y"
+    r"|SILVER|COPY|MIRROR|DEFAULT|REV|ASSEMBLY|ASSY|SET|KIT|PCS|QTY|STEP|STP|IPT|PRT|SLDPRT)\b",
+    re.IGNORECASE,
+)
+# A word that says what a part is. Shorter ones are codes and small words, such as "SS" and "LH",
+# and so is anything with a digit in it, such as "M5x12".
+WORD = re.compile(r"\b[A-ZÀ-Ý]{3,}\b", re.IGNORECASE)
+# A thread size, such as "M8", "#4" or "1/4".
+THREAD = re.compile(r"\bM\s?\d|#\d|\b\d+/\d", re.IGNORECASE)
+# No fastener is as big as this, in mm, whatever its name. A bolt can be long, but only a very big
+# washer is wide on two sides.
+LONGEST = 500
+WIDEST = 120
 # A part longer or wider than this, in mm, is never a fastener by its shape alone.
 LARGEST = 80
 # A box from the exact surfaces' control points can be this much bigger than the part.
@@ -71,18 +106,52 @@ SAME_LINE = 0.05
 MOST_LINES = 16
 
 
-def fastener(name: str, shape: TopoDS_Shape, size: float) -> Fastener | None:
+def fastener(name: str, shape: TopoDS_Shape, sides: Sequence[float]) -> Fastener | None:
     """Whether the part `name` with `shape` is a fastener: "sure" by its name, "maybe" by its
-    shape, or None. `size` is the longest side of its box, in mm: a bigger part is never measured
-    face by face, which keeps a big machine quick."""
+    shape, or None. `sides` are those of its box, in mm: a big part is never measured face by face,
+    which keeps a big machine quick."""
     if OTHER_WORDS.search(name):
         return None
-    rest = DRIVE_WORDS.sub(" ", name)
-    if FASTENER_WORDS.search(rest):
-        return "sure"
-    if rest != name:
+    _, wide, size = sorted(sides)
+    if size > LONGEST or wide > WIDEST:
         return None
-    return "maybe" if size <= LOOSE_BOX * LARGEST and looks_like_fastener(shape) else None
+    rest = DRIVE_WORDS.sub(" ", name)
+    named = FASTENER_WORDS.search(rest) or GERMAN_WORDS.search(rest)
+    if not named and rest != name:
+        return None
+    says = {_says(field) for field in FIELDS.split(rest)} if named else set()
+    if "fastener" in says:
+        return "sure"
+    if size > LOOSE_BOX * LARGEST or not looks_like_fastener(shape):
+        return None
+    return "sure" if "sized" in says else "maybe"
+
+
+def _says(field: str) -> Literal["fastener", "sized", "other"] | None:
+    """What one field of a name says the part is: a fastener, something else, or nothing. "sized" is
+    a fastener's name and thread size with another word behind them, such as "Bolt M8 Gearbox":
+    where the bolt goes, or a gearbox."""
+    start = 0
+    for aside in [*ASIDES.finditer(field), None]:
+        said = field[start : aside.start() if aside else None]
+        start = aside.end() if aside else start
+        german = GERMAN_WORDS.search(said)
+        if german:
+            # The end of a joined word says what it is: a "Schraubendreher" is a screwdriver. A word
+            # that stands apart only describes the screw, or says where it goes.
+            return "other" if re.match(r"[^\W\d_]{3}", said[german.end() :]) else "fastener"
+        found = [match.end() for match in FASTENER_WORDS.finditer(said)]
+        behind = said[found[-1] :] if found else said
+        behind = DESCRIBES.sub(" ", behind.replace("_", " "))
+        other = WORD.search(behind)
+        if found:
+            size = THREAD.search(behind)
+            if not other:
+                return "fastener"
+            return "sized" if size and size.start() < other.start() else "other"
+        if other:
+            return "other"
+    return None
 
 
 def looks_like_fastener(shape: TopoDS_Shape) -> bool:

@@ -127,7 +127,7 @@ def part_list(
             low, high = measured[key].box
             shapes[_key(key)] = {
                 **_shape(name, measured[key], first.node.Style),
-                "fastener": fastener(name, shape, float((high - low).max())),
+                "fastener": fastener(name, shape, tuple(high - low)),
             }
         if time.monotonic() - said >= COUNT_EVERY or done == len(found.first):
             on_count(done, len(found.first))
