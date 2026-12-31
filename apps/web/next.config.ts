@@ -8,6 +8,9 @@ const nextConfig: NextConfig = {
   ...(desktop && { output: "standalone", outputFileTracingRoot: path.join(import.meta.dirname, "..", "..") }),
   experimental: {
     agentFeedback: true,
+    // The desktop app never writes into itself: a new file there breaks its signature on a Mac. Next.js
+    // would keep answers such as /icon.svg beside its own files. Now it keeps them in memory only.
+    ...(desktop && { isrFlushToDisk: false }),
   },
   reactCompiler: true,
   // Another website can't show the app inside its own page and catch your clicks. The Share window

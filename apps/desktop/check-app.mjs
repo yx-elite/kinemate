@@ -6,10 +6,12 @@
 //   3. the private Python imports every module of the worker and the tool box;
 //   4. a STEP file becomes a 3D model: the private Python processes the test conveyor and the packer
 //      packs it. Only when the test conveyor was built (the private Python's build does that);
-//   5. a packed app has the licences of everything in it beside the bundle.
+//   5. a packed app has the licences of everything in it beside the bundle;
+//   6. none of this changed a file of the bundle, and a signed Mac app still has a valid signature.
 // With no arguments it checks .cache/bundle with the Electron of this folder. Give a bundle folder and
 // a program to check a packed or installed app: node check-app.mjs <bundle> <Kinemate program>.
-import { execFileSync, spawn } from "node:child_process";
+import { execFileSync, spawn, spawnSync } from "node:child_process";
+import { createHash } from "node:crypto";
 import { once } from "node:events";
 import { existsSync, readdirSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { createRequire } from "node:module";
@@ -22,8 +24,11 @@ const program = process.argv[3] ? path.resolve(process.argv[3]) : (await import(
 const asNode = { ...process.env, ELECTRON_RUN_AS_NODE: "1" };
 const web = path.join(bundle, "web");
 const port = 3219;
-const pages = ["/", "/settings/ai", "/api/provider", "/api/workspaces"];
+// The icon is an answer that Next.js keeps on disk unless it is told not to.
+const pages = ["/", "/settings/ai", "/brand", "/icon.svg", "/api/provider", "/api/workspaces"];
 const problems = [];
+const before = fingerprints();
+const sealed = signatureHolds();
 
 // 1. Native files. A .node file loads with require; the speech library loads through koffi.
 const files = readdirSync(web, { recursive: true }).map((file) => path.join(web, file));
@@ -137,11 +142,35 @@ if (process.argv[3]) {
   for (const file of ["LICENSE.electron.txt", "LICENSES.chromium.html"]) if (![bundle, program].some((place) => existsSync(path.join(path.dirname(place), file)))) problems.push(`${file} is missing.`);
 }
 
+// 6. The app as it was: a file written into it breaks a Mac app's signature, and macOS then refuses to open it.
+const after = fingerprints();
+const changed = [...new Set([...before.keys(), ...after.keys()])].filter((file) => before.get(file) !== after.get(file));
+if (changed.length > 0) problems.push(`Running the app changed its own files:\n${changed.join("\n")}`);
+if (sealed && !signatureHolds()) problems.push("Running the app broke its signature.");
+
 if (problems.length > 0) {
   console.error(`The desktop app's bundle is broken (${bundle}):\n\n${problems.join("\n\n")}`);
   process.exit(1);
 }
-console.log(`The bundle works: ${natives.length + speech.length} native files load, ${pages.join(", ")} answer, the helper quits when asked and when its app is gone${existsSync(python) ? ", the private Python imports every module" : ""}${packs ? ", the test conveyor becomes a 3D model" : ""}.`);
+console.log(`The bundle works: ${natives.length + speech.length} native files load, ${pages.join(", ")} answer, the helper quits when asked and when its app is gone${existsSync(python) ? ", the private Python imports every module" : ""}${packs ? ", the test conveyor becomes a 3D model" : ""}, no file of it changed${sealed ? ", the signature still holds" : ""}.`);
+
+/** Everything in the bundle by its path, each file with a hash of what it holds. */
+function fingerprints() {
+  const all = readdirSync(bundle, { recursive: true, withFileTypes: true });
+  return new Map(
+    all.map((entry) => {
+      const file = path.join(entry.parentPath, entry.name);
+      return [path.relative(bundle, file), entry.isFile() ? createHash("sha256").update(readFileSync(file)).digest("hex") : "not a file"];
+    }),
+  );
+}
+
+/** Whether the Mac app around the bundle has a valid signature. Never for a bundle alone or an unsigned app. */
+function signatureHolds() {
+  const app = path.join(bundle, "..", "..", "..");
+  if (process.platform !== "darwin" || !app.endsWith(".app")) return false;
+  return spawnSync("codesign", ["--verify", "--deep", "--strict", app]).status === 0;
+}
 
 // Asks the helper at this port every half second until it answers. Fails when `child` stops first.
 async function waitForHelper(child, at) {
