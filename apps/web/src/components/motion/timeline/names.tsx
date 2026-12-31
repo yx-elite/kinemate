@@ -32,10 +32,11 @@ export const RowName = memo(function RowName({ row, top, sizes, out, on, over, n
   const Icon = KIND_ICONS[row.kind];
   return (
     <li
+      aria-label={row.name}
       data-row={row.id}
       data-over={over || undefined}
       data-out={out || undefined}
-      title={follows ? t("timeline.row.turnsWith", { belt: follows }) : row.short && row.name}
+      data-says={follows ? t("timeline.row.turnsWith", { belt: follows }) : row.name}
       className={cn("tl-line tl-over flex items-center border-b pr-1.5 pl-3 text-(length:--fs-row)", row.steps.length === 0 && "text-muted-foreground")}
       style={place(top, sizes.row)}
     >

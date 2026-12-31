@@ -32,7 +32,7 @@ export function SelectMenu<V extends string>({ label, value, options, onChange, 
             ) : (
               <Fragment key={option.value}>
                 <DropdownMenuCheckItem value={option.value} detail={option.detail} disabled={option.disabled}>
-                  <span title={option.label} className="min-w-0 flex-1 truncate">
+                  <span data-says={option.label} className="min-w-0 flex-1 truncate">
                     {option.label}
                   </span>
                 </DropdownMenuCheckItem>

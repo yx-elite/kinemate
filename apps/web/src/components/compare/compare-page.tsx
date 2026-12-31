@@ -433,7 +433,7 @@ function NameBar({ bar, docked, left, width, workspaceId, module, children }: { 
         <ArrowLeftIcon ref={ref} size={16} />
       </Tool>
       {!docked && <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border max-md:hidden" />}
-      <h1 title={module.name} className="min-w-0 truncate pr-2.5 pl-1 max-md:hidden text-(length:--fs-title) font-semibold tracking-[-0.01em]">
+      <h1 data-says={module.name} className="min-w-0 truncate pr-2.5 pl-1 max-md:hidden text-(length:--fs-title) font-semibold tracking-[-0.01em]">
         {module.name}
       </h1>
       {children}

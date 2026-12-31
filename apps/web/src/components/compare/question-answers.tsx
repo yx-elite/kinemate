@@ -83,7 +83,7 @@ function WhichParts({ question, answer, disabled, onAnswer }: Asked & { question
     <ul className="flex flex-col gap-3">
       {question.old.map((path, at) => (
         <li key={path} className="flex flex-col gap-1">
-          <span title={path} className="truncate text-(length:--fs-row) text-muted-foreground">
+          <span data-says={path} className="truncate text-(length:--fs-row) text-muted-foreground">
             {nameOf(path)}
           </span>
           <SelectMenu wide label={nameOf(path)} value={now[at] ?? ""} options={options} disabled={disabled} onChange={(next) => onAnswer(now.map((was, index) => (index === at ? next || null : was)), false)} />

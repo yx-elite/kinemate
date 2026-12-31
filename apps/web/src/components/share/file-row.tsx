@@ -73,10 +73,10 @@ const endOf = (folder: string) => folder.split(/[\\/]/).slice(-2).join("/");
 export const FileSaved = ({ file: { file, folder, bytes } }: { file: SharedFile }) => (
   <div role="status" className="flex h-8 items-center gap-2 text-[13px]">
     <File aria-hidden className="size-4 shrink-0 text-muted-foreground" />
-    <span title={file} className="min-w-0 truncate font-medium">
+    <span data-says={file} className="min-w-0 truncate font-medium">
       {file}
     </span>
-    <code title={folder} className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground max-sm:hidden">
+    <code data-says={folder} className="min-w-0 flex-1 truncate font-mono text-xs text-muted-foreground max-sm:hidden">
       {endOf(folder)}
     </code>
     <StatusDot state="ok" className="ml-auto shrink-0 text-xs text-muted-foreground tabular-nums">

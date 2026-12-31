@@ -95,8 +95,6 @@ export const chat = {
   // To talk instead of typing.
   voice: {
     speak: "Speak",
-    // `keys` are the keys to press, such as "⌃⇧Space".
-    speakKeys: "Speak ({{keys}})",
     // `page` is the text below, as a link.
     pickModel: "Pick a speech model in {{page}} first.",
     page: "Settings › Voice",
@@ -209,7 +207,6 @@ export const chat = {
   tool: {
     done: "Done",
     failed: "Failed",
-    show: "{{what}}: show in 3D",
     // Kinemate checks what {{agent}} hands in. This one had a mistake, so {{agent}} got it back.
     sentBack: "Kinemate found an error. {{agent}} is correcting it.",
     // Buttons that show and hide what the mistake was.
@@ -374,7 +371,6 @@ export const chat = {
     add: "Add",
     addAll: "Add all",
     added: "Added",
-    show: "Show “{{view}}” in 3D",
     addOne: "Add “{{view}}” to saved views",
     takeOut: "Remove “{{view}}” from saved views",
     // The person hid all parts of the view.
@@ -403,7 +399,6 @@ export const chat = {
     stopReplay: "Stop",
     // To write more in this chat.
     continue: "Continue",
-    continueAbout: "Continue this chat",
     busyElsewhere: "{{agent}} is working in another chat",
     clear: {
       name: "Clear history",

@@ -12,6 +12,7 @@ import { type Speed, speedText, usePlayer } from "@/components/motion/timeline/u
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
+import { Says } from "@/components/says";
 import { TooltipProvider } from "@/components/ui/tooltip";
 import { useDark } from "@/hooks/use-dark";
 import { useFullScreen } from "@/hooks/use-full-screen";
@@ -57,6 +58,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
   const lines = backdrop.style && ({ "--line-stage": backdrop.dark ? "var(--line-on-dark)" : "var(--line-on-light)" } as CSSProperties);
   return (
     <TooltipProvider delay={400}>
+      <Says />
       <main style={backdrop.style} className="stage-floor fixed inset-0 overflow-clip">
         {/* The grid waits while the machine opens, and goes as it comes: the 3D view draws its own. */}
         {grid && <div aria-hidden style={lines} className={cn("stage-grid absolute inset-0 transition-opacity duration-500", ready && "opacity-0")} />}

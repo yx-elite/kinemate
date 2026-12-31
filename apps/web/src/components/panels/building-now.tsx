@@ -22,7 +22,7 @@ export function BuildingNow({ names }: { names: ReadonlyMap<string, string> }) {
         const stopped = builder.state === "not-responding";
         const sign = signs((place) => place.workspace === id && place.module === builder.moduleId);
         return (
-          <Link key={`${id}/${builder.moduleId}`} href={moduleHref(id, builder.moduleId)} title={withSign(t("shell.moduleIn", { module: builder.module, workspace }), sign)} className={panelRow}>
+          <Link key={`${id}/${builder.moduleId}`} href={moduleHref(id, builder.moduleId)} data-says={withSign(t("shell.moduleIn", { module: builder.module, workspace }), sign)} className={panelRow}>
             <BuilderFace builder={builder} size="size-4.5" className="-ml-px [--face-edge:var(--km-bg)]" />
             <span className="min-w-0 flex-1 truncate">{builder.module}</span>
             <SignSlot sign={sign} />

@@ -6,6 +6,7 @@ import type { ComponentProps } from "react";
 import { toast } from "sonner";
 import { AppDialog } from "@/components/app-dialog";
 import { DeleteForm } from "@/components/delete-form";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 
 type Props = Omit<ComponentProps<typeof DeleteForm>, "onDelete" | "submitLabel"> & {
@@ -31,21 +32,13 @@ type Props = Omit<ComponentProps<typeof DeleteForm>, "onDelete" | "submitLabel">
  * button does it. Delete buttons inside a "..." menu are a `danger` item with the same dialog.
  */
 export function DeleteButton({ label, words, submitLabel = label, disabled, className, onDelete, done, onDone, ...form }: Props) {
+  const button = (
+    <Button variant="quiet" size={words ? "sm" : "icon-sm"} aria-label={words ? undefined : label} disabled={disabled} className={cn("hover:text-bad aria-expanded:text-bad", className)}>
+      {words ? label : <Trash2 />}
+    </Button>
+  );
   return (
-    <AppDialog
-      trigger={
-        <Button
-          variant="quiet"
-          size={words ? "sm" : "icon-sm"}
-          aria-label={words ? undefined : label}
-          title={words ? undefined : label}
-          disabled={disabled}
-          className={cn("hover:text-bad aria-expanded:text-bad", className)}
-        >
-          {words ? label : <Trash2 />}
-        </Button>
-      }
-    >
+    <AppDialog trigger={words ? button : <Tip label={label}>{button}</Tip>}>
       {(close) => (
         <DeleteForm
           {...form}

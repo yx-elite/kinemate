@@ -34,7 +34,7 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
   const some = <Row,>(rows: Row[], before: number) => rows.slice(0, Math.max(0, drawn - before));
   const row = (key: string, icon: ReactNode, name: string, detail: string, paths: string[], sure: string) => (
     <li key={key} className="row-lazy flex h-7 items-center">
-      <Button variant="quiet" size="sm" aria-pressed={shown === key} title={name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5 text-(length:--fs-row)" onClick={() => onShow({ key, paths })}>
+      <Button variant="quiet" size="sm" aria-pressed={shown === key} data-says={name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5 text-(length:--fs-row)" onClick={() => onShow({ key, paths })}>
         <span className="shrink-0 text-foreground">{icon}</span>
         <span className="truncate text-foreground">{name}</span>
         {sure !== "high" && <Tag className="shrink-0">{t(sure === "low" ? "chat.found.unsure" : "chat.found.fairlySure")}</Tag>}
@@ -71,7 +71,7 @@ export function ProposalView({ proposal: listed, shown, onShow }: { proposal: Pr
         <Section title={t("chat.found.cycle")} count={cycle.length} ordered>
           {some(cycle, belts.length + groups.length + stations.length).map((step, at) => {
             return (
-              <li key={step.id} title={step.why} className="row-lazy flex min-h-7 items-baseline gap-2 px-1.5 py-1.5 text-(length:--fs-row) leading-4.5">
+              <li key={step.id} data-says={step.why} className="row-lazy flex min-h-7 items-baseline gap-2 px-1.5 py-1.5 text-(length:--fs-row) leading-4.5">
                 <span className="shrink-0 text-right text-muted-foreground tabular-nums" style={{ minWidth: `${Math.max(2, String(cycle.length).length)}ch` }}>
                   {at + 1}
                 </span>

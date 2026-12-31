@@ -1,5 +1,6 @@
 "use client";
 
+import { Tip } from "@/components/tip";
 import { tourPlaying } from "@/components/tour/tour-meta";
 import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
@@ -593,19 +594,27 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
           <h2 className={CARD_TITLE}>{t("chat.title")}</h2>
           {(going || sent) && <WorkingMark />}
           <div className="ml-auto flex items-center gap-1.5">
-            <Button variant="quiet" size="icon-sm" aria-label={t("chat.follow")} title={t("chat.follow")} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
-              <Crosshair size={16} />
-            </Button>
-            <Button variant="quiet" size="icon-sm" aria-label={t("chat.seeThrough")} title={t("chat.seeThrough")} aria-pressed={see} onClick={() => keepSee(see ? "off" : "on")}>
-              <ScanEye size={16} />
-            </Button>
-            <Button variant="quiet" size="icon-sm" aria-label={t("chat.past.title")} title={t("chat.past.here")} aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
-              <History size={16} />
-            </Button>
-            {canEdit && current && ended && !sent && (
-              <Button variant="quiet" size="icon-sm" aria-label={t("chat.new")} title={t("chat.new")} onClick={newChat}>
-                <SquarePen size={16} />
+            <Tip label={t("chat.follow")}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("chat.follow")} aria-pressed={follow} onClick={() => keepFollow(follow ? "off" : "on")}>
+                <Crosshair size={16} />
               </Button>
+            </Tip>
+            <Tip label={t("chat.seeThrough")}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("chat.seeThrough")} aria-pressed={see} onClick={() => keepSee(see ? "off" : "on")}>
+                <ScanEye size={16} />
+              </Button>
+            </Tip>
+            <Tip label={t("chat.past.here")}>
+              <Button variant="quiet" size="icon-sm" aria-label={t("chat.past.title")} aria-pressed={page.kind !== "now"} onClick={() => setPage(page.kind === "now" ? { kind: "chats" } : { kind: "now" })}>
+                <History size={16} />
+              </Button>
+            </Tip>
+            {canEdit && current && ended && !sent && (
+              <Tip label={t("chat.new")}>
+                <Button variant="quiet" size="icon-sm" aria-label={t("chat.new")} onClick={newChat}>
+                  <SquarePen size={16} />
+                </Button>
+              </Tip>
             )}
           </div>
         </PanelHead>
@@ -723,9 +732,11 @@ function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode 
             transition={still ? { duration: 0 } : { duration: 0.2, ease: EASE_FLUID }}
             className="absolute bottom-2 left-1/2 z-10 -translate-x-1/2"
           >
-            <Button variant="raised" size="icon-sm" aria-label={t("chat.toNewest")} title={t("chat.toNewest")} onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
-              <ArrowDown />
-            </Button>
+            <Tip label={t("chat.toNewest")}>
+              <Button variant="raised" size="icon-sm" aria-label={t("chat.toNewest")} onClick={() => box.current?.scrollTo({ top: box.current.scrollHeight, behavior: still ? "auto" : "smooth" })}>
+                <ArrowDown />
+              </Button>
+            </Tip>
           </motion.div>
         )}
       </AnimatePresence>
@@ -774,9 +785,11 @@ function Welcome({ noAi, recorded, onFind, onConnect, onAddMotion }: WelcomeProp
             {t("provider.connect.name")}
           </Button>
         ) : (
-          <Button data-guide="detect" size="sm" onClick={onFind} disabled={!onFind} title={t("chat.start.hint")}>
-            {t("chat.find.name")}
-          </Button>
+          <Tip label={t("chat.start.hint")}>
+            <Button data-guide="detect" size="sm" onClick={onFind} disabled={!onFind}>
+              {t("chat.find.name")}
+            </Button>
+          </Tip>
         )}
         {onAddMotion && (
           <Button variant="raised" size="sm" onClick={onAddMotion}>
@@ -1091,9 +1104,12 @@ function PastChat({
           </Button>
         )}
         {found && onContinue && (
-          <Button size="sm" className={cn(looks.length === 0 && "ml-auto")} disabled={busy || opening} title={t(busy ? "chat.past.busyElsewhere" : "chat.past.continueAbout")} onClick={onContinue}>
-            {t("chat.past.continue")}
-          </Button>
+          // A button that can't be pressed says nothing to the pointer, so the box round it says why.
+          <span data-says={busy ? t("chat.past.busyElsewhere") : undefined} className={cn("flex", looks.length === 0 && "ml-auto")}>
+            <Button size="sm" disabled={busy || opening} onClick={onContinue}>
+              {t("chat.past.continue")}
+            </Button>
+          </span>
         )}
         {found && <DeleteChat workspaceId={workspaceId} moduleId={moduleId} chat={found.head} disabled={going} className={cn("-mr-1.5", looks.length === 0 && !onContinue && "ml-auto")} onDeleted={onDeleted} />}
       </div>

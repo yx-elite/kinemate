@@ -97,11 +97,11 @@ function askedFor(question: Asked["question"], before: Before): Turn[] | string 
   return turns.length > 0 ? turns.slice(0, FIT) : whyText(question, before);
 }
 
-const turnText = ({ name, was, is }: Turn) => `${name ? `${name} ` : ""}${t("compare.fromTo", { from: was, to: is })}`;
+const turnText = ({ name, was, is }: Turn) => `${name ? `${name} ` : ""}${was} → ${is}`;
 
 /** What became of something, in one line: in words, or as was and is, with what it is now in the full text colour. */
 const What = ({ what }: { what: Turn[] | string }) => (
-  <span title={typeof what === "string" ? what : what.map(turnText).join(t("common.comma"))} className="truncate tabular-nums">
+  <span data-says={typeof what === "string" ? what : what.map(turnText).join(t("common.comma"))} className="truncate tabular-nums">
     {typeof what === "string"
       ? what
       : what.map(({ name, was, is }, at) => (
@@ -125,7 +125,7 @@ function Row({ on, tall, lead, title, what, parts, onClick, children }: { on: bo
       <div className={cn(COLUMNS, "pointer-events-none relative px-1.5", tall ? "h-8.5" : "h-7")}>
         <span className="flex min-w-0 items-center gap-2">
           <span className="grid w-4 shrink-0 place-items-center">{lead}</span>
-          <span title={title} className="truncate text-(length:--fs-name)">
+          <span data-says={title} className="truncate text-(length:--fs-name)">
             {title}
           </span>
         </span>

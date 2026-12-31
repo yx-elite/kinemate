@@ -910,7 +910,7 @@ test("the builder changes the material of every part in a colour, or of one part
   const first = list.getByRole("button").first();
   const colour = (await first.textContent())!.match(/#[0-9a-f]{6}/)![0];
   const count = String(Number.parseInt((await first.textContent())!.split(colour)[1].replace(",", ""), 10));
-  await expect(first).not.toContainText("Changed");
+  await expect(first).not.toHaveAccessibleName(/Changed/);
 
   // Pointing at a material marks its parts in the 3D view.
   await first.hover();
@@ -923,7 +923,7 @@ test("the builder changes the material of every part in a colour, or of one part
   await pick("Rubber");
   await expect.poll(savedMaterials).toEqual({ byColour: { [colour]: { finish: "rubber" } } });
   await expect(first).toContainText("rubber");
-  await expect(first).toContainText("Changed");
+  await expect(first).toHaveAccessibleName(/Changed/);
   await lookPanel(page).getByRole("button", { name: "Reset material", exact: true }).click();
   await expect.poll(savedMaterials).toBeUndefined();
   await pick("Rubber");

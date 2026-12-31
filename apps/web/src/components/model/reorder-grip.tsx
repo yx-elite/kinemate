@@ -4,6 +4,7 @@ import { t } from "@kinemate/words";
 import { GripVertical } from "lucide-react";
 import type { DragControls } from "motion/react";
 import type { KeyboardEvent } from "react";
+import { Tip } from "@/components/tip";
 
 /**
  * The grip of a row you put in order, such as a saved view or a shot of the tour: drag it, or move
@@ -16,16 +17,17 @@ export function ReorderGrip({ name, drag, onMove }: { name: string; drag: DragCo
     onMove(event.key === "ArrowUp" ? -1 : 1);
   };
   return (
-    <button
-      type="button"
-      aria-label={t("model.grip.move", { name })}
-      title={t("model.grip.how")}
-      onPointerDown={(event) => drag.start(event)}
-      onKeyDown={onKey}
-      className="focus-ring item grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground active:cursor-grabbing"
-    >
-      <GripVertical size={14} />
-    </button>
+    <Tip label={t("model.grip.how")}>
+      <button
+        type="button"
+        aria-label={t("model.grip.move", { name })}
+        onPointerDown={(event) => drag.start(event)}
+        onKeyDown={onKey}
+        className="focus-ring item grid h-7 w-5 shrink-0 cursor-grab touch-none place-items-center text-muted-foreground active:cursor-grabbing"
+      >
+        <GripVertical size={14} />
+      </button>
+    </Tip>
   );
 }
 

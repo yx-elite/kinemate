@@ -41,6 +41,15 @@ const scrollRules = [
   { selector: `TemplateElement[value.raw=${browserScroll}]`, message: scrollMessage },
 ];
 
+// The browser's own tooltip looks like no part of the app and lies over its menus. Elements, and the components that hand
+// every prop on to one. A frame keeps its title: it is the name a screen reader says.
+const plainTip = "Never the browser's own tooltip: use <Tip> from components/tip, or data-says for a name that may be cut off and in a long list (components/says).";
+const tipRules = [
+  { selector: 'JSXOpeningElement[name.name=/^([a-z].*|Button|Link|ActionButton|ActionLink|DropdownMenu.*)$/]:not([name.name="iframe"]) > JSXAttribute[name.name="title"]', message: plainTip },
+  { selector: 'JSXOpeningElement[name.object.name="motion"] > JSXAttribute[name.name="title"]', message: plainTip },
+  { selector: 'JSXOpeningElement[name.name="title"]', message: plainTip },
+];
+
 // Cards, notes, bars and the Look panel on the 3D stage keep one control height, 28 px, so every
 // card is as compact as the next.
 const stageMessage = 'Controls on the 3D stage are 28 px: give a Button size="sm" or "icon-sm", a Segmented size="sm", and an Input the class h-7.';
@@ -140,13 +149,13 @@ const eslintConfig = defineConfig([
           paths: [...diskImports, ...helperImports],
         },
       ],
-      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules],
+      "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules, ...tipRules],
     },
   },
   {
     files: ["src/components/model/**/*.tsx", "src/components/look/**/*.tsx"],
     ignores: ["src/**/*.test.tsx"],
-    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules, ...stageRules] },
+    rules: { "no-restricted-syntax": ["error", ...hexRules, ...recipeRules, ...scrollRules, ...monoRules, ...textRules, ...tipRules, ...stageRules] },
   },
   {
     files: ["src/**/*.{ts,tsx}"],

@@ -6,6 +6,7 @@ import { Check, ChevronLeft, Send } from "lucide-react";
 import { type FormEvent, type ReactNode, useState, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -266,9 +267,12 @@ export function QuestionSet({ questions, onAnswer, big }: { questions: readonly 
           {t("chat.ask.place", { place: index + 1, all })}
         </span>
         <span className="ml-auto flex items-center">
-          <Button type="button" variant="link" size="sm" title={t("chat.ask.skipGuess")} disabled={sending} onClick={skip}>
-            {t("chat.ask.skip")}
-          </Button>
+          {/* Under it, so it never lies on the question. */}
+          <Tip label={t("chat.ask.skipGuess")} side="bottom">
+            <Button type="button" variant="link" size="sm" disabled={sending} onClick={skip}>
+              {t("chat.ask.skip")}
+            </Button>
+          </Tip>
           <Button type="submit" size="sm" disabled={!ready || sending}>
             {t(last ? "chat.ask.sendAll" : "chat.ask.next")}
           </Button>

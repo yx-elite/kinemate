@@ -7,6 +7,7 @@ import { cn } from "cn";
 import { MessagesSquare } from "lucide-react";
 import { useState } from "react";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { useShotNames } from "@/components/tour/suggested-tour";
 import { asksText, askText } from "./change-words";
@@ -126,9 +127,11 @@ function AskCard({ item, together, place, since, motion, onAnswer, onPermit, onD
           {place && <span>{place}</span>}
           {place && since !== undefined && <span aria-hidden>·</span>}
           {since !== undefined && <Ticking from={since} />}
-          <Button variant="quiet" size="icon-sm" aria-label={t("chat.open")} title={t("chat.open")} className="-mr-1.5" onClick={onOpen}>
-            <MessagesSquare size={16} />
-          </Button>
+          <Tip label={t("chat.open")}>
+            <Button variant="quiet" size="icon-sm" aria-label={t("chat.open")} className="-mr-1.5" onClick={onOpen}>
+              <MessagesSquare size={16} />
+            </Button>
+          </Tip>
         </span>
       </div>
       {set ? (

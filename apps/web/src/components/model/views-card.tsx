@@ -146,7 +146,7 @@ function ViewRow({ saved, keys, canEdit, ordering, renaming, onGo, onRename, onR
       {renaming ? (
         <RenameField label={t("model.views.newNameFor", { view: saved.name })} name={saved.name} maxLength={VIEW_NAME_MAX} back={renameButton} onDone={onRenamed} />
       ) : (
-        <Button variant="quiet" size="sm" title={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
+        <Button variant="quiet" size="sm" data-says={saved.name} className={cn("min-w-0 flex-1 justify-start", !ordering && "pl-1.5", !canEdit && "pr-1.5")} onClick={onGo}>
           <span className="truncate text-foreground">{saved.name}</span>
           {saved.cut && <ScissorsLineDashed role="img" aria-label={t("model.views.withSection")} className="shrink-0 text-muted-foreground" />}
           {keys && <Keys keys={keys} className="ml-auto" />}

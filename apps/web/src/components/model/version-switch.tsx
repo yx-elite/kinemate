@@ -10,6 +10,7 @@ import type { ModulePage } from "@/components/app-shell/nav";
 import { useBuilder } from "@/components/builder-state";
 import { PulseDot } from "@/components/status-dot";
 import { Tag } from "@/components/tag";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLinkItem, DropdownMenuSeparator, DropdownMenuSub, DropdownMenuSubTrigger, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { compareFilesHref, modulePageHref, type Viewing, versionsHref, viewingOf } from "@/lib/hrefs";
@@ -87,16 +88,18 @@ export function VersionSwitch({ name, workspaceId, moduleId, page, version, revi
 
   return (
     <DropdownMenu onOpenChange={(open) => open && onRead()}>
-      <DropdownMenuTrigger render={<Button data-guide={waiting ? "versions" : "module"} variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} title={`${name}\n${said}`} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
-        <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
-        {now && changed && (
-          <span className="mx-1 shrink-0">
-            <PulseDot state="ok" />
-          </span>
-        )}
-        {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
-        <ChevronDown className="-mr-1 size-3.5! text-muted-foreground" />
-      </DropdownMenuTrigger>
+      <Tip label={`${name}\n${said}`}>
+        <DropdownMenuTrigger render={<Button data-guide={waiting ? "versions" : "module"} variant={lone ? "raised" : "quiet"} size={lone ? "default" : "sm"} aria-label={t("model.switch.label", { module: name, shown: said })} className={cn("min-w-0 shrink text-foreground", lone ? "on-stage min-w-22 gap-1.5" : "gap-1 px-2")} />}>
+          <span className="max-w-44 min-w-12 truncate text-(length:--fs-title) font-semibold tracking-[-0.01em]">{name}</span>
+          {now && changed && (
+            <span className="mx-1 shrink-0">
+              <PulseDot state="ok" />
+            </span>
+          )}
+          {other && <span className="shrink-0 text-xs font-normal text-muted-foreground tabular-nums">{other}</span>}
+          <ChevronDown className="-mr-1 size-3.5! text-muted-foreground" />
+        </DropdownMenuTrigger>
+      </Tip>
       <DropdownMenuContent align="start" sideOffset={lone ? 4 : 8} aria-label={t("model.switch.menu")} className="w-76 max-w-[calc(100vw-1.5rem)]">
         <p className={GROUP}>{t("pages.versions")}</p>
         {/* The module as it is now gets a row of its own only while no version stands for it. */}
@@ -187,7 +190,7 @@ function Files({ revisions, on, shown, to }: { revisions: StepFile[]; on: string
  */
 export function Choice({ href, current, title, children }: { href: string; current: boolean; title?: string; children: ReactNode }) {
   return (
-    <DropdownMenuLinkItem render={<Link href={href} />} aria-current={current ? "true" : undefined} title={title} className="gap-2.5">
+    <DropdownMenuLinkItem render={<Link href={href} />} aria-current={current ? "true" : undefined} data-says={title} className="gap-2.5">
       {children}
       {/* The check has a place in every row, so the days stand in one column. */}
       <span className="-ml-1 flex w-4 shrink-0 justify-center">{current && <Check />}</span>

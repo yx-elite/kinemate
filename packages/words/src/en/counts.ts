@@ -13,8 +13,6 @@ export const counts = {
   shots_one: "{{count}} shot",
   shots_other: "{{count}} shots",
   // Something that moves by itself on a machine, such as a lift or a belt. `groups` is the same, where there is little room.
-  movingGroups_one: "{{count}} moving group",
-  movingGroups_other: "{{count}} moving groups",
   groups_one: "{{count}} group",
   groups_other: "{{count}} groups",
   // One time Kinora works for you.

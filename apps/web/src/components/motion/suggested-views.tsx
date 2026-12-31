@@ -90,7 +90,7 @@ export function SuggestedViewsCard({ suggested }: { suggested: readonly Suggeste
           const index = savedAs[at]!;
           return (
             <li key={at} className="flex h-9 items-center gap-1">
-              <Button variant="quiet" size="sm" title={t("chat.views.show", { view: found.name })} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
+              <Button variant="quiet" size="sm" data-says={found.name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => preview(at)}>
                 <Eye size={14} className="text-muted-foreground" />
                 <span className="truncate text-foreground">{found.name}</span>
                 {found.cut && <ScissorsLineDashed role="img" aria-label={t("model.views.withSection")} className="shrink-0 text-muted-foreground" />}

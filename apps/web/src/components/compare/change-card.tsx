@@ -23,7 +23,7 @@ export function ChangeCard({ item, at, all, before, asked, kinora, onStep, onClo
     <DetailsCard aria-label={item.title}>
       <PanelHead close={t("compare.card.close")} onClose={onClose} className="gap-2">
         <span className="grid w-4 shrink-0 place-items-center">{"question" in item ? <CheckBadge n={item.at} on /> : <Dot state={DOT[item.change.kind]} />}</span>
-        <h2 title={item.title} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
+        <h2 data-says={item.title} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
           {item.title}
         </h2>
       </PanelHead>
@@ -67,7 +67,7 @@ function Names({ names, parts }: { names: ReturnType<typeof nameCounts>; parts: 
       <ul className="flex flex-col">
         {names.map(({ name, count }) => (
           <li key={name} className="flex min-h-6 items-center gap-2">
-            <span title={name} className="min-w-0 flex-1 truncate text-foreground">
+            <span data-says={name} className="min-w-0 flex-1 truncate text-foreground">
               {name}
             </span>
             {count > 1 && <span className="text-muted-foreground tabular-nums">{numberText(count)}</span>}
@@ -84,7 +84,7 @@ function Facts({ facts }: { facts: Fact[] }) {
     <dl className="grid grid-cols-[5.5rem_minmax(0,1fr)] gap-x-2 gap-y-1.5 px-3 pt-0.5 pb-2 leading-4.5 tabular-nums">
       {facts.map(({ name, was, is }, at) => (
         <Fragment key={at}>
-          <dt title={name} className="line-clamp-2 text-muted-foreground">
+          <dt data-says={name} className="line-clamp-2 text-muted-foreground">
             {name}
           </dt>
           <dd className="flex min-w-0 flex-wrap items-center gap-x-1.5 self-start text-foreground">

@@ -5,6 +5,7 @@ import { type Cost, lengthText } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { Fragment, type ReactElement } from "react";
 import { drawn } from "@/lib/drawn";
+import { Tip } from "@/components/tip";
 
 /** A chip of the readouts: small, see-through, one line, its digits all one width. */
 const CHIP = "veil flex h-6 items-center gap-1.5 px-2 text-[11px] whitespace-nowrap text-foreground/75 tabular-nums";
@@ -47,13 +48,15 @@ export function Readouts({ square, cost, counters }: { square: number | null; co
   return (
     <div role="group" aria-label={t("model.readouts.name")} className="on-stage flex items-center gap-1.5">
       {square !== null && (
-        <output aria-label={t("model.display.grid")} title={t("model.readouts.squareHint")} className={CHIP}>
-          {/* A map's scale bar: open at the top, as long as the words are short. */}
-          <span aria-hidden className="h-[5px] w-7 shrink-0 border border-t-0 border-current" />
-          <span className="sr-only">{before}</span>
-          {lengthText(square)}
-          {after && <span className="sr-only">{after}</span>}
-        </output>
+        <Tip label={t("model.readouts.squareHint")}>
+          <output aria-label={t("model.display.grid")} className={CHIP}>
+            {/* A map's scale bar: open at the top, as long as the words are short. */}
+            <span aria-hidden className="h-[5px] w-7 shrink-0 border border-t-0 border-current" />
+            <span className="sr-only">{before}</span>
+            {lengthText(square)}
+            {after && <span className="sr-only">{after}</span>}
+          </output>
+        </Tip>
       )}
       {counts.length > 0 && (
         <div className={CHIP}>

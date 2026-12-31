@@ -173,7 +173,7 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
             data-handle
             style={{ visibility: "hidden" }}
             aria-label={t("tour.walk.addBetween", { before: n + 1, after: n + 2 })}
-            title={t("tour.walk.dragToAdd")}
+            data-says={t("tour.walk.dragToAdd")}
             onPointerDown={(event) => grab(event, n + 1, (walk, to) => addPoint(walk, n, to))}
             onClick={(event) => event.detail === 0 && setWalk((walk) => addPoint(walk, n, at))}
             className="group focus-ring pointer-events-auto absolute top-0 left-0 -mt-2.5 -ml-2.5 grid size-5 cursor-grab touch-none place-items-center rounded-full active:cursor-grabbing"
@@ -201,7 +201,7 @@ export function WalkOnMachine({ view, line, walk, sky, beside, canEdit }: Props)
           style={{ visibility: "hidden" }}
           disabled={!canEdit}
           aria-label={t("tour.walk.point", { number: n + 1 })}
-          title={t("tour.walk.movePoint")}
+          data-says={t("tour.walk.movePoint")}
           onPointerEnter={() => pointed.put(n)}
           onPointerLeave={() => pointed.put(null)}
           onFocus={() => pointed.put(n)}

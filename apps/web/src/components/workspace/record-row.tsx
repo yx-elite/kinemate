@@ -28,10 +28,10 @@ export function RecordRow({ id, title, faint, bad, detail, latest, now, inUse, a
       <div className="flex items-center gap-3.5">
         <NumberChip id={id} tone={latest ? "latest" : "older"} />
         <span className="flex min-w-0 flex-1 flex-col">
-          <span className={cn("truncate text-sm", faint ? "text-muted-foreground" : "font-medium", bad && "text-bad")} title={faint ? undefined : title}>
+          <span className={cn("truncate text-sm", faint ? "text-muted-foreground" : "font-medium", bad && "text-bad")} data-says={faint ? undefined : title}>
             {title}
           </span>
-          <span className={cn("text-xs text-muted-foreground", bad ? "break-words" : "truncate")} title={detail}>
+          <span className={cn("text-xs text-muted-foreground", bad ? "break-words" : "truncate")} data-says={detail}>
             {detail}
           </span>
         </span>
@@ -53,7 +53,7 @@ export function RecordRow({ id, title, faint, bad, detail, latest, now, inUse, a
 /** The tag on the version the module is just like now: the accent, because it is the current one. */
 export function CurrentTag() {
   return (
-    <span title={t("versions.currentHint")} className="tag-accent h-5 px-2 font-sans text-[11px] font-medium">
+    <span data-says={t("versions.currentHint")} className="tag-accent h-5 px-2 font-sans text-[11px] font-medium">
       {t("versions.current")}
     </span>
   );

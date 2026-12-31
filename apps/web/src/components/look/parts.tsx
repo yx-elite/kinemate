@@ -158,7 +158,7 @@ function SaveState({ state }: { state: LookState }) {
       <span aria-hidden className="grid size-3 shrink-0 place-items-center">
         {state === "saved" ? <Check className="size-3" strokeWidth={2.5} /> : <span className={cn("size-2 rounded-full", DOTS[state === "saving" ? "busy" : "empty"])} />}
       </span>
-      <span className="truncate" title={words}>
+      <span className="truncate" data-says={words}>
         {words}
       </span>
     </span>

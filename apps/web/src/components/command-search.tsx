@@ -252,7 +252,7 @@ function CommandSearchBody({ workspaces, newTab, loading, problem, onClose }: { 
                             <Icon aria-hidden className="size-3.5 text-muted-foreground" />
                           </span>
                           <span className="max-w-1/2 shrink-0 truncate font-medium">{item.label}</span>
-                          <span title={item.title} className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
+                          <span data-says={item.title} className="ml-auto min-w-0 truncate text-xs text-muted-foreground tabular-nums">
                             {item.meta}
                           </span>
                         </button>
