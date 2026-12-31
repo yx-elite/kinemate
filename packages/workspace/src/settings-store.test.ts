@@ -1,12 +1,12 @@
 import { randomUUID } from "node:crypto";
-import { mkdtemp, writeFile } from "node:fs/promises";
+import { mkdtemp, readdir, readFile, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
 import { type AppSettings, DEFAULT_SETTINGS, DEFAULT_VOICE, SettingsChange, USUAL_SHARE } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { InvalidFileError } from "./errors.ts";
 import { addRecent } from "./recent.ts";
-import { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
+import { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, settingsFileInUse, settingsPath, skipWelcome, tryLoadSettings, updateSettings } from "./settings-store.ts";
 
 beforeEach(async () => {
   process.env.KINEMATE_HOME = await mkdtemp(path.join(os.tmpdir(), "km-home-"));
@@ -171,5 +171,51 @@ describe("settings store", () => {
     expect(await tryLoadSettings()).toBeInstanceOf(InvalidFileError);
     await writeFile(settingsPath(), JSON.stringify({ ...DEFAULT_SETTINGS, theme: "dark" }));
     expect((await loadSettings()).theme).toBe("dark");
+  });
+});
+
+describe("settings a newer Kinemate saved, after you went back to this one", () => {
+  const NEWER = JSON.stringify({ format: 2, theme: { name: "dark", from: "sunset" }, pinned: ["line"] });
+  const beside = () => path.join(process.env.KINEMATE_HOME!, "settings.format-1.json");
+  const files = async () => (await readdir(process.env.KINEMATE_HOME!)).sort();
+
+  it("are never touched: this Kinemate starts as new, and keeps its own beside them", async () => {
+    await writeFile(settingsPath(), NEWER);
+    expect(await tryLoadSettings()).toEqual(DEFAULT_SETTINGS);
+    expect(await settingsFileInUse()).toBe(beside());
+    // Looking alone makes no file.
+    expect(await files()).toEqual(["settings.json"]);
+
+    await saveSettings({ theme: "light" });
+    await Promise.all([addRecent(randomUUID(), "/work/Line A.kinemate"), saveSettings({ pin: { id: "cell", on: true } })]);
+    expect(await loadSettings()).toMatchObject({ theme: "light", pinned: ["cell"], recentWorkspaces: [{ path: "/work/Line A.kinemate" }] });
+    expect(await readFile(settingsPath(), "utf8")).toBe(NEWER);
+    expect(await files()).toEqual(["settings.format-1.json", "settings.json"]);
+  });
+
+  it("start from what this Kinemate can read of them, when they say it reads them right", async () => {
+    await writeFile(settingsPath(), JSON.stringify({ ...DEFAULT_SETTINGS, theme: "dark", format: 2, readableFrom: 1, floors: 3 }));
+    expect((await loadSettings()).theme).toBe("dark");
+    await saveSettings({ textSize: "larger" });
+    expect(await loadSettings()).toMatchObject({ theme: "dark", textSize: "larger" });
+    expect(JSON.parse(await readFile(beside(), "utf8"))).toEqual({ ...DEFAULT_SETTINGS, theme: "dark", textSize: "larger" });
+    expect(JSON.parse(await readFile(settingsPath(), "utf8"))).toMatchObject({ format: 2, floors: 3 });
+  });
+
+  it("take over as soon as they come, and this Kinemate's own count again once they are gone", async () => {
+    await saveSettings({ theme: "light" });
+    const own = await readFile(settingsPath(), "utf8");
+    expect((await loadSettings()).theme).toBe("light");
+    await writeFile(settingsPath(), NEWER);
+    expect((await loadSettings()).theme).toBe(DEFAULT_SETTINGS.theme);
+    await writeFile(settingsPath(), own);
+    expect((await loadSettings()).theme).toBe("light");
+    expect(await settingsFileInUse()).toBe(settingsPath());
+  });
+
+  it("are not a damaged file, which still says so and is never written over", async () => {
+    await writeFile(settingsPath(), "{ broken");
+    await expect(saveSettings({ theme: "dark" })).rejects.toBeInstanceOf(InvalidFileError);
+    expect(await files()).toEqual(["settings.json"]);
   });
 });
