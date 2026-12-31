@@ -40,6 +40,12 @@ describe("the licences of what the app carries", () => {
     expect(text).toContain("Permission is hereby granted, free of charge");
   });
 
+  it("reads a text in Windows' Western letters", () => {
+    const folder = folderOf({ "package.json": JSON.stringify({ name: "old", version: "1.0.0", license: "MIT" }) });
+    writeFileSync(path.join(folder, "LICENSE"), Buffer.from("\x93Free\x94 to use.", "latin1"));
+    expect(joined(npmPackage(folder, undefined)).text).toContain("\u201cFree\u201d to use.");
+  });
+
   it("finds the packages copied into another one", () => {
     const { text } = joined(npm({ name: "big", version: "1.0.0", license: "MIT" }, { LICENSE: "Big.", "dist/small/package.json": JSON.stringify({ name: "small", license: "MIT" }), "dist/other/LICENSE": "Other's words." }));
     expect(text).toContain("  small (in big 1.0.0): MIT");
@@ -71,14 +77,16 @@ describe("the licences of what the app carries", () => {
     const info = "gear-1.0.dist-info";
     const site = folderOf({
       [`${info}/METADATA`]: "Name: gear\nVersion: 1.0\nLicense: BSD\n\nLicense: GPL is only a word here",
-      [`${info}/RECORD`]: `${info}/licenses/LICENSE.txt,sha256=x,10\ngear/LICENSE,,\n`,
+      [`${info}/RECORD`]: `${info}/licenses/LICENSE.txt,sha256=x,10\n${info}/licenses/LICENSE.RTF,,\ngear/LICENSE,,\n`,
       [`${info}/licenses/LICENSE.txt`]: "Gear's words.\nName: tooth\nFiles: gear.libs\\tooth.dll\nLicense: MIT\nName: gone\nFiles: other/gone.so\nLicense: GPL-3.0-only\n",
+      [`${info}/licenses/LICENSE.RTF`]: "{\\rtf1 the same words for Word}",
       "gear.libs/tooth.dll": "",
       [`${info}/sboms/rust.json`]: JSON.stringify({ components: [{ name: "crate", version: "3.0", licenses: [{ expression: "MIT" }] }, { name: "tool", scope: "excluded" }] }),
     });
     const { text } = joined(pythonPackages(site));
     expect(text).toContain("  crate 3.0 (in gear 1.0): MIT\n  gear 1.0: BSD-3-Clause\n  tooth (in gear 1.0): MIT\n");
     expect(text).not.toContain("gone (in");
+    expect(text).not.toContain("rtf1");
   });
 
   it("has a licence we take, a text and a source for every library kept by hand", () => {

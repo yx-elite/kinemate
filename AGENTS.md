@@ -101,7 +101,7 @@ Run commands from the repo root:
 uv only. Never use pip, venv or requirements.txt directly. The root `pyproject.toml` is a
 uv workspace with `apps/worker`, `apps/toolbox` and `packages/test-machines` as members.
 They share one `uv.lock` and one `.venv`. Python is pinned to 3.12 in `.python-version`,
-because cadquery-ocp needs it. Each member uses the src layout:
+because cadquery-ocp-novtk needs it. Each member uses the src layout:
 `<folder>/src/kinemate_<name>/`.
 
 Run commands from the repo root:
