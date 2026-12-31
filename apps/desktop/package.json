@@ -11,7 +11,7 @@
     "build:python": "node build-python.mjs",
     "check": "node check-app.mjs",
     "start": "node build-changed.mjs && electron .",
-    "dist": "electron icons.cjs && electron-builder"
+    "dist": "node build-notices.mjs && electron icons.cjs && electron-builder"
   },
   "devDependencies": {
     "electron": "^45.8.2",
@@ -39,6 +39,10 @@
       {
         "from": ".cache/bundle",
         "to": "bundle"
+      },
+      {
+        "from": ".cache/ThirdPartyNotices.txt",
+        "to": "ThirdPartyNotices.txt"
       }
     ],
     "directories": {
