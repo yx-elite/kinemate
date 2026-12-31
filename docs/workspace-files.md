@@ -8,7 +8,7 @@ Kinemate keeps two kinds of files:
 
 Every file is plain JSON, so you can open it in any text editor. Each one starts with
 `"format": 1`. A later Kinemate that changes a file's shape raises that number, so it can still
-read the older files.
+read the older files. See [Raise a format](#raise-a-format).
 
 The exact shape of each file is in `packages/schema`, checked with Zod. Only
 `packages/workspace` reads or writes them.
@@ -327,6 +327,55 @@ nothing of it is kept on this computer. The `r2` in `reopen-r2.xbf` is the read 
 files differently, such as with a newer OpenCascade, raises it, so it never opens an older copy.
 
 Tests set `KINEMATE_HOME`, which puts these files in its `cache` folder.
+
+## Raise a format
+
+A saved file outlives the Kinemate that wrote it, and a teammate may read it with an older one. So the
+shape of a file never changes while its `format` stays the same. `packages/schema/shapes/` keeps a copy
+of the shape of each file, one for each format it ever had, and a test compares them with the shapes in the
+code.
+
+`packages/schema/json/` can't do this job. It holds the shapes Python checks against, and it is made
+again after each change, so it always agrees with the code.
+
+### What an older Kinemate does with a change
+
+These are the shapes' own rules, checked in `saved-shapes.test.ts`:
+
+| The change | What an older Kinemate does with the file |
+|---|---|
+| A new field | Drops it without a word. What it shows may be wrong, and its next save loses the field. |
+| A new value in a list of values, a new kind of step, a wider limit | Refuses the whole file as damaged, although nothing is wrong with it. |
+| A new field in a step's `start` | The same: that shape takes no field it doesn't know. |
+| A field that is gone, or has another type | Refuses the file, unless the field may be left out. |
+
+So in a workspace every change needs a new format. There is no harmless one. Even a field that nobody writes
+again, in a file such as `revision.json`, can matter: `waits` says that the module is not on that STEP file yet,
+and an older Kinemate that drops it would show the wrong file.
+
+The files on your own computer (`settings.json`, `usage.jsonl` and the first line of a chat) are different in
+one point. No teammate reads them. A new field that a file may leave out, such as a new setting with a default,
+keeps the format: only someone who goes back to an older Kinemate loses that one choice. Every other change
+needs a new format there too.
+
+The copies don't see everything. A check across fields (`refine`), such as "a front is kept only with its up
+axis", is not in them. A stricter one refuses files that were fine before, so treat it as a change of shape.
+
+### How to do it
+
+1. Raise the number in the shape: `format: z.literal(2)`.
+2. Read the older files: put a `z.preprocess` around the shape that turns a file of format 1 into one of
+   format 2, as `LookFile` does for a module with one tour. Add a test with a real file of format 1.
+3. Look for the shapes that hold this one. `current.json` holds a motion, a look and a placement, so its format goes
+   up with each of theirs. The test names them.
+4. Write the new number wherever the file is made. TypeScript finds the places.
+5. Run `pnpm --filter @kinemate/schema shapes`. It stores the new shape beside the old one, which stays for good.
+   For a shape Python reads, also run `pnpm --filter @kinemate/schema json`.
+6. The cache is made again from the STEP file, so raise `CACHE_RECIPE` too when a cache file changes.
+
+The same command takes a new setting that keeps its format, and refuses every other change. If no release has
+written a format yet, its shape may still change: delete its copy and run the command again. The same goes for an
+update of Zod that only writes the copies in other words.
 
 ## Your settings
 

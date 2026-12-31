@@ -1,0 +1,35 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1
+    },
+    "up": {
+      "type": "string",
+      "enum": [
+        "y",
+        "z"
+      ]
+    },
+    "front": {
+      "type": "string",
+      "enum": [
+        "+x",
+        "-x",
+        "+y",
+        "-y",
+        "+z",
+        "-z"
+      ]
+    },
+    "floor": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "format"
+  ],
+  "additionalProperties": false
+}
