@@ -14,7 +14,7 @@ import { ThemePicker } from "@/components/settings/theme-picker";
 import { ArrowUpRight } from "lucide-react";
 import { GithubMark } from "@/components/icons/github-mark";
 import { REPO_URL } from "@/lib/links";
-import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
+import { REPORT_PROBLEM_URL, VERSION, WHATS_NEW_URL } from "@/server/about";
 import { offeredLanguages } from "@/server/language";
 import { AiProviderSection } from "../sections/ai-provider";
 import { UsageSection } from "../sections/usage";
@@ -66,7 +66,12 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
     about: () => t("settings.about.about"),
     content: async () => (
       <SettingsCard title={t("settings.about.app.title")}>
-        <SettingsRow label={t("settings.about.version")}>{VERSION}</SettingsRow>
+        <SettingsRow label={t("settings.about.version")}>
+          <span className="flex flex-wrap items-center gap-x-4 gap-y-1">
+            {VERSION}
+            <ExternalLink href={WHATS_NEW_URL}>{t("common.whatsNew")}</ExternalLink>
+          </span>
+        </SettingsRow>
         <SettingsRow label={t("settings.about.licence")}>Apache 2.0</SettingsRow>
         <SettingsRow label={t("settings.about.source")}>
           <ExternalLink href={REPO_URL}>

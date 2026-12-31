@@ -1,5 +1,6 @@
 import { readFile, writeFile } from "node:fs/promises";
 import { expect, test } from "@playwright/test";
+import { secondHelper, secondVersion } from "../playwright.config";
 import { BOTH_SIDES } from "./helpers";
 import { changeSettings, readSettings, settingsFile } from "./provider";
 
@@ -92,9 +93,17 @@ test("your menu and the panel lead to Settings and back home", { tag: ["@setting
 
   await page.getByRole("link", { name: "About" }).click();
   await expect(page.getByText("Apache 2.0")).toBeVisible();
+  // This helper runs from the code, which may be of no release, so the link leads to all of them.
+  await expect(page.getByRole("link", { name: "What’s new" })).toHaveAttribute("href", /\/releases$/);
 
   await page.getByRole("link", { name: "Home" }).first().click();
   await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
+});
+
+test("About shows the version of the installed app, and leads to what is new in it", { tag: ["@settings"] }, async ({ page }) => {
+  await page.goto(`${secondHelper}/settings/about`);
+  await expect(page.getByRole("definition").filter({ hasText: secondVersion })).toBeVisible();
+  await expect(page.getByRole("link", { name: "What’s new" })).toHaveAttribute("href", new RegExp(`/releases/tag/v${secondVersion}$`));
 });
 
 test("another website cannot change settings", { tag: ["@settings"] }, async ({ request }) => {

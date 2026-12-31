@@ -43,6 +43,8 @@ test("a downloaded update shows on your face, in your menu and in the open sideb
   await page.goto("/");
   await showsVersion(page, "0.2.0");
 
+  // It leads to what is new in the version that waits, not in the one that runs.
+  await expect(card(page).getByRole("link", { name: "What’s new" })).toHaveAttribute("href", /\/releases\/tag\/v0\.2\.0$/);
   const restart = card(page).getByRole("button", { name: "Restart" });
   await restart.click();
   await expect(restart).toBeDisabled();
@@ -67,4 +69,22 @@ test("an update that finishes downloading while you work shows without a reload"
   await menuRow(page).click();
   await expect(card(page).getByRole("button", { name: "Restart" })).toBeDisabled();
   expect(await (await fakeApp(page)).evaluate((app) => app.restarts)).toBe(1);
+});
+
+test("in the narrowest sidebar Restart goes under the words, and nothing leaves the card", { tag: ["@home"] }, async ({ page, context }) => {
+  await inDesktopApp(page, { ready: "0.2.0" });
+  const places = async () => {
+    await page.goto("/");
+    const link = await card(page).getByRole("link").boundingBox();
+    const restart = await card(page).getByRole("button").boundingBox();
+    const whole = await card(page).boundingBox();
+    return { link: link!, restart: restart!, whole: whole! };
+  };
+  const wide = await places();
+  expect(wide.restart.y + wide.restart.height).toBeLessThanOrEqual(wide.link.y);
+
+  await context.addCookies([{ name: "km-side-width", value: "200", domain: "127.0.0.1", path: "/" }]);
+  const narrow = await places();
+  expect(narrow.restart.y).toBeGreaterThanOrEqual(narrow.link.y + narrow.link.height);
+  for (const { x, width } of [narrow.link, narrow.restart]) expect(x + width).toBeLessThan(narrow.whole.x + narrow.whole.width);
 });

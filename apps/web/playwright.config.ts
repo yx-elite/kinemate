@@ -12,6 +12,8 @@ export const testHome = path.resolve(".cache", "e2e-home");
 // A second helper with its own settings and its own person acts as another computer.
 export const secondHome = path.resolve(".cache", "e2e-home-second");
 export const secondHelper = `http://127.0.0.1:${secondPort}`;
+// It also believes it runs in an installed desktop app of this version.
+export const secondVersion = "9.8.7";
 // Workspaces made by the tests go here. CI points it at a network share for the tests tagged @share.
 export const testWorkspaces = process.env.KINEMATE_E2E_WORKSPACES ?? path.resolve(".cache", "e2e-workspaces");
 // Deleted workspaces go into a stand-in trash folder, never into this computer's real Trash.
@@ -110,7 +112,7 @@ export default defineConfig({
     {
       command: `pnpm start --port ${secondPort}`,
       url: secondHelper,
-      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids, KINEMATE_TRASH: standInTrash, KINEMATE_TRASH_DIR: testTrashDir, KINEMATE_TRASH_FAIL_FILE: fakeTrashFail },
+      env: { KINEMATE_HOME: secondHome, KINEMATE_USER: "Engineer B", KINEMATE_COMPUTER: "Computer B", KINEMATE_APP_VERSION: secondVersion, KINEMATE_WORKER: standInWorker, STAND_IN_PIDS: standInPids, KINEMATE_TRASH: standInTrash, KINEMATE_TRASH_DIR: testTrashDir, KINEMATE_TRASH_FAIL_FILE: fakeTrashFail },
       reuseExistingServer: false,
       timeout: 60_000,
     },

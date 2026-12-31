@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { reportErrorUrl, reportProblemUrl, withoutUserNames } from "./links";
+import { reportErrorUrl, reportProblemUrl, whatsNewUrl, withoutUserNames } from "./links";
 
 const issueUrl = reportProblemUrl("0.1.0", "macOS");
 
@@ -8,6 +8,13 @@ describe("reportProblemUrl", () => {
     const url = new URL(issueUrl);
     expect(url.pathname).toBe("/yx-elite/kinemate/issues/new");
     expect(Object.fromEntries(url.searchParams)).toEqual({ template: "bug_report.yml", version: "0.1.0", computer: "macOS" });
+  });
+});
+
+describe("whatsNewUrl", () => {
+  it("leads to the release of a version, and to all of them for a copy that was never released", () => {
+    expect(new URL(whatsNewUrl("0.1.1")).pathname).toBe("/yx-elite/kinemate/releases/tag/v0.1.1");
+    expect(new URL(whatsNewUrl(null)).pathname).toBe("/yx-elite/kinemate/releases");
   });
 });
 

@@ -701,6 +701,7 @@
     "chat": "与 {{agent}} 对话",
     "change": "更改",
     "tryAgain": "重试",
+    "whatsNew": "新功能",
     "details": "详细信息",
     "notSaved": "未保存。{{why}}",
     "comma": "，",
