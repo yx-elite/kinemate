@@ -154,7 +154,8 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
 The private Python sits inside the signed app, and a file written there breaks the app's seal: macOS
 then refuses to open it. So the build compiles all of its Python code ahead, in a form Python trusts
 without reading the source again, and a `sitecustomize.py` tells it never to write what it compiles,
-whichever program starts it.
+whichever program starts it. For the same reason the helper keeps what Next.js caches in memory only
+(`isrFlushToDisk` in `apps/web/next.config.ts`): else a browser that asks for the app's icon makes it write a file.
 
 ## The licences it carries
 
@@ -222,7 +223,8 @@ reaching someone's computer:
    when asked, and on its own when its app is ended by force;
 3. the private Python imports every module of the worker and the tool box, cut off from the repo;
 4. the test conveyor goes all the way to a 3D model, through the private Python and the packer;
-5. a packed or installed app has `ThirdPartyNotices.txt`, with the names that must be in it, and Electron's own two files.
+5. a packed or installed app has `ThirdPartyNotices.txt`, with the names that must be in it, and Electron's own two files;
+6. none of this changed a file of the bundle, and a signed Mac app still has a valid signature.
 
 `check-update.mjs` proves an installed app updates itself. It offers the same installer under a
 higher version number from a web server on the same computer, and waits for the app to download it,
