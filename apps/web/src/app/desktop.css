@@ -1,6 +1,6 @@
 /* ---------- The desktop app's top row ----------
-   The app hides the system's title bar, and the page draws the window's top row: the tabs, and on Windows the window's
-   buttons. `data-desktop` is on <html> before the first picture, so the 40 px of the row are kept free from the start and
+   The app hides the system's title bar, and the page draws the window's top row with the tabs. The system draws the
+   window's buttons over it. `data-desktop` is on <html> before the first picture, so the 40 px of the row are kept free from the start and
    the page under it never jumps. In a browser none of this applies. */
 html[data-desktop] {
   --desktop-row: 40px;
@@ -11,6 +11,15 @@ html[data-desktop] {
   & :is(.float, .float-tray, .menu, .tip) {
     -webkit-app-region: no-drag;
   }
+}
+/* On Windows the system's buttons stand over the page's top right corner, always on top. The system says how wide the
+   rest of the row is; until then it is all but three buttons of 46 px. A dialog stays under the row, clear of them. */
+html[data-desktop="win32"] {
+  --window-row: env(titlebar-area-width, calc(100% - 138px));
+  --dialog-air: calc(2 * var(--desktop-row));
+}
+@utility window-row {
+  max-width: var(--window-row, none);
 }
 /* The row's empty part moves the window when you drag it (`window-drag`); its tabs and buttons take clicks (`window-hold`). */
 @utility window-drag {
@@ -162,12 +171,4 @@ html[data-desktop] {
   max-width: 160px;
   background: transparent;
   outline: none;
-}
-
-/* The window's close button on Windows: an `item` that turns red while you point at it, as on every Windows window. */
-@utility window-close {
-  &:hover {
-    background-color: var(--km-bad);
-    color: var(--km-on-primary);
-  }
 }

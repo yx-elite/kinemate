@@ -516,15 +516,16 @@ truth files say what moves and where each pin is; the score can't score them yet
       the edge, that takes no room. Hidden at rest, shown while you scroll or point inside, a little
       darker while you point at it. Only its thumb takes the pointer, so an edge you drag to resize
       still works beside it. The motion timeline has none: the strip over its ruler moves it sideways.
-    - `window-drag`, `window-hold`, `tab`, `tab-group`, `tab-ground` and `window-close`
+    - `window-drag`, `window-hold`, `window-row`, `tab`, `tab-group` and `tab-ground`
       (`apps/web/src/app/desktop.css`): the desktop app's top row (`DesktopRow` in `components/desktop/`), 40 px,
       only where the app's bridge is (`desktop:` variant, `data-desktop` on `<html>`). It holds one tab for each
       open module, with the icon of the page it shows and its name, and no tab for Home: the sidebar leads there.
       The raised look slides from tab to tab (`useThumb`), and the "x" (`tab-x`) shows while you point at a tab. A
       group is its name (`tab-group`) and its tabs on one sunken ground (`tab-ground`), which is measured, not drawn
       round them. The row's empty part moves the window (`window-drag`), so everything you click in it
-      is `window-hold`. On Windows its minimise, maximise and close are `item`s, and close turns red
-      while you point at it. See "The top row and its tabs" in `docs/desktop.md`.
+      is `window-hold`. The system draws the window's buttons over the row, on Windows too, so never draw one. There
+      the row ends where they start (`window-row`), and nothing else goes in the window's top right corner. See
+      "The top row and its tabs" in `docs/desktop.md`.
     - `glass`: the sticky top bar only. Over a still or dimmed page, glass just looks grey.
     - `shell`: the frame around the panel and the page.
     - `still`: a small picture of a shot of the showcase tour, in the Shot panel.

@@ -1,4 +1,4 @@
-const { ipcMain, Menu, nativeTheme, screen } = require("electron");
+const { ipcMain, Menu, nativeTheme, screen, systemPreferences } = require("electron");
 const { savedSettings } = require("./app-files.cjs");
 const { t } = require("./language.cjs");
 
@@ -6,15 +6,35 @@ const { t } = require("./language.cjs");
 const SMALL = { width: 1120, height: 740 };
 const FULL = { width: 1400, height: 900 };
 
-// The page draws the top row itself, in its own colours, with the tabs. On macOS the system's
-// red, yellow and green buttons stay, centred on the 40 px row. On Windows the page draws its own
-// minimise, maximise and close buttons, which ask through the channels below.
+// The page draws the top row itself, in its own colours, with the tabs. The system's own buttons stay:
+// on macOS the red, yellow and green ones, centred on the 40 px row. On Windows minimise, maximise and
+// close, as high as the row (`--desktop-row`), so Windows 11 knows maximise and shows its layouts there.
 const MAC_BUTTONS = { x: 14, y: 14 };
+const ROW = 40;
 
-/** The window options that hide the system's title bar. */
+// The page's ground (`--km-bg`) and its words (`--km-ink`), for what stands there before or beside the page.
+const COLOURS = { light: { ground: "#E6E8EC", ink: "#0B0B0C" }, dark: { ground: "#222428", ink: "#F5F5F4" } };
+
+/** The window options that hide the system's title bar and keep its buttons. */
 function chromeOptions() {
   if (process.platform === "darwin") return { titleBarStyle: "hidden", trafficLightPosition: MAC_BUTTONS };
-  return { frame: false };
+  // Nothing behind the buttons, so the page shows through: its ground is right on every page, also dimmed behind a dialog.
+  return { titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: symbolColour(theme()), height: ROW } };
+}
+
+/** The colour of the signs on Windows' buttons: the page's own words, or the system's when you chose a contrast theme. */
+const symbolColour = (look) => (nativeTheme.inForcedColorsMode ? systemPreferences.getColor("window-text") : COLOURS[look].ink);
+
+/**
+ * On Windows the buttons follow the page's theme at once. All that Windows draws does, as the fill of a button
+ * under the pointer comes from there: on Windows' own theme it could not be seen on a page of the other one.
+ */
+function followTheme(window) {
+  if (process.platform === "darwin") return;
+  const recolour = () => window.isDestroyed() || window.setTitleBarOverlay({ symbolColor: symbolColour(nativeTheme.shouldUseDarkColors ? "dark" : "light") });
+  nativeTheme.themeSource = chosenTheme();
+  nativeTheme.on("updated", recolour);
+  ipcMain.on("theme", (_event, shown) => (nativeTheme.themeSource = shown));
 }
 
 const LINE = { type: "separator" };
@@ -78,15 +98,21 @@ function setMenu() {
 /** How big the window opens. On a new computer it is small from the start, because the welcome page comes first. */
 const firstSize = () => (savedSettings() ? FULL : SMALL);
 
-/** The theme you chose, "light" or "dark". */
-function theme() {
+/** The theme you chose, "light", "dark" or "system". */
+function chosenTheme() {
   const chosen = savedSettings()?.theme;
-  if (chosen === "light" || chosen === "dark") return chosen;
+  return chosen === "light" || chosen === "dark" ? chosen : "system";
+}
+
+/** How it looks, "light" or "dark". */
+function theme() {
+  const chosen = chosenTheme();
+  if (chosen !== "system") return chosen;
   return nativeTheme.shouldUseDarkColors ? "dark" : "light";
 }
 
-/** The colour of a window before its page is drawn: the page's own ground (`--km-bg`). */
-const ground = () => (theme() === "dark" ? "#222428" : "#E6E8EC");
+/** The colour of a window before its page is drawn. */
+const ground = () => COLOURS[theme()].ground;
 
 /** Keeps the window small while the welcome page shows, and lets it grow once you go into the app. A window you made fill the screen stays. */
 function followWelcome(window) {
@@ -119,29 +145,22 @@ function resize(window, size, glide) {
   if (width !== bounds.width || height !== bounds.height) window.setBounds(bounds, glide);
 }
 
-/** Lets the page move, size and close the window, and tells it when that changed. */
+/** Tells the page when the window goes full screen or comes back. */
 function connectWindow(window) {
   const tell = () => {
     if (!window.isDestroyed()) window.webContents.send("window:state", windowState(window));
   };
-  for (const event of ["maximize", "unmaximize", "enter-full-screen", "leave-full-screen"]) window.on(event, tell);
+  for (const event of ["enter-full-screen", "leave-full-screen"]) window.on(event, tell);
 }
 
-/** Whether the window fills the screen, which changes the page's top row. */
+/** Whether the window is full screen, where a Mac hides its buttons and the page's row takes their room. */
 function windowState(window) {
-  return { maximised: window.isMaximized(), fullScreen: window.isFullScreen() };
+  return { fullScreen: window.isFullScreen() };
 }
 
-/** The channels the page's window buttons use. They act on the window that asked. */
-function handleWindowButtons(windowOf) {
+/** Answers a page that asks how its window stands. */
+function answerWindowState(windowOf) {
   ipcMain.handle("window:state", (event) => windowState(windowOf(event)));
-  ipcMain.handle("window:minimise", (event) => windowOf(event).minimize());
-  ipcMain.handle("window:toggle-maximise", (event) => {
-    const window = windowOf(event);
-    if (window.isMaximized()) window.unmaximize();
-    else window.maximize();
-  });
-  ipcMain.handle("window:close", (event) => windowOf(event).close());
 }
 
-module.exports = { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse, setMenu, theme };
+module.exports = { answerWindowState, chromeOptions, connectWindow, firstSize, followTheme, followWelcome, ground, middleOf, screenInUse, setMenu, theme };

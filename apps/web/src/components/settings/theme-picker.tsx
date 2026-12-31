@@ -57,10 +57,13 @@ function applyTheme(next: Theme) {
   });
 }
 
-/** Turns the page to the theme you chose, and back when a failed save puts it back. */
+/** Turns the page to the theme you chose, and back when a failed save puts it back. The desktop app's window follows. */
 export function ShownTheme() {
   const { theme } = useSavedChoices().choices;
-  useEffect(() => applyTheme(theme), [theme]);
+  useEffect(() => {
+    applyTheme(theme);
+    window.kinemateDesktop?.showsTheme(theme);
+  }, [theme]);
   return null;
 }
 

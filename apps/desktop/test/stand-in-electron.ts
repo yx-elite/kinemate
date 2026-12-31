@@ -17,6 +17,8 @@ class StandInWindow extends EventEmitter {
   url = "";
   shown = false;
   gone = false;
+  /** What the app opened it with, with the overlay as it is now. */
+  options: { titleBarStyle?: string; titleBarOverlay?: object; backgroundColor?: string };
   /** What its page heard from the app, such as ["update:ready", "0.2.0"]. */
   heard: unknown[][] = [];
   /** What the app answers when a page asks for a window of its own, as a ⌘-click does. */
@@ -26,6 +28,13 @@ class StandInWindow extends EventEmitter {
     send: (...message: unknown[]) => void this.heard.push(message),
     executeJavaScript: async () => {},
   });
+  constructor(options: StandInWindow["options"]) {
+    super();
+    this.options = options;
+  }
+  setTitleBarOverlay(change: object) {
+    this.options.titleBarOverlay = { ...this.options.titleBarOverlay, ...change };
+  }
   isVisible = () => this.shown;
   isDestroyed = () => this.gone;
   isMinimized = () => false;
@@ -54,6 +63,24 @@ class StandInWindow extends EventEmitter {
     this.url = url;
     this.webContents.emit("did-navigate", {}, url);
     this.emit("ready-to-show");
+  }
+}
+
+/** The look of all that the system draws: the computer's own, until the app sets another. */
+class StandInTheme extends EventEmitter {
+  /** The computer is dark. */
+  dark = false;
+  inForcedColorsMode = false;
+  #source = "system";
+  get themeSource() {
+    return this.#source;
+  }
+  set themeSource(source: string) {
+    this.#source = source;
+    this.emit("updated");
+  }
+  get shouldUseDarkColors() {
+    return this.#source === "system" ? this.dark : this.#source === "dark";
   }
 }
 
@@ -114,8 +141,8 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
     BrowserWindow: class extends StandInWindow {
       static getAllWindows = left;
       static fromWebContents = (contents: unknown) => windows.find((window) => window.webContents === contents);
-      constructor() {
-        super();
+      constructor(options: StandInWindow["options"]) {
+        super(options);
         windows.push(this);
         this.on("closed", () => !seen.over && left().length === 0 && app.emit("window-all-closed"));
       }
@@ -125,7 +152,8 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
     shell: { openExternal: (link: string) => void seen.outside.push(link) },
     ipcMain: Object.assign(new EventEmitter(), { handle: (channel: string, answer: (event: object) => unknown) => void answers.set(channel, answer) }),
     Menu: { setApplicationMenu() {}, buildFromTemplate: () => ({}) },
-    nativeTheme: { shouldUseDarkColors: false },
+    nativeTheme: new StandInTheme(),
+    systemPreferences: { getColor: (name: string) => `the system's ${name}` },
     net: {} as object,
     session: { defaultSession: { setUserAgent() {}, getUserAgent: () => "" }, fromPartition: () => ({}) },
     screen: { getCursorScreenPoint: () => ({}), getDisplayNearestPoint: () => screen, getDisplayMatching: () => screen },
@@ -147,9 +175,10 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
 
 /**
  * Opens the whole app (`main.cjs`), with this code as its helper's server. `ready` settles when Electron is
- * ready, at once unless a test says otherwise, and `first` says that no other Kinemate is open.
+ * ready, at once unless a test says otherwise, `first` says that no other Kinemate is open, and `settings` are the
+ * choices saved on this computer.
  */
-export function openApp(server: string, { ready = Promise.resolve(), first = true }: { ready?: Promise<void>; first?: boolean } = {}) {
+export function openApp(server: string, { ready = Promise.resolve(), first = true, settings }: { ready?: Promise<void>; first?: boolean; settings?: object } = {}) {
   const updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => {}, quitAndInstall: (..._how: boolean[]) => electron.app.quit() });
   let helper: programs.ChildProcess | undefined;
   const { ask, electron, logs, resources, run, seen, windows } = standInElectron({
@@ -180,6 +209,10 @@ export function openApp(server: string, { ready = Promise.resolve(), first = tru
   });
   electron.app.whenReady = () => ready;
   electron.app.requestSingleInstanceLock = () => first;
+  if (settings) {
+    mkdirSync(process.env.KINEMATE_HOME!);
+    writeFileSync(path.join(process.env.KINEMATE_HOME!, "settings.json"), JSON.stringify(settings));
+  }
   const bundle = path.join(resources, "bundle");
   mkdirSync(path.join(bundle, "web", "apps", "web"), { recursive: true });
   cpSync(path.join(desktop, "helper.cjs"), path.join(bundle, "helper.cjs"));
@@ -187,6 +220,8 @@ export function openApp(server: string, { ready = Promise.resolve(), first = tru
   run("main.cjs");
   return {
     ask,
+    /** Says something to the app over the bridge, with no answer. */
+    tell: (channel: string, ...words: unknown[]) => electron.ipcMain.emit(channel, {}, ...words),
     electron,
     logFile: path.join(logs, "helper.log"),
     seen,
