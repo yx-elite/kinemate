@@ -227,7 +227,6 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   await touch();
   const beat = setInterval(touch, BEAT_EVERY_MS);
   const look = setInterval(async () => {
-    if (quiet() > settings.quietLimitMs) return finish("time-limit");
     for (const [id, at] of due) {
       if (performance.now() < at || !waiting.has(id)) continue;
       late.add(id);
@@ -237,19 +236,23 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       const [, id, kind] = /^(.+)\.(question|change|reply)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
+      // It counts as waiting while it is read, so no other look ends the run for time meanwhile.
+      wait(id);
       const text = await readFile(path.join(request.questions, file), "utf8").catch(() => undefined);
       if (text === undefined) {
         // Another program may hold the file for a moment, such as a virus scanner on Windows: the next look reads it.
         asked.delete(id);
+        waiting.delete(id);
         continue;
       }
       // A damaged one still gets its answer, so Kinora never waits for nothing.
       const content: unknown = await Promise.resolve(text).then(JSON.parse).catch(() => undefined);
-      wait(id);
       if (kind === "change") void takeChange(id, content);
       else if (kind === "reply") void takeReply(id, content);
       else takeQuestion(id, content);
     }
+    // Only after the folder: a question asked just before the time was up still counts, such as when this computer stood still.
+    if (quiet() > settings.quietLimitMs) finish("time-limit");
   }, LOOK_EVERY_MS);
 
   /** Writes the answer to question or change `id` in one step, so the tool box never reads half a file. */
