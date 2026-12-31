@@ -493,13 +493,24 @@ don't agree on is a question: `way` for where it goes, `place` for where it stan
 them are offered. A slide that is unchanged, or that moved whole with its unit, costs nothing, so it
 asks nothing.
 
+A turn or a mirror can change the way a thing goes, and most small parts look the same after one. So the
+parts must say that there was one:
+
+- One that explains no more than the thing going straight to its place, with all that went along, is no
+  story. A door handle that was moved a little on its door still turns the way it did, and nobody is asked.
+- One that changes the way, and that no part looks like, never costs less than a story that keeps the way
+  and explains as much. A handle on the other side of a plain door keeps its way, and that is a question.
+
+This is the same for a thing mounted on another one, such as a handle on a door or a belt on a lift: it
+may have gone another way than what it is on.
+
 What holds a slide is what its parts touch at the start, in the middle and at the end of its travel, such as
 its rails. What only rides on it or lies beside one end is left out. When nothing touches it so, it is
 all that is fixed in the smallest sub-assembly around it.
 
 `known-units.test.ts` makes units from a seed: slides and turns with 1 to 6 parts of their own and 1 to 6 fixed
-ones, with screws in one plane and loose riders, redrawn, mirrored, turned round or moved whole. It knows what was
-done to each. It fails when something else comes out and nobody was asked, when the truth is not among the
+ones, with screws in one plane and loose riders, redrawn, mirrored, turned round or moved whole, alone or on a
+door that went its own way. It knows what was done to each. It fails when something else comes out and nobody was asked, when the truth is not among the
 answers, or when an unchanged one asks.
 
 ### The questions
@@ -511,7 +522,7 @@ old and the new value to show, and an answer Kinemate suggests. They come in thi
 | `asks` | When | Suggested |
 |---|---|---|
 | `which` | All parts of something that moves are gone, or several parts fit equally well | It keeps its old names and its steps, and nothing you see moves. For parts that fit equally well: in their order |
-| `way` | Its unit was turned or mirrored and no part of it shows that, or several ways fit as well | The axis of the likeliest story. More that fit as well are in `others` |
+| `way` | Its unit was turned or mirrored and no part of it shows that, or several ways fit as well | The axis of the likeliest story, and the one it has when that is as likely. More that fit as well are in `others` |
 | `place` | It is drawn past the end of its travel now | `moved`: its motion moved along with it |
 | `travel` | A part of it, or a fixed part that touches it, such as its cylinder, has a new size or shape, or a new one is in its place | The same travel. `named` is only a hint: the number in the new name, where the old name had the travel |
 | `place` | It is drawn at another point of its travel, and what holds it stayed | `same`: its motion stays where it was, and `modelledAt` says where it is drawn now. When it may stand at more than one point, the rest are in `others`, and a number from there is an answer too |

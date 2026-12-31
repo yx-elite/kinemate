@@ -2,6 +2,7 @@ import { type Belt, boxMiddle, type DrawnBox, type Group, type Part, type Up } f
 import { after, cross, dot, isStill, jointMove, minus, type Move, movedPoint, type Point, shift, turned, undo, unit } from "@kinemate/schema/moves";
 import { placesOf } from "./pair-up.ts";
 import { agree, alongTravel, axisAfter, boxAfter, boxOf, corners, type Fate, follows, isMirror, type Mover, NEAR, placeOn, turns, waysOf } from "./part-fates.ts";
+import { length } from "./part-pose.ts";
 import { equalShapes, type PartList } from "./part-tree.ts";
 
 // How a thing that moves, and what holds it, came to lie as the newer file draws them.
@@ -20,6 +21,11 @@ import { equalShapes, type PartList } from "./part-tree.ts";
 // sub-assembly of the machine counts as one part, or a big one that went the same way by chance would say
 // more than the unit itself. The cheapest story counts. When several cost the least, a part list can't tell
 // which one is true, and what they don't agree on is a question.
+//
+// A turn or a mirror changes the way a thing goes, so the parts must say that there was one. One that explains
+// no more than the thing going straight to its place, with all that went along, is no story. And one that turns
+// the way round, but that no part looks like, never costs less than a story that keeps the way and explains as
+// much: then the way stays, and is asked.
 
 /** One way a thing can have come to lie where it is now. */
 export type Story = {
@@ -29,14 +35,15 @@ export type Story = {
   /** The way it goes now, for one that goes some way. */
   axis?: Mover["axis"];
   cost: number;
-  /** What of that is for a turn or a mirror. */
+  /** What of that is for a turn or a mirror, and what for the parts it doesn't explain. */
   turn: number;
+  left: number;
   /** Where it stands on what holds it. */
   stands: (typeof STANDS)[number];
   /** Its unit was turned or mirrored, or it stands on the other side of what holds it, and no part of it looks so. */
   unseen: boolean;
 };
-/** Of two stories that cost the same, the one that asks where the thing stands comes first, and then the one with less of a turn. */
+/** Of stories that cost the same, those that change the way the thing goes with no part to show it come last. Of the others the one that asks where the thing stands is first, and then the one with less of a turn. */
 const STANDS = ["elsewhere", "same", "off"] as const;
 const COST = { same: 0, elsewhere: 1, off: 2 } as const;
 /** So many different places of parts are tried at most. */
@@ -81,16 +88,15 @@ type Unit = {
   /** What became of the other fixed parts of its unit, and whether that is a sub-assembly of its own (`whole`). The rest of a machine says nothing by staying where it was. */
   beyond: readonly Fate[];
   whole: boolean;
-  /** Where what holds it went when nothing else says so: with the machine, or with what it is mounted on, and then only there. */
+  /** Where what holds it went when nothing else says so: with the machine, or with what it is mounted on. */
   held: Move;
-  mounted: boolean;
   /** The box around its own parts as they were. */
   box: DrawnBox;
   up: Up;
 };
 
 /** Every story of a unit that at least one of its parts bears out, the likeliest first. */
-export function storiesOf({ thing, own, around, beyond, whole, held, mounted, box, up }: Unit, { isAt, fits }: Fits): Story[] {
+export function storiesOf({ thing, own, around, beyond, whole, held, box, up }: Unit, { isAt, fits }: Fits): Story[] {
   const joint: Mover | undefined = "surface" in thing || thing.kind === "carried" ? undefined : thing;
   const goes = "surface" in thing ? { axis: thing.direction } : joint;
   /** Whether nothing was done to it: it went as `held`, and is no mirror image now. */
@@ -123,17 +129,31 @@ export function storiesOf({ thing, own, around, beyond, whole, held, mounted, bo
     const to = placeOn(joint, joint.modelledAt + went.by, went.mm);
     return to >= 0 && to <= joint.travel ? "elsewhere" : "off";
   };
-  const tell = (frame: Move, drawn: Move, turn: number) => {
+  /** Whether a story explains a fixed part: what went along with the thing rides on it. */
+  const fixedSo = (frame: Move, drawn: Move) => {
     const [stood, goesAlong] = [explainedBy(frame), explainedBy(drawn)];
+    return (fate: Fate) => stood(fate) || goesAlong(fate);
+  };
+  /** How many parts a story doesn't explain. */
+  const leaves = (frame: Move, drawn: Move) => {
+    const isFixedSo = fixedSo(frame, drawn);
+    return [...own.map(explainedBy(drawn)), ...around.map(isFixedSo), ...done.map((together) => together.every(isFixedSo))].filter((so) => !so).length;
+  };
+  const ownWays = waysOf(own).slice(0, TRIED);
+  const isTurned = (way: Move) => turns(after(undo(held), way));
+  /** What is left when the thing went straight to its place, with all that went along. */
+  const straight = Math.min(...ownWays.filter((way) => !isTurned(way)).map((way) => leaves(way, way)));
+  const tell = (frame: Move, drawn: Move, turn: number) => {
+    const goesAlong = explainedBy(drawn);
     // Its own parts are all there is to say how a thing lies that nothing holds.
     if (!own.some((fate) => (around.length > 0 ? isAt(drawn, fate) : goesAlong(fate)))) return;
+    const left = leaves(frame, drawn);
+    if (turn > 0 && left >= straight) return;
     const stands = standsOn(frame, drawn);
-    // What is fixed and went along with the thing rides on it.
-    const isFixedSo = (fate: Fate) => stood(fate) || goesAlong(fate);
-    const left = [...own.map(goesAlong), ...around.map(isFixedSo), ...done.map((together) => together.every(isFixedSo))].filter((so) => !so).length;
+    const isFixedSo = fixedSo(frame, drawn);
     const shows = ({ pair }: Fate) => pair?.moved?.turned || pair?.reshaped?.mirrored;
     const shown = own.some((fate) => shows(fate) && goesAlong(fate)) || [...around, ...moved].some((fate) => shows(fate) && isFixedSo(fate));
-    stories.push({ frame, drawn, ...(goes && { axis: axisAfter(goes, drawn) }), cost: turn + COST[stands] + left, turn, stands, unseen: turn > 0 && !shown });
+    stories.push({ frame, drawn, ...(goes && { axis: axisAfter(goes, drawn) }), cost: turn + COST[stands] + left, turn, left, stands, unseen: turn > 0 && !shown });
   };
 
   /** Where some parts were and are, and the middle of them all: two equal parts may have changed places. */
@@ -145,11 +165,11 @@ export function storiesOf({ thing, own, around, beyond, whole, held, mounted, bo
   const along = (frame: Move) =>
     joint ? distinct(pairs(own).map(([was, is]) => after(frame, jointMove({ ...joint, modelledAt: 0 }, travelled(joint, was, movedPoint(undo(frame), is)))))) : [];
 
-  const ownWays = waysOf(own).slice(0, TRIED);
   // Something fixed that went along says that the thing went with what holds it.
-  const frames = mounted || (joint && around.length === 0) ? [held] : distinct([held, ...waysOf([...around, ...moved]).slice(0, TRIED), ...ownWays]).filter((way) => (around.length === 0 ? own : around).some((fate) => isAt(way, fate)));
+  // Of two moves that say as much its own comes first: one of a part with a new shape is only as exact as its box.
+  const frames = joint && around.length === 0 ? [held] : distinct([held, ...ownWays, ...waysOf([...around, ...moved]).slice(0, TRIED)]).filter((way) => (around.length === 0 ? own : around).some((fate) => isAt(way, fate)));
   for (const frame of frames) {
-    const turn = turns(after(undo(held), frame)) ? 1 : 0;
+    const turn = isTurned(frame) ? 1 : 0;
     for (const drawn of joint ? distinct([frame, ...ownWays, ...along(frame)]) : [frame]) tell(frame, drawn, turn);
     if (least() === 0) return stories.filter(({ cost }) => cost === 0);
   }
@@ -162,8 +182,13 @@ export function storiesOf({ thing, own, around, beyond, whole, held, mounted, bo
       for (const drawn of cost < least() ? distinct([frame, ...along(frame)]) : [frame]) tell(frame, drawn, cost);
     }
   }
+  /** Whether a turn or a mirror that no part looks like changes the way the thing goes. */
+  const flips = ({ turn, unseen, axis }: Story) => turn > 0 && unseen && goes !== undefined && length(minus(axis!, axisAfter(goes, held))) > 1e-5;
+  const keepers = stories.filter((story) => !flips(story));
+  const kept = Math.min(...keepers.map(({ cost }) => cost));
+  for (const story of stories) if (flips(story) && keepers.some(({ left }) => left <= story.left)) story.cost = Math.max(story.cost, kept);
   if (joint?.kind === "slide") stories.unshift(...stories.flatMap((story) => otherSide(story, unit(joint.axis), boxMiddle(box), around) ?? []));
-  return stories.sort((a, b) => a.cost - b.cost || STANDS.indexOf(a.stands) - STANDS.indexOf(b.stands) || a.turn - b.turn);
+  return stories.sort((a, b) => a.cost - b.cost || Number(flips(a)) - Number(flips(b)) || STANDS.indexOf(a.stands) - STANDS.indexOf(b.stands) || a.turn - b.turn);
 }
 
 /** The same story of a slide off its travel, but going the other way: it stands about as far on the other side of what holds it, as a jaw of a gripper does that changed places with the other one. */
@@ -178,7 +203,7 @@ function otherSide(story: Story, axis: Point, middle: Point, around: readonly Fa
 
 const middleOf = (points: readonly Point[]) => [0, 1, 2].map((axis) => points.reduce((sum, point) => sum + point[axis]!, 0) / points.length) as unknown as Point;
 const distinct = (moves: readonly Move[]): Move[] => [...new Map(moves.map((move) => [keyOf(move), move])).values()];
-const keyOf = (move: Move) => move.map((value) => value.toFixed(3)).join(" ");
+const keyOf = (move: Move) => move.map((value) => Math.round(value * 1000)).join(" ");
 
 /** How far a slide or turn went that took a point from `was` to `is`, in mm or degrees. */
 function travelled(joint: Mover, was: Point, is: Point): number {
