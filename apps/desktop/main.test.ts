@@ -202,6 +202,14 @@ describe("when you open Kinemate again", () => {
   });
 });
 
+describe("the version the helper hears", () => {
+  it("is the app's own", async () => {
+    const app = openApp(`console.log(process.env.KINEMATE_APP_VERSION); process.exit(1);`);
+    await app.quits();
+    expect(app.seen.box?.log.trim()).toBe("0.1.0");
+  });
+});
+
 describe("a link that asks for a window of its own", () => {
   it("opens in Kinemate's one window when it is Kinemate's, else in the person's own browser", async () => {
     const app = openApp(answers());

@@ -7,6 +7,9 @@ export const DOCS_URL = `${REPO_URL}#readme`;
 /** Where the newest Kinemate is, to download. */
 export const RELEASES_URL = `${REPO_URL}/releases/latest`;
 
+/** What is new in one released version. With null, for a copy that was never released, the list of all releases. */
+export const whatsNewUrl = (version: string | null) => `${REPO_URL}/releases${version ? `/tag/v${encodeURIComponent(version)}` : ""}`;
+
 /**
  * A new GitHub bug report with this copy's version and operating system already filled in. It never
  * holds anything that names the person: no user name, computer name, folder or email.

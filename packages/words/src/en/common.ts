@@ -23,6 +23,8 @@ export const common = {
   // To pick another one, such as another folder.
   change: "Change",
   tryAgain: "Try again",
+  // A link to the web page that says what changed in a version of Kinemate.
+  whatsNew: "What’s new",
   // The technical part of an error, shown on demand.
   details: "Details",
   // Said when a choice could not be saved. `why` is a whole sentence.

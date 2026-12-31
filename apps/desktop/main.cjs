@@ -65,6 +65,8 @@ function startHelper(port) {
       HOSTNAME: "127.0.0.1",
       KINEMATE_PYTHON: python,
       KINEMATE_PACKER: path.join(bundle, "pack.mjs"),
+      // Only an installed app is a released version. One started from the code isn't.
+      ...(app.isPackaged && { KINEMATE_APP_VERSION: app.getVersion() }),
     },
     // The IPC channel asks it to quit, on Windows too, and tells it when the app is gone.
     stdio: ["ignore", "pipe", "pipe", "ipc"],

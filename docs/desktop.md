@@ -22,7 +22,8 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    a box says why and where the log is, and Kinemate quits. The same box comes when the helper stops
    by itself later, while the app is open: no page works without it.
 4. Two settings point the helper at the app's own programs: `KINEMATE_PYTHON` at the private
-   Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer.
+   Python, which runs the worker and the tool box, and `KINEMATE_PACKER` at the packer. A third,
+   `KINEMATE_APP_VERSION`, says the version of an installed app, for Settings › About and bug reports.
 5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser. Kinemate
    itself has one window: a ⌘-click, a Ctrl-click or the middle button on a link opens the page in it, a
    module in its own tab.
@@ -280,6 +281,10 @@ the file the notice names. The app finds it after the restart. What the updater 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
 `onUpdateReady(listener)` and `restartToUpdate()`, and the system and how the window stands for the
 top row. In a plain browser it is not there.
+
+"What's new" on the notice opens the GitHub release of the version that waits, and the one in
+Settings › About the release of the version that runs. A copy run from the code may be of no release,
+so there it opens the list of all releases. The address is in `whatsNewUrl` (`apps/web/src/lib/links.ts`).
 
 `KINEMATE_UPDATE_FEED` points the app at another folder of releases, such as a local web server. The
 update check uses it.
