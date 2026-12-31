@@ -203,7 +203,7 @@ function drawingsOf({ machineWent, things, movers, mount, own, owner, older, lis
     const holds = holding(id);
     // Of a carried thing only the place counts, which its own parts say.
     const beyond = isCarried(thing) ? [] : here(near(id).fixed.filter((part) => !holds.includes(part)));
-    const stories = storiesOf({ thing, own: mine, around: here(holds), beyond, whole: near(id).whole, held, mounted: on !== undefined, box: box(id), up }, seen);
+    const stories = storiesOf({ thing, own: mine, around: here(holds), beyond, whole: near(id).whole, held, box: box(id), up }, seen);
     const [best] = stories;
     if (!best) return [{ frame: held, drawn: held }];
     const was = "surface" in thing ? thing.direction : thing.kind !== "carried" && thing.axis;

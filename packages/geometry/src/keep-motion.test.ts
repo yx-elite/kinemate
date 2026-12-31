@@ -99,6 +99,79 @@ describe("a slide and what holds it", () => {
   });
 });
 
+describe("a handle on a door", () => {
+  const DOOR = "Cell/Box (SUB):1/Door (SUB):1";
+  const on = (name: string, shape: Placed["shape"], at: Point): Placed => ({ path: `${DOOR}/${name}`, shape, at });
+  /** The grip hangs down from its pin. It, the latch behind the door and the collar look the same from the left and the right. */
+  const [grip, latch, collar] = [block([30, 70, 120], { name: "Grip", lean: [0, -15, 18] }), block([20, 12, 44], { name: "Latch", lean: [0, 1, -4] }), block([50, 6, 50], { name: "Collar" })];
+  const handle = (copy: number, x: number, z: number): Placed[] => [on(`Handle (SUB):${copy}/Grip:1`, grip, [x, -938, z - 40]), on(`Handle (SUB):${copy}/Latch:1`, latch, [x, -900, z + 10]), on(`Collar:${copy}`, collar, [x, -952, z])];
+  const sheet = (lean: Point) => on("Sheet:1", block([480, 20, 440], { name: "Sheet", lean }), [300, -940, 440]);
+  const inside = ["Meter", "Vent", "Holder", "Lamp"].map((name, at) => on(`${name}:1`, block([90 - at * 9, 20 + at, 80 + at * 7], { name, lean: [1, 2, 3] }), [150 + at * 60, -920, 300 + at * 40]));
+  const housing: Placed = { path: "Cell/Box (SUB):1/Housing:1", shape: block([1100, 400, 700], { name: "Housing" }), at: [500, -700, 400] };
+  const old = [base, housing, sheet([4, -6, 5]), ...inside, ...handle(1, 500, 400)];
+  const lock = (copy: number, origin: Point) => ({ id: `lock${copy}`, name: `Lock ${copy}`, kind: "turn", parts: [`${DOOR}/Handle (SUB):${copy}`], axis: [0, 1, 0], origin, travel: 90, modelledAt: 0, on: "door" });
+  const door = { id: "door", name: "Door", kind: "turn", parts: [DOOR], axis: [0, 0, -1], origin: [50, -960, 0], travel: 120, modelledAt: 0 };
+  const turns = [door, lock(1, [500, -950, 400])];
+  const isHandle = ({ path }: Placed) => /Handle|Collar/.test(path);
+  const handled = (parts: Placed[], change: (part: Placed) => Partial<Placed>) => parts.map((part) => (isHandle(part) ? { ...part, ...change(part) } : part));
+  const leaning = ({ shape }: Placed, [x, y, z]: Point) => ({ ...shape, lean: [shape.lean[0] * x, shape.lean[1] * y, shape.lean[2] * z] as Point });
+  /** The questions about the handles, and how each one turns. */
+  const kept = (was: Placed[], now: Placed[], groups: object[] = turns) => {
+    const { questions, motion } = carried(was, now, groups);
+    return { asked: questions.filter(({ things }) => !things.includes("door")), locks: motion.groups.slice(1).map((group) => (group.kind === "turn" ? [group.axis, group.origin] : [])) };
+  };
+
+  test("that went another way than the door still turns the way it did", () => {
+    for (const by of [[-12, 15, 0], [40, 15, 0], [-12, 15, 60]] as Point[]) {
+      // The door got bigger, on other hinges, and what is in it went a third way.
+      const now = old.map((part) => (part.path.endsWith("Sheet:1") ? on("Sheet:1", block([570, 20, 620], { name: "Sheet", lean: [2, -6, 3] }), [280, -925, 450]) : { ...part, at: add(part.at, isHandle(part) ? by : inside.includes(part) ? [-45, 15, 0] : [0, 0, 0]) }));
+      const { asked, locks } = kept(old, now);
+      expect([by, asked.map(({ asks }) => asks), locks]).toEqual([by, ["travel"], [[[0, 1, 0], add([500, -950, 400], by)]]]);
+      // Nothing is left of the door and what is behind it.
+      expect(kept(old, [base, ...now.filter((part) => part.path.includes("Handle"))])).toEqual({ asked: [], locks });
+    }
+  });
+
+  test("drawn again with its own axes the other way, or as the other of two copies, turns the way it did", () => {
+    for (const by of [[0, 0, 0], [25, 0, 10]] as Point[]) {
+      const redrawn = handled(old, (part) => ({ at: add(part.at, by), turn: 180, shape: leaning(part, [-1, -1, 1]) }));
+      expect(kept(old, redrawn)).toEqual({ asked: [], locks: [[[0, 1, 0], add([500, -950, 400], by)]] });
+      const two = [...old, ...handle(2, 200, 550)];
+      const swapped = [...old.filter((part) => !isHandle(part)), ...handle(1, 200, 550), ...handle(2, 500, 400)].map((part) => (isHandle(part) ? { ...part, at: add(part.at, by) } : part));
+      const { asked, locks } = kept(two, swapped, [...turns, lock(2, [200, -950, 550])]);
+      expect([asked, locks.map(([axis]) => axis)]).toEqual([[], [[0, 1, 0], [0, 1, 0]]]);
+    }
+  });
+
+  test("on the other side of a door that looks the same there keeps its way, and that is a question", () => {
+    const seal = on("Seal:1", block([460, 4, 420], { name: "Seal" }), [300, -928, 440]);
+    for (const plates of [[sheet([0, 0, 0])], [sheet([0, 0, 0]), seal]]) {
+      const plain = [base, housing, ...plates, ...inside, ...handle(1, 500, 400)];
+      expect(kept(plain, handled(plain, ({ at }) => ({ at: add(at, [-400, 0, 0]) })))).toEqual({ asked: [{ id: "way:lock1", things: ["lock1"], asks: "way", from: [0, 1, 0], suggested: [0, 1, 0], others: [[0, -1, 0]] }], locks: [[[0, 1, 0], [100, -950, 400]]] });
+    }
+  });
+
+  test("that was really turned round, or mirrored with its door, turns the other way", () => {
+    // Half a turn about the pin's upright puts the grip on the other side of the sheet.
+    const round = kept(old, handled(old, ({ at: [x, y, z] }) => ({ at: [1000 - x, -1880 - y, z], turn: 180 })));
+    expect(round.locks).toEqual([[[0, -1, 0], [500, -930, 400]]]);
+    const mirrored = old.map((part) => (part.path.startsWith(DOOR) ? { ...part, at: [1000 - part.at[0], part.at[1], part.at[2]] as Point, shape: leaning(part, [-1, 1, 1]) } : part));
+    const { questions, motion } = carried(old, mirrored, turns);
+    expect(questions).toEqual([]);
+    expect(motion.groups).toMatchObject([{ axis: [0, 0, 1], origin: [950, -960, 0] }, { axis: [0, -1, 0], origin: [500, -950, 400] }]);
+  });
+});
+
+test("a belt that went another way than the lift it is on still runs the way it did, with its top where it is now", () => {
+  const on = (name: string, sides: Point, at: Point, lean: Point = [0, 0, 0]): Placed => ({ path: `Cell/Lift (SUB):1/${name}:1`, shape: block(sides, { name, lean }), at });
+  const old = [base, on("Column", [80, 80, 1500], [-300, 0, 750]), on("Table", [500, 300, 20], [0, 0, 500], [3, 2, 1]), on("Rib", [400, 20, 60], [0, 0, 460], [5, 1, 1]), on("Belt", [450, 200, 10], [0, 0, 540])];
+  const lift = { ...known, id: "lift", name: "Lift", kind: "slide", parts: [old[2]!.path, old[3]!.path], axis: [0, 0, 1], travel: 300, modelledAt: 0 };
+  const work = MotionFile.parse({ format: 1, stations: [], steps: [], groups: [lift], belts: [{ ...known, id: "belt", name: "Belt", parts: [old[4]!.path], direction: [1, 0, 0], surface: 545, speed: 100, on: "lift" }] });
+  const [before, after] = [listOf(old), listOf(old.map((part) => (part.path.includes("Belt") ? { ...part, at: add(part.at, [30, 0, 25]) } : part)))];
+  const { questions, machine: now } = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { ...machine, motion: work });
+  expect([questions, now.motion!.belts]).toMatchObject([[], [{ direction: [1, 0, 0], surface: 570 }]]);
+});
+
 describe("two things nobody can tell apart", () => {
   const [plate, pin] = [block([10, 60, 40], { name: "Plate", lean: [1, 2, 3] }), bar(30, 5, { name: "Pin" })];
   /** A stop: a plate with a pin that points along -X, or along -Y when it is turned. */
