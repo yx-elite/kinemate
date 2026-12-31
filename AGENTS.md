@@ -121,6 +121,9 @@ Run commands from the repo root:
 - Worker messages and cache files have one shape, in `packages/schema` (Zod). Python checks
   against JSON Schema copies in `packages/schema/json/`. After changing a shape, run
   `pnpm --filter @kinemate/schema json`; a test fails when the copies are out of date.
+- The shape of a saved file never changes while its `format` stays: a teammate may read it with an older Kinemate.
+  `packages/schema/shapes/` keeps a copy of each, and a test fails when one changed. See "Raise a format" in
+  `docs/workspace-files.md`.
 - After moving a member folder, delete `uv.lock` and run `uv sync`. An old lock file
   keeps the old paths, and `uv lock` fails on it.
 

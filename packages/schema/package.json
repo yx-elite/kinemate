@@ -10,7 +10,8 @@
   },
   "scripts": {
     "build": "tsc --noEmit",
-    "json": "node scripts/json-schemas.ts"
+    "json": "node scripts/json-schemas.ts",
+    "shapes": "node scripts/saved-shapes.ts"
   },
   "dependencies": {
     "@kinemate/words": "workspace:*",
