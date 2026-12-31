@@ -1,5 +1,5 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
+import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type NewerModule, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
   acceptProposal,
   changeLook,
@@ -15,6 +15,12 @@ import {
   loadSettings,
   listRevisions,
   movedLock,
+  assertWorkspaceKnown,
+  NewerFormatError,
+  NewerModuleError,
+  assertStillMine,
+  newerIn,
+  unlessNewer,
   type LockTiming,
   type LockWatch,
   currentPersonWithProfile,
@@ -94,7 +100,15 @@ export function createBuilders({
     const key = moduleKey(module);
     const entry = entries.get(key) ?? { watch: watchLock(root, moduleId, { ...options, you }), queue: Promise.resolve() };
     entries.set(key, entry);
-    return queued(entry, work);
+    return queued(entry, async () => {
+      try {
+        return await work(entry);
+      } catch (error) {
+        // A write was refused beside a newer Kinemate's file, so building ends here at once, not only at the next look.
+        if (error instanceof NewerModuleError) await letGoIfNewer(entry, module).catch(() => null);
+        throw error;
+      }
+    });
   }
 
   function queued<T>(entry: Entry, work: (entry: Entry) => Promise<T>): Promise<T> {
@@ -105,7 +119,11 @@ export function createBuilders({
 
   /** Reads the lock. A lock this helper lost to a takeover is forgotten here. While the workspace is away it fails, and this helper goes on building. */
   async function check(entry: Entry): Promise<LockState> {
-    const state = await entry.watch.check(entry.building?.held);
+    const state = await entry.watch.check(entry.building?.held).catch(async (error: unknown) => {
+      // A lock only a newer Kinemate can read isn't this helper's any more.
+      if (error instanceof NewerFormatError) await forget(entry);
+      throw error;
+    });
     if (entry.building && state.kind !== "mine") await forget(entry);
     if (state.kind === "theirs-alive") {
       // It is this helper's own, by a path the workspace had before, such as a drive letter that was away for a while. No
@@ -148,8 +166,25 @@ export function createBuilders({
     for (const each of forgotten) if (each.status === "rejected") console.error("Kinemate couldn't forget a deleted module:", each.reason);
   }
 
-  async function view(entry: Entry, window: string): Promise<WindowLockState> {
-    const state = await check(entry);
+  /**
+   * What a newer Kinemate saved in the module, if anything. Its files can come while this helper builds, such as through a sync
+   * program, which asks no lock. Then building ends here at once, with no line in the history: nothing more is written beside them.
+   */
+  async function letGoIfNewer(entry: Entry, module: ModuleRef): Promise<NewerModule | null> {
+    const newer = await newerIn(module.root, module.moduleId);
+    const { building } = entry;
+    if (newer && building) {
+      await forget(entry);
+      await releaseLock(building.held).catch((error: unknown) => console.error("Kinemate couldn't free the lock:", error));
+    }
+    return newer;
+  }
+
+  async function view(entry: Entry, module: ModuleRef, window: string): Promise<WindowLockState> {
+    // A lock of a shape only a newer Kinemate knows says no more than that.
+    const state = await unlessNewer(check(entry), undefined);
+    const newer = await letGoIfNewer(entry, module);
+    if (newer || !state) return { kind: "newer", hidden: newer?.hidden ?? [] };
     return state.kind === "mine" && entry.building?.window !== window ? { kind: "mine-other-window", lock: state.lock } : state;
   }
 
@@ -193,9 +228,10 @@ export function createBuilders({
     }
   }
 
-  /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds. */
-  async function buildingIn(entry: Entry, window: string): Promise<Building> {
-    await check(entry);
+  /** What `window` builds with. Fails with `NotBuildingError` when another window, or nobody here, builds, and with `NewerModuleError` once a newer Kinemate saved the module. */
+  async function buildingIn(entry: Entry, module: ModuleRef, window: string): Promise<Building> {
+    const state = await unlessNewer(check(entry), undefined);
+    if ((await letGoIfNewer(entry, module)) || !state) throw new NewerModuleError({ meanwhile: true });
     return lastKnownIn(entry, window);
   }
 
@@ -222,8 +258,10 @@ export function createBuilders({
     const { building } = entry;
     if (!building || (window && building.window !== window)) return;
     await forget(entry, true);
+    // Lost meanwhile, or a newer Kinemate's file came: then nothing more is written here.
+    const still = await assertStillMine(building.held).then(() => true, () => false);
     // The event first: a screen that sees the lock free reads the history, and must find it there.
-    await recordEvent(building.held.root, building.held.moduleId, { kind: "stop", by: building.held.lock.builder });
+    if (still) await recordEvent(building.held.root, building.held.moduleId, { kind: "stop", by: building.held.lock.builder });
     await releaseLock(building.held);
   }
 
@@ -239,7 +277,7 @@ export function createBuilders({
 
   return {
     /** The lock as `window` sees it. */
-    state: (module: ModuleRef, window: string) => inOrder(module, (entry) => view(entry, window)),
+    state: (module: ModuleRef, window: string) => inOrder(module, (entry) => view(entry, module, window)),
 
     /** The lock as this helper sees it, for screens that only show who builds, such as home. */
     check: (module: ModuleRef) => inOrder(module, check),
@@ -248,7 +286,7 @@ export function createBuilders({
     act: (module: ModuleRef, window: string, action: LockAction) =>
       inOrder(module, async (entry) => {
         await ACTIONS[action](entry, module, window);
-        return view(entry, window);
+        return view(entry, module, window);
       }),
 
     /**
@@ -261,7 +299,7 @@ export function createBuilders({
      */
     importStep: async (module: ModuleRef, window: string, file: IncomingFile, signal: AbortSignal) => {
       const building = await inOrder(module, async (entry) => {
-        const found = await buildingIn(entry, window);
+        const found = await buildingIn(entry, module, window);
         found.importing += 1;
         return found;
       });
@@ -281,7 +319,7 @@ export function createBuilders({
 
     /** Runs job `kind` on revision `id`, for the window that builds, unless its result is saved or it is on its way. */
     startJob: (module: ModuleRef, window: string, id: string, kind: JobKind) =>
-      inOrder(module, async (entry) => jobs.start((await buildingIn(entry, window)).held, id, kind)),
+      inOrder(module, async (entry) => jobs.start((await buildingIn(entry, module, window)).held, id, kind)),
 
     /** Stops job `id` of the module, for the window that builds, and waits until its worker has ended. */
     cancelJob: (module: ModuleRef, window: string, id: string) =>
@@ -295,7 +333,7 @@ export function createBuilders({
      * waits its turn in the module's queue, so building can't end halfway through.
      */
     asBuilder: <T>(module: ModuleRef, window: string, work: (held: HeldLock) => Promise<T> | T) =>
-      inOrder(module, async (entry) => work((await buildingIn(entry, window)).held)),
+      inOrder(module, async (entry) => work((await buildingIn(entry, module, window)).held)),
 
     /**
      * Does `work` for the window that builds, also while the workspace is away, such as stopping an AI
@@ -314,7 +352,7 @@ export function createBuilders({
     inTurn: <T>(module: ModuleRef, work: () => Promise<T>) => inOrder(module, () => work()),
 
     /** Saves the module as its next version, with an optional note, for the window that builds. It is quick, so it waits its turn in the module's queue. */
-    saveVersion: (module: ModuleRef, window: string, note?: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, window)).held, note)),
+    saveVersion: (module: ModuleRef, window: string, note?: string) => inOrder(module, async (entry) => saveVersion((await buildingIn(entry, module, window)).held, note)),
 
     /**
      * Brings version `id` back, for the window that builds, after saving the work as it is now. The
@@ -322,30 +360,30 @@ export function createBuilders({
      */
     restoreVersion: (module: ModuleRef, window: string, id: string) =>
       inOrder(module, async (entry) => {
-        const { held } = await buildingIn(entry, window);
+        const { held } = await buildingIn(entry, module, window);
         const result = await restoreVersion(held, id);
         await processRevision(held, result.restored.revision);
         return result;
       }),
 
     /** Gives version `id` a note, or takes it away (null), for the window that builds. */
-    setVersionNote: (module: ModuleRef, window: string, id: string, note: string | null) => inOrder(module, async (entry) => setVersionNote((await buildingIn(entry, window)).held, id, note)),
+    setVersionNote: (module: ModuleRef, window: string, id: string, note: string | null) => inOrder(module, async (entry) => setVersionNote((await buildingIn(entry, module, window)).held, id, note)),
 
     /** Changes the module's look.json, for the window that builds. `madeOn` is the module's last switch when its page read it (`switchMark`). */
     changeLook: (module: ModuleRef, window: string, change: (look: LookFile) => LookFile, madeOn?: string) =>
-      inOrder(module, async (entry) => changeLook((await buildingIn(entry, window)).held, change, madeOn)),
+      inOrder(module, async (entry) => changeLook((await buildingIn(entry, module, window)).held, change, madeOn)),
 
     /** Saves the module's placement.json, for the window that builds. `madeOn` as for `changeLook`. */
-    savePlacement: (module: ModuleRef, window: string, file: PlacementFile, madeOn?: string) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, window)).held, file, madeOn)),
+    savePlacement: (module: ModuleRef, window: string, file: PlacementFile, madeOn?: string) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, module, window)).held, file, madeOn)),
 
     /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. `madeOn` is the motion they were made on (`motionStamp`). */
-    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, window)).held, changes, madeOn)),
+    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, madeOn)),
 
     /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. `madeOn` as for `changeMotion`. */
-    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, window)).held, id, madeOn)),
+    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, madeOn)),
 
     /** Deletes version `id`, for the window that builds. */
-    deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, window)).held, id)),
+    deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, module, window)).held, id)),
 
     /**
      * Deletes the module, from any window of yours, such as from its row on the Overview. It fails
@@ -397,6 +435,8 @@ export function createBuilders({
      * next heartbeat then fails, as after any lost folder.
      */
     clearWorkspace: async (root: string, moduleIds: { id: string; name: string }[]) => {
+      // Before anything stops: a workspace a newer Kinemate saved anything in stays.
+      await assertWorkspaceKnown(root, { modules: true });
       await nobodyElseBuilds(root, moduleIds);
       await Promise.all(
         moduleIds.map(({ id }) =>
@@ -430,7 +470,8 @@ export function createBuilders({
       try {
         await nobodyElseBuilds(root, moduleIds);
       } catch (error) {
-        if (error instanceof WorkspaceInUseError) return false;
+        // Who holds a lock only a newer Kinemate can read may well build.
+        if (error instanceof WorkspaceInUseError || error instanceof NewerFormatError) return false;
         throw error;
       }
       // Holds the queue of every module at once, so nothing starts in one while the folder goes.

@@ -4,7 +4,7 @@ import { foldersInCache } from "./cache.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { beatWhileMine } from "./lock/heartbeat.ts";
-import { type HeldLock, LOCK_TIMING } from "./lock/lock.ts";
+import { assertStillMine, type HeldLock, LOCK_TIMING } from "./lock/lock.ts";
 import { JOB_PREFIX, modulePaths } from "./paths.ts";
 
 /** How often a job's helper raises its beat. */
@@ -27,7 +27,11 @@ type JobBeat = {
 export function startJobBeat(held: HeldLock, folder: string, kind: JobKind, beatEvery = JOB_BEAT_EVERY): JobBeat {
   const file = path.join(folder, "job.json");
   const job: JobFile = { format: 1, person: held.lock.builder, kind, startedAt: new Date().toISOString(), step: null, beat: 0 };
-  const beat = beatWhileMine(held, beatEvery, (count) => writeJsonSafely(file, JobFile, { ...job, beat: count }, { makeFolder: false }));
+  const beat = beatWhileMine(held, beatEvery, async (count) => {
+    // Nothing is written beside a newer Kinemate's files, not even this.
+    await assertStillMine(held);
+    await writeJsonSafely(file, JobFile, { ...job, beat: count }, { makeFolder: false });
+  });
   return {
     step(step) {
       job.step = step;

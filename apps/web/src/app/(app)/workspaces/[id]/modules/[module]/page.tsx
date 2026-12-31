@@ -6,14 +6,15 @@ import { ModuleMenu } from "@/components/workspace/module-menu";
 import { ModuleOverview } from "@/components/workspace/module-overview";
 import { toursOf } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { readLook, readMotion } from "@kinemate/workspace";
+import { NOTHING_CHOSEN, readLook, readMotion, unlessNewer } from "@kinemate/workspace";
+import { hidesMotion } from "@/lib/module-facts";
 import { ModuleFrame } from "./module-frame";
 
 export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modules/[module]">) {
   return (
     <ModuleFrame params={params} current="overview" title={({ module }) => module.name}>
       {async ({ workspace, module }) => {
-        const [look, motion] = await Promise.all([readLook(workspace.path, module.id), readMotion(workspace.path, module.id).catch(() => null)]);
+        const [look, motion] = await Promise.all([unlessNewer(readLook(workspace.path, module.id), NOTHING_CHOSEN), readMotion(workspace.path, module.id).catch(() => null)]);
         return (
           <WidePage>
             <PageHeader title={module.name} description={t("workspace.overview.about", { workspace: workspace.name, folder: module.id })} actions={
@@ -24,7 +25,7 @@ export default function ModulePage({ params }: PageProps<"/workspaces/[id]/modul
               }
             />
             <ReadOnlyBanner />
-            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} look={look} motion={motion} shots={toursOf(look)[0]!.shots?.length ?? 0} />
+            <ModuleOverview workspaceId={workspace.id} moduleId={module.id} look={look} motion={motion} shots={toursOf(look)[0]!.shots?.length ?? 0} motionHidden={hidesMotion(module)} />
           </WidePage>
         );
       }}

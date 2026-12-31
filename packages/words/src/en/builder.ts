@@ -67,6 +67,23 @@ export const builder = {
     reason: "The builder is unknown. You can take over.",
   },
 
+  // A newer Kinemate saved this module. This one shows it, and never changes it.
+  newer: {
+    chip: "Read-only",
+    title: "Saved by a newer Kinemate",
+    detail: "Update Kinemate to change this module.",
+    reason: "A newer Kinemate saved this module.",
+    // What this Kinemate can't read, so it doesn't show it. `parts` is a list of the names below.
+    hidden: "Not shown: {{parts}}",
+    parts: { motion: "motion", look: "look", placement: "placement", draft: "{{agent}}’s draft", versions: "versions" },
+    // A button that opens the download page of the newest Kinemate.
+    update: "Get update",
+    // In the place of a module this Kinemate can't open at all.
+    cantOpen: "Update Kinemate to open",
+    // The same on a page of its own.
+    cantOpenAbout: "A newer Kinemate saved it. Update Kinemate to open it.",
+  },
+
   // What you can do about it, on a button. `time` is how long you still have to wait, such as "1:05".
   steps: {
     start: "Start building",

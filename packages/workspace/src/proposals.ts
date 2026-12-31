@@ -3,20 +3,14 @@ import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { ProposalFile, type ProposalListed } from "@kinemate/schema";
 import { tryCreateFolder } from "./fs/create-new.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, namesIn, newestRecord, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, namesIn, newestRecord, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
 import { readCurrent } from "./machine.ts";
+import { NewerFormatError } from "./errors.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
-
-/** proposals/p001/proposal.json, proposals/p002/proposal.json, … */
-const proposalsIn = (paths: ModulePaths): NumberedRecords => ({
-  parent: paths.proposals,
-  prefix: "p",
-  width: 3,
-  record: (id) => paths.proposal(id).file,
-});
+import { proposalsIn } from "./records.ts";
 
 /** A save makes its proposal here first, inside proposals/, so the last move stays on the same disk. */
 const SAVING = ".saving-";
@@ -48,10 +42,15 @@ export async function saveProposal(held: HeldLock, file: ProposalFile): Promise<
   }
 }
 
-/** Every proposal of a module, newest first, the ones that are no draft any more marked `past`. Anyone can read them. */
+/** Every proposal of a module, newest first, the ones that are no draft any more marked `past`. One only a newer Kinemate can read is left out: `newerIn` says so. Anyone can read them. */
 export async function listProposals(root: string, moduleId: string): Promise<ProposalListed[]> {
-  const [proposals, { isPast, isStray }] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile), standing(root, moduleId)]);
+  const [proposals, { isPast, isStray }] = await Promise.all([listRecords(proposalsIn(modulePaths(root, moduleId)), ProposalFile, onlyNewer), standing(root, moduleId)]);
   return proposals.filter((proposal) => !isStray(proposal)).map((proposal) => (isPast(proposal) ? { ...proposal, past: true } : proposal));
+}
+
+/** Leaves out a record only a newer Kinemate can read. A damaged one still fails the list. */
+function onlyNewer(_: string, error: Error): void {
+  if (!(error instanceof NewerFormatError)) throw error;
 }
 
 /** The module's newest finished proposal, marked `past` when it is no draft any more, or undefined when there is none. */

@@ -2,10 +2,11 @@ import { stat } from "node:fs/promises";
 import path from "node:path";
 import { type BrokenModule, ModuleFile, type ModuleSummary } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { KinemateError } from "./errors.ts";
+import { KinemateError, NewerFormatError } from "./errors.ts";
 import { statStamp } from "./fs/file-cache.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { readJson } from "./fs/read-json.ts";
+import { newerIn } from "./newer.ts";
 import { modulePaths, workspacePaths } from "./paths.ts";
 import { currentRevision } from "./revisions.ts";
 
@@ -23,7 +24,7 @@ async function readModuleEntries<M extends { id: string; name: string }>(
         if (!file) return { broken: { folder: entry.name, problem: t("errors.notAModule") } };
         return { module: await build(entry.name, file) };
       } catch (error) {
-        if (error instanceof KinemateError) return { broken: { folder: entry.name, problem: error.message } };
+        if (error instanceof KinemateError) return { broken: { folder: entry.name, problem: error.message, ...(error instanceof NewerFormatError && { newer: true }) } };
         throw error;
       }
     }),
@@ -44,8 +45,9 @@ export function listModuleNames(root: string): Promise<{ modules: { id: string; 
 /** Every module in a workspace, sorted by name. A module.json that can't be read is reported in `broken`, never fatal. */
 export function listModules(root: string): Promise<{ modules: ModuleSummary[]; broken: BrokenModule[] }> {
   return readModuleEntries(root, async (folder, file) => {
-    const revision = await currentRevision(root, folder);
-    return { id: folder, name: file.name, revision, updatedAt: await lastChange(root, folder, revision) };
+    // One slow or locked file is no reason to fail the list: taking the lock looks again, and never guesses.
+    const [revision, newer] = await Promise.all([currentRevision(root, folder), newerIn(root, folder).catch(() => null)]);
+    return { id: folder, name: file.name, revision, updatedAt: await lastChange(root, folder, revision), ...(newer && { newer }) };
   });
 }
 

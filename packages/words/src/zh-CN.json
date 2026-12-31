@@ -224,6 +224,23 @@
       "detail": "锁文件已损坏。你可以接管。",
       "reason": "编辑者未知。你可以接管。"
     },
+    "newer": {
+      "chip": "只读",
+      "title": "由更新版本的 Kinemate 保存",
+      "detail": "更新 Kinemate 后即可更改此模块。",
+      "reason": "此模块由更新版本的 Kinemate 保存。",
+      "hidden": "未显示：{{parts}}",
+      "parts": {
+        "motion": "运动",
+        "look": "外观",
+        "placement": "摆放",
+        "draft": "{{agent}} 的草稿",
+        "versions": "版本"
+      },
+      "update": "获取更新",
+      "cantOpen": "更新 Kinemate 后即可打开",
+      "cantOpenAbout": "此模块由更新版本的 Kinemate 保存。更新 Kinemate 后即可打开。"
+    },
     "steps": {
       "start": "开始编辑",
       "stop": "停止编辑",
@@ -983,6 +1000,8 @@
     "fileTooBig": "大小为 {{size}} MB，超出了 Kinemate 文件的正常大小",
     "notJson": "不是有效的 JSON",
     "newerFormat": "{{file}} 的格式版本为 {{found}}，而当前 Kinemate 最高支持 {{known}}。更新 Kinemate 后即可打开。",
+    "newerModule": "此模块由更新版本的 Kinemate 保存。更新 Kinemate 后即可更改。",
+    "newerMeanwhile": "你的更改没有保存。此模块由更新版本的 Kinemate 保存，更新 Kinemate 后即可更改。",
     "fileBusy": "另一个程序仍在使用此文件。关闭该程序后重试。",
     "notAllowed": "你没有此文件夹的权限。请联系文件夹的所有者，然后重试。",
     "notAllowedOrBusy": "这里有文件正在使用，或者你没有此文件夹的权限。关闭其他程序，或联系文件夹的所有者，然后重试。",
@@ -1459,6 +1478,7 @@
     "noStepFile": "还没有 STEP 文件",
     "notProcessed": "{{revision}} 尚未处理",
     "noMotion": "还没有运动",
+    "motionHidden": "未显示运动",
     "notStep": "这不是 STEP 文件，只能选择 .step 或 .stp 文件。",
     "sending": "正在添加文件，{{percent}}%",
     "opening": "正在打开…",
@@ -3768,7 +3788,8 @@
     "broken": {
       "file": "无法读取 module.json",
       "modules_other": "无法读取 {{count}} 个模块",
-      "why": "{{folder}}：{{problem}}"
+      "why": "{{folder}}：{{problem}}",
+      "newer_other": "{{count}} 个模块需要更新 Kinemate"
     },
     "openIn3d": "在 3D 中打开",
     "copyPath": "复制文件夹路径",

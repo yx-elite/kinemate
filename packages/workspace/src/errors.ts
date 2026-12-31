@@ -41,6 +41,13 @@ export class NewerFormatError extends KinemateError {
   }
 }
 
+/** A newer Kinemate saved this module, so this one only looks at it. Nothing was written. `meanwhile`: its file came while you built, such as through a sync program. */
+export class NewerModuleError extends KinemateError {
+  constructor({ meanwhile = false } = {}) {
+    super("NEWER_MODULE", say(meanwhile ? "errors.newerMeanwhile" : "errors.newerModule"));
+  }
+}
+
 /** The disk stayed busy after every retry. */
 export class BusyError extends KinemateError {
   constructor(cause: unknown) {

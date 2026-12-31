@@ -6,6 +6,7 @@ import { readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
 import { checkName } from "./names.ts";
 import { nameTaken } from "./rename-module.ts";
+import { assertWorkspaceKnown } from "./newer.ts";
 import { currentPersonWithProfile } from "./person.ts";
 import { modulePaths, workspacePaths } from "./paths.ts";
 
@@ -19,6 +20,7 @@ export async function addModule(root: string, name: string): Promise<ModuleSumma
   const workspace = workspacePaths(root);
   // Never make folders for a workspace whose folder is gone.
   if (!(await readJson(workspace.file, WorkspaceFile))) throw new NotAWorkspaceError(root);
+  await assertWorkspaceKnown(root);
 
   // A renamed module keeps its folder, so a free folder doesn't mean the name is free.
   if (await nameTaken(root, cleanName)) throw new ModuleExistsError(cleanName);

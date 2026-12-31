@@ -1,15 +1,16 @@
 "use client";
 
-import type { Version } from "@kinemate/schema";
+import type { NewerModule, Version } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
 import { type ReactNode, useState } from "react";
 import { toast } from "sonner";
-import { useBuilder } from "@/components/builder-state";
+import { hiddenText, useBuilder } from "@/components/builder-state";
 import { RestoreDialog } from "@/components/restore-version";
 import { useVersionKeys } from "@/components/save-version";
 import { Button, buttonVariants } from "@/components/ui/button";
+import { UpdateButton } from "@/components/update-button";
 import { STAGE_NOTE } from "./stage-card";
 
 /**
@@ -18,7 +19,7 @@ import { STAGE_NOTE } from "./stage-card";
  * then `more`, which a phone has no room for), and leads back to `now`, the same page of the module
  * as it is now. `children` are buttons before that one.
  */
-function ViewingNote({ label, lead, more, now, children }: { label: string; lead: string; more: string; now: string; children?: ReactNode }) {
+function ViewingNote({ label, lead, more, now, children }: { label: string; lead: string; more: string; now?: string; children?: ReactNode }) {
   return (
     <div role="status" aria-label={label} className={STAGE_NOTE}>
       <p className="min-w-0 truncate">
@@ -27,9 +28,11 @@ function ViewingNote({ label, lead, more, now, children }: { label: string; lead
       </p>
       <div className="flex shrink-0 items-center gap-[3px]">
         {children}
-        <Link href={now} className={buttonVariants({ variant: "raised", size: "sm" })}>
-          <span>{t("model.viewing.back")}</span>
-        </Link>
+        {now && (
+          <Link href={now} className={buttonVariants({ variant: "raised", size: "sm" })}>
+            <span>{t("model.viewing.back")}</span>
+          </Link>
+        )}
       </div>
     </div>
   );
@@ -72,4 +75,18 @@ export function ViewingBanner({ version, now, same }: { version: Version; now: s
  */
 export function OtherFileNote({ revision, now }: { revision: string; now: string }) {
   return <ViewingNote label={t("model.viewing.file", { revision })} lead={t("model.viewing.readOnly")} more={t("model.viewing.fileAbout")} now={now} />;
+}
+
+/**
+ * The note while a newer Kinemate saved the module: this one shows what it can read, and changes nothing.
+ * What it can't show comes first, also on a phone: a machine that stands still may move in truth. `found` is what
+ * the page itself read, until the lock says more.
+ */
+export function NewerNote({ found }: { found?: NewerModule }) {
+  const { view } = useBuilder();
+  return (
+    <ViewingNote label={t("builder.newer.title")} lead={(view?.kind === "newer" ? view.hidden : found && hiddenText(found)) ?? t("builder.newer.chip")} more={t("builder.newer.title")}>
+      <UpdateButton />
+    </ViewingNote>
+  );
 }

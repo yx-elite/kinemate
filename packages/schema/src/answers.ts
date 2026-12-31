@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { FastenerFound, JobKind, Step } from "./cache.ts";
 import { LockFile, LockState } from "./lock.ts";
+import { NewerModule } from "./newer.ts";
 import { Placement } from "./placement.ts";
 import { Person } from "./person.ts";
 import { Revision } from "./revision.ts";
@@ -9,16 +10,16 @@ import { Count } from "./worker.ts";
 // What the helper sends back to the screens. The screens check every answer against these shapes.
 
 /** A module as the screens list it. `id` is its folder name. `revision` is the STEP file it is on, such as "rev02": the newest, unless a restore chose another. */
-/** A module in a list. `updatedAt` is when anything in it last changed, such as a STEP import, a version, its look or its motion. */
-export const ModuleSummary = z.object({ id: z.string(), name: z.string(), revision: z.string().nullable(), updatedAt: z.iso.datetime() });
+/** A module in a list. `updatedAt` is when anything in it last changed, such as a STEP import, a version, its look or its motion. `newer`: a newer Kinemate saved it, so this one only looks at it. */
+export const ModuleSummary = z.object({ id: z.string(), name: z.string(), revision: z.string().nullable(), updatedAt: z.iso.datetime(), newer: NewerModule.optional() });
 export type ModuleSummary = z.infer<typeof ModuleSummary>;
 
 /** When anything a teammate sees of a module last changed, as screens that watch someone else build ask for it. Only whether it moved counts. */
 export const ModuleChanged = z.object({ changedAt: z.iso.datetime() });
 export type ModuleChanged = z.infer<typeof ModuleChanged>;
 
-/** A module folder whose module.json can't be read. It is listed, never fatal. */
-export const BrokenModule = z.object({ folder: z.string(), problem: z.string() });
+/** A module folder whose module.json can't be read. It is listed, never fatal. `newer`: nothing is damaged, but only a newer Kinemate can read it. */
+export const BrokenModule = z.object({ folder: z.string(), problem: z.string(), newer: z.literal(true).optional() });
 export type BrokenModule = z.infer<typeof BrokenModule>;
 
 /** An open workspace with its modules. */
@@ -109,10 +110,12 @@ export type FolderListing = z.infer<typeof FolderListing>;
 /**
  * A module's lock as one browser window sees it. Only one window can build, so `mine` means "you,
  * in this window", and `mine-other-window` means you are building in another window of this computer.
+ * `newer` comes before any lock: a newer Kinemate saved the module, so nobody can build it with this one.
  */
 export const WindowLockState = z.discriminatedUnion("kind", [
   ...LockState.options,
   z.object({ kind: z.literal("mine-other-window"), lock: LockFile }),
+  NewerModule.extend({ kind: z.literal("newer") }),
 ]);
 export type WindowLockState = z.infer<typeof WindowLockState>;
 

@@ -84,12 +84,12 @@ function Tiles({ groups, broken }: { groups: ModuleGroup[]; broken: BrokenModule
             </motion.li>
           )),
         ])}
-      {broken.map(({ folder, problem }) => (
+      {broken.map(({ folder, problem, newer }) => (
         <li key={folder} data-reflow="" className="min-w-0">
           <article className="module-tile">
             <span className="studio aspect-[16/10]" data-empty="">
               <span className="absolute inset-0 grid place-items-center p-3 text-center text-xs text-muted-foreground">
-                <BrokenNote />
+                <BrokenNote newer={newer} />
               </span>
             </span>
             <h3 title={problem} className="mt-1 flex h-8 items-center px-2 text-[13px] font-semibold tracking-tight">

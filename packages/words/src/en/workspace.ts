@@ -45,6 +45,9 @@ export const workspace = {
     modules_one: "Can't read {{count}} module",
     modules_other: "Can't read {{count}} modules",
     why: "{{folder}}: {{problem}}",
+    // Nothing is damaged: only a newer Kinemate can read them.
+    newer_one: "{{count}} module needs an update",
+    newer_other: "{{count}} modules need an update",
   },
   // Opens the module's Model page.
   openIn3d: "Open in 3D",

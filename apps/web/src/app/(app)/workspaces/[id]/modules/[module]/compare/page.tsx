@@ -1,6 +1,6 @@
 import { guessUp, placedBy } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { listRevisions, readMotion, readPlacement } from "@kinemate/workspace";
+import { listRevisions, NOTHING_CHOSEN, readMotion, readPlacement, unlessNewer } from "@kinemate/workspace";
 import { redirect } from "next/navigation";
 import { ComparePage } from "@/components/compare/compare-page";
 import { compareHref, moduleHref } from "@/lib/hrefs";
@@ -17,7 +17,7 @@ export default function Compare({ params, searchParams }: PageProps<"/workspaces
   return (
     <ModuleFrame params={params} current="overview" stage title={({ module }) => t("compare.pageTitle", { module: module.name })}>
       {async ({ workspace, module }) => {
-        const [asked, revisions, files, motion, placement] = await Promise.all([searchParams, listRevisions(workspace.path, module.id), processedFiles(workspace.path, module.id), readMotion(workspace.path, module.id), readPlacement(workspace.path, module.id)]);
+        const [asked, revisions, files, motion, placement] = await Promise.all([searchParams, listRevisions(workspace.path, module.id), processedFiles(workspace.path, module.id), unlessNewer(readMotion(workspace.path, module.id), null), unlessNewer(readPlacement(workspace.path, module.id), NOTHING_CHOSEN)]);
         const named = (id: unknown) => files.find((file) => file.id === id);
         const on = named(module.revision);
         const waits = motion && named(waitingFile(revisions, module.revision)?.id);

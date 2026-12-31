@@ -60,6 +60,7 @@ import {
   listProposals,
   loadSettings,
   LockLostError,
+  NewerModuleError,
   lockStanding,
   makeChatFolder,
   makeRunFolder,
@@ -614,7 +615,7 @@ export function createRuns({
         await refreshFacts();
         return id;
       } catch (error) {
-        if (!(error instanceof LockLostError)) throw error;
+        if (!(error instanceof LockLostError || error instanceof NewerModuleError)) throw error;
         stopCurrent(current, "lock-lost");
         return undefined;
       }
@@ -669,7 +670,7 @@ export function createRuns({
         const facts = await refreshFacts();
         return { answer: CHANGE_ACCEPTED, ...(!done.shots && facts && { check: facts.check }) };
       } catch (error) {
-        if (error instanceof LockLostError) {
+        if (error instanceof LockLostError || error instanceof NewerModuleError) {
           stopCurrent(current, "lock-lost");
           return null;
         }

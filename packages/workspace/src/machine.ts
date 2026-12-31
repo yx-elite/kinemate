@@ -106,7 +106,7 @@ export async function settle(held: HeldLock): Promise<void> {
   if (!current?.machine) return;
   const { machine, ...settled } = current;
   if (machine.motion) await writeAsBuilder(held, paths.motion, MotionFile, machine.motion);
-  else await removeAsBuilder(held, paths.motion);
+  else await removeAsBuilder(held, paths.motion, MotionFile);
   await writeAsBuilder(held, paths.look, LookFile, machine.look);
   await writeAsBuilder(held, paths.placement, PlacementFile, machine.placement);
   await writeAsBuilder(held, paths.current, CurrentFile, settled);

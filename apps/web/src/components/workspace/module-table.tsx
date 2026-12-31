@@ -13,7 +13,7 @@ import { FLUID } from "@/components/reveal";
 import { StatusDot } from "@/components/status-dot";
 import { moduleHref } from "@/lib/hrefs";
 import { type ModuleGroup, namesGroups } from "@/lib/module-groups";
-import { seconds } from "@/lib/module-facts";
+import { noMotionText, seconds } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import { ModuleMenu } from "./module-menu";
 
@@ -51,13 +51,13 @@ export function ModuleTable({ groups, broken }: { groups: ModuleGroup[]; broken:
               </motion.li>
             )),
           ])}
-        {broken.map(({ folder, problem }) => (
+        {broken.map(({ folder, problem, newer }) => (
           <li key={folder} className="flex min-h-12 items-center gap-4 px-4 py-2 text-[13px]">
             <span className="flex min-w-0 flex-1 flex-col">
               <span className="truncate font-medium">{folder}</span>
               <span className="text-xs break-words text-muted-foreground">{problem}</span>
             </span>
-            <BrokenNote />
+            <BrokenNote newer={newer} />
           </li>
         ))}
       </ul>
@@ -82,7 +82,7 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
           <span className={cn(FROM.md, "text-right")}>{module.parts === null ? "–" : numberText(module.parts)}</span>
           <span className={cn("hidden items-center gap-2.5 @md:flex", module.cycle === null && "text-muted-foreground")}>
             {module.cycle === null ? (
-              t("machine.noMotion")
+              noMotionText(module)
             ) : (
               <>
                 <span aria-hidden className="cycle-bar flex-1">
@@ -107,8 +107,9 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
   );
 }
 
-/** What stands in the place of a module whose module.json can't be read. */
-export function BrokenNote() {
+/** What stands in the place of a module whose module.json can't be read: damaged, or saved by a newer Kinemate (`newer`). */
+export function BrokenNote({ newer }: { newer?: boolean }) {
+  if (newer) return <StatusDot state="busy">{t("builder.newer.cantOpen")}</StatusDot>;
   return (
     <StatusDot state="bad" className="text-bad">
       {t("workspace.broken.file")}

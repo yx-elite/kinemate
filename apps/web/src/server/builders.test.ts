@@ -1,4 +1,5 @@
 import { randomUUID } from "node:crypto";
+import { writeFileSync } from "node:fs";
 import { chmod, cp, mkdir, mkdtemp, readdir, rename, rm, symlink, writeFile } from "node:fs/promises";
 import os from "node:os";
 import path from "node:path";
@@ -298,6 +299,38 @@ describe("a network drive that drops while you build", () => {
 
     expect((await helper.state(line, "window-a")).kind).toBe("free");
     expect(asked).toEqual(["stop the run of infeed", "cancel infeed"]);
+  });
+});
+
+describe("a file of a newer Kinemate that lands while you build, as a sync program brings one", () => {
+  const newerMotion = () => writeFileSync(path.join(root, "modules", "infeed", "motion.json"), JSON.stringify({ format: 2 }));
+  const files = async () => (await readdir(path.join(root, "modules", "infeed"), { recursive: true })).filter((name) => !name.startsWith("history")).sort();
+
+  it("stops building at once when it lands in the middle of a save, says so in plain words, and saves nothing", async () => {
+    const stopped = vi.fn();
+    const helper = startHelper({ runs: { running: () => undefined, stopModule: stopped, forgetModule: async () => {} } });
+    await helper.act(infeed, "window-a", "take");
+    asked = [];
+
+    const save = helper.changeLook(infeed, "window-a", (look) => {
+      newerMotion();
+      return { ...look, light: { preset: "studio" } } as typeof look;
+    });
+    await expect(save).rejects.toMatchObject({ code: "NEWER_MODULE", message: "Your change was not saved. A newer Kinemate saved this module. Update Kinemate to change it." });
+    expect(await files()).toEqual(["lock-beats", "motion.json", "source", "versions"]);
+    expect(asked).toEqual(["cancel infeed"]);
+    expect(stopped).toHaveBeenCalledTimes(1);
+    expect(await helper.state(infeed, "window-a")).toEqual({ kind: "newer", hidden: ["motion"] });
+    // A stop would be one more line in the module.
+    expect((await listHistory(root, "infeed")).events.map(({ kind }) => kind)).toEqual(["build"]);
+  });
+
+  it("lets the lock go also when no window asks any more", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    newerMotion();
+    await expect.poll(files).toEqual(["lock-beats", "motion.json", "source", "versions"]);
+    await expect(helper.act(infeed, "window-a", "take")).rejects.toMatchObject({ code: "NEWER_MODULE" });
   });
 });
 

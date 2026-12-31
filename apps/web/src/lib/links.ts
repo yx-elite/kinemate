@@ -4,6 +4,9 @@ export const REPO_URL = "https://github.com/yx-elite/kinemate";
 /** How to use Kinemate: the README on GitHub. */
 export const DOCS_URL = `${REPO_URL}#readme`;
 
+/** Where the newest Kinemate is, to download. */
+export const RELEASES_URL = `${REPO_URL}/releases/latest`;
+
 /**
  * A new GitHub bug report with this copy's version and operating system already filled in. It never
  * holds anything that names the person: no user name, computer name, folder or email.

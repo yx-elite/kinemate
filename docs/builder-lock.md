@@ -73,7 +73,10 @@ neighbouring pastels; the code is in `apps/web/src/components/person-avatar.tsx`
 </picture>
 
 Every 3 seconds, each open module page asks its own app about the lock. The app reads the files
-and asks these questions in order. The first answer that fits decides what the page shows.
+and asks these questions in order. The first answer that fits decides what the page shows. One look
+comes before them all: when a newer Kinemate saved a file of the module, the page shows "Read-only" and
+**Get update**, whoever holds the lock. See
+[workspace-files.md](workspace-files.md#what-an-older-kinemate-does-with-a-higher-format).
 
 1. **Is there a `lock.json`?** No: "Nobody is building". Anyone can **Start building**.
 2. **Does your app hold it?** Yes: "Building: you". Only one browser window builds. Other windows
@@ -109,6 +112,7 @@ other computer's clock never counts.
 | The builder's network drive is slow, and one beat is late | "Building: you" | Still "Building: *name*". One late beat is not a stop. |
 | The builder's network drive drops, and comes back before 2 minutes | "Building: you". A change made meanwhile is not saved, and says so. | At most a countdown, which goes away when the heartbeat moves |
 | The builder's network drive stays away past 2 minutes, and someone took over | "Building: *new builder*" once the drive is back. Nothing was saved meanwhile. | "Building: *new builder*" |
+| A file of a newer Kinemate lands while an older one builds, such as through a sync program | "Read-only" with **Get update**. A change on its way is not saved, and says so. | "Nobody is building" with a newer Kinemate, "Read-only" with an older one |
 | A crash leaves `lock.json` empty | (app gone) | "Building: unknown", then **Take over** at 2 min |
 | A crash leaves a claim behind, halfway through a takeover | (app gone) | A countdown again, and **Take over** 2 min after the claim stopped changing |
 

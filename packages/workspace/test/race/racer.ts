@@ -13,7 +13,7 @@ import { assertStillMine, type HeldLock, type LockTiming } from "../../src/lock/
 import { releaseLock, takeLock, takeOver } from "../../src/lock/take-lock.ts";
 import { watchLock } from "../../src/lock/watch-lock.ts";
 import { modulePaths } from "../../src/paths.ts";
-import { versionsIn } from "../../src/versions.ts";
+import { versionsIn } from "../../src/records.ts";
 
 type Target = { root: string; moduleId: string };
 

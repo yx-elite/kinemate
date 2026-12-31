@@ -7,6 +7,10 @@ export const errors = {
   fileTooBig: "is {{size}} MB, too big to be a Kinemate file",
   notJson: "is not valid JSON",
   newerFormat: "{{file}} uses format {{found}}, but this Kinemate reads up to format {{known}}. Update Kinemate.",
+  // Shown when an older Kinemate is asked to change it.
+  newerModule: "A newer Kinemate saved this module. Update Kinemate to change it.",
+  // The same, when it did so while you were changing the module.
+  newerMeanwhile: "Your change was not saved. A newer Kinemate saved this module. Update Kinemate to change it.",
   fileBusy: "Another program is still using the file. Close it and try again.",
   notAllowed: "You don't have permission for this folder. Ask its owner, then try again.",
   // On Windows, which gives one answer for both.

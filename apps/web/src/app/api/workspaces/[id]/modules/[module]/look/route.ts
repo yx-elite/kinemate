@@ -1,13 +1,13 @@
 import { ArrowChoices, Background, Light, Materials, Quality, SavedViews, Style, Tours } from "@kinemate/schema";
-import { readLook } from "@kinemate/workspace";
+import { NOTHING_CHOSEN, readLook, unlessNewer } from "@kinemate/workspace";
 import { z } from "zod";
 import { keptTours } from "@/lib/tours";
 import { helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
 import { builderChangeRoute, moduleListRoute } from "@/server/module-ref";
 
-/** What the builder chose for how the module shows, for a picture of it on another page. Everyone sees it. */
-export const GET = moduleListRoute(readLook);
+/** What the builder chose for how the module shows, for a picture of it on another page. Everyone sees it. The usual look when only a newer Kinemate can read it. */
+export const GET = moduleListRoute((root, moduleId) => unlessNewer(readLook(root, moduleId), NOTHING_CHOSEN));
 
 /** A choice the request may send, or take back with null. */
 const chosen = <T extends z.ZodType>(shape: T) => shape.nullable().optional();

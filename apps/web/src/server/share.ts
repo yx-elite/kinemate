@@ -2,7 +2,7 @@ import { createHash } from "node:crypto";
 import path from "node:path";
 import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, styledBy, toursOf, VIDEO_ENDING } from "@kinemate/schema";
 import { filmPlayback, leavesNothing, pathsIn, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
-import { type ModelFileName, moduleFilesStamp, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
+import { assertKnown, type ModelFileName, moduleFilesStamp, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
 /** The page of a shared file, as `share-player/build.mjs` built it. The helper always runs in the web app's own folder. */
@@ -118,5 +118,8 @@ export const shareSize = async (module: ModuleRef, asked: ShareRequest, signal: 
 export const saveShare = async (module: ModuleRef, asked: ShareRequest, name: string, signal: AbortSignal): Promise<SharedFile> =>
   saveExport(module.root, { name, ending: SHARE_ENDING }, await pageOf(module, asked, signal), signal);
 
-/** Saves a video the Share window recorded, beside the shared files. Nothing stays there when `signal` stops it. */
-export const saveVideo = ({ root }: ModuleRef, name: string, video: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<SharedFile> => saveExport(root, { name, ending: VIDEO_ENDING }, video, signal);
+/** Saves a video the Share window recorded, beside the shared files. Nothing stays there when `signal` stops it. As for a file, not when a newer Kinemate saved the module: the video may not show all of it. */
+export async function saveVideo({ root, moduleId }: ModuleRef, name: string, video: AsyncIterable<Uint8Array>, signal: AbortSignal): Promise<SharedFile> {
+  await assertKnown(root, moduleId);
+  return saveExport(root, { name, ending: VIDEO_ENDING }, video, signal);
+}

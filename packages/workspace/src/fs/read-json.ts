@@ -17,17 +17,22 @@ const shapeOf = (schema: FileSchema) => ("out" in schema ? schema.out : schema).
  */
 const MOST_BYTES = 256 * 2 ** 20;
 
-/** Reads a JSON file as UTF-8 within `MOST_BYTES`, returning `undefined` when it doesn't exist. */
-export async function readJsonText(path: string): Promise<string | undefined> {
-  let file: FileHandle;
+/** Opens a file to read, or gives undefined when it doesn't exist. */
+async function openThere(path: string): Promise<FileHandle | undefined> {
   try {
-    file = await open(path, "r");
+    return await open(path, "r");
   } catch (error) {
     // ENOTDIR: a folder on the way is really a file, so the file can't exist either.
     const code = (error as NodeJS.ErrnoException).code;
     if (code === "ENOENT" || code === "ENOTDIR") return undefined;
     throw error;
   }
+}
+
+/** Reads a JSON file as UTF-8 within `MOST_BYTES`, returning `undefined` when it doesn't exist. */
+export async function readJsonText(path: string): Promise<string | undefined> {
+  const file = await openThere(path);
+  if (!file) return undefined;
   try {
     // The size of the open file, so nobody can swap in a bigger one before it is read.
     const { size } = await file.stat();
@@ -45,7 +50,61 @@ export async function readJsonWithText<S extends FileSchema>(path: string, schem
   return { data: parseJsonText(path, schema, text), text };
 }
 
-/** Parses already-read JSON `text` for `path`, checking `format` and `schema`. */
+/** Bytes at the start of a file that surely hold its `format`: every file Kinemate writes starts with it. */
+const FORMAT_WITHIN = 256;
+
+/**
+ * The `format` of the file at `path`, when it is a higher one than `schema` knows: a newer Kinemate saved it. Undefined for
+ * any other file, also a missing or a damaged one. It reads only the start of the file, so a list can ask it of many.
+ */
+export async function newerFormat(path: string, schema: FileSchema): Promise<number | undefined> {
+  const start = await retryWhileBusy(() => readStart(path));
+  if (start === undefined) return undefined;
+  const found = formatAt(start) ?? formatIn(await retryWhileBusy(() => readJsonText(path)));
+  return found !== undefined && found > shapeOf(schema).format.value ? found : undefined;
+}
+
+/** The first bytes of a file as text, or undefined when it doesn't exist. */
+async function readStart(path: string): Promise<string | undefined> {
+  const file = await openThere(path);
+  if (!file) return undefined;
+  try {
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(FORMAT_WITHIN), 0, FORMAT_WITHIN, 0);
+    return buffer.toString("utf8", 0, bytesRead);
+  } finally {
+    await file.close();
+  }
+}
+
+/** The `format` a text starts with, as Kinemate writes it. */
+function formatAt(start: string): number | undefined {
+  const digits = /^\s*\{\s*"format"\s*:\s*(\d+)\s*[,}]/.exec(start)?.[1];
+  return digits === undefined ? undefined : Number(digits);
+}
+
+/** The `format` anywhere in a JSON text, such as one someone edited by hand. */
+function formatIn(text: string | undefined): number | undefined {
+  try {
+    const { format } = JSON.parse(text ?? "") as { format?: unknown };
+    return typeof format === "number" ? format : undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+/** Fails with `NewerFormatError` when a newer Kinemate saved the file at `path`. Call it before writing over a file, or taking one away. */
+export async function assertNotNewer(path: string, schema: FileSchema): Promise<void> {
+  const found = await newerFormat(path, schema);
+  if (found !== undefined) throw new NewerFormatError(path, found, shapeOf(schema).format.value);
+}
+
+/**
+ * Parses already-read JSON `text` for `path`, checking `format` and `schema`.
+ *
+ * A file of a higher format can hold anything, so it fails with `NewerFormatError`, unless the file itself says that
+ * this Kinemate reads it right: its `readableFrom` is the lowest format whose Kinemate does. What is new in it is
+ * left out then, so what comes back is only for looking: `newerIn` keeps every such module from being changed.
+ */
 export function parseJsonText<S extends FileSchema>(path: string, schema: S, text: string): z.infer<S> {
   let data: unknown;
   try {
@@ -55,8 +114,14 @@ export function parseJsonText<S extends FileSchema>(path: string, schema: S, tex
   }
 
   const known = shapeOf(schema).format.value;
-  const found = (data as { format?: unknown } | null)?.format;
-  if (typeof found === "number" && found > known) throw new NewerFormatError(path, found, known);
+  const { format: found, readableFrom } = (data ?? {}) as { format?: unknown; readableFrom?: unknown };
+  if (typeof found === "number" && found > known) {
+    // Anything but a whole number from 1 to the file's own format says nothing, and so does none at all: then it isn't safe to show.
+    const says = typeof readableFrom === "number" && Number.isInteger(readableFrom) && readableFrom >= 1 && readableFrom <= found;
+    const read = says && readableFrom <= known ? schema.safeParse({ ...(data as object), format: known }) : undefined;
+    if (read?.success) return read.data as z.infer<S>;
+    throw new NewerFormatError(path, found, known);
+  }
 
   return parseFile(path, schema, data);
 }

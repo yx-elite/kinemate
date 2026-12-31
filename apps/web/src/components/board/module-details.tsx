@@ -25,7 +25,7 @@ import { useDark } from "@/hooks/use-dark";
 import { usePins } from "@/hooks/use-pins";
 import { useSettled } from "@/hooks/use-settled";
 import { modelHref, moduleHref, motionHref, versionsHref } from "@/lib/hrefs";
-import { missingText, moduleFolder, moversOf, seconds, sizeText } from "@/lib/module-facts";
+import { missingText, moduleFolder, moversOf, noMotionText, seconds, sizeText } from "@/lib/module-facts";
 import { whenText } from "@/lib/when";
 import type { BoardWorkspace } from "./board";
 
@@ -77,7 +77,7 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
             )}
             {module.cycle === null ? (
               // A button that can't be pressed says nothing to the pointer, so the box round it says why.
-              <span title={t("machine.noMotion")} className="flex *:flex-1">
+              <span title={noMotionText(module)} className="flex *:flex-1">
                 <ActionButton icon={RouteIcon} variant="raised" disabled>
                   {t("pages.motion")}
                 </ActionButton>

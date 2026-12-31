@@ -8,7 +8,7 @@ Kinemate keeps two kinds of files:
 
 Every file is plain JSON, so you can open it in any text editor. Each one starts with
 `"format": 1`. A later Kinemate that changes a file's shape raises that number, so it can still
-read the older files. See [Raise a format](#raise-a-format).
+read the older files. An older Kinemate opens a module with such a file too, to look only. See [Raise a format](#raise-a-format).
 
 The exact shape of each file is in `packages/schema`, checked with Zod. Only
 `packages/workspace` reads or writes them.
@@ -361,17 +361,80 @@ needs a new format there too.
 The copies don't see everything. A check across fields (`refine`), such as "a front is kept only with its up
 axis", is not in them. A stricter one refuses files that were fine before, so treat it as a change of shape.
 
+### What an older Kinemate does with a higher format
+
+Not everyone on a team updates on the same day. So an older Kinemate opens a module a newer one saved, to look only
+(`newer.ts` in `packages/workspace`). It shows what it can read, says what it leaves out ("Not shown: motion"), saves
+nothing in the module, and asks for the update.
+
+**One newer file is enough.** The whole module is read-only when any of these files has a higher format: `module.json`,
+`lock.json`, `current.json`, `motion.json`, `look.json`, `placement.json`, or a file of the newest version, STEP file or
+proposal. Nobody can tell what in the newer file belongs with the others.
+
+**What it shows.** A file of a higher format can hold anything, so an older Kinemate doesn't show it. A missing motion is
+clear, and a wrong one could pass for the real one. There is one way out: the file itself says that older ones read it
+right, with `readableFrom` beside its `format`:
+
+```json
+{ "format": 3, "readableFrom": 2, ... }
+```
+
+A Kinemate that knows format 2 then reads this file as one of format 2, and drops what it doesn't know. One that knows only
+format 1 doesn't show it. The shape is checked all the same: a file with `readableFrom` whose shape is another one is not
+shown either. A `readableFrom` that isn't a whole number from 1 to the file's own `format` counts as missing.
+
+| The file with the higher format | What an older Kinemate shows |
+|---|---|
+| Any, with a `readableFrom` it knows | The file, without what is new in it. The module is read-only all the same. |
+| `motion.json`, `look.json`, `placement.json`, a proposal or a version | The rest of the module, and which of these it leaves out |
+| `module.json`, `current.json` or a `revision.json` | "Update Kinemate to open", in the module's place on the list |
+| `workspace.json` | With a `readableFrom` it knows, its modules. It is never renamed or deleted, and gets no new module. Without one, it doesn't open. |
+
+A damaged file is something else. It has no higher format, so it stays "damaged", as before.
+
+**Why nothing is ever saved.** Three checks, one behind the other:
+
+1. Nobody gets the lock. `takeLock` and `takeOver` look at the files before they take it, and once more after.
+2. Every write into a module looks again, right before it changes anything (`assertStillMine`).
+3. No write ever replaces or removes a file of a higher format, whoever asks (`assertNotNewer`).
+
+A shared file and a video are not made either, because a part of the machine could be missing. A workspace is not deleted
+while a newer Kinemate saved one of its modules. It can be renamed: that changes no file in a module.
+
+**When a newer file lands while an older Kinemate builds.** A sync program such as OneDrive, or someone who copies files
+by hand, asks no lock. So the older one looks at every save, every few seconds while a window shows the module, and at each
+heartbeat. As soon as it finds a newer file, it stops building: Kinora's run and the jobs stop, the lock goes, and nothing more is written, not
+even a line in the history. A change that was on its way is refused with "Your change was not saved. A newer Kinemate
+saved this module." Only the moment of the last rename itself is left open: a file that lands within it is found at the next look.
+
+**The parts and the 3D model.** A newer Kinemate may delete the cache of the older recipe, and an older one can't make its
+own again there. So in such a module it reads the cache of the newest recipe, as far as the files can be read.
+
+`newer.test.ts` tries every write, and `newer-module.test.ts` in `apps/web` every route of the helper. Both compare the
+names and bytes of all files before and after. A new route that changes a module must be added there, or the test fails.
+
+This works only from the version that brought it. Kinemate 0.1.0 refuses a module with a higher format, so the first format
+2 must wait until people have that version.
+
 ### How to do it
 
 1. Raise the number in the shape: `format: z.literal(2)`.
-2. Read the older files: put a `z.preprocess` around the shape that turns a file of format 1 into one of
+2. **Answer this question: does a machine look and move the same without the new part?** Everyone who raises a format must.
+   - No, or not always: leave `readableFrom` out. Older ones then say that they don't show the file. A new kind of step is such a case.
+   - Yes, always: add `readableFrom: z.literal(1)` beside `format`, with the lowest format whose Kinemate shows the file
+     right. A note on a step that only people read is such a case. Try it: give a real new file to the older shape.
+
+   **When in doubt, leave it out.** A file that isn't shown costs a teammate an update. A wrong motion that looks right
+   can cost much more, and nothing in the code can notice it. Answer again at each new format: `readableFrom` is about all of the file,
+   not only about the last change. Say your answer in the pull request.
+3. Read the older files: put a `z.preprocess` around the shape that turns a file of format 1 into one of
    format 2, as `LookFile` does for a module with one tour. Add a test with a real file of format 1.
-3. Look for the shapes that hold this one. `current.json` holds a motion, a look and a placement, so its format goes
+4. Look for the shapes that hold this one. `current.json` holds a motion, a look and a placement, so its format goes
    up with each of theirs. The test names them.
-4. Write the new number wherever the file is made. TypeScript finds the places.
-5. Run `pnpm --filter @kinemate/schema shapes`. It stores the new shape beside the old one, which stays for good.
+5. Write the new number wherever the file is made. TypeScript finds the places.
+6. Run `pnpm --filter @kinemate/schema shapes`. It stores the new shape beside the old one, which stays for good.
    For a shape Python reads, also run `pnpm --filter @kinemate/schema json`.
-6. The cache is made again from the STEP file, so raise `CACHE_RECIPE` too when a cache file changes.
+7. The cache is made again from the STEP file, so raise `CACHE_RECIPE` too when a cache file changes.
 
 The same command takes a new setting that keeps its format, and refuses every other change. If no release has
 written a format yet, its shape may still change: delete its copy and run the command again. The same goes for an

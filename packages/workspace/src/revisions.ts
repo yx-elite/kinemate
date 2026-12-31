@@ -6,15 +6,14 @@ import { pipeline } from "node:stream/promises";
 import { type ImportResult, type Revision, RevisionFile } from "@kinemate/schema";
 import { ImportCancelledError, ModuleNotFoundError, NotAStepFileError, RevisionNotFoundError } from "./errors.ts";
 import { readUnlessBroken } from "./fs/read-json.ts";
-import { listRecords, moveToNextNumberedFolder, namesIn, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
+import { listRecords, moveToNextNumberedFolder, namesIn, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { LocalCopy } from "./local-copy.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder } from "./lock/lock.ts";
 import { type Machine, newMark, readCurrent, settle, switchTo } from "./machine.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
+import { revisionsIn } from "./records.ts";
 import { HEADER_BYTES, stepProgram } from "./step-header.ts";
 
-/** source/rev01/revision.json, source/rev02/revision.json, … */
-const revisionsIn = (paths: ModulePaths): NumberedRecords => ({ parent: paths.source, prefix: "rev", width: 2, record: (id) => paths.revision(id).file });
 /** An import writes here first, inside source/, so the last move stays on the same disk. */
 const IMPORTING = ".importing-";
 /** Every STEP file starts with this. Some programs put a UTF-8 byte order mark or blank lines before it. The worker has the same rule (`check_step`). */

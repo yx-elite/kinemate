@@ -8,6 +8,7 @@ import { ActionButton } from "@/components/action-button";
 import { useBuilder } from "@/components/builder-state";
 import { useVersionKeys, useVersionNote, VersionNoteForm } from "@/components/save-version";
 import { StatusDot } from "@/components/status-dot";
+import { UpdateButton } from "@/components/update-button";
 import { useStopAsks } from "@/components/stop-building";
 import { Tag } from "@/components/tag";
 import { Button } from "@/components/ui/button";
@@ -59,7 +60,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
       </Button>
     );
   }
-  const { kind, dot, title, detail, step } = view;
+  const { kind, dot, title, detail, step, hidden } = view;
   if (kind === "free" && step) {
     return (
       // On a phone's stage the row has room for its words only.
@@ -68,7 +69,7 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
       </ActionButton>
     );
   }
-  const viewing = kind.startsWith("theirs") ? t("builder.viewing", { who: title }) : undefined;
+  const viewing = kind.startsWith("theirs") ? t("builder.viewing", { who: title }) : kind === "newer" ? view.chip : undefined;
   const StepIcon = step?.icon;
   const canSave = saveVersion && canEdit;
   const stop = () => {
@@ -110,7 +111,13 @@ function Chip({ size, saveVersion, stopAsks }: { size: "sm" | "default"; saveVer
           <div className="flex flex-col gap-0.5">
             <p className="text-[13px] font-semibold">{title}</p>
             <p className="text-[13px] leading-5 text-pretty text-muted-foreground">{detail}</p>
+            {hidden && <p className="text-[13px] leading-5 text-pretty text-muted-foreground">{hidden}</p>}
           </div>
+          {kind === "newer" && (
+            <div className="flex">
+              <UpdateButton />
+            </div>
+          )}
           {canSave && step && StepIcon && (
             <div className="-mx-3 -mb-3 flex flex-col">
               <div aria-hidden className={cn(separatorClass, "mx-0 mt-0")} />
