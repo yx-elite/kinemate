@@ -37,25 +37,28 @@ const groupAround = (path: string) => (holderOf(path)?.includes("/") ? holderOf(
 export function changeLines({ match, older, newer, fates, asked, drawnElsewhere, machineWent }: KeptMotion): ChangeLine[] {
   const lines: ChangeLine[] = [];
   const told = Map.groupBy([...fates.values()].filter(({ old, now }) => !asked.has(old.path) && !asked.has(now?.path ?? "")), saidOf);
-  const line = (kind: Kind, parts: readonly Fate[], more: Pick<ChangeLine, "by" | "turned" | "grew"> = {}) => {
+  const line = (kind: Kind, parts: readonly Fate[], more: Pick<ChangeLine, "by" | "turned" | "grew"> = {}, went?: readonly (readonly [string, string])[]) => {
     const [old, now] = [named(parts.map((fate) => fate.old.path), older, { most: true }), named(parts.map((fate) => fate.now!.path), newer, { most: true })];
-    lines.push({ kind, old, new: now, parts: parts.length, ...more });
+    const pair = went && old.length > 1 ? pairOf(went, old, now) : undefined;
+    lines.push({ kind, old, new: now, parts: parts.length, ...more, ...(pair && { pair }) });
   };
 
   // A machine that turned as one is one of the ways below, with how far it went in it.
   const shift: Point = turns(machineWent) ? [0, 0, 0] : match.shift;
   if (shift.some((by) => by !== 0)) line("moved", [...fates.values()].filter(({ now }) => now), { by: shift });
-  const copyAt = placesOf([...newer.part.values()].map(({ shape, center }) => ({ contents: shape, center })));
+  const copyAt = placesOf([...newer.part.values()].map(({ path, shape, center }) => ({ path, contents: shape, center })));
   /** Copies of one part stand in for each other: when one of them is where this one would have gone, this one went there. */
-  const standsThere = ({ old, now }: Fate, way: Move) => copyAt({ contents: now!.shape, center: movedPoint(way, old.center) as Point }, [0, 0, 0]).length > 0;
+  const standsThere = ({ old, now }: Fate, way: Move) => copyAt({ contents: now!.shape, center: movedPoint(way, old.center) as Point }, [0, 0, 0])[0]?.path;
   let left = (told.get("moved") ?? []).filter(({ old }) => !drawnElsewhere.has(old.path));
   for (let ways = 0; ways < WAYS && left.length > 0; ways++) {
     const way = waysOf(left)[0]!;
-    const { true: went = [], false: others = [] } = Object.groupBy(left, (fate) => `${follows(fate, way) || standsThere(fate, way)}`);
+    const { true: went = [], false: others = [] } = Object.groupBy(left, (fate) => `${follows(fate, way) || standsThere(fate, way) !== undefined}`);
     left = others;
     const [{ old }] = went as [Fate, ...Fate[]];
     const turned = went.some(({ pair }) => pair!.moved!.turned);
-    line("moved", went, { by: tidy(minus(minus(movedPoint(way, old.center) as Point, old.center), shift)), ...(turned && { turned }) });
+    // A turn takes each part another way, so no one of them can say how far they all went.
+    const pairs = turns(way) ? undefined : went.map((fate) => [fate.old.path, follows(fate, way) ? fate.now!.path : standsThere(fate, way)!] as const);
+    line("moved", went, { by: tidy(minus(minus(movedPoint(way, old.center) as Point, old.center), shift)), ...(turned && { turned }) }, pairs);
   }
   if (left.length > 0) line("moved", left);
   for (const kind of ["reshaped", "regrouped", "renamed"] as const) {
@@ -77,6 +80,17 @@ export function changeLines({ match, older, newer, fates, asked, drawnElsewhere,
   for (const parts of clusters(match.removed.parts.filter((part) => !asked.has(part)), older)) lines.push({ kind: "removed", old: named(parts, older), new: [], parts: parts.length });
   for (const parts of clusters(match.added.parts.filter((part) => !asked.has(part)), newer)) lines.push({ kind: "added", old: [], new: named(parts, newer), parts: parts.length });
   return lines.sort((a, b) => KINDS.indexOf(a.kind) - KINDS.indexOf(b.kind) || b.parts - a.parts);
+}
+
+/** The first thing of `old` that is one thing of `now` too, by where each part `went`: all of its parts are in that one, and no others. */
+function pairOf(went: readonly (readonly [string, string])[], old: readonly string[], now: readonly string[]): ChangeLine["pair"] {
+  const holds = (name: string, path: string) => path === name || path.startsWith(`${name}/`);
+  for (const was of old) {
+    const to = went.find(([from]) => holds(was, from))?.[1];
+    const is = now.find((name) => to !== undefined && holds(name, to));
+    if (is !== undefined && went.every(([from, there]) => holds(was, from) === holds(is, there))) return [was, is];
+  }
+  return undefined;
 }
 
 /** How much longer the box of a part with a new shape got, when a side of it did by a tenth of a millimetre or more. */

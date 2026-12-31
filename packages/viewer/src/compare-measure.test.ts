@@ -46,6 +46,21 @@ describe("dimensionsOf", () => {
     expect(up.edges[1].y).toBeLessThan(HEIGHT / 2);
   });
 
+  it("stands beside a small thing too, which the camera is near to", () => {
+    // A screw, looked at from a hand's breadth away.
+    const near = new PerspectiveCamera(40, WIDTH / HEIGHT, 0.001, 100);
+    near.up.set(0, 0, 1);
+    near.position.set(0.15, 0.04, 0.1);
+    near.lookAt(0, 0, 0);
+    near.updateMatrixWorld(true);
+    const screw = (z: number) => new Box3().setFromCenterAndSize(new Vector3(0, 0, z), new Vector3(0.02, 0.02, 0.02));
+    const [line, ...more] = dimensionsOf(went, screw(0), screw(-0.022), near, WIDTH, HEIGHT);
+    expect(more).toEqual([]);
+    expect(line).toMatchObject({ text: "22 mm" });
+    expect(line!.line[0].x).toBeGreaterThan(line!.edges[0].x);
+    expect(line!.edges[1].y).toBeGreaterThan(line!.edges[0].y);
+  });
+
   it("says the new length of a longer part, and quietly the old one nearer to it", () => {
     const [now, before] = drawn(size, box(), box(0.1, 0, 0.5, 1.2));
     expect(now).toMatchObject({ text: "1200 mm", quiet: false });

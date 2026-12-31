@@ -549,6 +549,8 @@ one line and not 200:
 - **Moved:** parts that went the same way, by the same distance, are one line, wherever they are in
   the machine. Equal copies stand in for each other here. The 20 ways that most parts went have a
   line each, and the rest share one.
+  A line of several things also names one of them and the one that stands where it went (`pair`), for the
+  dimension on the machine. The two lists of a line have an order each, so never take the first of both.
 - **New shape, new name, in another sub-assembly:** one line for each sub-assembly.
 - **Removed, added:** one line for all that touch each other or were in the same sub-assembly, such as a
   lamp with its bracket and its screws.

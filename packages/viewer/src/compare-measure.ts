@@ -49,11 +49,13 @@ export function dimensionsOf(what: CompareMeasure, old: Box3, now: Box3, camera:
     behind ||= z > 1;
     return { x: ((x + 1) / 2) * width, y: ((1 - y) / 2) * height };
   };
-  const outward = axis === "z" ? besideOf(eye, corner, seen) : new Vector3(0, 0, 1);
+  // A short step beside it, for the way there on the picture: a longer one could end behind a camera that is near to a small part.
+  const step = camera.position.distanceTo(corner) / 100;
+  const outward = axis === "z" ? besideOf(eye, corner, step, seen) : new Vector3(0, 0, 1);
   const dimension = (from: number, to: number, away: number, say: (mm: number) => string, quiet = false): Dimension => {
     const ends = [from, to].map((at) => corner.clone().setComponent(AXES.indexOf(axis), at)) as [Vector3, Vector3];
     const edges = ends.map(seen) as [Point, Point];
-    const way = towards(edges[0], seen(ends[0].addScaledVector(outward, 0.05)));
+    const way = towards(edges[0], seen(ends[0].addScaledVector(outward, step)));
     return { edges, line: edges.map((edge) => along(edge, way, away)) as [Point, Point], text: say(Math.abs(to - from) * 1000), quiet };
   };
   // How far it went stands at the side it left, where its old place shows behind it. Up and down it stands at the top, which nothing hides.
@@ -63,9 +65,9 @@ export function dimensionsOf(what: CompareMeasure, old: Box3, now: Box3, camera:
 }
 
 /** The way to the right on the picture, along the floor: a line for something that goes up stands there. */
-function besideOf(eye: Vector3, corner: Vector3, seen: (point: Vector3) => Point): Vector3 {
+function besideOf(eye: Vector3, corner: Vector3, step: number, seen: (point: Vector3) => Point): Vector3 {
   const ways = (["x", "y"] as const).map((key) => new Vector3().setComponent(AXES.indexOf(key), Math.sign(eye[key]) || 1));
-  const right = (way: Vector3) => seen(corner.clone().add(way)).x;
+  const right = (way: Vector3) => seen(corner.clone().addScaledVector(way, step)).x;
   return right(ways[0]!) > right(ways[1]!) ? ways[0]! : ways[1]!;
 }
 
