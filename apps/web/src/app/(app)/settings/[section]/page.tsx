@@ -1,5 +1,5 @@
 import { t } from "@kinemate/words";
-import { KinemateError, settingsPath, tryLoadSettings } from "@kinemate/workspace";
+import { KinemateError, settingsFileInUse, settingsPath, tryLoadSettings } from "@kinemate/workspace";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import { settingsSections, type SettingsSlug } from "@/components/app-shell/nav";
@@ -78,7 +78,7 @@ const SECTIONS: Partial<Record<SettingsSlug, Section>> = {
           <ExternalLink href={REPORT_PROBLEM_URL}>{t("settings.about.openIssue")}</ExternalLink>
         </SettingsRow>
         <SettingsRow label={t("settings.about.file")}>
-          <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{settingsPath()}</code>
+          <code className="pane inline-block max-w-full px-2.5 py-1.5 font-mono text-[13px] break-all">{await settingsFileInUse().catch(settingsPath)}</code>
         </SettingsRow>
       </SettingsCard>
     ),

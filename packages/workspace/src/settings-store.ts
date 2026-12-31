@@ -3,8 +3,9 @@ import path from "node:path";
 import { AppSettings, DEFAULT_SETTINGS, pinOf, type Provider, type ProviderKind, type SettingsChange, type Skill, type VoiceChange, withPin } from "@kinemate/schema";
 import { catchKinemateError, type KinemateError } from "./errors.ts";
 import { fileCache } from "./fs/file-cache.ts";
-import { readJson } from "./fs/read-json.ts";
+import { newerFormat, readJson } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
+import { unlessNewer } from "./newer.ts";
 
 /** Where settings.json lives. Tests set KINEMATE_HOME to use another folder. An empty variable counts as not set. */
 export function settingsPath(): string {
@@ -19,14 +20,43 @@ export function settingsFolder(): string {
   return path.join(process.env.XDG_CONFIG_HOME || path.join(os.homedir(), ".config"), "Kinemate");
 }
 
-const settingsCache = fileCache<AppSettings>("kinemate.settings.cache", 8);
+/** Where the settings are while a newer Kinemate's stand in settings.json, such as after you went back to an older one. Named by the format this Kinemate knows, so each one has its own. */
+const besideNewer = () => path.join(settingsFolder(), `settings.format-${AppSettings.shape.format.value}.json`);
 
-export async function loadSettings(): Promise<AppSettings> {
-  const file = settingsPath();
-  return (await settingsCache.read(file, () => readJson(file, AppSettings))) ?? DEFAULT_SETTINGS;
+/** One settings file: whether a newer Kinemate saved it, and what this one can read of it, if anything. */
+type Found = { newer: boolean; settings?: AppSettings };
+
+async function look(file: string): Promise<Found> {
+  const [newer, settings] = await Promise.all([newerFormat(file, AppSettings), unlessNewer(readJson(file, AppSettings), undefined)]);
+  return { newer: newer !== undefined, settings };
 }
 
-/** Like `loadSettings`, but a broken or newer file comes back as the error, so a screen can explain it. */
+/**
+ * The settings, and the file they are in and go to. That is settings.json, unless a newer Kinemate saved it: its file is never
+ * touched, and this one keeps its own beside it. The first time, those start from what this Kinemate can read of the
+ * newer ones, or from none.
+ */
+async function inUse(read: (file: string) => Promise<Found | undefined>): Promise<{ file: string; settings: AppSettings }> {
+  const file = settingsPath();
+  const main = await read(file);
+  if (!main?.newer) return { file, settings: main?.settings ?? DEFAULT_SETTINGS };
+  const own = await read(besideNewer());
+  return { file: besideNewer(), settings: own?.settings ?? main.settings ?? DEFAULT_SETTINGS };
+}
+
+const settingsCache = fileCache<Found>("kinemate.settings.files", 8);
+const cached = (file: string) => settingsCache.read(file, () => look(file));
+
+export async function loadSettings(): Promise<AppSettings> {
+  return (await inUse(cached)).settings;
+}
+
+/** The file this Kinemate keeps its settings in now, to show it. */
+export async function settingsFileInUse(): Promise<string> {
+  return (await inUse(cached)).file;
+}
+
+/** Like `loadSettings`, but a broken file comes back as the error, so a screen can explain it. */
 export function tryLoadSettings(): Promise<AppSettings | KinemateError> {
   return catchKinemateError(loadSettings());
 }
@@ -42,10 +72,9 @@ const LINE = Symbol.for("kinemate.settings");
 export function updateSettings(change: (settings: AppSettings) => AppSettings): Promise<AppSettings> {
   const store = globalThis as { [LINE]?: Promise<unknown> };
   const saved = (store[LINE] ?? Promise.resolve()).then(async () => {
-    const file = settingsPath();
     // Always read disk inside the serialized write line, never a cached copy.
-    const current = (await readJson(file, AppSettings)) ?? DEFAULT_SETTINGS;
-    const next = change(current);
+    const { file, settings } = await inUse(look);
+    const next = change(settings);
     await writeJsonSafely(file, AppSettings, next);
     settingsCache.delete(file);
     return next;

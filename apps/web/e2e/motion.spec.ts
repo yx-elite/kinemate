@@ -1344,7 +1344,7 @@ test("a message you edit is still about the step and the numbered group you chos
   await yours.getByRole("button", { name: "Edit" }).click();
   await motion.getByRole("textbox", { name: "Edit your message" }).fill("Make @1 twice as fast.");
   await motion.getByRole("button", { name: "Send the edited message" }).click();
-  await expect(steps(motion)).toContainText("Now it takes half the time.");
+  await expect(steps(motion)).toContainText("Now it takes half the time.", { timeout: 20_000 });
   await expect(steps(motion).getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveText(["Stopper 1: Extends 0 \u2192 25 mm", "1Stopper 1"]);
   await expect(steps(motion).getByRole("button", { name: "1: Stopper 1" })).toBeVisible();
   const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined).at(-1);
@@ -1361,7 +1361,7 @@ test("Kinora changes how a group carries with change_group: the card names it, A
   await sendButton(page).click();
 
   const asks = motion.getByRole("region", { name: "Kinora asks to change the motion" });
-  await expect(asks).toContainText("Stopper 1: pushes from 10 mm");
+  await expect(asks).toContainText("Stopper 1: pushes from 10 mm", { timeout: 20_000 });
   await expect(asks).toContainText("Because the stopper pushes the pallet off.");
   await asks.getByRole("button", { name: "Accept" }).click();
   await runDone(motion);

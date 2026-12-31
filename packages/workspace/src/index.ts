@@ -38,7 +38,7 @@ export { clearRecent, findWorkspacePath, listRecent, removeRecent } from "./rece
 export { fastenerList, fastenerNames, readFasteners, withMarks } from "./fasteners.ts";
 export { cleanLeftovers } from "./leftovers.ts";
 export { currentRevision, importStep, type IncomingFile, listRevisions, showRevision } from "./revisions.ts";
-export { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
+export { deleteSkill, dropProvider, forgetDeleted, loadSettings, saveProvider, saveSettings, saveSkill, saveVoice, settingsFileInUse, settingsPath, skipWelcome, tryLoadSettings } from "./settings-store.ts";
 export { addUsage, USAGE_PAGE, usagePath, usageReport, usageSummary, usedModel } from "./usage.ts";
 export { exportPath, saveExport } from "./exports.ts";
 export { type OpenedMachine, openMachine } from "./open-machine.ts";

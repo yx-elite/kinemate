@@ -506,6 +506,13 @@ Next to it, three more things stay on this computer only, never in a workspace:
 **Your API key is never in this file.** It stays in your computer's keychain: Keychain on macOS,
 Credential Manager on Windows.
 
+When a newer Kinemate saved this file and you go back to an older one, the older one never touches it. It keeps its own settings
+beside it, in `settings.format-1.json`, named by the format it knows. They start from what it can read of the newer file
+(`readableFrom`, see [Raise a format](#raise-a-format)), and else from none: you see the normal start, with the welcome page
+and an empty Home. Your workspaces are where they were, so open them again from their folders. Once you update again,
+`settings.json` counts, just as you left it. What you changed in between stays in the other file. The path in Settings › About
+is the file in use.
+
 Changes to this file wait in one line and are saved one after another. So two changes made at the
 same moment, such as opening a workspace while you save a setting, both stay.
 
