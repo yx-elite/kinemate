@@ -58,29 +58,14 @@
 
 ## Download
 
-> [!NOTE]
-> **The first release is on its way. There is nothing to download yet.**
-> Until then, [run Kinemate from source](#run-it-from-source). To hear about the release, press **Watch** on this page, then **Custom** and **Releases**.
-
-The desktop app will come for:
-
-| System | Computer |
-| --- | --- |
-| macOS | A Mac with an Apple chip |
-| Windows | A PC with a 64-bit Intel or AMD chip (x64) |
-
-It needs no Node, Python or terminal. See [Desktop app](docs/desktop.md).
-
-<!--
-AFTER THE FIRST RELEASE: replace everything in this section above with the text below.
-
 | System | Download | First start |
 | --- | --- | --- |
 | macOS, Apple chip | [Kinemate for Mac (.dmg)](https://github.com/yx-elite/kinemate/releases/latest) | Open the file and drag Kinemate into Applications. The app is signed and checked by Apple. |
 | Windows, x64 | [Kinemate for Windows (.exe)](https://github.com/yx-elite/kinemate/releases/latest) | Run the installer. Windows shows "Windows protected your PC", because the app is not signed yet. Click **More info**, then **Run anyway**. |
 
 The app needs no Node, Python or terminal. It looks for a new version when it starts and every 4 hours, and installs it when you quit. See [Desktop app](docs/desktop.md).
--->
+
+See what is new in each version on the [releases page](https://github.com/yx-elite/kinemate/releases).
 
 ## Run it from source
 

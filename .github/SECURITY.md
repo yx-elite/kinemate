@@ -2,7 +2,7 @@
 
 ## Supported versions
 
-Security fixes go into the newest release only. Before the first release, they go into the `main` branch.
+Security fixes go into the newest release only.
 
 ## Reporting a vulnerability
 
