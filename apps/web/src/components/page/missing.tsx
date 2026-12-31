@@ -3,10 +3,10 @@ import { Frame } from "@/components/app-shell/frame";
 import { MissingCard } from "./missing-card";
 
 /** The whole page shown when there is nothing to open, such as a module that is gone. */
-export function Missing({ title, message }: { title: string; message: string }) {
+export function Missing({ title, message, newer }: { title: string; message: string; newer?: boolean }) {
   return (
     <Frame panel={null} title={t("workspace.missing.title")}>
-      <MissingCard title={title} message={message} />
+      <MissingCard title={title} message={message} newer={newer} />
     </Frame>
   );
 }

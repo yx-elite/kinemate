@@ -1,7 +1,7 @@
 "use client";
 
-import { type LockAction, ModuleChanged, shownName, WindowLockState } from "@kinemate/schema";
-import { t } from "@kinemate/words";
+import { type LockAction, ModuleChanged, type NewerModule, shownName, WindowLockState } from "@kinemate/schema";
+import { listText, t } from "@kinemate/words";
 import { AppWindow } from "lucide-react";
 import { useRouter } from "next/navigation";
 import { createContext, type ReactNode, startTransition, use, useEffect, useEffectEvent, useRef, useState, useTransition } from "react";
@@ -46,7 +46,7 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
   // Answers can arrive out of order. Only an answer to a newer question replaces the one shown.
   const order = useRef({ sent: 0, shown: 0 });
   /** What the newest answer said, also while the page it waits for is still on its way. */
-  const newest = useRef<WindowLockState["kind"]>(undefined);
+  const newest = useRef<WindowLockState>(undefined);
 
   async function ask(send: () => Promise<WindowLockState>) {
     const question = ++order.current.sent;
@@ -64,14 +64,18 @@ export function BuilderProvider({ workspaceId, moduleId, children }: { workspace
    */
   function show(answer: WindowLockState) {
     const before = newest.current;
-    newest.current = answer.kind;
+    newest.current = answer;
+    // A newer Kinemate's file came while the page was open. What it shows may be from before that file, such as the old motion, and a
+    // sync program can give the file an old date, which `useFollowChanges` can't see.
+    const newerCame = answer.kind === "newer" && (before?.kind !== "newer" || before.hidden.join() !== answer.hidden.join());
     // The first answer comes just after the page itself.
-    if (answer.kind !== "mine" || before === undefined) return setState(answer);
+    if (before === undefined || (answer.kind !== "mine" && !newerCame)) return setState(answer);
+    const readAgain = newerCame || before.kind !== "mine";
     startTransition(() => {
       setState(answer);
-      if (before !== "mine") router.refresh();
+      if (readAgain) router.refresh();
     });
-    if (before !== "mine") moduleChanged();
+    if (readAgain) moduleChanged();
   }
 
   // A failed read keeps the state shown. The next one tries again.
@@ -199,6 +203,8 @@ type LockView = {
   /** Why this window can't change the module. Absent while it builds. */
   reason?: string;
   step?: LockStep;
+  /** What a newer Kinemate saved that this one can't show, as a short line, such as "Not shown: motion". */
+  hidden?: string;
 };
 
 const AppWindowIcon = still(AppWindow);
@@ -234,6 +240,15 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
         detail: t("builder.unknownStopped.detail"),
         reason: t("builder.unknownStopped.reason"),
         step: takeOver,
+      };
+    case "newer":
+      return {
+        dot: "empty",
+        chip: t("builder.newer.chip"),
+        title: t("builder.newer.title"),
+        detail: t("builder.newer.detail"),
+        reason: t("builder.newer.reason"),
+        hidden: hiddenText(state),
       };
   }
   const since = timeText(state.lock.since);
@@ -304,6 +319,9 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       };
   }
 }
+
+/** What of a module a newer Kinemate saved this one can't show, such as "Not shown: motion". Undefined when it shows all it knows of. */
+export const hiddenText = ({ hidden }: NewerModule): string | undefined => (hidden.length > 0 ? t("builder.newer.hidden", { parts: listText(hidden.map((part) => t(`builder.newer.parts.${part}`))) }) : undefined);
 
 /** Such as "1:05". */
 function countdown(seconds: number): string {

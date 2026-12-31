@@ -12,6 +12,7 @@ const HELP = [
   "The shape of this saved file changed, and its `format` is still the same.",
   "An older Kinemate reads such a file as its own: it drops a field it doesn't know, and a teammate loses that work.",
   'Raise its `format`: see "Raise a format" in docs/workspace-files.md. Then run `pnpm --filter @kinemate/schema shapes`.',
+  "Answer its question about `readableFrom` too: may an older Kinemate show the file without the new part? When in doubt, leave it out.",
   "That command also takes a harmless change, such as a new setting, and says so when a change is not.",
 ].join("\n");
 

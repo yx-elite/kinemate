@@ -62,6 +62,6 @@ export async function changeMotion(held: HeldLock, changes: readonly MotionChang
   const checked = MotionFile.safeParse(changed);
   if (!checked.success) throw new MotionChangeError(problemsOf(checked.error));
   await settle(held);
-  await writeTextAsBuilder(held, modulePaths(held.root, held.moduleId).motion, formatJson(checked.data));
+  await writeTextAsBuilder(held, modulePaths(held.root, held.moduleId).motion, MotionFile, formatJson(checked.data));
   return checked.data;
 }

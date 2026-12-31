@@ -1,6 +1,6 @@
 "use client";
 
-import { moduleNameProblem, pinOf } from "@kinemate/schema";
+import { moduleNameProblem, type NewerModule, pinOf } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { ArrowUpRight, Box, Copy, Pencil, Trash2 } from "lucide-react";
 import { usePathname, useRouter } from "next/navigation";
@@ -20,8 +20,8 @@ import { copyPath, showAction, usePinAction } from "@/components/workspace-menu"
 
 type Props = {
   workspace: { id: string; path: string };
-  /** `revision` is null while it has no STEP file, so there is nothing to open in 3D. */
-  module: { id: string; name: string; revision?: string | null };
+  /** `revision` is null while it has no STEP file, so there is nothing to open in 3D. `newer`: a newer Kinemate saved it, so its name and folder stay. */
+  module: { id: string; name: string; revision?: string | null; newer?: NewerModule };
   /** Classes of the "..." button, such as how it hides until you point at its row. */
   className?: string;
   /** A row or a card that also opens the menu with a right-click: see `RowMenu`. Without it, only "..." shows, as in the module's page header. */
@@ -40,18 +40,20 @@ export function ModuleMenu({ workspace, module, className, children }: Props) {
   const here = moduleHref(workspace.id, module.id);
   const pin = usePinAction(pinOf(workspace.id, module.id));
 
+  const off = module.newer && { soon: t("builder.newer.chip") };
+
   const groups: Action[][] = [
     [
       { label: t("common.open"), icon: ArrowUpRight, href: here },
       ...(module.revision ? [{ label: t("workspace.openIn3d"), icon: Box, href: modulePageHref("model", workspace.id, module.id) }] : []),
       pin,
-      { label: t("workspace.menu.rename"), icon: Pencil, onSelect: () => setRenaming(true) },
+      { label: t("workspace.menu.rename"), icon: Pencil, onSelect: () => setRenaming(true), ...off },
     ],
     [
       showAction(`${here.slice(1)}/show`),
       { label: t("workspace.copyPath"), icon: Copy, onSelect: () => copyPath(moduleFolder(workspace, module.id).path) },
     ],
-    [{ label: t("workspace.menu.delete"), icon: Trash2, danger: true, onSelect: () => setDeleting(true) }],
+    [{ label: t("workspace.menu.delete"), icon: Trash2, danger: true, onSelect: () => setDeleting(true), ...off }],
   ];
 
   return (

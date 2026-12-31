@@ -2,6 +2,7 @@ import type { FastenerList, FastenerMarks, FastenerPart, PartsFile } from "@kine
 import { readCache } from "./cache.ts";
 import { PartNotFoundError } from "./errors.ts";
 import { readLook } from "./look.ts";
+import { NOTHING_CHOSEN, unlessNewer } from "./newer.ts";
 
 /**
  * The fasteners of a part list, with the builder's answers in `marks`: every part that Kinemate
@@ -22,7 +23,7 @@ export function fastenerList(parts: PartsFile, marks: FastenerMarks = {}): Faste
 
 /** The fasteners of revision `revisionId`, or null until processing has made its part list. Anyone can read them. */
 export async function readFasteners(root: string, moduleId: string, revisionId: string): Promise<FastenerList | null> {
-  const [parts, look] = await Promise.all([readCache(root, moduleId, revisionId, "parts"), readLook(root, moduleId)]);
+  const [parts, look] = await Promise.all([readCache(root, moduleId, revisionId, "parts"), unlessNewer(readLook(root, moduleId), NOTHING_CHOSEN)]);
   return parts && fastenerList(parts, look.fasteners);
 }
 

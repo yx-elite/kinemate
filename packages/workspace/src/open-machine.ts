@@ -5,6 +5,7 @@ import { ModelNotReadyError, ModuleNotFoundError, NoSourceRevisionError, Revisio
 import { fastenerList } from "./fasteners.ts";
 import { readJson } from "./fs/read-json.ts";
 import { type Machine, readMachine } from "./machine.ts";
+import { assertKnown } from "./newer.ts";
 import { modulePaths } from "./paths.ts";
 import { currentRevision } from "./revisions.ts";
 import { listVersions, readVersion, versionLike } from "./versions.ts";
@@ -34,11 +35,12 @@ const TRIES = 3;
  *
  * The builder may change the module meanwhile, one file at a time. So a machine as it is now is read
  * twice, and again until both reads agree. Fails with `ModelNotReadyError` until processing made the
- * model, and with `StillChangingError`. `file` is the full model, or the simpler one.
+ * model, with `StillChangingError`, and with `NewerModuleError`: what goes out must be the whole machine. `file` is the full model, or the simpler one.
  */
 export async function openMachine(root: string, moduleId: string, version: string | null, file: ModelFileName): Promise<OpenedMachine> {
   const module = await readJson(modulePaths(root, moduleId).file, ModuleFile);
   if (!module) throw new ModuleNotFoundError();
+  await assertKnown(root, moduleId);
   for (let left = TRIES; left > 0; left--) {
     const { revision, machine } = await machineAt(root, moduleId, version);
     const opened = await openModelFile(root, moduleId, revision, file);

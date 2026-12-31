@@ -45,6 +45,7 @@ export function ModulePreview({
   look,
   motion,
   shots,
+  motionHidden,
 }: {
   workspaceId: string;
   moduleId: string;
@@ -54,6 +55,8 @@ export function ModulePreview({
   motion: MotionFile | null;
   /** How many shots its tour has, when someone made one. */
   shots: number;
+  /** It has a motion, but only a newer Kinemate can read it. */
+  motionHidden: boolean;
 }) {
   const shown = revisions && shownOf(revisions);
   if (!shown) {
@@ -66,7 +69,7 @@ export function ModulePreview({
     );
   }
   const waiting = waitingFile(revisions, shown.id);
-  return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} waiting={waiting && isProcessed(waiting) ? waiting.id : null} look={look} motion={motion} shots={shots} />;
+  return <Stage workspaceId={workspaceId} moduleId={moduleId} revision={shown} waiting={waiting && isProcessed(waiting) ? waiting.id : null} look={look} motion={motion} shots={shots} motionHidden={motionHidden} />;
 }
 
 /** The stage's height, shared with the empty place so the page doesn't jump when the model arrives. It grows with the card on it, in a language with longer words. */
@@ -100,7 +103,7 @@ const BESIDE = 768;
 /** How far the card stands from the stage's edges, in pixels. */
 const GAP = 12;
 
-function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots }: { workspaceId: string; moduleId: string; revision: Processed; /** A newer STEP file that is ready to compare. */ waiting: string | null; look: Shown; motion: MotionFile | null; shots: number }) {
+function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots, motionHidden }: { workspaceId: string; moduleId: string; revision: Processed; /** A newer STEP file that is ready to compare. */ waiting: string | null; look: Shown; motion: MotionFile | null; shots: number; motionHidden: boolean }) {
   const [state, setState] = useState<PreviewState>("loading");
   const [paused, setPaused] = useState(false);
   const [runs, setRuns] = useState(false);
@@ -157,14 +160,14 @@ function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots }
         <Facts label={t("workspace.overview.modelFacts")} facts={[...machineFacts(revision), ...(waiting ? [{ name: t("compare.ready.name"), value: t("compare.ready.value", { revision: waiting }), href: compareHref(workspaceId, moduleId) }] : [])]} />
         <div className="mt-auto flex flex-col gap-3">
           <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots)} />
-          {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle />}
+          {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle hidden={motionHidden} />}
           <div className="mt-1 flex flex-wrap gap-2 *:flex-1">
             <ActionLink data-guide="page-model" icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
               {t("workspace.openIn3d")}
             </ActionLink>
             {/* This page is where a module gets its motion too, so the way there is always open. */}
             <ActionLink data-guide="page-motion" icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
-              {t(cycle ? "pages.motion" : "workspace.overview.addMotion")}
+              {t(cycle || motionHidden ? "pages.motion" : "workspace.overview.addMotion")}
             </ActionLink>
           </div>
         </div>

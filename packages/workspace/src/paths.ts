@@ -63,10 +63,10 @@ export function modulePaths(root: string, moduleId: string) {
     }),
     /**
      * What this Kinemate makes from revision `id`, such as "rev01". Each recipe has its own folder,
-     * so two Kinemate versions on one team never mix their files.
+     * so two Kinemate versions on one team never mix their files. `by` is the recipe of another Kinemate, only to read.
      */
-    revisionCache: (id: string) => {
-      const recipe = path.join(folder, "cache", id, `r${CACHE_RECIPE}`);
+    revisionCache: (id: string, by: number = CACHE_RECIPE) => {
+      const recipe = path.join(folder, "cache", id, `r${by}`);
       return {
         folder: recipe,
         tree: path.join(recipe, "tree.json"),

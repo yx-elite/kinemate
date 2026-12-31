@@ -1,5 +1,5 @@
 import { guessUp, placedBy, type RevisionRow } from "@kinemate/schema";
-import { currentRevision, listRevisions, readCache, readPartCounts, readPlacement } from "@kinemate/workspace";
+import { currentRevision, listRevisions, NOTHING_CHOSEN, readCache, readPartCounts, readPlacement, unlessNewer } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperBuilders } from "@/server/builders";
 import { defineRoute } from "@/server/define-route";
@@ -8,7 +8,7 @@ import { type ModuleParams as Params, moduleListRoute, moduleOf, WindowId } from
 
 /** The module's imported STEP files, newest first, each with whether the module is on it, and its part list's counts, the machine's size and the 3D model's facts once they are made. */
 export const GET = moduleListRoute(async (root, moduleId): Promise<RevisionRow[]> => {
-  const [revisions, current, placement] = await Promise.all([listRevisions(root, moduleId), currentRevision(root, moduleId), readPlacement(root, moduleId)]);
+  const [revisions, current, placement] = await Promise.all([listRevisions(root, moduleId), currentRevision(root, moduleId), unlessNewer(readPlacement(root, moduleId), NOTHING_CHOSEN)]);
   return Promise.all(
     revisions.map(async (revision) => {
       const [parts, model] = await Promise.all([readPartCounts(root, moduleId, revision.id), readCache(root, moduleId, revision.id, "model")]);

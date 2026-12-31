@@ -1,6 +1,6 @@
 import type { ModuleSummary, OpenedWorkspace } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { catchInWords, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, openWorkspaceById } from "@kinemate/workspace";
+import { catchInWords, inUsualOrder, KinemateError, loadSettings, ModuleNotFoundError, NewerFormatError, openWorkspaceById } from "@kinemate/workspace";
 import type { ReactNode } from "react";
 import { Frame } from "@/components/app-shell/frame";
 import type { ModulePage } from "@/components/app-shell/nav";
@@ -37,8 +37,10 @@ export async function ModuleFrame({
   // Next.js hands a page its id still encoded, unlike a helper route: "förderband" comes as "f%C3%B6rderband".
   const moduleId = decodeURIComponent(module);
   const workspace = await catchInWords(openWorkspaceById(id, moduleId));
-  if (workspace instanceof KinemateError) return <Missing title={t("workspace.missing.module")} message={workspace.message} />;
+  if (workspace instanceof KinemateError) return <Missing title={t("workspace.missing.module")} message={workspace.message} newer={workspace instanceof NewerFormatError} />;
   const found = workspace.modules.find((candidate) => candidate.id === moduleId);
+  // Nothing is gone or damaged: its own files are of a newer Kinemate.
+  if (workspace.broken.some((broken) => broken.newer && broken.folder === moduleId)) return <Missing title={t("workspace.missing.module")} message={t("builder.newer.cantOpenAbout")} newer />;
   if (!found) return <Missing title={t("workspace.missing.module")} message={new ModuleNotFoundError().message} />;
   const loaded = { workspace, module: found };
   // The STEP file the module is on is the module as it is now, whatever the address names.
@@ -57,7 +59,7 @@ export async function ModuleFrame({
     >
       <OpenTab workspace={workspace.id} module={found.id} name={found.name} workspaceName={workspace.name} />
       <BuilderProvider key={`${workspace.id}/${found.id}`} workspaceId={workspace.id} moduleId={found.id}>
-        {page instanceof KinemateError ? <MissingCard title={t("workspace.missing.module")} message={page.message} /> : page}
+        {page instanceof KinemateError ? <MissingCard title={t("workspace.missing.module")} message={page.message} newer={page instanceof NewerFormatError} /> : page}
       </BuilderProvider>
     </Frame>
   );

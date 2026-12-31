@@ -1,9 +1,12 @@
 "use client";
 
 import Link from "next/link";
+import { t } from "@kinemate/words";
+import { Eye } from "lucide-react";
 import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { BuilderFace, useBuildersNow } from "@/components/machine/builders-now";
+import { Tip } from "@/components/tip";
 import { MachinePicture } from "@/components/machine/machine-picture";
 import { ModuleMenu } from "@/components/workspace/module-menu";
 import { moduleHref } from "@/lib/hrefs";
@@ -11,11 +14,16 @@ import { whenText } from "@/lib/when";
 import { type BoardModule, DetailsButton, useBoard } from "./board";
 import { PushPin } from "./push-pin";
 
-/** What stands behind a module's name: the face of who builds it now. It stands over a link that covers the card, so the face says who it is. */
+/** What stands behind a module's name: an eye when only a newer Kinemate can change it, and the face of who builds it now. It stands over a link that covers the card, so the face says who it is. */
 export function ModuleMarks({ thing: { workspace, module }, size }: { thing: BoardModule; size?: string }) {
   const builder = useBuildersNow()?.[workspace.id]?.find(({ moduleId }) => moduleId === module.id);
   return (
     <span className="relative z-[2] flex shrink-0 items-center gap-1.5 empty:hidden">
+      {module.newer && (
+        <Tip label={t("builder.newer.detail")}>
+          <Eye role="img" aria-label={t("builder.newer.title")} className="size-3.5 text-muted-foreground" />
+        </Tip>
+      )}
       {builder && <BuilderFace builder={builder} size={size} />}
     </span>
   );

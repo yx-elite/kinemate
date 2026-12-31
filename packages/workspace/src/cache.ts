@@ -5,12 +5,14 @@ import { Readable } from "node:stream";
 import { CACHE_RECIPE, ModelFile, PartsFile, RevisionFile, type Shape, TreeFile } from "@kinemate/schema";
 import type { z } from "zod";
 import { InvalidFileError } from "./errors.ts";
+import { exists } from "./fs/exists.ts";
 import { fileCache, type FileStamp, sameStamp, statStamp } from "./fs/file-cache.ts";
 import { publishFolder } from "./fs/publish-folder.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { type FileSchema, readJson, readJsonWithText } from "./fs/read-json.ts";
 import { formatJson } from "./fs/write-json-safely.ts";
 import { assertStillMine, type HeldLock, writeAsBuilder, writeTextAsBuilder } from "./lock/lock.ts";
+import { newerIn, unlessNewer } from "./newer.ts";
 import { type ModulePaths, modulePaths } from "./paths.ts";
 
 /** The files in a revision's cache folder, each with its shape. */
@@ -42,8 +44,23 @@ async function readCacheFile<S extends FileSchema>(file: string, shape: S): Prom
   }
 }
 
-const matchesRevision = (revision: RevisionFile | undefined, found: { sha256: string; recipe: number } | undefined): boolean =>
-  Boolean(revision && found && found.sha256 === revision.sha256 && found.recipe === CACHE_RECIPE);
+const matchesRevision = (revision: RevisionFile | undefined, found: { sha256: string; recipe: number } | undefined, recipe: number): boolean =>
+  Boolean(revision && found && found.sha256 === revision.sha256 && found.recipe === recipe);
+
+/**
+ * Which recipe's cache to read `kind` from: this Kinemate's own. A newer Kinemate that builds deletes the older ones, and
+ * nobody can make this one's again in a module only a newer one may change. So there, the newest recipe is read (`ifReadable`).
+ */
+async function recipeToRead(root: string, moduleId: string, revisionId: string, kind: CacheKind): Promise<number> {
+  const paths = modulePaths(root, moduleId);
+  if (await exists(paths.revisionCache(revisionId)[CACHE_FILES[kind].file])) return CACHE_RECIPE;
+  const recipes = (await readFolder(path.join(paths.cache, revisionId))).map(({ name }) => Number(/^r(\d+)$/.exec(name)?.[1] ?? 0));
+  const newest = Math.max(CACHE_RECIPE, ...recipes);
+  return newest > CACHE_RECIPE && (await newerIn(root, moduleId)) ? newest : CACHE_RECIPE;
+}
+
+/** A file of a newer recipe counts as missing when it says nothing this Kinemate can read. One of its own recipe fails, as any file of a newer Kinemate. */
+const ifReadable = <T>(recipe: number, read: Promise<T>): Promise<T | undefined> => (recipe === CACHE_RECIPE ? read : unlessNewer(read, undefined));
 
 /**
  * Reads one cache file of revision `revisionId`. Null when it is missing, when it can't be read, or
@@ -51,15 +68,16 @@ const matchesRevision = (revision: RevisionFile | undefined, found: { sha256: st
  * folders by hand. Then it is made again: a cache file only repeats what the STEP file holds.
  */
 export async function readCache<K extends CacheKind>(root: string, moduleId: string, revisionId: string, kind: K): Promise<CacheShape<K> | null> {
-  const target = modulePaths(root, moduleId).revisionCache(revisionId)[CACHE_FILES[kind].file];
+  const recipe = await recipeToRead(root, moduleId, revisionId, kind);
+  const target = modulePaths(root, moduleId).revisionCache(revisionId, recipe)[CACHE_FILES[kind].file];
   const load =
     kind === "parts"
       ? partsCache.read(target, async () => (await readCacheFile(target, PartsFile))?.data)
       : kind === "tree"
         ? treeCache.read(target, () => readCacheFile(target, TreeFile)).then((entry) => entry?.data)
         : readCacheFile(target, ModelFile).then((entry) => entry?.data);
-  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), load]);
-  return matchesRevision(revision, found) ? (found as CacheShape<K>) : null;
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), ifReadable<CacheShape<CacheKind> | undefined>(recipe, load)]);
+  return matchesRevision(revision, found, recipe) ? (found as CacheShape<K>) : null;
 }
 
 /**
@@ -67,9 +85,10 @@ export async function readCache<K extends CacheKind>(root: string, moduleId: str
  * don't re-stringify a multi-MB tree on every request. Null when missing, damaged, or stale.
  */
 export async function readCacheText(root: string, moduleId: string, revisionId: string, kind: "tree"): Promise<string | null> {
-  const target = modulePaths(root, moduleId).revisionCache(revisionId)[CACHE_FILES[kind].file];
-  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), treeCache.read(target, () => readCacheFile(target, TreeFile))]);
-  return matchesRevision(revision, found?.data) ? found!.text : null;
+  const recipe = await recipeToRead(root, moduleId, revisionId, kind);
+  const target = modulePaths(root, moduleId).revisionCache(revisionId, recipe)[CACHE_FILES[kind].file];
+  const [revision, found] = await Promise.all([readRevision(root, moduleId, revisionId), ifReadable(recipe, treeCache.read(target, () => readCacheFile(target, TreeFile)))]);
+  return matchesRevision(revision, found?.data, recipe) ? found!.text : null;
 }
 
 /**
@@ -81,7 +100,7 @@ export async function readCacheText(root: string, moduleId: string, revisionId: 
 export async function publishCache<K extends CacheKind>(held: HeldLock, revisionId: string, kind: K, data: CacheShape<K>, { checked = false }: { checked?: boolean } = {}): Promise<void> {
   const { shape, file } = CACHE_FILES[kind];
   const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId)[file];
-  if (checked) await writeTextAsBuilder(held, target, formatJson(data, true));
+  if (checked) await writeTextAsBuilder(held, target, shape, formatJson(data, true));
   else await writeAsBuilder(held, target, shape, data, { compact: true });
 }
 
@@ -129,7 +148,7 @@ function sizeOf({ parts, shapes }: PartsFile): PartCounts["size"] {
  * tens of MB and screens ask often, so the file is read again only once its size or time changed.
  */
 export async function readPartCounts(root: string, moduleId: string, revisionId: string): Promise<PartCounts | null> {
-  const file = modulePaths(root, moduleId).revisionCache(revisionId).parts;
+  const file = modulePaths(root, moduleId).revisionCache(revisionId, await recipeToRead(root, moduleId, revisionId, "parts")).parts;
   const stamp = await statStamp(file).catch(() => undefined);
   if (!stamp) return null;
   const known = counted.get(file);
@@ -152,7 +171,7 @@ export async function publishModel(held: HeldLock, revisionId: string, folder: s
   const target = modulePaths(held.root, held.moduleId).revisionCache(revisionId).modelFolder;
   // Only the builder writes here, so nothing publishes between this check and the publish.
   if (!(await readCache(held.root, held.moduleId, revisionId, "model"))) await rm(target, { recursive: true, force: true });
-  return publishFolder(folder, target);
+  return publishFolder(folder, target, () => assertStillMine(held));
 }
 
 /** The 3D files of a revision: the full model, and the simpler one for parts far from the camera. */
@@ -179,7 +198,7 @@ export async function openModelFile(
 ): Promise<{ stream: ReadableStream<Uint8Array>; bytes: number; madeAt: string | null } | null> {
   const before = await readCache(root, moduleId, revisionId, "model");
   if (!before) return null;
-  const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId).modelFolder, name);
+  const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId, before.recipe).modelFolder, name);
   const handle = await open(file).catch(() => null);
   if (!handle) return null;
   const found = await handle.stat();

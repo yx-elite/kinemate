@@ -13,14 +13,16 @@ export const PUBLISHING_PREFIX = ".publishing-";
  * reader sees all of `target` or none of it. `source` may sit on another disk, such as a job's
  * folder on this computer, and a rename can't cross disks. So it is first copied into a
  * `.publishing-<id>` folder beside `target`. When two jobs finish at once, exactly one wins: the
- * other gets false. `source` and the copy are deleted either way.
+ * other gets false. `source` and the copy are deleted either way. `beforeRename` runs once the copy is
+ * whole, which takes a while for a big one: if it throws, nothing changes.
  */
-export async function publishFolder(source: string, target: string): Promise<boolean> {
+export async function publishFolder(source: string, target: string, beforeRename?: () => Promise<void>): Promise<boolean> {
   const staging = path.join(path.dirname(target), `${PUBLISHING_PREFIX}${randomUUID()}`);
   try {
     if (await exists(target)) return false;
     await mkdir(path.dirname(target), { recursive: true });
     await cp(source, staging, { recursive: true });
+    await beforeRename?.();
     // A folder can't be renamed onto a full one: that fails on macOS, Linux and Windows alike.
     await retryWhileBusy(() => rename(staging, target));
     return true;

@@ -9,6 +9,7 @@ export { deleteModule, deleteWorkspace } from "./delete.ts";
 export { type Download, DownloadError, downloadFile } from "./download.ts";
 export * from "./errors.ts";
 export { readJson } from "./fs/read-json.ts";
+export { assertKnown, assertWorkspaceKnown, newerIn, NOTHING_CHOSEN, unlessNewer } from "./newer.ts";
 export { removeScratch } from "./fs/remove-scratch.ts";
 export { retryWhileBusy } from "./fs/retry-while-busy.ts";
 export { writeJsonSafely } from "./fs/write-json-safely.ts";

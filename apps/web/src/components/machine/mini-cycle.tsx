@@ -33,11 +33,11 @@ type Props = {
   className?: string;
 };
 
-/** The place of a cycle that isn't there yet: the same picture with nothing on its rows, so what stands round it keeps its place. */
-export function BlankCycle() {
+/** The place of a cycle that isn't there yet: the same picture with nothing on its rows, so what stands round it keeps its place. `hidden`: there is one, which only a newer Kinemate can read. */
+export function BlankCycle({ hidden = false }: { hidden?: boolean }) {
   return (
     <div className="flex flex-col gap-2">
-      <p className="flex h-7 items-center text-[13px] text-muted-foreground">{t("machine.noMotion")}</p>
+      <p className="flex h-7 items-center text-[13px] text-muted-foreground">{t(hidden ? "machine.motionHidden" : "machine.noMotion")}</p>
       <div aria-hidden className="mini-cycle">
         {[0, 1, 2, 3, 4].map((lane) => (
           <svg key={lane} />

@@ -1,6 +1,6 @@
 import { guessUp, type ModuleSummary, type OpenedWorkspace } from "@kinemate/schema";
 import { t } from "@kinemate/words";
-import { currentRevision, listRevisions, readLook, readPlacement, readVersion, switchMark, VersionNotFoundError } from "@kinemate/workspace";
+import { currentRevision, listRevisions, NOTHING_CHOSEN, readLook, readPlacement, readVersion, switchMark, unlessNewer, VersionNotFoundError } from "@kinemate/workspace";
 import { redirect } from "next/navigation";
 import { ModelStage } from "@/components/model/model-stage";
 import { modulePageHref } from "@/lib/hrefs";
@@ -46,7 +46,7 @@ async function stageOf({ workspace, module, page, asked }: { workspace: OpenedWo
   const on = await switchMark(workspace.path, module.id);
   // The page was read before that, so which STEP file the module is on is read again.
   const now = { ...module, revision: await currentRevision(workspace.path, module.id) };
-  const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), viewing?.machine.look ?? readLook(workspace.path, module.id), viewing?.machine.placement ?? readPlacement(workspace.path, module.id)]);
+  const [revisions, look, placement] = await Promise.all([listRevisions(workspace.path, module.id), viewing?.machine.look ?? unlessNewer(readLook(workspace.path, module.id), NOTHING_CHOSEN), viewing?.machine.placement ?? unlessNewer(readPlacement(workspace.path, module.id), NOTHING_CHOSEN)]);
   // A version shows its own STEP file or none, never another one under its name.
   const shown = viewing ? revisions.find((revision) => revision.id === viewing.version.revision) : (revisions.find((revision) => revision.id === asked.revision) ?? revisions.find((revision) => revision.id === now.revision));
   // The stage starts anew when it goes from a version to the module as it is now, or to another version: nothing of the one stays in the other.

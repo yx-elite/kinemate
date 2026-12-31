@@ -1,4 +1,4 @@
-import type { MotionFile } from "@kinemate/schema";
+import type { ModuleSummary, MotionFile } from "@kinemate/schema";
 import { numberText, t } from "@kinemate/words";
 
 /** A cycle time, such as "70.7 s". */
@@ -27,3 +27,9 @@ export function moduleFolder(workspace: { path: string; folder?: string }, modul
   const name = root.slice(root.lastIndexOf(sep) + 1);
   return { path: `${root}${end}`, start: workspace.folder === undefined ? root : `${workspace.folder.replace(/[\\/]+$/, "")}${sep}${name}`, end };
 }
+
+/** Whether the module has a motion that only a newer Kinemate can read, so nothing may say that it has none. */
+export const hidesMotion = ({ newer }: Pick<ModuleSummary, "newer">): boolean => newer?.hidden.includes("motion") ?? false;
+
+/** What a cell or a tip says of a module with no cycle to show. */
+export const noMotionText = (module: Pick<ModuleSummary, "newer">): string => t(hidesMotion(module) ? "machine.motionHidden" : "machine.noMotion");

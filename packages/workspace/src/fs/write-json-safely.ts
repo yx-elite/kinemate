@@ -2,15 +2,18 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { z } from "zod";
-import { type FileSchema, parseFile } from "./read-json.ts";
+import { assertNotNewer, type FileSchema, parseFile } from "./read-json.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 /**
  * Checks `data` against its shape and writes it over `target` with `writeTextSafely`. `compact`
- * leaves out the spaces and line breaks, for big files that only Kinemate reads.
+ * leaves out the spaces and line breaks, for big files that only Kinemate reads. Fails with
+ * `NewerFormatError` when a newer Kinemate saved the file that is there: that one always stays.
  */
 export async function writeJsonSafely<S extends FileSchema>(target: string, schema: S, data: z.infer<S>, { makeFolder = true, compact = false, beforeRename }: SafeWrite & { compact?: boolean } = {}): Promise<void> {
-  return writeTextSafely(target, jsonText(target, schema, data, compact), { makeFolder, beforeRename });
+  const text = jsonText(target, schema, data, compact);
+  await assertNotNewer(target, schema);
+  return writeTextSafely(target, text, { makeFolder, beforeRename });
 }
 
 /** `beforeRename` runs once the new text is on disk, right before it takes the old file's place. If it throws, nothing changes. */

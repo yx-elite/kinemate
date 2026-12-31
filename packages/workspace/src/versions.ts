@@ -6,25 +6,18 @@ import { type BrokenVersion, LookFile, MotionFile, NoteFile, OldLookFile, Placem
 import { NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { makeModuleFolder } from "./fs/create-new.ts";
 import { exists } from "./fs/exists.ts";
-import { listRecords, moveToNextNumberedFolder, type NumberedRecords, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
-import { parseJsonText, readJson, readJsonText } from "./fs/read-json.ts";
+import { listRecords, moveToNextNumberedFolder, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
+import { assertNotNewer, parseJsonText, readJson, readJsonText } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { formatJson, writeJsonSafely } from "./fs/write-json-safely.ts";
 import { recordEvent } from "./history.ts";
 import { assertStillMine, type HeldLock, removeAsBuilder, writeAsBuilder } from "./lock/lock.ts";
 import { type Machine, readMachine, writeMachineCopy } from "./machine.ts";
+import { unlessNewer } from "./newer.ts";
 import { machineFiles, type ModulePaths, modulePaths } from "./paths.ts";
 import { newestProposal } from "./proposals.ts";
+import { versionsIn } from "./records.ts";
 import { currentRevision, showRevision } from "./revisions.ts";
-
-/** versions/v001/version.json, versions/v002/version.json, … */
-export const versionsIn = (paths: ModulePaths): NumberedRecords => ({
-  parent: paths.versions,
-  prefix: "v",
-  width: 3,
-  record: (id) => paths.version(id).file,
-  deleted: (id) => paths.version(id).deleted,
-});
 
 /** A save makes its version here first, inside versions/, so the last move stays on the same disk. */
 const SAVING = ".saving-";
@@ -124,6 +117,9 @@ export async function versionLike(paths: ModulePaths, versions: Version[], revis
 export async function restoreVersion(held: HeldLock, id: string): Promise<RestoreResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const restored = await findVersion(held.root, held.moduleId, id);
+  // One a newer Kinemate saved would come back without what is new in it.
+  const kept = paths.version(id);
+  await Promise.all([assertNotNewer(kept.file, VersionFile), assertNotNewer(kept.motion, MotionFile), assertNotNewer(kept.look, LookFile), assertNotNewer(kept.placement, PlacementFile)]);
   if (!(await exists(paths.revision(restored.revision).file))) throw new RevisionNotFoundError();
   const before = await saveVersion(held, `Before restoring ${id}`);
   // The proposals so far belong to the work from before, so none of them plays over the motion that is back.
@@ -157,7 +153,7 @@ export async function setVersionNote(held: HeldLock, id: string, note: string | 
   const version = await findVersion(held.root, held.moduleId, id);
   const file = modulePaths(held.root, held.moduleId).version(id).note;
   if (note) await writeAsBuilder(held, file, NoteFile, { format: 1, note });
-  else await removeAsBuilder(held, file);
+  else await removeAsBuilder(held, file, NoteFile);
   const { note: _, ...rest } = version;
   return note ? { ...rest, note } : rest;
 }
@@ -171,6 +167,7 @@ export async function deleteVersion(held: HeldLock, id: string): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
   checkId(paths, id);
   await assertStillMine(held);
+  await assertNotNewer(paths.version(id).file, VersionFile);
   try {
     await retryWhileBusy(() => rename(paths.version(id).file, paths.version(id).deleted));
   } catch (error) {
@@ -184,8 +181,8 @@ export async function deleteVersion(held: HeldLock, id: string): Promise<void> {
 export async function versionList(root: string, moduleId: string): Promise<VersionList> {
   const paths = modulePaths(root, moduleId);
   const broken: BrokenVersion[] = [];
-  const [versions, revision, machine] = await Promise.all([listVersions(root, moduleId, broken), currentRevision(root, moduleId), readMachine(paths)]);
-  const live = revision ? await versionLike(paths, versions, revision, machine) : undefined;
+  const [versions, revision, machine] = await Promise.all([listVersions(root, moduleId, broken), currentRevision(root, moduleId), unlessNewer(readMachine(paths), null)]);
+  const live = revision && machine ? await versionLike(paths, versions, revision, machine) : undefined;
   return { versions, broken, live: live?.id ?? null };
 }
 

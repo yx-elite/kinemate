@@ -6,6 +6,7 @@ import { DeleteUnfinishedError, NotDeletableError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { assertStillMine, type HeldLock } from "./lock/lock.ts";
+import { assertWorkspaceKnown } from "./newer.ts";
 import { isWorkspaceFolder, modulePaths, workspacePaths } from "./paths.ts";
 import { forgetWorkspacePath, idOnList } from "./recent.ts";
 import { forgetDeleted } from "./settings-store.ts";
@@ -23,9 +24,11 @@ export async function deleteModule(held: HeldLock): Promise<void> {
 
 /**
  * Moves workspace `id` at `root` to the Trash under its own name and takes it off this computer's lists.
- * Pass `{ permanent: true }` only after asking the person, to delete it permanently instead.
+ * Pass `{ permanent: true }` only after asking the person, to delete it permanently instead. Fails, and deletes nothing,
+ * when a newer Kinemate saved the workspace or a module of it.
  */
 export async function deleteWorkspace(root: string, id: string, options: { permanent?: boolean } = {}): Promise<void> {
+  await assertWorkspaceKnown(root, { modules: true });
   const file = isWorkspaceFolder(root) ? await readJson(workspacePaths(root).file, WorkspaceFile).catch(() => undefined) : undefined;
   if (!file || (await idOnList(root, file.id)) !== id) throw new NotDeletableError(root);
   if (options.permanent) {

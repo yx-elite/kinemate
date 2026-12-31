@@ -12,15 +12,16 @@ import { SourceFiles, type StepImporter } from "./source-files";
  * The module's Overview: the machine on a wide stage with its numbers, and under it its STEP files and saved
  * versions side by side. One column when there is no room for two. `look` is what the builder chose for how the
  * machine shows, and `motion` its cycle, if it has one. `shots` is how many shots its tour has.
+ * `motionHidden`: it has a motion, but only a newer Kinemate can read it.
  */
-export function ModuleOverview({ workspaceId, moduleId, look, motion, shots }: { workspaceId: string; moduleId: string; look: Shown; motion: MotionFile | null; shots: number }) {
+export function ModuleOverview({ workspaceId, moduleId, look, motion, shots, motionHidden }: { workspaceId: string; moduleId: string; look: Shown; motion: MotionFile | null; shots: number; motionHidden: boolean }) {
   const [revisions, setRevisions] = useState<RevisionRow[]>();
   // The empty preview takes a dropped STEP file, and the Source files card is what imports it.
   const importer = useRef<StepImporter>(null);
   return (
     <div className="@container">
       <div className="grid grid-cols-1 gap-section">
-        <ModulePreview workspaceId={workspaceId} moduleId={moduleId} revisions={revisions} importer={importer} look={look} motion={motion} shots={shots} />
+        <ModulePreview workspaceId={workspaceId} moduleId={moduleId} revisions={revisions} importer={importer} look={look} motion={motion} shots={shots} motionHidden={motionHidden} />
         <BuilderOnly>
           <div className="grid grid-cols-1 items-start gap-stack @3xl:grid-cols-2">
             <SourceFiles ref={importer} workspaceId={workspaceId} moduleId={moduleId} revisions={revisions} onRevisions={setRevisions} />

@@ -57,7 +57,7 @@ import { PartsTree, partCount, usePartsTree } from "./parts-tree";
 import { SelectedPart, SelectedParts } from "./selected-part";
 import { holdsRow, samePaths, type Selection, withPick } from "./selection";
 import { useSelection } from "./use-selection";
-import { OtherFileNote, ViewingBanner } from "./viewing-banner";
+import { NewerNote, OtherFileNote, ViewingBanner } from "./viewing-banner";
 import { CARD_TITLE, STAGE_NOTE, STAGE_TOP } from "./stage-card";
 import { EmptyPanel, PanelHead, PanelProvider, usePanel } from "./panel";
 import { DockPlace, PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "./panel-frame";
@@ -141,7 +141,7 @@ export function ModelStage({
   version,
 }: {
   workspace: Pick<OpenedWorkspace, "id" | "name">;
-  module: Pick<ModuleSummary, "id" | "name" | "revision">;
+  module: Pick<ModuleSummary, "id" | "name" | "revision" | "newer">;
   revision: string | null;
   /** The module's STEP files, newest first, for the switch beside its name. */
   revisions: StepFile[];
@@ -182,7 +182,9 @@ export function ModelStage({
    * Why nothing can be changed, while the stage shows something else than the module as it is now:
    * an old version, or another STEP file. Either only plays, for the builder too.
    */
-  const viewingWhy = version ? t("model.viewing.versionAbout") : otherFile ? t("model.viewing.backToChange") : undefined;
+  /** A newer Kinemate saved the module: this one only shows it. */
+  const newer = Boolean(module.newer) || builder.view?.kind === "newer";
+  const viewingWhy = version ? t("model.viewing.versionAbout") : otherFile ? t("model.viewing.backToChange") : newer ? t("builder.newer.detail") : undefined;
   const canEdit = builder.canEdit && !viewingWhy;
   const [tree, setTree] = useRevisionFile<TreeFile>(revision);
   const [model, setModel] = useRevisionFile<ModelFile>(revision);
@@ -660,7 +662,7 @@ export function ModelStage({
   const floatLeft = tree && usual("parts") && !filming ? EDGE + look.width : 0;
   const floatRight = chatRoom + (usual("details") && (cameraLine.chosenShot ?? chosenStep) ? EDGE + DETAILS_WIDTH : 0);
   /** What lies round the film's picture: the panels, the bars along the top and the foot, and a gap. */
-  const filmArea = { left: left + floatLeft + EDGE, right: right + floatRight + EDGE, top: TOP_ROOM + (version || otherFile ? NOTE_ROOM : 0), bottom: dockRoom + FOOT_ROOM + ask.lift };
+  const filmArea = { left: left + floatLeft + EDGE, right: right + floatRight + EDGE, top: TOP_ROOM + (version || otherFile || newer ? NOTE_ROOM : 0), bottom: dockRoom + FOOT_ROOM + ask.lift };
   /** How high what waits over the timeline may be: a card of Kinora's with much in it scrolls inside, and stays under the bar at the top. */
   const askHigh = panels.box ? Math.max(LEAST_ASK, panels.box.height - filmArea.top - dockRoom - ask.lift - EDGE) : undefined;
   /** How the small picture of what the tour's camera sees stands in Free view: under the bars at the top, smaller in a narrow free part. */
@@ -861,7 +863,7 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} left={left} right={right} docked={nameDocked ? panels.sides.left.covers : null} free={free} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div style={phone ? undefined : { maxWidth: free - 2 * EDGE }} className={cn("on-stage flex items-center gap-2", !phone && "min-w-0")}>
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
-          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} />}
+          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} off={newer ? t("builder.newer.detail") : undefined} />}
           <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>
@@ -879,10 +881,11 @@ export function ModelStage({
         </div>
       )}
       {/* The note of a saved version shows from the start, before the model is drawn, and also when there is none to draw. */}
-      {(shown || version || otherFile) && !touring && (
+      {(shown || version || otherFile || newer) && !touring && (
         <div style={{ transform: `translateX(${Math.round((left - right) / 2)}px)` }} className={cn(STAGE_TOP, "flow")}>
           {version && <ViewingBanner version={version} now={modulePageHref(page, workspaceId, moduleId)} same={versions === undefined || versions.live === version.id} />}
           {otherFile && <OtherFileNote revision={otherFile} now={modulePageHref(page, workspaceId, moduleId)} />}
+          {newer && !version && !otherFile && <NewerNote found={module.newer} />}
           {shown && facePick.picking && <PickHint picking={facePick.picking} onStop={facePick.stop} />}
           {shown && section.editing && !facePick.picking && (
             <SectionCard cut={section.cut} onChange={section.onCut} onPick={() => facePick.start("cut")} onRemove={section.remove} onCancel={section.cancel} onDone={section.done} />

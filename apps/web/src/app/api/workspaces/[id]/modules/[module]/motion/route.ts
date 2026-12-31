@@ -1,12 +1,12 @@
 import { MotionChange, ProposalId } from "@kinemate/schema";
-import { readMotion } from "@kinemate/workspace";
+import { readMotion, unlessNewer } from "@kinemate/workspace";
 import { z } from "zod";
 import { helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
 import { builderChangeRoute, moduleListRoute } from "@/server/module-ref";
 
-/** The module's motion.json, or null before a proposal was accepted. Everyone sees it. */
-export const GET = moduleListRoute(readMotion);
+/** The module's motion.json, or null before a proposal was accepted, and when only a newer Kinemate can read it: the lock says so. Everyone sees it. */
+export const GET = moduleListRoute((root, moduleId) => unlessNewer(readMotion(root, moduleId), null));
 
 /**
  * Changes the module's motion, for the window that builds, and answers with the saved file: either

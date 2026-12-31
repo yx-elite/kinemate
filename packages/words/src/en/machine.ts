@@ -4,6 +4,8 @@ export const machine = {
   // `revision` is the number of a STEP file, such as "rev01".
   notProcessed: "{{revision}} isn't processed yet",
   noMotion: "No motion yet",
+  // It has a motion, but only a newer Kinemate can read it.
+  motionHidden: "Motion not shown",
   // A file you picked or dropped that Kinemate can't read.
   notStep: "That isn't a STEP file. Choose a .step or .stp file.",
   // On the main button while a STEP file goes to its new module.

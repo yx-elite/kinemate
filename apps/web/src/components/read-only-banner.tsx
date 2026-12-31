@@ -1,10 +1,11 @@
 "use client";
 
-import { t } from "@kinemate/words";
+import { sentences, t } from "@kinemate/words";
 import { Eye } from "lucide-react";
 import { ActionButton } from "@/components/action-button";
 import { type LockStep, useBuilder } from "@/components/builder-state";
 import { Reveal } from "@/components/reveal";
+import { UpdateButton } from "@/components/update-button";
 
 /** The thin strip over a module when another person or session holds the lock. Hidden when free (the header offers Start building directly). */
 export function ReadOnlyBanner() {
@@ -18,10 +19,11 @@ export function ReadOnlyBanner() {
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span>
             <span className="font-medium">{t("builder.banner.look")}</span>{" "}
-            <span className="text-muted-foreground">{view?.reason ?? t("builder.banner.checking")}</span>
+            <span className="text-muted-foreground">{sentences([view?.reason ?? t("builder.banner.checking"), view?.hidden])}</span>
           </span>
         </p>
         {view?.step && <StepButton step={view.step} />}
+        {view?.kind === "newer" && <UpdateButton />}
       </div>
     </Reveal>
   );
