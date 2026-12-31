@@ -336,11 +336,11 @@ describe("a file of a newer Kinemate that lands while you build, as a sync progr
 
 describe("another folder of the workspace you build in", () => {
   /** A window on a module's page. It knows the workspace only by its id, so each of its requests looks the folder up. */
-  async function buildInWindow(parent = root) {
+  async function buildInWindow(parent = root, clock?: () => number) {
     const workspace = await createWorkspace(parent, "Line A");
     await addModule(workspace.path, "Infeed");
     const page = () => moduleOf({ id: workspace.id, module: "infeed" });
-    const helper = startHelper();
+    const helper = startHelper({ clock });
     await helper.act(await page(), "window-a", "take");
     return { workspace, helper, page };
   }
@@ -373,13 +373,19 @@ describe("another folder of the workspace you build in", () => {
   it("never locks you out by your own lock when you opened the folder by another path while your drive was away", async () => {
     const drive = path.join(root, "Z");
     await symlink(root, drive, "junction");
-    const { helper, page } = await buildInWindow(drive);
+    const { clock, wait } = fakeClock();
+    const { helper, page } = await buildInWindow(drive, clock);
     await rename(drive, `${drive}-away`);
     await openWorkspace(path.join(root, "Line A.kinemate"));
     await rename(`${drive}-away`, drive);
 
-    // Its window now asks by the other path, every 3 s. The old one beats no more, so you can go on.
-    await expect.poll(async () => (await helper.state(await page(), "window-a")).kind).toBe("mine-stopped");
+    // Its window now asks by the other path, every 3 s. The first beat it sees ends the old one, however long the disk takes.
+    const state = async () => (await helper.state(await page(), "window-a")).kind;
+    await expect.poll(state).toBe("theirs-alive");
+    // The old one's last beat may have come after that look. From here on it beats no more, so you can go on.
+    await state();
+    wait(2 * FAST_BEATS.beatEvery);
+    expect(await state()).toBe("mine-stopped");
     expect((await helper.act(await page(), "window-a", "take")).kind).toBe("mine");
     expect((await helper.act(await page(), "window-a", "stop")).kind).toBe("free");
   });
