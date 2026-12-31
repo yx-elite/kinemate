@@ -104,15 +104,32 @@ app's bridge (`window.kinemateDesktop`) is there.
   panel ("?") lists these keys only in the desktop app.
 - **A module renamed or deleted** here or by a teammate: its tab takes the new name, or closes. The
   row asks the helper every 30 seconds, and at once after a rename or a delete in this window.
-- **The window.** The row's empty part moves the window. On a Mac the system's three buttons stand
-  at the row's left (the row leaves them 80 px, except in full screen). On Windows the page draws
-  minimise, maximise and close, and asks the app through the bridge (`apps/desktop/window.cjs`).
-  A page that fails for a reason nobody expected (`error.tsx`) keeps the row, so the window can still be moved
-  and closed.
+- **The window.** The row's empty part moves the window, and a double-click on it is the system's own. The
+  system draws the window's buttons itself, on top of the page (`chromeOptions` in `apps/desktop/window.cjs`).
+  So the window can always be closed, also when a page fails or before one is there. On a Mac the three
+  buttons stand at the row's left (the row leaves them 80 px, except in full screen). See the next part for Windows.
+  A page that fails for a reason nobody expected (`error.tsx`) keeps the row, so the window can still be moved.
 - A page keeps nothing alive when you switch tabs: the tab comes back to the same address, and the
   page loads again.
 
-The browser tests stand in for the bridge (`apps/web/e2e/desktop.spec.ts`, area `@desktop`).
+The browser tests stand in for the bridge (`apps/web/e2e/desktop.spec.ts`, area `@desktop`). They never show the
+system's buttons.
+
+### The window's buttons on Windows
+
+Minimise, maximise and close are Windows' own (`titleBarOverlay`), as high as the row and up to the window's right
+edge. Windows 11 shows its layouts when you point at maximise only if the window answers that maximise is there, and
+Electron does that for these buttons. Buttons drawn by the page can't.
+
+- **Room.** The row ends where the buttons start: the system says how wide the rest is (`titlebar-area-width`), and
+  `window-row` in `desktop.css` keeps to it. Until it has said so, the row leaves 138 px. What a page puts in the top right
+  corner lies under the buttons, so a dialog never comes up higher than the row (`--dialog-air`).
+- **Colours.** Nothing is painted behind them, so the page shows through and its ground is always right, also
+  where a dialog dims it. Their signs have the colour of the page's words. They don't dim with the page, because
+  they still work. Close turns Windows' own red.
+- **Theme.** The page says which theme it shows (`showsTheme`), and `followTheme` hands it to Electron for all that
+  Windows draws, so signs and the fill under the pointer change at once. In one of Windows' contrast themes
+  the signs take the system's colour for text.
 
 ## What the app carries
 
@@ -211,6 +228,10 @@ higher version number from a web server on the same computer, and waits for the 
 quit, and install it: `node apps/desktop/check-update.mjs <dist folder> <installed Kinemate program>`.
 GitHub's Windows computer runs it after the new-PC check, and a signed Mac build runs it too.
 
+`check-window.cjs` opens the app's window on Windows and asks it, as Windows does, what is at the place of each button.
+It fails when maximise no longer says that it is maximise, such as after an update of Electron: then
+Windows 11 shows no layouts. GitHub's Windows computer runs it after the bundle's check.
+
 `node apps/desktop/check-app.mjs <bundle> <Kinemate program>` checks a packed or installed app.
 
 `.github/workflows/desktop.yml` builds both installers on GitHub's Mac and Windows computers, and
@@ -257,7 +278,7 @@ the file the notice names. The app finds it after the restart. What the updater 
 `updates.log`, beside `helper.log`.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
-`onUpdateReady(listener)` and `restartToUpdate()`, and the system and the window's buttons for the
+`onUpdateReady(listener)` and `restartToUpdate()`, and the system and how the window stands for the
 top row. In a plain browser it is not there.
 
 `KINEMATE_UPDATE_FEED` points the app at another folder of releases, such as a local web server. The

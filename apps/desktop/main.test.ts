@@ -2,12 +2,14 @@ import { once } from "node:events";
 import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
+import { uiColors } from "../../packages/design/src/tokens.ts";
 import { openApp } from "./test/stand-in-electron.ts";
 
 // A test starts a real program as the helper, which takes a moment on a slow computer.
 vi.setConfig({ testTimeout: 30_000 });
 const SYSTEM = process.platform;
 afterEach(() => {
+  Object.defineProperty(process, "platform", { value: SYSTEM });
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
   Object.defineProperty(process, "platform", { value: SYSTEM });
@@ -215,5 +217,52 @@ describe("a link that asks for a window of its own", () => {
       expect(app.seen.outside.at(-1)).toBe(away);
     }
     expect(window.url).toBe(module);
+  });
+});
+
+describe("the window's own buttons", () => {
+  it("are Windows' own on the page's row, in the colour of the page's words, whatever theme shows", async () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const app = openApp(answers());
+    await app.shows();
+    const { nativeTheme } = app.electron;
+    const buttons = () => app.window().options;
+    expect(buttons()).toMatchObject({ titleBarStyle: "hidden", titleBarOverlay: { color: "#00000000", symbolColor: uiColors.light.ink, height: 40 } });
+
+    app.tell("theme", "dark");
+    expect(buttons().titleBarOverlay).toEqual({ color: "#00000000", symbolColor: uiColors.dark.ink, height: 40 });
+    // The computer's own look counts only once the page follows it.
+    nativeTheme.emit("updated");
+    expect(buttons().titleBarOverlay).toMatchObject({ symbolColor: uiColors.dark.ink });
+    app.tell("theme", "system");
+    expect(buttons().titleBarOverlay).toMatchObject({ symbolColor: uiColors.light.ink });
+    nativeTheme.dark = true;
+    nativeTheme.emit("updated");
+    expect(buttons().titleBarOverlay).toMatchObject({ symbolColor: uiColors.dark.ink });
+    nativeTheme.inForcedColorsMode = true;
+    nativeTheme.emit("updated");
+    expect(buttons().titleBarOverlay).toMatchObject({ symbolColor: "the system's window-text" });
+
+    // Nothing is left to colour once the window is gone.
+    app.window().close();
+    nativeTheme.emit("updated");
+  });
+
+  it("open in the theme you chose, on the page's own ground", async () => {
+    Object.defineProperty(process, "platform", { value: "win32" });
+    const app = openApp(answers(), { settings: { theme: "dark" } });
+    await app.shows();
+    expect(app.window().options).toMatchObject({ backgroundColor: uiColors.dark.bg, titleBarOverlay: { symbolColor: uiColors.dark.ink } });
+    expect(app.electron.nativeTheme.themeSource).toBe("dark");
+  });
+
+  it("are a Mac's three on a Mac, which keeps its own theme", async () => {
+    Object.defineProperty(process, "platform", { value: "darwin" });
+    const app = openApp(answers(), { settings: { theme: "dark" } });
+    await app.shows();
+    app.tell("theme", "dark");
+    expect(app.window().options).toMatchObject({ titleBarStyle: "hidden", trafficLightPosition: { x: 14, y: 14 } });
+    expect(app.window().options.titleBarOverlay).toBeUndefined();
+    expect(app.electron.nativeTheme.themeSource).toBe("system");
   });
 });

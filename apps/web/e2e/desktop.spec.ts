@@ -2,12 +2,12 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeApp, inDesktopApp as inApp, type WindowState } from "./desktop-app";
 import { ask, freshLine, stillBox, tile } from "./helpers";
 
-// The desktop app's top row: the tabs, and on Windows the window's buttons. The app hides the
-// system's title bar and the page draws the row. The tests stand in for the app's bridge.
+// The desktop app's top row, with the tabs. The app hides the system's title bar and the page draws the
+// row, but never the window's buttons: those are the system's, and no test here can see them. The tests
+// stand in for the app's bridge.
 
 const line = freshLine("desktop");
 
-const asked = async (page: Page) => (await fakeApp(page)).evaluate((app) => app.asked);
 const tell = async (page: Page, state: WindowState) => (await fakeApp(page)).evaluate((app, state) => app.tell(state), state);
 
 const inDesktopApp = (page: Page, platform: "darwin" | "win32") => inApp(page, { platform });
@@ -90,10 +90,9 @@ test("on a Mac the tabs start right of the system's buttons, and the frame start
   await page.goto("/");
   await expect(row(page)).toBeVisible();
   expect((await row(page).boundingBox())!.height).toBe(40);
-  // Home has no tab: the sidebar leads there. The Mac has its own window buttons.
+  // Home has no tab: the sidebar leads there.
   await expect(row(page).getByRole("button", { name: "New tab" })).toBeVisible();
   expect(await tabNames(page)).toEqual([]);
-  await expect(row(page).getByRole("button", { name: "Minimise" })).toHaveCount(0);
   const frame = (await page.getByRole("navigation", { name: "Main" }).boundingBox())!;
   expect([frame.y, frame.height]).toEqual([40, page.viewportSize()!.height - 50]);
   expect((await page.getByRole("main").boundingBox())!.y).toBe(40);
@@ -101,11 +100,10 @@ test("on a Mac the tabs start right of the system's buttons, and the frame start
   await openModule(page, "Infeed");
   expect((await stillBox(tab(page, "Infeed"))).x).toBe(80);
   // In full screen they hide, and the tabs start where the frame starts.
-  await tell(page, { maximised: false, fullScreen: true });
+  await tell(page, { fullScreen: true });
   await expect.poll(async () => (await tab(page, "Infeed").boundingBox())!.x).toBe(52);
-  // A double-click on the row is the system's on a Mac.
-  await row(page).dblclick({ position: { x: 700, y: 20 } });
-  expect(await asked(page)).toEqual([]);
+  // The row reaches the window's other side, where a Mac has no buttons.
+  expect((await row(page).boundingBox())!.width).toBe(page.viewportSize()!.width);
 });
 
 test("a module opens in its own tab, a second link to it shows that tab, and the tab remembers its page", { tag: ["@desktop", "@home"] }, async ({ page, baseURL }) => {
@@ -208,13 +206,12 @@ test("a tab closes by its x, the middle button or Ctrl+W, and the last one leave
   await shows(page, "Lift, Line");
   await expect(page).toHaveURL(/\/modules\/lift$/);
 
-  // Ctrl+W closes the last tab, which leaves the workspace's page. There it closes nothing, least of all the window.
+  // Ctrl+W closes the last tab, which leaves the workspace's page. There it closes nothing.
   await page.keyboard.press("Control+w");
   await expect(page).toHaveURL(workspaceHref());
   await expect.poll(() => tabNames(page)).toEqual([]);
   await page.keyboard.press("Control+w");
   await expect(page).toHaveURL(workspaceHref());
-  expect(await asked(page)).toEqual([]);
 });
 
 test("Ctrl+Shift+T opens the tabs you closed again, the last one first", { tag: ["@desktop"] }, async ({ page, baseURL }) => {
@@ -422,8 +419,9 @@ test("with more tabs than fit, the row scrolls and lists every tab", { tag: ["@d
   };
   expect(await inSight("Infeed")).toBe(true);
   expect(await inSight("Turner")).toBe(false);
-  // The window's buttons and the empty part you move the window by keep their room.
-  await expect(row(page).getByRole("button", { name: "Close", exact: true })).toBeInViewport();
+  // The system's buttons and the empty part you move the window by keep their room.
+  const list = (await row(page).getByRole("button", { name: "All tabs" }).boundingBox())!;
+  expect(list.x + list.width).toBeLessThanOrEqual(900 - 138 - 48);
 
   // The list shows every tab, and picking one brings it in sight.
   await row(page).getByRole("button", { name: "All tabs" }).click();
@@ -439,40 +437,43 @@ test("with more tabs than fit, the row scrolls and lists every tab", { tag: ["@d
   await expect.poll(() => inSight("Infeed")).toBe(true);
 });
 
-test("on Windows the row has the window's buttons: they ask the app, and the middle one follows the window", { tag: ["@desktop"] }, async ({ page }) => {
+test("on Windows the row ends where the system's buttons start, a dialog stays under them, and the app hears of a new theme", { tag: ["@desktop", "@settings"] }, async ({ page, request, baseURL }) => {
+  const asOnSystem = () => request.post("/api/settings", { data: { theme: "system" }, headers: { origin: baseURL! } });
+  /** The theme the page said last. */
+  const theme = async () => (await fakeApp(page)).evaluate((app) => app.themes.at(-1));
+  await asOnSystem();
   await inDesktopApp(page, "win32");
   await openModule(page, "Infeed");
-  // No system buttons to leave room for: the tabs start where the frame starts.
+  // No system buttons at the left to leave room for: the tabs start where the frame starts.
   expect((await stillBox(tab(page, "Infeed"))).x).toBe(52);
-
-  await row(page).getByRole("button", { name: "Minimise" }).click();
-  await row(page).getByRole("button", { name: "Maximise" }).click();
-  expect(await asked(page)).toEqual(["minimise", "toggleMaximise"]);
-  // The app says the window is maximised now: the button offers to restore it.
-  await tell(page, { maximised: true, fullScreen: false });
-  await expect(row(page).getByRole("button", { name: "Restore" })).toBeVisible();
-  await expect(row(page).getByRole("button", { name: "Maximise" })).toHaveCount(0);
-  await row(page).getByRole("button", { name: "Restore" }).click();
-  await tell(page, { maximised: false, fullScreen: false });
-  await expect(row(page).getByRole("button", { name: "Maximise" })).toBeVisible();
-
-  // A double-click on the row's empty part maximises, as on a title bar. On a tab it does not.
-  await row(page).dblclick({ position: { x: 700, y: 20 } });
-  await tab(page, "Infeed").dblclick();
-  expect(await asked(page)).toEqual(["minimise", "toggleMaximise", "toggleMaximise", "toggleMaximise"]);
-
-  // The close button takes clicks up to the window's top right corner, and turns red under the pointer.
+  // The page draws no button of the window. Here no system says how wide its buttons are, so the row leaves three of 46 px.
+  for (const name of ["Minimise", "Maximise", "Close"]) await expect(row(page).getByRole("button", { name, exact: true })).toHaveCount(0);
   const { width } = page.viewportSize()!;
-  await page.mouse.move(width - 1, 0);
-  const close = row(page).getByRole("button", { name: "Close", exact: true });
-  await expect.poll(() => close.evaluate((button) => getComputedStyle(button).backgroundColor)).not.toBe("rgba(0, 0, 0, 0)");
-  await page.mouse.click(width - 1, 0);
-  expect((await asked(page)).at(-1)).toBe("close");
+  expect(await row(page).boundingBox()).toEqual({ x: 0, y: 0, width: width - 138, height: 40 });
+
+  // In a low window a long dialog scrolls, and never comes up beside the buttons, which stay on top of it.
+  await page.setViewportSize({ width: 700, height: 320 });
+  await page.keyboard.press("?");
+  const dialog = page.getByRole("dialog");
+  const box = await stillBox(dialog);
+  expect(box.y).toBeGreaterThanOrEqual(40);
+  expect(box.y + box.height).toBeLessThanOrEqual(320);
+  await page.keyboard.press("Escape");
+  await expect(dialog).toHaveCount(0);
+
+  // The app hears of the theme the page starts in, and of a new one at once.
+  await page.setViewportSize({ width, height: 720 });
+  await page.goto("/settings/appearance");
+  await expect.poll(theme).toBe("system");
+  await page.getByText("Dark", { exact: true }).click();
+  await expect.poll(theme).toBe("dark");
+  await asOnSystem();
 });
 
-test("before the app is set up, Welcome has the bare row: the window's buttons and no tabs", { tag: ["@desktop", "@welcome"] }, async ({ page }) => {
+test("before the app is set up, Welcome has the bare row, with no tabs and clear of the window's buttons", { tag: ["@desktop", "@welcome"] }, async ({ page }) => {
   await inDesktopApp(page, "win32");
   await page.goto("/welcome");
-  await expect(row(page).getByRole("button", { name: "Close", exact: true })).toBeVisible();
+  await expect(row(page)).toBeAttached();
+  expect((await row(page).boundingBox())!.width).toBe(page.viewportSize()!.width - 138);
   await expect(row(page).getByRole("tab")).toHaveCount(0);
 });

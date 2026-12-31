@@ -2791,11 +2791,6 @@
       "fold": "收起",
       "undo": "取消分组",
       "close": "关闭分组"
-    },
-    "window": {
-      "minimise": "最小化",
-      "maximise": "最大化",
-      "restore": "还原"
     }
   },
   "timeline": {

@@ -9,7 +9,7 @@ const { bundle } = require("./app-files.cjs");
 const { t, useLanguage } = require("./language.cjs");
 const { openStart } = require("./start.cjs");
 const { startUpdates } = require("./updates.cjs");
-const { chromeOptions, connectWindow, firstSize, followWelcome, ground, handleWindowButtons, middleOf, screenInUse, setMenu } = require("./window.cjs");
+const { answerWindowState, chromeOptions, connectWindow, firstSize, followTheme, followWelcome, ground, middleOf, screenInUse, setMenu } = require("./window.cjs");
 
 const server = path.join(bundle, "web", "apps", "web", "server.js");
 const python = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
@@ -143,7 +143,7 @@ else {
   });
   // A Mac starts no second Kinemate: a click in the Dock or the Finder comes here.
   app.on("activate", () => (openAgain = quitting));
-  handleWindowButtons((event) => BrowserWindow.fromWebContents(event.sender));
+  answerWindowState((event) => BrowserWindow.fromWebContents(event.sender));
   // The helper starts while Electron still gets ready: the two take their time side by side.
   const launched = launch();
   app.whenReady().then(() => open(launched));
@@ -188,6 +188,7 @@ async function open(launched) {
     webPreferences: { preload: path.join(__dirname, "preload.cjs") },
   });
   connectWindow(window);
+  followTheme(window);
   followWelcome(window);
   const begun = await launched;
   if (!begun) return;

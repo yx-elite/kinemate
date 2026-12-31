@@ -50,6 +50,11 @@ jobs:
       - name: Check the bundle
         run: pnpm --filter @kinemate/desktop check
 
+      # Windows 11 shows its layouts only over a button that says it is "maximise".
+      - name: Check the window's buttons
+        if: runner.os == 'Windows'
+        run: pnpm --filter @kinemate/desktop exec electron check-window.cjs
+
       # Ends by running the test conveyor on the finished Python, cut off from the repo.
       - name: Build the private Python
         run: pnpm --filter @kinemate/desktop build:python

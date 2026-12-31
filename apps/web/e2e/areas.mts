@@ -19,7 +19,7 @@ export const AREAS = {
   "@versions": "Saving versions, the Versions page and its history",
   "@teamwork": "Building: the lock, teammates and what they see",
   "@guide": "Getting started: the sample machine, its recorded run and the card that leads through it",
-  "@desktop": "The desktop app's top row: its tabs and the window's buttons",
+  "@desktop": "The desktop app's top row: its tabs, and the room for the window's buttons",
 } as const;
 
 export type Area = keyof typeof AREAS;

@@ -4,7 +4,7 @@ import type { AddressInfo } from "node:net";
 import path from "node:path";
 import { expect, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
-import { fakeApp, inDesktopApp } from "./desktop-app";
+import { inDesktopApp } from "./desktop-app";
 import { makeLine } from "./helpers";
 
 test("home page opens", { tag: ["@home"] }, async ({ page }) => {
@@ -31,7 +31,7 @@ test("an address with no page says so inside the app, with the way back, and lea
   expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
 });
 
-test("a page that fails while it is drawn says so in Kinemate's own words, keeps the window's buttons on Windows, and opens again with Try again", { tag: ["@home", "@desktop", "@model"] }, async ({ page, baseURL }) => {
+test("a page that fails while it is drawn says so in Kinemate's own words, keeps the desktop app's row, and opens again with Try again", { tag: ["@home", "@desktop", "@model"] }, async ({ page, baseURL }) => {
   const parent = path.join(testWorkspaces, "smoke");
   const workspace = await makeLine(baseURL!, parent);
   await inDesktopApp(page, { platform: "win32" });
@@ -46,8 +46,6 @@ test("a page that fails while it is drawn says so in Kinemate's own words, keeps
     }
     const problem = page.getByRole("alert").filter({ hasText: "An unexpected error occurred." });
     await expect(problem, way).toBeVisible();
-    await page.getByRole("button", { name: "Minimise" }).click();
-    expect(await (await fakeApp(page)).evaluate((app) => app.asked), way).toEqual(["minimise"]);
     const [row, card] = [await page.locator("[data-desktop-row]").boundingBox(), await problem.boundingBox()];
     expect(card!.y, way).toBeGreaterThanOrEqual(row!.y + row!.height);
 

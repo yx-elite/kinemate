@@ -1,7 +1,8 @@
+import type { Theme } from "@kinemate/schema";
 import { useEffect, useState, useSyncExternalStore } from "react";
 
-/** How the app's window stands: filling the screen's work area, or the whole screen. */
-export type WindowState = { maximised: boolean; fullScreen: boolean };
+/** How the app's window stands. */
+export type WindowState = { fullScreen: boolean };
 
 /** What the desktop app lets a page ask of it (`apps/desktop/preload.cjs`). In a plain browser it isn't there. */
 type DesktopBridge = {
@@ -13,16 +14,15 @@ type DesktopBridge = {
   restartToUpdate(): Promise<void>;
   /** Says which language the page shows, so the app's own menu is in it too. */
   showsLanguage(locale: string): void;
+  /** Says which theme the page shows, so the system's own buttons on it are in it too. */
+  showsTheme(theme: Theme): void;
   /** The system the app runs on: the page draws its top row for it. */
   platform: "darwin" | "win32";
-  /** The window's buttons, for the top row the page draws: the app hides the system's title bar. */
+  /** The window, for the top row the page draws: the app hides the system's title bar. */
   window: {
     state(): Promise<WindowState>;
-    /** Calls `listener` when the window is maximised, restored or goes full screen. Returns a function that stops listening. */
+    /** Calls `listener` when the window goes full screen or comes back. Returns a function that stops listening. */
     onState(listener: (state: WindowState) => void): () => void;
-    minimise(): Promise<void>;
-    toggleMaximise(): Promise<void>;
-    close(): Promise<void>;
   };
 };
 
@@ -91,7 +91,7 @@ const never = () => () => {};
 /** The desktop app's bridge. Null in a browser, and in the first HTML, so nothing of the app's top row is drawn there. */
 export const useDesktop = () => useSyncExternalStore(never, () => window.kinemateDesktop ?? null, () => null);
 
-const PLAIN: WindowState = { maximised: false, fullScreen: false };
+const PLAIN: WindowState = { fullScreen: false };
 
 /** How the desktop app's window stands now. A plain window until the app answers. */
 export function useWindowState(): WindowState {

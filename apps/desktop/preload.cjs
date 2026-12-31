@@ -15,21 +15,20 @@ contextBridge.exposeInMainWorld("kinemateDesktop", {
   restartToUpdate: () => ipcRenderer.invoke("update:restart"),
   // The page says which language it shows, such as "zh-CN", so the app's menu is in it too.
   showsLanguage: (locale) => ipcRenderer.send("language", locale),
+  // The page says which theme it shows, "light", "dark" or "system", so Windows' own buttons on it are in it too.
+  showsTheme: (theme) => ipcRenderer.send("theme", theme),
   // "darwin" or "win32": the page draws its top row for this system.
   platform: process.platform,
-  // The window's buttons, for the top row the page draws.
+  // How the window stands, for the top row the page draws.
   window: {
-    // { maximised, fullScreen }
+    // { fullScreen }
     state: () => ipcRenderer.invoke("window:state"),
-    // Calls `listener(state)` when the window is maximised, restored or goes full screen. Returns a
-    // function that stops listening.
+    // Calls `listener(state)` when the window goes full screen or comes back. Returns a function that
+    // stops listening.
     onState: (listener) => {
       const relay = (_event, state) => listener(state);
       ipcRenderer.on("window:state", relay);
       return () => ipcRenderer.off("window:state", relay);
     },
-    minimise: () => ipcRenderer.invoke("window:minimise"),
-    toggleMaximise: () => ipcRenderer.invoke("window:toggle-maximise"),
-    close: () => ipcRenderer.invoke("window:close"),
   },
 });

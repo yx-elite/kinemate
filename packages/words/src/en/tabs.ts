@@ -40,6 +40,4 @@ export const tabs = {
     undo: "Ungroup",
     close: "Close group",
   },
-  // The buttons of the window on Windows. Restore makes a full-size window smaller again.
-  window: { minimise: "Minimise", maximise: "Maximise", restore: "Restore" },
 } as const;
