@@ -25,6 +25,7 @@
     },
     "files": [
       "app-files.cjs",
+      "field-menu.cjs",
       "language.cjs",
       "main.cjs",
       "preload.cjs",

@@ -18,7 +18,7 @@ A new choice shows at once, with no reload. Another open window follows when you
 
 **Outside the pages:**
 
-- **The desktop app** follows the same three rules for its start screen, its menu on a Mac and the box that says why
+- **The desktop app** follows the same three rules for its start screen, its menu on a Mac, the right-click menu of a text field and the box that says why
   it could not start or has to close. Its menu changes together with the pages.
 - **A shared file** is in the language of whoever opens it, not of who made it: the first one their browser prefers
   that Kinemate speaks, else English. The machine's name and the names of the views stay as their maker wrote

@@ -2,7 +2,7 @@ import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testHome, testWorkspaces } from "../playwright.config";
-import { ask, closeWindows, drift, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
+import { ask, closeWindows, drift, leftToSystem, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
 import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeFinishesSignIn, fakeSays, readSettings } from "./provider";
 
@@ -1729,6 +1729,8 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
   await shots.first().click();
   await expect(view("Camera view")).toBeChecked();
   await expect(shot).toContainText("1 of 4, cycle 1");
+  // A right-click in the title is the system's, for Cut, Copy and Paste, not the panel's own menu.
+  expect(await leftToSystem(shot.getByRole("textbox", { name: "Shot title" }))).toBe(true);
   await shot.getByRole("textbox", { name: "Shot title" }).fill("Opening");
   await shot.getByRole("textbox", { name: "Shot title" }).press("Enter");
   await expect.poll(async () => (await firstShot()).title).toBe("Opening");

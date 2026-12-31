@@ -274,3 +274,64 @@ describe("the window's own buttons", () => {
     expect(app.electron.nativeTheme.themeSource).toBe("system");
   });
 });
+
+describe("a right-click", () => {
+  const every = { canUndo: true, canRedo: true, canCut: true, canCopy: true, canPaste: true, canSelectAll: true };
+  const field = { x: 40, y: 60, isEditable: true, selectionText: "", editFlags: every };
+  /** The open app, and what a right-click in its page opens: the names of the rows, or nothing. */
+  const opened = async () => {
+    const app = openApp(answers());
+    await app.shows();
+    const click = (on: object) => {
+      const before = app.seen.menus.length;
+      app.window().webContents.emit("context-menu", {}, { ...field, ...on });
+      return app.seen.menus[before]?.items;
+    };
+    const names = (on: object) => click(on)?.map(({ label }) => label ?? "-");
+    return { app, click, names };
+  };
+
+  it("in a field opens a menu at that place, and each row does its work", async () => {
+    const { app, click, names } = await opened();
+    expect(names({})).toEqual(["Undo", "Redo", "-", "Cut", "Copy", "Paste", "-", "Select All"]);
+    expect(app.seen.menus[0].at).toEqual({ window: app.window(), x: 40, y: 60 });
+    for (const row of click({})!) row.click?.();
+    expect(app.window().edits).toEqual(["undo", "redo", "cut", "copy", "paste", "selectAll"]);
+  });
+
+  it.each([
+    ["canUndo", "Undo"],
+    ["canRedo", "Redo"],
+    ["canCut", "Cut"],
+    ["canCopy", "Copy"],
+    ["canPaste", "Paste"],
+    ["canSelectAll", "Select All"],
+  ])("turns off the row that can't work (%s)", async (flag, name) => {
+    const { click } = await opened();
+    const off = click({ editFlags: { ...every, [flag]: false } })!.filter(({ enabled }) => enabled === false);
+    expect(off.map(({ label }) => label)).toEqual([name]);
+  });
+
+  it("on selected words offers only Copy, and on anything else nothing", async () => {
+    const { app, names } = await opened();
+    expect(names({ isEditable: false, selectionText: "Lift" })).toEqual(["Copy"]);
+    expect(names({ isEditable: false, selectionText: " \n" })).toBeUndefined();
+    expect(names({ isEditable: false, selectionText: "Lift", editFlags: { ...every, canCopy: false } })).toBeUndefined();
+    expect(names({ isEditable: false })).toBeUndefined();
+    expect(app.seen.menus).toHaveLength(1);
+  });
+
+  it.each([
+    { system: "darwin", copy: "拷贝" },
+    { system: "win32", copy: "复制" },
+  ])("speaks the language the page shows, with the system's own word for Copy ($system)", async ({ system, copy }) => {
+    Object.defineProperty(process, "platform", { value: system });
+    const { app, names } = await opened();
+    onTestFinished(() => void app.tell("language", "en-US"));
+    expect(names({})).toContain("Copy");
+    app.tell("language", "zh-CN");
+    expect(names({})).toEqual(["撤销", "重做", "-", "剪切", copy, "粘贴", "-", "全选"]);
+    app.tell("language", "en-US");
+    expect(names({})).toContain("Paste");
+  });
+});

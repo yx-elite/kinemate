@@ -27,7 +27,11 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 5. A link that leaves Kinemate, such as "Report on GitHub", opens in the person's own browser. Kinemate
    itself has one window: a ⌘-click, a Ctrl-click or the middle button on a link opens the page in it, a
    module in its own tab.
-6. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
+6. A right-click in a field you can write in opens the system's own menu: Undo, Redo, Cut, Copy, Paste and
+   Select All (`field-menu.cjs`). On selected words it has only Copy. The words are Kinemate's, not the ones of
+   Electron's roles, which are always English. Where the page has a menu of its own, it calls `preventDefault`, and
+   none of this opens. So a right-click handler round a text field must let the field's click through (`typing`).
+7. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
    Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
    once. A helper that hangs is ended after 8 seconds, with every program it started, also the
    workers it starts in process groups of their own. When you open Kinemate again in that time, it opens
