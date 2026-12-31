@@ -6,9 +6,11 @@ import { openApp } from "./test/stand-in-electron.ts";
 
 // A test starts a real program as the helper, which takes a moment on a slow computer.
 vi.setConfig({ testTimeout: 30_000 });
+const SYSTEM = process.platform;
 afterEach(() => {
   vi.restoreAllMocks();
   vi.unstubAllEnvs();
+  Object.defineProperty(process, "platform", { value: SYSTEM });
 });
 
 /** A helper that answers, and takes `ms` to quit when the app asks it to. */
@@ -105,6 +107,18 @@ describe("while Electron still gets ready", () => {
     await app.quits();
     await sleep(200);
     expect(app.hasHelper()).toBe(false);
+  });
+});
+
+describe("the graphics chip", () => {
+  it.each([
+    { system: "win32", switches: ["force_high_performance_gpu"] },
+    { system: "darwin", switches: [] },
+  ])("is the fast one of two on Windows only ($system)", ({ system, switches }) => {
+    Object.defineProperty(process, "platform", { value: system });
+    // Electron never gets ready here: Chromium reads its switches before that. No helper starts beside an open Kinemate.
+    const app = openApp(SILENT, { ready: new Promise(() => {}), first: false });
+    expect(app.seen.switches).toEqual(switches);
   });
 });
 
