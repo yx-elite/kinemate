@@ -160,7 +160,10 @@ export function measureOf(item: Item, before: Before): CompareMeasure | null {
   };
   if ("change" in item) {
     const { kind, by, old, new: now } = item.change;
-    if (kind === "moved" && by && straight(by)) return { shows: "went", ...oneOf(item.place), is };
+    if (kind === "moved" && by && straight(by)) {
+      const place = areAlike(item.change) ? pairOf(item.change) : item.place;
+      return place && { shows: "went", ...place, is };
+    }
     return kind === "reshaped" && old.length === 1 && now.length === 1 ? sizes(item.place) : null;
   }
   const { question, place } = item;
@@ -176,8 +179,10 @@ export function measureOf(item: Item, before: Before): CompareMeasure | null {
 /** A length as the new words of a name give it, such as 4050 in "L4050" for a tray whose wires make it 4054.5: a drawing says that one too. */
 const nominal = (mm: number, words = "") => (words.match(/\d+(\.\d+)?/g) ?? []).map(Number).find((size) => Math.abs(size - mm) < 0.01 * mm) ?? mm;
 
-/** One of several things that are alike, such as the first of two stops: a line between all of them would stand in the air. */
-const oneOf = ({ old, new: now }: ComparePlace): ComparePlace => (old.length > 1 && old.length === now.length && new Set(now.map(nameOf)).size === 1 ? { old: [old[0]!], new: [now[0]!] } : { old, new: now });
+/** Several things that are alike, such as two stops: a line between all of them would stand in the air, so one of them is measured. */
+const areAlike = ({ old, new: now }: ChangeLine) => old.length > 1 && old.length === now.length && new Set(now.map(nameOf)).size === 1;
+/** The one of them to measure. Only the helper knows which one went where, so with no `pair` there is none. */
+const pairOf = ({ pair }: ChangeLine): ComparePlace | null => (pair ? { old: [pair[0]], new: [pair[1]] } : null);
 
 /** Whether a change touches something that moves: its motion then carries over. */
 export const carriesMotion = ({ old }: ChangeLine, { motion }: Before) => {

@@ -70,9 +70,12 @@ describe("measureOf", () => {
 
   it("measures one of several things that are alike, and all of a unit with different parts", () => {
     const stops = ["Line/Stop:1", "Line/Stop:2"];
-    expect(measured({ kind: "moved", by: [0, 0, 20], old: stops, new: stops, parts: 2 })).toMatchObject({ old: ["Line/Stop:1"], new: ["Line/Stop:1"] });
+    // The newer file has other numbers, so the first of each list is not the same stop.
+    const line: ChangeLine = { kind: "moved", by: [0, 0, 20], old: stops, new: ["Line/Stop:3", "Line/Stop:7"], parts: 2 };
+    expect(measured({ ...line, pair: ["Line/Stop:1", "Line/Stop:7"] })).toMatchObject({ old: ["Line/Stop:1"], new: ["Line/Stop:7"] });
+    expect(measured(line)).toBeNull();
     const unit = ["Line/Stop:1", "Line/Pin:1"];
-    expect(measured({ kind: "moved", by: [0, 0, 20], old: unit, new: unit, parts: 2 })).toMatchObject({ old: unit, new: unit });
+    expect(measured({ kind: "moved", by: [0, 0, 20], old: unit, new: unit, parts: 2, pair: ["Line/Stop:1", "Line/Stop:1"] })).toMatchObject({ old: unit, new: unit });
   });
 
   it("writes the length the name gives when the model is about as long, and else what the model says", () => {

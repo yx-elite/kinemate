@@ -1091,7 +1091,9 @@ a length the new name says too is written as there: a tray called L4050 whose wi
 
 - A move along the floor is measured over the top of the part, from the side it left. A move up or down is
   measured beside it, at its top, where nothing hides it.
-- Several equal parts that moved alike, such as two stops, get one line, on the first of them.
+- Several equal parts that moved alike, such as two stops, get one line, on one of them. The helper says which
+  one and where it is now (`pair` of a `ChangeLine`): the parts have other numbers in the newer file, so their
+  names never say it. With no `pair` there is no line, and a small tag says how far they went.
 - A slanted move, a turn and a part with no other length have no line. A small tag says what became of them.
 
 ## Transparency

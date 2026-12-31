@@ -1,8 +1,10 @@
-import { LookFile, type UpdateAnswers } from "@kinemate/schema";
+import { boxMiddle, LookFile, type UpdateAnswers } from "@kinemate/schema";
+import { minus } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
-import { expect, test } from "vitest";
+import { describe, expect, it, test } from "vitest";
 import { keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
+import { boxOf } from "./part-fates.ts";
 import type { Point } from "./part-tree.ts";
 import { add, ARM, before, cell, face, film, GRIPPER, machine, motion, move, moved, paths, playsAsBefore, revised, screw, SLIDE, swung, update, type Updated } from "./test-cell.ts";
 import { bar, block, listOf, type Placed, playing } from "./test-parts.ts";
@@ -228,9 +230,57 @@ test("the list of other changes is short: what went the same way is one line, an
     { kind: "removed", old: ["Cell/Fence (SUB):1/Lamp (SUB):1", "Cell/Fence (SUB):1/Lamp Bracket:1"], new: [], parts: 3 },
     { kind: "added", old: [], new: ["Cell/Bin:1"], parts: 1 },
     { kind: "reshaped", old: ["Cell/Cabinet (SUB):1/Module 2:1"], new: ["Cell/Cabinet (SUB):1/Module 2:1"], parts: 1, grew: [0, 120, 0] },
-    { kind: "moved", old: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], new: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], parts: 5, by: [300, 0, 0] },
+    { kind: "moved", old: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], new: ["Cell/Cabinet (SUB):1", "Cell/Fence (SUB):1/Post:1"], parts: 5, by: [300, 0, 0], pair: ["Cell/Cabinet (SUB):1", "Cell/Cabinet (SUB):1"] },
   ]);
   expect(updated.counts).toEqual({ same: cell.length - 9, moved: 5, reshaped: 1, added: 1, removed: 3 });
+});
+
+describe("equal parts that moved together", () => {
+  type Copy = { path: string; at: Point };
+  const drawn = (copies: Copy[]) => listOf([...cell, ...copies.map((copy) => ({ ...copy, shape: screw }))]);
+  /** The lines of several parts that moved, each with how far apart its pair lies in the two files. */
+  const linesOf = (was: Copy[], is: Copy[]) => {
+    const [before, after] = [drawn(was), drawn(is)];
+    const { changes } = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { ...machine, motion: null });
+    const middle = (list: typeof before, name: string) => boxMiddle(boxOf(list.parts.filter(({ path }) => path === name || path.startsWith(`${name}/`))));
+    return changes.filter(({ kind, old }) => kind === "moved" && old.length > 1).map((line) => ({ ...line, apart: line.pair && minus(middle(after, line.pair[1]), middle(before, line.pair[0])) }));
+  };
+  const screws = (ats: Point[], numbers = ats.map((_, at) => at + 1)): Copy[] => ats.map((at, index) => ({ path: `Cell/Guide (SUB):1/Screw M8:${numbers[index]}`, at }));
+  /** What stays of the guide, more than moves, so it never stands for its screws. */
+  const rest = [0, 1, 2, 3, 4, 5, 6].map((at): Copy => ({ path: `Cell/Guide (SUB):1/Pin ${at}:1`, at: [2000, at * 100, 100] }));
+  const gone = (ats: Point[], by: Point) => ats.map((at) => add(at, by));
+
+  it("are paired with the one that stands where each went, not by their numbers", () => {
+    const ats: Point[] = [[2000, 172, 1000], [2000, 128, 1000]];
+    const lines = linesOf([...rest, ...screws(ats, [5, 6])], [...rest, ...screws(gone(ats, [0, 0, -22]), [7, 3])]);
+    expect(lines).toMatchObject([{ parts: 2, by: [0, 0, -22], pair: ["Cell/Guide (SUB):1/Screw M8:5", "Cell/Guide (SUB):1/Screw M8:7"], apart: [0, 0, -22] }]);
+  });
+
+  it("are paired so whatever numbers they have now, and whichever way they went", () => {
+    const ats = [0, 1, 2, 3, 4].map((at): Point => [2000 + at * 50, 0, 1000]);
+    const orders = [[6, 7, 8, 9, 10], [10, 9, 8, 7, 6], [8, 6, 10, 7, 9], [9, 12, 10, 8, 11]];
+    const ways: Point[] = [[0, 0, -22], [0, -40, 0], [0, 300, 0]];
+    for (const by of ways)
+      for (const order of orders) {
+        const lines = linesOf([...rest, ...screws(ats)], [...rest, ...screws(gone(ats, by), order)]);
+        expect({ order, lines }).toMatchObject({ order, lines: [{ parts: 5, by, apart: by }] });
+      }
+  });
+
+  it("are paired by another one of them when an equal part that is no part of the line stands where the first went", () => {
+    const row = [0, 1, 2, 3].map((at): Point => [2000 + at * 100, 0, 1000]);
+    // The fifth stood where the first went, so nobody can tell which of the two is there now.
+    const all: Point[] = [...row, [2000, 50, 1000]];
+    const [line] = linesOf([...rest, ...screws(all)], [...rest, ...screws(gone(all, [0, 50, 0]), [6, 4, 3, 7, 5])]);
+    expect(line).toMatchObject({ old: screws(row).map(({ path }) => path), by: [0, 50, 0], pair: ["Cell/Guide (SUB):1/Screw M8:2", "Cell/Guide (SUB):1/Screw M8:4"], apart: [0, 50, 0] });
+  });
+
+  it("are paired as whole units when they are units", () => {
+    const unit = (at: Point, number: number): Copy[] => [{ path: `Cell/Stop (SUB):${number}/Pin:1`, at }, { path: `Cell/Stop (SUB):${number}/Pin:2`, at: add(at, [0, 70, 30]) }];
+    const [left, right]: Point[] = [[2000, 0, 1000], [2300, 0, 1000]];
+    const lines = linesOf([...unit(left!, 1), ...unit(right!, 2)], [...unit(add(left!, [0, 0, 40]), 8), ...unit(add(right!, [0, 0, 40]), 7)]);
+    expect(lines).toMatchObject([{ parts: 4, by: [0, 0, 40], pair: ["Cell/Stop (SUB):1", "Cell/Stop (SUB):8"], apart: [0, 0, 40] }]);
+  });
 });
 
 test("parts that each went another way share one last line", () => {

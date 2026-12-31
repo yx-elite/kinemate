@@ -119,6 +119,11 @@ export const ChangeLine = z.object({
   /** For "moved": how far they went, in mm, and whether they look turned too. Left out of the line of those that each went another way. */
   by: Vector.optional(),
   turned: z.literal(true).optional(),
+  /**
+   * For several things that went `by` with no turn: one of `old`, and the one of `new` that stands where it went. Each
+   * list has its own order, so the first of one is often not the first of the other. Left out when nothing in one is just one thing in the other.
+   */
+  pair: z.tuple([Path, Path]).optional(),
   /** For one "reshaped" part: how much longer its box got along x, y and z, in mm. Left out when no side is longer or shorter. */
   grew: Vector.optional(),
 });
