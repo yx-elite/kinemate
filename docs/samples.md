@@ -56,6 +56,10 @@ How far you are is in `settings.json` (`guide`), so it is still there after a re
 The card points at the first place of the step that is on the page now, so it follows you whatever you do. No screen
 knows about the guide beyond its marks.
 
+While a dialog is open, or a drawer on a phone, only a place in it counts. If the step has none there, the card and its
+ring are away until it closes. An open menu or popover is small, so the card stays, but under it; in a dialog
+it hides until the menu closes. A step whose place is in the menu has its card over the menu, beside that place.
+
 After the six steps the list offers short lessons (`GUIDE_LESSONS`), such as the tour or a video. You pick one, in any
 order, and can do it again. A place of a lesson can wait for another one (`after`): a click there, or Next, goes on. The
 guide stays at the foot of the sidebar until you choose **Hide guide**.
