@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type PlayedGroup as MovingGroup, type Level, type Lit, liveStyle, type LiveStyle, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up, type VisualStyle } from "@kinemate/schema";
+import { above, type ArrowChoices, type ArrowSize, carriedThings, type DrawnBox, type FactoryLayout, type FilmHiding, type Graded, gradedBy, hiddenBy, inside, type Level, type Lit, liveStyle, type LiveStyle, type Materials, type PlayedMotion, type Quality, type Scene as SceneName, type SectionCut, type Side, type Up, type VisualStyle } from "@kinemate/schema";
 import {
   ACESFilmicToneMapping,
   AgXToneMapping,
@@ -37,7 +37,7 @@ import { fit, type Seen, seenFrom } from "./framing.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMotionArrows, type Going } from "./motion-arrows.ts";
-import { createMoveArrow, type MoveArrow, movePath, THICK, travelOf } from "./move-arrow.ts";
+import { aroundOf, createMoveArrow, type MoveArrow, movePath, thickOf, travelOf } from "./move-arrow.ts";
 import { createCut, cutAlong, cutFacing, sameCut } from "./cut.ts";
 import { createLabels, createPins, type Label, type Pin } from "./pins.ts";
 import { createMarks } from "./marks.ts";
@@ -1011,11 +1011,14 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
       const middle = middles.get(step.group);
       if (!time || playhead < time.start || playhead >= time.end || !group || group.kind === "carried" || !middle) continue;
       const from = places.position(step.group, time.start);
-      if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to, aroundOf(group)) < long) continue;
+      const box = drawnBox(step.group);
+      const around = aroundOf(group, box);
+      if (arrowChoices[step.group] !== "always" && travelOf(group, middle, from, step.to, around) < long) continue;
       // A cycle worked out again, for new steps, groups or a new model, draws its arrows afresh.
       const key = `${cycleNumber(cycle)}:${step.id}:${from}:${step.to}:${scale}`;
       mounts.set(key, group.on === undefined ? undefined : poses.get(group.on)?.matrix);
-      going.push({ key, points: () => movePath(group, middle, from, step.to, undefined, aroundOf(group)), thick: camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld)) * THICK * scale });
+      const distance = camera.position.distanceTo(middle.clone().divideScalar(1000).applyMatrix4(model.matrixWorld));
+      going.push({ key, points: () => movePath(group, middle, from, step.to, undefined, around), thick: thickOf(group, middle, box, distance) * scale });
     }
     motionArrows.go(going, (key) => mounts.get(key));
   };
@@ -1090,16 +1093,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     const marked = new Set(markedPaths().flatMap((path) => parts!.piecesOf(path).map(pieceKey)));
     return [...cycle!.paths.values()].some((paths) => paths.some((path) => parts!.piecesOf(path).some((piece) => marked.has(pieceKey(piece)))));
   };
-  /**
-   * How far out a turn about its own middle goes round, in mm: half its group's box across the axis,
-   * corner to corner, so the arrow goes round just outside its parts.
-   */
-  const aroundOf = (group: MovingGroup) => {
-    const box = group.kind === "turn" && model && measured?.model === model ? measured.boxes.get(group.id) : undefined;
-    if (!box || group.kind !== "turn") return 0;
-    const axis = new Vector3(...group.axis).normalize().toArray();
-    return Math.sqrt(box[1].reduce((sum, high, side) => sum + (high - box[0][side]!) ** 2 * (1 - axis[side]! ** 2), 0)) / 2;
-  };
+  /** The box of a group's parts as drawn, in mm, or undefined while there is none. */
+  const drawnBox = (id: string) => (measured?.model === model ? measured?.boxes.get(id) : undefined);
   /** Draws the chosen step's arrow, from the cycle's groups and their middles as drawn. */
   const drawArrow = () => {
     const group = arrowFor && cycle?.motion.groups.find((found) => found.id === arrowFor!.group);
@@ -1108,7 +1103,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     else {
       // A group mounted on another moves with it: the arrow stands where the mount has it as the step starts.
       const mount = group.kind !== "carried" && group.on !== undefined ? posesAt(cycle!, arrowFor.at).get(group.on)?.matrix : undefined;
-      moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to, mount, aroundOf(group)), model.matrixWorld, camera.position);
+      const box = drawnBox(group.id);
+      moveArrow.show(movePath(group, middle, arrowFor.from, arrowFor.to, mount, aroundOf(group, box)), model.matrixWorld, camera.position, (distance) => thickOf(group, middle, box, distance));
     }
     dirty = true;
   };

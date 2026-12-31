@@ -1,4 +1,4 @@
-import type { PlayedGroup as MovingGroup } from "@kinemate/schema";
+import type { DrawnBox, PlayedGroup as MovingGroup } from "@kinemate/schema";
 import { stageMark } from "@kinemate/design/tokens";
 import { CatmullRomCurve3, Color, ConeGeometry, Group, type Material, type Matrix4, Mesh, MeshBasicMaterial, Quaternion, TubeGeometry, Vector3 } from "three";
 
@@ -6,7 +6,11 @@ import { CatmullRomCurve3, Color, ConeGeometry, Group, type Material, type Matri
 export type MoveArrow = { group: string; from: number; to: number; at: number };
 
 /** How thick the arrow is, as a part of the camera's distance to it when it shows. */
-export const THICK = 0.003;
+const THICK = 0.003;
+/** The thickest an arrow gets, as a part of the size of what moves: its head and glow stay smaller than a small part. */
+const FITS = 0.04;
+/** The thinnest a small part's arrow gets, as a part of the thickness that suits the camera, so it can still be seen. */
+const THINNEST = 0.4;
 /** Its head's length and width, as many times its thickness. */
 const HEAD = { long: 6, wide: 2.6 };
 /** The shortest arrow, as many times its thickness, so a short stroke still shows its way. */
@@ -16,8 +20,8 @@ const ALONG = new Vector3(0, 1, 0);
 /**
  * The path of a move in the drawing's frame, in metres: a slide's straight line from where its
  * middle stands before the move to where it stands after, or a turn's arc about its axis, through
- * its middle. A turn about its own middle, such as an index table's, goes round `around` mm from
- * its axis instead, such as at the edge of its parts. `middle` is the group's middle as drawn, in
+ * its middle. A turn about its own middle or close to it, such as an index table's, goes round
+ * `around` mm from its axis instead, such as at the edge of its parts. `middle` is the group's middle as drawn, in
  * mm. `mount` is the move of the group it is mounted on, in the drawing's frame in metres, which
  * carries the whole path along. Empty for a move that goes nowhere.
  */
@@ -26,7 +30,7 @@ export function movePath(group: MovingGroup, middle: Vector3, from: number, to: 
   return mount ? path.map((point) => point.applyMatrix4(mount)) : path;
 }
 
-/** How far a move carries its group's middle, in mm: along a slide, or round the arc of a turn, `around` mm out for a turn about its own middle. */
+/** How far a move carries its group's middle, in mm: along a slide, or round the arc of a turn, `around` mm out for a turn about its own middle or close to it. */
 export function travelOf(group: MovingGroup, middle: Vector3, from: number, to: number, around = 0): number {
   if (group.kind === "carried") return 0;
   if (group.kind === "slide") return Math.abs(to - from);
@@ -35,8 +39,10 @@ export function travelOf(group: MovingGroup, middle: Vector3, from: number, to: 
 
 /**
  * Where a turn's `middle` stands from its axis, in mm: how far along the axis from its origin
- * (`along`), and how far out from it (`out`). A middle on the axis stands `around` mm out instead,
- * the way the drawing's X, or Y for a turn about X, goes square to the axis.
+ * (`along`), and how far out from it (`out`). A middle nearer to the axis than half of `around`, as
+ * of a lever held near its middle, stands `around` mm out instead: its ends go round far further out
+ * than its middle. One on the axis goes out the way the drawing's X, or Y for a turn about X, goes
+ * square to the axis.
  */
 function armOf(group: Extract<MovingGroup, { kind: "turn" }>, middle: Vector3, around: number) {
   const axis = new Vector3(...group.axis).normalize();
@@ -44,9 +50,33 @@ function armOf(group: Extract<MovingGroup, { kind: "turn" }>, middle: Vector3, a
   const along = axis.clone().multiplyScalar(arm.dot(axis));
   const out = arm.sub(along);
   // A middle closer than 1 mm counts as on the axis, as a pivot rounded to 0.1 mm leaves it.
-  if (out.length() >= 1) return { along, out };
+  if (out.length() >= 1) return { along, out: out.length() < around / 2 ? out.setLength(around) : out };
   const square = new Vector3(Math.abs(axis.x) > 0.9 ? 0 : 1, Math.abs(axis.x) > 0.9 ? 1 : 0, 0);
   return { along, out: square.sub(axis.clone().multiplyScalar(square.dot(axis))).setLength(around) };
+}
+
+/**
+ * How far out a turn about its own middle goes round, in mm: half its group's `box` across the axis,
+ * corner to corner, so the arrow goes round just outside its parts. 0 for a slide.
+ */
+export function aroundOf(group: MovingGroup, box: DrawnBox | undefined): number {
+  if (!box || group.kind !== "turn") return 0;
+  const axis = new Vector3(...group.axis).normalize().toArray();
+  return Math.sqrt(box[1].reduce((sum, high, side) => sum + (high - box[0][side]!) ** 2 * (1 - axis[side]! ** 2), 0)) / 2;
+}
+
+/**
+ * How thick a move's arrow is, in metres, seen from `distance` metres: as suits the camera, but no
+ * thicker than fits what moves, so a small part is not hidden under it, and never too thin to see.
+ * What moves is as big as its group's `box`, corner to corner, and a turn no bigger than the circle
+ * its arrow goes round.
+ */
+export function thickOf(group: MovingGroup, middle: Vector3, box: DrawnBox | undefined, distance: number): number {
+  const suits = distance * THICK;
+  if (!box) return suits;
+  const whole = new Vector3(...box[0]).distanceTo(new Vector3(...box[1]));
+  const size = group.kind === "turn" ? Math.min(whole, 2 * armOf(group, middle, aroundOf(group, box)).out.length()) : whole;
+  return Math.min(suits, Math.max((size / 1000) * FITS, suits * THINNEST));
 }
 
 /** A move's path as `movePath` gives it, for a group that is mounted on nothing. */
@@ -114,13 +144,13 @@ export function createMoveArrow() {
   };
   return {
     group,
-    /** Draws the arrow along `points` (metres, the drawing's frame) in the model's frame `world`, as thick as suits a camera at `eye`. */
-    show(points: readonly Vector3[], world: Matrix4, eye: Vector3) {
+    /** Draws the arrow along `points` (metres, the drawing's frame) in the model's frame `world`, as thick as `thick` says for how far, in metres, a camera at `eye` stands from its tip. */
+    show(points: readonly Vector3[], world: Matrix4, eye: Vector3, thick: (distance: number) => number) {
       clear();
       if (points.length < 2) return void (group.visible = false);
       group.matrix.copy(world);
       group.updateMatrixWorld(true);
-      meshes = arrowMeshes(points, eye.distanceTo(points.at(-1)!.clone().applyMatrix4(world)) * THICK, material);
+      meshes = arrowMeshes(points, thick(eye.distanceTo(points.at(-1)!.clone().applyMatrix4(world))), material);
       for (const mesh of meshes) {
         mesh.renderOrder = 11;
         group.add(mesh);
