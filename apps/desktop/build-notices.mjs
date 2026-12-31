@@ -49,16 +49,14 @@ writeFileSync(path.join(cache, "ThirdPartyNotices.txt"), [head, read(path.join(r
 console.log(`ThirdPartyNotices.txt names ${count} packages and libraries: ${screens.length} from npm, ${pythons.length} from Python, ${libraries.length} by hand.`);
 
 /**
- * The hand-kept list must fit what ships now: each library file in OpenCascade and VTK is on it, and so is each
+ * The hand-kept list must fit what ships now: each library file in OpenCascade is on it, and so is each
  * library in libvips, at its version. A package it was written for at another version means: look at it again.
  */
 function checkLibraries() {
   const problems = [];
-  const folders = [path.join(site, "OCP", ".dylibs"), path.join(site, "cadquery_ocp.libs"), path.join(site, "vtkmodules", ".dylibs"), path.join(site, "vtk.libs")].filter(existsSync);
-  for (const file of folders.flatMap((folder) => readdirSync(folder))) {
+  for (const file of readdirSync(path.join(site, windows ? "cadquery_ocp_novtk.libs" : "OCP/.dylibs"))) {
     const name = file.replace(/^lib(?=.)/, "").replace(/\.(?:dylib|dll)$/, "").replace(/-[0-9a-f]{32}$/, "");
-    // VTK's own libraries, such as vtkCommonCore. Those it took from others are in small letters.
-    if (/^vtk(?:[A-Z](?!ICOM)|x11)/.test(name) || !/\.(?:dylib|dll)$/.test(file)) continue;
+    if (!/\.(?:dylib|dll)$/.test(file)) continue;
     if (!libraries.some((one) => one.files && new RegExp(one.files, "i").test(name))) problems.push(`${file} is a library nobody wrote down.`);
   }
   for (const [key, now] of Object.entries(JSON.parse(read(path.join(vips, "versions.json"))))) {

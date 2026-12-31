@@ -1,3 +1,4 @@
+import { isUtf8 } from "node:buffer";
 import { existsSync, readdirSync, readFileSync } from "node:fs";
 import path from "node:path";
 
@@ -25,10 +26,10 @@ const BY_NAME = {
   "Pango in sharp-libvips": "LGPL-2.0-or-later",
   "proxy-libintl in sharp-libvips": "LGPL-2.0-or-later",
   "cairo in sharp-libvips": "MPL-1.1",
-  "Open CASCADE Technology in cadquery-ocp": "LGPL-2.1-only WITH OCCT-exception-1.0",
-  "FreeImage in cadquery-ocp": "FreeImage",
-  "LibRaw in cadquery-ocp": "LGPL-2.1-only",
-  "Eigen in vtk": "MPL-2.0 AND BSD-3-Clause AND Minpack",
+  "cadquery-ocp-novtk": "Apache-2.0 AND LGPL-2.1-only WITH OCCT-exception-1.0",
+  "Open CASCADE Technology in cadquery-ocp-novtk": "LGPL-2.1-only WITH OCCT-exception-1.0",
+  "FreeImage in cadquery-ocp-novtk": "FreeImage",
+  "LibRaw in cadquery-ocp-novtk": "LGPL-2.1-only",
   "certifi in pip": "MPL-2.0",
   // Its exception lets a program that GCC built carry it under any terms. Without it, GPL is never fine.
   "GCC runtime library in numpy": "GPL-3.0-or-later WITH GCC-exception-3.1",
@@ -39,10 +40,15 @@ const BY_NAME = {
 const PYTHON_NAMES = { BSD: "BSD-3-Clause", "BSD License": "BSD-3-Clause", "MIT License": "MIT", "Apache Software License": "Apache-2.0", PSF: "PSF-2.0", "Python Software Foundation License": "PSF-2.0" };
 
 const LICENCE_FILE = /(?:^|[-._])(?:licen[sc]es?|copying|copyright(?:notice)?|notices?|unlicense|patents|legal)(?:[-._]|$)/i;
-const CODE = /\.(?:[cm]?[jt]sx?|map|json|pyc?|html?|css|node|png|svg)$/i;
+// Files that hold no plain text to join. Microsoft's licence comes as Word files too, beside its .txt.
+const NO_TEXT = /\.(?:[cm]?[jt]sx?|map|json|pyc?|html?|css|node|png|svg|docx|rtf)$/i;
 const STANDARD = path.join(import.meta.dirname, "licences", "standard");
-const read = (file) => readFileSync(file, "utf8");
-const isLicence = (file) => !CODE.test(file) && (LICENCE_FILE.test(path.basename(file)) || /(?:^|[\\/])licenses[\\/]/i.test(file));
+/** The text of a file. An old one, such as FreeImage's copy of the GPL, may be in Windows' Western letters. */
+const read = (file) => {
+  const bytes = readFileSync(file);
+  return isUtf8(bytes) ? bytes.toString() : new TextDecoder("windows-1252").decode(bytes);
+};
+const isLicence = (file) => !NO_TEXT.test(file) && (LICENCE_FILE.test(path.basename(file)) || /(?:^|[\\/])licenses[\\/]/i.test(file));
 
 /**
  * The licences to follow for an expression such as "(MIT OR Apache-2.0) AND Zlib": the first choice of
@@ -127,7 +133,7 @@ export function pythonPackages(site) {
       const about = read(path.join(site, info, "METADATA")).replaceAll("\r", "").split("\n\n")[0];
       const field = (key) => about.match(new RegExp(`^${key}: (.+)$`, "m"))?.[1].trim();
       const declared = field("License-Expression") ?? field("License") ?? field("Classifier: License :: OSI Approved :");
-      // The list of its files also names those trimVtk took away.
+      // The list of its files can also name some that are gone.
       const files = read(path.join(site, info, "RECORD")).split(/\r?\n/).map((line) => line.replace(/^"|"?,[^,]*,[^,]*$/g, ""));
       const texts = files.filter((file) => isLicence(file) && existsSync(path.join(site, file))).map((file) => ({ where: file, text: read(path.join(site, file)) }));
       const whole = { name: field("Name"), version: field("Version"), licence: PYTHON_NAMES[declared] ?? declared, author: field("Author"), texts };

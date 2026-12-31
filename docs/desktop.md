@@ -144,9 +144,9 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
   that needs it: a new PC has none.
 - `pack.mjs`: the packer (`packages/geometry/src/pack/main.ts`) as one file, built with esbuild.
 - `python/`: a copy of the Python that uv installed for the repo, with the worker and the tool box
-  as built packages, and the packages they use at the versions in `uv.lock`. VTK comes only because
-  OpenCascade lists it, so it keeps only the libraries OpenCascade loads, and the ones those load:
-  about a quarter of them, with none of VTK's Python code.
+  as built packages, and the packages they use at the versions in `uv.lock`. OpenCascade comes from
+  `cadquery-ocp-novtk`, the build of it without VTK. Its twin `cadquery-ocp` is the same OpenCascade, but needs
+  VTK's libraries to load, which our code never uses and which made the app much bigger.
 - `words.cjs`: the app's own texts, for its start screen, its menu and its messages, in every language.
 - `helper.cjs`: starts the helper and makes it quit when the app is gone.
 
@@ -169,7 +169,7 @@ writes it by hand and it never goes into git. Electron and Chromium bring their 
   the next one there.
 - **From the private Python**: every package in it, and the Rust ones built into them.
 - **By hand**: `licences/libraries.json`, for libraries that ship inside another package with no licence text,
-  such as those of OpenCascade, VTK, libvips and Python itself. Each has its version, its source and its texts, taken
+  such as those of OpenCascade, libvips and Python itself. Each has its version, its source and its texts, taken
   from there. A package with no licence file gets the standard text in `licences/standard`, with its author.
 
 The build stops, and says why, in three cases. The licences we take are in two short lists at the top of `licences.mjs`:
@@ -177,7 +177,7 @@ The build stops, and says why, in three cases. The licences we take are in two s
 - **A package has no licence we can find.** Look for it at its source, and write it down in `libraries.json`.
 - **A licence is not on the lists.** Add a new permissive one to `ALLOWED`. Any other one is a decision, not
   a fix: `BY_NAME` allows it for that one package only. Ask first, and never add GPL or AGPL without an exception that allows us to ship it.
-- **`libraries.json` no longer fits**, after an update of OpenCascade, VTK, libvips or numpy. Look at which
+- **`libraries.json` no longer fits**, after an update of OpenCascade, libvips or numpy. Look at which
   libraries the new version holds, take their texts from their own sources, and change the versions.
 
 ## Build it
