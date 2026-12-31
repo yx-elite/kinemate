@@ -174,11 +174,12 @@ it("ends both runs when Kinemate closes, and shows both chats after it starts ag
   const first = await start(infeed, "one", [{ say: "One." }, { hang: true }]);
   const second = await start(lift, "two", [{ say: "Two." }, { hang: true }]);
   await Promise.all([happened(infeed, "text"), happened(lift, "text")]);
-  // Their folders as a Kinemate that crashed left them.
+  // Their folders as a Kinemate that crashed left them. The runs still write their notes meanwhile: a half-written one may be
+  // gone again before it is copied.
   const folder = path.join(scratch, "home", "cache", "runs");
   const own = await readdir(folder);
   for (const run of own) await vi.waitFor(async () => expect(await readdir(path.join(folder, run))).toContain("note.json"));
-  await Promise.all(own.map((run) => cp(path.join(folder, run), path.join(folder, run.replace(/-[0-9a-f]{12}-/, "-000000000000-")), { recursive: true })));
+  await Promise.all(own.map((run) => cp(path.join(folder, run), path.join(folder, run.replace(/-[0-9a-f]{12}-/, "-000000000000-")), { recursive: true, filter: (from) => !from.endsWith(".tmp") })));
 
   await runs.stopAll();
   expect((await usage()).map(({ module, ended }) => [module.id, ended]).sort()).toEqual([["infeed", "app-closed"], ["lift", "app-closed"]]);
