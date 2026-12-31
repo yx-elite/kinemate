@@ -13,15 +13,29 @@ const LOOK_EVERY_MS = 200;
 /** On the thing the guide points at: the ring round it (`guide.css`). */
 const RINGED = "data-guide-on";
 
-type Shown = { step: GuideStep; at: number; element: HTMLElement };
+/** Every dialog, and the drawers of a phone, stand in one of these. What opens inside it, such as a menu or another dialog, is in it too. */
+const DIALOG = '[data-slot="dialog-portal"]:has([role="dialog"][data-open])';
+const MENU = '[data-slot="popover-content"][data-open], [data-slot="dropdown-menu-content"][data-open]';
 
-/** The first place of the step that is on the page now, and can be seen. A place that comes after another waits until you `were` there. */
+type Shown = { step: GuideStep; at: number; element: HTMLElement; /** Over the page and its menus, unless a menu is open that the place is not in. */ layer: string };
+
+/**
+ * The first place of the step that is on the page now, and can be seen. A place that comes after another waits until you `were` there.
+ * While a dialog is open only a place in it counts, in the front one if there are several.
+ */
 function placeOf(step: GuideStep, were: readonly string[]): Shown | null {
+  const dialog = [...document.querySelectorAll(DIALOG)].at(-1);
   for (const [at, stop] of STOPS[step].entries()) {
     if (were.includes(stop.at) || (stop.after && !were.includes(stop.after))) continue;
     for (const element of document.querySelectorAll<HTMLElement>(`[data-guide="${stop.at}"]`)) {
+      if (dialog && !dialog.contains(element)) continue;
       const box = element.getBoundingClientRect();
-      if (box.width > 0 && element.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) && !element.closest("[inert]")) return { step, at, element };
+      if (box.width > 0 && element.checkVisibility({ visibilityProperty: true, contentVisibilityAuto: true }) && !element.closest("[inert]")) {
+        const menus = [...document.querySelectorAll(MENU)];
+        const covered = menus.length > 0 && !menus.some((menu) => menu.contains(element));
+        // A dialog and its menus share one layer, so there is no room for the card between them.
+        return { step, at, element, layer: !covered ? "z-60" : dialog ? "invisible" : "z-49" };
+      }
     }
   }
   return null;
@@ -30,7 +44,7 @@ function placeOf(step: GuideStep, were: readonly string[]): Shown | null {
 /**
  * The guide's small card beside the next button, with a ring round that button. It looks at the page itself, a few times a
  * second, for the things marked with `data-guide`, so no screen has to know about the guide. It never takes the focus or a click
- * from what is under it.
+ * from what is under it. It is away while a dialog is open that its place is not in, and stands under an open menu.
  */
 export function GuideCard() {
   const { choices, choose } = useSavedChoices();
@@ -45,12 +59,18 @@ export function GuideCard() {
 
   const look = useEffectEvent(() => {
     const next = step ? placeOf(step, were.at) : null;
-    if (next?.element !== found?.element || next?.at !== found?.at || next?.step !== found?.step) setFound(next);
+    if (next?.element !== found?.element || next?.at !== found?.at || next?.step !== found?.step || next?.layer !== found?.layer) setFound(next);
   });
   useEffect(() => {
     if (!step) return;
     const timer = setInterval(() => look(), LOOK_EVERY_MS);
-    return () => clearInterval(timer);
+    // A dialog or a menu that opens joins the end of the page. Seen at once, the card is gone before it has faded in.
+    const opens = new MutationObserver(() => look());
+    opens.observe(document.body, { childList: true });
+    return () => {
+      clearInterval(timer);
+      opens.disconnect();
+    };
   }, [step]);
 
   const stop = shown && STOPS[shown.step][shown.at]!;
@@ -80,7 +100,7 @@ export function GuideCard() {
   return (
     <Popover.Root open modal={false}>
       <Popover.Portal>
-        <Popover.Positioner key={`${step}:${shown?.at}`} anchor={element} side={stop.side} sideOffset={stop.plain ? 12 : 14} collisionPadding={12} arrowPadding={14} className="z-60">
+        <Popover.Positioner key={`${step}:${shown?.at}`} anchor={element} side={stop.side} sideOffset={stop.plain ? 12 : 14} collisionPadding={12} arrowPadding={14} className={shown.layer}>
           <Popover.Popup initialFocus={false} finalFocus={false} role="region" aria-label={t("guide.name")} className="guide-card pops">
             {!stop.plain && <Popover.Arrow className="guide-arrow" />}
             {!lesson && (

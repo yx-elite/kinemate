@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { freshLine } from "./helpers";
+import { freshLine, stillBox } from "./helpers";
 import { makeConveyor, openMotion } from "./motion-page";
 import { changeSettings, readSettings } from "./provider";
 
@@ -52,6 +52,58 @@ test("the guide points at the next button, offers its lessons at the end, and go
   await page.reload();
   await expect(page.getByRole("navigation", { name: "Main" })).toBeVisible();
   await expect(page.getByRole("button", { name: /^Getting started/ })).toHaveCount(0);
+});
+
+test("the guide's card is away while a dialog is open that its place is not in, and stands under an open menu", { tag: ["@guide", "@sharing"] }, async ({ page }) => {
+  await openMotion(page, line.workspace.id);
+  // It opens the 3D view twice more.
+  test.setTimeout(120_000);
+  const guide = { workspaceId: line.workspace.id, moduleId: "infeed", done: [], hidden: false };
+  const { origin } = new URL(page.url());
+  /** Opens the Model page with the guide at another step. */
+  const openAt = async (step: object) => {
+    await changeSettings({ guide: { ...guide, ...step } });
+    await page.goto(`${origin}/workspaces/${line.workspace.id}/modules/infeed/model`);
+  };
+  // By its class: an open dialog takes the rest of the page away from screen readers, and so from roles, also a card that lies over it.
+  const card = page.locator(".guide-card");
+  const ring = page.locator("[data-guide-on]");
+  const share = page.getByRole("dialog", { name: "Share", exact: true });
+
+  // The card and its ring go, and come back in the same place.
+  await openAt({ done: ["look"] });
+  await expect(card).toContainText("Open Motion.");
+  const place = await stillBox(card);
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(share).toBeVisible();
+  await expect(card).toHaveCount(0);
+  await expect(ring).toHaveCount(0);
+  await page.keyboard.press("Escape");
+  await expect(share).toHaveCount(0);
+  await expect(ring).toHaveText("Motion");
+  expect(await stillBox(card)).toEqual(place);
+
+  // The builder's card opens over a corner of the guide's.
+  await page.getByRole("button", { name: "Building: you", exact: true }).click();
+  const menu = page.getByRole("dialog", { name: "You are building" });
+  await expect(menu).toBeVisible();
+  await expect(card).toBeVisible();
+  const [over, under] = [(await menu.boundingBox())!, (await card.boundingBox())!];
+  const corner = { x: over.x + 12, y: Math.max(over.y, under.y) + 24 };
+  expect(corner.x).toBeLessThan(under.x + under.width);
+  await expect.poll(() => menu.evaluate((found, { x, y }) => found.contains(document.elementFromPoint(x, y)), corner)).toBe(true);
+
+  // A step with its place in the dialog shows its card there.
+  await openAt({ now: "video" });
+  await page.getByRole("button", { name: "Share", exact: true }).click();
+  await expect(card).toContainText("Select Video.");
+  await expect(share.locator("[data-guide-on]")).toHaveText("Video");
+  // A menu of the dialog has the place to itself.
+  await share.getByRole("button", { name: /Shaded/ }).press("Enter");
+  await expect(page.getByRole("menu")).toBeVisible();
+  await expect(card).toBeHidden();
+  await page.keyboard.press("Escape");
+  await expect(card).toBeVisible();
 });
 
 test("with no internet the sample machine says what it needs", { tag: ["@guide", "@welcome"] }, async ({ page }) => {
