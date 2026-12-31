@@ -1,5 +1,6 @@
 "use client";
 
+import type { KinoraSign } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { Pin, X } from "lucide-react";
 import { Reorder, useIsPresent } from "motion/react";
@@ -7,6 +8,7 @@ import { type FocusEvent, type HTMLAttributes, type MouseEvent, type ReactNode, 
 import { cn } from "cn";
 import { useIconHover } from "@/components/animated-icon";
 import { MODULE_PAGES } from "@/components/app-shell/nav";
+import { SignSlot, signWords, withSign } from "@/components/kinora-sign";
 import type { MenuAnchor } from "@/components/model/part-menu";
 import { FLUID } from "@/components/reveal";
 import type { AnimatedIcon } from "@/components/still-icon";
@@ -76,8 +78,8 @@ function Item({ ref, value, last, held, onHold, onPress, onMenu, raised, still, 
   );
 }
 
-/** One module's tab. Its raised look is the thumb's, so it slides: the tab only carries the words. `twin`: another tab has the same name, so it says its workspace too. `tip`: its tooltip may show, so not while a menu is open or a tab is in your hand. */
-export function TabItem({ tab, on, flat, twin, tip, onClose, ...item }: Movable & { ref?: Ref<HTMLDivElement>; tab: ModuleTab; on: boolean; flat: boolean; twin: boolean; tip: boolean; onClose: () => void }) {
+/** One module's tab. Its raised look is the thumb's, so it slides: the tab only carries the words. `twin`: another tab has the same name, so it says its workspace too. `sign`: what Kinora does on its machine, in the place of the "x". `tip`: its tooltip may show, so not while a menu is open or a tab is in your hand. */
+export function TabItem({ tab, on, flat, twin, sign, tip, onClose, ...item }: Movable & { ref?: Ref<HTMLDivElement>; tab: ModuleTab; on: boolean; flat: boolean; twin: boolean; sign?: KinoraSign; tip: boolean; onClose: () => void }) {
   const Icon = PAGE_ICONS[modulePageOf(tab.href)];
   const { ref: icon, hover } = useIconHover<MouseEvent<HTMLDivElement>, FocusEvent<HTMLDivElement>>();
   return (
@@ -86,7 +88,7 @@ export function TabItem({ tab, on, flat, twin, tip, onClose, ...item }: Movable 
       {...hover}
       role="tab"
       aria-selected={on}
-      aria-label={`${tab.name}, ${tab.workspaceName}`}
+      aria-label={[tab.name, tab.workspaceName, ...(sign ? [signWords(sign)] : [])].join(", ")}
       raised={on}
       // The middle button closes, as in a browser. Windows would start its round scroll pointer on it.
       onMouseDown={(event) => event.button === 1 && event.preventDefault()}
@@ -101,7 +103,7 @@ export function TabItem({ tab, on, flat, twin, tip, onClose, ...item }: Movable 
           </span>
           {twin && tab.workspaceName !== tab.name && <span className="max-w-28 shrink-100 truncate font-normal text-muted-foreground">{tab.workspaceName}</span>}
         </TooltipTrigger>
-        <TooltipContent side="bottom">{tab.workspaceName}</TooltipContent>
+        <TooltipContent side="bottom">{withSign(tab.workspaceName, sign)}</TooltipContent>
       </Tooltip>
       {!tab.pinned && (
         <button
@@ -117,12 +119,13 @@ export function TabItem({ tab, on, flat, twin, tip, onClose, ...item }: Movable 
           <X className="size-3" />
         </button>
       )}
+      {sign && <SignSlot sign={sign} className="tab-sign" />}
     </Item>
   );
 }
 
-/** The name of a group, before its tabs. A click folds the group away or opens it. `onNamed` ends the renaming, with the new name or none. */
-export function GroupItem({ group, count, naming, onNamed, ...item }: Movable & { ref?: Ref<HTMLDivElement>; group: TabGroup; count: number; naming: boolean; onNamed: (name?: string) => void }) {
+/** The name of a group, before its tabs. A click folds the group away or opens it. Folded, it shows the `sign` of the tabs it hides, in the place of their count. `onNamed` ends the renaming, with the new name or none. */
+export function GroupItem({ group, count, sign, naming, onNamed, ...item }: Movable & { ref?: Ref<HTMLDivElement>; group: TabGroup; count: number; sign?: KinoraSign; naming: boolean; onNamed: (name?: string) => void }) {
   // Enter and Escape take the field away, which would name the group a second time.
   const done = useRef(false);
   const end = (name?: string) => {
@@ -131,7 +134,7 @@ export function GroupItem({ group, count, naming, onNamed, ...item }: Movable & 
     onNamed(name?.trim() || undefined);
   };
   return (
-    <Item {...item} still={naming} role="button" aria-expanded={!group.folded} aria-label={t("tabs.group.label", { name: group.name, count })} className="tab-group window-hold">
+    <Item {...item} still={naming} role="button" aria-expanded={!group.folded} aria-label={withSign(t("tabs.group.label", { name: group.name, count }), sign)} className="tab-group window-hold">
       <span aria-hidden className="size-2 shrink-0 rounded-full" style={{ backgroundColor: `var(--km-row-${group.hue})` }} />
       {naming ? (
         <input
@@ -154,7 +157,7 @@ export function GroupItem({ group, count, naming, onNamed, ...item }: Movable & 
       ) : (
         <span className="max-w-40 truncate">{group.name}</span>
       )}
-      {group.folded && !naming && <span className="font-normal text-muted-foreground tabular-nums">{count}</span>}
+      {group.folded && !naming && (sign ? <SignSlot sign={sign} /> : <span className="min-w-4 text-center font-normal text-muted-foreground tabular-nums">{count}</span>)}
     </Item>
   );
 }

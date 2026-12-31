@@ -6,7 +6,9 @@ import { z } from "zod";
 import { editsLanded } from "@/hooks/use-lands-before-version";
 import { useModuleChanges } from "@/hooks/use-module-changes";
 import { api } from "@/lib/api";
+import { followNews } from "@/lib/follow-news";
 import { moduleApi } from "@/lib/hrefs";
+import { runChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 
 /** The module's run on this computer, as the page follows it: null when there is none. */
@@ -21,33 +23,11 @@ const afterEdits: typeof api.post = async (...asked) => {
   return api.post(...asked);
 };
 
-/** How long the page waits before it asks again after the helper didn't answer. */
-const RETRY_MS = 2000;
-
-/** Waits until the document becomes visible again, or until `signal` aborts. */
-function waitUntilShown(signal: AbortSignal): Promise<void> {
-  if (!document.hidden || signal.aborted) return Promise.resolve();
-  return new Promise<void>((resolve) => {
-    const done = () => {
-      document.removeEventListener("visibilitychange", onChange);
-      signal.removeEventListener("abort", done);
-      resolve();
-    };
-    const onChange = () => {
-      if (!document.hidden) done();
-    };
-    document.addEventListener("visibilitychange", onChange);
-    signal.addEventListener("abort", done, { once: true });
-  });
-}
-
 const sameRun = (a: NonNullable<RunNews["run"]>, b: NonNullable<RunNews["run"]>) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
- * Follows the module's run on this computer: the helper holds each question up to 25 s until
- * something happens, so news shows at once without asking again and again. A reload starts again
- * from the first event, and never stops the run. Pauses while the tab is hidden and refreshes
- * immediately when shown again. Undefined until the first answer.
+ * Follows the module's run on this computer (`followNews`). A reload starts again from the first
+ * event, and never stops the run. Undefined until the first answer.
  */
 export function useRun(workspaceId: string, moduleId: string) {
   const [followed, setFollowed] = useState<Followed>();
@@ -56,24 +36,12 @@ export function useRun(workspaceId: string, moduleId: string) {
     const stop = new AbortController();
     let firstNullPending = true;
     let known: { id: string; next: number; run: NonNullable<RunNews["run"]> } | undefined;
-    // The first question answers at once, so the card shows straight away. The ones after it wait for news.
-    let immediate = true;
-    void (async () => {
-      while (!stop.signal.aborted) {
-        if (document.hidden) {
-          await waitUntilShown(stop.signal);
-          if (stop.signal.aborted) return;
-          immediate = true;
-        }
-        const asked = new URLSearchParams({ ...(!immediate && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }), ...(known?.run.writing && { writing: "1" }) });
-        const news = await api.get(`${route}?${asked}`, RunNews, stop.signal).catch(() => undefined);
-        if (stop.signal.aborted) return;
-        if (!news) {
-          await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-          continue;
-        }
-        immediate = false;
-        const { run, events, next } = news;
+    void followNews(
+      (wait, signal) => {
+        const asked = new URLSearchParams({ ...(wait && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }), ...(known?.run.writing && { writing: "1" }) });
+        return api.get(`${route}?${asked}`, RunNews, signal);
+      },
+      ({ run, events, next }) => {
         if (!run) {
           if (known !== undefined || firstNullPending) {
             firstNullPending = false;
@@ -87,9 +55,13 @@ export function useRun(workspaceId: string, moduleId: string) {
           firstNullPending = false;
           setFollowed({ run, events });
         }
+        // The signs on the tabs and in the sidebar follow at once.
+        if (known !== undefined || run?.ended === false) runChanged();
         known = run ? { id: run.id, next, run } : undefined;
-      }
-    })();
+        return true;
+      },
+      stop.signal,
+    );
     return () => stop.abort();
   }, [route]);
 

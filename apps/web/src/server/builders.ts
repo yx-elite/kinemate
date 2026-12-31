@@ -83,7 +83,7 @@ export function createBuilders({
   timing?: LockTiming;
   you?: Person;
   jobs?: Pick<Jobs, "busy" | "start" | "cancel" | "cancelModule" | "forgetModule">;
-  runs?: Pick<Runs, "busy" | "stopModule" | "forgetModule">;
+  runs?: Pick<Runs, "running" | "stopModule" | "forgetModule">;
   entries?: Map<string, Entry>;
 } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
@@ -125,13 +125,14 @@ export function createBuilders({
     }
   }
 
-  async function forget(entry: Entry): Promise<void> {
+  /** This helper no longer builds the module. `yours` when that is what you asked for, not something it lost. */
+  async function forget(entry: Entry, yours = false): Promise<void> {
     const { building } = entry;
     entry.building = undefined;
     building?.imports.abort();
     // Only the builder processes and runs the AI, so its jobs and its run stop with it.
     if (building) {
-      runs.stopModule(building.held);
+      runs.stopModule(building.held, yours);
       await jobs.cancelModule(building.held);
     }
     await building?.heartbeat.stop();
@@ -220,7 +221,7 @@ export function createBuilders({
   async function stop(entry: Entry, window?: string): Promise<void> {
     const { building } = entry;
     if (!building || (window && building.window !== window)) return;
-    await forget(entry);
+    await forget(entry, true);
     // The event first: a screen that sees the lock free reads the history, and must find it there.
     await recordEvent(building.held.root, building.held.moduleId, { kind: "stop", by: building.held.lock.builder });
     await releaseLock(building.held);
@@ -439,7 +440,7 @@ export function createBuilders({
         const mine = found.flatMap(({ building }) => building ?? []);
         // Someone may have started while this waited for the queues.
         for (const entry of found) if (someoneMayBuild(await check(entry))) return false;
-        if (mine.length > 0 && (jobs.busy() || runs.busy() || mine.some(({ importing }) => importing > 0))) return false;
+        if (mine.length > 0 && (jobs.busy() || moduleIds.some(({ id }) => runs.running({ root, moduleId: id })) || mine.some(({ importing }) => importing > 0))) return false;
         await Promise.all(mine.map(({ heartbeat }) => heartbeat.stop()));
         let now = root;
         try {
@@ -512,7 +513,7 @@ export function helperBuilders(): Builders {
  * A helper that crashes frees nothing: others take over once its heartbeat has stood still.
  */
 export function freeLocksOnQuit(): void {
-  // Workers and the AI run stop first, so none writes into a module after its lock is free.
+  // Workers and the AI runs stop first, so none writes into a module after its lock is free.
   const stopWork = () => Promise.all([helperJobs().stopAll(), helperRuns().stopAll()]);
   const freed = () => Promise.race([stopWork().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {

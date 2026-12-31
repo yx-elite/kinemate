@@ -87,7 +87,7 @@
     "chat": {
       "setUpFirst": "先在设置中配置 AI。",
       "writeFirst": "先给 {{agent}} 输入一条消息。",
-      "busy": "{{agent}} 正在 {{module}} 中工作。这台电脑一次只能运行一个。",
+      "busy": "{{agent}} 正在处理 {{module}}。请等它完成，或先停止它。",
       "stillWorking": "{{agent}} 仍在此对话中工作。先停止它，再删除对话。",
       "runEnded": "此次运行已结束。",
       "ended": "此对话已结束。",
@@ -2488,6 +2488,13 @@
     "buildingNow": "正在编辑",
     "notResponding": "无响应",
     "moduleIn": "{{workspace}} 中的 {{module}}",
+    "sign": {
+      "work": "{{agent}} 正在工作",
+      "ask": "{{agent}} 需要你的回答",
+      "done": "{{agent}} 已完成",
+      "bad": "{{agent}} 已停止"
+    },
+    "signOf": "{{of}} · {{sign}}",
     "ai": {
       "label": "AI：{{status}}",
       "usage": "AI 用量",

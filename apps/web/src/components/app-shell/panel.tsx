@@ -43,9 +43,15 @@ export function PanelSplit({ top, children }: { top: ReactNode; children: ReactN
   );
 }
 
-/** The name of a group of rows. Its button, such as "+", sits on the right where the rows' "..." sit. */
-export function PanelLabel({ children, action }: { children: string; action?: ReactNode }) {
-  if (!action) return <div className="shrink-0 px-2.5 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">{children}</div>;
+/** The name of a group of rows. Its button, such as "+", sits on the right where the rows' "..." sit, and `end`, such as a sign, where the rows' own `end` does. */
+export function PanelLabel({ children, end, action }: { children: string; end?: ReactNode; action?: ReactNode }) {
+  if (!action)
+    return (
+      <div className="flex shrink-0 items-center gap-2 px-2.5 pt-5 pb-1.5 text-xs font-medium text-muted-foreground">
+        <span className="min-w-0 flex-1">{children}</span>
+        {end}
+      </div>
+    );
   return (
     <div className="flex shrink-0 items-center justify-between gap-2 pt-4 pb-0.5 pl-2.5 text-xs font-medium text-muted-foreground">
       {children}

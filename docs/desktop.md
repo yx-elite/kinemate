@@ -68,6 +68,10 @@ app's bridge (`window.kinemateDesktop`) is there.
   the row scrolls. Home, Settings and every other page have no tab: the sidebar leads there, and no
   tab is raised. A link to a module shows its tab, or opens one: right after the tab you came from, or at the end when you came from
   another page. A tab remembers the page of the module it showed. "+" opens Search, to pick a module.
+- **What Kinora does.** A tab ends with a small sign of what Kinora does on its machine: moving dots, an
+  amber dot, a green dot or a red one (see [ai-runs.md](ai-runs.md#several-machines-at-once)). It stands where the
+  "x" shows while you point at the tab, so no tab moves. A folded group shows the sign that needs you
+  most of the tabs it hides, in the place of their number.
 - **The tab that shows follows from the page's address**, so every link, the search and the
   shortcuts work as before. Which tabs are open, their order, pins and groups are layout: the
   browser keeps them under `km-tabs` (`apps/web/src/lib/tabs.ts`), and they are there again after a

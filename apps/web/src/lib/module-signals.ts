@@ -6,6 +6,7 @@ const CHANGED = "kinemate:versions-changed";
 const SAVE = "kinemate:save-version";
 const MODULE = "kinemate:module-changed";
 const NAMES = "kinemate:names-changed";
+const RUN = "kinemate:run-changed";
 
 const on = (name: string) => (hear: () => void) => {
   window.addEventListener(name, hear);
@@ -39,3 +40,8 @@ export const onModuleChanged = on(MODULE);
 export const namesChanged = tell(NAMES);
 /** Calls `hear` whenever a module or a workspace was renamed or went away in this window. Returns how to stop. */
 export const onNamesChanged = on(NAMES);
+
+/** Says that something happened in the run of Kinora's this page follows, so the signs of the modules follow at once. */
+export const runChanged = tell(RUN);
+/** Calls `hear` whenever something happened in the run this page follows. Returns how to stop. */
+export const onRunChanged = on(RUN);

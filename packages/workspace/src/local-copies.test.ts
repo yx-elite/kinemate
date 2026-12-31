@@ -43,11 +43,11 @@ test("counts each STEP copy, its reopen copy and what a crashed import left, the
   expect(await readdir(localCacheFolder())).toEqual([]);
 });
 
-test("leaves the folder of a job that starts while it clears, and the one the questions run in", async () => {
+test("leaves the folder of a job that starts while it clears, and those the questions run in", async () => {
   const job = await makeLocalJobFolder();
-  await mkdir(localQuestionsFolder());
+  for (const number of [1, 2]) await mkdir(localQuestionsFolder(number));
   await clearLocalCopies();
-  expect(await readdir(localQuestionsFolder())).toEqual([]);
+  for (const number of [1, 2]) expect(await readdir(localQuestionsFolder(number))).toEqual([]);
   expect(await readdir(job)).toEqual([]);
 });
 

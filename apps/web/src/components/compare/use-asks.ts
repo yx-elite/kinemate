@@ -3,11 +3,10 @@ import { useEffect, useState } from "react";
 import { z } from "zod";
 import { useAgentChoice } from "@/components/motion/agent-choice";
 import { api } from "@/lib/api";
+import { followNews } from "@/lib/follow-news";
 import { moduleApi } from "@/lib/hrefs";
+import { runChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
-
-/** How long the page waits before it asks again after the helper didn't answer. */
-const RETRY_MS = 2000;
 
 const same = (a: UpdateQuestion, b: UpdateQuestion) => JSON.stringify(a) === JSON.stringify(b);
 
@@ -31,20 +30,17 @@ export function useAsks(workspaceId: string, moduleId: string, to: string | null
   useEffect(() => {
     if (!to) return;
     const stop = new AbortController();
-    void (async () => {
-      let after: number | undefined;
-      while (!stop.signal.aborted) {
-        const found = await api.get(`${route}${after === undefined ? "" : `?wait=1&after=${after}`}`, AskedNews, stop.signal).catch(() => undefined);
-        if (stop.signal.aborted) return;
-        if (!found) {
-          await new Promise((resolve) => setTimeout(resolve, RETRY_MS));
-          continue;
-        }
-        after = found.news;
-        setAsked(found.asked);
-        if (!found.asked.some(({ reply }) => !reply)) return;
-      }
-    })();
+    let after: number | undefined;
+    void followNews(
+      (wait, signal) => api.get(`${route}${wait ? `?wait=1&after=${after}` : ""}`, AskedNews, signal),
+      ({ news, asked }) => {
+        after = news;
+        setAsked(asked);
+        runChanged();
+        return asked.some(({ reply }) => !reply);
+      },
+      stop.signal,
+    );
     return () => stop.abort();
   }, [route, to, again]);
 

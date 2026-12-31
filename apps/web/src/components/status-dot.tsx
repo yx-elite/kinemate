@@ -23,14 +23,14 @@ export function StatusDot({ state, children, className, wraps = false }: { state
 }
 
 /**
- * A dot alone, smaller, with a soft ring that spreads out from it and fades, slowly, so it reads as
- * something that waits for you, such as a module with changes no version keeps. Still for reduced motion.
+ * A dot alone with a soft ring that spreads out from it and fades, slowly, so it reads as something that waits
+ * for you, such as a module with changes no version keeps. Smaller than other dots, unless `className` says its size. Still for reduced motion.
  */
-export function PulseDot({ state }: { state: DotState }) {
+export function PulseDot({ state, className }: { state: DotState; className?: string }) {
   return (
-    <span aria-hidden className="relative flex size-1.5 shrink-0">
+    <span aria-hidden className={cn("relative flex size-1.5 shrink-0", className)}>
       <span className={cn("absolute inset-0 rounded-full opacity-60 motion-safe:animate-ping motion-safe:[animation-duration:2s]", DOTS[state])} />
-      <span className={cn("relative size-1.5 rounded-full", DOTS[state])} />
+      <span className={cn("relative size-full rounded-full", DOTS[state])} />
     </span>
   );
 }

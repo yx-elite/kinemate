@@ -340,7 +340,7 @@ describe("AI runs", () => {
     expect(events).toContainEqual({ type: "permitted", id: expect.any(String), allow: false, at: expect.any(Number) });
   });
 
-  it("runs one at a time on this computer", async () => {
+  it("runs one at a time on a machine", async () => {
     await start([{ hang: true }]);
     await expect(runs.start(held, "")).rejects.toBeInstanceOf(AiRunBusyError);
     await expect(Promise.all([runs.stopAll(), runs.start(held, "")])).rejects.toBeInstanceOf(AiRunBusyError);

@@ -5,6 +5,7 @@ import { t } from "@kinemate/words";
 import { Box, Pin, Plus } from "lucide-react";
 import { AddModuleDialog } from "@/components/add-module-dialog";
 import { PanelLabel, PanelLink, PanelSplit } from "@/components/app-shell/panel";
+import { SignSlot, useKinoraSigns, withSign } from "@/components/kinora-sign";
 import { BuilderFace, useBuildersNow } from "@/components/machine/builders-now";
 import { Button } from "@/components/ui/button";
 import { dotsOnHover } from "@/components/action-menu";
@@ -46,12 +47,14 @@ export function WorkspacePanel({ workspace, modules }: { workspace: Workspace; m
 
 const ModuleIcon = still(Box);
 
-/** Modules as rows, each with a pin while it is pinned, the face of who builds it, and its menu while you point at it. */
+/** Modules as rows, each with the sign of what Kinora does there, a pin while it is pinned, the face of who builds it, and its menu while you point at it. */
 export function ModuleRows({ workspace, modules }: { workspace: Workspace; modules: ModuleSummary[] }) {
   const { isPinned } = usePins();
   const builders = useBuildersNow()?.[workspace.id];
+  const signs = useKinoraSigns();
   return modules.map((module) => {
     const builder = builders?.find(({ moduleId }) => moduleId === module.id);
+    const sign = signs((place) => place.workspace === workspace.id && place.module === module.id);
     return (
       <ModuleMenu key={module.id} workspace={workspace} module={module} className={dotsOnHover}>
         {(dots) => (
@@ -59,10 +62,11 @@ export function ModuleRows({ workspace, modules }: { workspace: Workspace; modul
             href={moduleHref(workspace.id, module.id)}
             icon={ModuleIcon}
             label={module.name}
-            title={module.name}
+            title={withSign(module.name, sign)}
             action={dots}
             end={
               <>
+                <SignSlot sign={sign} />
                 {isPinned(pinOf(workspace.id, module.id)) && <Pin role="img" aria-label={t("shell.pinned")} className="size-3 fill-current text-muted-foreground" />}
                 {builder && <BuilderFace builder={builder} className="[--face-edge:var(--km-bg)]" />}
               </>

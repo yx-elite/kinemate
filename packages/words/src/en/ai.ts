@@ -107,7 +107,7 @@ export const ai = {
     setUpFirst: "Set up the AI in Settings first.",
     writeFirst: "Type a message for {{agent}} first.",
     // `module` is the name of a part of the machine someone builds, such as "Infeed".
-    busy: "{{agent}} is already working in {{module}}. This computer runs one at a time.",
+    busy: "{{agent}} is already working on {{module}}. Wait until it is done, or stop it first.",
     stillWorking: "{{agent}} is still working in this chat. Stop it first, then delete the chat.",
     runEnded: "This run has ended.",
     ended: "This chat has ended.",

@@ -14,7 +14,7 @@ import { withCodex } from "./probe.ts";
 const gate = vi.hoisted(() => ({ held: undefined as Promise<void> | undefined }));
 vi.mock("./home.ts", async (original) => {
   const real = await original<typeof home>();
-  return { ...real, prepareHome: async (...args: Parameters<typeof real.prepareHome>) => (await gate.held, real.prepareHome(...args)) };
+  return { ...real, prepareHome: async (...args: Parameters<typeof real.prepareHome>) => (await gate.held, real.prepareHome(...args)), keepRefreshedSignIn: vi.fn(real.keepRefreshedSignIn) };
 });
 
 let scratch: string;
@@ -63,14 +63,17 @@ describe("a short-lived Codex", () => {
     expect(asked).toEqual({ said: "ready", model: "gpt-6.2-sol", tokens: { in: 400, out: 90, cacheRead: 800, cacheWrite: 0 } });
   }, 30_000);
 
-  it("never starts Codex once its time ran out while its folder was still being made", async () => {
+  it("never starts Codex once its time ran out while its folder was still being made, and forgets that folder", async () => {
     let release = () => {};
     gate.held = new Promise((resolve) => (release = resolve));
     const before = (await fake.calls()).length;
+    vi.mocked(home.keepRefreshedSignIn).mockClear();
     try {
       await expect(withCodex(programOf(fake), { yourHome: path.join(scratch, "yours") }, 50, async () => "done")).rejects.toThrow();
       release();
       await new Promise((resolve) => setTimeout(resolve, 500));
+      // Else the next runs would go on looking for a renewed sign-in in it.
+      expect(home.keepRefreshedSignIn).toHaveBeenCalledOnce();
       expect((await fake.calls()).length).toBe(before);
     } finally {
       release();

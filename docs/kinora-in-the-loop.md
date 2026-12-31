@@ -42,7 +42,7 @@ to your motion. The diagram follows one turn that has a question, a proposal and
 | Part | Where | What it does |
 | --- | --- | --- |
 | **Motion page** | the browser, `apps/web/src/components/motion/` | The chat, the cards on the dock and the timeline. It only talks to the helper |
-| **Local helper** | Next.js route handlers and `apps/web/src/server/ai-runs.ts` | Runs one run at a time on this computer. Checks the builder lock, keeps the events for the page, saves the chat, proposals and changes |
+| **Local helper** | Next.js route handlers and `apps/web/src/server/ai-runs.ts` | Runs one run at a time on each machine, and any number of machines at once. Checks the builder lock, keeps the events for the page, saves the chat, proposals and changes |
 | **Runner** | `packages/ai/src/run.ts` (`startRunWith`, shared) and `packages/ai/src/claude/run.ts` (the Claude adapter), inside the helper | The adapter starts Claude Code through the Agent SDK and reads its messages as events; the shared part watches the run folder every 250 ms and writes the heartbeat every second |
 | **Claude Code** | your own install, found by `packages/ai` | The agent. It runs sealed: none of your settings, hooks, skills or other MCP servers, no shell and no file editing. Only the tool box and two web tools |
 | **Claude model** | Anthropic, over HTTPS | Thinks. Claude Code talks to it with your login or your API key |

@@ -161,10 +161,13 @@ export const localHelpersFolder = () => path.join(localCacheFolder(), "helpers")
 export const localChatsFolder = () => path.join(localCacheFolder(), "chats");
 
 /**
- * Where the AI program works while it answers a question of the compare page. One empty folder for them all, because
- * Claude Code keeps a folder of its own for each folder it ever ran in.
+ * Where the AI program works while it answers a question of the compare page. The same empty folder each time, because
+ * Claude Code keeps a folder of its own for each folder it ever ran in. Questions of several modules at once each
+ * need their own, as Codex writes its settings and your sign-in there: `number` counts them from 1.
  */
-export const localQuestionsFolder = () => path.join(localCacheFolder(), "questions");
+export const localQuestionsFolder = (number = 1) => path.join(localCacheFolder(), number === 1 ? "questions" : `questions-${number}`);
+/** Whether `folder` is one the questions work in. */
+export const isQuestionsFolder = (folder: string) => path.dirname(folder) === localCacheFolder() && /^questions(-\d+)?$/.test(path.basename(folder));
 
 /**
  * How the worker reads a STEP file into shapes: `read_step` in apps/worker's step_doc.py. Raise it

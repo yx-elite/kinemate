@@ -373,7 +373,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
   }
 
   test.afterEach(async ({ page, baseURL }) => {
-    // This computer runs one run at a time, so one that a failed test left going is stopped here.
+    // A run a failed test left going would go on beside the next test.
     await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
     await changeSettings({ provider: null, askBeforeChange: undefined });
   });

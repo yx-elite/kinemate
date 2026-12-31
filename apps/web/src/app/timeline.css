@@ -201,7 +201,7 @@
   border-radius: 4px;
 }
 
-/* What works now: nine dots in a wave, as Kinora's own mark, in the live colour. 8 px, and 11 px in a row's mark. */
+/* What works now: nine dots in a wave, as Kinora's own mark, in the live colour. 8 px, and 11 px in a row's mark and in the sign of a machine she works on (`sign`). */
 @utility tl-wave {
   --dot: 2px;
   display: grid;
@@ -218,10 +218,10 @@
     border-radius: calc(var(--dot) / 4);
     background-color: currentColor;
   }
-  [data-playing] [data-on] > & {
+  :is([data-playing] [data-on], .sign) > & {
     opacity: 1;
   }
-  [data-playing] [data-on] > & i {
+  :is([data-playing] [data-on], .sign) > & i {
     animation: tl-wave 0.8s cubic-bezier(0.37, 0, 0.63, 1) calc(var(--n) * -0.147s - 0.8s) infinite alternate;
   }
   @media (prefers-reduced-motion: reduce) {

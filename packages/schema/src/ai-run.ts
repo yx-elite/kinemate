@@ -1014,6 +1014,17 @@ export const RunNews = z.object({
 });
 export type RunNews = z.infer<typeof RunNews>;
 
+/**
+ * What Kinora does on a module, as the module's tab and its row in the sidebar show it: she works, she waits for you,
+ * she is done, or a fault stopped her. The last two only until you look at the module.
+ */
+export const KinoraSign = z.enum(["work", "ask", "done", "bad"]);
+export type KinoraSign = z.infer<typeof KinoraSign>;
+
+/** The signs of every module on this computer that has one, by the ids of the module and its workspace. */
+export const KinoraSigns = z.array(z.object({ workspace: z.string().min(1), module: z.string().min(1), sign: KinoraSign }));
+export type KinoraSigns = z.infer<typeof KinoraSigns>;
+
 /** A past chat as the list shows it: its first line, its id, and how its newest turn ended, with the time and cost of all its turns, once it has. `rewinds`: it shows a rewind, whose Undo goes with the chat. */
 export const ChatListed = ChatHead.omit({ format: true }).extend({
   id: z.string().min(1),

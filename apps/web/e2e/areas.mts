@@ -83,6 +83,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
 
   // Helper routes.
   [`${api}ai/`]: ["@chat"],
+  [`${api}ai/signs/`]: ["@home", "@desktop", "@chat"],
   [`${api}avatar/`]: ["@home", "@welcome", "@settings"],
   [`${api}folders/`]: ["@home", "@settings"],
   [`${api}local-copies/`]: ["@settings", "@model"],
@@ -146,7 +147,9 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}app/dialogs.css`]: ["@home", "@model", "@settings", "@welcome", "@sharing"],
   [`${src}app/folders.css`]: ["@home", "@model", "@versions"],
   [`${src}app/machines.css`]: ["@home", "@model"],
+  [`${src}app/signs.css`]: ["@home", "@desktop"],
   [`${src}app/welcome.css`]: ["@welcome"],
+  [`${parts}kinora-sign.tsx`]: ["@home", "@desktop"],
   [`${parts}add-module-dialog.tsx`]: ["@home", "@model"],
   [`${parts}new-workspace-dialog.tsx`]: ["@home"],
   [`${parts}folder-browser.tsx`]: ["@home", "@settings", "@welcome"],
@@ -159,6 +162,7 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   [`${src}lib/short-path.ts`]: ["@home"],
 
   // Sums the screens and the helper share.
+  [`${src}lib/follow-news.ts`]: ["@chat", "@motion", "@model"],
   [`${src}lib/film-hiding.ts`]: ["@motion", "@chat"],
   [`${src}lib/hidden-paths.ts`]: ["@model", "@look", "@motion", "@chat"],
   [`${src}lib/kinora-shots.ts`]: ["@motion", "@chat"],
@@ -167,6 +171,8 @@ const MAP: Record<string, Area[] | typeof ALL> = {
   // The helper's own code.
   [`${src}server/ai-models.ts`]: ["@chat"],
   [`${src}server/ai-runs.ts`]: ["@chat", "@motion"],
+  [`${src}server/ai-asks.ts`]: ["@model", "@versions"],
+  [`${src}server/kinora-signs.ts`]: ["@home", "@desktop"],
   [`${src}server/kinora-changes.ts`]: ["@chat", "@motion"],
   [`${src}server/tour-line.ts`]: ["@chat", "@motion"],
   [`${src}server/builders.ts`]: ["@teamwork", "@home"],

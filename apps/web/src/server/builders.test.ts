@@ -59,9 +59,9 @@ afterEach(async () => {
  * One helper process: one person on one computer. Two of them in one test act as two people on one
  * workspace. Locks taken with `takeLock` directly name `currentPerson()`, someone else again.
  */
-function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery, you }: { clock?: () => number; beatEvery?: number; you?: Person } = {}) {
+function startHelper({ clock, beatEvery = FAST_BEATS.beatEvery, you, runs }: { clock?: () => number; beatEvery?: number; you?: Person; runs?: NonNullable<Parameters<typeof createBuilders>[0]>["runs"] } = {}) {
   const person = you ?? { user: `Engineer ${helpers.length + 1}`, computer: `Computer ${helpers.length + 1}` };
-  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person, jobs });
+  const helper = createBuilders({ clock, timing: { ...FAST_BEATS, beatEvery }, you: person, jobs, ...(runs && { runs }) });
   helpers.push(helper);
   return helper;
 }
@@ -241,7 +241,7 @@ describe("a network drive that drops while you build", () => {
   async function buildOverDrive() {
     const drive = path.join(root, "Z");
     await symlink(root, drive, "junction");
-    const runs = { busy: () => false, stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
+    const runs = { running: () => undefined, stopModule: (module: ModuleRef) => void asked.push(`stop the run of ${module.moduleId}`), forgetModule: async () => {} };
     const helper = createBuilders({ timing: FAST_BEATS, you: { user: "Ada", computer: "Computer A" }, jobs, runs });
     helpers.push(helper);
     const line = { root: drive, moduleId: "infeed" };
@@ -747,6 +747,15 @@ describe("moveWorkspace", () => {
     working = true;
     expect(await mine.moveWorkspace(root, moved, modules, move)).toBe(false);
     expect((await mine.state(infeed, "window-a")).kind).toBe("mine");
+  });
+
+  it("moves while Kinora works in another workspace, and leaves the folder while she works in a machine of it", async () => {
+    let worksIn = path.join(root, "..", "Another workspace");
+    const helper = startHelper({ runs: { running: (module) => (module.root === worksIn ? "Gripper" : undefined), stopModule: () => {}, forgetModule: async () => {} } });
+    await helper.act(infeed, "window-a", "take");
+    expect(await helper.moveWorkspace(root, moved, modules, move)).toBe(true);
+    worksIn = moved;
+    expect(await helper.moveWorkspace(moved, root, modules, () => rename(moved, root))).toBe(false);
   });
 
   it("goes on building in the old place when the folder can't move", async () => {
