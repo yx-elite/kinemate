@@ -63,6 +63,8 @@ vi.mock("@kinemate/workspace", async (original) => {
 });
 
 const PROPOSAL = Proposal.parse(TWO_PART_PROPOSAL);
+/** How long a wait for a run or the chat's file may take: `vi.waitFor` gives up after 1 s, and a slow disk alone makes a turn take longer. */
+const SLOW_DISK = { timeout: 10_000 };
 let scratch: string;
 let root: string;
 let workspace: string;
@@ -117,7 +119,7 @@ async function send(words: string, does: Does, chat?: string, until: (event: Run
   will = does;
   const { id } = await runs.start(held, words, undefined, { chat, find: false });
   const start = (await events()).findLastIndex((event) => event.type === "turn");
-  await vi.waitFor(async () => expect((await events()).slice(start).some(until)).toBe(true));
+  await vi.waitFor(async () => expect((await events()).slice(start).some(until)).toBe(true), SLOW_DISK);
   await runs.finished(infeed());
   return id;
 }
@@ -249,7 +251,7 @@ describe("an edited message after a rewind", () => {
   const edit = async (id: string, from: number, words: string) => {
     will = [{ say: "x" }];
     const next = await runs.start(held, words, undefined, { chat: id, find: false, from });
-    await vi.waitFor(async () => expect((await events()).at(-1)?.type).toBe("end"));
+    await vi.waitFor(async () => expect((await events()).at(-1)?.type).toBe("end"), SLOW_DISK);
     await runs.finished(infeed());
     return next.id;
   };
@@ -394,7 +396,7 @@ describe("a rewind that fails halfway", () => {
     expect(await talk()).toEqual(["what moves?", "faster", "faster still"]);
     expect(await time()).toBe(0.1);
     // The file says it too, so a later switch changes nothing about it.
-    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)?.type).toBe("rewind-failed"));
+    await vi.waitFor(async () => expect((await readChat(workspace, "infeed", id)).events.at(-1)?.type).toBe("rewind-failed"), SLOW_DISK);
     await runs.undo(held, workspace, id, "3.c1");
     await back(id, 1);
     await undo(id);
@@ -445,10 +447,10 @@ describe("a rewind while Kinora works", () => {
     await runs.stopAll();
     runs = helper({ inTurn: async (_, work) => { waiting(); await turn; return work(); } });
     void send("slower", [{ time: 0.9 }, { hang: true }], id).catch(() => {});
-    await vi.waitFor(() => expect(waiting).toHaveBeenCalled());
+    await vi.waitFor(() => expect(waiting).toHaveBeenCalled(), SLOW_DISK);
     await back(id, 1);
     free();
-    await vi.waitFor(async () => expect((await runs.news(infeed())).run?.ended).toBe(true));
+    await vi.waitFor(async () => expect((await runs.news(infeed())).run?.ended).toBe(true), SLOW_DISK);
     expect(await time()).toBe(0.3);
     expect(await talk()).toEqual(["what moves?", "— rewound"]);
   });
