@@ -25,6 +25,8 @@ const QUIT_WITHIN = 8_000;
 const LOGGED_WITHIN = 1_000;
 // A start this slow looks for a new version before its page shows: a version that can't start may be mended by the next.
 const LOOK_WITHIN = 10_000;
+// The timer of that look. It ends when the app quits, never when a start fails: its message may stay up, and the next version may mend it.
+let slow;
 let helper;
 // The app itself stops the helper, to quit or for an update.
 let stopping = false;
@@ -195,7 +197,8 @@ async function open(launched) {
   followWelcome(window);
   followFields(window);
   const begun = await launched;
-  if (!begun) return;
+  // You quit before Electron was ready.
+  if (!begun || quitting) return;
   const { port, child, giveUp } = begun;
   const url = `http://127.0.0.1:${port}`;
   // Kinemate has one window. A link of its own that asks for another one, such as with a ⌘-click, opens
@@ -209,7 +212,7 @@ async function open(launched) {
   // The helper stops first, so the installer finds none of the app's programs running.
   const updates = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
   installUpdate = updates.install;
-  const slow = setTimeout(updates.look, LOOK_WITHIN);
+  slow = setTimeout(updates.look, LOOK_WITHIN);
   try {
     await waitFor(port, child);
     if (hasEnded(child)) return;
@@ -235,6 +238,7 @@ app.on("window-all-closed", () => app.quit());
 let stopped = false;
 app.on("before-quit", (event) => {
   quitting = true;
+  clearTimeout(slow);
   if (stopped) return;
   event.preventDefault();
   stopHelper(helper).finally(() => {
