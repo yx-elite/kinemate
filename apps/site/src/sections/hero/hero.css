@@ -1,0 +1,200 @@
+/* The words of the first view, and the room they and the desk share: the desk is as large as the window is high, and the words stand beside it. */
+.hero {
+  --desk-wide: min(max(150.4svh, 992px), var(--all) * 0.996);
+  --desk-high: calc(var(--desk-wide) / 1.6);
+  --room: calc(var(--all) - 0.444 * var(--desk-wide));
+  position: relative;
+  height: 100svh;
+  min-height: 660px;
+  overflow: clip;
+}
+.hero-words {
+  position: absolute;
+  left: var(--side);
+  top: calc((100% - var(--desk-high)) / 2 + var(--desk-high) * 0.48);
+  translate: 0 -50%;
+  width: calc(var(--room) - 40px);
+  z-index: 2;
+  /* Its empty room lies over the key. */
+  pointer-events: none;
+  & :is(h1, p, a, button) {
+    pointer-events: auto;
+  }
+  /* Its first line is a little longer in Chinese. */
+  &:lang(zh) {
+    --longer: 0.25;
+  }
+  & h1 {
+    font-size: clamp(44px, min((var(--room) - 52px) / (5.75 + var(--longer, 0)), 13.4svh), 150px);
+    line-height: calc(0.98 + var(--tall));
+    white-space: nowrap;
+  }
+}
+.hero-word {
+  display: inline-block;
+}
+.hero-text {
+  margin: 22px 0 26px;
+  max-width: 26em;
+  font-size: clamp(16px, 1.25vw, 20px);
+  line-height: 1.5;
+}
+.hero-film {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  margin: 12px 0 0 -12px;
+  padding: 0 12px;
+  border-radius: 10px;
+  font: 500 15.5px / 1 var(--font);
+  letter-spacing: calc(-0.015em * var(--snug));
+  text-decoration: none;
+  transition: background-color 0.15s;
+  &:hover {
+    background: color-mix(in srgb, var(--km-hover) 80%, transparent);
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+  & span {
+    color: var(--km-muted);
+    font-weight: 400;
+    font-variant-numeric: tabular-nums;
+  }
+}
+.hero-ais {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+  width: max-content;
+  margin-top: 12px;
+  font-size: 14px;
+  color: var(--km-muted);
+  text-decoration: none;
+  transition: color 0.15s;
+  &:hover {
+    color: var(--km-ink);
+  }
+  & svg {
+    width: 18px;
+    height: 18px;
+    flex: none;
+  }
+  & span {
+    margin-right: 1px;
+  }
+}
+/* Too little room beside the laptop: the words stand lower, with their foot over the key. */
+@media (min-width: 761px) and (min-aspect-ratio: 1/1) and (max-width: 1240px) and (max-aspect-ratio: 5/3),
+  (min-width: 761px) and (max-width: 1120px) and (min-aspect-ratio: 1/1) {
+  .hero-words {
+    top: auto;
+    bottom: calc(50% - 0.055 * var(--desk-high) - 88px);
+    translate: none;
+    & h1 {
+      font-size: clamp(42px, (var(--room) - 52px) / (6.1 + var(--longer, 0)), 90px);
+    }
+  }
+  .hero-text {
+    margin: 18px 0 22px;
+  }
+}
+
+/* The timeline under the picture, for a finger. */
+.hand {
+  display: none;
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .hero {
+    --side: var(--gutter);
+    height: auto;
+    min-height: 0;
+    display: flex;
+    flex-direction: column;
+    padding-top: 88px;
+  }
+  .hero-words {
+    position: static;
+    translate: none;
+    order: -1;
+    width: auto;
+    padding-inline: var(--gutter);
+    max-width: 640px;
+    & h1 {
+      font-size: clamp(40px, 11.4vw, 72px);
+    }
+  }
+  .hero-text {
+    margin: 16px 0 20px;
+  }
+  .hero-ais {
+    font-size: 13px;
+    gap: 11px;
+    margin-inline: auto;
+  }
+  .hand {
+    display: block;
+    padding: 0 var(--gutter);
+    & .k-line {
+      --z: 1;
+      --k: 15px;
+      --k-small: 13px;
+      --names: 136px;
+      --side: 14px;
+      --row: 40px;
+      padding-bottom: 8px;
+      border-radius: 14px;
+      background: var(--km-surface);
+      box-shadow: 0 0 0 1px var(--edge);
+      overflow: clip;
+    }
+    & .k-top {
+      height: 56px;
+      padding: 14px var(--side);
+    }
+    & .k-back {
+      width: 44px;
+      height: 44px;
+    }
+    & :is(.k-name span, small) {
+      display: none;
+    }
+    & .k-bar {
+      top: 6px;
+      bottom: 5px;
+    }
+    & .k-of {
+      gap: 7px;
+      padding-right: 10px;
+    }
+    & .k-ruler {
+      height: 26px;
+    }
+  }
+  .hand-hint {
+    margin-bottom: 10px;
+    min-height: 1.5em;
+    font-size: 15px;
+    color: var(--km-muted);
+  }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .hero-ais {
+    margin-inline: 0;
+  }
+}
+@media (max-width: 760px) {
+  .hero-film {
+    justify-content: center;
+    width: 100%;
+    margin: 12px 0 0;
+  }
+}
+@media (max-width: 1080px), (pointer: coarse) {
+  .hand .k-play.btn {
+    min-width: 42px;
+    min-height: 40px;
+  }
+}

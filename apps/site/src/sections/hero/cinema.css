@@ -1,0 +1,84 @@
+/* With the zoom the first section is longer than the window, and the scroll through it opens the laptop into the film. */
+[data-zoom] {
+  & .first {
+    height: 260svh;
+  }
+  & .first-pin {
+    position: sticky;
+    top: 0;
+  }
+  & .desk {
+    transform-origin: 0 0;
+  }
+}
+.cinema,
+.cinema-foot {
+  position: absolute;
+  :root:not([data-zoom]) & {
+    display: none;
+  }
+}
+.cinema {
+  display: grid;
+  align-items: center;
+  left: 0;
+  top: 0;
+  z-index: 4;
+  background: rgb(var(--film-ground));
+  /* A dark rim, as the screen's own. */
+  box-shadow: 0 0 0 9px rgb(var(--film-ground));
+  transform-origin: 0 0;
+  visibility: hidden;
+  opacity: 0;
+  pointer-events: none;
+  & > :not(i) {
+    grid-area: 1 / 1;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+  }
+  & video {
+    opacity: 0;
+    &[data-on] {
+      opacity: 1;
+    }
+  }
+}
+/* At the end of the way it fills what is left of a high window, behind the picture and the film. */
+.cinema-ground {
+  position: absolute;
+  z-index: -1;
+  inset: calc(-1 * var(--over, 0px)) -9px;
+  background: inherit;
+  opacity: 0;
+}
+.cinema-foot {
+  --btn-accent: var(--km-paper);
+  --btn-on-accent: var(--km-carbon);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 32px;
+  z-index: 5;
+  inset: 0 0 auto;
+  padding: clamp(84px, 11svh, 112px) var(--side) 120px;
+  background: linear-gradient(rgb(var(--film-ground) / 0.86), rgb(var(--film-ground) / 0.6) 52%, transparent);
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+  &[data-on] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.4s;
+  }
+  & h2 {
+    color: var(--km-paper);
+    font-size: clamp(30px, 3vw, 50px);
+  }
+  & .btn span {
+    opacity: 0.62;
+    font-weight: 450;
+  }
+}

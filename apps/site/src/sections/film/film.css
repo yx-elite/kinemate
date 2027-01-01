@@ -1,0 +1,151 @@
+.film {
+  --wide: var(--all);
+  padding-block: clamp(64px, 6.9vw, 120px);
+  text-align: center;
+  [data-zoom] & {
+    display: none;
+  }
+  & > * {
+    width: var(--wide);
+    margin-inline: auto;
+  }
+  & h2 {
+    font-size: clamp(32px, 3.9vw, 60px);
+  }
+}
+.film-frame {
+  position: relative;
+  display: block;
+  margin-top: clamp(26px, 3vw, 44px);
+  aspect-ratio: 16 / 9;
+  border-radius: 16px;
+  overflow: clip;
+  background: rgb(var(--film-ground));
+  box-shadow:
+    0 0 0 1px var(--edge),
+    0 30px 70px -34px rgb(20 24 32 / 0.5);
+  text-decoration: none;
+  &:focus-visible {
+    outline-offset: 5px;
+    border-radius: 16px;
+  }
+  &:hover .film-play {
+    background: #e9ebee;
+  }
+}
+.film-picture,
+.film-picture img {
+  display: block;
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+}
+/* The button lies on a picture, so it is white in both looks. */
+.film-play {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  translate: -50% -50%;
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  height: 60px;
+  padding: 0 26px 0 21px;
+  border-radius: 14px;
+  background: #fff;
+  color: var(--km-carbon);
+  font: 500 18px / 1 var(--font);
+  letter-spacing: calc(-0.015em * var(--snug));
+  white-space: nowrap;
+  box-shadow:
+    0 0 0 1px rgb(0 0 0 / 0.2),
+    0 14px 40px rgb(0 0 0 / 0.45);
+  transition: background-color 0.15s;
+  & svg {
+    width: 22px;
+    height: 22px;
+  }
+  & b {
+    font-weight: 400;
+    color: #5d636c;
+    font-variant-numeric: tabular-nums;
+  }
+}
+@supports (animation-timeline: view()) {
+  @media (prefers-reduced-motion: no-preference) {
+    .film-picture {
+      animation: film-drift linear both;
+      animation-timeline: view();
+    }
+  }
+}
+@keyframes film-drift {
+  from {
+    transform: translateY(-3%) scale(1.07);
+  }
+  to {
+    transform: translateY(3%) scale(1.07);
+  }
+}
+
+/* The player, over the page. */
+.player {
+  width: min(1500px, 100vw - 40px, (100svh - 110px) * 16 / 9);
+  max-width: none;
+  max-height: none;
+  margin: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--km-ink);
+  overflow: visible;
+  &::backdrop {
+    background: rgb(8 9 12 / 0.84);
+  }
+  & video {
+    width: 100%;
+    aspect-ratio: 16 / 9;
+    /* Not its radius: in Safari the black ground of a film doesn't follow that, and shows in the corners. */
+    clip-path: inset(0 round 10px);
+    background: #000;
+    &:fullscreen {
+      clip-path: none;
+    }
+    &:focus-visible {
+      outline: none;
+    }
+  }
+  & .btn {
+    display: flex;
+    margin: 12px 0 0 auto;
+  }
+}
+@media (max-width: 760px) {
+  .film {
+    --wide: 100vw;
+    padding-block: 56px;
+    & h2 {
+      width: auto;
+      margin-inline: var(--gutter);
+      font-size: 32px;
+    }
+  }
+  .film-frame {
+    border-radius: 0;
+    box-shadow: none;
+  }
+  .film-play {
+    height: 44px;
+    font-size: 14.5px;
+    padding: 0 16px 0 13px;
+  }
+  .player {
+    width: 100vw;
+    & video {
+      clip-path: none;
+    }
+    & .btn {
+      margin-right: 14px;
+    }
+  }
+}

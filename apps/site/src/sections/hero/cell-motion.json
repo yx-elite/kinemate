@@ -1,0 +1,487 @@
+{
+  "belts": [
+    {
+      "id": "accum-conveyor",
+      "name": "Accumulation conveyor",
+      "parts": ["0/3f/3g/r3", "0/3f/3g/r5", "0/3f/3g/r6", "0/3f/3g/r7", "0/3f/3g/r8", "0/3f/3g/r9", "0/3f/3g/ra", "0/3f/3g/rb", "0/3f/3g/rc", "0/3f/3g/rd"],
+      "direction": [1, 0, 0],
+      "surface": 850,
+      "speed": 200
+    },
+    {
+      "id": "pick-conveyor",
+      "name": "Pick conveyor",
+      "parts": ["0/3f/3o/r3", "0/3f/3o/r5", "0/3f/3o/r6", "0/3f/3o/r7", "0/3f/3o/r8", "0/3f/3o/r9", "0/3f/3o/ra", "0/3f/3o/rb", "0/3f/3o/rc", "0/3f/3o/rd"],
+      "direction": [1, 0, 0],
+      "surface": 850,
+      "speed": 400
+    }
+  ],
+  "groups": [
+    {
+      "id": "j1",
+      "name": "Robot J1 turret",
+      "parts": ["0/1/4/c"],
+      "kind": "turn",
+      "axis": [0, 0, 1],
+      "origin": [-1650, 150, 800],
+      "travel": 360,
+      "modelledAt": 180,
+      "sure": "high"
+    },
+    {
+      "id": "j2",
+      "name": "Robot J2 lower arm",
+      "parts": ["0/1/4/c/n"],
+      "kind": "turn",
+      "axis": [1, 0, 0],
+      "origin": [-1540, -162, 1270],
+      "travel": 180,
+      "modelledAt": 90,
+      "on": "j1",
+      "sure": "high"
+    },
+    {
+      "id": "balancer-body",
+      "name": "J2 balancer housing",
+      "parts": ["0/1/4/c/1v"],
+      "kind": "turn",
+      "axis": [1, 0, 0],
+      "origin": [-1278, 580, 1255],
+      "travel": 20,
+      "modelledAt": 10,
+      "on": "j1",
+      "sure": "medium"
+    },
+    {
+      "id": "balancer-rod",
+      "name": "J2 balancer rod",
+      "parts": ["0/1/4/c/1v/1y"],
+      "kind": "slide",
+      "axis": [0, -0.97814, 0.20815],
+      "travel": 300,
+      "modelledAt": 150,
+      "on": "balancer-body",
+      "pinnedTo": { "group": "j2", "at": [-1290, -92, 1398] },
+      "sure": "medium"
+    },
+    {
+      "id": "j3",
+      "name": "Robot J3 upper arm",
+      "parts": ["0/1/4/c/n/t"],
+      "kind": "turn",
+      "axis": [1, 0, 0],
+      "origin": [-1540, -162, 2345],
+      "travel": 180,
+      "modelledAt": 90,
+      "on": "j2",
+      "sure": "high"
+    },
+    {
+      "id": "j5",
+      "name": "Robot J5 wrist",
+      "parts": ["0/1/4/c/n/t/z/11"],
+      "kind": "turn",
+      "axis": [1, 0, 0],
+      "origin": [-1650, -1442, 2570],
+      "travel": 240,
+      "modelledAt": 120,
+      "on": "j3",
+      "sure": "high"
+    },
+    {
+      "id": "j6",
+      "name": "Robot J6 flange + vacuum gripper",
+      "parts": ["0/1/4/c/n/t/z/11/14"],
+      "kind": "turn",
+      "axis": [0, 0, 1],
+      "origin": [-1650, -1442, 2367.5],
+      "travel": 360,
+      "modelledAt": 180,
+      "on": "j5",
+      "sure": "high"
+    },
+    {
+      "id": "separator",
+      "name": "Separator blade",
+      "parts": ["0/3f/3w/3y"],
+      "kind": "slide",
+      "axis": [0, 0, 1],
+      "travel": 70,
+      "modelledAt": 0,
+      "startsAt": 70,
+      "sure": "high"
+    },
+    {
+      "id": "pusher",
+      "name": "Pick station side pusher",
+      "parts": ["0/3f/42/46"],
+      "kind": "slide",
+      "axis": [0, 1, 0],
+      "travel": 50,
+      "modelledAt": 0,
+      "sure": "medium"
+    },
+    { "id": "carton-p", "name": "Carton at pick", "parts": ["0/3f/q7"], "kind": "carried", "on": "pick-conveyor", "sure": "high" },
+    { "id": "carton-1", "name": "Carton queue 1", "parts": ["0/3f/q8"], "kind": "carried", "on": "accum-conveyor", "sure": "high" },
+    { "id": "carton-2", "name": "Carton queue 2", "parts": ["0/3f/q9"], "kind": "carried", "on": "accum-conveyor", "sure": "high" },
+    { "id": "carton-3", "name": "Carton queue 3", "parts": ["0/3f/qa"], "kind": "carried", "on": "accum-conveyor", "sure": "high" },
+    { "id": "carton-4", "name": "Carton queue 4", "parts": ["0/3f/qb"], "kind": "carried", "on": "accum-conveyor", "sure": "high" },
+    { "id": "carton-5", "name": "Carton queue 5", "parts": ["0/3f/qc"], "kind": "carried", "on": "accum-conveyor", "sure": "high" }
+  ],
+  "stations": [
+    { "name": "Pick station", "at": [-1345, 1500, 1000.4] },
+    { "name": "Queue 1", "at": [-3325.4, 1500, 1000.4] },
+    { "name": "Queue 2", "at": [-3737.4, 1500, 1000.4] },
+    { "name": "Queue 3", "at": [-4149.4, 1500, 1000.4] },
+    { "name": "Queue 4", "at": [-4561.4, 1500, 1000.4] },
+    { "name": "Queue 5", "at": [-4973.4, 1500, 1000.4] },
+    { "name": "Pallet 1 layer 2 place", "at": [-2800, -1500, 1045.1] }
+  ],
+  "steps": [
+    {
+      "id": "pusher-in",
+      "start": { "first": true },
+      "time": 0.3,
+      "do": "move",
+      "group": "pusher",
+      "to": 20,
+      "profile": "air",
+      "why": "Square the carton at the pick place."
+    },
+    {
+      "id": "pusher-out",
+      "start": { "after": "pusher-in", "wait": 0.3 },
+      "time": 0.3,
+      "do": "move",
+      "group": "pusher",
+      "to": 0,
+      "profile": "air",
+      "why": "Free the carton before the gripper lands."
+    },
+    {
+      "id": "j1-to-pick",
+      "start": { "with": "pusher-in" },
+      "time": 1.4,
+      "do": "move",
+      "group": "j1",
+      "to": 347.27,
+      "profile": "smooth",
+      "why": "Turn the robot over the pick station."
+    },
+    {
+      "id": "j2-to-pick-above",
+      "start": { "with": "j1-to-pick" },
+      "time": 1.4,
+      "do": "move",
+      "group": "j2",
+      "to": 79.32,
+      "profile": "smooth",
+      "why": "Gripper 300 mm above the carton."
+    },
+    {
+      "id": "j3-to-pick-above",
+      "start": { "with": "j1-to-pick" },
+      "time": 1.4,
+      "do": "move",
+      "group": "j3",
+      "to": 122.62,
+      "profile": "smooth",
+      "why": "Gripper 300 mm above the carton."
+    },
+    {
+      "id": "j5-to-pick-above",
+      "start": { "with": "j1-to-pick" },
+      "time": 1.4,
+      "do": "move",
+      "group": "j5",
+      "to": 98.06,
+      "profile": "smooth",
+      "why": "Keep the gripper level."
+    },
+    {
+      "id": "j2-down-pick",
+      "start": { "after": "j1-to-pick" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j2",
+      "to": 85.26,
+      "profile": "smooth",
+      "why": "Lower the cups onto the carton top."
+    },
+    {
+      "id": "j3-down-pick",
+      "start": { "with": "j2-down-pick" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j3",
+      "to": 131.43,
+      "profile": "smooth",
+      "why": "Lower the cups onto the carton top."
+    },
+    {
+      "id": "j5-down-pick",
+      "start": { "with": "j2-down-pick" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j5",
+      "to": 83.31,
+      "profile": "smooth",
+      "why": "Keep the gripper level."
+    },
+    {
+      "id": "vacuum-on",
+      "start": { "after": "j2-down-pick" },
+      "time": 0.2,
+      "do": "pass",
+      "thing": "carton-p",
+      "to": "j6",
+      "why": "Vacuum cups grip the carton."
+    },
+    {
+      "id": "j2-up-pick",
+      "start": { "after": "vacuum-on" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j2",
+      "to": 79.32,
+      "profile": "smooth",
+      "why": "Lift the carton 300 mm."
+    },
+    {
+      "id": "j3-up-pick",
+      "start": { "with": "j2-up-pick" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j3",
+      "to": 122.62,
+      "profile": "smooth",
+      "why": "Lift the carton 300 mm."
+    },
+    {
+      "id": "j5-up-pick",
+      "start": { "with": "j2-up-pick" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j5",
+      "to": 98.06,
+      "profile": "smooth",
+      "why": "Keep the carton level."
+    },
+    {
+      "id": "separator-down",
+      "start": { "after": "j2-up-pick" },
+      "time": 0.2,
+      "do": "move",
+      "group": "separator",
+      "to": 0,
+      "profile": "air",
+      "why": "Release the next carton once the pick place is clear."
+    },
+    {
+      "id": "c1-onto-pick",
+      "start": { "after": "separator-down" },
+      "time": 0.1,
+      "do": "pass",
+      "thing": "carton-1",
+      "to": "pick-conveyor",
+      "why": "The first queued carton goes onto the pick conveyor."
+    },
+    {
+      "id": "pick-run",
+      "start": { "with": "c1-onto-pick" },
+      "time": 5,
+      "do": "run",
+      "belt": "pick-conveyor",
+      "to": "Pick station",
+      "why": "Bring the next carton to the end stop at 400 mm/s."
+    },
+    {
+      "id": "accum-run",
+      "start": { "with": "c1-onto-pick" },
+      "time": 2.1,
+      "do": "run",
+      "belt": "accum-conveyor",
+      "why": "Index the queue one place at 200 mm/s."
+    },
+    {
+      "id": "separator-up",
+      "start": { "after": "separator-down", "wait": 1.15 },
+      "time": 0.2,
+      "do": "move",
+      "group": "separator",
+      "to": 70,
+      "profile": "air",
+      "why": "Blade rises in the gap once the carton is past, holding the queue."
+    },
+    {
+      "id": "j1-to-place",
+      "start": { "after": "j2-up-pick" },
+      "time": 1.8,
+      "do": "move",
+      "group": "j1",
+      "to": 145.13,
+      "profile": "smooth",
+      "why": "Swing over pallet 1."
+    },
+    {
+      "id": "j2-to-place-above",
+      "start": { "with": "j1-to-place" },
+      "time": 1.8,
+      "do": "move",
+      "group": "j2",
+      "to": 112.41,
+      "profile": "smooth",
+      "why": "Carton 300 mm above its place on layer 2."
+    },
+    {
+      "id": "j3-to-place-above",
+      "start": { "with": "j1-to-place" },
+      "time": 1.8,
+      "do": "move",
+      "group": "j3",
+      "to": 84.73,
+      "profile": "smooth",
+      "why": "Carton 300 mm above its place on layer 2."
+    },
+    {
+      "id": "j5-to-place-above",
+      "start": { "with": "j1-to-place" },
+      "time": 1.8,
+      "do": "move",
+      "group": "j5",
+      "to": 102.86,
+      "profile": "smooth",
+      "why": "Keep the carton level."
+    },
+    {
+      "id": "j6-align",
+      "start": { "with": "j1-to-place" },
+      "time": 1.8,
+      "do": "move",
+      "group": "j6",
+      "to": 202.14,
+      "profile": "smooth",
+      "why": "Turn the carton square to the pallet."
+    },
+    {
+      "id": "j2-down-place",
+      "start": { "after": "j1-to-place" },
+      "time": 0.6,
+      "do": "move",
+      "group": "j2",
+      "to": 116.16,
+      "profile": "smooth",
+      "why": "Set the carton on layer 1."
+    },
+    {
+      "id": "j3-down-place",
+      "start": { "with": "j2-down-place" },
+      "time": 0.6,
+      "do": "move",
+      "group": "j3",
+      "to": 93.29,
+      "profile": "smooth",
+      "why": "Set the carton on layer 1."
+    },
+    {
+      "id": "j5-down-place",
+      "start": { "with": "j2-down-place" },
+      "time": 0.6,
+      "do": "move",
+      "group": "j5",
+      "to": 90.55,
+      "profile": "smooth",
+      "why": "Keep the carton level."
+    },
+    {
+      "id": "vacuum-off",
+      "start": { "after": "j2-down-place" },
+      "time": 0.2,
+      "do": "pass",
+      "thing": "carton-p",
+      "to": "ground",
+      "why": "Vacuum off: the carton stays on the stack."
+    },
+    {
+      "id": "j2-up-place",
+      "start": { "after": "vacuum-off" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j2",
+      "to": 112.41,
+      "profile": "smooth",
+      "why": "Lift the empty gripper clear."
+    },
+    {
+      "id": "j3-up-place",
+      "start": { "with": "j2-up-place" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j3",
+      "to": 84.73,
+      "profile": "smooth",
+      "why": "Lift the empty gripper clear."
+    },
+    {
+      "id": "j5-up-place",
+      "start": { "with": "j2-up-place" },
+      "time": 0.5,
+      "do": "move",
+      "group": "j5",
+      "to": 102.86,
+      "profile": "smooth",
+      "why": "Keep the gripper level."
+    },
+    {
+      "id": "j1-home",
+      "start": { "after": "j2-up-place" },
+      "time": 1.5,
+      "do": "move",
+      "group": "j1",
+      "to": 180,
+      "profile": "smooth",
+      "why": "Back to the home pose."
+    },
+    {
+      "id": "j2-home",
+      "start": { "with": "j1-home" },
+      "time": 1.5,
+      "do": "move",
+      "group": "j2",
+      "to": 90,
+      "profile": "smooth",
+      "why": "Back to the home pose."
+    },
+    {
+      "id": "j3-home",
+      "start": { "with": "j1-home" },
+      "time": 1.5,
+      "do": "move",
+      "group": "j3",
+      "to": 90,
+      "profile": "smooth",
+      "why": "Back to the home pose."
+    },
+    {
+      "id": "j5-home",
+      "start": { "with": "j1-home" },
+      "time": 1.5,
+      "do": "move",
+      "group": "j5",
+      "to": 120,
+      "profile": "smooth",
+      "why": "Back to the home pose."
+    },
+    {
+      "id": "j6-home",
+      "start": { "with": "j1-home" },
+      "time": 1.5,
+      "do": "move",
+      "group": "j6",
+      "to": 180,
+      "profile": "smooth",
+      "why": "Back to the home pose."
+    }
+  ]
+}

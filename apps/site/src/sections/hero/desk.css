@@ -1,0 +1,169 @@
+/* The picture of the desk, and the key on it. */
+.desk {
+  position: absolute;
+  right: calc(var(--side) + 0.013 * var(--desk-wide));
+  top: calc((100% - var(--desk-high)) / 2 - 8px);
+  width: var(--desk-wide);
+  height: var(--desk-high);
+}
+.desk-pair {
+  position: absolute;
+  inset: 0;
+}
+.desk-look {
+  position: absolute;
+  inset: 0;
+  & picture {
+    position: absolute;
+    inset: 0;
+  }
+  /* The mat and the small things go a little further than the picture. */
+  & .desk-layer {
+    inset: 0 -8% -6% 0;
+  }
+  & img {
+    width: 100%;
+    height: 100%;
+    object-fit: cover;
+  }
+}
+/* The same desk, drawn for the zoom (sharp-desk.ts). */
+.desk-sharp {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  .first-pin:not([data-sharp]) & {
+    visibility: hidden;
+  }
+}
+[data-sharp] :is(.desk-pair, .desk-key, .desk-say) {
+  visibility: hidden;
+}
+
+.desk-cable {
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+}
+.desk-key {
+  position: absolute;
+  pointer-events: none;
+  opacity: 0;
+  &[data-on] {
+    opacity: 1;
+  }
+}
+.desk-block,
+.desk-hole,
+.desk-cap {
+  position: absolute;
+  inset: 0;
+  background-size: 100% 100%;
+}
+.desk-cap {
+  transition: transform 0.38s linear(0, 0.32 9%, 0.72 21%, 1.02 35%, 1.075 45%, 1.05 58%, 0.995 76%, 1);
+  [data-down] & {
+    transform: translate(var(--down));
+    transition: transform 0.085s cubic-bezier(0.3, 0, 0.5, 1);
+  }
+}
+/* The pictures of the key are there from the start, so the first press shows too. */
+.desk {
+  & .desk-block {
+    background-image: url("/images/hero/block-wide-light.webp");
+  }
+  & .desk-cap {
+    background-image: url("/images/hero/cap-wide-light.webp");
+  }
+  :root[data-theme="dark"] & .desk-block {
+    background-image: url("/images/hero/block-wide-dark.webp");
+  }
+  :root[data-theme="dark"] & .desk-cap {
+    background-image: url("/images/hero/cap-wide-dark.webp");
+  }
+}
+/* Until the page's own code is there (key.ts), the styles alone move the cap. */
+:root:not([data-started]) .desk:has(.desk-hit:active) {
+  & .desk-key {
+    opacity: 1;
+  }
+  & .desk-cap {
+    transform: translate(var(--down));
+  }
+}
+/* The place to press, over the key in the picture. */
+.desk-hit {
+  position: absolute;
+  z-index: 3;
+  border-radius: 22px;
+  touch-action: manipulation;
+  &:focus-visible {
+    outline-offset: 6px;
+    border-radius: 22px;
+  }
+}
+.desk-say {
+  position: absolute;
+  z-index: 2;
+  width: 0;
+  pointer-events: none;
+  font-size: 15px;
+  font-weight: 500;
+  letter-spacing: calc(-0.01em * var(--snug));
+  white-space: nowrap;
+  & span {
+    position: absolute;
+    left: 0;
+    top: 6px;
+    translate: -50% 0;
+  }
+}
+/* While the machine runs these words are longer, and make room for the pill beside them (sections/corner). */
+@media (min-width: 761px) {
+  .desk:has(.desk-hit[aria-pressed="true"]) .desk-say {
+    margin-left: calc(-1 * var(--give, 0px));
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .desk {
+    position: relative;
+    right: auto;
+    top: auto;
+    height: auto;
+    width: 100%;
+    aspect-ratio: 1;
+    margin-top: 8px;
+  }
+  .desk-things {
+    display: none;
+  }
+  .desk-say {
+    & span {
+      translate: 0 0;
+    }
+  }
+  .desk {
+    & .desk-block {
+      background-image: url("/images/hero/block-phone-light.webp");
+    }
+    & .desk-cap {
+      background-image: url("/images/hero/cap-phone-light.webp");
+    }
+    :root[data-theme="dark"] & .desk-block {
+      background-image: url("/images/hero/block-phone-dark.webp");
+    }
+    :root[data-theme="dark"] & .desk-cap {
+      background-image: url("/images/hero/cap-phone-dark.webp");
+    }
+  }
+}
+/* With no script nothing runs at a press. */
+@media (scripting: none) {
+  .desk-say,
+  .desk-hit,
+  .hand {
+    display: none;
+  }
+}

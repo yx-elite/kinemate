@@ -1,0 +1,173 @@
+/* The opening. One clock runs through all of it: the logo draws itself (0 to 1.8 s), then it goes to the bar while the page comes up. `data-opening` is there
+   while it plays, `data-far` when the page is already further down, and `data-moves` until the title's word has come to its place. */
+.open-word {
+  display: inline-flex;
+  & span {
+    display: inline-block;
+  }
+}
+.open-grid {
+  opacity: 0;
+}
+.open-key {
+  transform-box: fill-box;
+  transform-origin: center;
+}
+.open-cover {
+  display: none;
+  position: fixed;
+  inset: 0;
+  z-index: 19;
+  background: var(--page);
+}
+
+[data-opening] {
+  --out: 1.822s;
+  /* The logo in the middle: how wide it stands with its name, how much bigger, and the middle of the bar. */
+  --wide: 129.5px;
+  --big: 4;
+  --bar-middle: 34px;
+  & :is(.top, .skip) {
+    pointer-events: none;
+  }
+  & .open-cover {
+    display: block;
+    animation: open-goes 0.536s cubic-bezier(0.37, 0, 0.63, 1) var(--out) both;
+  }
+  /* While it fades, what is under it is in sight, and takes a press. */
+  &[data-opening="out"] .open-cover {
+    pointer-events: none;
+  }
+  & .top {
+    & > .brand {
+      animation: open-brand 0.67s cubic-bezier(0.6, 0, 0.2, 1) var(--out) both;
+    }
+    & > :not(.brand) {
+      animation: open-comes 0.536s cubic-bezier(0.37, 0, 0.63, 1) 2.037s both;
+    }
+  }
+  & .brand svg {
+    animation: open-mark 0.67s cubic-bezier(0.22, 1, 0.36, 1) 0.75s both;
+  }
+  & .open-grid {
+    animation: open-grid 1.206s linear both;
+  }
+  & .open-handles {
+    animation: open-comes 0.268s linear both;
+  }
+  & .open-curve {
+    stroke-dasharray: 100 120;
+    animation: open-draw 0.75s cubic-bezier(0.37, 0, 0.63, 1) 0.08s both;
+  }
+  & .open-key {
+    animation: open-pop 0.402s cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+  & .open-last {
+    animation-delay: 0.616s;
+  }
+  & .open-word {
+    overflow: clip;
+    overflow-clip-margin: 1px;
+    & span {
+      animation: open-letter 0.563s cubic-bezier(0.22, 1, 0.36, 1) calc(0.884s + var(--i) * 0.056s) both;
+    }
+  }
+  /* The first view comes up with the bar: its words one after the other, then the desk. */
+  &:not([data-far]) {
+    & .hero-words > * {
+      animation: open-rises 0.429s cubic-bezier(0.22, 1, 0.36, 1) 2.144s both;
+      --rises: 18px;
+    }
+    & .hero-words > h1 {
+      animation-name: open-comes;
+    }
+    & .hero-words > :nth-child(2) {
+      animation-delay: 2.184s;
+    }
+    & .hero-words > :nth-child(3) {
+      animation-delay: 2.224s;
+    }
+    & .hero-words > :nth-child(4) {
+      animation-delay: 2.265s;
+    }
+    & .desk {
+      animation: open-rises 0.67s cubic-bezier(0.22, 1, 0.36, 1) 1.876s both;
+      --rises: 26px;
+    }
+  }
+}
+/* Further down only the page itself comes up. */
+[data-far] .open-cover {
+  animation-duration: 0.456s;
+  animation-delay: 2.09s;
+}
+/* The title stands still. Only its word "moving." comes to its place, once, as a machine's slide does. It may end after the opening. */
+[data-moves] .hero-word {
+  animation:
+    open-slide 0.831s var(--fluid) 2.211s both,
+    open-comes 0.134s linear 2.211s both;
+}
+@media (max-width: 760px) {
+  [data-opening] {
+    --big: 2.4;
+    --bar-middle: 30px;
+  }
+}
+
+@keyframes open-goes {
+  to {
+    opacity: 0;
+  }
+}
+@keyframes open-comes {
+  from {
+    opacity: 0;
+  }
+}
+@keyframes open-rises {
+  from {
+    opacity: 0;
+    translate: 0 var(--rises);
+  }
+}
+@keyframes open-slide {
+  from {
+    transform: translateX(-0.5em);
+  }
+}
+@keyframes open-brand {
+  from {
+    transform: translate(calc(50vw - var(--side) - 50%), calc(50svh - var(--bar-middle))) scale(var(--big));
+  }
+}
+@keyframes open-mark {
+  from {
+    transform: translateX(calc((var(--wide) - 26px) / 2)) scale(1.5);
+  }
+}
+@keyframes open-grid {
+  0%,
+  100% {
+    opacity: 0;
+  }
+  20%,
+  62% {
+    opacity: 1;
+  }
+}
+@keyframes open-draw {
+  from {
+    stroke-dashoffset: 101;
+  }
+}
+@keyframes open-pop {
+  from {
+    transform: scale(0);
+  }
+}
+@keyframes open-letter {
+  from {
+    transform: translateY(110%);
+    opacity: 0;
+  }
+}

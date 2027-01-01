@@ -1,0 +1,49 @@
+/* A 3 px line, 4 px in from the edge, hidden at rest. */
+[data-bar] {
+  scrollbar-width: none;
+  &::-webkit-scrollbar,
+  & body::-webkit-scrollbar {
+    display: none;
+  }
+}
+.page-bar {
+  display: none;
+  position: fixed;
+  z-index: 30;
+  inset: 0 0 0 auto;
+  width: 12px;
+  padding: 4px 0;
+  opacity: 0;
+  transition: opacity 0.4s;
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+  [data-bar] & {
+    display: block;
+  }
+  &:is([data-on], :hover, [data-drags]) {
+    opacity: 1;
+    transition-duration: 0.1s;
+  }
+  & i {
+    position: relative;
+    display: block;
+    will-change: transform;
+    &::after {
+      content: "";
+      position: absolute;
+      inset: 0 4px 0 5px;
+      border-radius: 2px;
+      background: var(--km-muted);
+      opacity: 0.55;
+      transition: opacity 0.15s;
+    }
+  }
+  &:is(:hover, [data-drags]) i::after {
+    opacity: 1;
+  }
+  /* Over the film it is light, as the top bar is. */
+  &[data-over] i::after {
+    background: var(--on-film);
+  }
+}
