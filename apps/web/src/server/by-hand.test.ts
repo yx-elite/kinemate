@@ -25,7 +25,7 @@ it("counts what somebody changed besides Kinora", () => {
 it("counts neither her changes, nor a proposal you accepted, nor an approval", () => {
   const made = { ...step!, time: 0.1, by: "kinora" as const };
   expect(editsByHand(was, at([made]), kinoras(0.1), [])).toBe(0);
-  expect(editsByHand({ ...was, motion: null }, was, [], [proposal])).toBe(0);
+  expect(editsByHand({ ...was, motion: null }, was, [], [{ proposal }])).toBe(0);
   expect(editsByHand(was, at([{ ...step!, approved: { by: "Engineer A", at: "2026-12-30T10:00:00.000Z" } }]), [], [])).toBe(0);
   // What you changed on top of hers counts.
   expect(editsByHand(was, at([{ ...made, time: 3, by: "you" }]), kinoras(0.1), [])).toBe(1);

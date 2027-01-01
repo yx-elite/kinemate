@@ -2,6 +2,7 @@ export * from "./ai-run.ts";
 export * from "./answers.ts";
 export * from "./cache.ts";
 export * from "./commands.ts";
+export * from "./cycle-id.ts";
 export * from "./cycles.ts";
 export * from "./film-hiding.ts";
 export * from "./keep-work.ts";

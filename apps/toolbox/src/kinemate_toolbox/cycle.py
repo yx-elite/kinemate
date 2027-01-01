@@ -179,17 +179,34 @@ def _read(path: Path, shape: str | None = None) -> Any:
     return data
 
 
-def _newest_proposal(folder: Path) -> dict[str, Any] | None:
-    """The module's newest saved proposal, by its number."""
+FIRST_CYCLE = "c1"
+"""The cycle a module starts with, as `FIRST_CYCLE` in packages/schema."""
+
+
+def _cycle_of(saved: dict[str, Any] | None, id: str) -> dict[str, Any] | None:
+    """Cycle `id` of a motion.json as a motion of its own, as `cycleOf` in packages/schema gives
+    it: what moves is shared by all of them."""
+    if id == FIRST_CYCLE and (saved is None or saved["format"] == 1):
+        return saved
+    found = next((one for one in (saved or {}).get("cycles", []) if one["id"] == id), None)
+    if saved is None or found is None:
+        raise CycleError("The engineer deleted the cycle this chat is about. Tell them, and stop.")
+    own = {key: found[key] for key in ("fromProposal", "steps", "target") if key in found}
+    return {key: saved[key] for key in ("belts", "groups", "stations")} | {"format": 1} | own
+
+
+def _newest_proposal(folder: Path, cycle: str) -> dict[str, Any] | None:
+    """The module's newest saved proposal for `cycle`, by its number."""
     numbered = [
         (int(found.name[1:]), found)
         for found in (folder.iterdir() if folder.is_dir() else [])
         if re.fullmatch(r"p\d{3,}", found.name) and (found / "proposal.json").is_file()
     ]
-    if not numbered:
-        return None
-    _, newest = max(numbered)
-    return {"id": newest.name, **_read(newest / "proposal.json")}
+    for _, found in sorted(numbered, reverse=True):
+        proposal = _read(found / "proposal.json")
+        if proposal.get("cycle", FIRST_CYCLE) == cycle:
+            return {"id": found.name, **proposal}
+    return None
 
 
 def _current(request: dict[str, Any]) -> dict[str, Any]:
@@ -202,7 +219,7 @@ def _current(request: dict[str, Any]) -> dict[str, Any]:
     if machine is None:
         return current
     motion = machine.get("motion", {}) if isinstance(machine, dict) else {}
-    fits = motion is None or shape_problem("MotionFile", motion) is None
+    fits = motion is None or shape_problem("SavedMotion", motion) is None
     return current if fits else {}
 
 
@@ -232,6 +249,36 @@ def things_in(found: dict[str, Any]) -> dict[str, dict[str, Any]]:
     return things
 
 
+def _moves(step: dict[str, Any]) -> list[str]:
+    """Everything a step names that moves: its own thing, and who a pass hands it to."""
+    return [step[key] for key in (*OWNER.values(), "to") if isinstance(step.get(key), str)]
+
+
+def _moving(things: dict[str, dict[str, Any]], steps: list[dict[str, Any]]) -> set[str]:
+    """The ids of all that `steps` move, to the end of each chain: what rides on it or is mounted on
+    it, a pulley its belt turns, what it is pinned to, and all a lift can take, as `neededBy` in
+    packages/schema follows them."""
+    moving = {id for step in steps for id in _moves(step)} & set(things)
+    while True:
+        takes = any("carries" in things[id] for id in moving)
+        pins = {things[id]["pinnedTo"]["group"] for id in moving if "pinnedTo" in things[id]}
+        more = {
+            id
+            for id, thing in things.items()
+            if (takes and _kind(thing) == "carried")
+            or thing.get("on") in moving
+            or thing.get("pinnedTo", {}).get("group") in moving
+            or thing.get("drivenBy", {}).get("belt") in moving
+        } | (pins & set(things))
+        if more <= moving:
+            return moving
+        moving |= more
+
+
+def _within(part: str, other: str) -> bool:
+    return part == other or part.startswith(f"{other}/")
+
+
 @dataclass
 class Cycle:
     """The cycle as the engineer sees it now: the saved motion, if any, and the draft to edit."""
@@ -244,6 +291,8 @@ class Cycle:
     allowances: dict[str, dict[str, Any]] = field(default_factory=dict)
     """The changes to approved steps the engineer allowed in this run, by step name: each
     `{"change", "at"}`, with the time of the approval they saw."""
+    others: list[list[dict[str, Any]]] = field(default_factory=list)
+    """The steps of each other cycle of the machine, which move the same belts and groups."""
 
     @property
     def approved(self) -> dict[str, dict[str, Any]]:
@@ -295,6 +344,25 @@ class Cycle:
             ):
                 found.append({"id": id, "at": at})
         return found
+
+    def sharing_problems(self, proposal: dict[str, Any]) -> list[str]:
+        """What of `proposal` breaks another cycle: a belt, a group or a carried thing that moves in
+        it and is another kind now, or whose parts move under another id. One that is only left
+        out stays, as `keepNeeded` in packages/schema keeps it."""
+        was, now = things_in(self.saved) if self.saved else {}, things_in(proposal)
+        taken = [part for thing in now.values() for part in thing.get("parts", [])]
+        moved = {id for steps in self.others for id in _moving(was, steps)}
+        problems: list[str] = []
+        for id in sorted(moved):
+            thing, other = was[id], now.get(id)
+            named = f'"{id}" ({thing["name"]}) also moves in another cycle of this machine.'
+            if other is not None and _kind(other) != _kind(thing):
+                problems.append(f"{named} It must stay a {_kind(thing)}.")
+            elif other is None and any(
+                _within(a, b) or _within(b, a) for a in thing.get("parts", []) for b in taken
+            ):
+                problems.append(f"{named} Keep its id for its parts.")
+        return problems
 
     def summary(self) -> dict[str, Any]:
         """What the cycle tool tells Kinora."""
@@ -458,22 +526,25 @@ def read_cycle(request: dict[str, Any], allowances: dict[str, dict[str, Any]]) -
     current = _current(request)
     # A switch to another STEP file that isn't in the module's own files yet holds the motion.
     held = current.get("machine")
-    saved = held["motion"] if held else _read(Path(request["motion"]), "MotionFile")
-    newest = _newest_proposal(Path(request["proposals"]))
+    file = held["motion"] if held else _read(Path(request["motion"]), "SavedMotion")
+    here = request.get("cycle", FIRST_CYCLE)
+    saved = _cycle_of(file, here)
+    others = [one["steps"] for one in (file or {}).get("cycles", []) if one["id"] != here]
+    newest = _newest_proposal(Path(request["proposals"]), here)
     # This run's own hand-in, which the helper may not have saved into the module yet.
     own = _read(Path(request["proposal"]))
     if own is not None and (newest is None or own != newest["proposal"]):
-        return Cycle(saved, own, True, allowances)
+        return Cycle(saved, own, True, allowances, others)
     if (
         newest is not None
         and _is_draft(newest, current)
         and (saved is None or saved.get("fromProposal") != newest["id"])
     ):
-        return Cycle(saved, newest["proposal"], True, allowances)
+        return Cycle(saved, newest["proposal"], True, allowances, others)
     if saved is not None:
         draft = {key: saved[key] for key in ("belts", "groups", "stations")}
         draft["cycle"] = [_cycle_step(found) for found in saved["steps"]]
-        return Cycle(saved, draft, False, allowances)
+        return Cycle(saved, draft, False, allowances, others)
     return Cycle(None, None, False, allowances)
 
 

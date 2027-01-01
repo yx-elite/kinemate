@@ -3,7 +3,7 @@ import { copyFile, link, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
-import { cyclesOf, type Checkpoint, LookFile, PlacementFile, ProposalFile, SavedMotion } from "@kinemate/schema";
+import { type Checkpoint, cycleOfProposal, draftsAt, keptDrafts, LookFile, PlacementFile, ProposalFile, SavedMotion } from "@kinemate/schema";
 import { chatFiles } from "./chats.ts";
 import { CheckpointGoneError, NoSourceRevisionError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
@@ -12,7 +12,7 @@ import { formatJson, writeFileSafely } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { type Machine, readMachine } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
-import { newestProposal, readNewestProposal, saveProposal } from "./proposals.ts";
+import { newestProposal, saveProposal, waitingProposals } from "./proposals.ts";
 import { currentRevision, showRevision } from "./revisions.ts";
 
 const [zip, unzip] = [promisify(gzip), promisify(gunzip)];
@@ -36,7 +36,7 @@ type Named = { machine: Machine; point: Checkpoint; texts: Map<string, string> }
 
 /** The machine as it is now, for anyone to compare with a checkpoint. Nothing is written. */
 export async function checkpointNow(root: string, moduleId: string): Promise<Named> {
-  const [revision, machine, newest] = await Promise.all([currentRevision(root, moduleId), readMachine(modulePaths(root, moduleId)), readNewestProposal(root, moduleId)]);
+  const [revision, machine] = await Promise.all([currentRevision(root, moduleId), readMachine(modulePaths(root, moduleId))]);
   if (!revision) throw new NoSourceRevisionError();
   const texts = new Map<string, string>();
   const named = (data: unknown) => {
@@ -46,8 +46,8 @@ export async function checkpointNow(root: string, moduleId: string): Promise<Nam
     return hash;
   };
   const { motion, look, placement } = machine;
-  const draft = newest && !newest.past && !cyclesOf(motion).some(({ fromProposal }) => fromProposal === newest.id) ? (newest.copyOf ?? newest.id) : undefined;
-  return { machine, point: { revision, ...(motion && { motion: named(motion) }), look: named(look), placement: named(placement), ...(draft && { draft }) }, texts };
+  const drafts = Object.fromEntries((await waitingProposals(root, moduleId, motion)).map((proposal) => [cycleOfProposal(proposal), proposal.copyOf ?? proposal.id]));
+  return { machine, point: { revision, ...(motion && { motion: named(motion) }), look: named(look), placement: named(placement), ...keptDrafts(drafts) }, texts };
 }
 
 /**
@@ -99,13 +99,16 @@ export async function shareCheckpoints(from: ChatRef, to: ChatRef, checkpoints: 
 /**
  * Puts the module back on `machine`, which `point` names, in one step and for its builder. `mark` becomes the module's
  * last switch, so what a page or a run made on the machine from before is refused. The proposals so far are no draft any more,
- * but the one that waited at `point` waits again, as a new copy: which proposal waits goes by the newest number.
+ * but those that waited at `point`, one at most in each cycle, wait again, as new copies: which proposal waits goes by the newest number.
  */
 export async function switchToCheckpoint(held: HeldLock, point: Checkpoint, machine: Machine, mark: string): Promise<void> {
   const paths = modulePaths(held.root, held.moduleId);
   const pastProposal = await newestProposal(paths);
-  const draft = point.draft && (await readJson(paths.proposal(point.draft).file, ProposalFile));
-  // Saved before the switch: until then its mark isn't the module's, so the copy counts for nothing (see `standing` in proposals.ts).
-  if (draft) await saveProposal(held, { ...draft, mark, copyOf: point.draft });
+  const drafts = Object.values(draftsAt(point));
+  // Saved before the switch: until then its mark isn't the module's, so a copy counts for nothing (see `standing` in proposals.ts).
+  for (const copyOf of drafts) {
+    const draft = await readJson(paths.proposal(copyOf).file, ProposalFile);
+    if (draft) await saveProposal(held, { ...draft, mark, copyOf });
+  }
   await showRevision(held, point.revision, { machine, pastProposal, mark });
 }

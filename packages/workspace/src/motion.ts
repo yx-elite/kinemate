@@ -1,4 +1,4 @@
-import { applyChanges, changeCycles, type Cycle, cycleOf, type CyclesChange, cyclesOf, EMPTY_MOTION, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, SavedMotion } from "@kinemate/schema";
+import { applyChanges, changeCycles, type Cycle, cycleOf, cycleOfProposal, type CyclesChange, cyclesOf, EMPTY_MOTION, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, SavedMotion } from "@kinemate/schema";
 import { asIs } from "@kinemate/words";
 import { CycleNotFoundError, ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
@@ -67,14 +67,15 @@ export const saveMotion = (held: HeldLock, motion: MotionFile, on: MadeOn = {}):
 /**
  * Accepts everything proposal `id` found: its belts, groups and stations, and its cycle, saved in
  * the module's motion.json (`mergeProposal`). Steps it left as they were stay yours, and approved
- * steps hold. Gives the saved motion. Fails with `ModuleSwitchedError` when it is no draft any more: it may name
+ * steps hold. It goes into the cycle it was made for. Gives that cycle as it was saved. Fails with `ModuleSwitchedError` when it is no draft any more: it may name
  * parts of another STEP file. Fails as `changeCycle` does too.
  */
-export async function acceptProposal(held: HeldLock, id: string, on: MadeOn = {}): Promise<MotionFile> {
+export async function acceptProposal(held: HeldLock, id: string, { madeOn }: Pick<MadeOn, "madeOn"> = {}): Promise<MotionFile> {
   const found = await readJson(modulePaths(held.root, held.moduleId).proposal(id).file, ProposalFile);
   if (!found) throw new ProposalNotFoundError(id);
   if ((await pastProposals(held.root, held.moduleId))({ ...found, id })) throw new ModuleSwitchedError();
-  return changeCycle(held, on, (_, saved) => mergeInCycle(saved, on.cycle, id, found.proposal));
+  const cycle = cycleOfProposal(found);
+  return changeCycle(held, { cycle, madeOn }, (_, saved) => mergeInCycle(saved, cycle, id, found.proposal));
 }
 
 /**
@@ -83,11 +84,20 @@ export async function acceptProposal(held: HeldLock, id: string, on: MadeOn = {}
  * first draft. Refuses them, saving nothing, when the result doesn't fit together, such as steps
  * that wait in a loop (see `changeCycle`).
  */
-export const changeMotion = (held: HeldLock, changes: readonly MotionChange[], on: MadeOn = {}): Promise<MotionFile> =>
-  changeCycle(held, on, (motion) => {
-    try {
-      return applyChanges(motion ?? EMPTY_MOTION, changes);
-    } catch (failure) {
-      throw new MotionChangeError(asIs((failure as Error).message));
-    }
-  });
+export const changeMotion = (held: HeldLock, changes: readonly MotionChange[], on: MadeOn = {}): Promise<MotionFile> => changeCycle(held, on, (motion) => changed(motion, changes));
+
+function changed(motion: MotionFile | null, changes: readonly MotionChange[]): MotionFile {
+  try {
+    return applyChanges(motion ?? EMPTY_MOTION, changes);
+  } catch (failure) {
+    throw new MotionChangeError(asIs((failure as Error).message));
+  }
+}
+
+/** Makes the changes of each cycle in `all`, by its id, in one write: all of them or none. Gives the whole motion.json as it is then. Fails as `changeMotion` does. */
+export async function changeMotions(held: HeldLock, all: ReadonlyMap<string, readonly MotionChange[]>): Promise<SavedMotion | null> {
+  const saved = await readCycles(held.root, held.moduleId);
+  const changes = [...all].filter(([, changes]) => changes.length > 0);
+  if (changes.length === 0) return saved;
+  return write(held, changes.reduce<SavedMotion | null>((file, [cycle, changes]) => putCycle(file, cycle, changed(cycleIn(file, cycle), changes)), saved)!);
+}

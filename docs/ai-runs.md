@@ -244,6 +244,20 @@ still knows what it looked at, what the tool box answered, and why it decided wh
   group and station. Its cycle is left out: the timeline says what plays now. Asked to find what
   moves again, Kinora checks it against the part list and hands in a whole new proposal.
 
+**A machine with several cycles** (see "Several cycles" in [motion.md](motion.md)). A turn is about one cycle: the one that was open as you
+sent the message (`cycle` of `POST ai/runs`, or the main one). Its `turn` event keeps it, unless it is the cycle a module
+starts with. One chat may go through several cycles, a turn in each.
+
+- **What Kinora is told.** Before the timeline comes a short list of the other cycles (`cyclesText`): their names, how long they
+  take and what they use (`neededBy`), also what rides along. It says that all of them share what moves. A machine with one cycle gets no such text.
+- **What she sees and changes.** The tool box gets the cycle in `request.json`, takes it out of `motion.json` (`_cycle_of` in `cycle.py`),
+  and looks only at proposals for it. The `check`, the steps, the approvals and the changes are all of that cycle.
+- **What she can't break.** A proposal that gives the parts of a belt or a group another id or kind is refused while it moves in another
+  cycle, by a step or along with something else, and Kinora is told which one (`sharing_problems`). One that only leaves it out is fine: it stays.
+- **Undo** takes each change back in the cycle it was made in, whichever one is open, and **Undo all** does so in one write. It is refused
+  once such a cycle is removed.
+- **While she works on a cycle** it can't be removed.
+
 **When the session can't go on** (its file is gone, it was kept on another computer, the new model
 refuses it, or anything else fails before Claude does anything), the run starts a new session from
 the chat so far, at once and without an error. The runner holds back the try's events until Claude
@@ -435,7 +449,7 @@ the chat, "Rewound to 2:41 PM", with **Undo rewind**, which brings back what was
 it. Once you send the next message, the line gets small and quiet.
 
 **What goes back** is the motion with its approvals, the look with the tours, and the placement. A draft of
-Kinora's that waited then waits again. The STEP file never changes: once the module is on another one, the menu says so and both
+Kinora's that waited then waits again, in each cycle that had one (`draft` and `drafts` in `Checkpoint`). The STEP file never changes: once the module is on another one, the menu says so and both
 choices are off. No saved version is added, but for the one case below.
 
 **The rewind points.** Before each turn starts, the helper keeps the machine beside the chat (`saveCheckpoint`; see

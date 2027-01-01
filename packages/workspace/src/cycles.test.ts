@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { CurrentFile, type CyclesFile, cycleOf, motionStamp, type MotionChange } from "@kinemate/schema";
+import { CurrentFile, type CyclesFile, cycleOf, forCycle, motionStamp, type MotionChange } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addFullModule } from "../test/full-module.ts";
 import { cyclesIn, saveThreeCycles } from "../test/three-cycles.ts";
-import { readCheckpoint, saveCheckpoint, switchToCheckpoint } from "./checkpoints.ts";
+import { checkpointNow, readCheckpoint, saveCheckpoint, switchToCheckpoint } from "./checkpoints.ts";
 import { createWorkspace } from "./create-workspace.ts";
 import { CycleNotFoundError, MotionChangedError, MotionChangeError } from "./errors.ts";
 import type { HeldLock } from "./lock/lock.ts";
@@ -14,6 +14,7 @@ import { readMachine } from "./machine.ts";
 import { acceptProposal, changeMotion, readCycles, readMotion, saveMotion } from "./motion.ts";
 import { modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
+import { readNewestProposal, saveProposal } from "./proposals.ts";
 import { showRevision } from "./revisions.ts";
 import { tempFolder, useTempHome } from "./test-helpers.ts";
 import { deleteVersion, restoreVersion, saveVersion, setVersionNote, updateRevision } from "./versions.ts";
@@ -37,6 +38,8 @@ beforeEach(async () => {
   held = await takeLock(root, "infeed");
 });
 
+/** Hands in what p001 found as a proposal for `cycle`, and gives its id. */
+const forAnother = async (cycle: string) => saveProposal(held, { ...JSON.parse(await readFile(files().proposal("p001").file, "utf8")), ...forCycle(cycle) });
 const target: MotionChange[] = [{ change: "target", target: 4 }];
 const both = (id: string) => ({ cycle: id, madeOn: motionStamp(cycleOf(three, id)!) });
 
@@ -45,7 +48,7 @@ describe("a change of one cycle", () => {
     ["a change on the timeline", (cycle) => changeMotion(held, target, both(cycle))],
     ["one of Kinora's, on the file as it is", (cycle) => changeMotion(held, target, { cycle })],
     ["a whole motion", (cycle) => saveMotion(held, { ...cycleOf(three, cycle)!, steps: [] }, both(cycle))],
-    ["a proposal", async (cycle) => { await saveMotion(held, { ...cycleOf(three, cycle)!, steps: [], target: 5 }, { cycle }); await acceptProposal(held, "p001", { cycle }); }],
+    ["a proposal", async (cycle) => { await saveMotion(held, { ...cycleOf(three, cycle)!, steps: [], target: 5 }, { cycle }); await acceptProposal(held, cycle === "c1" ? "p001" : await forAnother(cycle)); }],
   ];
   for (const [name, way] of ways)
     it.each(["c1", "c2", "c3"])(`leaves the other two as they are: ${name} of %s`, async (cycle) => {
@@ -116,6 +119,18 @@ describe("the whole machine", () => {
     expect(await cyclesIn(files().motion)).toEqual(was);
     await updateRevision(held, "rev02", (machine) => machine);
     expect(await cyclesIn(files().motion)).toEqual(was);
+  });
+
+  it("lets the drafts that waited in two cycles wait again, each in its own", async () => {
+    const chat = { workspaceId: randomUUID(), moduleId: "infeed", id: randomUUID() };
+    const [second, third] = [await forAnother("c2"), await forAnother("c3")];
+    const point = await saveCheckpoint(held, chat);
+    expect(point).toMatchObject({ drafts: { c2: second, c3: third } });
+    expect(point).not.toHaveProperty("draft");
+    await acceptProposal(held, second);
+    await switchToCheckpoint(held, point, await readCheckpoint(chat, point), "mark");
+    expect((await checkpointNow(root, "infeed")).point).toEqual(point);
+    expect(await readNewestProposal(root, "infeed", "c2")).toMatchObject({ cycle: "c2", copyOf: second });
   });
 
   it("keeps them when it stopped halfway: the file that holds all of it has them, in format 2", async () => {

@@ -399,7 +399,7 @@ def _cell_server(
         step.pop("approved", None)
         if step["id"] == approved:
             step["approved"] = APPROVED
-    assert shape_problem("MotionFile", motion) is None
+    assert shape_problem("SavedMotion", motion) is None
     write_json(folder / "motion.json", motion)
     return server
 
@@ -495,6 +495,95 @@ def test_the_engineer_is_asked_when_the_rest_of_the_cycle_can_change_to_fit(
     mend(whole)
     _text(call(server, "submit_proposal", proposal=whole))
     assert _handed_in(tmp_path)["allowed"] == [{"id": step, "at": APPROVED["at"]}]
+
+
+def _second_cycle(folder: Path) -> dict[str, Any]:
+    """Gives the module of `_server` a second cycle, c2, with one slower step, and gives it."""
+    motion = json.loads((folder / "motion.json").read_text(encoding="utf-8"))
+    shared = {key: motion[key] for key in ("belts", "groups", "stations")}
+    first = {"id": "c1", "fromProposal": "p001", "steps": motion["steps"]}
+    second = {"id": "c2", "name": "Reject", "steps": [motion["steps"][0] | {"time": 9}]}
+    write_json(folder / "motion.json", {"format": 2, **shared, "cycles": [first, second]})
+    return second
+
+
+def test_a_run_reads_and_changes_only_the_cycle_it_is_about(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    # A draft for the first cycle waits. It is none of the second one's.
+    first = _server(conveyor, tmp_path, waiting=True)
+    second = _server(conveyor, tmp_path / "other", cycle="c2")
+    for folder in (tmp_path, tmp_path / "other"):
+        _second_cycle(folder)
+    seen = json.loads(_text(call(second, "cycle")))
+    assert [step["time"] for step in seen["steps"]] == [9]
+    assert seen["cycle"] == "Saved by the engineer"
+    assert (
+        json.loads(_text(call(first, "cycle")))["cycle"] == "Your draft, waiting for the engineer"
+    )
+    taken = _takes_changes(tmp_path / "other" / "questions")
+    call(second, "change_steps", changes=[{"step": "s1", "time": 8, "why": "Faster."}])
+    assert [found["step"]["time"] for found in taken[0]["steps"]] == [8]
+
+
+def test_a_draft_waits_only_in_the_cycle_it_is_for(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, waiting=True, cycle="c2")
+    _second_cycle(tmp_path)
+    assert json.loads(_text(call(server, "cycle")))["cycle"] == "Saved by the engineer"
+    draft = tmp_path / "proposals" / "p002" / "proposal.json"
+    write_json(draft, json.loads(draft.read_text(encoding="utf-8")) | {"cycle": "c2"})
+    assert (
+        json.loads(_text(call(server, "cycle")))["cycle"] == "Your draft, waiting for the engineer"
+    )
+
+
+def test_a_proposal_keeps_what_another_cycle_moves(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path)
+    _second_cycle(tmp_path)
+    proposal = _proposal(conveyor[1])
+    belt = proposal["belts"][0]["id"]
+    text = json.dumps(proposal).replace(f'"{belt}"', '"another"')
+    refused = error(server, "submit_proposal", proposal=json.loads(text))
+    assert f'"{belt}"' in refused and "Keep its id for its parts." in refused
+    assert not call(server, "submit_proposal", proposal=proposal).is_error
+
+
+def test_a_proposal_keeps_what_moves_along_in_another_cycle() -> None:
+    def thing(id: str, kind: str, **more: Any) -> dict[str, Any]:
+        return {"id": id, "name": id, "kind": kind, "parts": [f"M/{id}"]} | more
+
+    belts = [{"id": "belt", "name": "belt", "parts": ["M/belt"]}]
+    groups = [
+        thing("pallet", "carried", on="belt"),
+        thing("part", "carried", on="pallet"),
+        thing("pulley", "turn", drivenBy={"belt": "belt", "diameter": 60}),
+        thing("arm", "turn"),
+        thing("jaw", "slide", on="arm", carries={"from": 0}),
+    ]
+    saved = {"belts": belts, "groups": groups}
+
+    def told(steps: list[dict[str, Any]]) -> list[str]:
+        """The things a proposal that gives every part another id must keep for a cycle."""
+        renamed = [found | {"id": f"new-{found['id']}"} for found in (*belts, *groups)]
+        problems = Cycle(saved, None, False, {}, [steps]).sharing_problems(
+            {"belts": [], "groups": renamed}
+        )
+        return [problem.split('"')[1] for problem in problems]
+
+    assert told([{"do": "run", "belt": "belt"}]) == ["belt", "pallet", "part", "pulley"]
+    assert told([{"do": "move", "group": "arm"}]) == ["arm", "jaw", "pallet", "part"]
+    assert told([{"do": "move", "group": "pallet"}]) == ["pallet", "part"]
+
+
+def test_a_run_about_a_deleted_cycle_says_so(
+    conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
+) -> None:
+    server = _server(conveyor, tmp_path, cycle="c2")
+    assert "deleted the cycle" in error(server, "cycle")
 
 
 def test_while_a_draft_waits_step_edits_go_into_it(

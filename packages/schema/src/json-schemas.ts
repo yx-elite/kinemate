@@ -2,12 +2,12 @@ import path from "node:path";
 import { z } from "zod";
 import { ApprovedAsk, Proposal, ToolboxAnswer, ToolboxChange, ToolboxRequest } from "./ai-run.ts";
 import { PartsFile, TreeFile } from "./cache.ts";
+import { SavedMotion } from "./cycles.ts";
 import { CameraLine, SuggestedTour, SuggestedViews } from "./look.ts";
-import { MotionFile } from "./motion.ts";
 import { PiecesFile, WorkerMessage, WorkerRequest } from "./worker.ts";
 
 /** The shapes Python checks files and messages against. Each gets a JSON Schema copy in json/<name>.schema.json. */
-const SHARED = { TreeFile, PartsFile, WorkerRequest, WorkerMessage, PiecesFile, ToolboxRequest, ApprovedAsk, ToolboxAnswer, ToolboxChange, Proposal, MotionFile, SuggestedViews, SuggestedTour, CameraLine };
+const SHARED = { TreeFile, PartsFile, WorkerRequest, WorkerMessage, PiecesFile, ToolboxRequest, ApprovedAsk, ToolboxAnswer, ToolboxChange, Proposal, SavedMotion, SuggestedViews, SuggestedTour, CameraLine };
 
 /** Where the copies live. They are made from the Zod shapes, never edited by hand. */
 export const JSON_FOLDER = path.join(import.meta.dirname, "..", "json");

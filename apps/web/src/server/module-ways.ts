@@ -24,7 +24,7 @@ export const WAYS: Way[] = [
   { route: "motion", method: "POST", send: { on: "x", changes: [{ change: "target", target: 4 }] } },
   { route: "motion", method: "POST", send: { on: "x", accept: "p001" } },
   { route: "motion", method: "POST", send: { on: "x", cycle: "c2", changes: [{ change: "target", target: 4 }] } },
-  { route: "motion", method: "POST", send: { on: "x", cycle: "c3", accept: "p001" } },
+  { route: "motion", method: "POST", send: { on: "x", cycle: "c3", accept: "p002" } },
   { route: "cycles", method: "POST", send: { changes: [{ change: "name", id: "c1", name: "Usual" }] } },
   { route: "cycles", method: "POST", send: { changes: [{ change: "place", id: "c1", at: 2 }] } },
   { route: "cycles", method: "POST", send: { changes: [{ change: "add", at: 1, cycle: { id: "c4", name: "Cleaning", steps: [] } }] } },

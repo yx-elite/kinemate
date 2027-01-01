@@ -1,7 +1,7 @@
-import { mergeProposal, type MotionFile, type Proposal } from "@kinemate/schema";
+import { changeCycles, mergeProposal, type MotionFile, type Proposal } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
 import { turnMessage } from "./run-prompt.ts";
-import { checkText, chosenRefsText, chosenText, timelineNow } from "./timeline-text.ts";
+import { checkText, chosenRefsText, chosenText, cyclesText, timelineNow } from "./timeline-text.ts";
 
 const proposal: Proposal = {
   belts: [{ id: "top", name: "Top belt", parts: ["/a/belt"], evidence: "flat", sure: "high", direction: [1, 0, 0], surface: 800 }],
@@ -196,6 +196,13 @@ describe("the timeline now", () => {
     motion.steps[1] = { ...motion.steps[1]!, seeThrough: { parts: ["/a/guard"], why: "hides it", accepted: false } };
     expect(timelineNow(motion)).toContain("1 part turns see-through while it plays (proposed, not accepted yet)");
   });
+});
+
+it("says what the other cycles use, also what only rides along", () => {
+  const motion = mergeProposal(null, "p001", { ...proposal, groups: [...proposal.groups, { id: "pallet", name: "Pallet", parts: ["/a/pallet"], evidence: "on the belt", sure: "high", kind: "carried", on: "top" }] });
+  const two = changeCycles(motion, [{ change: "add", cycle: { id: "c2", name: "Reject", steps: [] }, at: 1 }]);
+  expect(cyclesText(two!, "c2")).toContain('- "Cycle 1": 2 steps, 1 s, uses top, stop1, pallet\n');
+  expect(cyclesText(motion, "c1")).toBeUndefined();
 });
 
 describe("the steps you chose", () => {

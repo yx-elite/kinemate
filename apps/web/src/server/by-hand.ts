@@ -1,4 +1,4 @@
-import { type ChangedGroup, cyclesOf, EMPTY_MOTION, FIRST_TOUR, holdOf, type LookFile, mergeInCycle, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type SavedMotion, type Tour, toursOf } from "@kinemate/schema";
+import { type ChangedGroup, cycleOf, cycleOfProposal, cyclesOf, EMPTY_MOTION, FIRST_TOUR, holdOf, type LookFile, mergeInCycle, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type SavedMotion, type Tour, toursOf } from "@kinemate/schema";
 import type { Machine } from "@kinemate/workspace";
 import { withShots } from "@/lib/kinora-shots";
 import { type MadeChange, madeChanges } from "./made-changes";
@@ -30,24 +30,28 @@ const heldBy = <T extends MotionFile["groups"][number] | MotionFile["belts"][num
     return last ? { ...mover, ...Object.fromEntries(Object.keys(holdOf(mover)).map((key) => [key, undefined])), ...last.after } : mover;
   });
 
+/** A proposal Kinora handed in, and the cycle it is for, none for the one a module starts with. */
+type HandedIn = { cycle?: string; proposal: Proposal };
+
 /**
  * How many parts of the motion somebody changed besides Kinora, between `was` and `now`: the steps, the target and the name of each
  * cycle, and what moves, which all of them share. A cycle that came or went is one.
  */
-function motionEdits(was: SavedMotion | null, now: SavedMotion | null, made: readonly MadeChange[], proposals: readonly Proposal[]): number {
+function motionEdits(was: SavedMotion | null, now: SavedMotion | null, made: readonly MadeChange[], proposals: readonly HandedIn[]): number {
   if (sameContents(was, now)) return 0;
   const [before, after] = [was ?? EMPTY_MOTION, now ?? EMPTY_MOTION];
-  const main = cyclesOf(before)[0]!.id;
-  const merged = proposals.map((proposal) => mergeInCycle(before, main, "p001", proposal));
+  const merged = proposals.flatMap((file) => {
+    const cycle = cycleOfProposal(file);
+    return cycleOf(before, cycle) ? [{ cycle, motion: mergeInCycle(before, cycle, "p001", file.proposal) }] : [];
+  });
   const held = made.flatMap((change) => change.groups);
   /** Each list of a kind as Kinora may have left it: before and after her changes. */
   const lists = <M, T>(known: readonly M[], of: (motion: M) => T[], after: (list: T[]) => T[]) => known.flatMap((motion) => [of(motion), after(of(motion))]);
-  const shared = [before, ...merged];
+  const shared = [before, ...merged.map(({ motion }) => motion)];
   const cycles = [...new Set([...cyclesOf(before), ...cyclesOf(after)].map(({ id }) => id))].map((id) => {
     const [old, current] = [before, after].map((file) => cyclesOf(file).find((cycle) => cycle.id === id));
     if (!old || !current) return 1;
-    // Kinora works on the main cycle.
-    const [hers, known] = id === main ? [made, [old, ...merged]] : [[], [old]];
+    const [hers, known] = [made.filter(({ cycle }) => cycle === id), [old, ...merged.flatMap(({ cycle, motion }) => (cycle === id ? [motion] : []))]];
     return unlike(plain(current.steps), lists(known, (cycle) => cycle.steps, (steps) => changedBy(steps, hers)).map(plain), (step) => step.id) + Number(old.target !== current.target) + Number(old.name !== current.name);
   });
   return (
@@ -75,7 +79,7 @@ function tourEdited(was: Tour | undefined, now: Tour | undefined, made: readonly
  * tour as one, and each choice of the look. What Kinora changed in `events`, or handed in (`proposals`) and the
  * engineer took over, is no edit by hand. A rewind says it before it takes them back, and rather too often than not at all.
  */
-export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly Proposal[]): number {
+export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly HandedIn[]): number {
   const made = madeChanges(events);
   const [before, after] = [was.look, now.look].map((look) => new Map(toursOf(look).map((tour) => [tour.id, tour])));
   const about = (tourId: string | undefined, id: string) => (tourId ?? FIRST_TOUR) === id;

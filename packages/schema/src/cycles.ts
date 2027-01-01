@@ -1,6 +1,7 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { type Belt, type Group, MotionStep, type Proposal } from "./ai-run.ts";
+import { CycleId, FIRST_CYCLE } from "./cycle-id.ts";
 import { UpdateQuestion } from "./keep-work.ts";
 import { pinLoops } from "./linkage.ts";
 import { EMPTY_MOTION, mergeProposal, MotionFile, motionProblems, ownerOf, Seconds } from "./motion.ts";
@@ -13,14 +14,10 @@ import { addProblem } from "./said.ts";
 // the one place that knows how the cycles lie in the file, so no change of one cycle can lose another.
 // See "Several cycles" in docs/motion.md.
 
-/** The id of the cycle a module starts with, and of the one cycle of a file of format 1. */
-export const FIRST_CYCLE = "c1";
 /** The most cycles a module keeps, and the longest name of one. */
 export const CYCLES_MAX = 20;
 export const CYCLE_NAME_MAX = 40;
 
-/** What names a cycle as long as it is there, also when it gets another name or place. An id is never used again. */
-export const CycleId = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(40);
 export const CycleName = z.string().trim().min(1).max(CYCLE_NAME_MAX);
 
 /** One of several cycles: its steps, the cycle time you aim for, and what an update left to check about its steps. */

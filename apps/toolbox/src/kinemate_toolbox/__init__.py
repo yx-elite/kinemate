@@ -554,7 +554,7 @@ def make_server(request: dict[str, Any]) -> MCPServer:
                 allowed,
                 cycle.saved["groups"],
                 proposal["groups"],
-            )
+            ) + cycle.sharing_problems(proposal)
         if problems:
             listed = "\n".join(f"- {problem}" for problem in problems[: proposals.MOST])
             raise ToolError(f"{refused}\n{listed}")

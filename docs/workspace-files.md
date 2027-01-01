@@ -78,7 +78,7 @@ Line A.kinemate/
 | `versions/vNNN/note.json` | The version's note, one line of at most 120 characters, such as "Before the gripper change". The one part of a version that can change: the builder can write or clear it later. | When you save with a note, or change it |
 | `versions/vNNN/deleted.json` | A deleted version. The folder stays, so its number is never used again. | When you delete a version |
 | `history/<time>-<random>.json` | One thing that happened to the module: who started building, took over (and from whom), stopped, saved, restored (and which version keeps the work from before) or deleted a version, and when. One file per event, written once by the app that did it, so two computers never write the same file. A crash writes no "stop": the take-over after it says whose lock it took. Writing it never stops the work. | Each time it happens |
-| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Kinora asked with the answer. `copyOf` names the proposal it is a copy of, when a rewind made a draft wait again. A save makes it in a `.saving-<id>/` folder inside `proposals/` and renames that to `pNNN/` as its last step, so a proposal is there whole or not at all. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Kinora hands it in |
+| `proposals/pNNN/proposal.json` | What one AI run handed in: what moves (belts, moving groups, stations) and a first draft of the cycle, with the part list it was made from (revision, SHA-256, recipe), who ran it and when, the model, the cost and time so far, the engineer's message that turn, and every question Kinora asked with the answer. `cycle` names the cycle it is for, in format 2, and format 1 is for the cycle a module starts with. `copyOf` names the proposal it is a copy of, when a rewind made a draft wait again. A save makes it in a `.saving-<id>/` folder inside `proposals/` and renames that to `pNNN/` as its last step, so a proposal is there whole or not at all. Everyone can read it; the chat that led to it stays on the computer that ran it. See [ai-runs.md](ai-runs.md). | Once, by the builder's computer, the moment Kinora hands it in |
 | `cache/` | Results the computer can make again from the source files. Safe to delete. The parts tree and the part list are written on one line, without spaces, because a part list can be tens of MB. | When a STEP file is processed |
 | `cache/revNN/rN/tree.json` | The parts tree of one revision: every part's path, name and design. It also holds the STEP file's SHA-256 and the recipe number `rN`, so a stale result is never used. See [geometry.md](geometry.md). | Right after the import, by the builder's computer |
 | `cache/revNN/rN/parts.json` | The part list: every placed part that has a solid shape, with its path, where it sits and its box, and each different shape measured once (volume, area, moments, colour, and whether it is a fastener: `sure` by its name, `maybe` by its shape). All in mm, whatever unit the STEP file uses. Parts with no volume, such as surfaces, are listed under `skipped`. It names the STEP's SHA-256 and the recipe, like `tree.json`. | When the builder's computer has read the STEP file in full |
@@ -416,7 +416,8 @@ names and bytes of all files before and after. A new route that changes a module
 ### What Kinemate 0.1.0 does
 
 All of this came with 0.1.1. In the same version came the first files of format 2: `motion.json` with several cycles (see
-"Several cycles" in [motion.md](motion.md)), and `current.json` while it holds such a motion. So 0.1.0 meets them without the help above. We ran
+"Several cycles" in [motion.md](motion.md)), `current.json` while it holds such a motion, and a `proposal.json` for
+another cycle than the first. So 0.1.0 meets them without the help above. We ran
 the released 0.1.0 on such modules, each way a module can change, and compared all files before and after:
 
 | The file of format 2 | What 0.1.0 does |
@@ -424,6 +425,7 @@ the released 0.1.0 on such modules, each way a module can change, and compared a
 | `motion.json` | Shows an error in place of the motion. It changes no motion and saves, restores and updates nothing. It can build, and changes the look or the placement, which are still its own format. |
 | `look.json` | The same for the look: it refuses it, and every save, restore and update. |
 | `current.json`, only while a restore, an update or a rewind is stopped halfway | Lists the module as broken and changes nothing in it but the note of a version, or a version someone deletes. |
+| `proposal.json` | Shows no draft of Kinora's, and keeps no point to rewind to, until the module has no such proposal. Everything else works. This matters only for a module that is back to one cycle. |
 | `motion.json` of a saved version | Doesn't open or restore that version. All else works as before. |
 
 No cycle was lost in any of them. Neither was one with both versions open on one shared folder: 0.1.0 keeps to the lock, and

@@ -1,7 +1,7 @@
 import { randomUUID } from "node:crypto";
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
-import { ProposalFile, type ProposalListed } from "@kinemate/schema";
+import { cycleOfProposal, cyclesOf, EMPTY_MOTION, FIRST_CYCLE, ProposalFile, type ProposalListed, type SavedMotion } from "@kinemate/schema";
 import { tryCreateFolder } from "./fs/create-new.ts";
 import { listRecords, moveToNextNumberedFolder, namesIn, newestRecord, numbered, removeRecordLeftovers, withId } from "./fs/numbered-folders.ts";
 import { readJson } from "./fs/read-json.ts";
@@ -53,18 +53,24 @@ function onlyNewer(_: string, error: Error): void {
   if (!(error instanceof NewerFormatError)) throw error;
 }
 
-/** The module's newest finished proposal, marked `past` when it is no draft any more, or undefined when there is none. */
-export async function readNewestProposal(root: string, moduleId: string): Promise<ProposalListed | undefined> {
+/** The module's newest finished proposal for one cycle, marked `past` when it is no draft any more, or undefined when there is none. Without `cycle`, for the one a module starts with. */
+export async function readNewestProposal(root: string, moduleId: string, cycle: string = FIRST_CYCLE): Promise<ProposalListed | undefined> {
   const records = proposalsIn(modulePaths(root, moduleId));
   const [names, { isPast, isStray }] = await Promise.all([namesIn(records.parent), standing(root, moduleId)]);
   for (const { name } of numbered(names, records)) {
     const saved = await readJson(records.record(name), ProposalFile);
     if (!saved) continue;
     const listed = withId(name, saved);
-    if (isStray(listed)) continue;
+    if (cycleOfProposal(listed) !== cycle || isStray(listed)) continue;
     return isPast(listed) ? { ...listed, past: true } : listed;
   }
   return undefined;
+}
+
+/** The proposals that wait for the engineer, one at most for each cycle of the module's `motion`. */
+export async function waitingProposals(root: string, moduleId: string, motion: SavedMotion | null): Promise<ProposalListed[]> {
+  const newest = await Promise.all(cyclesOf(motion ?? EMPTY_MOTION).map(({ id, fromProposal }) => readNewestProposal(root, moduleId, id).then((proposal) => (proposal && !proposal.past && proposal.id !== fromProposal ? [proposal] : []))));
+  return newest.flat();
 }
 
 /**

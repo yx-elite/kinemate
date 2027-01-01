@@ -23,22 +23,22 @@ export type KinoraChange = {
 };
 
 /**
- * The saved motion Kinora's change goes into. Refused, in words Kinora can act on, while its draft
+ * The saved motion of the cycle Kinora's change goes into. Refused, in words Kinora can act on, while its draft
  * waits for the engineer: then the step tools change the draft, as the tool box knows too.
  */
-async function motionOf(held: HeldLock): Promise<MotionFile> {
-  const [motion, newest] = await Promise.all([readMotion(held.root, held.moduleId), readNewestProposal(held.root, held.moduleId)]);
+async function motionOf(held: HeldLock, cycle: string): Promise<MotionFile> {
+  const [motion, newest] = await Promise.all([readMotion(held.root, held.moduleId, cycle), readNewestProposal(held.root, held.moduleId, cycle)]);
   if (!motion) throw new Error("There is no saved motion yet. Hand in a proposal first.");
   if (draftOf(motion, newest)) throw new Error("Your draft waits for the engineer, so change the draft instead: call the cycle tool again first.");
   return motion;
 }
 
 /**
- * A change to steps or groups. Steps the engineer allowed in this run don't ask again, and parts to turn
+ * A change to steps of `cycle`, or to groups, which every cycle shares. Steps the engineer allowed in this run don't ask again, and parts to turn
  * see-through are only a proposal on the step's card, so they go in at once. A change to a group always asks.
  */
-export async function motionChange(held: HeldLock, change: ToolboxChange): Promise<KinoraChange> {
-  const shown = kinoraChange(await motionOf(held), change);
+export async function motionChange(held: HeldLock, cycle: string, change: ToolboxChange): Promise<KinoraChange> {
+  const shown = kinoraChange(await motionOf(held, cycle), change);
   const { steps, groups } = shown;
   const allowed = allowedIn(change.allowed, steps.flatMap((step) => (step.before ? [step.before] : [])));
   const withGroups = groups.length > 0 && { groups };
@@ -47,9 +47,9 @@ export async function motionChange(held: HeldLock, change: ToolboxChange): Promi
     ...(steps.length === 0 && groups.length === 0 && { nothing: "the steps are like that already." }),
     asks: !change.seeThrough && (groups.length > 0 || !steps.every((step) => allowed.has(step.id))),
     async write() {
-      const made = kinoraChange(await motionOf(held), change);
+      const made = kinoraChange(await motionOf(held, cycle), change);
       if (!sameKinoraChange(made, shown)) throw new MotionChangeError(asIs("A step or group this change touches changed while it waited. Read the cycle again, then hand in the change again."));
-      const saved = await changeMotion(held, made.changes);
+      const saved = await changeMotion(held, made.changes, { cycle });
       // As saved, so Undo compares with what the file really holds.
       return { steps: made.steps.map((step) => ({ ...step, after: step.after && (saved.steps.find((found) => found.id === step.id) ?? step.after) })), ...withGroups };
     },

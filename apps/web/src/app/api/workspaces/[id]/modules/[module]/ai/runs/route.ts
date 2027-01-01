@@ -1,4 +1,4 @@
-import { ChosenRef, ChosenShot, ChosenStep, DEFAULT_RUN_CHOICE, RunEffort, RunModel, SentLine } from "@kinemate/schema";
+import { ChosenRef, ChosenShot, ChosenStep, CycleId, DEFAULT_RUN_CHOICE, RunEffort, RunModel, SentLine } from "@kinemate/schema";
 import { z } from "zod";
 import { helperRuns } from "@/server/ai-runs";
 import { helperBuilders } from "@/server/builders";
@@ -10,7 +10,7 @@ import { builderChangeRoute } from "@/server/module-ref";
  * turn of `chat`: a new chat goes on from the turns before it. With `find`, it asks to find what moves, and
  * the message is a hint. Also the model and effort they chose, and whether every tool use asks
  * first, and the steps and the shots of the tour they chose and the parts and groups they pointed at,
- * which the message is about. `line` is the tour as the page shows it: only the page can make the one
+ * which the message is about. `cycle` is the one that was open, which all of the turn is about, or the main one. `line` is the tour as the page shows it: only the page can make the one
  * from the motion. With no model, the AI's own default. `recorded` plays the sample's recorded run. One run at a time on a machine; other machines may have theirs.
  */
 export const POST = builderChangeRoute(
@@ -25,6 +25,7 @@ export const POST = builderChangeRoute(
     steps: z.array(ChosenStep).max(20).optional(),
     shots: z.array(ChosenShot).max(20).optional(),
     refs: z.array(ChosenRef).max(20).optional(),
+    cycle: CycleId.optional(),
     line: SentLine.optional(),
     recorded: z.boolean().optional(),
   },

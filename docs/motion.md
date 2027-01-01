@@ -46,6 +46,11 @@ moves along with that (a pallet on the belt, a slide on the arm, a pulley, the r
 the drawing, and what holds these. One whose parts now move with something else can't stay: the two would pull at the same parts. When a
 step of the other cycle names it, the proposal is refused, and the message names the cycle.
 
+**Kinora works on one cycle at a time**, the one that was open as you sent the message. A `proposal.json` says which one it is for
+(`cycle`, in format 2; format 1 is for the first cycle), and waits for you only there. A draft in Normal stays when
+Reject gets one. A cycle can't be removed while she works on it. See "A machine with several cycles" in
+[ai-runs.md](ai-runs.md).
+
 Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
 
 Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`

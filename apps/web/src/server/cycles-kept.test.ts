@@ -1,11 +1,12 @@
-import { readdir } from "node:fs/promises";
+import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
-import { type CyclesFile, cycleOf, motionStamp } from "@kinemate/schema";
-import { createWorkspace, listVersions, modulePaths, publishCache, readRevision, releaseLock, saveVersion, takeLock } from "@kinemate/workspace";
+import { type CyclesFile, cycleOf, forCycle, motionStamp } from "@kinemate/schema";
+import { createWorkspace, listVersions, modulePaths, publishCache, readRevision, releaseLock, saveProposal, saveVersion, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { partsFile } from "../../../../packages/workspace/src/test-helpers";
 import { addFullModule } from "../../../../packages/workspace/test/full-module";
 import { cyclesIn, saveThreeCycles } from "../../../../packages/workspace/test/three-cycles";
+import { helperRuns } from "./ai-runs";
 import { helperBuilders } from "./builders";
 import { helperJobs } from "./jobs";
 import { changeIn, named, type Way, WAYS } from "./module-ways";
@@ -35,6 +36,8 @@ beforeEach(async () => {
   // v001 is from before there were several cycles, and rev02 is ready for an update.
   const held = await takeLock(workspace.path, "infeed");
   await saveVersion(held, "Three cycles");
+  // p001 is for the first cycle, and p002 finds the same for the third.
+  await saveProposal(held, { ...JSON.parse(await readFile(files().proposal("p001").file, "utf8")), ...forCycle("c3") });
   const { sha256 } = (await readRevision(workspace.path, "infeed", "rev02"))!;
   await publishCache(held, "rev02", "parts", partsFile(sha256, 3));
   await releaseLock(held);
@@ -67,5 +70,16 @@ describe("a module with three cycles", () => {
       expect(await cyclesIn(files().version(newest!.id).motion)).toEqual(was);
     } else if (way.route === "cycles") expect(now).toMatchObject({ c2: was.c2, c3: was.c3 });
     else expect({ ...now, ...(way.route === "motion" && { [about(way)]: was[about(way)] }) }).toEqual(was);
+  });
+
+  it("keeps the cycle Kinora works on until she is done", async () => {
+    const remove = (id: string) => changeIn(workspace.id, { route: "cycles", method: "POST", send: { changes: [{ change: "remove", id }] } });
+    await changeIn(workspace.id, { route: "lock", method: "POST", send: { action: "take" } });
+    vi.spyOn(helperRuns(), "cycleWorkedOn").mockReturnValueOnce("c2").mockReturnValueOnce("c2");
+    vi.spyOn(helperRuns(), "running").mockReturnValueOnce("Infeed");
+    expect(await remove("c2")).toMatchObject({ code: "AI_RUN_BUSY" });
+    expect(await cyclesIn(files().motion)).toEqual(was);
+    expect(await remove("c3")).toMatchObject({ status: 200 });
+    expect(await cyclesIn(files().motion)).toEqual({ c1: was.c1, c2: was.c2 });
   });
 });
