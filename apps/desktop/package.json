@@ -26,6 +26,7 @@
     "files": [
       "app-files.cjs",
       "field-menu.cjs",
+      "first-load.cjs",
       "language.cjs",
       "last-saves.cjs",
       "main.cjs",

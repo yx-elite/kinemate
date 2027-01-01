@@ -1,5 +1,5 @@
 import * as programs from "node:child_process";
-import { EventEmitter, once } from "node:events";
+import { EventEmitter } from "node:events";
 import { cpSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import Module, { createRequire } from "node:module";
 import * as net from "node:net";
@@ -210,23 +210,34 @@ export function standInElectron(instead: Record<string, unknown> = {}) {
   return { ask, electron, logs: folder("logs"), resources, run, seen, windows };
 }
 
+/** A helper that answers, and takes `ms` to quit when the app asks it to. */
+export const answers = (ms = 0) => `
+  require("node:http").createServer((_, answer) => answer.end("ok")).listen(process.env.PORT, "127.0.0.1");
+  process.on("message", () => setTimeout(() => process.exit(0), ${ms}));
+`;
+
 /**
  * Opens the whole app (`main.cjs`), with this code as its helper's server. `ready` settles when Electron is
  * ready, at once unless a test says otherwise, `first` says that no other Kinemate is open, and `settings` are the
- * choices saved on this computer.
+ * choices saved on this computer. `python` is code that runs in place of the private Python, which is not there without it,
+ * `runs` the program that runs it, and `loaded` the version whose geometry code this computer has loaded.
  */
-export function openApp(server: string, { ready = Promise.resolve(), first = true, settings }: { ready?: Promise<void>; first?: boolean; settings?: object } = {}) {
+export function openApp(server: string, { ready = Promise.resolve(), first = true, settings, python, runs = process.execPath, loaded }: { ready?: Promise<void>; first?: boolean; settings?: object; python?: string; runs?: string; loaded?: string } = {}) {
   const updater = Object.assign(new EventEmitter(), { checkForUpdates: async () => {}, quitAndInstall: (..._how: boolean[]) => electron.app.quit() });
   let helper: programs.ChildProcess | undefined;
+  /** What the app started the private Python with, and whether its window showed by then. */
+  const loads: { args: readonly string[]; child: programs.ChildProcess; shown: boolean }[] = [];
   const { ask, electron, logs, resources, run, seen, windows } = standInElectron({
     "electron-updater": { autoUpdater: updater },
     "node:child_process": {
       ...programs,
-      spawn: (...call: Parameters<typeof programs.spawn>) => {
-        const child = programs.spawn(...call);
-        helper = child;
+      spawn: (program: string, args: readonly string[], options: programs.SpawnOptions) => {
+        const loading = program === privatePython;
+        const child = programs.spawn(...(loading ? ([runs, ["-e", python!], options] as const) : ([program, args, options] as const)));
+        if (loading) loads.push({ args, child, shown: windows[1].shown });
+        else helper = child;
         // Its folder goes after the test, so it must have ended by then.
-        const ended = once(child, "close");
+        const ended = new Promise((resolve) => child.once("close", resolve));
         onTestFinished(async () => {
           child.kill("SIGKILL");
           await ended;
@@ -251,6 +262,13 @@ export function openApp(server: string, { ready = Promise.resolve(), first = tru
     writeFileSync(path.join(process.env.KINEMATE_HOME!, "settings.json"), JSON.stringify(settings));
   }
   const bundle = path.join(resources, "bundle");
+  const privatePython = path.join(bundle, "python", process.platform === "win32" ? "python.exe" : "bin/python3");
+  const firstLoad = path.join(electron.app.getPath("userData"), "first-load.json");
+  if (python !== undefined) {
+    mkdirSync(path.dirname(privatePython), { recursive: true });
+    writeFileSync(privatePython, "");
+  }
+  if (loaded) writeFileSync(firstLoad, JSON.stringify({ version: loaded }));
   mkdirSync(path.join(bundle, "web", "apps", "web"), { recursive: true });
   cpSync(path.join(desktop, "helper.cjs"), path.join(bundle, "helper.cjs"));
   writeFileSync(path.join(bundle, "web", "apps", "web", "server.js"), server);
@@ -260,6 +278,11 @@ export function openApp(server: string, { ready = Promise.resolve(), first = tru
     /** Says something to the app over the bridge, with no answer. */
     tell: (channel: string, ...words: unknown[]) => electron.ipcMain.emit(channel, {}, ...words),
     electron,
+    firstLoad,
+    firstLoadLog: path.join(logs, "first-load.log"),
+    loads,
+    python: privatePython,
+    run,
     logFile: path.join(logs, "helper.log"),
     seen,
     updater,

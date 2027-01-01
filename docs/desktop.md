@@ -44,6 +44,12 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
 10. The app looks for a new version once its window shows, or after 10 seconds of a slow start, and then
    every 4 hours (`updates.cjs`). See
    [Updates](#updates).
+11. At the first start of each installed version, once its window shows, the app loads the worker's geometry code in the
+   background, at low priority, and lets it go again (`first-load.cjs`). macOS checks a library of that size before it loads
+   for the first time, which takes 10 to 50 seconds, and a virus scanner on Windows may do much the same. So the first import
+   need not wait for that. An import that comes earlier shares the check and is no slower for it. Quitting stops it and
+   waits until it is gone, a second at most, and then it comes again at the next start. `first-load.json` in the app's data
+   folder holds the version that is done, also after a load that failed. `first-load.log`, beside `helper.log`, says why.
 
 ## The graphics chip
 
