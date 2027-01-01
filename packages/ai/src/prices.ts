@@ -10,7 +10,7 @@ type Price = { in: number; out: number; cacheRead: number };
  * limit can still stop a run. An estimate is never exact (`usdExact: false`). Cache writes are priced
  * as input. Standard tier, for prompts up to 200,000 tokens.
  *
- * Checked on 2026-12-18 against:
+ * Checked on 2026-12-18, and the pro models again on 2027-01-01, against:
  * - https://developers.openai.com/api/docs/pricing
  * - https://aistudio.google.com/docs/pricing
  *
@@ -37,6 +37,7 @@ const PRICES: Readonly<Record<string, Price>> = {
   "gpt-5.4-mini": { in: 0.75, out: 4.5, cacheRead: 0.075 },
   "gpt-5.4-nano": { in: 0.2, out: 1.25, cacheRead: 0.02 },
   "gpt-5.2": { in: 1.75, out: 14, cacheRead: 0.175 },
+  "gpt-5.2-pro": { in: 21, out: 168, cacheRead: 21 },
   "gpt-5.1": { in: 1.25, out: 10, cacheRead: 0.125 },
   "gpt-4.1": { in: 2, out: 8, cacheRead: 0.5 },
   "gpt-4.1-mini": { in: 0.4, out: 1.6, cacheRead: 0.1 },
@@ -57,7 +58,8 @@ const PRICES: Readonly<Record<string, Price>> = {
 /**
  * The price of a model, or undefined for one not in the table. A name may carry its service in front
  * ("openai/gpt-5.5", "models/gemini-4-neon") and a dated or other ending behind ("gpt-5.5-2026-11-01"):
- * the longest name in the table it starts with counts.
+ * the longest name in the table it starts with counts. But a pro model costs 6 to 12 times as much as the plain one, so one that is
+ * not in the table has no price rather than that of the plain one.
  */
 export function priceOf(model: string): Price | undefined {
   const name = model.trim().toLowerCase().split("/").at(-1) ?? "";
@@ -65,7 +67,7 @@ export function priceOf(model: string): Price | undefined {
   const known = Object.keys(PRICES)
     .filter((key) => name.startsWith(`${key}-`))
     .sort((a, b) => b.length - a.length)[0];
-  return known ? PRICES[known] : undefined;
+  return known && !/^pro(-|$)/.test(name.slice(known.length + 1)) ? PRICES[known] : undefined;
 }
 
 /** The estimated cost of tokens by model, in US dollars, or undefined when a model with tokens is not in the table. */

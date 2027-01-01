@@ -9,9 +9,17 @@ describe("the price table", () => {
     expect(priceOf("openai/gpt-5.5")).toEqual(priceOf("gpt-5.5"));
     expect(priceOf("models/Gemini-4-Neon")).toEqual(priceOf("gemini-4-neon"));
     expect(priceOf("gpt-5.5-2026-11-01")).toEqual(priceOf("gpt-5.5"));
-    // The longest name it starts with: a pro model is never priced as the plain one.
+    // The longest name it starts with.
     expect(priceOf("gpt-5.4-pro-2026-03-01")).toEqual(priceOf("gpt-5.4-pro"));
     expect(priceOf("gemini-3.1-pro-preview-customtools")).toEqual(priceOf("gemini-3.1-pro-preview"));
+  });
+
+  it("never prices a pro model as the plain one: it costs 6 to 12 times as much", () => {
+    expect(priceOf("gpt-5.2-pro")).toEqual({ in: 21, out: 168, cacheRead: 21 });
+    expect(priceOf("openai/gpt-5.2-pro-2025-12-11")).toEqual(priceOf("gpt-5.2-pro"));
+    // OpenAI says no price for these, so Kinemate doesn't know one either.
+    expect(priceOf("gpt-6-sol-pro")).toBeUndefined();
+    expect(priceOf("gpt-6.2-astra-pro-2026-12-01")).toBeUndefined();
   });
 
   it("knows no model it doesn't list, or the start of a longer name", () => {
