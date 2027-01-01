@@ -4,7 +4,7 @@ import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION,
 import { say, t } from "@kinemate/words";
 import { addUsage, currentRevision, type HeldLock, KinemateError, loadSettings, localQuestionsFolder, makeRunFolder, noteRun, readMotion, removeRunFolder, runInputs, usedModel } from "@kinemate/workspace";
 import { AiRunBusyError, helperRuns, QUIET_LIMIT_MS, type Runs, type Setup, yourSetup } from "./ai-runs";
-import { type Ask, type AsksKept, keptAsks, newsOrTimeout, stopAsk, wakeAll } from "./ai-running";
+import { type Ask, type AsksKept, keptAsks, newsOrTimeout, stopAnswered, stopAsk, wakeAll } from "./ai-running";
 import { type ModuleRef, moduleKey } from "./module-ref";
 
 /** What the tool box tells her once her answer is taken. */
@@ -55,6 +55,7 @@ export function createAsks({
     const busy = runs.running(held);
     if (busy) throw new AiRunBusyError(busy);
     const before = [...kept.asks].filter(({ key }) => key === moduleKey(held));
+    stopAnswered(before);
     const ask: Ask = { key: moduleKey(held), moduleName: held.moduleId, to, startedAt: new Date().toISOString(), question: { id } as UpdateQuestion };
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.asks.add(ask);
@@ -168,6 +169,8 @@ export function createAsks({
     ask.run = run;
     if (ask.stopWith) run.stop(ask.stopWith);
     ask.finished = run.ended.then(async (end) => {
+      // One that was stopped after her answer did what was asked, so it counts as done.
+      const ended = ask.reply && end.end === "stopped" ? "done" : end.end;
       if (!ask.reply) {
         // One you stopped is as if you never asked.
         if (end.end === "stopped" || end.end === "lock-lost" || end.end === "app-closed") {
@@ -177,7 +180,7 @@ export function createAsks({
         if (end.log) console.error(`Kinora couldn't answer a question: ${end.message}\n${end.log.join("\n")}`);
       }
       await noting;
-      await addUsage(usage(end.end, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", errorText(error)));
+      await addUsage(usage(ended, end)).catch((error: unknown) => console.error("Kinemate couldn't add to the usage file:", errorText(error)));
       await Promise.all([...sessions].map((session) => forget(session, work).catch(() => {})));
       await removeRunFolder(folder).catch((error: unknown) => console.error("Kinemate couldn't delete a run folder:", errorText(error)));
       if (ask.hidden) kept.asks.delete(ask);

@@ -5,7 +5,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { setTimeout as sleep } from "node:timers/promises";
-import type { Person } from "@kinemate/schema";
+import { motionStamp, type Person } from "@kinemate/schema";
 import { addModule, createWorkspace, currentPerson, currentRevision, DeleteUnfinishedError, ImportCancelledError, listHistory, listRevisions, listVersions, loadSettings, LockHeldError, openWorkspace, readLook, readPlacement, saveSettings, settingsPath, switchMark, takeLock } from "@kinemate/workspace";
 import { asIs } from "@kinemate/words";
 import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
@@ -442,6 +442,17 @@ describe("importing a STEP file", () => {
     await expect(helper.importStep(infeed, "window-b", step("a"), open)).rejects.toBeInstanceOf(NotBuildingError);
     await expect(helper.importStep(infeed, "window-a", step("a"), open)).resolves.toMatchObject({ kind: "imported", revision: { id: "rev01" } });
     expect((await listRevisions(root, "infeed")).map((revision) => revision.id)).toEqual(["rev01"]);
+  });
+
+  it("leaves the module on its file when it got a motion while the newer file was on its way", async () => {
+    const helper = startHelper();
+    await helper.act(infeed, "window-a", "take");
+    await helper.importStep(infeed, "window-a", step("a"), open);
+    const { imported, sends } = slowImport(helper, "b");
+    await helper.changeMotion(infeed, "window-a", [{ change: "target", target: 4 }], motionStamp(null));
+    await sends();
+    expect((await imported).revision).toMatchObject({ id: "rev02", waits: true });
+    expect(await currentRevision(root, "infeed")).toBe("rev01");
   });
 
   it("asks for the parts tree and then the processing once the file is saved, and stops the module's jobs when you stop building", async () => {

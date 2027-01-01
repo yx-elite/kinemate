@@ -127,7 +127,20 @@ it("ends the run of one that has her answer, and the next run waits for a forgot
   expect(kept.asks).toContain(first);
   await first!.finished;
   expect(kept.asks.size).toBe(0);
-  expect(await lines(usagePath())).toMatchObject([{ ended: "stopped" }]);
+  expect(await lines(usagePath())).toMatchObject([{ ended: "done" }]);
+});
+
+it("never holds up the next start with one that has her answer, whose program hangs", async () => {
+  const hanging = [answer({ answer: "moved" }), { hang: true }];
+  await ask(hanging);
+  expect((await replied())?.reply?.says).toBe("answer");
+  // The next question, and then a message in the chat.
+  await ask(hanging);
+  expect((await replied())?.reply?.says).toBe("answer");
+  await writeFile(path.join(scratch, "script.json"), JSON.stringify({ steps: [{ say: "It lifts." }] }));
+  await runs.start(held, "What moves?");
+  // Each has her answer, so what it cost is no stopped question.
+  expect((await lines(usagePath())).slice(0, 2)).toMatchObject([{ ended: "done" }, { ended: "done" }]);
 });
 
 it("drops an answer that comes after Stop", async () => {

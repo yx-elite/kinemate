@@ -40,6 +40,11 @@ export function stopAsk(ask: Ask, end: NonNullable<Ask["stopWith"]>) {
   ask.run?.stop(end);
 }
 
+/** Ends the runs of the questions that have their answer, before a new run waits for them: a program that hangs would hold up that start, and every save behind it. */
+export function stopAnswered(asks: readonly Ask[]) {
+  for (const ask of asks) if (ask.reply) stopAsk(ask, "stopped");
+}
+
 /** Wakes every page in `waiting`. */
 export function wakeAll(waiting: Set<() => void>) {
   for (const resolve of waiting) resolve();
