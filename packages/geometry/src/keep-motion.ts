@@ -1,4 +1,4 @@
-import { AT_STATION, type Belt, boxMiddle, cycleOf, cyclesOf, type DrawnBox, editStep, FIRST_CYCLE, type Group, type MotionFile, type MotionStep, newPaths, type Part, type PartsMatch, pinLoops, putCycle, type SavedMotion, startOfCycle, type Station, turnsRound, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { askedOf, AT_STATION, type Belt, boxMiddle, cycleOf, cyclesOf, type DrawnBox, editStep, type Group, type MotionFile, type MotionStep, newPaths, type Part, type PartsMatch, pinLoops, putCycle, type SavedMotion, startOfCycle, type Station, turnsRound, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { after, jointMove, type Move, type Point, shift, STILL, turned, undo } from "@kinemate/schema/moves";
 import { askReach } from "./ask-reach.ts";
 import { namesFor, type Say, sayer } from "./keep-names.ts";
@@ -488,7 +488,7 @@ export function keepMotion(revisions: Revisions, saved: SavedMotion, answers: Up
     const asked = new Set<string>();
     // Two cycles can have a step of the same id, such as a copy of a cycle, and each is asked about.
     const askOf: Parameters<typeof askReach>[1] = (question, fits) => {
-      const id = cycle === FIRST_CYCLE ? question.id : `${question.id}@${cycle}`;
+      const id = askedOf(cycle, question.id);
       asked.add(id);
       return ask({ ...question, id }, fits);
     };

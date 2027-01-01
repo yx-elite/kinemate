@@ -1,6 +1,6 @@
 import { answerFrom, CantStartError, capabilitiesOf, errorText, forgetSession, QUESTION_INSTRUCTIONS, questionMessage, screenNow, startRun } from "@kinemate/ai";
 import { previewUpdate } from "@kinemate/geometry";
-import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION, leftToCheck, NO_COST, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
+import { type AskedKinora, type AskedNews, costOf, cycleAsked, defaultModelOf, EMPTY_MOTION, leftToCheck, NO_COST, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
 import { say, t } from "@kinemate/words";
 import { addUsage, currentRevision, type HeldLock, KinemateError, loadSettings, localQuestionsFolder, makeRunFolder, noteRun, readMotion, removeRunFolder, runInputs, usedModel } from "@kinemate/workspace";
 import { AiRunBusyError, helperRuns, QUIET_LIMIT_MS, type Runs, type Setup, yourSetup } from "./ai-runs";
@@ -68,7 +68,7 @@ export function createAsks({
       // An older answer to the same question goes, and so do those about another file.
       for (const other of before) if (other.to !== to || other.question.id === id) kept.asks.delete(other);
       wake();
-      const [from, inputs, motion, how] = await Promise.all([currentRevision(held.root, held.moduleId), runInputs(held, { revision: to, placement: preview.machine.placement }), readMotion(held.root, held.moduleId), setup()]);
+      const [from, inputs, motion, how] = await Promise.all([currentRevision(held.root, held.moduleId), runInputs(held, { revision: to, placement: preview.machine.placement }), readMotion(held.root, held.moduleId, cycleAsked(question)), setup()]);
       ask.moduleName = inputs.module.name;
       ask.place = { workspace: inputs.workspace.id, module: inputs.module.id };
       // One that has its answer may still be writing its usage line.

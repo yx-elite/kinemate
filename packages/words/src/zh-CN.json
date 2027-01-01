@@ -778,6 +778,7 @@
     "carriesOver": "沿用",
     "noMotion": "无运动",
     "motion": "运动",
+    "cycle": "循环",
     "stays": "更新前仍使用 {{revision}}",
     "update": "更新到 {{revision}}",
     "startFirst": "开始编辑后才能更新。",

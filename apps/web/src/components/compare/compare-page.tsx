@@ -1,6 +1,6 @@
 "use client";
 
-import type { ModuleSummary, MotionFile, OpenedWorkspace, Placement, UpdateAnswers, UpdateQuestion } from "@kinemate/schema";
+import type { Cycle, ModuleSummary, MotionFile, OpenedWorkspace, Placement, UpdateAnswers, UpdateQuestion } from "@kinemate/schema";
 import { type Compared, type CompareHandle, type CompareKind, type CompareMode, type ComparePin, ComparePreview, type CompareTag, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
@@ -94,7 +94,7 @@ const MODES = () =>
  * saved until then: the module stays on its file. Without it the page is only to look at, and you choose the two from `files`. The list
  * and the card of what you chose are panels, and stand where the panels of the other pages do.
  */
-export function ComparePage({ workspace, module, from, to, files: choosable, on, update: updates }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; from: ComparedFile; to: ComparedFile; files: ComparedFile[]; on: string | null; update: { motion: MotionFile; placement: Placement } | null }) {
+export function ComparePage({ workspace, module, from, to, files: choosable, on, update: updates }: { workspace: Pick<OpenedWorkspace, "id" | "name">; module: Pick<ModuleSummary, "id" | "name">; from: ComparedFile; to: ComparedFile; files: ComparedFile[]; on: string | null; update: { motion: MotionFile; placement: Placement; cycles: Pick<Cycle, "id" | "name">[] } | null }) {
   const router = useRouter();
   const dark = useDark();
   const phone = usePhone();
@@ -121,8 +121,8 @@ export function ComparePage({ workspace, module, from, to, files: choosable, on,
   const kinora = useAsks(workspace.id, module.id, updates && to.id, answers);
   // How the machine stands: for two files only to look at, the helper says it with the first answer.
   const placement = updates?.placement ?? (first && "placement" in first ? first.placement : undefined);
-  const motion = updates?.motion ?? null;
-  const before = useMemo<Before | undefined>(() => placement && { motion, placed: placement }, [motion, placement]);
+  const { motion = null, cycles } = updates ?? {};
+  const before = useMemo<Before | undefined>(() => placement && { motion, placed: placement, cycles }, [motion, placement, cycles]);
   const every = useMemo(() => (preview && before ? itemsOf(preview, before) : NO_ITEMS), [preview, before]);
   /** The ones that show now. A question always does. */
   const items = useMemo<Items>(() => (only ? { ...every, changes: every.changes.filter(({ change }) => change.kind === only) } : every), [every, only]);

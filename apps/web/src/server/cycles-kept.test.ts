@@ -43,10 +43,12 @@ beforeEach(async () => {
 // The lock's beats are written in the background, and must end before the folder goes.
 afterEach(() => helperBuilders().releaseAll());
 
-/** Does one change as the page of the main cycle does: made on that cycle as it stands. */
-const change = (way: Way) => changeIn(workspace.id, { ...way, ...(way.send && "on" in way.send && { send: { ...way.send, on: motionStamp(cycleOf(three)!) } }) });
+/** The cycle a way changes: the main one when it names none. */
+const about = (way: Way) => (way.send as { cycle?: string } | undefined)?.cycle ?? "c1";
+/** Does one change as the page of that cycle does: made on it as it stands. */
+const change = (way: Way) => changeIn(workspace.id, { ...way, ...(way.send && "on" in way.send && { send: { ...way.send, on: motionStamp(cycleOf(three, about(way))!) } }) });
 /** The ways that must work here, so the test is about what they do and not about how they are refused. */
-const works = (way: Way) => ["motion", "look", "placement", "revisions", "revisions/[revision]/update", "versions", "versions/[version]", "versions/[version]/restore", ""].includes(way.route);
+const works = (way: Way) => ["motion", "cycles", "look", "placement", "revisions", "revisions/[revision]/update", "versions", "versions/[version]", "versions/[version]/restore", ""].includes(way.route);
 
 describe("a module with three cycles", () => {
   it.each(ways.map(named))("keeps the cycles a change is not about: %s", async (_, way) => {
@@ -63,6 +65,7 @@ describe("a module with three cycles", () => {
       expect(now).toEqual({});
       const [newest] = await listVersions(workspace.path, "infeed");
       expect(await cyclesIn(files().version(newest!.id).motion)).toEqual(was);
-    } else expect({ ...now, ...(way.route === "motion" && { c1: was.c1 }) }).toEqual(was);
+    } else if (way.route === "cycles") expect(now).toMatchObject({ c2: was.c2, c3: was.c3 });
+    else expect({ ...now, ...(way.route === "motion" && { [about(way)]: was[about(way)] }) }).toEqual(was);
   });
 });

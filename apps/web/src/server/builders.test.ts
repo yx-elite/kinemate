@@ -449,7 +449,7 @@ describe("importing a STEP file", () => {
     await helper.act(infeed, "window-a", "take");
     await helper.importStep(infeed, "window-a", step("a"), open);
     const { imported, sends } = slowImport(helper, "b");
-    await helper.changeMotion(infeed, "window-a", [{ change: "target", target: 4 }], motionStamp(null));
+    await helper.changeMotion(infeed, "window-a", [{ change: "target", target: 4 }], { madeOn: motionStamp(null) });
     await sends();
     expect((await imported).revision).toMatchObject({ id: "rev02", waits: true });
     expect(await currentRevision(root, "infeed")).toBe("rev01");

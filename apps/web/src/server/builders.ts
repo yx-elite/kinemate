@@ -1,7 +1,8 @@
 import { setTimeout as sleep } from "node:timers/promises";
-import { type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type NewerModule, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
+import { type CyclesChange, type JobKind, type LockAction, type LockState, type LookFile, type MotionChange, type NewerModule, type Person, pinOf, type PlacementFile, type WindowLockState } from "@kinemate/schema";
 import {
   acceptProposal,
+  changeCycleList,
   changeLook,
   changeMotion,
   cleanLeftovers,
@@ -22,6 +23,7 @@ import {
   newerIn,
   unlessNewer,
   type LockTiming,
+  type MadeOn,
   type LockWatch,
   currentPersonWithProfile,
   deleteModule,
@@ -377,11 +379,14 @@ export function createBuilders({
     /** Saves the module's placement.json, for the window that builds. `madeOn` as for `changeLook`. */
     savePlacement: (module: ModuleRef, window: string, file: PlacementFile, madeOn?: string) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, module, window)).held, file, madeOn)),
 
-    /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. `madeOn` is the motion they were made on (`motionStamp`). */
-    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, { madeOn })),
+    /** Makes changes to one cycle of the module, for the window that builds, and gives its motion as it was saved. `on` says which cycle, and the motion they were made on. */
+    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], on: MadeOn) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, on)),
 
-    /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. `madeOn` as for `changeMotion`. */
-    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, { madeOn })),
+    /** Adds, removes, names and orders the module's cycles, for the window that builds, and gives the list as it is then. */
+    changeCycleList: (module: ModuleRef, window: string, changes: CyclesChange[]) => inOrder(module, async (entry) => changeCycleList((await buildingIn(entry, module, window)).held, changes)),
+
+    /** Accepts everything proposal `id` found as the motion of one cycle, for the window that builds, and gives it as it was saved. `on` as for `changeMotion`. */
+    acceptProposal: (module: ModuleRef, window: string, id: string, on: MadeOn) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, on)),
 
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, module, window)).held, id)),

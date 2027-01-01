@@ -1,8 +1,10 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
-import { MotionStep } from "./ai-run.ts";
+import { type Belt, type Group, MotionStep, type Proposal } from "./ai-run.ts";
 import { UpdateQuestion } from "./keep-work.ts";
-import { MotionFile, motionProblems, Seconds } from "./motion.ts";
+import { pinLoops } from "./linkage.ts";
+import { EMPTY_MOTION, mergeProposal, MotionFile, motionProblems, ownerOf, Seconds } from "./motion.ts";
+import type { PlayedBelt, PlayedGroup, PlayedMotion, PlayedStep } from "./playback.ts";
 import { addProblem } from "./said.ts";
 
 // A module's motion.json: what moves, and one cycle or several. Several cycles, such as Normal and Reject, share the
@@ -81,6 +83,11 @@ export function cyclesOf(saved: SavedMotion | null): Cycle[] {
   return [{ id: FIRST_CYCLE, ...ownOf(saved) }];
 }
 
+/** The cycle a question of an update is about, or undefined for one about what moves, in all of them. */
+export const cycleAsked = ({ asks, id }: UpdateQuestion): string | undefined => (asks === "reach" ? (/@([a-z0-9-]+)$/.exec(id)?.[1] ?? FIRST_CYCLE) : undefined);
+/** The id of question `id` when it is about the steps of `cycle`: the first one's stay as they were before there were several. */
+export const askedOf = (cycle: string, id: string) => (cycle === FIRST_CYCLE ? id : `${id}@${cycle}`);
+
 /** Whether a question of an update is about the steps of one cycle. Every other is about what moves, in all of them. */
 const isOfSteps = ({ asks }: UpdateQuestion) => asks === "reach";
 
@@ -117,4 +124,124 @@ export function putCycle(saved: SavedMotion | null, id: string | undefined, moti
   const { format: _, fromProposal: _own, steps: _steps, target: _target, toCheck = [], ...shared } = motion;
   const put = ({ id, name }: Cycle): Cycle => ({ id, ...(name !== undefined && { name }), ...ownOf(motion), ...checking(toCheck.filter(isOfSteps)) });
   return { ...shared, format: 2, ...checking(toCheck.filter((question) => !isOfSteps(question))), cycles: saved.cycles.map((cycle) => (cycle.id === at ? put(cycle) : cycle)) };
+}
+
+/** Every cycle but `id`, or but the main one without `id`. */
+export function otherCycles(saved: SavedMotion | null, id?: string): Cycle[] {
+  const cycles = cyclesOf(saved);
+  const own = id ?? cycles[0]?.id;
+  return cycles.filter((cycle) => cycle.id !== own);
+}
+
+const At = z.int().min(0);
+/**
+ * One change of the list of cycles, by the window that builds. `at` is the place in the list: 0 is the main one.
+ * The page gives a new cycle its id, so undo can take just that one away again, and a redo bring it back.
+ */
+export const CyclesChange = z.discriminatedUnion("change", [
+  z.object({ change: z.literal("add"), cycle: Cycle, at: At }),
+  z.object({ change: z.literal("remove"), id: CycleId }),
+  z.object({ change: z.literal("name"), id: CycleId, name: CycleName.nullable() }),
+  z.object({ change: z.literal("place"), id: CycleId, at: At }),
+]);
+export type CyclesChange = z.infer<typeof CyclesChange>;
+
+/** The cycles of a module, for the screens. */
+export const CycleList = z.array(Cycle);
+
+/**
+ * `saved` with `changes` made to its list of cycles, or undefined when one is about a cycle that isn't there. What moves
+ * stays as it is, and so do the steps of every cycle. With only the first cycle left it is a file of format 1 again, and that one
+ * has no name. Check the result with `SavedMotion`.
+ */
+export function changeCycles(saved: SavedMotion | null, changes: readonly CyclesChange[]): SavedMotion | undefined {
+  const { format: _, fromProposal: _from, steps: _steps, target: _target, toCheck = [], ...shared } = { ...EMPTY_MOTION, ...(saved?.format === 1 && saved) };
+  const file: CyclesFile = saved?.format === 2 ? saved : { ...shared, format: 2, ...checking(toCheck.filter((question) => !isOfSteps(question))), cycles: cyclesOf(saved ?? EMPTY_MOTION).map((cycle) => ({ ...cycle, ...checking(toCheck.filter(isOfSteps)) })) };
+  let cycles = file.cycles;
+  for (const change of changes) {
+    if (change.change === "add") {
+      cycles = cycles.toSpliced(change.at, 0, change.cycle);
+      continue;
+    }
+    const found = cycles.find((cycle) => cycle.id === change.id);
+    if (!found) return undefined;
+    const { id, name: __, ...rest } = found;
+    if (change.change === "name") cycles = cycles.map((cycle) => (cycle === found ? { id, ...(change.name !== null && { name: change.name }), ...rest } : cycle));
+    else {
+      cycles = cycles.filter((cycle) => cycle !== found);
+      if (change.change === "place") cycles = cycles.toSpliced(change.at, 0, found);
+    }
+  }
+  const [only] = cycles;
+  return cycles.length === 1 && only!.id === FIRST_CYCLE ? cycleOf({ ...file, cycles })! : { ...file, cycles };
+}
+
+/** The changes that make the list `from` into `to`. Steps are left out of it, but for those of a cycle that comes back. */
+export function cyclesBetween(from: readonly Cycle[], to: readonly Cycle[]): CyclesChange[] {
+  const stays = new Set(to.map(({ id }) => id));
+  const changes: CyclesChange[] = from.flatMap(({ id }) => (stays.has(id) ? [] : [{ change: "remove", id }]));
+  const now = from.filter(({ id }) => stays.has(id));
+  for (const [at, cycle] of to.entries()) {
+    const was = now.findIndex(({ id }) => id === cycle.id);
+    if (was < 0) changes.push({ change: "add", cycle, at });
+    else if (was !== at) changes.push({ change: "place", id: cycle.id, at });
+    now.splice(at, 0, was < 0 ? cycle : now.splice(was, 1)[0]!);
+    if (now[at]!.name !== cycle.name) changes.push({ change: "name", id: cycle.id, name: cycle.name ?? null });
+  }
+  return changes;
+}
+
+/**
+ * The ids of the belts and groups a cycle with these steps needs to play as it does, and the names of its stations: what its
+ * steps move, everything that moves along (what rides on it or is mounted on it, a pulley its belt turns, the rest of a pinned loop,
+ * and what a lift takes), what stands elsewhere than drawn, and all that holds these, to the end of each chain.
+ */
+export function neededBy({ belts, groups, stations }: Pick<PlayedMotion, "belts" | "groups" | "stations">, steps: readonly PlayedStep[]): { things: Set<string>; stations: Set<string> } {
+  type Thing = PlayedBelt | PlayedGroup;
+  const all: readonly Thing[] = [...belts, ...groups];
+  const byId = new Map(all.map((thing) => [thing.id, thing]));
+  for (const group of groups) if (group.kind === "carried") for (const copy of group.copies ?? []) byId.set(copy.id, group);
+  const named = (ids: readonly (string | undefined)[]) => ids.flatMap((id) => (id === undefined ? [] : (byId.get(id) ?? [])));
+  const holdersOf = (thing: Thing) =>
+    named([thing.on, ...(!("kind" in thing) ? [] : thing.kind === "carried" ? (thing.copies ?? []).map(({ on }) => on) : [thing.pinnedTo?.group, thing.kind === "turn" ? thing.drivenBy?.belt : undefined])]);
+  const standsElsewhere = (group: PlayedGroup) => (group.kind === "carried" ? (group.copies ?? []).length > 0 : group.startsAt !== undefined && group.startsAt !== group.modelledAt);
+  const { loops } = pinLoops(new Map(groups.flatMap((group) => (group.kind === "carried" ? [] : [[group.id, group] as const]))), new Set(steps.map(ownerOf)));
+  // A set gives what is added to it while it is walked, so each walk goes to the end of every chain.
+  const moves = new Set([...named(steps.map(ownerOf)), ...groups.filter(standsElsewhere)]);
+  for (const thing of moves) {
+    const takes = "kind" in thing && thing.kind !== "carried" && thing.carries !== undefined;
+    for (const other of all) if (holdersOf(other).includes(thing) || (takes && "kind" in other && other.kind === "carried")) moves.add(other);
+    for (const loop of loops) if (loop.driver === thing.id) for (const follower of named(loop.followers)) moves.add(follower);
+  }
+  const needed = new Set([...moves, ...named(steps.map((step) => (step.do === "pass" ? step.to : undefined)))]);
+  for (const thing of needed) for (const holder of holdersOf(thing)) needed.add(holder);
+  // A run that names no station stops at the next one ahead, so each of them counts.
+  const places = steps.some((step) => step.do === "run" && step.to === undefined)
+    ? stations.map(({ name }) => name)
+    : [...steps.map((step) => (step.do === "run" ? step.to : step.do === "pass" ? step.at : undefined)), ...[...needed].flatMap((thing) => ("kind" in thing && thing.kind === "carried" ? (thing.copies ?? []).map(({ at }) => at) : []))];
+  return { things: new Set([...needed].map(({ id }) => id)), stations: new Set(places.filter((name) => name !== undefined)) };
+}
+
+/**
+ * `motion` with what the other cycles need (`neededBy`) and it lacks, as `before` had it. Kinora's proposal for one cycle may leave it
+ * out. One whose parts move with something else now stays out: the two would pull at the same parts. `SavedMotion` then says which
+ * cycle still needs it.
+ */
+export function keepNeeded(motion: MotionFile, before: Pick<MotionFile, "belts" | "groups" | "stations">, others: readonly Pick<Cycle, "steps">[]): MotionFile {
+  const needed = others.map(({ steps }) => neededBy(before, steps));
+  const has = new Set([...motion.belts, ...motion.groups].map(({ id }) => id));
+  const taken = [...motion.belts, ...motion.groups].flatMap(({ parts }) => parts);
+  const within = (part: string, other: string) => part === other || part.startsWith(`${other}/`);
+  const lacks = <T extends Belt | Group>(list: readonly T[]) =>
+    list.filter((thing) => needed.some(({ things }) => things.has(thing.id)) && !has.has(thing.id) && !thing.parts.some((part) => taken.some((other) => within(part, other) || within(other, part))));
+  const stations = before.stations.filter(({ name }) => needed.some((found) => found.stations.has(name)) && !motion.stations.some((station) => station.name === name));
+  return { ...motion, belts: [...motion.belts, ...lacks(before.belts)], groups: [...motion.groups, ...lacks(before.groups)], stations: [...motion.stations, ...stations] };
+}
+
+/** Proposal `id` merged into cycle `cycle` of `saved`, or the main one without it (`mergeProposal`), with what the other cycles need kept. */
+export function mergeInCycle(saved: SavedMotion | null, cycle: string | undefined, id: string, proposal: Proposal): MotionFile {
+  const was = saved ? (cycleOf(saved, cycle) ?? null) : null;
+  const others = otherCycles(saved, cycle);
+  const merged = mergeProposal(was, id, proposal, others.flatMap(({ steps }) => steps));
+  return was && others.length > 0 ? keepNeeded(merged, was, others) : merged;
 }

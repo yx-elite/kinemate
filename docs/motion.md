@@ -36,6 +36,16 @@ one cycle, puts it back, checks all of them and writes the file once. So a chang
 takes away a belt or a group another cycle still uses is refused, and nothing is written. A save, a restore, an update and a
 rewind never take a cycle out: they copy or carry the whole file.
 
+**The list of cycles** changes through `changeCycleList`: add, remove, name, and another place in the list. No step of any
+cycle changes with it. The first place is the main one. `cyclesBetween` gives the changes from one list to another, for undo and redo.
+The last cycle can't go, and a module has at most 20.
+
+**A proposal for one cycle** (`mergeInCycle`) may leave out a belt, a group or a station that only another cycle uses. It then stays
+(`keepNeeded`), and the other cycle plays as before. `neededBy` says what a cycle uses, to the end of each chain: what its steps move, what
+moves along with that (a pallet on the belt, a slide on the arm, a pulley, the rest of a pinned loop, all a lift can take), what starts away from
+the drawing, and what holds these. One whose parts now move with something else can't stay: the two would pull at the same parts. When a
+step of the other cycle names it, the proposal is refused, and the message names the cycle.
+
 Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
 
 Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`
@@ -262,7 +272,8 @@ longer has the thing it is about. A later update gives its parts their new names
 question anew only when something changed again.
 
 With several cycles, a question about what moves, such as a new travel, is asked once for all of them. Where a slide or
-turn must stop is about the steps, so each cycle asks for itself (`askReach`) and keeps the question in its own `toCheck`.
+turn must stop is about the steps, so each cycle asks for itself (`askReach`) and keeps the question in its own `toCheck`. Its id ends
+with the cycle (`cycleAsked`), and the compare page says its name.
 
 ## Approving steps
 
