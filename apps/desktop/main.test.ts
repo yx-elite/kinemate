@@ -143,6 +143,24 @@ describe("the look for a new version", () => {
     await vi.advanceTimersByTimeAsync(10_000);
     expect(look).toHaveBeenCalledOnce();
   });
+
+  it.each(["while it starts", "before Electron is ready"])("never comes once you quit %s", async (when) => {
+    vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout"] });
+    onTestFinished(() => void vi.useRealTimers());
+    let ready = () => {};
+    const app = openApp(SILENT, { ready: new Promise((resolve) => (ready = resolve)) });
+    const look = vi.spyOn(app.updater, "checkForUpdates");
+    await app.helper();
+    if (when === "while it starts") {
+      ready();
+      await new Promise(setImmediate);
+    }
+    app.electron.app.quit();
+    ready();
+    await new Promise(setImmediate);
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(look).not.toHaveBeenCalled();
+  });
 });
 
 describe("when the app stops the helper", () => {
