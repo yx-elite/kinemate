@@ -9,7 +9,8 @@
   ],
   "exports": {
     ".": "./src/index.ts",
-    "./rays": "./src/rays/index.ts"
+    "./rays": "./src/rays/index.ts",
+    "./stage": "./src/stage.ts"
   },
   "scripts": {
     "build": "tsc --noEmit"
