@@ -1,6 +1,6 @@
 "use client";
 
-import type { DrawnBox, MotionChange, MotionFile, Up } from "@kinemate/schema";
+import { type DrawnBox, type MotionChange, type MotionFile, sameContents, type Up } from "@kinemate/schema";
 import type { DrawnFace, PreviewHandle } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { FlipVertical2, MousePointerClick, RotateCcw, X } from "lucide-react";
@@ -21,11 +21,11 @@ import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Slider } from "@/components/ui/slider";
 import { drawn } from "@/lib/drawn";
-import { adding, asKind, axisName, cantJoin, draftFrom, draftOf, editing, idFor, kindStays, madeOf, type MoveDraft, type MoveKind, moverIn, namesIn, previewEdit, previewOf, snapped, toggled } from "./make-move";
+import { adding, asKind, axisName, cantJoin, draftFrom, draftOf, editing, idFor, kindStays, madeOf, type MoveDraft, type MoveKind, moverIn, namesIn, onto, previewEdit, previewOf, snapped, toggled } from "./make-move";
 import { KIND_ICONS } from "./proposal-view";
 
-/** A move you make, or the one with the short name `id` as you edit it, with the box around its parts as drawn: null while none of them draws. */
-type Making = { id?: string; draft: MoveDraft; box: DrawnBox | null };
+/** A move you make, or the one with the short name `id` as you edit it, which was `from` as you last saw it, with the box around its parts as drawn: null while none of them draws. */
+type Making = { id?: string; from?: MoveDraft; draft: MoveDraft; box: DrawnBox | null };
 
 /** What the card says about the move you edit: how far it went (`travel`, for the same kind of move), whether its kind has to stay, how many steps move it, and how many of those, and of the approved ones, go to its new end. */
 export type Edited = { travel?: number; kindStays: boolean; steps: number; follow: number; approved: number };
@@ -34,15 +34,18 @@ const NO_CHANGES: readonly MotionChange[] = [];
 
 /**
  * What is left of `making` as `motion` is now: nothing once Undo, Kinora or a teammate took away the move
- * you edit. One that a new step leans on since then has its own kind again: only its name and parts stay as you have them.
+ * you edit. When they changed it, the card shows their change, and only what you changed in the card stays yours. One that a
+ * new step leans on since then has its own kind again: only its name and parts stay as you have them.
  */
 function standing(making: Making | undefined, motion: MotionFile | null): Making | undefined {
   if (making?.id === undefined) return making;
   const mover = motion && moverIn(motion, making.id);
   if (!mover) return undefined;
   const saved = draftFrom(mover);
-  const { kind, name, parts } = making.draft;
-  return kind !== saved.kind && kindStays(motion, mover.id) ? { ...making, draft: { ...saved, name, parts } } : making;
+  const draft = making.from && !sameContents(making.from, saved) ? onto(making.draft, making.from, saved) : making.draft;
+  const { kind, name, parts } = draft;
+  if (kind !== saved.kind && kindStays(motion, mover.id)) return { ...making, from: saved, draft: { ...saved, name, parts } };
+  return draft === making.draft ? making : { ...making, from: saved, draft };
 }
 
 /**
@@ -107,7 +110,8 @@ export function useMakeMove({ view, motion, change, up, nameOf }: { view: RefObj
       const mover = motion && moverIn(motion, id);
       if (!mover) return;
       latest.current = undefined;
-      setMaking({ ...withParts(draftFrom(mover)), id });
+      const from = draftFrom(mover);
+      setMaking({ ...withParts(from), id, from });
     },
     change: (next: MoveDraft) => setMaking(withParts(next)),
     /** Makes it another kind of move. */

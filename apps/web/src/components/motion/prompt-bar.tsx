@@ -126,18 +126,25 @@ function flow(bar: HTMLElement, { frame: from, corner: fromCorner }: { frame: DO
 export type DraftStore = {
   get: () => string;
   set: (next: string) => void;
+  /** Puts `words` on a line after what you typed, unless they stand there already. */
+  add: (words: string) => void;
   subscribe: (hear: () => void) => () => void;
 };
 
 export function createDraftStore(initial = ""): DraftStore {
   let value = initial;
   const listeners = new Set<() => void>();
+  const set = (next: string) => {
+    if (next === value) return;
+    value = next;
+    for (const hear of listeners) hear();
+  };
   return {
     get: () => value,
-    set(next: string) {
-      if (next === value) return;
-      value = next;
-      for (const hear of listeners) hear();
+    set,
+    add(words: string) {
+      const typed = value.trimEnd();
+      if (!typed.endsWith(words)) set(typed ? `${typed}\n${words}` : words);
     },
     subscribe(hear: () => void) {
       listeners.add(hear);

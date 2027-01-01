@@ -47,6 +47,7 @@ import { barMoves, createDraftStore, DockNews, type Mention, PromptBar } from ".
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
+import { deleteChats } from "./delete-chats";
 import { type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
 import { sayNotRewound } from "./rewind";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
@@ -85,7 +86,7 @@ type Props = {
   onMark: (paths: readonly string[]) => void;
   /** Whether the card shows its own title. Not in a drawer, which has one. */
   titled?: boolean;
-  /** Whether the chat card is open. A drawer on a phone is open whenever it shows. */
+  /** Whether the chat card, or its drawer on a phone, is open. Shut, it keeps what you were writing. */
   open: boolean;
   onOpen: () => void;
   onClose: () => void;
@@ -340,7 +341,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       focusBox();
     },
     write(words) {
-      draftStore.set(words);
+      draftStore.add(words);
       setPage({ kind: "now" });
       showBox();
       focusBox();
@@ -999,7 +1000,7 @@ function PastChats({
                 className="-ml-2"
                 title={t("chat.past.clear.title")}
                 description={t("chat.past.clear.count", { count: clearable.length })}
-                onDelete={() => Promise.all(clearable.map((chat) => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${chat.id}`))))}
+                onDelete={() => deleteChats(clearable.map((chat) => chat.id), (id) => api.delete(moduleApi(workspaceId, moduleId, `ai/chats/${id}`)), onDeleted)}
                 done={t("chat.past.clear.done")}
                 onDone={onDeleted}
               >

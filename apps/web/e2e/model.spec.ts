@@ -1,29 +1,29 @@
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { secondHelper, secondHome, standInPids, testMachines } from "../playwright.config";
+import { secondHelper, secondHome, standInPids } from "../playwright.config";
 import { drawnCopies, editGlb, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { LEVELS, ModelFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, movedModel, openAndBuild, openModelPage, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, watchLongTasks } from "./helpers";
+import { ask, choose, type Drawn, drawnModel, drift, freshLine, longTasks, modelUrl, movedModel, onSecondComputer, openAndBuild, openModelPage, post, preview, ready, reportGraphics, shownOnModelPage, sourceCard, stillBox, stillModel, stopWithoutSaving, viewReady, watchLongTasks } from "./helpers";
+import { conveyor, conveyorTruth, machineFiles, makeConveyor, makeMachine, standInFile } from "./machines";
 import { readSettings } from "./provider";
 
 const line = freshLine("model");
-const conveyor = path.join(testMachines, "test-conveyor.step");
-const longLine = path.join(testMachines, "test-line.step");
+const { step: longLine } = machineFiles("line");
 const parts = (page: Page) => page.getByRole("region", { name: "Parts tree" });
 /** The strip of upright names on the edge of a side whose panels are folded or share a place. */
 const sideOf = (page: Page, side: "Left" | "Right") => page.getByRole("navigation", { name: `${side} panels` });
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
-  for (const machine of ["conveyor", "line"]) execFileSync("uv", ["run", "kinemate-make-test-machine", machine, "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  makeConveyor();
+  makeMachine("line");
 });
 
 /** The conveyor's answer key: its name, its part counts and where its pallets stand. */
-const conveyorTruth = async () => JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+const readTruth = async () => JSON.parse(await readFile(conveyorTruth, "utf8"));
 
 /**
  * Imports the STEP file `machine` into the fresh module and waits until the real worker has
@@ -38,7 +38,7 @@ async function processed(page: Page, machine: string) {
 }
 
 test("shows the parts tree of an imported STEP file within 10 s, with every part of the truth file", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await openAndBuild(page, line.workspace.id);
   await choose(page, conveyor);
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 30_000 });
@@ -81,7 +81,7 @@ test("shows the parts tree of an imported STEP file within 10 s, with every part
 });
 
 test("processing counts every part of the truth file, and the model is framed at a desk and on a phone", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
   await expect(page.getByLabel("Model facts")).toContainText(`Parts${truth.counts.leafInstances.toLocaleString()} · `);
 
@@ -230,7 +230,7 @@ test("the machine stands on a floor grid that says how big a square is, until yo
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("link", { name: "Model" }).click();
   await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
 
   // The conveyor is 3 m long, so framed whole its squares are 100 mm or 1 m.
   const square = page.getByRole("status", { name: "Floor grid" });
@@ -264,7 +264,7 @@ test("the machine stands on a floor grid that says how big a square is, until yo
 
   // Hidden stays hidden on this browser, and the camera may still turn below the floor.
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(square).toBeHidden();
   await expect(below).toHaveAttribute("aria-pressed", "true");
   await page.getByRole("button", { name: "Display" }).click();
@@ -382,7 +382,7 @@ async function changedPixel(page: Page, before: Buffer, after: Buffer) {
 }
 
 test("a tree row marks its part in 3D, a click on the part finds its row, and a link opens with it selected", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
   await openModelPage(page);
   const tree = parts(page).getByRole("list");
@@ -660,7 +660,7 @@ function stageColour(page: Page, edge?: Locator): Promise<number[]> {
 /** The Look page of the conveyor, with its full model shown. Gives the background saved for everyone, and a way to pick a choice in the settings card. */
 async function onLookPage(page: Page) {
   await processed(page, conveyor);
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await page.goto(`${modelUrl(line.workspace.id)}?view=look`);
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
   return {
     savedBackground: async () => (await savedLook()).background,
@@ -748,9 +748,9 @@ test("the background the builder picks shows behind the machine, on the Overview
 
   // The Overview's preview stands on the same background, and so does the page after a reload.
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect.poll(() => stageColour(page, page.getByRole("link", { name: /^Open rev\d+ in 3D$/ }))).toEqual([0xc0, 0x20, 0x40]);
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await page.goto(`${modelUrl(line.workspace.id)}?view=look`);
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
   await expect(lookPanel(page).getByRole("radio", { name: "Custom" })).toBeChecked();
   await expect.poll(() => stageColour(page)).toEqual([0xc0, 0x20, 0x40]);
@@ -842,7 +842,7 @@ test("a visual style draws the machine in another way, shows only the settings i
 async function onSceneOf(page: Page, look: object) {
   await processed(page, conveyor);
   await writeFile(modulePaths(line.workspace.path, "infeed").look, JSON.stringify({ format: 1, ...look }));
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=look`);
+  await page.goto(`${modelUrl(line.workspace.id)}?view=look`);
   await expect(preview(page)).toHaveAttribute("data-detail", "full", { timeout: 30_000 });
   await lookPanel(page).getByRole("radio", { name: "Scene", exact: true }).click();
 }
@@ -999,7 +999,7 @@ test("several parts selected show their material when it is the same, and one ch
 });
 
 test("a material chosen on one copy of a part shows on every copy, and Reset works from any copy", { tag: ["@look"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
   const savedMaterials = async () => (await savedLook()).materials;
@@ -1034,11 +1034,11 @@ test("a material chosen on one copy of a part shows on every copy, and Reset wor
 });
 
 test("the conveyor opens with its fasteners hidden, the note shows them, and the builder's answer holds for every copy", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   const fasteners = truth.fasteners as string[];
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   const note = page.getByRole("status").filter({ hasText: /^(\d+ fasteners hidden|Fasteners shown)/ });
   await expect(note).toContainText(`${fasteners.length} fasteners hidden`);
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners.length));
@@ -1063,7 +1063,7 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
   await expect(note).toContainText(`${others} fasteners hidden`);
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(preview(page)).toHaveAttribute("data-hidden", String(others));
 
   // Yes again repeats what Kinemate found by the name, so the answer is taken back.
@@ -1107,12 +1107,12 @@ test("the conveyor opens with its fasteners hidden, the note shows them, and the
 });
 
 test("the slider hides every part smaller than a size, this browser keeps it, and Show all brings them back", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   const fasteners = (truth.fasteners as string[]).length;
   const leaves = (truth.counts as { leafInstances: number }).leafInstances;
   await processed(page, conveyor);
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(preview(page)).toHaveAttribute("data-hidden", String(fasteners));
   const hiddenNow = async () => Number(await preview(page).getAttribute("data-hidden"));
 
@@ -1133,7 +1133,7 @@ test("the slider hides every part smaller than a size, this browser keeps it, an
 
   // This browser keeps the size.
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(preview(page)).toHaveAttribute("data-hidden", String(hidden));
 
   // Show all shows every part, and the slider goes back to Off.
@@ -1251,7 +1251,7 @@ test("Shift and a click select several parts, and every action works on all of t
 });
 
 test("Select all copies selects every copy of a part in the machine, from its card, its menu and by its keys", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
   await openModel(page);
   const tree = parts(page).getByRole("list");
@@ -1286,7 +1286,7 @@ test("Select all copies selects every copy of a part in the machine, from its ca
 });
 
 test("Show only leaves out the rest of the machine, keeps what you hid, and the rest comes back as it was", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   const unit = "Pop-up Unit (SUB):1";
   const inUnit = (truth.groups.popup as string[])[0]!;
   expect(inUnit).toContain(`${unit}/`);
@@ -1378,7 +1378,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
 
   // It is in look.json, so it is still there after a reload. A deleted view comes back with undo.
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await page.getByRole("button", { name: "Views" }).click();
   // Deleting asks first, like every delete.
   await views.getByRole("button", { name: "Delete Right end" }).click();
@@ -1399,7 +1399,7 @@ test("the builder saves views for everyone, renames and moves them, and Shift an
 });
 
 test("a view that says its parts frames them afresh from its own side, and from ten views on a search finds one", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   const foot = `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`;
   await processed(page, conveyor);
   await page.emulateMedia({ reducedMotion: "reduce" });
@@ -1419,7 +1419,7 @@ test("a view that says its parts frames them afresh from its own side, and from 
   const opened = new URL(page.url());
   opened.searchParams.set("part", foot);
   await page.goto(opened.toString());
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   const whole = await stillModel(page);
   await page.keyboard.press("4");
   const fromRight = await movedModel(page, whole);
@@ -1446,7 +1446,7 @@ test("a view that says its parts frames them afresh from its own side, and from 
 });
 
 test("Fit frames the selected part, and F frames the whole model again once nothing is selected", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
   await page.emulateMedia({ reducedMotion: "reduce" });
   await openModel(page);
@@ -1455,7 +1455,7 @@ test("Fit frames the selected part, and F frames the whole model again once noth
   const opened = new URL(page.url());
   opened.searchParams.set("part", `${truth.name}/Frame (SUB):1/Levelling Foot M12:1`);
   await page.goto(opened.toString());
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   const card = page.getByRole("region", { name: "Selected part" });
   await card.getByRole("button", { name: "Fit to screen" }).click();
   // Close to one foot, the machine around it reaches past the picture.
@@ -1524,7 +1524,7 @@ test("a long machine seen at an angle fills the free space, not just its box", {
 });
 
 test("the 3D file draws every part of the part list once, in its place, sharing repeated parts", { tag: ["@model"] }, async ({ page }) => {
-  const truth = await conveyorTruth();
+  const truth = await readTruth();
   await processed(page, conveyor);
 
   const cache = modulePaths(line.workspace.path, "infeed").revisionCache("rev01");
@@ -1557,7 +1557,7 @@ test("the 3D file draws every part of the part list once, in its place, sharing 
   const meshes = new Set(copies.map((copy) => copy.mesh));
   expect(meshes.size).toBe(truth.counts.uniqueParts);
   await page.getByRole("link", { name: "Model" }).click();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   const pieces = [...meshes].reduce((sum, mesh) => sum + mesh.listPrimitives().length, 0);
   await expect(preview(page)).toHaveAttribute("data-drawings", String(pieces));
   expect(pieces).toBeLessThan(copies.length / 5);
@@ -1583,8 +1583,7 @@ test("@share a processed module opens from its cache: made again by itself once 
   // fast they show is checked with the Mac's own graphics in reopen-local.spec.ts. Here the test
   // browser's software graphics hold up the page for about 1 s while they draw the first frame,
   // the tree's frame too.
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
-  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const teammate = await onSecondComputer(browser, line.workspace);
   await teammate.goto(`/workspaces/${line.workspace.id}/modules/infeed`);
   const clicked = Date.now();
   await teammate.getByRole("link", { name: "Model" }).click();
@@ -1657,7 +1656,7 @@ test("you drag a panel by its title to half of the other side, let it float, and
   await expect(half.getByRole("list")).toBeVisible();
   // It is a setting, so a reload finds it there.
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(half).toHaveAttribute("data-panel", "right");
   await expect.poll(async () => (await half.boundingBox())!.height).toBeLessThan(stage.height * 0.6);
 
@@ -2036,11 +2035,11 @@ test("the Overview opens the revision it shows, while a newer one has no 3D mode
     // The page may have moved on by then.
     await route.continue().catch(() => undefined);
   });
-  await choose(page, await standInFile("crash"));
+  await choose(page, await standInFile(line.parent, "crash"));
   await expect(page.getByText("Imported as rev02")).toBeVisible();
   await page.getByRole("link", { name: "Open rev01 in 3D" }).click();
   answer();
-  await expect(page.getByRole("img", { name: /^3D preview of rev01: drag/ })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(page.getByRole("img", { name: /^3D preview of rev01: drag/ }));
 });
 
 test("a browser that can't draw 3D keeps the Overview, and both pages say the model can't show", { tag: ["@model"] }, async ({ browser }) => {
@@ -2059,25 +2058,17 @@ test("a browser that can't draw 3D keeps the Overview, and both pages say the mo
 });
 
 test("a module with no STEP file says where to import one", { tag: ["@model"] }, async ({ page }) => {
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await expect(page.getByRole("main").getByRole("status")).toContainText("No STEP file yet");
   await page.getByRole("link", { name: "Go to Overview" }).click();
   await expect(page.getByRole("region", { name: "Source files" })).toBeVisible();
 });
 
-/** A small STEP file that tells the second helper's stand-in worker what to do with it: "ok", "hang" or "crash". */
-async function standInFile(mode: string): Promise<string> {
-  const file = path.join(line.parent, `${mode}.step`);
-  await writeFile(file, `ISO-10303-21;\nHEADER;\n/* stand-in: ${mode} */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n`);
-  return file;
-}
-
 /** Imports a stand-in STEP file into a fresh module on the second helper. */
-async function importOnSecond(browser: Browser, mode: string): Promise<Page> {
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
-  const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+async function importOnSecond(browser: Browser, mode: "ok" | "hang" | "crash"): Promise<Page> {
+  const page = await onSecondComputer(browser, line.workspace);
   await openAndBuild(page, line.workspace.id, { helper: secondHelper });
-  await choose(page, await standInFile(mode));
+  await choose(page, await standInFile(line.parent, mode));
   await expect(page.getByText("Imported as rev01")).toBeVisible();
   return page;
 }
@@ -2166,7 +2157,7 @@ async function openModel(page: Page) {
   await page.getByRole("link", { name: "Model" }).click();
   // The Overview has a preview too, so wait for the Model page's own.
   await page.waitForURL(/\/model$/);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   // The model is framed beside the parts card once the card shows, so measure after that.
   await expect(parts(page).getByRole("list")).toBeVisible();
 }
@@ -2229,15 +2220,15 @@ test("you hide a part from the tree, its card or with H, a reload keeps it hidde
 
   // This browser keeps it hidden after a reload.
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(preview(page)).toHaveAttribute("data-hidden", "1");
   await expect(row.getByRole("button", { name: "Show Stand-in" })).toBeVisible();
   await expect.poll(drawn).toBe(false);
 
   // Someone else, in a browser of their own, sees the whole machine: nothing was saved to the workspace.
-  const other = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const other = await onSecondComputer(browser);
   await other.goto(page.url());
-  await expect(preview(other)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(other));
   await expect(preview(other)).not.toHaveAttribute("data-hidden");
   await expect.poll(async () => (await drawnModel(other)) !== null).toBe(true);
   await expect(parts(other).getByRole("button", { name: /^Show all/ })).toBeHidden();

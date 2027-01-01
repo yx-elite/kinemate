@@ -1,42 +1,35 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, secondHelper, testHome, testWorkspaces } from "../playwright.config";
-import { ask, closeWindows, drift, leftToSystem, makeLine, preview, ready, stillBox, stillModel } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, findForReal, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
+import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, testHome } from "../playwright.config";
+import { ask, drift, freshLine, leftToSystem, modelUrl, onSecondComputer, preview, ready, stillBox, stillModel, viewReady } from "./helpers";
+import { conveyorTruth, makeConveyor } from "./machines";
+import { bar, card, dragToStart, findButton, findForReal, footer, hintBox, lastWords, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeFinishesSignIn, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
 // no test spends money. Each test writes its script before it sends.
-
-const line = { parent: "", workspace: { id: "", path: "" } };
 
 test.beforeAll(() => {
   // Built from code with its answer key, so no customer file is needed.
   makeConveyor();
 });
 
-test.beforeEach(async ({ baseURL }, testInfo) => {
-  // Each test has its own folder: the helper knows a module's last run by its folder, so a new
-  // workspace in the folder of the test before would show that test's run.
-  line.parent = path.join(testWorkspaces, `motion-${testInfo.title.replace(/\W+/g, "-").slice(0, 40)}`);
-  line.workspace = await makeLine(baseURL!, line.parent);
+// A run a failed test left going would go on beside the next test. Before `freshLine`, which closes the windows after a test:
+// the hooks run from the top down, and this one needs the page.
+test.afterEach(({ page, baseURL }) => stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined));
+const line = freshLine("motion", { perTest: true });
+
+test.beforeEach(async () => {
   await fakeSays("ok");
   await changeSettings({ provider: { kind: "claude-code" } });
   await rm(fakeRunRecord, { force: true });
 });
 
-test.afterEach(async ({ page, browser, baseURL }) => {
-  // A run a failed test left going would go on beside the next test.
-  await stopLeftRun(page, baseURL!, line.workspace.id).catch(() => undefined);
-  await closeWindows(browser);
-  // The helper may still finish writing a file there, and Windows then refuses for a moment.
-  await rm(line.parent, { recursive: true, force: true, maxRetries: 5 });
-  await changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined });
-});
+test.afterEach(() => changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined }));
 
 const PAD = 8;
-const motionUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`;
+const motionUrl = () => `${modelUrl(line.workspace.id)}?view=motion`;
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 type SavedTour = { name?: string; look?: string; hides?: string[]; shots?: { title: string; hides?: string[]; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
 /** The module's tours as look.json keeps them, the main one first, without the ids: none while there is only the one made from the motion. */
@@ -862,8 +855,7 @@ test("a click on a corner of the speed graph changes nothing, and a drag of it c
 
 /** Engineer B on Computer B opens the same folder, as on a shared drive, and its Motion page. */
 async function teammateOnMotion(browser: Browser) {
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
-  const teammate = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const teammate = await onSecondComputer(browser, line.workspace);
   await teammate.goto(motionUrl());
   return teammate;
 }
@@ -2136,7 +2128,7 @@ test("in Camera view H hides a part in the whole tour, or after a click only in 
   await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
 
   await page.reload();
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(preview(page)).toHaveAttribute("data-hidden", `${own + 1}`);
   await shots.first().click();
   await expect.poll(() => leftOutOn(page)).toBe(before);
@@ -2994,6 +2986,26 @@ test("on a phone the chat opens as a drawer", { tag: ["@motion", "@chat"] }, asy
   await runDone(drawer);
   await page.keyboard.press("Escape");
   await expect(drawer).toBeHidden();
+});
+
+test("on a phone Add to chat opens the chat with the part, and a shut chat keeps what you were writing", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await onMotion(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: /^Parts/ }).click();
+  const parts = page.getByRole("dialog", { name: "Parts tree" });
+  await parts.getByRole("listitem").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+
+  const chat = page.getByRole("dialog", { name: "Chat" });
+  const chips = chat.getByRole("list", { name: "Chosen for the message" }).getByRole("listitem");
+  await expect(chips).toHaveCount(1);
+  await expect(parts).toBeHidden();
+  await hintBox(page).fill("It moves too late.");
+  await page.keyboard.press("Escape");
+  await expect(chat).toBeHidden();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(hintBox(page)).toHaveValue("It moves too late.");
+  await expect(chips).toHaveCount(1);
 });
 
 test("the chat stands over the look settings while it is open and gives them their place back, and going to another page shuts it", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {

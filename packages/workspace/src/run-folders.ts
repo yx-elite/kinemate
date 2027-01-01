@@ -6,6 +6,7 @@ import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartLis
 import { readRevision } from "./cache.ts";
 import { exists } from "./fs/exists.ts";
 import { readJson } from "./fs/read-json.ts";
+import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { writeJsonSafely, writeTextSafely } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { settle, switchMark } from "./machine.ts";
@@ -123,14 +124,17 @@ export async function writeRunCheck(folder: string, { check, tour, camera }: { c
   if (camera) await writeJsonSafely(path.join(folder, CAMERA_FILE), CameraLine, camera, { makeFolder: false });
 }
 
+/** The file in a run's folder that says what it cost so far, and which chat is its. */
+const NOTE_FILE = "note.json";
+
 /** Writes what the run cost so far, and which chat is its, into its folder: what the next start needs if the app closes now. */
 export function noteRun(folder: string, note: RunNote): Promise<void> {
-  return writeJsonSafely(path.join(folder, "note.json"), RunNote, note, { makeFolder: false });
+  return writeJsonSafely(path.join(folder, NOTE_FILE), RunNote, note, { makeFolder: false });
 }
 
-/** Deletes a run's folder once it has ended. */
+/** Deletes a run's folder once it has ended. On Windows a virus scanner may hold a file in it for a moment. */
 export function removeRunFolder(folder: string): Promise<void> {
-  return rm(folder, { recursive: true, force: true });
+  return retryWhileBusy(() => rm(folder, { recursive: true, force: true }));
 }
 
 /**
@@ -138,20 +142,28 @@ export function removeRunFolder(folder: string): Promise<void> {
  * each one's usage line goes into the usage file, ended "app-closed", its chat gets that end too,
  * and its folder goes. Deleting the folder also deletes the heartbeat, so a Claude Code that still
  * runs is ended by its tool box at once. The runs of another Kinemate that is open on this computer
- * go on untouched. Call it when the helper starts.
+ * go on untouched. One that can't be deleted yet never stops the others: the next start tries it again. Call it when the
+ * helper starts.
  */
 export async function closeLeftoverRuns(now = new Date()): Promise<void> {
   for (const folder of await leftoverFolders(localRunsFolder())) {
-    const note = await readJson(path.join(folder, "note.json"), RunNote).catch(() => undefined);
-    if (note) {
-      const { usage, chat } = note;
-      if (usage) await addUsage({ ...usage, at: now.toISOString(), ended: "app-closed" });
-      if (chat) {
-        await continueChat(chat.workspace, chat.module, chat.run)
-          .add({ type: "end", end: "app-closed", seconds: usage?.seconds ?? 0, ...(usage ? costOf(usage) : NO_COST) })
-          .catch(() => {});
-      }
-    }
-    await removeRunFolder(folder);
+    await closeLeftoverRun(folder, now).catch((error: unknown) => console.error("Kinemate couldn't close a run it left behind:", error));
   }
+}
+
+async function closeLeftoverRun(folder: string, now: Date): Promise<void> {
+  const file = path.join(folder, NOTE_FILE);
+  const note = await readJson(file, RunNote).catch(() => undefined);
+  // The note goes first: a folder that stays after all must not count its run again at the next start.
+  await retryWhileBusy(() => rm(file, { force: true }));
+  if (note) {
+    const { usage, chat } = note;
+    if (usage) await addUsage({ ...usage, at: now.toISOString(), ended: "app-closed" });
+    if (chat) {
+      await continueChat(chat.workspace, chat.module, chat.run)
+        .add({ type: "end", end: "app-closed", seconds: usage?.seconds ?? 0, ...(usage ? costOf(usage) : NO_COST) })
+        .catch(() => {});
+    }
+  }
+  await removeRunFolder(folder);
 }

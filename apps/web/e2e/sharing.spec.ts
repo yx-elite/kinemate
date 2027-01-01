@@ -6,8 +6,8 @@ import { type CyclesFile, type LookFile, type MotionFile, PartsFile, type TourSh
 import { modulePaths } from "@kinemate/workspace";
 import { type Browser, chromium, expect, type FrameLocator, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
-import { ask, choose, freshLine, openAndBuild, ready, reportGraphics } from "./helpers";
-import { conveyor, makeConveyor } from "./motion-page";
+import { ask, choose, freshLine, modelUrl, openAndBuild, ready, reportGraphics, viewReady } from "./helpers";
+import { conveyor, makeConveyor } from "./machines";
 
 const line = freshLine("sharing");
 test.beforeAll(makeConveyor);
@@ -76,7 +76,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
   test.setTimeout(120_000);
   await importConveyor(page);
   const part = await giveMotion();
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
 
   await test.step("the window shows the customer's own page, and a choice shows in it at once", async () => {
     await openShare(page);
@@ -193,7 +193,7 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   test.setTimeout(180_000);
   await importConveyor(page);
   await giveMotion();
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   const { share, pick } = await openVideo(page, "Drive end");
   await pick("1:1");
   // Long enough for a stray click to come while it records.
@@ -252,7 +252,7 @@ test("someone who only watches opens another tour, can't change any, and picks i
   // One 3D view at a time: without a graphics chip, each open one slows down the others.
   await page.goto("about:blank");
   const watcher = await (await browser.newContext({ reducedMotion: "reduce" })).newPage();
-  await watcher.goto(`/workspaces/${line.workspace.id}/modules/infeed/model?view=motion`);
+  await watcher.goto(`${modelUrl(line.workspace.id)}?view=motion`);
 
   const row = watcher.getByRole("region", { name: "Timeline" });
   await row.getByRole("button", { name: "Tours: Showcase tour" }).click({ timeout: 30_000 });
@@ -285,7 +285,7 @@ async function chooseLeaveOut(page: Page, choice: RegExp) {
 /** The customer's machine in the window once it shows, and how many parts it leaves out. */
 async function shownMachine(page: Page) {
   const shown = customerPage(page).getByRole("img", { name: /^Infeed in 3D/ });
-  await expect(shown).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(shown);
   return async () => Number((await shown.getAttribute("data-hidden")) ?? 0);
 }
 /** Saves the file from the Share window as `name`, shuts the window, and gives how many bytes the file has. */
@@ -304,7 +304,7 @@ test("the parts the main tour hides stay out of a shared file unless you leave n
   await importConveyor(page);
   const part = await giveMotion();
   await giveMotion([{ id: "main", hides: [part] }]);
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await openShare(page);
   const hides = await shownMachine(page);
   await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Hidden in main tour");
@@ -329,7 +329,7 @@ test("the parts the main tour hides stay out of a shared file unless you leave n
 test("the parts you hid in the 3D view stay out of a shared file only when you say so, also for a machine with no motion", { tag: ["@sharing"] }, async ({ page }) => {
   test.setTimeout(60_000);
   await importConveyor(page);
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await openShare(page);
   // Nothing is hidden anywhere, so there is nothing to choose.
   await expect(leaveOut(page)).toHaveAccessibleName("Leave out: Nothing");
@@ -396,7 +396,7 @@ test("a shared file has the visual style of the Look page until you choose anoth
   await importConveyor(page);
   const { look } = modulePaths(line.workspace.path, "infeed");
   await writeFile(look, JSON.stringify({ format: 1, style: { visual: "outline" } }));
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await openShare(page);
   const style = shareWindow(page).getByRole("button", { name: /^Visual style: / });
   const styleIn = async (name: string) => /"style":"(\w+)"/.exec(await readFile(path.join(exportsFolder(), name), "utf8"))?.[1];
@@ -437,7 +437,7 @@ test("a video can't be ray traced on a computer without WebGPU, and the menu say
   await page.setViewportSize({ width: 1100, height: 460 });
   await reportGraphics(page, "Test graphics chip");
   await page.addInitScript(() => Object.defineProperty(navigator, "gpu", { value: undefined }));
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await openShare(page);
   await shareWindow(page).getByRole("radio", { name: "Video", exact: true }).click();
   await shareWindow(page).getByRole("button", { name: "Visual style: Shaded" }).click();
@@ -451,7 +451,7 @@ test("the Share window says why a machine can't be shared yet, in place of the p
   await writeFile(broken, "ISO-10303-21;\r\nHEADER;\r\nENDSEC;\r\nEND-ISO-10303-21;\r\n");
   await choose(page, broken);
   await expect(page.getByText("Imported as rev01")).toBeVisible();
-  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(modelUrl(line.workspace.id));
   await openShare(page);
   await expect(shareWindow(page).getByText("No picture yet")).toBeVisible();
   await expect(shareWindow(page).getByRole("status").filter({ hasText: "No picture yet" })).toContainText(/\w+\./);
@@ -469,7 +469,7 @@ test("@local a short film is estimated, saved as a ray traced MP4, and asks befo
     const page = await context.newPage();
     await importConveyor(page);
     await giveMotion(undefined, 0.25);
-    await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+    await page.goto(modelUrl(line.workspace.id));
     const { share, pick } = await openVideo(page, "Drive end");
     await share.getByRole("button", { name: /^Visual style: / }).click();
     await page.getByRole("menuitemradio", { name: "Ray traced" }).click();

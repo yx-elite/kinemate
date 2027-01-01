@@ -1,9 +1,8 @@
-import { rm } from "node:fs/promises";
-import path from "node:path";
 import { expect, test } from "@playwright/test";
-import { realClaude, testWorkspaces } from "../playwright.config";
-import { closeWindows, makeLine } from "./helpers";
-import { findForReal, machineFiles, makeMachine, newestChat, openMotion, scoreRealRun } from "./motion-page";
+import { realClaude } from "../playwright.config";
+import { freshLine } from "./helpers";
+import { machineFiles, makeMachine } from "./machines";
+import { findForReal, newestChat, openMotion, scoreRealRun } from "./motion-page";
 import { changeSettings } from "./provider";
 
 // Kinora on a machine that is no conveyor: the test cell, a pick-and-place cell with an index table,
@@ -11,22 +10,14 @@ import { changeSettings } from "./provider";
 // run, so it costs money: KINEMATE_E2E_REAL_CLAUDE=1 pnpm e2e:local.
 
 const cell = machineFiles("cell");
-const line = { parent: path.join(testWorkspaces, "kinora-cell"), workspace: { id: "", path: "" } };
+const line = freshLine("kinora-cell");
 
 test.beforeAll(() => {
   makeMachine("cell");
 });
 
-test.beforeEach(async ({ baseURL }) => {
-  line.workspace = await makeLine(baseURL!, line.parent);
-  await changeSettings({ provider: { kind: "claude-code" } });
-});
-
-test.afterEach(async ({ browser }) => {
-  await closeWindows(browser);
-  await rm(line.parent, { recursive: true, force: true });
-  await changeSettings({ provider: null });
-});
+test.beforeEach(() => changeSettings({ provider: { kind: "claude-code" } }));
+test.afterEach(() => changeSettings({ provider: null }));
 
 test("@local your real Claude Code finds what moves on the test cell, a machine that is no conveyor", { tag: ["@chat", "@motion"] }, async ({ page, baseURL }) => {
   test.skip(!realClaude, "Set KINEMATE_E2E_REAL_CLAUDE=1 to pay for a real run");

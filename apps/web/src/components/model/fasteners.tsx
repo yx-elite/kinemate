@@ -15,6 +15,7 @@ import type { History } from "./use-history";
 import { windowId } from "@/lib/window-id";
 import { Segmented } from "@/components/segmented";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
+import { useUnsent } from "@/hooks/use-unsent";
 
 /** No fasteners. One list, so the default never looks like a change. */
 const NONE: readonly string[] = [];
@@ -42,6 +43,10 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
   const sent = useRef(0);
   /** The answers on their way, sent one after another, so the file keeps the last one given, as the screen does. */
   const queue = useRef<Promise<void>>(Promise.resolve());
+  /** The answers that wait for the ones before them: a window that closes sends them all at once. */
+  const waiting = useRef<(readonly Answer[])[]>([]);
+  const last = useUnsent(path);
+  const holdWaiting = () => (waiting.current.length > 0 ? last.holds({ window: windowId(), answers: waiting.current.flat() }) : last.clear());
   const heard = useEffectEvent((list: FastenerList | null) => {
     // Someone else answered meanwhile: no step of yours knows their answer.
     if (read?.key === key && read.list && !sameContents(list, read.list)) history.forget("fasteners");
@@ -72,7 +77,11 @@ export function useFasteners(path: string, made: string | undefined, history: Hi
     // Answers are saved one after another, so each saved list is newer than the one before. Another
     // revision may have come meanwhile: its list wins.
     const keep = (list: FastenerList | null) => setRead((now) => (now?.key === key ? { key, list } : now));
+    waiting.current.push(answers);
+    holdWaiting();
     const send = async () => {
+      waiting.current = waiting.current.filter((other) => other !== answers);
+      holdWaiting();
       try {
         keep(await api.post(path, FastenerList, { window: windowId(), answers }));
       } catch (failure) {

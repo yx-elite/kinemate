@@ -1,19 +1,14 @@
-import { execFileSync } from "node:child_process";
-import { readFile, writeFile } from "node:fs/promises";
-import path from "node:path";
+import { readFile } from "node:fs/promises";
 import { expect, type Page, test } from "@playwright/test";
 import { PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { secondHelper, testMachines } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, preview, ready, reportGraphics, tile } from "./helpers";
+import { secondHelper } from "../playwright.config";
+import { choose, freshLine, onSecondComputer, openAndBuild, preview, ready, reportGraphics, tile, viewReady } from "./helpers";
+import { conveyor, conveyorTruth, makeConveyor, standInFile } from "./machines";
 
 const line = freshLine("overview");
-const conveyor = path.join(testMachines, "test-conveyor.step");
 
-test.beforeAll(() => {
-  // Built from code with its answer key, so no customer file is needed.
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
-});
+test.beforeAll(makeConveyor);
 
 /** What turns and runs the machine on its stage, and stands still where drawing would keep the processor busy. */
 const live = (page: Page) => page.locator("[data-live]").filter({ has: preview(page) });
@@ -29,7 +24,7 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
   // Like the CI computers, with no graphics chip: there the model stands still, so drawing never
   // keeps the processor busy. The test below checks it turns where there is a chip.
   await reportGraphics(page, "SwiftShader");
-  const truth = JSON.parse(await readFile(path.join(testMachines, "test-conveyor.truth.json"), "utf8"));
+  const truth = JSON.parse(await readFile(conveyorTruth, "utf8"));
   await openAndBuild(page, line.workspace.id);
   await expect(page.getByRole("button", { name: "Import a STEP file" })).toBeEnabled();
 
@@ -41,7 +36,7 @@ test("the Overview shows the processed machine, its numbers, and opens it in 3D"
   }, (await readFile(conveyor)).toString("base64"));
   await page.getByRole("button", { name: "Import a STEP file" }).dispatchEvent("drop", { dataTransfer: dropped });
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
 
   const facts = page.getByLabel("Model facts");
   await expect(facts).toContainText(`Parts${truth.counts.leafInstances.toLocaleString()} · `);
@@ -82,14 +77,11 @@ test("where the browser has a graphics chip, the Overview's model turns by itsel
   // shadow and reflections, on the processor. That is real work: 19 s until the model showed, once.
   test.setTimeout(60_000);
   // The second helper's stand-in worker makes a model of one cube in a moment.
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
-  const page = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const page = await onSecondComputer(browser, line.workspace);
   await reportGraphics(page, "Test graphics chip");
   await openAndBuild(page, line.workspace.id, { helper: secondHelper });
-  const cube = path.join(line.parent, "cube.step");
-  await writeFile(cube, "ISO-10303-21;\nHEADER;\n/* stand-in: ok */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
-  await choose(page, cube);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await choose(page, await standInFile(line.parent));
+  await viewReady(preview(page));
 
   // The picture changes while nobody touches it.
   await expect(live(page)).toHaveAttribute("data-live", "true");

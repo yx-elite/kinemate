@@ -5,7 +5,7 @@ import { expect, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 import { ModelFile, ModuleJob } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { importFresh, middle, preview, ready } from "./helpers";
+import { importFresh, middle, preview, ready, viewReady } from "./helpers";
 
 // Real STEP files that only your Mac has. CI never runs these (`pnpm e2e:local`).
 const samples = [
@@ -102,7 +102,7 @@ for (const sample of previewed) {
       for (let run = 0; run < RUNS; run++) {
         const { workspace, imported } = await importFresh(page, baseURL!, parent, sample.file);
         await page.getByRole("link", { name: "Model" }).click();
-        await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 540_000 });
+        await viewReady(preview(page), 540_000);
         totals.push(Date.now() - imported);
         const model = ModelFile.parse(JSON.parse(await readFile(modulePaths(workspace.path, "infeed").revisionCache("rev01").model, "utf8")));
         const steps = Object.entries(model.seconds).map(([step, seconds]) => `${step} ${seconds.toFixed(1)} s`);

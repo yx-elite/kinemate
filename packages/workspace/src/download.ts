@@ -42,7 +42,7 @@ async function isFile(file: string, sha256: string): Promise<boolean> {
 
 /**
  * Downloads a file to a `.part` of its own beside `target` (`ownPart`), checks its size and SHA-256 as it comes in, and
- * only then names it `target`. So a file there is always whole: a failed or cancelled download deletes its `.part`, and
+ * only then names it `target`, once the disk has kept it. So a file there is always whole, also after a power cut: a failed or cancelled download deletes its `.part`, and
  * the old file, if any, stays as it was. One the app was closed in the middle of leaves its `.part` behind, for
  * `removeLeftoverParts`. Two copies of Kinemate can download the same file at once: the later one takes the place of the first.
  */
@@ -67,7 +67,7 @@ export async function downloadFile({ url, size, sha256 }: Download, target: stri
       },
     });
     // The web app checks types with the browser's streams: the same stream, under another name.
-    await pipeline(Readable.fromWeb(response.body as unknown as NodeStream<Uint8Array>), watch, createWriteStream(part), { signal });
+    await pipeline(Readable.fromWeb(response.body as unknown as NodeStream<Uint8Array>), watch, createWriteStream(part, { flush: true }), { signal });
     if (done !== size) throw new DownloadError(say("errors.download.stoppedShort", { done, size }));
     if (hash.digest("hex") !== sha256) throw wrongFile();
     await retryWhileBusy(() => rename(part, target)).catch(async (error: unknown) => {

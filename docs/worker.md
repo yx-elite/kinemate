@@ -170,8 +170,9 @@ into `step`, such as:
 ## Add a job or a step
 
 1. Add its request to `WorkerRequest` in `packages/schema/src/worker.ts`, and a new `Step` if it
-   shows on the processing card. Give a new step its words in `STEP_WORDS`
-   (`apps/web/src/components/workspace/processing-card.tsx`), and add it to its job's list there.
+   shows on the processing card. Give a new step its words under `processing.steps` in
+   `packages/words/src/en/workspace.ts`, and add it to its job's list, `STEPS` in
+   `apps/web/src/components/workspace/processing-card.tsx`.
    A step that can't count gets a measured speed in `estimate.ts`.
 2. Run `pnpm --filter @kinemate/schema json`.
 3. Write the job as a function that takes the request, and add it to `JOBS` in `__main__.py`

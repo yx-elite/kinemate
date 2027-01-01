@@ -11,6 +11,7 @@ import { onModuleChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
 import { without } from "@/lib/without";
 import { useLandsBeforeVersion } from "@/hooks/use-lands-before-version";
+import { useUnsent } from "@/hooks/use-unsent";
 import type { MadeMotion } from "./kinora-act";
 
 const Saved = MotionFile.nullable();
@@ -69,10 +70,28 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   /** Saves run one after another, in the order they were made. `unsent` counts those not answered yet. */
   const sending = useRef<Promise<unknown>>(Promise.resolve());
   const unsent = useRef(0);
-  /** Saves a change made on the motion `on`. */
-  const post = (on: MotionFile | null, body: object) => {
+  /** The saves that wait for the one before them, each with the motion it was made on and what it makes of it. */
+  const waiting = useRef<{ on: MotionFile; next: MotionFile }[]>([]);
+  const last = useUnsent(route);
+  /** What a closing window sends: all that waits, as one change made on what the save on its way leaves. */
+  const holdWaiting = () => {
+    const [first] = waiting.current;
+    const changes = first ? changesBetween(first.on, waiting.current.at(-1)!.next) : [];
+    if (first && changes.length > 0) last.holds({ window: windowId(), on: motionStamp(first.on), changes });
+    else last.clear();
+  };
+  /** Saves a change made on the motion `on`, which makes it `next`. */
+  const post = (on: MotionFile, next: MotionFile, body: object) => {
     unsent.current += 1;
-    const sent = sending.current.then(() => api.post(route, MotionFile, { window: windowId(), on: motionStamp(on), ...body })).finally(() => (unsent.current -= 1));
+    const save = { on, next };
+    waiting.current.push(save);
+    holdWaiting();
+    const start = () => {
+      waiting.current = waiting.current.filter((other) => other !== save);
+      holdWaiting();
+      return api.post(route, MotionFile, { window: windowId(), on: motionStamp(on), ...body });
+    };
+    const sent = sending.current.then(start).finally(() => (unsent.current -= 1));
     sending.current = sent.catch(() => undefined);
     return sent;
   };
@@ -120,7 +139,7 @@ export function useMotion(workspaceId: string, moduleId: string, newest: Proposa
   const save = (base: MotionFile, next: MotionFile, body: object) => {
     changed(base, next);
     setSaved(next);
-    post(base, body).then(
+    post(base, next, body).then(
       // Once a save failed, the last save's answer shows the file: it holds every save before it.
       (after) => failed.current && unsent.current === 0 && show(after),
       (failure: Error) => {

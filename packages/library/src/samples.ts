@@ -29,8 +29,31 @@ export async function folderHere(id: string): Promise<string | undefined> {
   return edition === undefined ? undefined : path.join(editionsFolder(id), String(edition));
 }
 
+/** What the name of a deleted edition's folder gets, before the ending of every unfinished folder (`ownPart`). */
+const GONE = ".gone";
+
+/**
+ * Deletes `editions` of sample `id`. Each folder loses its name first, so an edition is here whole or not at all, also when Windows holds
+ * one of its files. What can't be deleted now goes the next time, or when the helper starts (`removeUnfinishedSamples`).
+ */
+async function deleteEditions(id: string, editions: number[]): Promise<void> {
+  const parent = editionsFolder(id);
+  try {
+    for (const edition of editions) {
+      const folder = path.join(parent, String(edition)), gone = await ownPart(`${folder}${GONE}`);
+      await retryWhileBusy(() => rename(folder, gone)).catch(async (error: unknown) => {
+        // Another copy of Kinemate deleted it meanwhile.
+        if (await stat(folder).catch(() => null)) throw error;
+      });
+    }
+  } finally {
+    const left = (await readdir(parent).catch(() => [])).filter((name) => name.includes(`${GONE}.`));
+    await Promise.all(left.map((name) => removeScratch(path.join(parent, name))));
+  }
+}
+
 /** Deletes the download of a sample, to get its room back. A workspace made from it is a copy of its own, and stays. */
-export const removeSample = ({ id }: LibrarySample) => rm(editionsFolder(id), { recursive: true, force: true });
+export const removeSample = async ({ id }: LibrarySample) => deleteEditions(id, await editionsHere(id));
 
 /** Whether the disk has room for a sample: its zip and what comes out of it, for a moment both. */
 export async function roomFor({ zip }: LibrarySample): Promise<{ needs: number; free: number; enough: boolean }> {
@@ -76,8 +99,8 @@ export async function downloadSample(sample: LibrarySample, { onProgress, signal
     await removeScratch(part);
   }
   const older = (await editionsHere(sample.id)).filter((edition) => edition < sample.edition);
-  await Promise.all(older.map((edition) => rm(path.join(editionsFolder(sample.id), String(edition)), { recursive: true, force: true }).catch(() => {})));
+  await deleteEditions(sample.id, older).catch(() => {});
 }
 
-/** Deletes the half downloads of a Kinemate that no longer runs (`removeLeftoverParts`). Call it when the helper starts. */
+/** Deletes the half downloads, and what is left of deleted ones, of a Kinemate that no longer runs (`removeLeftoverParts`). Call it when the helper starts. */
 export const removeUnfinishedSamples = () => removeLeftoverParts(samplesFolder());

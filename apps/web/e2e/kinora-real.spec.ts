@@ -5,8 +5,9 @@ import { checkText } from "@kinemate/ai";
 import { carriedThings, dollyOf, type Group, type MotionFile, type MotionStep, ownerOf, timing, type TourShot } from "@kinemate/schema";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { firstHelperEnv, firstPort, realClaude, testHome, testWorkspaces } from "../playwright.config";
-import { closeWindows, makeLine, preview } from "./helpers";
-import { bar, card, conveyorTruth, dragToStart, findButton, footer, hintBox, lastWords, makeConveyor, newestChat, openMotion, playTourOnce, scoreProposal, sendButton, steps, welcome } from "./motion-page";
+import { closeWindows, makeLine, preview, viewReady } from "./helpers";
+import { conveyorTruth, makeConveyor } from "./machines";
+import { bar, card, dragToStart, findButton, footer, hintBox, lastWords, newestChat, openMotion, playTourOnce, scoreProposal, sendButton, steps, welcome } from "./motion-page";
 import { changeSettings } from "./provider";
 
 // Costs real money: your own Claude Code takes the test conveyor from "Detect motion" to a cycle
@@ -290,7 +291,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       const file = JSON.parse(await readFile(seed, "utf8"));
       await writeFile(path.join(into, "proposal.json"), JSON.stringify({ ...file, id: undefined, format: 1 }));
       await page.reload();
-      await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+      await viewReady(preview(page));
     }
     await dock.getByRole("button", { name: "Accept all" }).click({ timeout: 30_000 });
     await expect(dock.getByText("Kinora’s draft")).toHaveCount(0);
@@ -398,7 +399,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
       }
 
       await page.reload();
-      await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+      await viewReady(preview(page));
       await hintBox(page).fill("Before you made the cycle about 20% faster, what was its cycle time?");
       await sendButton(page).click();
       await answerRun(page, result);
@@ -410,7 +411,7 @@ test("@local Kinora takes the test conveyor from finding what moves to an approv
         await page.reload();
         const resume = page.getByRole("button", { name: /^(Start building|Resume building)$/ }).first();
         await resume.click({ timeout: 30_000 });
-        await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+        await viewReady(preview(page));
         await hintBox(page).fill(`Which step did I ask you to make ${slow?.asked ?? 0.3} s, and how long did it take before?`);
         await sendButton(page).click();
         await answerRun(page, result);

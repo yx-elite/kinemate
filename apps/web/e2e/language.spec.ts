@@ -4,8 +4,9 @@ import { expect, type Locator, type Page, test } from "@playwright/test";
 import { testText } from "../../../packages/words/src/test-language";
 import { testWorkspaces } from "../playwright.config";
 import { fakeApp, inDesktopApp } from "./desktop-app";
-import { ask, choose, freshLine, openAndBuild, ready } from "./helpers";
-import { conveyor, conveyorTruth, makeConveyor, openMotion, proposal, script, type Step, stopLeftRun } from "./motion-page";
+import { ask, choose, freshLine, modelUrl, openAndBuild, ready } from "./helpers";
+import { conveyor, conveyorTruth, makeConveyor } from "./machines";
+import { openMotion, proposal, script, type Step, stopLeftRun } from "./motion-page";
 import { changeSettings, fakeSays, freshUsage, readSettings, usageFile, usageLine } from "./provider";
 
 // The helper of the tests offers the languages that aren't finished too (`firstHelperEnv`).
@@ -316,7 +317,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
     await ask(baseURL!, "settings", { language: "en-XA" });
 
     const names = [...SIDEBAR, ...PARTS];
-    const model = `/workspaces/${line.workspace.id}/modules/infeed/model`;
+    const model = modelUrl(line.workspace.id);
     await page.goto(model);
     await expect(view(page)).toBeVisible();
     await check(page, "Model", names);

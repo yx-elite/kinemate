@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import type { PathLike } from "node:fs";
 import { mkdir } from "node:fs/promises";
 import path from "node:path";
@@ -48,6 +49,7 @@ vi.mock("node:fs/promises", async (original) => {
   };
 });
 
+const { downloadFile } = await import("./download.ts");
 const { saveExport } = await import("./exports.ts");
 const { takeLock } = await import("./lock/take-lock.ts");
 const { saveMotion } = await import("./motion.ts");
@@ -70,7 +72,8 @@ it("asks the disk to keep every file before it gets its real name, so a power cu
   await saveMotion(held, EMPTY_MOTION);
   await saveVersion(held, "Before the gripper change");
   await saveExport(root, { name: "Infeed", ending: ".html" }, Readable.from(["<html>"]));
+  await downloadFile({ url: "data:,whole", size: 5, sha256: createHash("sha256").update("whole").digest("hex") }, path.join(root, "speech.gguf"));
 
-  expect(disk.renamed).toEqual(expect.arrayContaining(["model.step", "revision.json", "motion.json", "version.json", "note.json", "Infeed.html"]));
+  expect(disk.renamed).toEqual(expect.arrayContaining(["model.step", "revision.json", "motion.json", "version.json", "note.json", "Infeed.html", "speech.gguf"]));
   expect(disk.early).toEqual([]);
 });

@@ -8,13 +8,13 @@ import { Dialog, DialogClose, DialogOverlay, DialogPortal, DialogTrigger } from 
 
 /**
  * A drawer over the stage on a phone, opened by a button over the tools, or by something else
- * through `open`. `close` names the button that shuts it. A dialog, so Escape closes it and focus stays inside while it is open.
+ * through `open`. With `keeps`, what is in it lives on while the drawer is shut, such as a message you are writing. `close` names the button that shuts it. A dialog, so Escape closes it and focus stays inside while it is open.
  */
-export function StageDrawer({ label, close, trigger, title, open, onOpenChange, children }: { label: string; close: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
+export function StageDrawer({ label, close, trigger, title, open, keeps = false, onOpenChange, children }: { label: string; close: string; trigger?: ReactNode; title?: ReactNode; open?: boolean; keeps?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
   return (
     <Dialog open={open} onOpenChange={onOpenChange}>
       {trigger && <DialogTrigger render={<Button variant="raised" size="sm" />}>{trigger}</DialogTrigger>}
-      <DialogPortal>
+      <DialogPortal keepMounted={keeps}>
         <DialogOverlay />
         <DialogPrimitive.Popup
           aria-label={label}

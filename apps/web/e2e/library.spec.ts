@@ -7,8 +7,9 @@ import { EMPTY_MOTION } from "@kinemate/schema";
 import { expect, type Page, test } from "@playwright/test";
 import { zipSync } from "fflate";
 import { libraryPort, testHome, testWorkspaces } from "../playwright.config";
-import { freshLine, preview } from "./helpers";
-import { makeConveyor, openMotion } from "./motion-page";
+import { freshLine, preview, viewReady } from "./helpers";
+import { makeConveyor } from "./machines";
+import { openMotion } from "./motion-page";
 import { changeSettings } from "./provider";
 
 // The Library with lists of its own, served from here: one as it was published for 0.1.0, and one with more machines.
@@ -207,7 +208,7 @@ test.describe("a machine with its module", () => {
     // It has a motion, so it opens on the Motion page. The guide runs on another machine, so there is none.
     await button("Open").click();
     await expect(page).toHaveURL(/\/modules\/rotary-assembly-machine\/model\?view=motion$/, { timeout: 20_000 });
-    await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+    await viewReady(preview(page));
     await expect(page.getByRole("button", { name: /^Getting started/ })).toHaveCount(0);
     expect(await readdir(opened)).toEqual(["Rotary assembly machine.kinemate"]);
 

@@ -24,6 +24,9 @@ export function useLibrary() {
   const online = useOnline();
   const [list, setList] = useState<Samples>();
   const [opening, setOpening] = useState<string>();
+  /** The machine you wait for: the page goes there once its workspace is made. Each click on Open is another one. */
+  const waiting = useRef<{ id: string }>(undefined);
+  useEffect(() => () => void (waiting.current = undefined), []);
   /** Why the last thing you did with a machine failed, by its id. */
   const [failed, setFailed] = useState<Record<string, string | undefined>>({});
   // When one answer doesn't come, the list from before stays, so a download still shows and goes on being asked for.
@@ -50,13 +53,18 @@ export function useLibrary() {
     download: ({ id }: SampleState) => act(id, () => api.post(`samples/${id}`, Samples, {}).then(setList)),
     cancel: ({ id }: SampleState) => act(id, () => api.delete(`samples/${id}`, {}).then(read)),
     remove: ({ id }: SampleState) => api.deleteFor(`samples/${id}/files`, Samples).then(setList),
+    /** You no longer wait for this machine, so no page opens once it is ready. Its workspace is made all the same, and shows on Home. */
+    stay: (id: string) => {
+      if (waiting.current?.id === id) waiting.current = undefined;
+    },
     open: ({ id }: SampleState) => {
       setOpening(id);
+      const mine = (waiting.current = { id });
       return act(id, async () => {
         const { workspaceId, moduleId, motion, guide } = await api.post(`samples/${id}/open`, OpenedSample, {});
         if (guide) take({ guide });
-        router.push((!guide && motion ? motionHref : modelHref)(workspaceId, moduleId));
-      }).then(() => setOpening(undefined));
+        if (waiting.current === mine) router.push((!guide && motion ? motionHref : modelHref)(workspaceId, moduleId));
+      }).then(() => setOpening((now) => (now === id ? undefined : now)));
     },
   };
 }

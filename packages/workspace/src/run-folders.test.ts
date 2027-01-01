@@ -3,7 +3,7 @@ import { cp, mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { EMPTY_MOTION, type UsageLine } from "@kinemate/schema";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 import { addModule } from "./add-module.ts";
 import { readChat, readModuleChat, startChat } from "./chats.ts";
 import { createWorkspace } from "./create-workspace.ts";
@@ -17,6 +17,17 @@ import { importStep } from "./revisions.ts";
 import { closeLeftoverRuns, makeRunFolder, noteRun, runInputs } from "./run-folders.ts";
 import { leftByCrash, stepText, tempFolder, useTempHome } from "./test-helpers.ts";
 import { usageSummary } from "./usage.ts";
+
+/** The path Windows can't delete now, as while a virus scanner reads it. */
+const disk = vi.hoisted(() => ({ stuck: "" }));
+vi.mock("node:fs/promises", async (original) => {
+  const real = await original<typeof import("node:fs/promises")>();
+  const rm: typeof real.rm = async (target, options) => {
+    if (disk.stuck && disk.stuck === String(target)) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+    return real.rm(target, options);
+  };
+  return { ...real, rm };
+});
 
 useTempHome();
 
@@ -190,5 +201,26 @@ describe("run folders", () => {
     expect(recent).toHaveLength(2);
     expect(recent).toEqual(expect.arrayContaining([usage, question].map((line) => ({ ...line, at: now.toISOString() }))));
     expect((await readChat(workspace, "infeed", run)).events.at(-1)).toEqual({ type: "end", end: "app-closed", seconds: 30, tokens, usd: 0.12, usdExact: false });
+  });
+
+  it.each(["", "note.json"])("closes the other runs when one can't be deleted yet, and counts each run once (stuck: the folder's %j)", async (name) => {
+    const tokens = { in: 1, out: 1, cacheRead: 0, cacheWrite: 0 };
+    const usage = (seconds: number): UsageLine => ({ format: 1, at: "2026-12-16T10:00:30.000Z", workspace: { id: workspace, name: "Line A" }, module: { id: "infeed", name: "Infeed" }, adapter: "claude-code", model: "claude-opus-5-5", tokens, usd: 1, usdExact: false, models: {}, seconds, ended: "app-closed" });
+    for (const seconds of [1, 2, 3]) await noteRun((await makeRunFolder({ tree: "t", parts: "p", up: "z", answerWithin: 60 })).folder, { format: 1, usage: usage(seconds) });
+    const own = await readdir(localRunsFolder());
+    for (const folder of own) await leftByCrash(path.join(localRunsFolder(), folder));
+    const left = async () => (await readdir(localRunsFolder())).filter((folder) => !own.includes(folder));
+    const [stuck] = await left();
+    const now = new Date("2026-12-16T11:00:00.000Z");
+    const counted = async () => (await usageSummary(now)).recent.map(({ seconds }) => seconds).sort();
+
+    disk.stuck = path.join(localRunsFolder(), stuck!, name);
+    await closeLeftoverRuns(now);
+    disk.stuck = "";
+    expect(await left()).toEqual([stuck]);
+
+    await closeLeftoverRuns(now);
+    expect(await left()).toEqual([]);
+    expect(await counted()).toEqual([1, 2, 3]);
   });
 });
