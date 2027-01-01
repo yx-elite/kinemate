@@ -4,7 +4,7 @@ import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Check, ChevronRight, type LucideIcon } from "lucide-react";
 import Link from "next/link";
-import { Fragment, useState } from "react";
+import { Fragment, type ReactNode, useRef, useState } from "react";
 import { at } from "@/components/action-menu";
 import { Keys } from "@/components/keys";
 import { steadyRows } from "./menu-rows";
@@ -83,16 +83,9 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
     );
     if (entry.sub)
       return (
-        <DropdownMenuSub key={entry.id ?? entry.label}>
-          <DropdownMenuSubTrigger disabled={entry.disabled}>
-            {name}
-            {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
-            <ChevronRight className={cn("text-muted-foreground", !entry.detail && "ml-auto")} />
-          </DropdownMenuSubTrigger>
-          <DropdownMenuContent side="right" align="start" sideOffset={0} alignOffset={-4} className="w-auto min-w-36">
-            <Entries entries={entry.sub} onSub={entry.onSub} />
-          </DropdownMenuContent>
-        </DropdownMenuSub>
+        <SmallerMenu key={entry.id ?? entry.label} entry={entry} rows={entry.sub}>
+          {name}
+        </SmallerMenu>
       );
     return entry.href ? (
       <DropdownMenuLinkItem key={entry.id ?? entry.label} render={<Link href={entry.href} />}>
@@ -107,4 +100,31 @@ export function Entries({ entries, onSub }: { entries: MenuEntry[]; onSub?: (id:
       </Fragment>
     );
   });
+}
+
+/** A row that opens a smaller menu with `rows` beside it. `children` is its icon and words. */
+function SmallerMenu({ entry, rows, children }: { entry: Exclude<MenuEntry, "line">; rows: MenuEntry[]; children: ReactNode }) {
+  const row = useRef<HTMLDivElement>(null);
+  const menu = useRef<HTMLDivElement>(null);
+  /**
+   * The row gets the focus back, if the smaller menu still has it. A pick can take the whole menu away at once, such as
+   * **New tour**, whose name field comes in its place. Then the row is gone too, and the focus must stay in the field: left
+   * to itself, the library would give it to the button of the menu you opened before this one.
+   */
+  const back = () => {
+    const focused = document.activeElement;
+    return row.current && (focused === document.body || menu.current?.contains(focused)) ? row.current : false;
+  };
+  return (
+    <DropdownMenuSub>
+      <DropdownMenuSubTrigger ref={row} disabled={entry.disabled}>
+        {children}
+        {entry.detail && <DropdownMenuDetail>{entry.detail}</DropdownMenuDetail>}
+        <ChevronRight className={cn("text-muted-foreground", !entry.detail && "ml-auto")} />
+      </DropdownMenuSubTrigger>
+      <DropdownMenuContent ref={menu} finalFocus={back} side="right" align="start" sideOffset={0} alignOffset={-4} className="w-auto min-w-36">
+        <Entries entries={rows} onSub={entry.onSub} />
+      </DropdownMenuContent>
+    </DropdownMenuSub>
+  );
 }

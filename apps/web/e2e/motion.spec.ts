@@ -1770,6 +1770,30 @@ test("a copy of the tour gets a name and shots of its own, becomes the main one,
   await expect.poll(kept).toEqual([["Short clip", "Opening"], [undefined, undefined]]);
 });
 
+test("a new tour keeps the field for its name open, also after you opened another menu on the page", { tag: ["@motion"] }, async ({ page }) => {
+  const { dock, choose } = await onCameraRow(page);
+  // Its button is then the last thing that had the focus and is still there, once the menu of the tours gives way to the field.
+  await page.getByRole("button", { name: "Building: you" }).click();
+  await expect(page.getByRole("dialog")).toBeVisible();
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog")).toHaveCount(0);
+
+  await choose("New tour", "Copy of this tour");
+  await expect(page.getByRole("textbox", { name: "New name for Showcase tour 2" })).toBeFocused();
+  await page.keyboard.type("Short clip");
+  await page.keyboard.press("Enter");
+  await expect(dock.getByRole("button", { name: "Tours: Short clip", exact: true })).toBeFocused();
+
+  // A smaller menu you leave with a key still gives the focus back to its row.
+  await page.keyboard.press("Enter");
+  const row = page.getByRole("menuitem", { name: "New tour" });
+  await row.focus();
+  await page.keyboard.press("ArrowRight");
+  await expect(page.getByRole("menuitem", { name: "Copy of this tour" })).toBeFocused();
+  await page.keyboard.press("ArrowLeft");
+  await expect(row).toBeFocused();
+});
+
 test("after the browser's Back the tour shows as it is saved, and the next change keeps the ones before it", { tag: ["@motion"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   const { shots, shot } = await onCameraRow(page);
