@@ -65,9 +65,11 @@ const pretend = vi.hoisted(() => {
       this.compiled.push(made);
       return pretend.building;
     }
+    /** The browser has taken the graphics chip away. */
+    away = false;
     /** The browser's own way to draw, which says that a picture is ready `pretend.takes` milliseconds after it was sent. */
     getContext() {
-      return { UNSIGNALED: 0, fenceSync: () => ({ ready: clock + pretend.takes }), getSyncParameter: ({ ready }: { ready: number }) => (clock < ready ? 0 : 1), deleteSync() {}, flush() {} };
+      return { isContextLost: () => this.away, UNSIGNALED: 0, fenceSync: () => ({ ready: clock + pretend.takes }), getSyncParameter: ({ ready }: { ready: number }) => (clock < ready ? 0 : 1), deleteSync() {}, flush() {} };
     }
     dispose() {}
     forceContextLoss() {}
@@ -83,7 +85,7 @@ const pretend = vi.hoisted(() => {
 
 vi.mock("three", async (importOriginal) => {
   const three = await importOriginal<typeof import("three")>();
-  return { ...three, WebGLRenderer: pretend.Renderer, PMREMGenerator: class { fromScene = () => ({ texture: new three.Texture() }); dispose() {} } };
+  return { ...three, WebGLRenderer: pretend.Renderer, PMREMGenerator: class { fromScene = () => ({ texture: new three.Texture() }); fromEquirectangular = (photo: object) => ({ texture: Object.assign(new three.Texture(), { photo }) }); dispose() {} } };
 });
 vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
   const { BoxGeometry, Group, InstancedMesh, Matrix4, Mesh, MeshStandardMaterial } = await import("three");
@@ -108,6 +110,11 @@ vi.mock("three/addons/loaders/GLTFLoader.js", async () => {
   };
 });
 
+/** The photos of the rooms on their way, each with what a test says that it came. */
+const photos = vi.hoisted(() => new Map<string, { come(photo: object): void; fail(): void }>());
+vi.mock("./scenes.ts", () => ({
+  scenePhoto: (name: string) => new Promise((resolve, reject) => photos.set(name, { come: (photo) => resolve({ ...photo, dispose() {} }), fail: () => reject(new Error("No photo.")) })),
+}));
 // The factory's pictures are drawn on a canvas, which the tests don't have.
 const concrete = vi.hoisted(() => ({ picture: undefined as unknown }));
 vi.mock("./factory/textures.ts", async (importOriginal) => {
@@ -117,7 +124,7 @@ vi.mock("./factory/textures.ts", async (importOriginal) => {
   return { ...(await importOriginal<object>()), createPatterns: () => plain };
 });
 
-const paint = { canvas: { toDataURL: () => "" }, createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, clearRect() {}, drawImage() {} };
+const paint = { canvas: { toDataURL: () => "", toBlob: (done: (blob: object) => void) => done({}) }, createRadialGradient: () => ({ addColorStop() {} }), fillRect() {}, clearRect() {}, drawImage() {} };
 // A canvas for the overlays or a small picture, or the layer of the pins and its pins.
 vi.stubGlobal("document", { createElement: () => ({ getContext: (kind: string) => (kind === "2d" ? paint : null), style: {}, setAttribute() {}, append() {}, replaceChildren() {}, remove() {} }) });
 vi.stubGlobal("getComputedStyle", () => ({ position: "relative" }));
@@ -350,6 +357,36 @@ describe("createStage", () => {
     // The old one was a picture on the graphics chip alone: it went with it.
     expect(room()).not.toBeNull();
     expect(room()).not.toBe(lost);
+  });
+});
+
+describe("a machine's picture", () => {
+  /** What the next small picture is drawn with, and whether it came out. */
+  async function pictured(stage: Stage, meanwhile: () => void) {
+    const { pictures } = pretend.renderer;
+    const made = pictures.length;
+    const picture = stage.snapshotBlob({ pose: stage.pose()!, at: 0 }, 100);
+    await new Promise((wait) => setTimeout(wait, 20));
+    const early = pictures.length > made;
+    meanwhile();
+    const blob = await picture;
+    return { early, blob, room: blob && ((pictures.at(-1)!.scene as Scene).environment as unknown as { photo?: object } | null)?.photo };
+  }
+
+  it("waits for the photo of its room, so the metal never shows another one", async () => {
+    const stage = await staged();
+    stage.setLight({ ...litBy(), scene: "lab" });
+    expect(await pictured(stage, () => photos.get("lab")!.come({ of: "lab" }))).toEqual({ early: false, blob: expect.anything(), room: expect.objectContaining({ of: "lab" }) });
+  });
+
+  it("is none when the photo of its room can't be read, or while the graphics chip is away", async () => {
+    const stage = await staged();
+    stage.setLight({ ...litBy(), scene: "warehouse" });
+    expect(await pictured(stage, () => photos.get("warehouse")!.fail())).toMatchObject({ early: false, blob: null });
+
+    stage.setLight(litBy());
+    pretend.renderer.away = true;
+    expect(await pictured(stage, () => undefined)).toMatchObject({ early: false, blob: null });
   });
 });
 

@@ -76,7 +76,8 @@ export function Photographer({ job, onShot }: { job: Job | null; onShot: (job: J
       if (stale()) return;
       await breath();
       if (stale()) return;
-      const taken = pose ? await view.current?.snapshotBlob({ pose, at: 0 }, WIDTH / Math.min(devicePixelRatio, 2), "image/webp") : null;
+      // One that fails, such as when the browser has no memory left, must not keep the next machine waiting.
+      const taken = pose ? await view.current?.snapshotBlob({ pose, at: 0 }, WIDTH / Math.min(devicePixelRatio, 2), "image/webp").catch(() => null) : null;
       if (!stale()) onShotRef.current(target, taken ?? null);
     })();
   };

@@ -40,6 +40,8 @@ function hallLamps({ x, y, z }: Vector3): RectAreaLight[] {
 
 /** Draws the stage by following light, on a `canvas` of its own. Made once, for many pictures. */
 export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
+  // First of all: when it can't load, there is no renderer yet that somebody must let go.
+  const { initUNetFromURL } = await import("oidn-webgpu");
   // Without requiredLimits WebGPU caps each storage buffer at 128 MB, too small for a big machine's shapes.
   const adapter = await navigator.gpu?.requestAdapter({ powerPreference: "high-performance" }).catch(() => null);
   const requiredLimits = adapter
@@ -48,7 +50,10 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const renderer = new WebGPURenderer({ canvas, antialias: false, powerPreference: "high-performance", requiredLimits });
   renderer.setPixelRatio(1);
   await renderer.init();
-  if (!("isWebGPUBackend" in renderer.backend)) throw new Error("Ray tracing needs WebGPU.");
+  if (!("isWebGPUBackend" in renderer.backend)) {
+    renderer.dispose();
+    throw new Error("Ray tracing needs WebGPU.");
+  }
   let lost: string | undefined;
   let dead = false;
   const device = (renderer.backend as unknown as { device: GPUDevice }).device;
@@ -61,7 +66,6 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
   const raysLostError = (message: string) => Object.assign(new Error(message), { code: "rays-lost" });
   const tracer = new WebGPUPathTracer(renderer);
   Object.assign(tracer, { commonAttributes: ["normal", "tangent", "uv"], maxBounces: BOUNCES, adaptiveFrameBudget: false, frameBudget: 2_000_000, renderDelay: 0, fadeDuration: 0, renderToCanvas: false });
-  const { initUNetFromURL } = await import("oidn-webgpu");
   const denoiser = new OIDNDenoiser({ initUNetFromURL, auxWeightsUrl: "/rays/rt_hdr_alb_nrm.tza" });
   // Without its weights the tracer would wait for a denoised picture that never comes.
   denoiser.addEventListener("error", ({ error }) => (lost ??= error.message));
@@ -111,20 +115,22 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
 
   /** A room as light from all around. */
   function roomOf(name: RaysPicture["room"]) {
-    if (!rooms.has(name))
-      rooms.set(
-        name,
-        name === "studio"
-          ? (async (): Promise<Texture> => {
-              const room = new RoomEnvironment();
-              const seen = new CubeRenderTarget(256, { type: HalfFloatType });
-              new CubeCamera(0.1, 100, seen).update(renderer, room);
-              room.dispose();
-              return seen.texture;
-            })()
-          : scenePhoto(name),
-      );
-    return rooms.get(name)!;
+    const known = rooms.get(name);
+    if (known) return known;
+    const made =
+      name === "studio"
+        ? (async (): Promise<Texture> => {
+            const room = new RoomEnvironment();
+            const seen = new CubeRenderTarget(256, { type: HalfFloatType });
+            new CubeCamera(0.1, 100, seen).update(renderer, room);
+            room.dispose();
+            return seen.texture;
+          })()
+        : scenePhoto(name);
+    rooms.set(name, made);
+    // One that failed is tried again for the next picture.
+    made.catch(() => rooms.delete(name));
+    return made;
   }
 
   /** The scene that `picture` shows, how its light turns into colours, and how bright the lens is. */
@@ -308,6 +314,7 @@ export async function createRays(canvas: HTMLCanvasElement): Promise<Rays> {
       dead = true;
       for (const room of rooms.values()) void room.then((made) => made.dispose(), () => undefined);
       tracer.dispose();
+      denoiser.dispose();
       copier.dispose();
       studio.dispose();
       grade.dispose();

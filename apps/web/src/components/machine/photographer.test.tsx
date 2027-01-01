@@ -11,6 +11,8 @@ const previewHarness = {
   nextOutcome: new Map<string, "ready" | "failed">(),
   blobFor: new Map<string, Blob>(),
   deferred: new Map<string, () => void>(),
+  /** The models whose picture fails, as when the browser has no memory left for it. */
+  throws: new Set<string>(),
   stageModel: "",
 };
 
@@ -27,7 +29,10 @@ vi.mock("@kinemate/viewer", () => ({
 
     useImperativeHandle(ref, () => ({
       pose: () => ({ position: [1, 1, 1], target: [0, 0, 0] }),
-      snapshotBlob: async () => previewHarness.blobFor.get(previewHarness.stageModel) ?? new Blob([previewHarness.stageModel], { type: "image/webp" }),
+      snapshotBlob: async () => {
+        if (previewHarness.throws.has(previewHarness.stageModel)) throw new Error("No memory.");
+        return previewHarness.blobFor.get(previewHarness.stageModel) ?? new Blob([previewHarness.stageModel], { type: "image/webp" });
+      },
     }) as unknown as PreviewHandle);
 
     const { src: loadSrc, token: loadToken } = target;
@@ -72,6 +77,7 @@ describe("Photographer", () => {
     previewHarness.nextOutcome.clear();
     previewHarness.blobFor.clear();
     previewHarness.deferred.clear();
+    previewHarness.throws.clear();
     previewHarness.stageModel = "";
   });
 
@@ -157,6 +163,18 @@ describe("Photographer", () => {
     expect(shots).toHaveLength(4);
     expect(shots[3]).toEqual({ key: "w/m3", updatedAt: "t1", text: "/c.glb" });
     expect(previewHarness.mounts).toBe(1);
+    await page.unmount();
+  });
+
+  it("gives no picture when taking it fails, so the next machine gets its turn", async () => {
+    const page = setupPage();
+    const onShot = vi.fn();
+    previewHarness.throws.add("/a.glb");
+    await page.show(<Photographer job={makeJob("w/m1", "/a.glb")} onShot={onShot} />);
+    await act(async () => {
+      await vi.advanceTimersByTimeAsync(250);
+    });
+    expect(onShot).toHaveBeenCalledExactlyOnceWith(expect.objectContaining({ key: "w/m1" }), null);
     await page.unmount();
   });
 
