@@ -32,7 +32,7 @@ import { createEase, sharpnessOf } from "./pace.ts";
 import type { PartIndex, Piece } from "./part-index.ts";
 import { pick } from "./picking.ts";
 import { type Frame, toward, viewOffset } from "./picture-frame.ts";
-import { createLabels, createPins, PIN_HEIGHT } from "./pins.ts";
+import { createLabels, createPins, PIN_HEIGHT, type Taken } from "./pins.ts";
 import { type Placed, placedIn } from "./placed.ts";
 import { turnOf } from "./placement.ts";
 import { directionOf, easeInOut, newAxes, turnToward, type ViewSide } from "./views.ts";
@@ -195,7 +195,8 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   container.append(measures.layer);
   measures.setDark(dark);
   for (const side of SIDES) {
-    container.append(pins[side].tags.layer, pins[side].pins.layer);
+    // A number that steps over a tag has its line behind the tag.
+    container.append(pins[side].pins.layer, pins[side].tags.layer);
     pins[side].pins.setDark(dark);
     pins[side].tags.setDark(dark);
   }
@@ -298,7 +299,8 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
 
   // ---- Drawing ----------------------------------------------------------------------------------
 
-  function drawPane({ side, left, width, camera, picture }: Pane) {
+  /** Draws one picture and its marks, which keep clear of the ones in `taken`. */
+  function drawPane({ side, left, width, camera, picture }: Pane, taken: Taken[]) {
     if (width < 1) return;
     camera.aspect = picture.width / picture.height;
     const [wholeWidth, wholeHeight, , top, , height] = viewOffset(picture, size);
@@ -317,11 +319,15 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     // The top of the picture never cuts a mark, nor does the slider's line: it shows whole, or not at all once its point is past them.
     const fits = (y: number) => y >= PIN_HEIGHT;
     const here = (x: number) => !split || (x >= 0 && x <= width);
-    marks.tags.draw(camera, width, size.height, (_, x, y) => fits(y) && here(x));
+    marks.tags.draw(camera, width, size.height, { taken, left, shows: (_, x, y) => fits(y) && here(x) });
     // On the slider a question has one pin: at its newer parts, or at its older ones while the line hides the newer.
-    marks.pins.draw(camera, width, size.height, ({ n }, x, y) => {
-      if (split && side === "after") newPins.set(n, here(x));
-      return fits(y) && (side === "before" && newPins.has(n) ? !newPins.get(n) : here(x));
+    marks.pins.draw(camera, width, size.height, {
+      taken,
+      left,
+      shows({ n }, x, y) {
+        if (split && side === "after") newPins.set(n, here(x));
+        return fits(y) && (side === "before" && newPins.has(n) ? !newPins.get(n) : here(x));
+      },
     });
   }
 
@@ -335,7 +341,9 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     renderer.clear();
     renderer.setScissorTest(true);
     newPins.clear();
-    for (const pane of panes().reverse()) drawPane(pane);
+    // The slider's two halves are one picture, so their marks keep clear of each other. Side by side each half cuts its own.
+    const taken: Taken[] = [];
+    for (const pane of panes().reverse()) drawPane(pane, mode === "side" ? [] : taken);
     measures.draw(camera, size.width, size.height);
     // An overlay has one picture: the marks of the other half go.
     for (const { layer } of [pins.before.pins, pins.before.tags]) layer.style.visibility = mode === "overlay" ? "hidden" : "visible";

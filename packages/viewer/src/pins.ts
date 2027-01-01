@@ -19,14 +19,19 @@ export const PIN_HEIGHT = HEAD + STEM;
 
 /**
  * One marker's picture: the element laid over the 3D picture, where its foot is in it, in pixels
- * from its top left, and how it colours itself on a light or a dark stage.
+ * from its top left, and how it colours itself on a light or a dark stage. `body` is what steps out
+ * of the way of other markers, and `reach` the line that then still leads from it to the point.
  */
 type Picture = {
   whole: HTMLElement;
+  body: HTMLElement;
+  reach: HTMLElement;
   foot: readonly [x: number, y: number];
   paint: (dark: boolean) => void;
-  /** For a picture that steps up out of the way of the ones before it: its width and height in pixels, centred over its foot. */
-  size?: () => readonly [width: number, height: number];
+  /** The box no other marker may cover, in pixels: its width and height, centred over its foot, and how far over the foot it ends. */
+  size: () => readonly [width: number, height: number, over: number];
+  /** Its place over or under the other markers of its layer while it stands on its point. */
+  layer?: string;
 };
 
 /** A new element with these styles. */
@@ -36,28 +41,38 @@ function element(style: Partial<CSSStyleDeclaration>): HTMLElement {
   return made;
 }
 
+/** The line from a marker's foot to its point: one pixel high, and stretched to as far as the marker steps. */
+const reachFrom = ([x, y]: Picture["foot"]) => element({ position: "absolute", left: `${x - 1}px`, top: `${y - 1}px`, width: "2px", height: "1px", transformOrigin: "bottom", transform: "scaleY(0)" });
+
 /**
  * A pin's picture: a round head with its number, on a short stem that ends at the point it marks.
  * The page finds a pin by its number, such as to drop the number into the chat from it.
  */
 function pinPicture(pin: Pin): Picture {
+  const foot = [HEAD / 2, PIN_HEIGHT] as const;
   const whole = element({ position: "absolute", left: "0", top: "0", width: `${HEAD}px`, height: `${PIN_HEIGHT}px`, willChange: "transform" });
+  const reach = reachFrom(foot);
+  const body = element({ position: "absolute", inset: "0" });
   const stem = element({ position: "absolute", left: `${HEAD / 2 - 1}px`, top: `${HEAD - 2}px`, width: "2px", height: `${STEM + 2}px` });
   const head = element({ position: "absolute", left: "0", top: "0", width: `${HEAD}px`, height: `${HEAD}px`, borderRadius: "50%", display: "grid", placeItems: "center", fontWeight: "600", fontSize: `${pin.n > 9 ? 10 : 11}px`, lineHeight: "1", fontVariantNumeric: "tabular-nums", letterSpacing: "0" });
   head.textContent = String(pin.n);
   whole.dataset.pin = String(pin.n);
   head.dataset.pinHead = "";
-  // The pin of the number under the pointer stands over the others.
-  if (pin.lit) whole.style.zIndex = "1";
-  whole.append(stem, head);
+  body.append(stem, head);
+  whole.append(reach, body);
   return {
     whole,
-    foot: [HEAD / 2, PIN_HEIGHT],
+    body,
+    reach,
+    foot,
     paint(dark) {
       const colours = stagePin[pin.lit ? "lit" : dark ? "dark" : "light"];
-      head.style.background = stem.style.background = colours.disc;
+      head.style.background = stem.style.background = reach.style.background = colours.disc;
       head.style.color = colours.number;
     },
+    size: () => [HEAD, HEAD, STEM],
+    // The pin of the number under the pointer stands over the others.
+    layer: pin.lit ? "1" : "",
   };
 }
 
@@ -66,29 +81,48 @@ const TIP = 5;
 
 /** A label's picture: a small tag with its words, its tip on the point it marks, in the pins' colours. */
 function labelPicture(label: Label): Picture {
+  const foot = [0, 0] as const;
   const whole = element({ position: "absolute", left: "0", top: "0", width: "0", height: "0", willChange: "transform" });
+  const reach = reachFrom(foot);
+  const body = element({ position: "absolute", inset: "0" });
   const tag = element({ position: "absolute", left: "0", bottom: `${TIP}px`, transform: "translateX(-50%)", padding: "3px 7px", borderRadius: "6px", fontWeight: "500", fontSize: "12px", lineHeight: "1.25", whiteSpace: "nowrap" });
   const tip = element({ position: "absolute", left: "50%", bottom: "-3px", width: "7px", height: "7px", transform: "translateX(-50%) rotate(45deg)" });
   tag.textContent = label.text;
   whole.dataset.label = label.text;
   tag.append(tip);
-  whole.append(tag);
+  body.append(tag);
+  whole.append(reach, body);
   /** Measured once it shows: its words never change. */
-  let measured: readonly [number, number] | undefined;
+  let measured: readonly [number, number, number] | undefined;
   return {
     whole,
-    foot: [0, 0],
+    body,
+    reach,
+    foot,
     paint(dark) {
       const colours = stagePin[dark ? "dark" : "light"];
-      tag.style.background = tip.style.background = colours.disc;
+      tag.style.background = tip.style.background = reach.style.background = colours.disc;
       tag.style.color = colours.number;
     },
-    size: () => (measured ??= [tag.offsetWidth ?? 0, (tag.offsetHeight ?? 0) + TIP]),
+    size() {
+      if (measured) return measured;
+      measured = [tag.offsetWidth ?? 0, (tag.offsetHeight ?? 0) + TIP, 0];
+      // Its words stand on whole pixels.
+      tag.style.transform = `translateX(${-Math.round(measured[0] / 2)}px)`;
+      return measured;
+    },
   };
 }
 
-/** The room between two labels that step apart, in pixels. */
+/** The least room between two markers, in pixels. */
 const APART = 3;
+/** A marker that stepped away comes back only once it has this much room, so it never flickers at the edge of another. */
+const BACK = 8;
+/** How a marker steps: a short glide beside the 3D view, which draws nothing more for it. */
+const STEP = "transform 180ms var(--ease-fluid, ease-out)";
+
+/** The box a marker takes on the picture, in pixels. */
+export type Taken = { left: number; right: number; top: number; bottom: number };
 
 /**
  * Markers laid over the 3D picture, each on top of its parts' box where they are now, or on its
@@ -99,9 +133,12 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
   const layer = document.createElement("div");
   layer.setAttribute("aria-hidden", "true");
   Object.assign(layer.style, { position: "absolute", inset: "0", overflow: "hidden", pointerEvents: "none" });
+  // Markers of one layer that step behind each other never go behind another layer.
+  layer.style.isolation = "isolate";
+  const still = globalThis.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
   let dark = false;
-  /** Each marker, its picture, the point it marks and whether any of its parts shows. */
-  let shown: { item: T; picture: Picture; at: Vector3; seen: boolean }[] = [];
+  /** Each marker, its picture, the point it marks, whether any of its parts shows, how far it stepped up, and whether the last picture had it. */
+  let shown: { item: T; picture: Picture; at: Vector3; seen: boolean; up: number; drawn: boolean }[] = [];
   const spot = new Vector3();
   const box = new Box3();
   const own = new Box3();
@@ -119,8 +156,9 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
     /** Sets the markers, and nothing else. Call `place` after it, then `draw`. */
     show(items: readonly T[]) {
       shown = items.map((item) => {
-        const one = { item, picture: picture(item), at: new Vector3(), seen: false };
+        const one = { item, picture: picture(item), at: new Vector3(), seen: false, up: 0, drawn: false };
         one.picture.whole.style.visibility = "hidden";
+        one.picture.whole.style.zIndex = one.picture.layer ?? "";
         one.picture.paint(dark);
         return one;
       });
@@ -168,27 +206,36 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
      * Call it after every picture drawn. A marker stands on whole pixels, so its words never blur,
      * and keeps its size however far the camera is. One behind the camera hides, and so
      * does one `shows` says no to, by how far from the left and the top of the picture its point is.
+     * One that would cover another steps clear of it, straight up or down, and a line leads back to its
+     * point. `taken` has the boxes to keep clear of, and gets the ones of these markers too: hand it on to
+     * other markers in the same view. `left` is where this picture starts in that view.
      */
-    draw(camera: Camera, width: number, height: number, shows?: (item: T, x: number, y: number) => boolean) {
-      /** The boxes of the pictures that step apart, placed so far: left, right, top, bottom. */
-      const taken: [number, number, number, number][] = [];
-      for (const { item, picture, at, seen } of shown) {
+    draw(camera: Camera, width: number, height: number, { shows, taken = [], left = 0 }: { shows?: (item: T, x: number, y: number) => boolean; taken?: Taken[]; left?: number } = {}) {
+      shown.forEach((one, order) => {
+        const { item, picture, at, seen } = one;
+        const { whole, body, reach, foot } = picture;
         spot.copy(at).project(camera);
         const x = Math.round(((spot.x + 1) / 2) * width);
-        let y = Math.round(((1 - spot.y) / 2) * height);
+        const y = Math.round(((1 - spot.y) / 2) * height);
         const inSight = seen && spot.z > -1 && spot.z < 1 && (shows?.(item, x, y) ?? true);
-        picture.whole.style.visibility = inSight ? "visible" : "hidden";
-        if (!inSight) continue;
-        const [wide, high] = picture.size?.() ?? [0, 0];
-        if (wide > 0) {
-          // A label that would cover one before it steps up over it, until it is clear, or down
-          // under it when up would leave the picture.
-          const above = clear(taken, x, y, wide, high, true);
-          y = above - high >= 0 ? above : clear(taken, x, y, wide, high, false);
-          taken.push([x - wide / 2, x + wide / 2, y - high, y]);
-        }
-        picture.whole.style.transform = `translate(${x - picture.foot[0]}px, ${y - picture.foot[1]}px)`;
-      }
+        const glides = one.drawn && !still;
+        one.drawn = inSight;
+        whole.style.visibility = inSight ? "visible" : "hidden";
+        if (!inSight) return;
+        whole.style.transform = `translate(${x - foot[0]}px, ${y - foot[1]}px)`;
+        const [wide, high, over] = picture.size();
+        const box = { left: left + x - wide / 2, right: left + x + wide / 2, top: y - over - high, bottom: y - over };
+        const up = stepUp(taken, box, one.up);
+        taken.push({ ...box, top: box.top - up, bottom: box.bottom - up });
+        if (up === one.up) return;
+        one.up = up;
+        // One that just came into sight stands in its place at once.
+        body.style.transition = reach.style.transition = glides ? STEP : "none";
+        body.style.transform = `translateY(${-up}px)`;
+        reach.style.transform = `scaleY(${up})`;
+        // Its line passes behind the markers it stepped over.
+        whole.style.zIndex = up ? String(-1 - order) : (picture.layer ?? "");
+      });
     },
     dispose() {
       shown = [];
@@ -198,21 +245,21 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
 }
 
 /**
- * Where the foot of a picture `wide` by `high`, centred on `x` with its foot at `y`, stands clear of
- * every box `taken` (left, right, top, bottom): stepping up over each one it would cover, or down
- * under it.
+ * How far up a marker steps, in pixels, so that its box is clear of every box `taken`: 0 where it is clear already,
+ * else to just over the nearest one with room, or down (less than 0) to just under one when up would leave the
+ * picture. `was` is how far it stepped in the last picture.
  */
-function clear(taken: readonly [number, number, number, number][], x: number, y: number, wide: number, high: number, up: boolean): number {
-  for (let moved = true; moved; ) {
-    moved = false;
-    for (const [left, right, top, bottom] of taken) {
-      if (x + wide / 2 > left && x - wide / 2 < right && y > top && y - high < bottom) {
-        y = up ? top - APART : bottom + high + APART;
-        moved = true;
-      }
-    }
-  }
-  return y;
+export function stepUp(taken: readonly Taken[], { left, right, top, bottom }: Taken, was = 0): number {
+  const beside = was === 0 ? APART : BACK;
+  const near = taken.filter((other) => left < other.right + beside && right > other.left - beside);
+  const clear = (up: number, under = APART) => near.every((other) => bottom - up <= other.top - APART || top - up >= other.bottom + under);
+  if (clear(0, was > 0 ? BACK : APART)) return 0;
+  const ups = near.map((other) => bottom - other.top + APART).filter((up) => up > 0 && clear(up));
+  const downs = near.map((other) => top - other.bottom - APART).filter((up) => up < 0 && clear(up));
+  const up = Math.min(...ups);
+  // One that went down for want of room goes up again only once there is some to spare.
+  if (top - up >= (was < 0 ? BACK : 0)) return up;
+  return downs.length > 0 ? Math.max(...downs) : 0;
 }
 
 /** Numbered pins on parts of the model, for the parts a chat points at: each stands on top of its parts. */
