@@ -71,7 +71,8 @@ One tile for each machine, with one button: **Download**, **Cancel**, **Open** o
 download goes on while you are on another page. Before one starts, the helper checks that the disk has room for the zip and for what comes
 out of it. **Open** makes a workspace of its own each time. While a newer edition waits, the one that is here still opens, from the details.
 
-**Remove download** gives the room back. Your workspaces stay, and it can be downloaded again. So nobody's own work may ever be kept in
+**Remove download** gives the room back. Your workspaces stay, and it can be downloaded again. The folder loses its name before its files
+go, so a machine is here whole or not at all. What Windows holds meanwhile goes the next time or when the app starts. So nobody's own work may ever be kept in
 `library/` of the local data folder.
 
 Only the helper asks the internet, never the page. It asks GitHub for the list once a day at most, for each picture once, and for a zip when you

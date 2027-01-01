@@ -28,14 +28,17 @@ export function downloadsOf(kind: string) {
           if (!(error instanceof DownloadError)) console.error(error);
           problems.set(id, error instanceof DownloadError ? error.said : say("errors.download.failed"));
         })
-        .finally(() => downloads.delete(id));
+        .finally(() => {
+          // After Cancel another one may stand in its place.
+          if (downloads.get(id) === going) downloads.delete(id);
+        });
     },
-    /** Cancels the download of `id`, and forgets why the last one failed. False when there is none. */
+    /** Cancels the download of `id`, and forgets why the last one failed. False when there is none. It cleans up by itself, so the next one can start at once. */
     cancel(id: string): boolean {
       store().problems.delete(id);
       const going = store().downloads.get(id);
       going?.controller.abort();
-      return going !== undefined;
+      return store().downloads.delete(id);
     },
   };
 }

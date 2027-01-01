@@ -61,7 +61,15 @@ export function LibraryBoard() {
           ))}
         </div>
       )}
-      <LibraryDetails library={library} one={list?.samples.find(({ id }) => id === chosen)} open={open} onOpenChange={setOpen} />
+      <LibraryDetails
+        library={library}
+        one={list?.samples.find(({ id }) => id === chosen)}
+        open={open}
+        onOpenChange={(now) => {
+          setOpen(now);
+          if (!now && chosen) library.stay(chosen);
+        }}
+      />
     </WidePage>
   );
 }
