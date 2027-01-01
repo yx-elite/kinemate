@@ -184,7 +184,9 @@ test.describe("in the test language, no text is missed or cut off", () => {
         const parent = node.parentElement!;
         const text = node.textContent!.trim();
         if (!text || parent.closest("script, style, noscript") || !parent.checkVisibility()) continue;
-        if (missed(text)) missing.add(text);
+        // A path that is drawn in pieces, to be cut in its middle, is still a folder: the whole stands in its `data-says`.
+        const says = parent.closest("[data-says]")?.getAttribute("data-says") ?? "";
+        if (missed(text) && !(/[/\\]/.test(says) && says.includes(text))) missing.add(text);
         // A name, a folder or a date may be cut off, and so may all whose whole text shows when you point at it.
         if (!/^\[[^/\\]*\]$/.test(text) || ["data-says", "data-tip"].map((name) => parent.closest(`[${name}]`)?.getAttribute(name)).some((whole) => whole?.includes(text))) continue;
         const range = document.createRange();

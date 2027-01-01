@@ -314,7 +314,7 @@ test.describe("the first machine", () => {
     await expect(question(page, "Name your workspace")).toBeVisible();
     await expect(workspaceName(page)).toHaveValue("Line 4 palletizer");
     await expect(workspaceName(page)).toBeFocused();
-    await expect(page.getByText("Saved in welcome")).toBeVisible();
+    await expect(page.getByText(`Saved in ${line.parent}`, { exact: true }).first()).toBeVisible();
     await workspaceName(page).fill("Line 4");
     await workspaceName(page).press("Enter");
     await expect(page).toHaveURL(/\/workspaces\/[^/]+\/modules\/[^/]+$/);

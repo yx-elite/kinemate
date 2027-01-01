@@ -9,18 +9,18 @@ import { FolderBrowser } from "@/components/folder-browser";
 import { FolderPicture } from "@/components/home/folder-picture";
 import { NameField } from "@/components/name-field";
 import { Slide } from "@/components/reveal";
+import { SavedIn } from "@/components/saved-in";
 import { Button } from "@/components/ui/button";
 import { DialogBody } from "@/components/ui/dialog";
 import { useAction } from "@/hooks/use-action";
 import { useParentFolder } from "@/hooks/use-parent-folder";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
-import { shortPath } from "@/lib/short-path";
 
 export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
   const [browsing, setBrowsing] = useState(false);
   return (
-    <AppDialog trigger={trigger} size={browsing ? "list" : "form"} onOpenChange={(open) => open && setBrowsing(false)}>
+    <AppDialog trigger={trigger} size={browsing ? "list" : "path"} onOpenChange={(open) => open && setBrowsing(false)}>
       {(_, goTo) => <NewWorkspaceForm goTo={goTo} browsing={browsing} setBrowsing={setBrowsing} />}
     </AppDialog>
   );
@@ -73,10 +73,8 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                     placeholder={t("shell.newWorkspace.nameExample")}
                     most={NAME_MAX}
                   />
-                  <div className="-mt-1 flex min-h-7 min-w-0 items-center justify-between gap-2 text-xs text-muted-foreground">
-                    <span data-says={parent} className="truncate">
-                      {parent === undefined ? t("shell.newWorkspace.findingFolder") : parent ? t("shell.newWorkspace.savedIn", { folder: shortPath(parent) }) : t("shell.newWorkspace.noFolder")}
-                    </span>
+                  <div className="-mt-1 flex min-h-7 min-w-0 items-center justify-between gap-1 text-xs text-muted-foreground">
+                    {parent ? <SavedIn folder={parent} /> : <span className="truncate">{t(parent === undefined ? "shell.newWorkspace.findingFolder" : "shell.newWorkspace.noFolder")}</span>}
                     {/* Pulled out by its padding, so its word ends where the field does. */}
                     <Button type="button" variant="link" size="sm" className="-mr-1 px-1 text-xs text-foreground" disabled={parent === undefined} onClick={() => setBrowsing(true)}>
                       {t("common.change")}

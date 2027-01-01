@@ -7,8 +7,8 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-/** How wide a dialog is: `quick` for a question or one field, `form` for a side or several fields, `list` for the folders of this computer. */
-const widths = { quick: "sm:max-w-[380px]", form: "sm:max-w-[460px]", list: "sm:max-w-[640px]" };
+/** How wide a dialog is: `quick` for a question or one field, `form` for a side or several fields, `path` for a side and the path of a folder, `list` for the folders of this computer. */
+const widths = { quick: "sm:max-w-[380px]", form: "sm:max-w-[460px]", path: "sm:max-w-[495px]", list: "sm:max-w-[640px]" };
 
 /** Makes a function that closes the dialog and goes to `href`. */
 export type GoTo = (href: string) => () => void;

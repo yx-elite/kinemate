@@ -123,7 +123,7 @@ export const shell = {
     name: "Name",
     nameExample: "For example: Line 4 conveyor",
     submit: "Create workspace",
-    // The folder it goes in, such as "~/Documents" or "Documents".
+    // The folder it goes in, such as "C:\Users\ana\Documents".
     savedIn: "Saved in {{folder}}",
     findingFolder: "Finding your default folder…",
     noFolder: "No folder yet",
