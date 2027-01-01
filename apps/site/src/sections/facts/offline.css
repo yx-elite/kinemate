@@ -1,0 +1,90 @@
+/* Works offline. */
+.fact-net {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  & svg {
+    width: 26px;
+    height: 26px;
+  }
+  & .icon-cut {
+    stroke-dasharray: 26;
+    stroke-dashoffset: 26;
+    transition: stroke-dashoffset 0.25s;
+  }
+  &:has([aria-checked="false"]) .icon-cut {
+    stroke-dashoffset: 0;
+  }
+}
+.fact-switch {
+  width: 40px;
+  height: 24px;
+  border-radius: 99px;
+  background: color-mix(in srgb, var(--km-ink) 30%, var(--page));
+  transition: background-color 0.2s;
+  & i {
+    position: absolute;
+    left: 3px;
+    top: 3px;
+    width: 18px;
+    height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    transition: transform 0.25s var(--fluid);
+  }
+  &[aria-checked="true"] {
+    background: var(--km-primary);
+    & i {
+      transform: translateX(16px);
+      :root[data-theme="dark"] & {
+        background: var(--page-dark);
+      }
+    }
+  }
+}
+/* The scale of a cycle: a short line every 8 px and a long one every 40, and the playhead on it. */
+.fact-scale {
+  position: relative;
+  width: 100%;
+  height: 46px;
+  cursor: grab;
+  touch-action: pan-y;
+  &[data-drags] {
+    cursor: grabbing;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 16px 0 0;
+    background:
+      repeating-linear-gradient(90deg, var(--km-ink) 0 1px, transparent 1px 8px) 0 100% / 100% 12px no-repeat,
+      repeating-linear-gradient(90deg, var(--km-ink) 0 1px, transparent 1px 40px) 0 100% / 100% 22px no-repeat;
+    opacity: 0.2;
+  }
+  /* As wide as the scale, so a part of its own width is a part of the cycle. The playhead stands at its left. */
+  & u {
+    position: absolute;
+    inset: 0;
+    transform: translateX(40%);
+    pointer-events: none;
+    &::before,
+    &::after {
+      content: "";
+      position: absolute;
+      left: -1px;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      border-radius: 2px;
+      background: var(--km-live);
+    }
+    &::after {
+      left: -5px;
+      top: -2px;
+      bottom: auto;
+      width: 10px;
+      height: 10px;
+      border-radius: 50%;
+    }
+  }
+}

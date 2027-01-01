@@ -1,0 +1,122 @@
+.download {
+  --words-at: calc(50% + 20px);
+  --words-up: -50%;
+  --words-wide: min(var(--all) * 0.44, 9.8 * var(--title));
+  --longest: 480px;
+  /* Lower than the window, so the page's foot shows under it. */
+  --calm-high: max(610px, 100svh - 300px);
+  /* The picture of the key comes out of the page. */
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: 1;
+    inset: 0 0 auto;
+    height: 56px;
+    background: linear-gradient(var(--page), transparent);
+    pointer-events: none;
+  }
+  & .number {
+    --high: 54svh;
+    right: -3vw;
+    top: 16%;
+  }
+  & .gets {
+    margin-top: 30px;
+  }
+}
+.download-stays {
+  margin-top: 24px;
+  max-width: 30em;
+  font-size: 16px;
+  line-height: 1.5;
+  color: var(--km-muted);
+}
+/* As wide as wide.ts says, and smaller only where its block has no room beside the words. The block starts 35.3% into the picture and is 23.1% of it wide. */
+.download-key {
+  /* Where the block may start: 32 px after the longest line of words and buttons, and the 9 px it drifts. */
+  --from: calc(var(--side) + var(--longest) + 41px);
+  --wide: min(max(94vw, 150svh), (100vw - var(--from) - var(--side)) / 0.231);
+  position: absolute;
+  left: max(50% + 15vw - var(--wide) * 0.47, var(--from) - var(--wide) * 0.353);
+  top: 50%;
+  width: var(--wide);
+  margin: calc(var(--wide) * -0.265) 0 0;
+  pointer-events: none;
+}
+.download-logo {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  fill: #e9ebee;
+}
+.download-live {
+  fill: var(--km-lime);
+}
+.download-hole {
+  fill: #222327;
+}
+.download-draws {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 30;
+  stroke-dasharray: 100 300;
+}
+.download-hit {
+  border-radius: 14%;
+  pointer-events: auto;
+  touch-action: pan-y;
+  outline: none;
+  .download-key:not([data-by-hand]) &:focus-visible {
+    outline: 2px solid var(--km-carbon);
+    outline-offset: 6px;
+    box-shadow: 0 0 0 10px #fff;
+  }
+}
+@media (min-width: 761px) and (max-width: 1080px) and (min-aspect-ratio: 1/1) {
+  .download {
+    --words-wide: min(var(--all) * 0.58, 560px);
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .download::before {
+    content: none;
+  }
+  .download-key {
+    position: relative;
+    left: auto;
+    top: auto;
+    width: 170vw;
+    margin: 0 0 0 -30vw;
+  }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .download-key {
+    width: 128vw;
+    margin: -40px 0 0 -14vw;
+  }
+  /* A tablet held upright has the two columns of a phone, as wide as their words when one file is enough. */
+  .download .gets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    & .btn {
+      width: 100%;
+      padding: 0 6px;
+    }
+  }
+  :root:is([data-os="mac"], [data-os="windows"]) .download .gets {
+    grid-template-columns: repeat(2, max-content);
+    & .btn {
+      padding: 0 18px;
+    }
+  }
+}
+:root:not([data-os="mac"], [data-os="windows"]) .download {
+  /* Three buttons stand side by side. */
+  --longest: 521px;
+  & .get {
+    display: none;
+  }
+}

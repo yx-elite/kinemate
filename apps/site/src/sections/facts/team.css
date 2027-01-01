@@ -1,0 +1,50 @@
+/* Your team on one drive. */
+.fact-team {
+  --face: clamp(46px, 4vw, 58px);
+  & button {
+    display: grid;
+    justify-items: center;
+    gap: 16px;
+    width: clamp(60px, 5.3vw, 78px);
+    border-radius: 12px;
+  }
+  & img {
+    width: var(--face);
+    height: var(--face);
+    border-radius: 50%;
+    filter: grayscale(1);
+    opacity: 0.45;
+    transition: opacity 0.4s var(--fluid);
+  }
+  & [aria-pressed="true"] img {
+    opacity: 1;
+  }
+  /* A ring in the live colour goes round the face of the one who builds. */
+  & .mark {
+    background: none;
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -5px;
+      border: 2px solid var(--km-live);
+      border-radius: 50%;
+    }
+  }
+  /* Both words stand in one place, so nothing moves as one gives way to the other. */
+  & span {
+    display: grid;
+  }
+  & em {
+    grid-area: 1 / 1;
+    font-style: normal;
+    text-align: center;
+    transition: opacity 0.4s var(--fluid);
+  }
+  & em + em {
+    font-weight: 400;
+  }
+  & [aria-pressed="true"] em + em,
+  & [aria-pressed="false"] em:first-child {
+    opacity: 0;
+  }
+}

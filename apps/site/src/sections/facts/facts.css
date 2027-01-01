@@ -1,0 +1,184 @@
+/* The title and one row of cards, in the middle of the window. */
+.facts {
+  --line: color-mix(in srgb, var(--km-ink) 10%, transparent);
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  gap: clamp(28px, 5svh, 52px);
+  padding: 72px var(--side) 40px;
+  & .calm-words {
+    position: relative;
+    left: auto;
+    top: auto;
+  }
+  /* Large, and behind the cards: their edges have something to bend. */
+  & .number {
+    right: calc(var(--side) - 8px);
+    bottom: 22svh;
+    transform-origin: 100% 50%;
+    scale: 1.22;
+    color: color-mix(in srgb, var(--km-ink) calc(10% + 3% * var(--dark-is)), var(--page));
+  }
+  & ul {
+    display: grid;
+    grid: clamp(300px, 42svh, 400px) / repeat(4, minmax(0, 1fr));
+    gap: 16px;
+  }
+  & li {
+    --veil: calc(46% - 6% * var(--dark-is));
+    --veil-of: var(--km-surface);
+    --rim: 38;
+    --bend: 170;
+    --soft: 0;
+    --km-muted: color-mix(in oklab, var(--km-ink) 68%, var(--km-surface));
+    display: flex;
+    flex-direction: column;
+    padding: clamp(20px, 1.7vw, 26px);
+    border-radius: 16px;
+    /* They come up one by one. Chromium would draw all of their glass again for each step of it. */
+    will-change: transform;
+  }
+  /* In a wide window the number doesn't reach the first one, and nothing shows through it. */
+  @media (min-aspect-ratio: 8/5) {
+    & li:first-child {
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  & h3 {
+    font-size: 18px;
+    letter-spacing: calc(-0.02em * var(--snug));
+    line-height: 1.25;
+  }
+}
+.fact-says {
+  margin-top: 4px;
+  font-size: 15px;
+  line-height: 1.4;
+  color: var(--km-muted);
+}
+/* The edge of every card shines near the mouse, and once a light runs round it. Else it is not drawn at all: a mask is dear. */
+.fact-edge {
+  position: absolute;
+  inset: 0;
+  z-index: 6;
+  padding: 1px;
+  border-radius: inherit;
+  mask: var(--only-edge);
+  pointer-events: none;
+  visibility: hidden;
+  transition: visibility 0s 0.3s;
+  :is([data-near], [data-shines]) > * > & {
+    visibility: visible;
+    transition: none;
+  }
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    opacity: 0;
+    background: radial-gradient(240px circle at var(--near-x) var(--near-y), var(--km-ink), transparent);
+    transition: opacity 0.3s;
+  }
+  [data-near] > * > &::before {
+    opacity: 1;
+  }
+  &::after {
+    position: absolute;
+    width: 150px;
+    aspect-ratio: 1;
+    opacity: 0;
+    background: linear-gradient(to left, var(--km-ink), transparent);
+    offset-path: rect(0 auto auto 0 round 16px);
+    @supports (offset-path: rect(0 auto auto 0)) {
+      content: "";
+    }
+  }
+  [data-shines] > * > &::after {
+    animation: fact-round 2.4s cubic-bezier(0.4, 0, 0.3, 1) calc(350ms + var(--turn) * 160ms);
+  }
+}
+@keyframes fact-round {
+  8%,
+  85% {
+    opacity: 1;
+  }
+  100% {
+    offset-distance: 100%;
+    opacity: 0;
+  }
+}
+/* The thing to use, in the middle of its card. */
+.fact-stage {
+  flex: 1;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 18px;
+  min-height: 0;
+  padding-bottom: 18px;
+  font: 500 13px/1 var(--font);
+  letter-spacing: calc(-0.01em * var(--snug));
+  & button {
+    position: relative;
+    letter-spacing: inherit;
+    touch-action: manipulation;
+    /* A bigger place to press than the eye sees. */
+    &::after {
+      content: "";
+      position: absolute;
+      inset: -9px 0;
+    }
+  }
+  & :focus-visible {
+    outline-offset: 2px;
+    border-radius: 8px;
+  }
+}
+/* Some buttons of which one is chosen, over the mark that glides to it. */
+.fact-choice {
+  position: relative;
+  display: flex;
+  & [aria-pressed="false"] {
+    color: var(--km-muted);
+  }
+}
+/* With no script nothing glides: the chosen one has the fill itself. */
+.fact-stage:not([data-works]) [aria-pressed="true"] {
+  background: color-mix(in srgb, var(--km-ink) 8%, transparent);
+}
+/* In a slim card every line under a title has two rows, so the titles stand in one line. */
+@media (min-width: 761px) and (max-width: 1320px) {
+  .fact-says {
+    min-height: 2.8em;
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .facts {
+    padding: var(--air) 0 0;
+    & ul {
+      grid: auto / 1fr;
+      gap: 12px;
+      margin-inline: var(--gutter);
+    }
+    & li {
+      padding: 20px;
+    }
+  }
+  .fact-stage {
+    flex: none;
+    height: 150px;
+  }
+  .fact-edge {
+    display: none;
+  }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .facts ul {
+    grid: 300px 300px / 1fr 1fr;
+  }
+  .fact-stage {
+    flex: 1;
+  }
+}
