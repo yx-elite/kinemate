@@ -16,6 +16,8 @@ export const desktop = {
   },
   // What a person can do now, one short line each. The words between ** stand out: what you do.
   news: {
+    cycles: "**Add** several cycles",
+    samples: "**Download** sample machines",
     share: "**Share** a machine as one file",
     video: "**Record** a video of the cycle",
     tabs: "**Group** and pin your tabs",
