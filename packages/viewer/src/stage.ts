@@ -48,6 +48,7 @@ import { clearestWay, inTheWayOf } from "./cover.ts";
 import { fliesPast } from "./fly-past.ts";
 import { walkedInto } from "./walked-into.ts";
 import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
+import { softenShadows } from "./soft-shadow.ts";
 import { directionOf, easeInOut, leaning, newAxes, turnToward, type ViewSide } from "./views.ts";
 import { createEase, createPace, createRest, DETAILED, isSmall, SMOOTH, sharpnessOf } from "./pace.ts";
 import { betweenFrames, FILM_SHAPE, type Frame, inBoxOf, pictureBeside, sameCover, sameFrame, toward, viewOffset } from "./picture-frame.ts";
@@ -745,6 +746,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   // A cut clips the model's materials only, never the floor, the grid or the factory.
   renderer.localClippingEnabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  softenShadows();
   // The shadow is drawn again only for a picture where something changed: see `glowed`.
   renderer.shadowMap.autoUpdate = false;
   renderer.domElement.style.display = "block";
