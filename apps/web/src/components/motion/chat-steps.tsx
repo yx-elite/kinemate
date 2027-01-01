@@ -16,6 +16,7 @@ import { secondsText } from "@/lib/run-text";
 import { Answers, CardScroll, QuestionSet, sayWhyNotSent, setOf } from "./answers";
 import { asksText, askText, isOfTour, linesOf, whyText } from "./change-words";
 import { askedText, type ChatItem, changesMade } from "./chat-items";
+import { editKey, type Edits } from "./prompt-bar";
 import { ProposalView, type Shown } from "./proposal-view";
 import { RefBadge, WithRefs } from "./ref-mark";
 import { type Chosen, chosenKey, isRef, isShot } from "./refs";
@@ -178,22 +179,32 @@ function MessageActions({ end, at, children }: { end?: boolean; at?: number; chi
 /**
  * What you sent, with Copy, Edit and Rewind to here. Editing turns the bubble into a box with your words: Enter or
  * Send rewinds the chat to this message and sends it again, so the messages after it are gone, and
- * Kinora stops first if it still works. Escape or Cancel puts the bubble back. With `unsent`, the new
- * words couldn't be sent: the box is open with them.
+ * Kinora stops first if it still works. Escape or Cancel puts the bubble back. `edits` keeps the new words
+ * under `id`: the box opens again with them when the chat is drawn anew, or when they couldn't be sent.
  */
-function YourMessage({ item, at, onEdit, rewind, unsent, onLeft }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; rewind?: RewindTo; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; unsent?: string; onLeft?: () => void }) {
-  const [editing, setEditing] = useState(unsent);
+function YourMessage({ item, at, onEdit, rewind, edits, id }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; rewind?: RewindTo; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; edits?: Edits; id: string }) {
+  const [editing, setEditing] = useState(() => edits?.get(id));
+  /** Whether you opened the box here. One that opens again by itself leaves the keys to where you type now. */
+  const [opened, setOpened] = useState(false);
+  const write = (words: string) => {
+    edits?.set(id, words);
+    setEditing(words);
+  };
   const leave = () => {
+    edits?.delete(id);
     setEditing(undefined);
-    onLeft?.();
+  };
+  const edit = () => {
+    setOpened(true);
+    write(item.message);
   };
   const shown = askedText(item.message, item.find);
   if (editing !== undefined && onEdit) {
     const send = () => {
       const words = editing.trim();
       if (!words && !item.find) return;
+      leave();
       onEdit(item, words);
-      setEditing(undefined);
     };
     const keys = (event: KeyboardEvent<HTMLTextAreaElement>) => {
       if (event.key === "Escape") {
@@ -210,11 +221,10 @@ function YourMessage({ item, at, onEdit, rewind, unsent, onLeft }: { item: Extra
       <div ref={(box) => box?.scrollIntoView({ block: "nearest" })} className="ml-auto flex w-[86%] scroll-mb-10 flex-col gap-1.5 py-1">
         <textarea
           aria-label={t("chat.yours.editName")}
-          // One that opens again by itself leaves the keys to where you type now.
-          autoFocus={unsent === undefined}
+          autoFocus={opened}
           rows={3}
           value={editing}
-          onChange={(event) => setEditing(event.target.value)}
+          onChange={(event) => write(event.target.value)}
           onKeyDown={keys}
           onFocus={(event) => event.currentTarget.setSelectionRange(event.currentTarget.value.length, event.currentTarget.value.length)}
           className="field min-h-16 resize-none px-2.5 py-1.5 text-(length:--fs-name) leading-snug"
@@ -237,7 +247,7 @@ function YourMessage({ item, at, onEdit, rewind, unsent, onLeft }: { item: Extra
       <MessageActions end at={at}>
         {rewind && item.rewinds !== undefined && <RewindButton turn={item.turn} at={at === undefined ? "" : timeText(new Date(at))} rewind={item.rewinds ? rewind : undefined} className={ACTION} />}
         {onEdit && (
-          <Tip label={t("chat.yours.edit")} render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={() => setEditing(item.message)} />}>
+          <Tip label={t("chat.yours.edit")} render={<Button variant="quiet" size="icon-sm" className={ACTION} onClick={edit} />}>
             <Pencil />
           </Tip>
         )}
@@ -312,9 +322,9 @@ type Props = {
   waiting?: string;
   /** Rewinds the chat to what you sent in a turn and sends it again, edited. Undefined while you can't: you don't build, or a message is on its way. */
   onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void;
-  /** The new words of an edited message that couldn't be sent, by its turn, and hears once you leave them. */
-  unsentEdit?: { turn: number; words: string };
-  onEditLeft?: () => void;
+  /** The new words of the messages you edit now, from `useMessage`, and the id of this chat. */
+  edits?: Edits;
+  chat?: string;
   /** Rewinds to a message, and takes the newest rewind back. Undefined where you can't: you don't build, or it is a past chat. */
   rewind?: RewindTo;
   onUndoRewind?: (rewound: Extract<ChatItem, { kind: "rewound" }>) => Promise<unknown>;
@@ -336,7 +346,7 @@ const intoSight = (line: HTMLElement | null) => line?.scrollIntoView({ block: "n
  * questions and requests with buttons while you can answer, and what it handed in. A tool use that
  * looks at parts or at a space is a button: it shows them in 3D.
  */
-export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, unsentEdit, onEditLeft, rewind, onUndoRewind, startedAt, motion, onDecide, onUndo }: Props) {
+export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, proposals, shown, onShow, waiting, onEdit, edits, chat = "", rewind, onUndoRewind, startedAt, motion, onDecide, onUndo }: Props) {
   const sentAt = (item: ChatItem) => (startedAt === undefined ? undefined : startedAt + (item.at ?? 0) * 1000);
   const made = changesMade(items);
   return (
@@ -346,7 +356,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "you":
             return (
               <li key={item.key}>
-                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} rewind={rewind} unsent={unsentEdit?.turn === item.turn ? unsentEdit.words : undefined} onLeft={onEditLeft} />
+                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} rewind={rewind} edits={edits} id={editKey(chat, item)} />
               </li>
             );
           case "rewound": {

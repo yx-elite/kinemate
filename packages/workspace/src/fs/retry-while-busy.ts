@@ -5,17 +5,21 @@ import { BusyError, NotAllowedError } from "../errors.ts";
 // allowed" meanwhile. A Mac hears the same from a Windows server, so every system waits for it to pass.
 const BUSY_CODES = new Set(["EBUSY", "EPERM", "EACCES"]);
 
-type RetryOptions = { tries?: number; delayMs?: number };
+/**
+ * `also` is one more code that passes here, such as "ENOTEMPTY" for a folder you delete: Windows still counts a file another
+ * program lets go of. Elsewhere "not empty" is a real answer, such as that someone made the folder first.
+ */
+type RetryOptions = { tries?: number; delayMs?: number; also?: string };
 
 /** Runs `action`, and tries again while the disk says the file is busy. */
-export async function retryWhileBusy<T>(action: () => Promise<T>, { tries = 5, delayMs = 100 }: RetryOptions = {}): Promise<T> {
+export async function retryWhileBusy<T>(action: () => Promise<T>, { tries = 5, delayMs = 100, also }: RetryOptions = {}): Promise<T> {
   for (let attempt = 1; ; attempt++) {
     try {
       return await action();
     } catch (error) {
       const code = (error as NodeJS.ErrnoException).code ?? "";
-      if (!BUSY_CODES.has(code)) throw error;
-      if (attempt >= tries) throw code === "EBUSY" ? new BusyError(error) : new NotAllowedError(error);
+      if (!BUSY_CODES.has(code) && code !== also) throw error;
+      if (attempt >= tries) throw code === "EBUSY" || code === also ? new BusyError(error) : new NotAllowedError(error);
       await sleep(delayMs * attempt);
     }
   }

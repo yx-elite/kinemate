@@ -49,6 +49,15 @@ describe("retryWhileBusy", () => {
     expect(calls()).toBe(3);
   });
 
+  it("tries again on a folder that isn't empty only when asked to, and says it is in use when that lasts", async () => {
+    const asked = failing(["ENOTEMPTY", "ENOTEMPTY"]);
+    await expect(retryWhileBusy(asked.action, { delayMs: 1, also: "ENOTEMPTY" })).resolves.toBe("done");
+    await expect(retryWhileBusy(failing(["ENOTEMPTY", "ENOTEMPTY"]).action, { tries: 2, delayMs: 1, also: "ENOTEMPTY" })).rejects.toMatchObject({ code: "FILE_BUSY" });
+    const { action, calls } = failing(["ENOTEMPTY"]);
+    await expect(retryWhileBusy(action, { delayMs: 1 })).rejects.toMatchObject({ code: "ENOTEMPTY" });
+    expect(calls()).toBe(1);
+  });
+
   it("doesn't retry other errors", async () => {
     const { action, calls } = failing(["ENOENT"]);
     await expect(retryWhileBusy(action, { delayMs: 1 })).rejects.toMatchObject({ code: "ENOENT" });

@@ -3,6 +3,7 @@ import { type Guide, type LibraryList, type LibrarySample, type OpenedSample, ty
 import { languageOf, locale, say, told } from "@kinemate/words";
 import { defaultFolder, DownloadError, KinemateError, saveSettings } from "@kinemate/workspace";
 import { fileSize } from "@/lib/file-size";
+import { VERSION } from "./about";
 import { downloadsOf } from "./downloads";
 
 const downloads = downloadsOf("sample");
@@ -27,7 +28,7 @@ const pictureStamp = ({ picture }: LibrarySample) => picture && `${picture.light
 
 /** The samples there are, and how far each download is. The page asks again and again while one goes on. */
 export async function sampleStates(): Promise<Samples> {
-  const list = await libraryList();
+  const list = await libraryList(VERSION);
   const items = list?.items ?? [];
   const guided = guidedOf(items);
   const samples = items.map(async (sample) => {
@@ -53,7 +54,7 @@ export async function sampleStates(): Promise<Samples> {
 }
 
 async function sampleOf(id: string): Promise<LibrarySample> {
-  const sample = (await libraryList())?.items.find((item) => item.id === id);
+  const sample = (await libraryList(VERSION))?.items.find((item) => item.id === id);
   if (!sample) throw new KinemateError("NOT_FOUND", say("errors.sampleNotFound"));
   return sample;
 }
@@ -95,7 +96,7 @@ export async function openSampleIn(id: string, parent?: string): Promise<OpenedS
   // While a newer edition waits, the one that is here opens.
   const edition = (await editionHere(id)) ?? sample.edition;
   const opened = await openSample({ ...sample, edition }, parent || (await defaultFolder()));
-  if (guidedOf((await libraryList())?.items ?? [])?.id !== id) return opened;
+  if (guidedOf((await libraryList(VERSION))?.items ?? [])?.id !== id) return opened;
   const guide: Guide = { workspaceId: opened.workspaceId, moduleId: opened.moduleId, sample: id, done: [], hidden: false };
   await saveSettings({ guide });
   return { ...opened, guide };

@@ -19,8 +19,8 @@ while it has no workspace and from the first start.
 
 One JSON file at a fixed address names every sample (`LibraryList` in `packages/schema/src/library.ts`): its name in each
 language, its edition and its one zip file, with an address, a size, a SHA-256 and `unpacked`, how many bytes come out of it.
-A sample with one of them missing is left out. The helper asks for the list once a day at most, and only when a screen shows
-a sample. With no internet it goes on with the list from before. A zip comes over https only. An item of a kind this app
+A sample with one of them missing is left out. The helper asks for the list once a day at most, also once after an
+update of Kinemate, and only when a screen shows a sample. With no internet it goes on with the list from before. A zip comes over https only. An item of a kind this app
 doesn't know is left out, so later kinds can stand in the same list.
 
 A zip is downloaded and unpacked in `library/samples/<id>/<edition>.<helper>-<id>.part` in the local data folder, which becomes

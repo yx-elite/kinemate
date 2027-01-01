@@ -1,4 +1,6 @@
+import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
+import { once } from "node:events";
 import { mkdir, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { beforeEach, describe, expect, it } from "vitest";
@@ -7,7 +9,7 @@ import { createWorkspace } from "./create-workspace.ts";
 import { cleanLeftovers } from "./leftovers.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { type ModulePaths, modulePaths } from "./paths.ts";
+import { JOB_PREFIX, type ModulePaths, modulePaths } from "./paths.ts";
 import { tempFolder, tree, useTempHome } from "./test-helpers.ts";
 
 useTempHome();
@@ -49,4 +51,28 @@ describe("half-written files a crash left", () => {
     expect(await temporary()).toEqual([beat, "notes.tmp"]);
     await releaseLock(held);
   });
+});
+
+/** Keeps `folder` from being deleted, as a virus scanner does, and gives what lets go of it: a Mac locks a file in it, and Windows never deletes the folder a program runs in. */
+async function hold(folder: string): Promise<() => unknown> {
+  if (process.platform === "darwin") {
+    const file = path.join(folder, "model.step");
+    execFileSync("chflags", ["uchg", file]);
+    return () => execFileSync("chflags", ["nouchg", file]);
+  }
+  const program = spawn(process.execPath, ["-e", "console.log('here'); setInterval(() => {}, 1000)"], { cwd: folder, stdio: ["ignore", "pipe", "ignore"] });
+  await once(program.stdout, "data");
+  return () => program.kill();
+}
+
+// Linux deletes a folder whoever uses it.
+it.skipIf(process.platform === "linux")("an unfinished job that another program holds for a moment goes too", async () => {
+  const revision = paths.revisionCache("rev01").folder;
+  const job = path.join(revision, `${JOB_PREFIX}1`);
+  await mkdir(job, { recursive: true });
+  await writeFile(path.join(job, "model.step"), "ISO-10303-21;");
+  const letGo = await hold(job);
+  setTimeout(letGo, 150);
+  await cleanLeftovers(held);
+  expect(await tree(revision)).toEqual([]);
 });

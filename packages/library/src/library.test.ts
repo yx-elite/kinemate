@@ -57,30 +57,51 @@ afterEach(async () => {
 
 const DAY = 24 * 60 * 60_000;
 const NOW = Date.parse("2026-12-29T12:00:00Z");
+const VERSION = "0.1.1";
 
 describe("the list", () => {
   it("is asked for once a day, not each time", async () => {
-    expect(await libraryList(NOW)).toEqual({ format: 1, items: [cell()] });
-    await libraryList(NOW + DAY - 1);
+    expect(await libraryList(VERSION, NOW)).toEqual({ format: 1, items: [cell()] });
+    await libraryList(VERSION, NOW + DAY - 1);
     expect(asked).toHaveLength(1);
-    await libraryList(NOW + DAY);
+    await libraryList(VERSION, NOW + DAY);
     expect(asked).toHaveLength(2);
   });
 
-  it("stays the one from before while the internet is away", async () => {
-    await libraryList(NOW);
+  it("is asked for again by another version of Kinemate, which shows the one from before while the internet is away", async () => {
+    await libraryList(VERSION, NOW);
+    served.set("/list.json", Buffer.from(JSON.stringify({ format: 1, items: [cell(), cell({ id: "vehicle" })] })));
     down = true;
-    expect((await libraryList(NOW + 2 * DAY))?.items).toEqual([cell()]);
+    expect((await libraryList("0.1.2", NOW + 1))?.items).toEqual([cell()]);
+    down = false;
+    expect((await libraryList("0.1.2", NOW + 2))?.items).toHaveLength(2);
+    await libraryList("0.1.2", NOW + 3);
+    expect(asked).toHaveLength(3);
+  });
+
+  it("is read as Kinemate 0.1.1 kept it, which didn't say its version, and asked for again", async () => {
+    await mkdir(path.join(home, "library"));
+    await writeFile(path.join(home, "library", "list.json"), JSON.stringify({ format: 1, from: `${host}/list.json`, askedAt: new Date(NOW).toISOString(), list: { format: 1, items: [cell({ id: "older" })] } }));
+    down = true;
+    expect((await libraryList(VERSION, NOW + 1))?.items).toEqual([cell({ id: "older" })]);
+    down = false;
+    expect((await libraryList(VERSION, NOW + 2))?.items).toEqual([cell()]);
+  });
+
+  it("stays the one from before while the internet is away", async () => {
+    await libraryList(VERSION, NOW);
+    down = true;
+    expect((await libraryList(VERSION, NOW + 2 * DAY))?.items).toEqual([cell()]);
   });
 
   it("is none when it was never read", async () => {
     down = true;
-    expect(await libraryList(NOW)).toBeNull();
+    expect(await libraryList(VERSION, NOW)).toBeNull();
   });
 
   it("is none when the answer is something else, such as a sign-in page of a hotel", async () => {
     served.set("/list.json", Buffer.from("<html>Sign in</html>"));
-    expect(await libraryList(NOW)).toBeNull();
+    expect(await libraryList(VERSION, NOW)).toBeNull();
   });
 
   it("leaves out what this app doesn't know, and keeps the rest", () => {

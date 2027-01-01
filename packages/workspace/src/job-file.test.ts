@@ -4,20 +4,20 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { CACHE_RECIPE, JobFile } from "@kinemate/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-// A folder that can't be deleted, such as one with a file open on another computer.
-const disk = vi.hoisted(() => ({ stuck: "" }));
+// A folder that can't be deleted, such as one with a file open on another computer, for as many tries as `times` says.
+const disk = vi.hoisted(() => ({ stuck: "", code: "EBUSY", times: Infinity }));
 vi.mock("node:fs/promises", async (original) => {
   const real = await original<typeof import("node:fs/promises")>();
   return {
     ...real,
     rm: async (...args: Parameters<typeof real.rm>) => {
-      if (disk.stuck && String(args[0]).endsWith(disk.stuck)) throw Object.assign(new Error("busy"), { code: "EBUSY" });
+      if (disk.stuck && String(args[0]).endsWith(disk.stuck) && disk.times-- > 0) throw Object.assign(new Error("stuck"), { code: disk.code });
       return real.rm(...args);
     },
   };
 });
 afterEach(() => {
-  disk.stuck = "";
+  Object.assign(disk, { stuck: "", code: "EBUSY", times: Infinity });
 });
 import { makeJobFolder } from "./cache.ts";
 import { exists } from "./fs/exists.ts";
@@ -137,10 +137,18 @@ describe("cleanLeftovers in the cache", () => {
     expect(await tree(revision)).toEqual([`r${CACHE_RECIPE}/`, `r${CACHE_RECIPE}/tree.json`, `r${CACHE_RECIPE + 1}/`, `r${CACHE_RECIPE + 1}/.job-x/`]);
   });
 
+  it("tries again when a folder isn't empty for a moment, as while another program lets go of a file in it", async () => {
+    const revision = await leftovers();
+    Object.assign(disk, { stuck: ".publishing-x", code: "ENOTEMPTY", times: 2 });
+    await cleanLeftovers(held);
+    expect(disk.times).toBe(-1);
+    expect(await tree(revision)).not.toContain(`r${CACHE_RECIPE}/.publishing-x/`);
+  });
+
   it("deletes the others when one can't be deleted, then says so", async () => {
     const revision = await leftovers();
     disk.stuck = `r${CACHE_RECIPE - 1}`;
-    await expect(cleanLeftovers(held)).rejects.toMatchObject({ code: "EBUSY" });
+    await expect(cleanLeftovers(held)).rejects.toMatchObject({ code: "FILE_BUSY" });
     expect(await tree(revision)).toEqual([
       `r${CACHE_RECIPE - 1}/`,
       `r${CACHE_RECIPE - 1}/.job-x/`,

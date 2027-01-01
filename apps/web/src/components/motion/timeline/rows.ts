@@ -78,10 +78,22 @@ function sameStart(words: readonly string[]): number {
 }
 
 /** A reason with no full stop at its end. */
-export const plain = (why: string) => why.trim().replace(/\.$/, "");
+export const plain = (why: string) => why.trim().replace(/[.。]$/, "");
 
 /** How long a reason may be to stand on a step's bar. A longer one is a sentence to read on the step's card. */
 const MOST_LETTERS = 28;
+/** How long `words` are in Latin letters: a Chinese sign or mark is as wide as two. */
+const lettersOf = (words: string) => words.length + (words.match(/[\p{Script=Han}，、；：（）]/gu)?.length ?? 0);
+
+/** The moves a Chinese reason starts with, as "下降" in "下降抓取纸箱". Nothing stands between its words, so they are known by name. */
+const CHINESE_MOVE = /^(?:伸出|缩回|上升|升起|抬起|托起|下降|降下|放下|转动|旋转|移动|转回|返回|推出|推送|夹紧|松开|抓取|打开|关闭|放行|等待)/;
+/** The place a Chinese reason ends with, as "L3 P1" in "转到 L3 P1". "到位" only says that something has arrived, and "至少" how far at least. */
+const CHINESE_PLACE = /^[^等，；]*?[转动移降升伸出缩回送运推放退][到至]\s*(?!位|少|之前|之后)([^，；]{2,})/;
+/** A Chinese reason in short: where it goes, else the move it starts with, else its first clause that isn't about when, such as "托盘通过后，". */
+function chineseBrief(why: string): string {
+  const main = why.replace(/^[^，]*[后时]，\s*/, "");
+  return CHINESE_PLACE.exec(main)?.[1] ?? CHINESE_MOVE.exec(main)?.[0] ?? main.replace(/[，；].*$/, "");
+}
 
 /**
  * What a step's bar may say, longest first, for the first one that fits it: why it moves when that is short, such as
@@ -89,10 +101,13 @@ const MOST_LETTERS = 28;
  */
 export function barWords(step: Pick<MotionStep, "why">, label: string): string[] {
   const why = step.why && plain(step.why);
-  if (!why || why.length > MOST_LETTERS) return [label];
+  if (!why) return [label];
+  const isShort = (words: string) => lettersOf(words) <= MOST_LETTERS;
   const place = /^\S+ to ([A-Z0-9].*)$/.exec(why)?.[1];
   const brief = place ?? why.replace(/\s+(to|into|onto|under|from|one|out of|and|with|until|for)\s.*$/i, "");
-  return [...new Set([why, brief, label])];
+  // Chinese has none of these words. A long sentence of it still gives its short form.
+  const words = brief === why && /\p{Script=Han}/u.test(why) ? [why, chineseBrief(why)] : isShort(why) ? [why, brief] : [];
+  return [...new Set([...words.filter(isShort), label])];
 }
 
 /** Where each slide's or turn's step starts from, by the step's id: where the step before it left its group. */
