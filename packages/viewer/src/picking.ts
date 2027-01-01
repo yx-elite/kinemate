@@ -10,6 +10,9 @@ import type { Face } from "./placement.ts";
 // tested through a mesh three.js keeps for itself, so this has to be set for all meshes.
 Mesh.prototype.raycast = acceleratedRaycast;
 
+/** A press that moves the pointer by more than this many pixels is a drag, not a click. */
+export const CLICK_WITHIN = 4;
+
 const sphere = new Sphere();
 
 /**

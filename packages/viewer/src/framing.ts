@@ -1,5 +1,11 @@
 import { Vector3 } from "three";
 
+/** How much of the scene a camera sees up and down, in degrees, and the tangent of half of it. */
+export const FIELD_OF_VIEW = 35;
+export const HALF_VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
+/** Just above the floor: how far down you can turn the camera. */
+export const LOWEST = Math.PI * 0.495;
+
 /** A corner seen from the camera's side: how far across the view, and how far toward the camera. */
 type Corner = readonly [across: number, toward: number];
 

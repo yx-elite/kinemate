@@ -1547,7 +1547,7 @@ describe("without a graphics chip", () => {
     const { pictures } = pretend.renderer;
     play(1);
     const made = pictures.length;
-    stage.snapshots([{ pose: from(1), at: 0 }], 100);
+    await stage.snapshotBlob({ pose: from(1), at: 0 }, 100);
     expect(pictures).toHaveLength(made + 1);
     play(1);
     expect(pictures).toHaveLength(made + 2);

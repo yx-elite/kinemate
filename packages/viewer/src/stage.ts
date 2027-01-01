@@ -8,7 +8,6 @@ import {
   DirectionalLight,
   Fog,
   Group,
-  HemisphereLight,
   InstancedMesh,
   type Material,
   Matrix4,
@@ -27,13 +26,13 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { type CameraPose, type CutPose, placeOf, poseIn, samePose, type ViewPose } from "./camera-pose.ts";
 import { createFactory } from "./factory/factory.ts";
 import { createFarShapes, type Standing, standingOf } from "./far-shapes.ts";
 import { createFloorDisc, DISC_RADIUSES, type Floor } from "./floor-disc.ts";
-import { createFloorGrid, createShadowFloor } from "./floor-grid.ts";
-import { fit, type Seen, seenFrom } from "./framing.ts";
+import { createFloorGrid, createShadowFloor, layFloor } from "./floor-grid.ts";
+import { FIELD_OF_VIEW, fit, HALF_VIEW_TAN, LOWEST, type Seen, seenFrom } from "./framing.ts";
+import { aimLights, createSky, standFill, standSun, studioRoom } from "./lights.ts";
 import { createHiding, type Hiding } from "./hiding.ts";
 import { createFaceMarker } from "./face-marker.ts";
 import { createMotionArrows, type Going } from "./motion-arrows.ts";
@@ -58,9 +57,9 @@ import { inSpareMoments } from "./spare-moments.ts";
 import { createShades, SUN_ONLY } from "./shades.ts";
 import { createStyles, type Styles } from "./styles/styles.ts";
 import { loadModel } from "./load-model.ts";
-import { indexParts, type PartIndex, type Piece } from "./part-index.ts";
+import { cornersOfBox, indexParts, type PartIndex, type Piece, shapeBox } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
-import { type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
+import { CLICK_WITHIN, type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, turnOf } from "./placement.ts";
 import { createRaysView, type RaysModule, type RaysPicture, type RaysState, type RaysView } from "./rays-view.ts";
 import { scenePhoto } from "./scenes.ts";
@@ -83,9 +82,6 @@ const UPRIGHT: Record<Up, number> = { z: 0, y: Math.PI / 2 };
 
 /** Where the camera starts, as a direction from the model's centre: front right, a little above. */
 const CAMERA_FROM = new Vector3(2250, -3100, 1580).normalize();
-const FIELD_OF_VIEW = 35;
-/** How far down you can turn the camera yourself: just above the floor. */
-const LOWEST = Math.PI * 0.495;
 /** How long the camera takes to glide to a view, in seconds. */
 const GLIDE_SECONDS = 0.45;
 /** How long the camera takes to glide when Kinora moves it, not you: slower and calmer, so you can follow where it goes. */
@@ -136,15 +132,10 @@ const CLOSEST = 0.001;
  * shows. The rest is the margin that keeps it clear of the floating cards.
  */
 const FILL = 0.88;
-/** How far up and down the camera sees, as the tangent of that angle. */
-const HALF_VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
 /** How far up and down the model may reach in the view, as the tangent of that angle. */
 const VIEW_TAN = HALF_VIEW_TAN * FILL;
 /** A card that leaves less than this many pixels free beside it leaves no room for the model. */
 const LEAST_FREE = 200;
-/** The fill light, cooler than the sun, with its colour from the design tokens. It stands across from the sun, lower. */
-const FILL_LIGHT = { colour: stageLights.fill, height: 0.36 };
-const SKY = { colour: stageLights.sky, ground: stageLights.ground, strength: 0.45, alone: 2 };
 /** A slow turn by itself: one full turn takes 90 seconds. OrbitControls counts 1 as a turn in 60 seconds. */
 const TURN_SPEED = 60 / 90;
 /** The shadow shows a little stronger on a dark page, where a light one disappears. */
@@ -158,11 +149,8 @@ const BACKDROP_BLUR = 0.35;
  */
 const FACTORY = { clear: 14, fade: 60 };
 
-/**
- * How far under the floor's height each flat layer lies, in model radiuses, so each shows on the
- * ones under it: the grid on the shadow, the shadow on the round floor or the factory's floor.
- */
-const UNDER = { grid: 0.0005, shadow: 0.001, disc: 0.002, factory: 0.003 };
+/** How far under the floor's height the round floor and the factory's lie, in model radiuses: under the grid and the shadow (`layFloor`). */
+const UNDER = { disc: 0.002, factory: 0.003 };
 
 /** Where the camera stands and what it looks at, in the scene. */
 type Place = { target: Vector3; position: Vector3 };
@@ -193,13 +181,11 @@ function pieceCorners(pieces: Piece[], hiding: Shown, drawnAt?: Moving["drawnAt"
   const place = new Matrix4();
   for (const piece of pieces) {
     const { mesh, copy } = piece;
-    if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-    const { min, max } = mesh.geometry.boundingBox!;
     const drawn = drawnAt?.(piece);
     if (drawn) place.multiplyMatrices(copy === undefined ? mesh.parent!.matrixWorld : mesh.matrixWorld, drawn);
     else if (copy !== undefined && mesh instanceof InstancedMesh) hiding.placeOf(mesh, copy, place).premultiply(mesh.matrixWorld);
     else place.copy(mesh.matrixWorld);
-    for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z).applyMatrix4(place));
+    for (const corner of cornersOfBox(shapeBox(mesh))) corners.push(corner.applyMatrix4(place));
   }
   return corners;
 }
@@ -236,8 +222,6 @@ export type Cost = { fps: number | null; drawings: number; triangles: number };
  */
 export type Drawn = { level: Level; lowered: boolean; plain: boolean; style: LiveStyle };
 
-/** A press that moves the pointer by more than this many pixels is a drag, not a click. */
-const CLICK_WITHIN = 4;
 /** How long a finger stays down, in milliseconds, before the press opens the menu. */
 const LONG_PRESS = 500;
 
@@ -567,13 +551,10 @@ export type Stage = {
   /** The middle of the pieces of the parts at `paths` that show, where they stand now, in the machine's own frame. Null when none shows. */
   middleOf(paths: readonly string[]): [number, number, number] | null;
   /**
-   * A small picture for each of `shots`: the machine seen from its pose, with the cycle at its
-   * `at` seconds, `width` CSS pixels wide and as tall as the box is for its width, as a PNG data
-   * address. The view on screen stays as it was. None while no model shows. Both formats keep what is
-   * see-through beside the machine: a WebP is a tenth of the size, for pictures you keep many of.
+   * A picture of one shot, `width` CSS pixels wide and as tall as the box is for its width: the machine seen from its pose, with
+   * the cycle at its `at` seconds, once the scene shows. What is beside the machine is see-through, and the view on screen stays
+   * as it was. Null while no model shows, when the scene can't be read, or the graphics chip is away.
    */
-  snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number, format?: "image/png" | "image/webp"): string[];
-  /** Draws one shot directly to a Blob (no base64 data-URL round-trip), once the scene shows. Null when that can't be read, or the graphics chip is away. */
   snapshotBlob(shot: { pose: CameraPose; at: number }, width: number, format?: "image/png" | "image/webp"): Promise<Blob | null>;
   /**
    * A small picture of a shot, in the film's shape: the machine seen from `pose`, with the cycle at `at`
@@ -772,9 +753,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   const sunFrom = new Vector3(1, -1.4, 2.4).normalize();
   /** Where the fill light stands: across from the sun, low. */
   const fillFrom = new Vector3();
-  // With no room to reflect, the sky gives the light the room would have.
-  const sky = new HemisphereLight(SKY.colour, SKY.ground, plain ? SKY.alone : SKY.strength);
-  sky.position.copy(UP);
+  const sky = createSky(plain);
   /**
    * Holds the model, turned so that its own up axis is the workspace's, then around that axis so
    * that its front is the workspace's: the turn around X first, then the one around Z.
@@ -787,7 +766,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   key.shadow.radius = 4;
   // The sun sees what everyone does, and the shades that cast the shadow while a cycle plays.
   key.shadow.camera.layers.enable(SUN_ONLY);
-  const fill = new DirectionalLight(FILL_LIGHT.colour);
+  const fill = new DirectionalLight(stageLights.fill);
   const { mesh: floor, material: floorShadow } = createShadowFloor(dark ? SHADOW.dark : SHADOW.light);
   const grid = createFloorGrid(dark);
   let gridOn = false;
@@ -1985,13 +1964,8 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   /** Stands the sun and the fill light around the model, sized to it. */
   function placeLights() {
     const { centre, radius } = shape!;
-    key.position.copy(centre).addScaledVector(sunFrom, radius * 3);
-    key.target.position.copy(centre);
-    Object.assign(key.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.1, far: radius * 6 });
-    key.shadow.camera.updateProjectionMatrix();
-    key.shadow.bias = -0.0004;
-    key.shadow.normalBias = radius * 0.001;
-    fill.position.copy(centre).addScaledVector(fillFrom, radius * 2);
+    standSun(key, centre, radius, sunFrom);
+    standFill(fill, centre, radius, fillFrom);
   }
 
   /** The corners of the parts that show, or of every part while all are hidden: a view always frames something. */
@@ -2014,11 +1988,9 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   function placeFloor() {
     const { box, centre, radius } = shape!;
     const z = floorHeight();
-    floor.scale.setScalar(radius * 8);
-    floor.position.set(centre.x, centre.y, z - radius * UNDER.shadow);
+    layFloor(floor, grid, centre, radius, z);
     disc.mesh.scale.setScalar(radius * DISC_RADIUSES);
     disc.mesh.position.set(centre.x, centre.y, z - radius * UNDER.disc);
-    grid.place(centre, z - radius * UNDER.grid, radius);
     const factoryFloor = z - radius * UNDER.factory;
     factory.place(new Vector3(box.min.x, box.min.y, factoryFloor), new Vector3(box.max.x, box.max.y, factoryFloor));
     const size: [number, number] = [box.max.x - box.min.x, box.max.y - box.min.y];
@@ -2152,9 +2124,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     if (!scenes.has(name)) {
       let made: Texture;
       if (name === "studio") {
-        const room = new RoomEnvironment();
-        made = blur.fromScene(room, 0.04).texture;
-        room.dispose();
+        made = studioRoom(blur);
       } else {
         const photo = await scenePhoto(name);
         // The stage went, or the same scene was made twice at once.
@@ -2673,11 +2643,11 @@ async function show(src: string, sameMachine: boolean) {
     return { drawings };
   }
 
-  /** Draws one or more poses onto a 2D canvas and hands the context to `read` before restoring the camera. */
-  function captureShots<T>(shots: readonly { pose: CameraPose; at: number }[], width: number, read: (picture: CanvasRenderingContext2D) => T): T[] {
+  /** Draws one pose onto a 2D canvas and hands the context to `read` before restoring the camera. */
+  function takePicture<T>(shot: { pose: CameraPose; at: number }, width: number, read: (picture: CanvasRenderingContext2D) => T): T | undefined {
     const { width: boxWidth, height: boxHeight } = boxSize;
     const picture = document.createElement("canvas").getContext("2d");
-    if (!model || !shape || !boxWidth || !boxHeight || !picture) return [];
+    if (!model || !shape || !boxWidth || !boxHeight || !picture) return undefined;
     const scale = Math.min(devicePixelRatio, 2);
     picture.canvas.width = Math.round(width * scale);
     picture.canvas.height = Math.round((width * scale * boxHeight) / boxWidth);
@@ -2685,21 +2655,18 @@ async function show(src: string, sameMachine: boolean) {
     shown = { left: 0, right: 0, bottom: 0 };
     look();
     upright.updateMatrixWorld();
-    const taken = shots.map((shot) =>
-      posedAt(shot.at, () => {
-        const placed = placeOf(upright.matrixWorld, shot.pose);
-        camera.position.copy(placed.position);
-        camera.lookAt(placed.target);
-        allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
-        camera.updateMatrixWorld();
-        renderer.shadowMap.needsUpdate = true;
-        renderShaded(camera, canvas.height);
-        // Read at once, in the same task as the render: the canvas keeps no picture after it.
-        picture.clearRect(0, 0, picture.canvas.width, picture.canvas.height);
-        picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
-        return read(picture);
-      }),
-    );
+    const taken = posedAt(shot.at, () => {
+      const placed = placeOf(upright.matrixWorld, shot.pose);
+      camera.position.copy(placed.position);
+      camera.lookAt(placed.target);
+      allow(Math.max(placed.position.distanceTo(placed.target), CLOSEST));
+      camera.updateMatrixWorld();
+      renderer.shadowMap.needsUpdate = true;
+      renderShaded(camera, canvas.height);
+      // Read at once, in the same task as the render: the canvas keeps no picture after it.
+      picture.drawImage(renderer.domElement, 0, 0, picture.canvas.width, picture.canvas.height);
+      return read(picture);
+    });
     camera.position.copy(position);
     camera.quaternion.copy(quaternion);
     shown = before;
@@ -2934,15 +2901,11 @@ async function show(src: string, sameMachine: boolean) {
       upright.updateMatrixWorld();
       return new Box3().setFromPoints(corners).getCenter(new Vector3()).applyMatrix4(upright.matrixWorld.clone().invert()).toArray();
     },
-    snapshots(shots, width, format = "image/png") {
-      return captureShots(shots, width, (picture) => picture.canvas.toDataURL(format, 0.85));
-    },
     async snapshotBlob(shot, width, format = "image/webp") {
       // The picture is kept, so it must not show the metal in the room of another machine, or nothing at all.
       await lit;
       if (renderer.getContext().isContextLost() || (blur && wanted && !scenes.has(wanted))) return null;
-      const [blob] = captureShots([shot], width, (picture) => new Promise<Blob | null>((resolve) => picture.canvas.toBlob(resolve, format, 0.85)));
-      return blob ?? null;
+      return takePicture(shot, width, (picture) => new Promise<Blob | null>((resolve) => picture.canvas.toBlob(resolve, format, 0.85))) ?? null;
     },
     shotPicture({ pose: from, at, glass: through }, width) {
       const picture = document.createElement("canvas").getContext("2d");
@@ -3012,10 +2975,7 @@ async function show(src: string, sameMachine: boolean) {
       return [x, y, z];
     },
     setLight(light) {
-      const around = (light.sunDirection * Math.PI) / 180;
-      const up = (light.sunHeight * Math.PI) / 180;
-      sunFrom.set(Math.cos(around) * Math.cos(up), Math.sin(around) * Math.cos(up), Math.sin(up));
-      fillFrom.set(-sunFrom.x, -sunFrom.y, FILL_LIGHT.height).normalize();
+      aimLights(light, sunFrom, fillFrom);
       key.color.set(light.sunColour);
       key.intensity = light.sunStrength;
       key.shadow.radius = light.shadowSoftness;
