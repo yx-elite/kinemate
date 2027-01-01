@@ -24,6 +24,29 @@ The app opens at <http://127.0.0.1:3000>.
 
 Use pnpm only, never npm or yarn. Use uv only, never pip.
 
+## What is in this repository
+
+`apps/` holds programs that run on their own. `packages/` holds libraries that apps import.
+
+| Folder | What it is |
+| --- | --- |
+| [`apps/web`](/apps/web) | The screens (Next.js) and the local helper that does the disk and AI work |
+| [`apps/desktop`](/apps/desktop) | The desktop app: a window around the web app, with its own Python |
+| [`apps/worker`](/apps/worker) | Python geometry worker, on OpenCascade: reads a STEP file and makes the 3D files |
+| [`apps/toolbox`](/apps/toolbox) | Python MCP tool box: how Kinora looks at a machine |
+| [`packages/schema`](/packages/schema) | The shape of every saved file and helper answer, checked with Zod |
+| [`packages/workspace`](/packages/workspace) | Everything that reads or writes Kinemate files, with the builder lock |
+| [`packages/ai`](/packages/ai) | The AI providers, their setup checks, and keys in the keychain |
+| [`packages/geometry`](/packages/geometry) | Runs geometry jobs in the worker and keeps their results |
+| [`packages/viewer`](/packages/viewer) | The 3D view in the browser, with three.js |
+| [`packages/share`](/packages/share) | Writes a machine as one offline HTML file |
+| [`packages/library`](/packages/library) | The sample machines you can download |
+| [`packages/speech`](/packages/speech) | Voice input: speech models on this computer, or a cloud service |
+| [`packages/programs`](/packages/programs) | Starts and stops other programs |
+| [`packages/words`](/packages/words) | Every text on screen, in English and Chinese |
+| [`packages/design`](/packages/design) | Design system: brand tokens, the logo and its motion |
+| [`packages/test-machines`](/packages/test-machines) | Machines built from code, with answer keys, for public tests |
+
 ## Branches
 
 - Branch from an up-to-date `main`.
