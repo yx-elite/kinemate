@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { uiColors } from "../../packages/design/src/tokens.ts";
+import { AppSettings } from "../../packages/schema/src/index.ts";
 import { openApp } from "./test/stand-in-electron.ts";
 
 // A test starts a real program as the helper, which takes a moment on a slow computer.
@@ -246,6 +247,35 @@ describe("a link that asks for a window of its own", () => {
   });
 });
 
+describe("a page that leads somewhere else in the same window", () => {
+  /** What the app does when its page goes to `url` by itself. */
+  const goes = async (to: (home: string) => string) => {
+    const app = openApp(answers());
+    await app.shows();
+    const url = to(app.window().url);
+    const going = { url, preventDefault: vi.fn() };
+    app.window().webContents.emit("will-navigate", going);
+    return { url, stopped: going.preventDefault.mock.calls.length > 0, outside: app.seen.outside };
+  };
+
+  it("goes on when it is Kinemate's own", async () => {
+    expect(await goes((home) => `${home}/workspaces/1`)).toMatchObject({ stopped: false, outside: [] });
+  });
+
+  it.each([
+    ["another site", () => "https://example.com/"],
+    // What stands before the "@" is only a name.
+    ["one that only starts like Kinemate's own", (home: string) => `${home}@example.com/`],
+  ])("opens in the person's own browser when it is not (%s)", async (_, to) => {
+    const { url, stopped, outside } = await goes(to);
+    expect({ stopped, outside }).toEqual({ stopped: true, outside: [url] });
+  });
+
+  it("stays when a browser can't show it either", async () => {
+    expect(await goes(() => "file:///etc/hosts")).toMatchObject({ stopped: true, outside: [] });
+  });
+});
+
 describe("the window's own buttons", () => {
   it("are Windows' own on the page's row, in the colour of the page's words, whatever theme shows", async () => {
     Object.defineProperty(process, "platform", { value: "win32" });
@@ -276,7 +306,7 @@ describe("the window's own buttons", () => {
 
   it("open in the theme you chose, on the page's own ground", async () => {
     Object.defineProperty(process, "platform", { value: "win32" });
-    const app = openApp(answers(), { settings: { theme: "dark" } });
+    const app = openApp(answers(), { settings: { format: AppSettings.shape.format.value, theme: "dark" } });
     await app.shows();
     expect(app.window().options).toMatchObject({ backgroundColor: uiColors.dark.bg, titleBarOverlay: { symbolColor: uiColors.dark.ink } });
     expect(app.electron.nativeTheme.themeSource).toBe("dark");

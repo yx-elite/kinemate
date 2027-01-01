@@ -1,5 +1,19 @@
-import { expect, it } from "vitest";
+import { afterEach, expect, it, vi } from "vitest";
 import { startWithLines } from "./program-lines.ts";
+
+afterEach(() => {
+  vi.unstubAllEnvs();
+  vi.resetModules();
+});
+
+it.each([
+  ["0.1.1", "0.1.1"],
+  ["", "0.0.0"],
+])("says the version of the installed app, and of no release when it runs from the code (%j)", async (installed, said) => {
+  vi.stubEnv("KINEMATE_APP_VERSION", installed);
+  vi.resetModules();
+  expect((await import("./program-lines.ts")).KINEMATE_VERSION).toBe(said);
+});
 
 /** What Kinemate hears from a program that writes `pieces`, each on its own, a moment after the one before. */
 async function heard(...pieces: (string | number[])[]): Promise<string[]> {

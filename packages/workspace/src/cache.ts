@@ -201,14 +201,20 @@ export async function openModelFile(
   const file = path.join(modulePaths(root, moduleId).revisionCache(revisionId, before.recipe).modelFolder, name);
   const handle = await open(file).catch(() => null);
   if (!handle) return null;
-  const found = await handle.stat();
-  if (!found.isFile()) {
+  try {
+    const found = await handle.stat();
+    if (!found.isFile()) {
+      await handle.close();
+      return null;
+    }
+    const after = await readCache(root, moduleId, revisionId, "model");
+    const sure = after?.madeAt === before.madeAt && before.files[RECORDED[name]] === found.size;
+    return { stream: Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: sure ? before.madeAt : null };
+  } catch (error) {
+    // Nobody reads it now, and Windows can't delete a file that stays open.
     await handle.close();
-    return null;
+    throw error;
   }
-  const after = await readCache(root, moduleId, revisionId, "model");
-  const sure = after?.madeAt === before.madeAt && before.files[RECORDED[name]] === found.size;
-  return { stream: Readable.toWeb(handle.createReadStream()) as ReadableStream<Uint8Array>, bytes: found.size, madeAt: sure ? before.madeAt : null };
 }
 
 /**

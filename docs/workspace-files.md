@@ -133,7 +133,7 @@ A failure halfway, such as a takeover, leaves the save from step 1, so the work 
 never lost. A version from before Kinemate kept the module's files brings back only its STEP file.
 
 **Updating to a new STEP file.** `importStep` with `waits` saves a new revision, and the module stays on
-the one it is on. No screen does that yet: today's import still puts the module on the new file at once.
+the one it is on, until you compared the two. The app imports so whenever the module has a motion.
 `updateRevision` then puts the module on it, for the builder:
 
 1. The work is carried over to the parts of the new file (see "Keeping your work" in
