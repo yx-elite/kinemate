@@ -233,6 +233,27 @@ test("a sub-assembly with other parts in the place of an old one is swapped, not
   expect(match).toMatchObject({ removed: { assemblies: [] }, added: { assemblies: [] } });
 });
 
+test("of two parts that now lie in each other's place, each is paired with the one that has its name", () => {
+  // A long chute with a cover on it, cut short where the cover was, under a shorter cover.
+  const chute = (parts: [name: string, sides: Point, at: Point][]) => parts.map(([name, sides, at]): Placed => ({ path: `Line/Chute Unit:1/${name}:1`, shape: block(sides, { name }), at }));
+  const post: [string, Point, Point] = ["Post", [40, 40, 300], [0, 0, 150]];
+  const old = chute([post, ["Chute 84x57 L330", [330, 84, 250], [-165, 0, 400]], ["Chute Cover 87x225", [225, 88, 160], [-170, 0, 420]]]);
+  const now = chute([post, ["Chute Stub 84x57 L185", [185, 84, 152], [-237, 0, 450]], ["Chute Stub Cover 84x115", [115, 84, 81], [-225, 0, 460]]]);
+  const match = matchParts(listOf(old), listOf(now));
+  const last = (path: string) => path.split("/").at(-1);
+  expect(match.parts.map((pair) => [last(pair.old), last(pair.new)])).toEqual([["Chute 84x57 L330:1", "Chute Stub 84x57 L185:1"], ["Chute Cover 87x225:1", "Chute Stub Cover 84x115:1"]]);
+});
+
+test("a screw that is gone is never one of a new unit somewhere else, and another part may be", () => {
+  const at = (path: string, shape: Placed["shape"], x: number): Placed => ({ path: `Line/${path}`, shape, at: [x, 600, 300] });
+  const [nut, lamp] = [bar(5, 6, { name: "Nut M6", fastener: "sure" }), block([60, 40, 30], { name: "Lamp" })];
+  const old = [...conveyor, at("Guard:1/Pane:1", block([5, 300, 300]), 0), at("Guard:1/Nut M6:1", nut, 20), at("Guard:1/Lamp:1", lamp, 50)];
+  const now = [...conveyor, at("Cabinet:1/Door:1", block([400, 20, 700]), 300), at("Cabinet:1/Nut M6:1", nut, 380), at("Cabinet:1/Lamp:1", lamp, 330)];
+  const match = matchParts(listOf(old), listOf(now));
+  expect(match.parts.map((pair) => pair.old)).toEqual(["Line/Guard:1/Lamp:1"]);
+  expect(match.removed.parts).toContain("Line/Guard:1/Nut M6:1");
+});
+
 test("a sub-assembly put into a new one is regrouped, and its parts are found under it", () => {
   const wrapped = conveyor.map((part) => ({ ...part, path: part.path.replace("Line/Rollers:1", "Line/Conveying:1/Rollers:1") }));
   expect(matchParts(before, listOf(wrapped))).toEqual({

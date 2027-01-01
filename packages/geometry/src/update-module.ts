@@ -70,10 +70,10 @@ export async function previewUpdate(root: string, moduleId: string, id: string, 
  */
 export async function compareRevisions(root: string, moduleId: string, from: string, to: string): Promise<ChangedParts & { placement: Placement }> {
   return settled(root, moduleId, async () => {
-    const [on, old, now, { placement }] = await Promise.all([currentRevision(root, moduleId), readParts(root, moduleId, from), readParts(root, moduleId, to), readMachine(modulePaths(root, moduleId))]);
+    const [on, old, now, { placement, look }] = await Promise.all([currentRevision(root, moduleId), readParts(root, moduleId, from), readParts(root, moduleId, to), readMachine(modulePaths(root, moduleId))]);
     return () => {
       const up = placement.up ?? (on === to ? now : old).up;
-      const changed = changedParts({ match: cachedMatch(old.parts, now.parts), before: old.parts, after: now.parts, up });
+      const changed = changedParts({ match: cachedMatch(old.parts, now.parts), before: old.parts, after: now.parts, up }, look, on === from);
       // The module's placement was made on the file it is on. When that is `to`, the way back says how it stood in `from`.
       const stands = on === to ? placed(placement, up, { machineWent: undo(changed.went), up }) : placement;
       return { ...changed, placement: placedBy(stands, up) };

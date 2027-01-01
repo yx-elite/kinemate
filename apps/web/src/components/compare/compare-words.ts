@@ -12,8 +12,10 @@ export type Answer = UpdateAnswers[string];
 export type Before = { motion: MotionFile | null; placed: Pick<Placement, "up" | "front"> };
 /** One line of facts: what it is about, before and after. With no `was`, one value for both. */
 export type Fact = { name: string; was?: string; is: string };
-/** One question or one change, as the lists show it. `at` is its number among the ones like it, from 1. */
-export type Item = { key: string; at: number; title: string; place: ComparePlace } & ({ question: UpdateQuestion } | { change: ChangeLine });
+/** One question or one change, as the lists show it. `at` is its number among the ones like it, from 1. `names` are what the parts of a change are called. */
+export type Item = { key: string; at: number; title: string; place: ComparePlace } & ({ question: UpdateQuestion } | { change: ChangeLine; names: Named[] });
+/** Parts of one name: how many there are, and the name they had when it was another. */
+export type Named = { name: string; was?: string; count: number };
 
 type Vec3 = readonly [number, number, number];
 
@@ -25,14 +27,18 @@ export const nameOf = (path: string) => designName(path.slice(path.lastIndexOf("
 /** More names than this are the parts of one thing: what holds them all says it better than any of them. */
 const FEW = 6;
 
-/** What several parts are called together: their one name, what holds them all when there are many, or else the biggest one's. */
+/** What several parts are called together: their one name, what holds them all when there are many, or else the biggest one's and how many names more there are. */
 export function titleOf(paths: readonly string[]): string {
   const names = new Set(paths.map(nameOf));
   if (names.size === 1) return paths.length > 1 ? t("compare.times", { name: nameOf(paths[0]!), count: paths.length }) : nameOf(paths[0]!);
   const steps = paths.map((path) => path.split("/"));
   const shared = steps[0]!.findIndex((step, at) => steps.some((other) => other[at] !== step));
   // The machine itself says nothing about its parts.
-  return names.size > FEW && shared > 1 ? nameOf(steps[0]!.slice(0, shared).join("/")) : nameOf(paths[0]!);
+  if (names.size > FEW && shared > 1) return t("compare.partsOf", { name: nameOf(steps[0]!.slice(0, shared).join("/")) });
+  // Screws among them go without saying.
+  const [first, ...more] = [...names].filter((name) => !SMALL.test(name));
+  if (!first) return nameOf(paths[0]!);
+  return more.length > 0 ? t("compare.andMore", { name: first, count: more.length }) : first;
 }
 
 /** Two names of one thing: the words both share, and the ones only one of them has, such as "Slide Cylinder" and "SC-20" with "SC-20-80". Null when that would leave one of them empty. */
@@ -94,19 +100,30 @@ export const DOT: Record<ChangeLine["kind"], DotState> = { moved: "busy", reshap
 /** What became of the parts of a line, in a few words. */
 export function becameText({ kind, by, turned, grew, old, new: now }: ChangeLine, before: Before): string {
   if (kind === "moved") return by && by.some((part) => part !== 0) ? wentText(by, before) : t(turned ? "compare.became.turned" : "compare.became.moved");
-  if (kind === "reshaped" && grew) return grewText(grew);
-  const names = kind === "reshaped" ? renamed(old, now) : null;
-  return names ? t("compare.fromTo", { from: names.was, to: names.is }) : t(`compare.became.${kind}`);
+  const names = kind === "reshaped" ? nameTurn(old, now) : null;
+  if (grew && (!names || names.size)) return grewText(grew);
+  if (!names) return t(`compare.became.${kind}`);
+  return names.size ? t("compare.fromTo", { from: names.was, to: names.is }) : t("compare.became.reshapedWas", { name: names.was });
 }
 
 /** The words of its name that changed, for one part or assembly: "L3750" and "L4050". */
 const renamed = (old: readonly string[], now: readonly string[]) => (old.length === 1 && now.length === 1 ? between(nameOf(old[0]!), nameOf(now[0]!)) : null);
 
+/** The new name of one part or assembly and the one it had. With only another `size` in it, the words that changed say it. Null when it kept its name. */
+function nameTurn(old: readonly string[], now: readonly string[]): { was: string; is: string; size: boolean } | null {
+  if (old.length !== 1 || now.length !== 1) return null;
+  const [was, is] = [nameOf(old[0]!), nameOf(now[0]!)];
+  if (was === is) return null;
+  const sizeless = (name: string) => name.replace(/\d+([.,]\d+)*/g, "#");
+  const words = sizeless(was) === sizeless(is) ? between(was, is) : null;
+  return words ? { was: words.was, is: words.is, size: true } : { was, is, size: false };
+}
+
 const holderOf = (path: string) => nameOf(path.slice(0, path.lastIndexOf("/")));
 
-/** What changed, as was and is, where a change has both: a size in its name, a new name, or another assembly. */
-export function turnOf({ kind, old, new: now }: ChangeLine): { was: string; is: string } | null {
-  if (kind === "reshaped") return renamed(old, now);
+/** What changed, as was and is, where a change has both: a `size` in its name, a new name, or another assembly. */
+export function turnOf({ kind, old, new: now }: ChangeLine): { was: string; is: string; size?: boolean } | null {
+  if (kind === "reshaped" || kind === "moved") return nameTurn(old, now);
   if (kind === "renamed") return { was: titleOf(old), is: titleOf(now) };
   if (kind === "regrouped") return { was: holderOf(old[0]!), is: holderOf(now[0]!) };
   return null;
@@ -132,23 +149,26 @@ export function changeFacts(line: ChangeLine, before: Before): Fact[] {
     facts.push({ name: t("compare.facts.along"), is: t("common.mm", { value: signed.map((part) => (part > 0 ? "+" : "") + numberText(part, 1)).join(", ") }) });
   }
   const turn = turnOf(line);
-  // A number in the words that changed is a size.
-  if (turn) facts.push({ name: t(kind === "regrouped" ? "compare.facts.inside" : kind === "reshaped" && /\d/.test(turn.was) && /\d/.test(turn.is) ? "compare.facts.size" : "compare.facts.name"), ...turn });
+  if (turn) facts.push({ name: t(kind === "regrouped" ? "compare.facts.inside" : turn.size ? "compare.facts.size" : "compare.facts.name"), was: turn.was, is: turn.is });
   const all = now.length > 0 ? now : old;
   if (all.length === 1 && kind !== "regrouped" && all[0]!.includes("/")) facts.push({ name: t("compare.facts.inside"), is: holderOf(all[0]!) });
-  if (nameCounts(line).length === 1) facts.push({ name: t("compare.facts.parts"), is: numberText(parts) });
+  if (new Set(all.map(nameOf)).size === 1) facts.push({ name: t("compare.facts.parts"), is: numberText(parts) });
   // What went took its motion with it, and a question asks when that isn't right.
   if (kind !== "removed" && before.motion) facts.push({ name: t("compare.motion"), is: t(carriesMotion(line, before) ? "compare.carriesOver" : "compare.noMotion") });
   return facts;
 }
 
-/** Screws and the like. It only says what comes last in a list, so a ball screw among them does no harm. */
+/** Screws and the like. It only says what comes last in a list or needs no word in a title, so a ball screw among them does no harm. */
 const SMALL = /\b(screws?|bolts?|nuts?|washers?|rivets?)\b|\b(ISO|DIN) ?\d/i;
 
-/** The parts of a change by their names, each once with how often it is there. Screws and the like come after what they hold. */
-export function nameCounts({ old, new: now }: ChangeLine): { name: string; count: number }[] {
-  const names = Map.groupBy((now.length > 0 ? now : old).map(nameOf), (name) => name);
-  return [...names].map(([name, { length: count }]) => ({ name, count })).sort((a, b) => Number(SMALL.test(a.name)) - Number(SMALL.test(b.name)));
+/** The parts of a change by their names, each once with how often it is there, and with the name it had: `had` says it by the new path. Screws and the like come after what they hold. */
+export function nameCounts({ old, new: now }: ChangeLine, had: ReadonlyMap<string, string> = new Map()): Named[] {
+  const parts = (now.length > 0 ? now : old).map((path) => {
+    const [name, was] = [nameOf(path), nameOf(had.get(path) ?? path)];
+    return { name, ...(was !== name && { was }) };
+  });
+  const names = Map.groupBy(parts, ({ name, was }) => `${name}\n${was ?? ""}`);
+  return [...names.values()].map((same) => ({ ...same[0]!, count: same.length })).sort((a, b) => Number(SMALL.test(a.name)) - Number(SMALL.test(b.name)));
 }
 
 /** What a dimension on the machine says of the one you look at: how far it went, or how long it is and was. Null when no straight line can say it. */
@@ -370,9 +390,10 @@ function placeOfQuestion(question: UpdateQuestion, before: Before, preview: Prev
 
 /** Every question and every change, as the lists show them. Two files only to look at have no questions. */
 export function itemsOf(preview: Preview, before: Before): { questions: Extract<Item, { question: UpdateQuestion }>[]; changes: Extract<Item, { change: ChangeLine }>[] } {
+  const had = new Map([...preview.parts.moved, ...preview.parts.reshaped].map(([old, now]) => [now, old]));
   return {
     questions: ("questions" in preview ? preview.questions : []).map((question, at) => ({ key: question.id, at: at + 1, title: askedAbout(question, before), place: placeOfQuestion(question, before, preview), question })),
-    changes: preview.changes.map((change, at) => ({ key: `${change.kind}:${change.old[0] ?? ""}:${change.new[0] ?? ""}`, at: at + 1, title: titleOf(change.new.length > 0 ? change.new : change.old), place: { old: change.old, new: change.new }, change })),
+    changes: preview.changes.map((change, at) => ({ key: `${change.kind}:${change.old[0] ?? ""}:${change.new[0] ?? ""}`, at: at + 1, title: titleOf(change.new.length > 0 ? change.new : change.old), place: { old: change.old, new: change.new }, change, names: nameCounts(change, had) })),
   };
 }
 /** The item a part of the 3D view belongs to: a question's before a change's. */

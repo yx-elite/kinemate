@@ -122,7 +122,7 @@ test("a new part in or on something that moves is asked about, and moves along u
   const sensor = block([20, 20, 20], { name: "Sensor" });
   const inside: Placed[] = [{ path: `${GRIPPER}/Sensor:1`, shape: sensor, at: [1330, 500, 580] }, { path: `${GRIPPER}/Screw M8:1`, shape: screw, at: [1330, 500, 590] }];
   const updated = update([...cell, ...inside]);
-  expect(updated.questions).toEqual([{ id: `joins:${GRIPPER}/Screw M8:1`, things: ["arm"], asks: "joins", parts: [`${GRIPPER}/Screw M8:1`, `${GRIPPER}/Sensor:1`], suggested: "arm" }]);
+  expect(updated.questions).toEqual([{ id: `joins:${GRIPPER}/Sensor:1`, things: ["arm"], asks: "joins", parts: [`${GRIPPER}/Sensor:1`, `${GRIPPER}/Screw M8:1`], suggested: "arm" }]);
   expect(updated.group("arm").parts).toEqual([ARM]);
   expect(updated.changes).toEqual([]);
   const at = (one: Updated, t: number) => playing(one.motion, one.after)(`${GRIPPER}/Sensor:1`, t);
@@ -133,7 +133,7 @@ test("a new part in or on something that moves is asked about, and moves along u
   expect(at(still, 4)).toEqual([1330, 500, 580]);
   playsAsBefore(still, paths);
   const jawed = update([...cell, ...inside], { answers: { [id]: "jaw1" } });
-  expect(jawed.group("jaw1").parts).toEqual([`${GRIPPER}/Jaw:1`, `${GRIPPER}/Screw M8:1`, `${GRIPPER}/Sensor:1`]);
+  expect(jawed.group("jaw1").parts).toEqual([`${GRIPPER}/Jaw:1`, `${GRIPPER}/Sensor:1`, `${GRIPPER}/Screw M8:1`]);
 
   const loose = (place: Point) => update([...cell, { path: "Cell/Sensor:1", shape: sensor, at: place }]).ids;
   expect(loose([1100, 530, 620])).toEqual(["joins:Cell/Sensor:1"]);

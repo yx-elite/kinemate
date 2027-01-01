@@ -158,7 +158,7 @@ test("a cycle of the first revision plays on the second just as it did, and asks
   expect(changes.map(({ kind, new: paths, old }) => [kind, ...(paths.length > 0 ? paths : old)])).toEqual([
     ["removed", before("Outfeed Lift (SUB):1/Carriage Bracket:1")],
     ["added", after("Part Sensor M12:1")],
-    ["moved", after("Cap 28:1"), after("Infeed Nest:1")],
+    ["moved", after("Infeed Nest:1"), after("Cap 28:1")],
     ["regrouped", after("Gantry (SUB):1/Z Lift (SUB):1/Gripper Jaw 30:1"), after("Gantry (SUB):1/Z Lift (SUB):1/Gripper Jaw 30:2")],
     ["renamed", after("Rear Guard (SUB):1")],
   ]);

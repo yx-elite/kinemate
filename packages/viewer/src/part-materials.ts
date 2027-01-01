@@ -146,9 +146,7 @@ export function createPartMaterials(plain: boolean) {
         const choice = materials.byColour?.[keyOf(from.colour)];
         draw(material, choice ? chosenLook(choice) : autoOf(from), from);
       }
-      // A choice goes to a shape, not a mesh: a mirrored copy is drawn on its own, with the same shape.
-      const choices = new Map<BufferGeometry, MaterialChoice>();
-      for (const [path, choice] of inDrawingOrder(materials.byPart ?? {}, parts)) for (const { mesh } of parts.piecesOf(path)) choices.set(mesh.geometry, choice);
+      const choices = choicesIn(parts, materials);
       model.traverse((mesh) => {
         if (!(mesh instanceof Mesh)) return;
         const choice = choices.get(mesh.geometry);
@@ -200,6 +198,26 @@ export function createPartMaterials(plain: boolean) {
       return [...colours];
     },
   };
+}
+
+/** The choices made for parts, by the shape they are of. They go to a shape, not a mesh: a mirrored copy is drawn on its own, with the same shape. */
+function choicesIn(parts: PartIndex, { byPart = {} }: Materials): Map<BufferGeometry, MaterialChoice> {
+  const choices = new Map<BufferGeometry, MaterialChoice>();
+  for (const [path, choice] of inDrawingOrder(byPart, parts)) for (const { mesh } of parts.piecesOf(path)) choices.set(mesh.geometry, choice);
+  return choices;
+}
+
+/** The meshes of a model as its file gave it that you see through in `materials`: glass and light, chosen or by their CAD colour. */
+export function seeThroughIn(model: Object3D, parts: PartIndex, materials: Materials): Set<Mesh> {
+  const choices = choicesIn(parts, materials);
+  const found = new Set<Mesh>();
+  model.traverse((mesh) => {
+    if (!(mesh instanceof Mesh) || !(mesh.material instanceof MeshStandardMaterial)) return;
+    const { color, transparent, opacity } = mesh.material;
+    const choice = choices.get(mesh.geometry) ?? materials.byColour?.[keyOf(color)];
+    if (!castsShadow(choice ? choice.finish : lookOf(color, transparent ? opacity : 1).finish)) found.add(mesh);
+  });
+  return found;
 }
 
 /**

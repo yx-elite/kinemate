@@ -10,7 +10,7 @@ export const GET = defineRoute({
   handler: async (input, params: ModuleParams & { revision: string }): Promise<RevisionsCompared> => {
     const { root, moduleId } = await moduleOf(params);
     const [from, to] = [revisionOf(params), revisionOf({ revision: input.to })];
-    const { changes, counts, parts, went, placement } = await compareRevisions(root, moduleId, from, to);
-    return { from, to, changes, counts, parts, went: [...went], placement };
+    const { went, ...changed } = await compareRevisions(root, moduleId, from, to);
+    return { from, to, went: [...went], ...changed };
   },
 });

@@ -7,7 +7,7 @@ import { isLeaf, isWrapper, type Leaf, type Node, type PartList, partTrees, type
 const HALF = 0.5;
 /** Boxes are taken this many mm bigger all round, so a thin plate that got a little thicker still lies in its old place. */
 const MARGIN = 5;
-/** Of two sub-assemblies, one more shape in common in a hundred counts more than any way between them, in mm. */
+/** Of two things, one more shape or word in common in a hundred counts more than any way between them, in mm. */
 const SHAPES_FIRST = 1e8;
 
 const AXES = [0, 1, 2] as const;
@@ -81,7 +81,8 @@ export function matchParts(before: PartList, after: PartList, known: readonly (r
   }
   const { ways } = settle(older.leaves, newer.leaves, [shift]);
   for (const { old, now, ways } of held) pairMoved(pair, partsIn(old), partsIn(now), ways);
-  pairMoved(pair, older.leaves, newer.leaves, ways, true);
+  // A screw or a nut that went alone to another sub-assembly is another one: a machine has hundreds of each.
+  pairMoved(pair, older.leaves.filter(({ shape }) => shape.fastener !== "sure"), newer.leaves, ways, true);
   return resultOf(older, newer, shift, unsure);
 }
 
@@ -102,9 +103,11 @@ function pairMoved(pair: Pair, olds: Leaf[], news: Leaf[], ways: Point[], anywhe
   // The same shape with a new name, first to the last digit, then a little different.
   pair(olds, news, apart, { by: (node) => `${(node as Leaf).equal}`, far: anywhere ? "never" : "alone" });
   pair(olds, news, apart, { by: (node) => node.contents, far: anywhere ? "never" : "alone" });
-  // Another size in the name, and at last another part in the same place.
+  // Another size in the name, then most of the same words in it, and at last another part in the same place.
   pair(olds, news, boxes, { by: sizelessName, far: "always" });
-  if (!anywhere) pair(olds, news, boxes, { far: "always" });
+  if (anywhere) return;
+  pair(olds, news, mostlyNamed(boxes), { far: "always" });
+  pair(olds, news, boxes, { far: "always" });
 }
 
 const partsIn = (node: Node) => node.kids.filter(isLeaf);
@@ -169,6 +172,17 @@ const mostlyAlike = (apart: Cost): Cost => (old, now) => {
   if (assembliesIn(now).some((kid) => shared(old, kid) > share) || assembliesIn(old).some((kid) => shared(kid, now) > share)) return Infinity;
   return (1 - share) * SHAPES_FIRST + apart(old, now);
 };
+
+/** For two parts with most of the words of their names in common: the more, the better. So of two parts that lie in each other's place, a cover stays a cover. */
+const mostlyNamed = (apart: Cost): Cost => (old, now) => {
+  const cost = apart(old, now);
+  if (cost === Infinity) return Infinity;
+  const [a, b] = [wordsOf(old), wordsOf(now)];
+  const share = a.intersection(b).size / (a.union(b).size || 1);
+  return share > HALF ? (1 - share) * SHAPES_FIRST + cost : Infinity;
+};
+/** The words of a name without its sizes and numbers. */
+const wordsOf = ({ label }: Node) => new Set(label.toLowerCase().match(/\p{L}{2,}/gu));
 
 function resultOf(older: Node, newer: Node, shift: Point, unsure: PartsMatch["unsure"]): PartsMatch {
   /** Every one of `olds` that has a partner and isn't what a reader takes it for: the same name in the same sub-assembly. */

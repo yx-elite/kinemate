@@ -99,6 +99,16 @@ describe("a slide and what holds it", () => {
   });
 });
 
+test("a clamp on a carriage whose cylinder got longer is asked how far it turns", () => {
+  const on = (name: string, sides: Point, at: Point): Placed => ({ path: `Cell/Carriage (SUB):1/${name}:1`, shape: block(sides, { name }), at });
+  const unit = (stroke: number) => [base, on("Plate", [200, 200, 10], [0, 0, 100]), on(`Clamp Cylinder 32x${stroke}`, [40, 40, 100 + stroke], [0, 0, 155 + stroke / 2]), on("Clamp Arm", [150, 20, 20], [95, 0, 165])];
+  const [plate, cylinder, arm] = unit(50).slice(1).map(({ path }) => path);
+  const carriage = { id: "carriage", name: "Carriage", kind: "slide", parts: [plate, cylinder], axis: [1, 0, 0], travel: 500, modelledAt: 0 };
+  const clamp = { id: "clamp", name: "Clamp", kind: "turn", parts: [arm], axis: [0, 1, 0], origin: [20, 0, 165], travel: 60, modelledAt: 0, on: "carriage" };
+  // The cylinder is a part of the carriage, so nobody but a person knows which of the two it moves.
+  expect(carried(unit(50), unit(80), [carriage, clamp]).questions).toMatchObject([{ id: "travel:carriage", suggested: 500 }, { id: "travel:clamp", suggested: 60 }]);
+});
+
 describe("a handle on a door", () => {
   const DOOR = "Cell/Box (SUB):1/Door (SUB):1";
   const on = (name: string, shape: Placed["shape"], at: Point): Placed => ({ path: `${DOOR}/${name}`, shape, at });

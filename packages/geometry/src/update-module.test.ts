@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import { Readable } from "node:stream";
 import { CACHE_RECIPE, MotionFile } from "@kinemate/schema";
-import { currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, readRevision, savePlacement, saveProposal, takeLock, updateRevision } from "@kinemate/workspace";
+import { changeLook, currentRevision, type HeldLock, importStep, listVersions, ModelNotReadyError, modulePaths, publishCache, readMotion, readPlacement, readRevision, savePlacement, saveProposal, takeLock, updateRevision } from "@kinemate/workspace";
 import { afterEach, beforeEach, expect, test } from "vitest";
 import type { Point } from "./part-tree.ts";
 import { block, listOf, type Placed } from "./test-parts.ts";
@@ -69,6 +69,18 @@ test("compares any two files with no question, whichever the module is on, and t
   expect(await compareRevisions(root, "infeed", "rev01", "rev02")).toMatchObject({ ...lifted, placement: { up: "y", front: "+x" } });
   expect(await compareRevisions(root, "infeed", "rev02", "rev01")).toMatchObject({ changes: [{ kind: "moved", by: [0, -40, 0] }] });
   await expect(compareRevisions(root, "infeed", "rev01", "rev03")).rejects.toThrow();
+});
+
+test("says what each file's parts are made of, so the view can look through glass", async () => {
+  await revision("Autodesk Inventor 2025", 0);
+  const glass = { byPart: { "Unit/Table:1": { finish: "glass" as const } } };
+  await updateRevision(held, "rev01", (machine) => machine);
+  await changeLook(held, (look) => ({ ...look, materials: glass }));
+  await revision("CATIA V5", 40);
+  const materials = { from: glass, to: glass };
+  expect(await previewUpdate(root, "infeed", "rev02")).toMatchObject({ materials });
+  expect(await compareRevisions(root, "infeed", "rev01", "rev02")).toMatchObject({ materials });
+  expect(await compareRevisions(root, "infeed", "rev02", "rev01")).toMatchObject({ materials });
 });
 
 test("says when a draft waits, which an update ends", async () => {

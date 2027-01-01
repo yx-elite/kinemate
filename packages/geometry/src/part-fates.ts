@@ -45,8 +45,9 @@ export function indexParts(list: PartList): PartIndex {
 }
 
 /**
- * The fewest paths that name `parts`, the biggest first. A sub-assembly stands for its parts when all of
- * them are among `parts`, or with `most`, more than half of them. No path is inside another one.
+ * The fewest paths that name `parts`, the biggest first: by how many parts each holds, then by its box. A
+ * sub-assembly stands for its parts when all of them are among `parts`, or with `most`, more than half of
+ * them. No path is inside another one.
  */
 export function named(parts: Iterable<string>, index: PartIndex, { most = false } = {}): string[] {
   const all = new Set(parts);
@@ -62,8 +63,15 @@ export function named(parts: Iterable<string>, index: PartIndex, { most = false 
     names.add(name);
   }
   const inside = (name: string): boolean => { const holder = holderOf(name); return holder !== undefined && (names.has(holder) || inside(holder)); };
-  return [...names].filter((name) => !inside(name)).sort((a, b) => index.under(b).length - index.under(a).length || a.localeCompare(b, "en", { numeric: true }));
+  return [...names]
+    .filter((name) => !inside(name))
+    .map((name) => ({ name, parts: index.under(name).length, room: roomOf(index.part.get(name)) }))
+    .sort((a, b) => b.parts - a.parts || b.room - a.room || a.name.localeCompare(b.name, "en", { numeric: true }))
+    .map(({ name }) => name);
 }
+
+/** How big the box of a part is, in three digits: copies of it differ in the last ones. */
+const roomOf = (part: Part | undefined) => (part ? Number(minus(part.box[1], part.box[0]).reduce((room, side) => room * side, 1).toPrecision(3)) : 0);
 
 /** What became of a part of the older revision: `now` is the part it is in the newer one, if any, and `went` the move that took it there. */
 export type Fate = { old: Part; now?: Part; pair?: PartPair; went: Move };
