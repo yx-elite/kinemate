@@ -1,13 +1,16 @@
 "use client";
 
+import { Dialog as DialogPrimitive } from "@base-ui/react/dialog";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { AnimatePresence, motion, useAnimate, useReducedMotion } from "motion/react";
-import { usePathname } from "next/navigation";
+import { useAnimate, useReducedMotion } from "motion/react";
+import { usePathname, useSearchParams } from "next/navigation";
 import { type ReactNode, useEffect, useEffectEvent, useLayoutEffect, useRef, useState } from "react";
 import { IssueUrl } from "@/components/error-details";
 import { consumeWelcomeHandoff, FLUID } from "@/components/reveal";
+import { Dialog, DialogClose, DialogOverlay, DialogPortal } from "@/components/ui/dialog";
 import { ScrollArea } from "@/components/ui/scroll-area";
+import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { workspaceHref } from "@/lib/hrefs";
 import { remember } from "@/lib/page-cookies";
@@ -18,8 +21,6 @@ import { Sidebar, type SideWorkspace } from "./sidebar";
 import { TopBar } from "./top-bar";
 import { UpdateCard } from "./update-card";
 
-/** How wide the drawer on a phone is, as its class says. */
-const DRAWER = 288;
 /** Whether the page before this one showed the sidebar open. Null on the first page after a load, so a reload never plays a slide. */
 let shownBefore: boolean | null = null;
 
@@ -59,9 +60,13 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
     ...(menu && { toggle: () => setMenuAway(!menuAway) }),
   };
   const pathname = usePathname();
-  // The drawer belongs to the page it was opened on, so moving to another page closes it.
+  const phone = usePhone();
+  // The pages of a module differ only in the end of their address.
+  const address = `${pathname}?${useSearchParams()}`;
+  /** The address of the page the drawer was opened on. Another page closes it for good, and so does a window made wider. */
   const [drawerPage, setDrawerPage] = useState<string | null>(null);
-  const drawerOpen = drawerPage === pathname;
+  if (drawerPage !== null && !(phone && drawerPage === address)) setDrawerPage(null);
+  const drawer = useRef<HTMLDivElement>(null);
 
   const { dragging, edge } = useResizeEdge({ label: t("shell.sidePanel.resize"), width, least: SIDE_WIDTH.least, most: SIDE_WIDTH.most, onWidth: setWidth, onReset: resetWidth });
 
@@ -112,32 +117,33 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
             {!folded && !onStage && <div {...edge} className="pull-edge focus-ring absolute inset-y-4 -left-1.5 z-20 w-3 max-md:hidden" />}
             <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">
               <ScrollArea viewport={<main data-arrives={before !== null ? "" : undefined} />} className="min-w-0 flex-1" viewportClassName="relative">
-                <TopBar title={title} onMenu={() => setDrawerPage(pathname)} />
+                <TopBar title={title} onMenu={() => setDrawerPage(address)} />
                 {children}
               </ScrollArea>
             </div>
           </div>
         </div>
 
-        <AnimatePresence>
-          {drawerOpen && (
-            <motion.div className="fixed inset-0 z-30 desktop:top-(--desktop-row) md:hidden" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-              <button type="button" aria-label={t("shell.sidePanel.close")} className="absolute inset-0 bg-carbon/40" onClick={() => setDrawerPage(null)} />
-              <motion.aside
-                aria-label={t("shell.sidePanel.name")}
-                initial={{ x: -DRAWER - 16 }}
-                animate={{ x: 0 }}
-                exit={{ x: -DRAWER - 16 }}
-                className="float absolute inset-y-2 left-2 flex w-[288px] flex-col overflow-hidden bg-app"
-              >
-                <div className="min-h-0 flex-1 pt-1">{panel}</div>
-                <div className="px-2">
-                  <UpdateCard />
-                </div>
-              </motion.aside>
-            </motion.div>
-          )}
-        </AnimatePresence>
+        {/* A dialog, so Escape closes it and focus stays inside while it is open. */}
+        <Dialog open={drawerPage !== null} onOpenChange={(open) => !open && setDrawerPage(null)}>
+          <DialogPortal>
+            <DialogOverlay className="desktop:top-(--desktop-row)" />
+            <DialogPrimitive.Popup
+              ref={drawer}
+              // On the drawer itself, so no row looks chosen. Tab goes to the first one.
+              initialFocus={drawer}
+              aria-label={t("shell.sidePanel.name")}
+              className="float fixed inset-y-2 left-2 z-50 flex w-[288px] flex-col overflow-hidden bg-app outline-none transition-transform duration-300 ease-(--ease-fluid) data-ending-style:-translate-x-[304px] data-starting-style:-translate-x-[304px] motion-reduce:transition-none desktop:top-[calc(var(--desktop-row)+8px)]"
+            >
+              <div className="min-h-0 flex-1 pt-1">{panel}</div>
+              <div className="px-2">
+                <UpdateCard />
+              </div>
+              {/* For a screen reader on a phone, which has no Escape. */}
+              <DialogClose tabIndex={-1} className="sr-only">{t("shell.sidePanel.close")}</DialogClose>
+            </DialogPrimitive.Popup>
+          </DialogPortal>
+        </Dialog>
       </FoldContext>
     </IssueUrl>
   );

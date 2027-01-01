@@ -31,6 +31,68 @@ test("an address with no page says so inside the app, with the way back, and lea
   expect(card!.y).toBeGreaterThanOrEqual(bar!.y + bar!.height);
 });
 
+test("on a phone the side panel is a drawer that keeps the keyboard, and Escape shuts it", { tag: ["@home", "@settings"] }, async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/settings/appearance");
+  const open = page.getByRole("button", { name: "Open panel" });
+  const drawer = page.getByRole("dialog", { name: "Side panel" });
+  await open.click();
+  await expect(drawer).toBeVisible();
+  // More often than there are rows in it, so the keyboard would have left it.
+  for (let press = 0; press < 20; press++) {
+    await page.keyboard.press("Tab");
+    await expect(drawer.locator(":focus"), `after ${press + 1} times Tab`).toHaveCount(1);
+  }
+  await page.keyboard.press("Escape");
+  await expect(drawer).toBeHidden();
+  await expect(open).toBeFocused();
+
+  // So do another page, a click beside it, and a window made wider, where the sidebar stands.
+  await open.click();
+  await drawer.getByRole("link", { name: "AI settings", exact: true }).click();
+  await expect(page).toHaveURL("/settings/ai");
+  await expect(drawer).toBeHidden();
+  await open.click();
+  await expect(drawer).toBeVisible();
+  await page.mouse.click(370, 400);
+  await expect(drawer).toBeHidden();
+  await open.click();
+  await expect(drawer).toBeVisible();
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await expect(drawer).toBeHidden();
+  // Back at a phone's width it stays shut: an open one would lie over the button.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await open.click();
+  await expect(drawer).toBeVisible();
+  await page.keyboard.press("Escape");
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Appearance" }).click();
+  await expect(page).toHaveURL("/settings/appearance");
+
+  // A page with no list has no button for it. The row along the top leads on.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto("/nowhere");
+  await expect(page.getByRole("navigation", { name: "Main" }).getByRole("link", { name: "Library" })).toBeVisible();
+  await expect(open).toBeHidden();
+});
+
+test("on a phone the side panel shuts as you go from one page of a module to another, and doesn't slide with less motion", { tag: ["@model", "@motion"] }, async ({ page, baseURL }) => {
+  const parent = path.join(testWorkspaces, "side-panel");
+  const workspace = await makeLine(baseURL!, parent);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.emulateMedia({ reducedMotion: "reduce" });
+  await page.goto(`/workspaces/${workspace.id}/modules/infeed/model`);
+  const drawer = page.getByRole("dialog", { name: "Side panel" });
+  await page.getByRole("button", { name: "Open panel" }).click();
+  await expect(drawer).toBeVisible();
+  await expect.soft(drawer).toHaveCSS("transition-property", "none");
+  // Only the end of the address changes.
+  await drawer.getByRole("link", { name: "Motion", exact: true }).click();
+  await expect(page).toHaveURL(/\/model\?view=motion$/);
+  await expect(drawer).toBeHidden();
+  await rm(parent, { recursive: true, force: true });
+});
+
 test("a page that fails while it is drawn says so in Kinemate's own words, keeps the desktop app's row, and opens again with Try again", { tag: ["@home", "@desktop", "@model"] }, async ({ page, baseURL }) => {
   const parent = path.join(testWorkspaces, "smoke");
   const workspace = await makeLine(baseURL!, parent);
