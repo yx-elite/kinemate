@@ -21,16 +21,22 @@ from OCP.Bnd import Bnd_Box
 from OCP.BRepBndLib import BRepBndLib
 from OCP.BRepGProp import BRepGProp
 from OCP.GProp import GProp_GProps
-from OCP.Quantity import Quantity_TOC_sRGB
+from OCP.Quantity import Quantity_Color, Quantity_TOC_sRGB
+from OCP.TDF import TDF_Label
 from OCP.TDocStd import TDocStd_Document
 from OCP.TopLoc import TopLoc_Location
 from OCP.TopoDS import TopoDS_Shape
-from OCP.XCAFDoc import XCAFDoc_DocumentTool
+from OCP.XCAFDoc import (
+    XCAFDoc_ColorTool,
+    XCAFDoc_ColorType,
+    XCAFDoc_DocumentTool,
+    XCAFDoc_ShapeTool,
+)
 from OCP.XCAFPrs import XCAFPrs_Style
 
 from .fasteners import fastener
 from .mesh import triangle_count
-from .step_doc import TreeNode, label_name, walk
+from .step_doc import Sequence_TDF_Label, TreeNode, label_name, walk
 from .tree_paths import UNNAMED
 
 # A shape with less volume than this, in mm³, is a surface or a sketch.
@@ -126,7 +132,7 @@ def part_list(
                 name = UNNAMED
             low, high = measured[key].box
             shapes[_key(key)] = {
-                **_shape(name, measured[key], first.node.Style),
+                **_shape(name, measured[key], _colour(first, measured[key].area, exact)),
                 "fastener": fastener(name, shape, tuple(high - low)),
             }
         if time.monotonic() - said >= COUNT_EVERY or done == len(found.first):
@@ -150,10 +156,43 @@ def _key(tag: int) -> str:
     return f"s{tag}"
 
 
-def _shape(name: str, found: Measured, style: XCAFPrs_Style) -> dict[str, Any]:
-    colour = None
+def _colour(part: TreeNode, area: float, exact: bool) -> list[float] | None:
+    """The colour of a part with this `area`. Many programs colour a part made of several solids
+    solid by solid, or face by face, and not as a whole: then it is the colour that covers the most
+    of it, and none when more of it is bare."""
+    style: XCAFPrs_Style = part.node.Style
     if style.IsSetColorSurf():
-        colour = [round(value, 4) for value in style.GetColorSurf().Values(Quantity_TOC_sRGB)]
+        return _rgb(style.GetColorSurf())
+    pieces = Sequence_TDF_Label()
+    XCAFDoc_ShapeTool.GetSubShapes_s(part.node.RefLabel, pieces)
+    areas: dict[tuple[float, ...], float] = {}
+    for piece in pieces:
+        colour = _own_colour(piece)
+        if colour is None:
+            continue
+        surface = GProp_GProps()
+        shape = XCAFDoc_ShapeTool.GetShape_s(piece)
+        BRepGProp.SurfaceProperties_s(shape, surface, False, not exact)
+        areas[tuple(colour)] = areas.get(tuple(colour), 0.0) + surface.Mass()
+    most = max(areas, key=areas.__getitem__, default=None)
+    bare = area - sum(areas.values())
+    return list(most) if most is not None and areas[most] > bare else None
+
+
+def _own_colour(label: TDF_Label) -> list[float] | None:
+    colour = Quantity_Color()
+    # A surface's colour counts before one for the piece as a whole, as in the 3D file.
+    for kind in (XCAFDoc_ColorType.XCAFDoc_ColorSurf, XCAFDoc_ColorType.XCAFDoc_ColorGen):
+        if XCAFDoc_ColorTool.GetColor_s(label, kind, colour):
+            return _rgb(colour)
+    return None
+
+
+def _rgb(colour: Quantity_Color) -> list[float]:
+    return [round(value, 4) for value in colour.Values(Quantity_TOC_sRGB)]
+
+
+def _shape(name: str, found: Measured, colour: list[float] | None) -> dict[str, Any]:
     return {
         "name": name,
         "volume": found.volume,

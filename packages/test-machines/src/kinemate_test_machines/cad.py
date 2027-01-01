@@ -154,15 +154,18 @@ class Assembly:
         self,
         name: str,
         shape: TopoDS_Shape,
-        color: RGB,
+        color: RGB | None,
         faces: Sequence[tuple[TopoDS_Shape, RGB]] = (),
         old_letters: bool = False,
     ) -> TDF_Label:
-        """A part. With `old_letters`, its name is written the way old European design programs
-        write it: one raw Windows Western (CP1252) byte per letter, instead of a STEP code."""
+        """A part. Each of `faces`, a face or a solid of it, has a colour of its own, and with no
+        `color` only those do. With `old_letters`, its name is written the way old European design
+        programs write it: one raw Windows Western (CP1252) byte per letter, instead of a STEP
+        code."""
         label = self.shapes.AddShape(shape, False)
         self._name(label, name, old_letters)
-        self._color(label, color)
+        if color is not None:
+            self._color(label, color)
         for face, face_color in faces:
             sub = self.shapes.AddSubShape(label, face)
             self._color(sub, face_color)

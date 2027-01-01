@@ -10,7 +10,7 @@ from typing import Any
 
 import numpy as np
 import pytest
-from kinemate_test_machines.cad import Assembly, box, compound, placement
+from kinemate_test_machines.cad import Assembly, box, compound, placement, top_face
 from kinemate_test_machines.conveyor import COVER_GREY, MOTOR_BLUE
 from kinemate_worker.export_glb import _split, write_raw_glb
 from kinemate_worker.mesh import mesh_shapes, triangle_count
@@ -122,6 +122,32 @@ def test_the_motor_cover_keeps_its_own_colour(
         assert len(colours) == 2
         for found in colours:
             assert any(np.allclose(found, colour, atol=0.01) for colour in expected), found
+
+
+def test_a_part_of_several_solids_has_the_colour_that_covers_the_most_of_it(tmp_path: Path) -> None:
+    # Many programs give each solid of a part a colour, and the part as a whole none.
+    blue, grey = (0.2, 0.3, 0.6), (0.7, 0.7, 0.7)
+    asm = Assembly()
+    top = asm.group("Top")
+    lid, body, cover = (
+        box(0, 0, 0, 30, 30, 30),
+        box(50, 0, 0, 99, 99, 99),
+        box(0, 50, 0, 30, 30, 30),
+    )
+    solids = [(lid, grey), (body, blue), (cover, grey)]
+    asm.add(top, asm.part("Motor", compound(lid, body, cover), None, solids), placement())
+    bare = compound(box(0, 0, 0, 30, 30, 30), box(50, 0, 0, 30, 30, 30))
+    asm.add(top, asm.part("Bare", bare, None), placement(x=500))
+    # One coloured face says nothing of the bare ones.
+    block = box(0, 0, 0, 30, 30, 30)
+    marked = asm.part("Marked", block, None, [(top_face(block), blue)])
+    asm.add(top, marked, placement(x=900))
+    asm.write_step(tmp_path / "motor.step")
+    code, messages, parts = process(tmp_path / "motor.step", tmp_path / "job")
+    assert code == 0, messages
+
+    colours = {shape["name"]: shape["colour"] for shape in parts["shapes"].values()}
+    assert colours == {"Motor": pytest.approx(blue, abs=0.01), "Bare": None, "Marked": None}
 
 
 def test_the_raw_glb_leaves_out_loose_lines(tmp_path: Path) -> None:
