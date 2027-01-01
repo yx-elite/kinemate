@@ -13,6 +13,7 @@ import { NewWorkspaceDialog } from "@/components/new-workspace-dialog";
 import { Button } from "@/components/ui/button";
 import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover";
 import { usePhone } from "@/hooks/use-phone";
+import { dialogOpen } from "@/lib/shortcuts";
 import { askToStartGuide } from "./guide-dialog";
 import { isReady, stepHref, stepNow, stepsOf } from "./guide-steps";
 
@@ -36,7 +37,7 @@ export function GuideRow() {
     if (!news) return;
     // The window it ended on goes first.
     const timer = setInterval(() => {
-      if (document.querySelector('[role="dialog"]')) return;
+      if (dialogOpen()) return;
       clearInterval(timer);
       setOpen(true);
     }, LOOK_EVERY_MS);

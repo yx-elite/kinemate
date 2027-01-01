@@ -55,6 +55,16 @@ test("the guide points at the next button, offers its lessons at the end, and go
   await expect(page.getByRole("button", { name: /^Getting started/ })).toHaveCount(0);
 });
 
+test("in a narrow window the guide's list opens by itself at its end too", { tag: ["@guide"] }, async ({ page }) => {
+  await openMotion(page, line.workspace.id);
+  await changeSettings({ guide: { workspaceId: line.workspace.id, moduleId: "infeed", done: ["look", "motion", "play", "time"], hidden: false } });
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.reload();
+  await follow(page, "Send one file");
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Getting started" }).getByRole("heading", { name: "You are ready" })).toBeVisible();
+});
+
 test("the guide's card is away while a dialog is open that its place is not in, and stands under an open menu", { tag: ["@guide", "@sharing"] }, async ({ page }) => {
   await openMotion(page, line.workspace.id);
   // It opens the 3D view twice more.
