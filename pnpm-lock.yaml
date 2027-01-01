@@ -222,6 +222,55 @@ importers:
         specifier: ^0.28.2
         version: 0.28.2
 
+  apps/site:
+    dependencies:
+      '@kinemate/design':
+        specifier: workspace:*
+        version: link:../../packages/design
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../../packages/schema
+      '@kinemate/viewer':
+        specifier: workspace:*
+        version: link:../../packages/viewer
+      next:
+        specifier: 16.5.3
+        version: 16.5.3(@babel/core@7.29.17(supports-color@7.2.0))(@opentelemetry/api@1.10.0)(@playwright/test@1.66.1)(@types/node@26.6.12)(babel-plugin-react-compiler@1.0.0)(react-dom@19.3.1(react@19.3.1))(react@19.3.1)
+      react:
+        specifier: 19.3.1
+        version: 19.3.1
+      react-dom:
+        specifier: 19.3.1
+        version: 19.3.1(react@19.3.1)
+    devDependencies:
+      '@playwright/test':
+        specifier: ^1.66.1
+        version: 1.66.1
+      '@tailwindcss/turbopack':
+        specifier: 4.3.5
+        version: 4.3.5
+      '@types/node':
+        specifier: ^26
+        version: 26.6.12
+      '@types/react':
+        specifier: ^19
+        version: 19.3.4
+      '@types/react-dom':
+        specifier: ^19
+        version: 19.3.0(@types/react@19.3.4)
+      eslint:
+        specifier: ^10
+        version: 10.17.0(jiti@2.7.0)(supports-color@7.2.0)
+      eslint-config-next:
+        specifier: 16.5.3
+        version: 16.5.3(@typescript-eslint/parser@8.74.0(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3))(eslint@10.17.0(jiti@2.7.0)(supports-color@7.2.0))(supports-color@7.2.0)(typescript@6.0.3)
+      tailwindcss:
+        specifier: 4.3.5
+        version: 4.3.5
+      typescript:
+        specifier: ^6
+        version: 6.0.3
+
   apps/web:
     dependencies:
       '@base-ui/react':

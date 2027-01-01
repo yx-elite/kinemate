@@ -1,0 +1,22 @@
+/* Somebody who only changed the language sees the page once it stands where they were (remember.ts). A browser that can do so keeps the page before it on the
+   screen until then, and goes softly from one to the other. Should the page's code never come, it shows by itself. */
+[data-switched] body {
+  animation: waits 2.5s !important;
+}
+@keyframes waits {
+  from,
+  to {
+    visibility: hidden;
+  }
+}
+::view-transition-old(root),
+::view-transition-new(root) {
+  animation-duration: 0.2s;
+  @media (prefers-reduced-motion: reduce) {
+    animation-duration: 1ms;
+  }
+}
+[data-switched]::view-transition-old(root),
+[data-switched]::view-transition-new(root) {
+  animation-play-state: paused;
+}

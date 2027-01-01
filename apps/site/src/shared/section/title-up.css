@@ -1,0 +1,12 @@
+/* The hole a word of a title comes out of. It leaves room for the letters' feet and tops, and takes none in the line. */
+.title-hole {
+  display: inline-block;
+  overflow: clip;
+  overflow-clip-margin: 0.02em;
+  padding: 0.12em 0.04em 0.16em 0;
+  margin: -0.12em -0.04em -0.16em 0;
+  vertical-align: bottom;
+  & > span {
+    display: inline-block;
+  }
+}

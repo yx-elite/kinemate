@@ -1,0 +1,257 @@
+/* The timeline. Each row has one colour, --hue, and everything on it is worked out from that one. --z says how big its picture is shown, so the
+   words on a laptop's screen stay big enough to read. */
+.k-line {
+  --k: max(13.4px, calc(12.2px / var(--z, 0.8)));
+  --k-small: max(12.4px, calc(11.2px / var(--z, 0.8)));
+  --row: 27.5px;
+  --names: calc(var(--k) * 11.7);
+  --side: 16px;
+  --lane: color-mix(in srgb, #14171d calc(30% * var(--dark-is)), var(--km-surface));
+  --km-muted: var(--km-ink);
+  position: relative;
+  color: var(--km-ink);
+  font: 450 var(--k) / 1 var(--font);
+  letter-spacing: calc(-0.01em * var(--snug));
+  text-align: left;
+  user-select: none;
+  -webkit-user-select: none;
+}
+.k-icon {
+  flex: none;
+  width: 1.08em;
+  height: 1.08em;
+}
+
+/* Its buttons and its name. */
+.k-top {
+  display: flex;
+  align-items: center;
+  height: 42px;
+  padding: 10px var(--side) 4px 10px;
+}
+.k-play.btn {
+  --btn-scale: 1;
+  display: grid;
+  gap: 0;
+  width: 34px;
+  height: 28px;
+  padding: 0;
+  border-radius: 8px;
+  & svg {
+    grid-area: 1 / 1;
+    width: 17px;
+    height: 17px;
+  }
+}
+.k-rest,
+[data-plays] .k-go {
+  opacity: 0;
+}
+[data-plays] .k-rest {
+  opacity: 1;
+}
+.k-back {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  margin-left: 2px;
+  border-radius: 8px;
+  color: var(--km-muted);
+  &:hover {
+    background: var(--km-hover);
+    color: var(--km-ink);
+  }
+  & .k-icon {
+    width: 17px;
+    height: 17px;
+  }
+}
+.k-name {
+  margin-left: 8px;
+  white-space: nowrap;
+  & span {
+    margin-left: 0.65em;
+    color: var(--km-muted);
+  }
+}
+.k-cycle {
+  margin-left: auto;
+  color: var(--km-muted);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  & b {
+    margin-left: 0.2em;
+  }
+}
+.k-name b,
+.k-cycle b {
+  font-weight: 600;
+  color: var(--km-ink);
+}
+
+/* The ruler, and the rows under it. */
+.k-field {
+  position: relative;
+  cursor: ew-resize;
+  touch-action: pan-y;
+}
+.k-ruler {
+  position: relative;
+  height: 22px;
+  margin: 0 var(--side) 0 var(--names);
+  color: var(--km-muted);
+  font-size: var(--k-small);
+  font-variant-numeric: tabular-nums;
+  outline-offset: 2px;
+  touch-action: pan-y;
+  & i {
+    position: absolute;
+    bottom: 0;
+    width: 1px;
+    height: 4px;
+    background: var(--km-line);
+  }
+  & i[data-full] {
+    height: 9px;
+    background: var(--km-line-strong);
+  }
+  & span {
+    position: absolute;
+    top: 3px;
+    padding-left: 5px;
+  }
+}
+.k-row {
+  position: relative;
+  display: flex;
+  align-items: center;
+  height: var(--row);
+  box-shadow: inset 0 1px 0 color-mix(in srgb, var(--km-divider) 60%, transparent);
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 1px 0 0 var(--names);
+    background: var(--lane);
+  }
+  &:is(:hover, [data-lit]) .k-of {
+    background: var(--name-lit, color-mix(in srgb, var(--km-hover) 62%, transparent));
+  }
+}
+.k-of {
+  position: relative;
+  display: flex;
+  align-items: center;
+  gap: 0.55em;
+  flex: none;
+  width: var(--names);
+  height: 100%;
+  padding: 0 14px 0 var(--side);
+  letter-spacing: inherit;
+  white-space: nowrap;
+  cursor: default;
+  outline-offset: -3px;
+  & .k-icon {
+    color: color-mix(in srgb, var(--hue) 82%, var(--km-ink));
+  }
+  & small {
+    margin-left: auto;
+    font-size: var(--k-small);
+    color: var(--km-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+
+/* The steps of a row. One that runs fills up to the playhead. */
+.k-lane {
+  position: relative;
+  flex: 1;
+  height: 100%;
+  margin-right: var(--side);
+  /* Between two steps the row waits. */
+  & u {
+    position: absolute;
+    top: calc(50% - 0.25px);
+    height: 1.5px;
+    background: repeating-linear-gradient(90deg, color-mix(in srgb, var(--hue) 40%, var(--lane)) 0 3px, transparent 3px 7px);
+  }
+}
+.k-bar {
+  --fill: calc(9% + 7% * var(--dark-is));
+  --rim: calc(28% + 6% * var(--dark-is));
+  position: absolute;
+  top: 3.5px;
+  bottom: 2.5px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  overflow: hidden;
+  background: color-mix(in srgb, var(--hue) var(--fill), var(--lane));
+  font-style: normal;
+  transition: background-color 0.28s;
+  &::after {
+    content: "";
+    position: absolute;
+    inset: 0;
+    border-radius: inherit;
+    box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) var(--rim), var(--lane));
+  }
+  &[data-done] {
+    --fill: calc(17% + 13% * var(--dark-is));
+    --rim: calc(40% + 12% * var(--dark-is));
+  }
+  &[data-run] {
+    --rim: 68%;
+  }
+  & em {
+    position: relative;
+    font: 500 var(--k-small) / 1 var(--font);
+    font-variant-numeric: tabular-nums;
+    color: color-mix(in srgb, var(--hue) 58%, var(--km-ink));
+    white-space: nowrap;
+  }
+  &[data-run] em {
+    color: var(--km-ink);
+  }
+}
+.k-fill {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  background: color-mix(in srgb, var(--hue) calc(34% + 16% * var(--dark-is)), var(--lane));
+  box-shadow: inset -2px 0 0 var(--hue);
+  transition: opacity 0.28s;
+  [data-run] & {
+    opacity: 1;
+  }
+}
+
+/* The playhead, over all rows. */
+.k-lanes {
+  position: absolute;
+  inset: 0 var(--side) 0 var(--names);
+  pointer-events: none;
+}
+.k-head {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 1.5px;
+  margin-left: -0.75px;
+  background: var(--km-live);
+  & b {
+    position: absolute;
+    left: 50%;
+    top: 0;
+    translate: -50% 0;
+    display: grid;
+    place-items: center;
+    height: calc(var(--k-small) + 6px);
+    padding: 0 6px;
+    border-radius: 4px;
+    background: var(--km-live);
+    color: var(--km-on-live);
+    font: 600 var(--k-small) / 1 var(--font);
+    font-variant-numeric: tabular-nums;
+  }
+}

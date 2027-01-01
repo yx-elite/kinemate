@@ -1,0 +1,62 @@
+/* The app's own buttons, in the sizes of a web page. */
+@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *));
+@import "../../../../web/src/app/buttons.css" layer(components);
+
+:root {
+  --btn-accent: var(--km-primary);
+  --btn-on-accent: var(--km-on-primary);
+  --radius-lg: 8px;
+}
+.btn {
+  /* How much bigger than in the app. The corner and the padding grow with it, the words and the icon less. */
+  --btn-scale: 1.5;
+  --btn-height: calc(30px * var(--btn-scale));
+  --btn-padding-x: calc(12px * var(--btn-scale));
+  --btn-gap: calc(5px * var(--btn-scale));
+  --btn-radius: calc(8px * var(--btn-scale));
+  --btn-icon: calc(14px * (0.35 + 0.65 * var(--btn-scale)));
+  height: var(--btn-height);
+  padding: 0 var(--btn-padding-x);
+  font-size: calc(14px * (0.65 + 0.35 * var(--btn-scale)));
+  letter-spacing: calc(-0.018em * var(--snug));
+  text-decoration: none;
+}
+.btn-primary::after {
+  scale: calc(0.4 + 0.6 * var(--btn-scale));
+  transform-origin: 50% 0;
+}
+.btn-slim {
+  --btn-scale: 1.13;
+}
+@media (max-width: 760px) {
+  .btn {
+    --btn-scale: 1.4;
+    font-size: 14.5px;
+  }
+  .btn-slim {
+    --btn-scale: 1.0667;
+    font-size: 14px;
+  }
+}
+/* On the dark page the main button is flat and light, and its neighbour lights up a little under the pointer. */
+.btn-primary {
+  @variant dark {
+    --fill: var(--btn-accent);
+    background: var(--fill);
+    box-shadow:
+      0 0 0 1px #b9bcc2,
+      0 4px 8px -3px rgb(0 0 0 / 0.6),
+      inset 0 -2px 3px rgb(11 11 12 / 0.14);
+    &:hover {
+      --fill: var(--btn-accent-hover);
+    }
+    &:active {
+      --fill: var(--btn-accent-press);
+    }
+  }
+}
+.btn-secondary:hover {
+  @variant dark {
+    filter: brightness(1.13);
+  }
+}

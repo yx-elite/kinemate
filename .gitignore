@@ -9,6 +9,9 @@ node_modules/
 out/
 next-env.d.ts
 
+# The website: its big files (apps/site/media.json lists them)
+apps/site/public/media/
+
 # Builds
 .share-player/
 build/

@@ -1,0 +1,42 @@
+/* Only a section with a number counts. */
+main {
+  counter-reset: sections;
+}
+section:has(.number) {
+  counter-increment: sections;
+}
+.number-lay {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+  pointer-events: none;
+}
+.number {
+  --high: 48svh;
+  position: absolute;
+  user-select: none;
+  -webkit-user-select: none;
+  /* A figure of this font is 0.71 of the font's size high, so the line box ends where the figure does. */
+  font: 600 calc(var(--high) / 0.71) / 0.74 var(--font);
+  letter-spacing: -0.055em;
+  white-space: nowrap;
+  color: color-mix(in oklab, var(--km-ink) calc(4.2% + 5.3% * var(--dark-is)), var(--page));
+  will-change: transform;
+  /* Not in the text of the page, so nobody selects or finds it. */
+  &::before {
+    content: counter(sections, decimal-leading-zero);
+  }
+}
+/* Over a ground: it makes a light ground darker and a dark one lighter, and goes evenly from one to the other. Black leaves the ground as it is. */
+.number-over {
+  z-index: 8;
+  mix-blend-mode: exclusion;
+  & .number {
+    color: color-mix(in srgb, #0d0d0d, #131313 calc(100% * var(--dark-is)));
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .number-lay {
+    display: none;
+  }
+}

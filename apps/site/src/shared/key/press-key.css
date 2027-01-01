@@ -1,0 +1,35 @@
+/* A drawn picture with keys that can be pressed (press-key.ts). */
+.press-board {
+  -webkit-tap-highlight-color: transparent;
+  -webkit-user-select: none;
+  user-select: none;
+  & > *,
+  & img {
+    position: absolute;
+  }
+  & img {
+    left: 0;
+    top: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+  }
+}
+.press-round,
+.press-hole {
+  pointer-events: none;
+}
+.press-cap,
+.press-low {
+  position: absolute;
+  inset: 0;
+}
+.press-cap {
+  will-change: transform;
+}
+/* Never quite clear, so the browser keeps them drawn. */
+.press-round,
+.press-low {
+  will-change: opacity;
+  opacity: 0.002;
+}

@@ -1,0 +1,9 @@
+/* The shared styles, in their order. Each section brings its own file and comes after them. Tailwind only reads what is written for it in
+   @kinemate/design and in the app's buttons: it adds no classes. */
+@import "tailwindcss/utilities" source(none);
+@import "./tokens.css";
+@import "../look/theme.css";
+@import "./base.css";
+@import "./buttons.css";
+@import "./recipes.css";
+@import "../glass/glass.css";

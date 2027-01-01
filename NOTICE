@@ -20,6 +20,15 @@ Lobe Icons (MIT License, Copyright (c) 2023 LobeHub)
     (apps/web/src/components/provider-mark.tsx, packages/design/src/tokens.ts,
     docs/images/ai/).
 
+Lucide (ISC License, Copyright (c) 2026 Lucide Icons and Contributors)
+  - Most line icons of the website (apps/site/src/shared/icons.tsx).
+
+Unbounded (SIL Open Font License 1.1, Copyright 2022 The Unbounded Project Authors),
+Noto Sans SC (SIL Open Font License 1.1, Copyright 2014-2021 Adobe, with Reserved
+Font Name 'Source')
+  - The logo and the Chinese titles of the website, each cut down to the signs it
+    needs (apps/site/src/page/fonts/, with the licence).
+
 lucide-animated (MIT License, Copyright (c) 2024-2026 pqoqubbw)
   - The animated icons (apps/web/src/components/icons/).
 

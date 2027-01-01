@@ -1,0 +1,165 @@
+/* A pinned scene. Its steps stand under one another until the window has room for the scene. */
+.scene {
+  position: relative;
+  background: var(--page);
+}
+[data-pins] .scene {
+  height: var(--long);
+}
+[data-pins] .scene-pin {
+  position: sticky;
+  top: 0;
+  height: 100svh;
+  min-height: 620px;
+  overflow: clip;
+}
+.scene-stage {
+  will-change: transform;
+}
+[data-pins] .scene-stage {
+  position: absolute;
+  inset: var(--stage-top) 0 0;
+  overflow: clip;
+}
+:root:not([data-pins]) {
+  & .scene {
+    padding-top: var(--air);
+  }
+  & .scene-head {
+    display: none;
+  }
+}
+/* One step of a scene that isn't pinned: its name and its text, over its picture. */
+.scene-plain {
+  & > :is(h3, p) {
+    width: var(--all);
+    max-width: none;
+    margin-inline: auto;
+  }
+  & .section-title {
+    line-height: calc(1.06 + var(--tall));
+  }
+  & .section-text {
+    margin-block: 10px var(--under, 14px);
+    line-height: 1.55;
+  }
+}
+
+.scene-head {
+  position: absolute;
+  z-index: 6;
+  left: var(--side);
+  right: var(--side);
+  top: var(--words-top);
+  will-change: transform, opacity;
+}
+.scene-mark {
+  position: relative;
+  display: block;
+  width: 34px;
+  height: 3px;
+  border-radius: 2px;
+  overflow: clip;
+  background: color-mix(in srgb, var(--km-ink) 18%, var(--page));
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    background: var(--km-ink);
+    transform: scaleX(var(--part, 0));
+    transform-origin: 0 50%;
+    will-change: transform;
+  }
+}
+
+/* Short names, side by side. */
+.scene-words {
+  display: flex;
+  justify-content: space-between;
+  gap: 24px;
+  & button {
+    flex: none;
+    border-radius: 6px;
+    font: 600 var(--title) / calc(1.06 + var(--tall)) var(--font-title);
+    letter-spacing: calc(-0.045em * var(--snug));
+    color: color-mix(in srgb, var(--km-ink) 26%, var(--page));
+    transition: color 0.35s;
+    &:hover {
+      color: color-mix(in srgb, var(--km-ink) 55%, var(--page));
+    }
+    &[aria-current] {
+      color: var(--km-ink);
+    }
+  }
+}
+.scene-line {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 32px;
+  margin-top: 14px;
+}
+.scene-say {
+  display: grid;
+  font-size: var(--text);
+  line-height: 1.5;
+  color: var(--km-muted);
+  & span {
+    grid-area: 1 / 1;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.25s,
+      visibility 0s 0.25s;
+  }
+  & [data-on] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.35s 0.12s;
+  }
+}
+.scene-marks {
+  display: flex;
+  gap: 6px;
+  padding-bottom: 10px;
+}
+
+/* Long titles, one at a time. */
+.scene-one {
+  width: min(var(--all) * 0.4, 9.4 * var(--title));
+}
+.scene-unit {
+  position: absolute;
+  inset: 0 0 auto;
+  opacity: 0;
+  visibility: hidden;
+  transform: translateY(calc(var(--off, 1) * 34px));
+  transition:
+    opacity 0.28s,
+    transform 0.5s var(--fluid),
+    visibility 0s 0.28s;
+  &[data-on] {
+    opacity: 1;
+    visibility: visible;
+    transform: none;
+    transition:
+      opacity 0.4s 0.1s,
+      transform 0.6s 0.06s var(--fluid);
+  }
+}
+.scene-dots {
+  position: absolute;
+  left: -3px;
+  top: -26px;
+  display: flex;
+  & button {
+    position: relative;
+    padding: 8px 3px;
+    /* A bigger place to press than the eye sees. */
+    &::before {
+      content: "";
+      position: absolute;
+      inset: -14px 0;
+    }
+  }
+}

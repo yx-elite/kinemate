@@ -1,0 +1,37 @@
+/* Light and dark. The look stands on <html>: light, until the first script of the page sets the system's. So with no script the page is light. */
+:root[data-theme="dark"] {
+  --dark-is: 1;
+  --km-shell: var(--page-dark);
+  --km-surface: #2b3039;
+  --km-hover: #383e49;
+  --km-line: #3a404b;
+  --km-line-strong: #5d6675;
+  --km-muted: #b9c0cb;
+  --edge: rgb(233 238 248 / 0.13);
+  --lift: 0 1px 2px rgb(8 10 14 / 0.4), 0 18px 40px -14px rgb(8 10 14 / 0.6);
+}
+
+/* Of a pair of pictures only the one of this look shows, and only that one loads. */
+.on-dark {
+  display: none;
+}
+:root[data-theme="dark"] {
+  & .on-light {
+    display: none;
+  }
+  & .on-dark {
+    display: block;
+  }
+}
+
+/* One of the next look, drawn just before it shows. */
+:root .on-soon:is(.on-light, .on-dark) {
+  display: block;
+  opacity: 0;
+  will-change: opacity;
+}
+
+/* The look changes at once (theme.ts), and nothing goes there by itself. */
+[data-switching] :is(*, *::before, *::after) {
+  transition: none !important;
+}

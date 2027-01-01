@@ -1,0 +1,20 @@
+/* Side by side in the menu of a phone. */
+.languages {
+  display: flex;
+  flex-wrap: wrap;
+  & a {
+    display: flex;
+    align-items: center;
+    height: 32px;
+    padding: 0 7px;
+    color: var(--km-muted);
+    white-space: nowrap;
+    text-decoration: none;
+    &:is(:hover, [aria-current]) {
+      color: var(--km-ink);
+    }
+  }
+  & [aria-current] {
+    font-weight: 500;
+  }
+}

@@ -1,0 +1,24 @@
+/* The live 3D view, over the picture it takes the place of. */
+.live {
+  position: absolute;
+  inset: 0;
+  opacity: 0;
+  transition: opacity 0.3s;
+  &[data-on] {
+    opacity: 1;
+  }
+  & canvas {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+/* Before its first picture it waits out of sight, where it still has a size. */
+body > .live {
+  position: fixed;
+  inset: auto;
+  left: -9999px;
+  width: 2px;
+  height: 2px;
+}

@@ -1,0 +1,36 @@
+{
+  "name": "@kinemate/site",
+  "description": "The website kinemate3d.com, built into plain files",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "dev": "next dev -H 127.0.0.1 -p 3550",
+    "build": "node scripts/media.ts check --loose && next build && node scripts/check-site.ts",
+    "start": "node scripts/serve.ts",
+    "lint": "eslint",
+    "fonts": "node scripts/fonts.ts",
+    "media": "node scripts/media.ts",
+    "smooth": "node scripts/smooth.ts",
+    "e2e": "playwright test"
+  },
+  "dependencies": {
+    "@kinemate/design": "workspace:*",
+    "@kinemate/schema": "workspace:*",
+    "@kinemate/viewer": "workspace:*",
+    "next": "16.5.3",
+    "react": "19.3.1",
+    "react-dom": "19.3.1"
+  },
+  "devDependencies": {
+    "@playwright/test": "^1.66.1",
+    "@tailwindcss/turbopack": "4.3.5",
+    "@types/node": "^26",
+    "@types/react": "^19",
+    "@types/react-dom": "^19",
+    "eslint": "^10",
+    "eslint-config-next": "16.5.3",
+    "tailwindcss": "4.3.5",
+    "typescript": "^6"
+  }
+}

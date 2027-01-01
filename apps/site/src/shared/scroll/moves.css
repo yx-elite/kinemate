@@ -1,0 +1,33 @@
+/* What comes and goes at its own speed, on the browser's own timeline of its section (moves.ts). */
+main > section {
+  view-timeline: --section;
+  /* The whole window counts, also the strip under the bar that a link keeps free (scroll-padding). */
+  view-timeline-inset: 0;
+}
+[data-pins] [data-lags] {
+  /* One by one: the short way would be packed with a time of 0 s, and nothing would move. */
+  animation-name: comes, goes;
+  animation-timing-function: linear;
+  animation-fill-mode: both, forwards;
+  animation-timeline: --section;
+  /* It goes from where the section's foot comes into the window to where it is gone. */
+  animation-range:
+    entry,
+    entry-crossing 100% exit-crossing 100%;
+}
+@keyframes comes {
+  from {
+    transform: translateY(var(--comes));
+  }
+  to {
+    transform: translateY(0);
+  }
+}
+@keyframes goes {
+  from {
+    transform: translateY(0);
+  }
+  to {
+    transform: translateY(var(--goes));
+  }
+}
