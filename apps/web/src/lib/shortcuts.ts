@@ -162,8 +162,11 @@ const NOT_TEXT = ["radio", "checkbox", "range", "button", "submit", "reset", "co
 export const typing = (target: EventTarget | null) =>
   target instanceof HTMLElement && (target.isContentEditable || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement || (target instanceof HTMLInputElement && !NOT_TEXT.includes(target.type)));
 
+/** Whether a dialog shows, also one that is just closing. One that only keeps what is in it while it is shut, such as the chat's drawer on a phone, is `hidden`. */
+export const dialogOpen = () => document.querySelector('[role="dialog"]:not([hidden])') !== null;
+
 /** Whether a menu or dialog is open: it takes the keys for itself, Escape too, which closes it first. */
-export const menuOpen = () => document.querySelector('[role="dialog"], [role="menu"]') !== null;
+export const menuOpen = () => dialogOpen() || document.querySelector('[role="menu"]') !== null;
 
 /** What `KeyboardEvent.key` says for a key the registry names by a word. */
 const EVENT_KEYS: Record<string, string> = { esc: "escape", space: " ", del: "delete", left: "arrowleft", right: "arrowright", up: "arrowup", down: "arrowdown" };

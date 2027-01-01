@@ -1,4 +1,10 @@
+import { writeFile } from "node:fs/promises";
+import { mergeProposal, Proposal } from "@kinemate/schema";
+import { modulePaths } from "@kinemate/workspace";
 import { expect, type Page, test } from "@playwright/test";
+import { freshLine } from "./helpers";
+import { makeConveyor } from "./machines";
+import { openMotion, proposal } from "./motion-page";
 
 // The shortcuts panel and the keys that work on every page. Every shortcut is in src/lib/shortcuts.ts.
 
@@ -64,4 +70,44 @@ test("Ctrl+\\ hides the side panel and shows it again, and its button says so", 
   await page.keyboard.press("Control+Backslash");
   await expect(hide).toHaveAttribute("aria-expanded", "true");
   await expect(side).toBeVisible();
+});
+
+test.describe("on the Motion page of a narrow window", () => {
+  const line = freshLine("narrow-keys");
+  test.beforeAll(makeConveyor);
+
+  test("Space plays and ? opens the shortcuts while the chat is shut, and neither does behind an open dialog", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+    await openMotion(page, line.workspace.id);
+    await writeFile(modulePaths(line.workspace.path, "infeed").motion, JSON.stringify(mergeProposal(null, "p001", Proposal.parse(await proposal()))));
+    await page.setViewportSize({ width: 390, height: 844 });
+    await page.reload();
+    const play = page.getByRole("button", { name: "Play", exact: true });
+    const pause = page.getByRole("button", { name: "Pause", exact: true });
+    await expect(play).toBeVisible();
+
+    await openPanel(page);
+    // The page behind an open window hears no key of its own.
+    await page.keyboard.press(" ");
+    await page.keyboard.press("Escape");
+    await expect(panel(page)).toBeHidden();
+    await expect(play).toBeVisible();
+
+    // The same behind the chat, which is a drawer here. The focus is taken out of its box, where the keys would be typing.
+    await page.getByRole("button", { name: "Chat", exact: true }).click();
+    const chat = page.getByRole("dialog", { name: "Chat" });
+    await expect(chat).toBeVisible();
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press(" ");
+    await page.keyboard.press("?");
+    await expect(panel(page)).toBeHidden();
+    await chat.getByRole("button", { name: "Close chat" }).click();
+    await expect(chat).toBeHidden();
+    await expect(play).toBeVisible();
+
+    await page.evaluate(() => (document.activeElement as HTMLElement).blur());
+    await page.keyboard.press(" ");
+    await expect(pause).toBeVisible();
+    await page.keyboard.press(" ");
+    await expect(play).toBeVisible();
+  });
 });
