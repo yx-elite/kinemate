@@ -4,6 +4,7 @@ import { CACHE_RECIPE } from "@kinemate/schema";
 import { foldersInCache } from "./cache.ts";
 import { readFolder } from "./fs/read-folder.ts";
 import { PUBLISHING_PREFIX } from "./fs/publish-folder.ts";
+import { retryWhileBusy } from "./fs/retry-while-busy.ts";
 import { isTemporary } from "./fs/write-json-safely.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { settle } from "./machine.ts";
@@ -54,9 +55,12 @@ async function removeHalfWritten(paths: ModulePaths, token: string): Promise<voi
   await removeEach(left.flat());
 }
 
-/** Deletes each of `leftovers`. Each one is tried, so one that can't go, such as a file another computer still has open, never keeps the rest. */
+/**
+ * Deletes each of `leftovers`, and tries again for a moment while another program holds one, such as a virus scanner on
+ * Windows. One that can't go, such as a file another computer still has open, never keeps the rest.
+ */
 async function removeEach(leftovers: string[]): Promise<void> {
-  const removed = await Promise.allSettled(leftovers.map((leftover) => rm(leftover, { recursive: true, force: true })));
+  const removed = await Promise.allSettled(leftovers.map((leftover) => retryWhileBusy(() => rm(leftover, { recursive: true, force: true }), { also: "ENOTEMPTY" })));
   const failed = removed.find((result) => result.status === "rejected");
   if (failed) throw failed.reason;
 }

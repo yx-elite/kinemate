@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { existsSync } from "node:fs";
-import { mkdir, readdir, readFile, rm } from "node:fs/promises";
+import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer, type Server, type ServerResponse } from "node:http";
 import path from "node:path";
 import { EMPTY_MOTION } from "@kinemate/schema";
@@ -133,6 +133,25 @@ test("with no internet the Library says so, and a machine that isn't here waits 
   await expect(machine(page, "Telescopic AMR").getByRole("button", { name: /^Download/ })).toBeEnabled();
 });
 
+test("another version of Kinemate asks for the list again at once, and shows the one from before with no internet", { tag: ["@library"] }, async ({ page }) => {
+  const shows = async (...machines: string[]) => {
+    await page.goto("/library");
+    await expect.poll(() => names(page)).toEqual(machines);
+  };
+  await serveList("list-as-in-0.1.0.json");
+  await shows("Palletizing cell");
+  await serveList("list-with-three.json");
+  await shows("Palletizing cell");
+
+  // The list as the version before this one kept it.
+  const file = path.join(testHome, "library", "list.json");
+  await writeFile(file, JSON.stringify({ ...JSON.parse(await readFile(file, "utf8")), version: "0.0.9" }));
+  served.clear();
+  await shows("Palletizing cell");
+  await serveList("list-with-three.json");
+  await shows("Palletizing cell", "Rotary assembly machine", "Telescopic AMR");
+});
+
 test("the first start leads to the Library once it has more than the sample machine", { tag: ["@library", "@welcome"] }, async ({ page }) => {
   const openLastStep = async () => {
     await page.goto("/welcome");
@@ -195,7 +214,10 @@ test.describe("a machine with its module", () => {
     await button("Download").dblclick({ delay: 100 });
     await expect(rotary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", /^(49|50)$/);
     await page.waitForTimeout(600);
-    await button("Cancel").click();
+    // And the second press of one on Cancel comes down on Download, and must not start it again.
+    await button("Cancel").dblclick({ delay: 100 });
+    await expect(button("Download")).toBeVisible();
+    await page.waitForTimeout(600);
     await expect(button("Download")).toBeVisible();
     await expect(rotary.getByRole("alert")).toHaveCount(0);
 

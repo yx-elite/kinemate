@@ -2776,6 +2776,65 @@ test("a message that can't be sent comes back with what you wrote meanwhile, an 
   await expect(edit).toHaveCount(0);
 });
 
+test("the new words of an older message stay when a phone is turned, until you cancel, and never go to another chat", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await script([{ say: "A short look." }]);
+  await onMotion(page);
+  await startRun(page, "Belt");
+  await runDone(card(page));
+  const chat = steps(page.locator("body"));
+  const edit = page.getByRole("textbox", { name: "Edit your message" });
+  const startEdit = async (words: string) => {
+    const yours = chat.getByRole("listitem").filter({ hasText: words });
+    await yours.hover();
+    await yours.getByRole("button", { name: "Edit" }).click();
+  };
+  // Upright the chat is a drawer, and across it is a panel.
+  const drawer = page.getByRole("dialog", { name: "Chat" });
+  const upright = () => page.setViewportSize({ width: 390, height: 844 });
+  const across = () => page.setViewportSize({ width: 1280, height: 720 });
+  await startEdit("Detect motion: Belt");
+  await edit.fill("Only the top belt");
+  await upright();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(edit).toHaveValue("Only the top belt");
+  await edit.pressSequentially(" runs");
+  await across();
+  await expect(drawer).toBeHidden();
+  await expect(edit).toHaveValue("Only the top belt runs");
+
+  // Cancelled, it stays shut.
+  await page.getByRole("button", { name: "Cancel", exact: true }).click();
+  await upright();
+  await expect(drawer).toContainText("A short look.");
+  await expect(edit).toHaveCount(0);
+  await across();
+  await expect(drawer).toBeHidden();
+
+  // Another chat has its own words.
+  await startEdit("Detect motion: Belt");
+  await edit.fill("Words of the first message");
+  await card(page).getByRole("button", { name: "New chat" }).click();
+  await startRun(page, "Lift");
+  await runDone(card(page));
+  await expect(chat).toContainText("Detect motion: Lift");
+  await expect(edit).toHaveCount(0);
+});
+
+test("a message that takes the place of one you rewound has its own words, not those of an edit you left open there", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const { motion, send, message, rewound, menuOf } = await chatToRewind(page);
+  await message("Faster still").hover();
+  await message("Faster still").getByRole("button", { name: "Edit" }).click();
+  const edit = motion.getByRole("textbox", { name: "Edit your message" });
+  await edit.fill("Twice as fast");
+  await (await menuOf("Make it faster")).getByRole("menuitem", { name: "Rewind everything" }).click();
+  await expect(rewound).toBeVisible();
+  await expect(edit).toHaveCount(0);
+  await send("Make it slower", 1);
+  await send("A little faster", 0.8);
+  await expect(message("A little faster")).toBeVisible();
+  await expect(edit).toHaveCount(0);
+});
+
 test("when Kinora's tools don't start, it says what to do, and Details says why", { tag: ["@motion", "@chat"] }, async ({ page }) => {
   await writeFile(fakeClaudeScript, JSON.stringify({ steps: [], noToolbox: true }));
   await onMotion(page);

@@ -158,15 +158,22 @@ export type Message = {
   /** The steps, the shots and the numbered things it is about, chosen on the timeline, the part menu or the @ list. */
   chips: Chosen[];
   setChips: Dispatch<SetStateAction<Chosen[]>>;
+  /** The new words of the older messages whose edit is open, by `editKey`. */
+  edits: Edits;
 };
 
+export type Edits = Map<string, string>;
+/** An older message of chat `chat`, which no other one shares: after a rewind the next message takes its place, but not its time. */
+export const editKey = (chat: string, { key, at }: { key: string; at?: number }) => `${chat}:${at ?? key}`;
+
 /**
- * The message you are writing. The stage holds it, not the chat: on a phone the chat is in a drawer, and a phone
- * turned to wide draws the chat anew in its panel, with your words still in it. `tour` and `cycle` are the ones that are open.
+ * The message you are writing, and the edits of older ones. The stage holds them, not the chat: on a phone the chat is in a
+ * drawer, and a phone turned to wide draws the chat anew in its panel, with your words still in it. `tour` and `cycle` are the ones that are open.
  */
 export function useMessage(tour: string, cycle: string): Message {
   const [draft] = useState(() => createDraftStore());
   const [chips, setChips] = useState<Chosen[]>([]);
+  const [edits] = useState<Edits>(() => new Map());
   // A shot you pointed at is of the tour that was open then, and a step of the cycle. Your message goes with those that
   // are open now, and a copied cycle has the same step ids, so a step left here would be another one there.
   const [pointedIn, setPointedIn] = useState({ tour, cycle });
@@ -174,7 +181,7 @@ export function useMessage(tour: string, cycle: string): Message {
     setPointedIn({ tour, cycle });
     setChips(chips.filter((chip) => isRef(chip) || (!isShot(chip) && pointedIn.cycle === cycle)));
   }
-  return { draft, chips, setChips };
+  return { draft, chips, setChips, edits };
 }
 
 function useDraft(draft: DraftStore): string {

@@ -2,7 +2,7 @@ import { access, mkdir, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type APIRequestContext, expect, type Page, test } from "@playwright/test";
 import { fakeTrashFail, testTrashDir, testWorkspaces } from "../playwright.config";
-import { heldAnswer, tile } from "./helpers";
+import { heldAnswer, stillBox, tile } from "./helpers";
 
 type Made = { id: string; name: string; path: string };
 
@@ -333,10 +333,21 @@ test("New workspace shows the whole path of its folder, and cuts a long one in i
     { words: "alexandra.wolfeschlegelstein", cut: true },
     { words: "\\Documents", cut: false },
   ]);
-  // You copy it as one line, also the part that doesn't show.
-  await savedIn(page, long).selectText();
-  await page.keyboard.press("ControlOrMeta+c");
-  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Saved in ${long}`);
+  // One click takes the whole path, also the part that doesn't show, and so does marking a few letters near its end.
+  const line = await stillBox(savedIn(page, long));
+  const copied = async () => {
+    await page.keyboard.press("ControlOrMeta+c");
+    return page.evaluate(() => navigator.clipboard.readText());
+  };
+  await page.mouse.click(line.x + line.width - 20, line.y + line.height / 2);
+  expect(await copied()).toBe(long);
+  await page.evaluate(() => navigator.clipboard.writeText(""));
+  await dialog(page).getByLabel("Name").click();
+  await page.mouse.move(line.x + line.width - 60, line.y + line.height / 2);
+  await page.mouse.down();
+  await page.mouse.move(line.x + line.width - 15, line.y + line.height / 2, { steps: 5 });
+  await page.mouse.up();
+  expect(await copied()).toBe(long);
   await page.mouse.move(0, 0);
   await savedIn(page, long).hover();
   await expect(page.getByRole("tooltip").or(page.locator("[data-slot=tooltip-content]")).first()).toHaveText(long);

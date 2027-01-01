@@ -103,4 +103,43 @@ describe("the words on a bar", () => {
     expect(barWords({}, "36°")).toEqual(["36°"]);
     expect(barWords({ why: "The pallet waits here until the station after it is free again." }, "36°")).toEqual(["36°"]);
   });
+
+  it.each([
+    // Where it goes, at the end.
+    ["转到 L3 P1。", "转到 L3 P1", "L3 P1"],
+    ["转动到 L2 P6 上方。", "转动到 L2 P6 上方", "L2 P6 上方"],
+    ["下降至抓取高度", "下降至抓取高度", "抓取高度"],
+    ["把纸箱放到托盘上。", "把纸箱放到托盘上", "托盘上"],
+    ["转到工位 2，放下纸箱", "转到工位 2，放下纸箱", "工位 2"],
+    // Else the move it starts with.
+    ["下降抓取纸箱。", "下降抓取纸箱", "下降"],
+    ["伸出推送纸箱", "伸出推送纸箱", "伸出"],
+    ["下降到位后夹紧", "下降到位后夹紧", "下降"],
+    ["等待托盘送到工位 2", "等待托盘送到工位 2", "等待"],
+    ["转动至少 90°", "转动至少 90°", "转动"],
+    // Else what stands before the comma, but for when it happens.
+    ["夹爪松开，放行纸箱", "夹爪松开，放行纸箱", "夹爪松开"],
+    ["托盘通过后，挡停器升起", "托盘通过后，挡停器升起", "挡停器升起"],
+    ["托盘送到之前，夹爪保持打开", "托盘送到之前，夹爪保持打开", "托盘送到之前"],
+  ])("say %s in short too", (why, whole, brief) => {
+    expect(barWords({ why }, "36°")).toEqual([whole, brief, "36°"]);
+  });
+
+  it("say a Chinese sentence too long for a bar only in short, as each sign is as wide as two letters", () => {
+    expect(barWords({ why: "升降机托起托盘，让挡停器放行下一个托盘" }, "36°")).toEqual(["升降机托起托盘", "36°"]);
+    expect(barWords({ why: "等待下一个工位空出，再放行输送带上的托盘" }, "36°")).toEqual(["等待", "36°"]);
+    // A place after the comma isn't where this step goes.
+    expect(barWords({ why: "夹紧纸箱，防止在转动到 L3 时掉落" }, "36°")).toEqual(["夹紧", "36°"]);
+    expect(barWords({ why: "停止输送带，让纸箱不会送到工位 2" }, "36°")).toEqual(["停止输送带", "36°"]);
+    expect(barWords({ why: "输送带在夹爪抓取纸箱之前必须完全停止" }, "36°")).toEqual(["36°"]);
+  });
+
+  it("are the whole reason or where it goes when a Chinese one has no shorter form", () => {
+    expect(barWords({ why: "夹爪夹紧纸箱。" }, "36°")).toEqual(["夹爪夹紧纸箱", "36°"]);
+    expect(barWords({ why: "检测到托盘" }, "36°")).toEqual(["检测到托盘", "36°"]);
+  });
+
+  it("stay as in English when only a name is Chinese", () => {
+    expect(barWords({ why: "Down to 工位 2." }, "36°")).toEqual(["Down to 工位 2", "Down", "36°"]);
+  });
 });

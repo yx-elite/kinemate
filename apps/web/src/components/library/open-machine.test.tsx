@@ -114,3 +114,28 @@ it("goes on with a download when Download is double-clicked, and cancels it at a
   expect(api.delete).toHaveBeenCalledWith("samples/vehicle", {});
   clock.mockRestore();
 });
+
+// And Download comes back in the place of Cancel, for the second press of a double-click there.
+it("only cancels a download when Cancel is double-clicked, and starts it again at a later press", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(10_000);
+  const away = { ...vehicle, here: false };
+  const going = { ...away, done: 0.5 };
+  api.post.mockResolvedValue({ offline: false, samples: [cell, going] });
+  const page = await openPage(useLibrary);
+  await page.does(() => void page.now.cancel(going));
+  expect(api.delete).toHaveBeenCalledTimes(1);
+  clock.mockReturnValue(10_450);
+  await page.does(() => void page.now.download(away));
+  expect(api.post).not.toHaveBeenCalled();
+  // Another machine has its own button, which starts at once.
+  await page.does(() => void page.now.download({ ...cell, here: false }));
+  expect(api.post).toHaveBeenLastCalledWith("samples/cell", expect.anything(), {});
+  clock.mockReturnValue(10_700);
+  await page.does(() => void page.now.download(away));
+  expect(api.post).toHaveBeenLastCalledWith("samples/vehicle", expect.anything(), {});
+  // One that fails at once can be tried again at once.
+  clock.mockReturnValue(10_800);
+  await page.does(() => void page.now.download(away));
+  expect(api.post).toHaveBeenCalledTimes(3);
+  clock.mockRestore();
+});

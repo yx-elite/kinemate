@@ -43,7 +43,7 @@ import { actsOf, cycleOfChange, cycleOfTurn, type KinoraAct, type PendingChange 
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
-import { barMoves, DockNews, type Mention, type Message, PromptBar } from "./prompt-bar";
+import { barMoves, DockNews, editKey, type Mention, type Message, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
@@ -82,7 +82,7 @@ type Props = {
   workspaceId: string;
   moduleId: string;
   view: RefObject<PreviewHandle | null>;
-  /** Your next message, from `useMessage`. */
+  /** Your next message and the edits of older ones, from `useMessage`. */
   message: Message;
   /** Marks parts in 3D, such as one moving group, or none. */
   onMark: (paths: readonly string[]) => void;
@@ -141,7 +141,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, message: { draft: draftStore, chips, setChips }, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onProposals, handle, clears = 0, names, motion, cycle, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, message: { draft: draftStore, chips, setChips, edits }, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onProposals, handle, clears = 0, names, motion, cycle, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
   const { canEdit } = useBuilder();
   const router = useRouter();
   const run = useRun(workspaceId, moduleId);
@@ -161,8 +161,6 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
   /** The words you sent before the page knew the chat here: they wait in the bar, and go as soon as it does. */
   const [early, setEarly] = useState<string>();
   const [startError, setStartError] = useState<string>();
-  /** The new words of a message you edited, when they couldn't be sent: its box opens again with them. */
-  const [unsentEdit, setUnsentEdit] = useState<{ chat: string; turn: number; words: string }>();
   const [choice, changeChoice] = useAgentChoice();
   const noAi = useNoAi();
   /** What the guide asks of the chat here: that it opens, and that Detect motion plays the sample's recording. */
@@ -388,7 +386,6 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
     const { chips: about, draft: message } = editing ? { chips: chosenAgain(aboutIn(cycle, edited), words, allRefs, chatRefsOf({ items: before(chat.items, edited.turn) })), draft: words } : settle(chips, onward ? chatRefs : [], words);
     const { steps, shots, refs } = splitChosen(about);
     setStartError(undefined);
-    setUnsentEdit(undefined);
     setSent({ message, find, id: editing ? undefined : onward, turns: editing ? edited.turn : onward ? turns : 0, cut: editing ? edited.turn : undefined, ...(about.length > 0 && { chips: about }) });
     if (!editing) setChips([]);
     if (!onward) setPutAside(current?.run.id ?? putAside);
@@ -406,7 +403,8 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
-        if (editing) setUnsentEdit({ chat: current.run.id, turn: edited.turn, words: message });
+        // Its box opens again with your new words.
+        if (editing) edits.set(editKey(current.run.id, edited), message);
         else {
           // Without the numbers of the refused message itself: they were given for a turn that never was.
           const box = withSince({ chips, draft: typed }, { chips: latest.current.chips, draft: draftStore.get() }, latest.current.savedRefs);
@@ -667,8 +665,8 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
                 onShow={showParts}
                 waiting={rewinding && going ? t("chat.rewind.going") : going && !sent && allAsked(chat).length === 0 && !isRunning(chat.items.at(-1)) ? t(current.run.writing ? "chat.status.writing" : "chat.status.thinking") : undefined}
                 onEdit={canEdit && !sent && !rewinding ? (item, message) => send({ message, find: item.find }, item) : undefined}
-                unsentEdit={unsentEdit?.chat === current.run.id ? unsentEdit : undefined}
-                onEditLeft={() => setUnsentEdit(undefined)}
+                edits={edits}
+                chat={current.run.id}
                 rewind={canEdit && !sent && !rewinding ? { look: run.rewindLook, go: rewindTo } : undefined}
                 onUndoRewind={canEdit && !sent && !rewinding ? undoRewind : undefined}
                 motion={motion}
