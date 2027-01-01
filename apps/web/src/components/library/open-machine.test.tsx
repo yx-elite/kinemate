@@ -97,3 +97,20 @@ it("still goes to the machine you opened when you shut the window of another one
   await page.does(made);
   expect(push.mock.calls).toEqual([[expect.stringContaining("cell")]]);
 });
+
+// Cancel stands where Download stood, so the second press of a double-click lands on it.
+it("goes on with a download when Download is double-clicked, and cancels it at a later press", async () => {
+  const clock = vi.spyOn(performance, "now").mockReturnValue(10_000);
+  const going = { ...vehicle, here: false, done: 0 };
+  api.post.mockResolvedValue({ offline: false, samples: [cell, going] });
+  const page = await openPage(useLibrary);
+  await page.does(() => void page.now.download(vehicle));
+  expect(page.now.stand(going)).toBe("downloading");
+  clock.mockReturnValue(10_450);
+  await page.does(() => void page.now.cancel(going));
+  expect(api.delete).not.toHaveBeenCalled();
+  clock.mockReturnValue(10_700);
+  await page.does(() => void page.now.cancel(going));
+  expect(api.delete).toHaveBeenCalledWith("samples/vehicle", {});
+  clock.mockRestore();
+});
