@@ -35,6 +35,7 @@ import { type Frame, toward, viewOffset } from "./picture-frame.ts";
 import { createLabels, createPins, PIN_HEIGHT, type Taken } from "./pins.ts";
 import { type Placed, placedIn } from "./placed.ts";
 import { turnOf } from "./placement.ts";
+import { softenShadows } from "./soft-shadow.ts";
 import { directionOf, easeInOut, newAxes, turnToward, type ViewSide } from "./views.ts";
 
 /** How the two revisions show: one on top of the other, split by a line you drag, or in two views. */
@@ -97,6 +98,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   renderer.outputColorSpace = SRGBColorSpace;
   renderer.shadowMap.enabled = true;
   renderer.shadowMap.type = PCFShadowMap;
+  softenShadows();
   renderer.shadowMap.autoUpdate = false;
   renderer.autoClear = false;
   renderer.domElement.style.display = "block";

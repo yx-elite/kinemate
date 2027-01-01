@@ -356,6 +356,12 @@ The **Quality** tab says how fine the picture is drawn. It is saved in `look.jso
   the camera, or a panel that opens beside the machine, draws the picture again but not the shadow. Only a change to the machine draws the
   shadow again: a part that moves, hides, fades or is cut. At Automatic on the same full line this
   took turning from 37 to 48 pictures a second.
+- **A shadow's edge has no dots.** Out of the box three.js looks at five places of the shadow map for each pixel and
+  turns them another way for each, so a soft edge is a fine pattern of dots, plain to see close up on a screen with
+  1 pixel per CSS pixel. `softenShadows` has every pixel look at the same 12 places instead. They stand in the shader as
+  numbers, so a picture takes as long as before: 9.4 ms against 9.7 ms close to a machine of 4,000 parts and 8.6 ms against
+  8.5 ms for all of it, at 3200 × 2000 pixels on an Apple M4. It changes the text of three.js, so a test fails when an update
+  of three.js moves those lines.
 - **A cycle casts few shadows.** While it plays, the shadow is drawn in every picture. So everything that stands still
   casts it as one shape, and each moving group as one more that goes along with it (`shades.ts`). They are made in
   spare moments; until then, and while the machine is cut, each part casts its own.
