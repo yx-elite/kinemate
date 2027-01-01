@@ -11,16 +11,26 @@
 </p>
 
 <p align="center">
-  <a href="https://github.com/yx-elite/kinemate/actions/workflows/ci.yml"><img alt="CI" src="https://github.com/yx-elite/kinemate/actions/workflows/ci.yml/badge.svg"></a>
-  <img alt="Runs on macOS and Windows" src="https://img.shields.io/badge/runs_on-macOS_%7C_Windows-52525b">
-  <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache_2.0-52525b"></a>
+  <a href="https://github.com/yx-elite/kinemate/releases/download/v0.1.1/Kinemate-0.1.1-mac-arm64.dmg"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-mac-dark.svg"><img alt="Download for macOS" src="docs/images/download-mac-light.svg" width="184" height="56"></picture></a>
+  &nbsp;
+  <a href="https://github.com/yx-elite/kinemate/releases/download/v0.1.1/Kinemate-0.1.1-win-x64.exe"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/download-windows-dark.svg"><img alt="Download for Windows" src="docs/images/download-windows-light.svg" width="184" height="56"></picture></a>
 </p>
 
 <p align="center">
-  <b><a href="#download">Download</a></b> ·
-  <a href="#run-it-from-source">Run it from source</a> ·
+  <a href="https://github.com/yx-elite/kinemate/releases"><img alt="Newest version" src="https://img.shields.io/github/v/release/yx-elite/kinemate?label=version&labelColor=0B0B0C&color=C6F432"></a>
+  <img alt="Status: beta" src="https://img.shields.io/badge/status-Beta-C6F432?labelColor=0B0B0C">
+  <a href="https://github.com/yx-elite/kinemate/actions/workflows/ci.yml"><img alt="CI" src="https://img.shields.io/github/actions/workflow/status/yx-elite/kinemate/ci.yml?branch=main&label=CI&labelColor=0B0B0C"></a>
+  <a href="LICENSE"><img alt="Licence: Apache 2.0" src="https://img.shields.io/badge/licence-Apache_2.0-C6F432?labelColor=0B0B0C"></a>
+  <img alt="The app is free and needs no account" src="https://img.shields.io/badge/app-free%2C_no_account-2EA043?labelColor=0B0B0C">
+</p>
+
+<p align="center">
+  <b>English</b> · <a href="README.zh-CN.md">简体中文</a>
+  &nbsp;|&nbsp;
+  <a href="#how-it-works">How it works</a> ·
+  <a href="https://github.com/yx-elite/kinemate-library">Library</a> ·
   <a href="#ai-providers">AI providers</a> ·
-  <a href="#docs">Docs</a>
+  <a href="#docs-and-contributing">Docs</a>
 </p>
 
 ## How it works
@@ -47,47 +57,20 @@
 
 ## What you get
 
-- **A motion timeline** with one bar for each step, and lines that show which step waits for which.
-- **Kinora beside the 3D view.** Type or talk. It asks when it is not sure. Rewind the machine to any message you sent.
-- **Looks:** backgrounds, light and materials, from a plain grid to a factory hall.
-- **Showcase tours:** the camera goes from shot to shot while the machine runs. Keep several, such as a long film and a short clip.
-- **Sharing:** save the machine as one HTML file that plays offline in a browser, or as a video.
-- **Versions** you can go back to.
-- **Design changes:** import a newer STEP file, compare it with the old one in 3D, and keep your motion.
-- **Teamwork on a shared drive,** with no server. One person builds a module at a time, and the others follow along.
+- **A motion timeline** that shows every step, and which step waits for which.
+- **Kinora beside the 3D view.** Type or talk, and go back to any message.
+- **Several cycles** for one machine, such as Normal, Reject and Cleaning.
+- **Showcase tours and sharing:** a video, or one HTML file that plays offline.
+- **Design changes:** import a newer STEP file, compare the two in 3D, and keep your motion.
+- **Versions, looks and a Library** of sample machines to open.
+- **Teamwork on a shared drive,** with no server.
 
-## Download
+## First start
 
-| System | Download | First start |
-| --- | --- | --- |
-| macOS, Apple chip | [Kinemate for Mac (.dmg)](https://github.com/yx-elite/kinemate/releases/latest) | Open the file and drag Kinemate into Applications. The app is signed and checked by Apple. |
-| Windows, x64 | [Kinemate for Windows (.exe)](https://github.com/yx-elite/kinemate/releases/latest) | Run the installer. Windows shows "Windows protected your PC", because the app is not signed yet. Click **More info**, then **Run anyway**. |
+- **macOS** (Apple chip): open the file and drag Kinemate into Applications.
+- **Windows** (x64): the app is not signed yet, so you are asked twice at most. Edge says the file "isn't commonly downloaded": click **…**, **Keep**, then the arrow beside **Delete** and **Keep anyway**. Windows may say "Windows protected your PC": click **More info**, then **Run anyway**.
 
-The app needs no Node, Python or terminal. It looks for a new version when it starts and every 4 hours, and installs it when you quit. See [Desktop app](docs/desktop.md).
-
-See what is new in each version on the [releases page](https://github.com/yx-elite/kinemate/releases).
-
-## Run it from source
-
-You need [Node.js](https://nodejs.org) 26, [pnpm](https://pnpm.io) and [uv](https://docs.astral.sh/uv/). uv installs the right Python for you.
-
-```sh
-git clone https://github.com/yx-elite/kinemate.git
-cd kinemate
-pnpm install
-uv sync
-pnpm dev
-```
-
-Then open <http://127.0.0.1:3000>. A welcome page takes you to your first machine in three short steps.
-
-No STEP file at hand? Build a test machine:
-
-```sh
-uv run kinemate-make-test-machine conveyor
-```
-
-It writes `test-conveyor.step` to `.cache/test-machines/`.
+Kinemate keeps itself up to date. See [what is new](https://github.com/yx-elite/kinemate/releases) in each version.
 
 ## AI providers
 
@@ -102,58 +85,16 @@ Kinora runs on the AI you already have. The app needs no account and adds no cos
 | <picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/ai/opencode-dark.svg"><img alt="" src="docs/images/ai/opencode-light.svg" width="18" height="18"></picture>&nbsp;&nbsp;<b>OpenCode</b> | Any model service you set up in it |
 | <b>Custom&nbsp;provider</b> | **Coming soon:** any OpenAI-compatible service, with your own key |
 
-Kinemate runs your own copy of the AI's program. API keys stay in the computer's keychain. See [AI providers](docs/ai-provider.md).
+API keys stay in the computer's keychain. See [AI providers](docs/ai-provider.md).
 
 ## What's next
 
-Kinemate is still young, so expect rough edges. These are planned, and not built yet:
+Planned, and not built yet: share links, a local MCP server for your own AI agent, steps that wait for sensor signals, 3D machines made from a description, physics checks, and PLC export.
 
-- **Share links,** so a customer opens the machine without getting a file.
-- **A local MCP server,** so your own AI agent can inspect, animate and export a machine without opening the app.
-- **Live I/O:** steps that wait for sensor signals, like on a real machine.
-- **3D machine generation:** describe a machine and get CAD you can edit, with a first motion.
-- **Physics simulation** with [MuJoCo](https://mujoco.org), to check whether the real machine could move that way.
-- **PLC export:** a draft program from the motion timeline, for an engineer to finish.
+## Docs and contributing
 
-## For contributors
-
-Start with [Contributing](.github/CONTRIBUTING.md). It has the setup, the checks to run and the pull request rules.
-
-<details>
-<summary><b>What is in this repository</b></summary>
-<br>
-
-| Folder | What it is |
-| --- | --- |
-| [`apps/web`](apps/web) | The screens (Next.js) and the local helper that does the disk and AI work |
-| [`apps/desktop`](apps/desktop) | The desktop app: a window around the web app, with its own Python |
-| [`apps/worker`](apps/worker) | Python geometry worker, on OpenCascade: reads a STEP file and makes the 3D files |
-| [`apps/toolbox`](apps/toolbox) | Python MCP tool box: how Kinora looks at a machine |
-| [`packages/schema`](packages/schema) | The shape of every saved file and helper answer, checked with Zod |
-| [`packages/workspace`](packages/workspace) | Everything that reads or writes Kinemate files, with the builder lock |
-| [`packages/ai`](packages/ai) | The AI providers, their setup checks, and keys in the keychain |
-| [`packages/geometry`](packages/geometry) | Runs geometry jobs in the worker and keeps their results |
-| [`packages/viewer`](packages/viewer) | The 3D view in the browser, with three.js |
-| [`packages/share`](packages/share) | Writes a machine as one offline HTML file |
-| [`packages/speech`](packages/speech) | Voice input: speech models on this computer, or a cloud service |
-| [`packages/programs`](packages/programs) | Starts and stops other programs |
-| [`packages/design`](packages/design) | Design system: brand tokens, the logo and its motion |
-| [`packages/test-machines`](packages/test-machines) | Machines built from code, with answer keys, for public tests |
-
-</details>
-
-## Docs
-
-| Using Kinemate | How it works inside |
-| --- | --- |
-| [Motion and the timeline](docs/motion.md) | [Geometry](docs/geometry.md) |
-| [Working with Kinora](docs/kinora-in-the-loop.md) | [Geometry worker](docs/worker.md) |
-| [AI provider](docs/ai-provider.md) | [File formats](docs/formats.md) |
-| [Voice](docs/voice.md) | [3D view](docs/viewer.md) |
-| [Desktop app](docs/desktop.md) | [AI runs](docs/ai-runs.md) |
-| [Builder lock](docs/builder-lock.md) | [Manual testing](docs/manual-testing.md) |
-| [Workspace files](docs/workspace-files.md) | [Slow tests](docs/slow-tests.md) |
-| [Sharing a machine](docs/share.md) | [Languages](docs/languages.md) |
+- **Using Kinemate:** [motion](docs/motion.md) · [Kinora](docs/kinora-in-the-loop.md) · [voice](docs/voice.md) · [sharing](docs/share.md) · [samples](docs/samples.md) · [all docs](docs)
+- **Run it from source or help build it:** start with [Contributing](.github/CONTRIBUTING.md).
 
 ## Licence
 
