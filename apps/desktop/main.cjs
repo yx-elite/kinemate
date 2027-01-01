@@ -201,16 +201,24 @@ async function open(launched) {
   if (!begun || quitting) return;
   const { port, child, giveUp } = begun;
   const url = `http://127.0.0.1:${port}`;
+  const ours = (page) => URL.canParse(page) && new URL(page).origin === url;
+  const openOutside = (link) => /^https?:\/\//.test(link) && shell.openExternal(link);
   // Kinemate has one window. A link of its own that asks for another one, such as with a ⌘-click, opens
   // in this one, a module in its tab. A link that leaves Kinemate, such as "Report on GitHub", opens in
   // the person's own browser, where they are signed in.
   window.webContents.setWindowOpenHandler(({ url: link }) => {
-    if (link.startsWith(`${url}/`)) window.loadURL(link);
-    else if (/^https?:\/\//.test(link)) shell.openExternal(link);
+    if (ours(link)) window.loadURL(link);
+    else openOutside(link);
     return { action: "deny" };
   });
+  // And its window only ever shows Kinemate: another site there would reach the app's bridge (`preload.cjs`).
+  window.webContents.on("will-navigate", (event) => {
+    if (ours(event.url)) return;
+    event.preventDefault();
+    openOutside(event.url);
+  });
   // The helper stops first, so the installer finds none of the app's programs running.
-  const updates = startUpdates({ window, ours: (page) => page.startsWith(url), beforeInstall: () => stopHelper(child) });
+  const updates = startUpdates({ window, ours, beforeInstall: () => stopHelper(child) });
   installUpdate = updates.install;
   slow = setTimeout(updates.look, LOOK_WITHIN);
   try {
