@@ -89,10 +89,10 @@ test("the Library is in the sidebar, and shows each machine with its picture and
   await expect(fact(page, "Rotary assembly machine", "Type")).toHaveText("RA-800");
   await expect(fact(page, "Rotary assembly machine", "Made by")).toHaveText("Yi Xian, Kinemate");
   await expect(fact(page, "Rotary assembly machine", "Licence")).toHaveText("CC BY 4.0");
-  await expect(fact(page, "Rotary assembly machine", "Motion")).toHaveText("3 motions");
+  await expect(fact(page, "Rotary assembly machine", "Motion")).toHaveText("3 cycles");
   await page.keyboard.press("Escape");
   await expect(page.getByRole("dialog")).toHaveCount(0);
-  // How many motions says something only when there is more than one.
+  // How many cycles says something only when there is more than one.
   await openDetails(page, "Telescopic AMR");
   await expect(fact(page, "Telescopic AMR", "Motion")).toHaveText("Included");
   await expect(fact(page, "Telescopic AMR", "Designs")).toHaveCount(0);

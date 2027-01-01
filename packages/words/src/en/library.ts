@@ -28,11 +28,11 @@ export const library = {
     model: "Type",
     parts: "Parts",
     motion: "Motion",
-    // It has one motion.
+    // It has one cycle.
     included: "Included",
-    // How many it has, when there is more than one.
-    motions_one: "{{count}} motion",
-    motions_other: "{{count}} motions",
+    // How many cycles it has, when there is more than one. The Motion page calls them so too.
+    motions_one: "{{count}} cycle",
+    motions_other: "{{count}} cycles",
     // The getting-started guide shows how to make it.
     inGuide: "Made in the guide",
     none: "Not yet",

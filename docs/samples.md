@@ -45,7 +45,7 @@ the machine stays.
 |---|---|
 | `about` | What the machine does, in each language. One short line: it stands on the tile. |
 | `model`, `author`, `licence`, `parts` | Its type number, who made it, the licence by its SPDX name (`CC-BY-4.0`), and how many parts it has |
-| `motions` | How many motions it has. Then it opens on the Motion page. The details say how many only when there is more than one. |
+| `motions` | How many cycles its motion has. Then it opens on the Motion page. The details say how many only when there is more than one. |
 | `designs` | How many STEP files of it there are to compare |
 | `guide` | `true` on the one machine the guide is written for. It needs a `recording.json`. |
 | `tags` | One `kind`, up to two `job` and up to three `has`, by id. Their names stand in the list's own `tags`, in each language, so a new tag needs no new app. |
