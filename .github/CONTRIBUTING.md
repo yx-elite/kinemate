@@ -31,6 +31,7 @@ Use pnpm only, never npm or yarn. Use uv only, never pip.
 | Folder | What it is |
 | --- | --- |
 | [`apps/web`](/apps/web) | The screens (Next.js) and the local helper that does the disk and AI work |
+| [`apps/site`](/apps/site) | The website, kinemate3d.com (Next.js) |
 | [`apps/desktop`](/apps/desktop) | The desktop app: a window around the web app, with its own Python |
 | [`apps/worker`](/apps/worker) | Python geometry worker, on OpenCascade: reads a STEP file and makes the 3D files |
 | [`apps/toolbox`](/apps/toolbox) | Python MCP tool box: how Kinora looks at a machine |
