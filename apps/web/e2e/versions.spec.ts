@@ -1,7 +1,7 @@
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { ask, choose, freshLine, openAndBuild, post, stillBox, stopWithoutSaving } from "./helpers";
+import { ask, choose, freshLine, modelUrl, openAndBuild, post, stillBox, stopWithoutSaving } from "./helpers";
 
 const line = freshLine("versions");
 
@@ -254,7 +254,6 @@ const openStepFiles = async (page: Page) => {
   await stillBox(switchMenu(page));
   await switchRow(page, "STEP files").click();
 };
-const modelUrl = () => `/workspaces/${line.workspace.id}/modules/infeed/model`;
 const moduleFile = async (...file: string[]) => JSON.parse(await readFile(path.join(line.workspace.path, "modules", "infeed", ...file), "utf8"));
 const toVersions = async (page: Page) => {
   await sidePanel(page).getByRole("link", { name: "Versions" }).click();
@@ -434,12 +433,12 @@ test("View opens the stage on that version, read-only, until Back to current", {
   await viewing(page, "v001").getByRole("link", { name: "Back to current" }).click();
   await page.waitForURL(/\/model\?view=look$/);
   await expect(page.getByRole("status", { name: /^Viewing/ })).toHaveCount(0);
-  await page.goto(`${modelUrl()}?version=v009`);
+  await page.goto(`${modelUrl(line.workspace.id)}?version=v009`);
   await page.waitForURL(/\/model$/);
   await expect(builderChip(page)).toBeVisible();
 
   // Restore from the note saves the dimmed light first, then the stage is the module as it is now: v001 brought back.
-  await page.goto(`${modelUrl()}?version=v001`);
+  await page.goto(`${modelUrl(line.workspace.id)}?version=v001`);
   await viewing(page, "v001").getByRole("button", { name: "Restore" }).click();
   await page.getByRole("dialog", { name: "Restore v001?" }).getByRole("button", { name: "Restore v001" }).click();
   await expect(page.getByText("Restored v001. Your previous work is saved as v003.")).toBeVisible();
@@ -450,7 +449,7 @@ test("View opens the stage on that version, read-only, until Back to current", {
 
 test("the module's name is the switch that says what the stage shows, and leads to a version, a STEP file and back to now", { tag: ["@versions", "@model"] }, async ({ page }) => {
   await twoVersions(page, "Before the gripper change");
-  await page.goto(modelUrl());
+  await page.goto(modelUrl(line.workspace.id));
 
   // Nothing changed since v002, so the module as it is now is just like it: v002 stands for it, and no Current row is needed.
   await expect(stageSwitch(page)).toHaveAccessibleName("Infeed. Showing: Current, same as v002");
@@ -691,7 +690,7 @@ test("the Versions page lists the history, newest first, in plain words, and Sho
   await expect(historyCard(page).getByRole("heading", { name: "Today" })).toBeVisible();
   // A version that still exists leads to viewing it. A deleted one is only its number.
   await expect(historyCard(page).getByRole("link", { name: "v001" })).toHaveCount(2);
-  await expect(historyCard(page).getByRole("link", { name: "v001" }).first()).toHaveAttribute("href", `${modelUrl()}?version=v001`);
+  await expect(historyCard(page).getByRole("link", { name: "v001" }).first()).toHaveAttribute("href", `${modelUrl(line.workspace.id)}?version=v001`);
   await expect(historyCard(page).getByRole("link", { name: "v002" })).toHaveCount(0);
   await expect(historyCard(page).getByRole("button", { name: "Show more" })).toHaveCount(0);
 

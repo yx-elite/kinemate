@@ -1,23 +1,17 @@
 import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { secondHelper, testWorkspaces } from "../playwright.config";
-import { ask, closeWindows, makeLine, post } from "./helpers";
+import { secondHelper } from "../playwright.config";
+import { ask, freshLine, post } from "./helpers";
 
 // The first helper runs as Engineer A on Computer A, the second as Engineer B on Computer B (playwright.config.ts).
-let workspace: { id: string; path: string };
+const line = freshLine("builder", { perTest: true });
 
-test.beforeEach(async ({ baseURL }, testInfo) => {
-  const parent = path.join(testWorkspaces, `builder-${testInfo.title.replace(/\W+/g, "-").slice(0, 40)}`);
-  workspace = await makeLine(baseURL!, parent);
-  // The second computer opens the same folder, as on a shared drive.
-  await ask(secondHelper, "workspaces/open", { path: workspace.path });
-});
+// The second computer opens the same folder, as on a shared drive.
+test.beforeEach(() => ask(secondHelper, "workspaces/open", { path: line.workspace.path }));
 
-test.afterEach(({ browser }) => closeWindows(browser));
-
-const moduleUrl = () => `/workspaces/${workspace.id}/modules/infeed`;
-const lockFile = () => path.join(workspace.path, "modules", "infeed", "lock.json");
+const moduleUrl = () => `/workspaces/${line.workspace.id}/modules/infeed`;
+const lockFile = () => path.join(line.workspace.path, "modules", "infeed", "lock.json");
 const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
 const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Viewing ·)/ });
@@ -55,7 +49,7 @@ test("two computers: while Engineer A builds, Engineer B sees their name and can
   await expect(engineerB.getByRole("dialog")).toContainText("On Computer A");
   await expect(engineerB.getByRole("dialog").getByRole("button", { name: "Start building" })).toHaveCount(0);
   await engineerB.keyboard.press("Escape");
-  const refused = await post(secondHelper, `workspaces/${workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
+  const refused = await post(secondHelper, `workspaces/${line.workspace.id}/modules/infeed/lock`, { window: crypto.randomUUID(), action: "take" });
   expect(refused.status).toBe(409);
   expect((await refused.json()).error.message).toContain("Engineer A on Computer A is building");
 

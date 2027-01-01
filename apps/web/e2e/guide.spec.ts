@@ -1,6 +1,7 @@
 import { expect, type Page, test } from "@playwright/test";
-import { freshLine, stillBox } from "./helpers";
-import { makeConveyor, openMotion } from "./motion-page";
+import { freshLine, modelUrl, stillBox } from "./helpers";
+import { makeConveyor } from "./machines";
+import { openMotion } from "./motion-page";
 import { changeSettings, readSettings } from "./provider";
 
 // The getting-started guide on a machine of your own. The sample's download and its recorded run have unit tests
@@ -25,7 +26,7 @@ test("the guide points at the next button, offers its lessons at the end, and go
 
   // The first step begins wherever you are.
   const { origin } = new URL(page.url());
-  await page.goto(`${origin}/workspaces/${line.workspace.id}/modules/infeed/model`);
+  await page.goto(`${origin}${modelUrl(line.workspace.id)}`);
   await expect(guideCard(page)).toContainText("Drag to turn it");
   await guideCard(page).getByRole("button", { name: "Next" }).click();
   await follow(page, "Open Motion.");
@@ -63,7 +64,7 @@ test("the guide's card is away while a dialog is open that its place is not in, 
   /** Opens the Model page with the guide at another step. */
   const openAt = async (step: object) => {
     await changeSettings({ guide: { ...guide, ...step } });
-    await page.goto(`${origin}/workspaces/${line.workspace.id}/modules/infeed/model`);
+    await page.goto(`${origin}${modelUrl(line.workspace.id)}`);
   };
   // By its class: an open dialog takes the rest of the page away from screen readers, and so from roles, also a card that lies over it.
   const card = page.locator(".guide-card");

@@ -1,26 +1,25 @@
-import { execFileSync } from "node:child_process";
 import { mkdir, readdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Page, test } from "@playwright/test";
-import { testMachines, testWorkspaces, thirdPort } from "../playwright.config";
+import { testWorkspaces, thirdPort } from "../playwright.config";
 import { drawnCopies, readModel, worldBox } from "@kinemate/geometry/read-model";
 import { MAY_USE, NEEDS_BASE, NEEDS_PER_STEP_BYTE } from "@kinemate/geometry/memory";
 import { stopProgram, startProgram, type StartedProgram } from "@kinemate/programs";
 import { ModelFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { choose, closeWindows, makeLine, openAndBuild, openModelPage, preview, ready, stillModel } from "./helpers";
+import { choose, closeWindows, makeLine, openAndBuild, openModelPage, preview, ready, stillModel, viewReady } from "./helpers";
+import { conveyor, makeConveyor } from "./machines";
 
 // A third helper with the real worker, on a pretend computer too small for the test conveyor, so
 // it goes piece by piece. Its memory comes from the conveyor's size, so it never needs updating.
 const smallHelper = `http://127.0.0.1:${thirdPort}`;
 const smallHome = path.resolve(".cache", "e2e-home-small");
-const conveyor = path.join(testMachines, "test-conveyor.step");
 const parent = path.join(testWorkspaces, "pieces");
 let smallServer: StartedProgram | undefined;
 
 test.beforeAll(async () => {
   test.setTimeout(120_000);
-  execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+  makeConveyor();
   // Each piece may hold about 60% of the file, so it needs about two.
   const most = 0.6 * (await stat(conveyor)).size;
   const memoryGb = (NEEDS_PER_STEP_BYTE * most + NEEDS_BASE) / MAY_USE / 1024 ** 3;
@@ -52,7 +51,7 @@ async function importConveyor(browser: Browser, helper: string, folder: string, 
   await expect(page.getByText("Imported as rev01")).toBeVisible({ timeout: 30_000 });
   await page.getByRole("link", { name: "Model" }).click();
   await whilePiecing?.(page);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 120_000 });
+  await viewReady(preview(page), 120_000);
   await page.getByRole("link", { name: "Overview" }).click();
   await expect(ready(page)).toBeVisible();
   await openModelPage(page);

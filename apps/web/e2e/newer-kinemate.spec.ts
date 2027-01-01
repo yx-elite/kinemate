@@ -1,11 +1,11 @@
 import { readFile, stat, utimes, writeFile } from "node:fs/promises";
-import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
 import { EMPTY_MOTION, MotionFile, PartsFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
 import { contents, saveNewer } from "../../../packages/workspace/test/newer-files";
 import { secondHelper } from "../playwright.config";
-import { ask, choose, freshLine, openAndBuild, post, ready, tileCard } from "./helpers";
+import { choose, freshLine, onSecondComputer, openAndBuild, post, ready, tileCard, viewReady } from "./helpers";
+import { standInFile } from "./machines";
 
 // Two people on one shared folder: Engineer A updated Kinemate, and Engineer B, on the second helper, has the older one. No
 // newer Kinemate exists yet, so its files are the ones A's helper saves, raised to a higher format.
@@ -19,16 +19,13 @@ const soon = { timeout: 10_000 };
 
 /** Imports a machine of one cube, which the second helper's stand-in worker makes in a moment. */
 async function importCube(page: Page) {
-  const cube = path.join(line.parent, "cube.step");
-  await writeFile(cube, "ISO-10303-21;\nHEADER;\n/* stand-in: ok */\nENDSEC;\nDATA;\nENDSEC;\nEND-ISO-10303-21;\n");
-  await ask(secondHelper, "workspaces/open", { path: line.workspace.path });
   await openAndBuild(page, line.workspace.id, { helper: secondHelper });
-  await choose(page, cube);
+  await choose(page, await standInFile(line.parent));
   await expect(ready(page)).toBeVisible({ timeout: 30_000 });
 }
 
 test("an older Kinemate shows a module a newer one saved, says what it leaves out, and changes nothing in it", { tag: ["@teamwork", "@home", "@model"] }, async ({ browser }) => {
-  const engineerB = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const engineerB = await onSecondComputer(browser, line.workspace);
   await importCube(engineerB);
   await main(engineerB).getByRole("button", { name: "Building: you" }).click();
   await engineerB.getByRole("dialog").getByRole("button", { name: "Stop building" }).click();
@@ -69,7 +66,7 @@ test("an older Kinemate shows a module a newer one saved, says what it leaves ou
   await expect(engineerB.getByText("No motion yet")).toHaveCount(0);
 
   await engineerB.goto(`${moduleUrl()}/model`);
-  await expect(engineerB.getByRole("img", { name: /^3D preview of/ })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(engineerB.getByRole("img", { name: /^3D preview of/ }));
   await expect(engineerB.getByText("Not shown: motion")).toBeVisible();
   await expect(engineerB.getByRole("button", { name: "Share" })).toBeDisabled();
 
@@ -94,7 +91,7 @@ test("an older Kinemate shows a module a newer one saved, says what it leaves ou
 });
 
 test("a newer file that lands while you build stops you, and says that your change was not saved", { tag: ["@teamwork"] }, async ({ browser }) => {
-  const engineerB = await (await browser.newContext({ baseURL: secondHelper })).newPage();
+  const engineerB = await onSecondComputer(browser, line.workspace);
   await importCube(engineerB);
   // The page doesn't know yet: its next look at the lock waits.
   await engineerB.route(/\/lock\?/, (route) => route.abort());

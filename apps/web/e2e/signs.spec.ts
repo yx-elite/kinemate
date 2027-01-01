@@ -3,7 +3,8 @@ import { readFile } from "node:fs/promises";
 import { expect, type Locator, type Page, test } from "@playwright/test";
 import { inDesktopApp } from "./desktop-app";
 import { ask, freshLine } from "./helpers";
-import { conveyor, makeConveyor, script, type Step } from "./motion-page";
+import { conveyor, makeConveyor } from "./machines";
+import { script, type Step } from "./motion-page";
 import { changeSettings, fakeSays } from "./provider";
 
 // Kinora on several machines at once, and the sign of what it does on each: on its tab in the desktop

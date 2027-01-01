@@ -1,24 +1,13 @@
-import { execFileSync, spawnSync } from "node:child_process";
+import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Locator, type Page, test } from "@playwright/test";
-import { fakeClaudeScript, testMachines } from "../playwright.config";
-import { choose, openAndBuild, preview, ready } from "./helpers";
+import { fakeClaudeScript } from "../playwright.config";
+import { choose, openAndBuild, preview, ready, viewReady } from "./helpers";
+import { conveyor, conveyorTruth } from "./machines";
 
 // The Motion page as the browser tests see it: the chat with Kinora, the timeline and the step card.
 // Shared by the stand-in tests (motion.spec.ts) and the real tries (kinora-real.spec.ts).
-
-/** A test machine built from code: "conveyor", or "cell", the pick-and-place cell that is no conveyor. "cell-rev02" is that cell after a designer's changes. */
-type Machine = "conveyor" | "cell" | "cell-rev02";
-
-/** A test machine's STEP file and its truth file. */
-export const machineFiles = (machine: Machine) => ({ step: path.join(testMachines, `test-${machine}.step`), truth: path.join(testMachines, `test-${machine}.truth.json`) });
-
-export const { step: conveyor, truth: conveyorTruth } = machineFiles("conveyor");
-
-/** Builds a test machine and its truth file from code, so no customer file is needed. */
-export const makeMachine = (machine: Machine) => execFileSync("uv", ["run", "kinemate-make-test-machine", machine, "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
-export const makeConveyor = () => makeMachine("conveyor");
 
 /**
  * Scores a proposal against a truth file, the conveyor's unless another is given (`kinemate-score`),
@@ -83,7 +72,7 @@ export async function openMotion(page: Page, workspaceId: string, step = conveyo
   await expect(ready(page)).toBeVisible({ timeout: 60_000 });
   await page.getByRole("complementary", { name: "Side panel" }).getByRole("link", { name: "Motion" }).click();
   await page.waitForURL(/view=motion$/);
-  await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(preview(page));
   await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
 }
 

@@ -6,7 +6,7 @@ import { expect, type Page, test } from "@playwright/test";
 import { testWorkspaces } from "../playwright.config";
 import { ModelFile, TreeFile } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { importFresh, preview } from "./helpers";
+import { importFresh, preview, viewReady } from "./helpers";
 
 // A real STEP file too big for a 16 GB Mac. CI never runs this (`pnpm e2e:local`).
 const sample = path.resolve("..", "..", "private", "prototype", "samples", "kinemate-sample-40x.stp");
@@ -44,7 +44,7 @@ test("@local a file too big for this Mac goes piece by piece, with every part", 
     await expect(processing).toContainText(/Piece by piece · 1 of \d+/, { timeout: 600_000 });
     await shoot(page, "card");
 
-    await expect(preview(page)).toHaveAttribute("data-state", "ready", { timeout: 3_000_000 });
+    await viewReady(preview(page), 3_000_000);
     const took = Date.now() - imported;
     await page.waitForTimeout(1_000);
     await shoot(page, "model");

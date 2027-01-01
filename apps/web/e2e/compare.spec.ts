@@ -2,8 +2,9 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { MotionFile } from "@kinemate/schema";
 import { expect, type Page, test } from "@playwright/test";
-import { ask, choose, freshLine, openAndBuild, ready, sourceCard, stillBox } from "./helpers";
-import { machineFiles, makeMachine, script } from "./motion-page";
+import { ask, choose, freshLine, openAndBuild, ready, sourceCard, stillBox, viewReady } from "./helpers";
+import { machineFiles, makeMachine } from "./machines";
+import { script } from "./motion-page";
 import { freshAi } from "./provider";
 
 // The compare page, with the test cell and the same cell after a designer's changes: a longer gantry beam and a
@@ -45,7 +46,7 @@ async function openCompare(page: Page) {
   await choose(page, machineFiles("cell-rev02").step);
   await expect(page.getByText("Imported rev02. The module stays on rev01.")).toBeVisible();
   await sourceCard(page).getByRole("link", { name: "Compare" }).click({ timeout: 60_000 });
-  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(view(page));
 }
 
 const list = (page: Page) => page.getByRole("region", { name: "Changes", exact: true });
@@ -97,14 +98,14 @@ test("the compare page shows each change in the list, in its card and on the mac
   // The older version leads to its file beside the one in use. What was a question is a change now, and there is nothing to update.
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
   await page.getByRole("link", { name: "Compare v001" }).click();
-  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(view(page));
   await expect(row(page, "Swing Arm 110 and 1 more")).toBeVisible();
   await expect(list(page)).not.toContainText("To check");
   await expect(page.getByRole("button", { name: "Update to rev02" })).toHaveCount(0);
   // Choosing the file of the other place swaps the two.
   await page.getByRole("button", { name: "Before: rev01" }).click();
   await page.getByRole("menuitem", { name: /^rev02/ }).click();
-  await expect(page.getByRole("img", { name: "3D view of rev02 and rev01" })).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(page.getByRole("img", { name: "3D view of rev02 and rev01" }));
 });
 
 test("Kinora answers one question of the compare page: her answer waits for your Accept, a stop leaves yours, and without an AI there is only the way to one", { tag: ["@model", "@versions", "@chat"] }, async ({ page }) => {
@@ -135,7 +136,7 @@ test("Kinora answers one question of the compare page: her answer waits for your
   await chosen("Same motion");
   // A reload keeps what she said.
   await page.reload();
-  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(view(page));
   await row(page, "Swing clamp").click();
   await note.getByRole("button", { name: "Accept" }).click();
   await expect(note).toContainText("Accepted");
@@ -156,7 +157,7 @@ test("the compare page's panels stand where the layout says, and on a phone the 
   // Floating: two cards, away from the edges.
   await ask(baseURL!, "settings", { panels: { left: [], right: [], float: ["parts", "details", "chat"] } });
   await page.reload();
-  await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
+  await viewReady(view(page));
   await row(page, "Gantry Beam 900").click();
   expect(await margins()).toEqual([12, 12]);
 
