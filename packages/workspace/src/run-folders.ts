@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { CACHE_RECIPE, CameraLine, costOf, FIRST_CYCLE, guessUp, ModuleFile, NO_COST, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
@@ -80,7 +81,9 @@ export async function runInputs(held: HeldLock, other?: { revision: string; plac
 /**
  * A new folder for one AI run on this computer's own disk, holding the tool box's request.json.
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
- * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
+ * own empty folder inside. Remove it with `removeRunFolder` when the run ends. The `mark` is made anew for
+ * each run: it tells a real message of the engineer from text in a STEP file that only looks like one. A run that
+ * only asks one thing gets no messages, so it has none.
  */
 export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, cycle, asks }: Pick<ToolboxRequest, "cycle" | "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "asks">): Promise<{ folder: string; request: ToolboxRequest }> {
   const folder = await makeOwnFolder(localRunsFolder(), "run");
@@ -100,7 +103,7 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     ...(motion && { motion }),
     ...(proposals && { proposals }),
     ...(cycle !== undefined && cycle !== FIRST_CYCLE && { cycle }),
-    ...(asks && { asks }),
+    ...(asks ? { asks } : { mark: randomBytes(6).toString("hex") }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);
   return { folder, request };

@@ -40,6 +40,8 @@ export const shortcuts = {
     addToChat: "Add selected parts to chat",
     talk: "Talk to {{agent}}",
     send: "Send",
+    // While Kinora works: stops her, or skips the question or rejects the change she waits with, and sends your message at once.
+    sendNow: "Interrupt and send",
     newLine: "New line",
     tour: "Start or stop the tour",
   },

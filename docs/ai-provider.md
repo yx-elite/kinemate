@@ -29,8 +29,10 @@ plugs in without changing the helper or the screens. An adapter:
 - says its `kind` (the way, as `settings.json` names it) and its **capabilities**: can it ask
   before a tool (`permissionPrompts`), does it tell a plan's limit (`planLimit`), can a chat go on
   from the same session (`resume`), can it search the web (`webSearch`), does it say the real
-  cost at the end (`exactCost`), and is each run paid for as it goes, so the spending limit applies
-  (`paysPerRun`). The helper and the screens read these, never the provider's name.
+  cost at the end (`exactCost`), is each run paid for as it goes, so the spending limit applies
+  (`paysPerRun`), and when a message you send while it works reaches it (`messages`: with the next
+  answer of a tool, or only as the next turn). The helper and the screens read these, never the
+  provider's name.
 - runs the setup ticks (`checks` and `check`) and the quiet status (`status`).
 - finds what a run needs (`connect`): for Claude Code, the program and, in API key mode, the key.
   When something is missing, it says what in words.
@@ -760,6 +762,7 @@ and the whole answer still shows.
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
 | Says the real cost (`exactCost`) | No | No | Yes |
 | Pays per run (`paysPerRun`) | No, Yes with a key | No, Yes with a key | Yes |
+| Takes a message while it works (`messages`) | With the next answer of a tool | With the next answer of a tool | With the next answer of a tool |
 
 With a saved key, Antigravity tells no plan's limit either (`capabilitiesFor`).
 
@@ -925,6 +928,7 @@ one model has the model's name in front (`codex/plan-usage.ts`). The answer is c
 | Searches the web (`webSearch`) | Yes | Yes | Yes |
 | Says the real cost (`exactCost`) | No | No | No |
 | Pays per run (`paysPerRun`) | No | Yes | Yes |
+| Takes a message while it works (`messages`) | With the next answer of a tool | With the next answer of a tool | With the next answer of a tool |
 
 Codex says no price, so with an API key or your own provider Kinemate estimates it from the
 tokens, each time Codex tells them (`thread/tokenUsage/updated`), and the spending limit stops a

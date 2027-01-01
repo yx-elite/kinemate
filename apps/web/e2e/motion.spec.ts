@@ -356,11 +356,11 @@ test("Detect motion starts a chat, a follow-up resumes its Claude Code session, 
   // The second run resumed the first one's Claude Code session, in the same folder, so Claude Code
   // remembers the chat itself: only the timeline now and the new words went.
   const started = (await readFile(fakeRunRecord, "utf8")).trim().split("\n").map((record) => JSON.parse(record)).filter((record) => record.prompt !== undefined);
-  expect(started[0].prompt).toBe("Find what moves in this machine.");
+  expect(started[0].prompt).toMatch(/^This turn's code: \[[0-9a-f]{12}\]\n\nNow: Find what moves in this machine\.$/);
   expect(started[0].resume).toBeNull();
   expect(started[1].resume).toEqual(expect.any(String));
   expect(started[1].cwd).toBe(started[0].cwd);
-  expect(started[1].prompt).toMatch(/^The timeline now: /);
+  expect(started[1].prompt).toMatch(/^This turn's code: \[[0-9a-f]{12}\]\n\nThe timeline now: /);
   expect(started[1].prompt).not.toContain("The chat so far:");
   expect(started[1].prompt).toMatch(/Now: The engineer says: which belt is faster\?$/);
   // Kinora's answers and your messages each have Copy while you point at them.
@@ -3196,23 +3196,23 @@ test("the chat stays at the bottom while fast lines stream in, and stays put onc
   await page.route("**/ai/runs/current*", async (route) => {
     batch++;
     if (batch === 1) {
-      await route.fulfill({ json: { run, events: [{ type: "turn", at: 0, message: "Explain each part.", find: false }], next: 1 } });
+      await route.fulfill({ json: { run, events: [{ type: "turn", at: 0, message: "Explain each part.", find: false }], next: 1, waiting: [] } });
       return;
     }
     if (batch === 2) await waitStream;
     if (batch <= 25) {
       await new Promise((resolve) => setTimeout(resolve, 12));
-      await route.fulfill({ json: { run, events: [{ type: "text", at: batch * 0.01, text: line(batch) }], next: batch } });
+      await route.fulfill({ json: { run, events: [{ type: "text", at: batch * 0.01, text: line(batch) }], next: batch, waiting: [] } });
       return;
     }
     if (batch === 26) {
       await waitMore;
       const tail = Array.from({ length: 5 }, (_, i) => ({ type: "text", at: (26 + i) * 0.01, text: line(26 + i) }));
-      await route.fulfill({ json: { run, events: tail, next: 31 } });
+      await route.fulfill({ json: { run, events: tail, next: 31, waiting: [] } });
       return;
     }
     if (batch === 27) {
-      await route.fulfill({ json: { run: { ...run, ended: true }, events: [{ type: "end", at: 1, end: "done", seconds: 1 }], next: 32 } });
+      await route.fulfill({ json: { run: { ...run, ended: true }, events: [{ type: "end", at: 1, end: "done", seconds: 1 }], next: 32, waiting: [] } });
       return;
     }
     await new Promise(() => {});

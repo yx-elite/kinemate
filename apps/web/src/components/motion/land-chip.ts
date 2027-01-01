@@ -1,3 +1,5 @@
+import { fly, middleOf } from "./fly";
+
 /** How long a number takes to drop from its part into the chat's box. */
 const DROP_MS = 620;
 /** How high the number rises over the higher of its two ends before it drops, in pixels. */
@@ -6,7 +8,6 @@ const RISE = 56;
 const WAIT_MS = 300;
 
 const shown = (element: Element | null): element is HTMLElement => element instanceof HTMLElement && getComputedStyle(element).visibility === "visible" && element.getBoundingClientRect().width > 0;
-const middleOf = (rect: DOMRect) => ({ x: rect.left + rect.width / 2, y: rect.top + rect.height / 2 });
 /** Slow at both ends, like the panels' glide. */
 const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
 
@@ -29,30 +30,11 @@ export function landChip(n: number, still: boolean) {
     const pop = () => !still && chip.animate([{ transform: "scale(0.6)", opacity: 0 }, { transform: "scale(1.08)", opacity: 1, offset: 0.6 }, { transform: "scale(1)", opacity: 1 }], { duration: 260, easing: "ease-out" });
     const badge = chip.querySelector<HTMLElement>("[data-ref-badge]");
     if (!pin || !badge || still) return void pop();
-    const from = middleOf(pin.getBoundingClientRect());
-    const ghost = pin.cloneNode(true) as HTMLElement;
-    const size = pin.getBoundingClientRect().width;
-    Object.assign(ghost.style, { position: "fixed", left: `${from.x - size / 2}px`, top: `${from.y - size / 2}px`, zIndex: "70", pointerEvents: "none", willChange: "transform", margin: "0" });
-    ghost.setAttribute("aria-hidden", "true");
-    document.body.append(ghost);
     chip.style.opacity = "0";
-    const began = performance.now();
-    const fly = (now: number) => {
-      const t = Math.min(1, (now - began) / DROP_MS);
-      const k = ease(t);
-      // The chip may still move, as the box opens: aim at where it stands now.
-      const to = middleOf(badge.getBoundingClientRect());
-      const rise = { x: from.x + (to.x - from.x) * 0.25, y: Math.min(from.y, to.y) - RISE };
-      const x = (1 - k) ** 2 * from.x + 2 * (1 - k) * k * rise.x + k ** 2 * to.x;
-      const y = (1 - k) ** 2 * from.y + 2 * (1 - k) * k * rise.y + k ** 2 * to.y;
-      const scale = 1 + (badge.getBoundingClientRect().width / size - 1) * k;
-      ghost.style.transform = `translate(${x - from.x}px, ${y - from.y}px) scale(${scale})`;
-      if (t < 1) return void requestAnimationFrame(fly);
-      ghost.remove();
+    void fly(pin, badge, { from: middleOf(pin.getBoundingClientRect()), ms: DROP_MS, ease, rise: RISE, fits: true }).then(() => {
       chip.style.opacity = "";
       chip.animate([{ transform: "scale(1)" }, { transform: "scale(1.06)", offset: 0.4 }, { transform: "scale(1)" }], { duration: 220, easing: "ease-out" });
-    };
-    requestAnimationFrame(fly);
+    });
   };
   requestAnimationFrame(look);
 }

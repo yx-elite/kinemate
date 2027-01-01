@@ -57,9 +57,9 @@ describe("useRun polling", () => {
     const queries: string[] = [];
     let releasePoll!: () => void;
     const answers = [
-      { run: runInfo, events: [{ type: "turn", at: 0, message: "hi", find: false }], next: 1 },
-      { run: runInfo, events: [], next: 1 },
-      { run: runInfo, events: [{ type: "text", at: 1, text: "back" }], next: 2 },
+      { run: runInfo, events: [{ type: "turn", at: 0, message: "hi", find: false }], next: 1, waiting: [] },
+      { run: runInfo, events: [], next: 1, waiting: [] },
+      { run: runInfo, events: [{ type: "text", at: 1, text: "back" }], next: 2, waiting: [] },
     ];
     vi.stubGlobal("fetch", async (url: string, init?: RequestInit) => {
       queries.push(url);
@@ -104,6 +104,8 @@ describe("useRun polling", () => {
     // While hidden, no third poll is started.
     expect(queries).toHaveLength(2);
     expect(queries[1]).toContain("wait=1");
+    // What the page knows of the end, so the helper tells at once when the next turn begins by itself.
+    expect(queries[1]).toContain("ended=false");
 
     // Showing the tab again resumes immediately WITHOUT wait=1.
     Object.defineProperty(document, "hidden", { value: false, configurable: true });

@@ -2,13 +2,13 @@
 
 import { Tip } from "@/components/tip";
 import { tourPlaying } from "@/components/tour/tour-meta";
-import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, newestFor, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, FIRST_CYCLE, messageOf, type MotionFile, newestFor, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { dateText, t } from "@kinemate/words";
 import { cn } from "cn";
-import { ArrowDown, ChevronLeft, CircleAlert, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
+import { ArrowDown, ChevronLeft, CircleAlert, Clock, Crosshair, History, Play, ScanEye, Sparkle, Square, SquarePen, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useMemo, useRef, useState } from "react";
+import { type ReactNode, type Ref, type RefObject, useEffect, useEffectEvent, useImperativeHandle, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { createPortal } from "react-dom";
 import { toast } from "sonner";
@@ -37,11 +37,12 @@ import { endShort, endText, secondsText, tokensText, totalUsdText, usdText } fro
 import Link from "next/link";
 import { sayWhyNotSent } from "./answers";
 import { AskStack } from "./ask-card";
-import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
+import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook, newestTurn } from "./chat-items";
 import { ChatSteps, ChosenChips, preloadRichText, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
 import { actsOf, cycleOfChange, cycleOfTurn, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
+import { land } from "./message-flight";
 import { useAgentChoice } from "./agent-choice";
 import { barMoves, DockNews, editKey, type Mention, type Message, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
@@ -54,7 +55,9 @@ import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
 import { ProposalView, type Shown } from "./proposal-view";
 import { FOLLOW_EVERY_MS, showLook, useFollow } from "./use-follow";
-import { useChats, usePastChat, useProposals, useRun } from "./use-run";
+import { type Followed, useChats, usePastChat, useProposals, useRun } from "./use-run";
+import { useWaiting } from "./use-waiting";
+import { endsFor, WaitingTray } from "./waiting-tray";
 import { useBlocked } from "@/components/provider/ai-line";
 import { useProviderStatus } from "@/components/provider/ai-status";
 import { ConnectAi, type Connecting } from "@/components/provider/connect-ai";
@@ -122,6 +125,10 @@ type Props = {
   onAddMotion?: () => void;
 };
 
+const NO_MESSAGES: NonNullable<Followed>["waiting"] = [];
+const NO_ITEMS: readonly ChatItem[] = [];
+const NO_NAMES: readonly string[] = [];
+
 /** What stands in the box: the chips over it and your words. */
 type Box = { chips: readonly Chosen[]; draft: string };
 
@@ -177,7 +184,8 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
   /** The chat's scrolling box, and whether it shows its newest words. */
 
   const chat = useMemo(() => (followed ? chatOf(followed.events, undefined, followed.run.id) : undefined), [followed]);
-  const ended = chat?.end !== undefined || chat?.rewound === true;
+  // Between two turns that follow each other by themselves, the chat still goes on.
+  const ended = (chat?.end !== undefined || chat?.rewound === true) && followed?.run.ended === true;
   const turns = chat?.turns ?? 0;
   const handedIn = chat?.items.filter((item) => item.kind === "proposal").length ?? 0;
   // Read again each time a turn starts, hands in or ends.
@@ -195,8 +203,13 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
   /** The recorded run that plays now, in place of Kinora's. */
   const playing = going ? chat?.recorded : undefined;
   const still = useReducedMotion();
-  /** The things the chat's saved messages point at. */
-  const savedRefs = useMemo(() => (current && chat ? chatRefsOf(chat) : []), [current, chat]);
+  /** The messages you wrote while Kinora works, or that she never got to. */
+  const line = useWaiting(current?.waiting ?? NO_MESSAGES, chat?.items ?? NO_ITEMS, { change: run.change, letGoLast: run.letGoLast, sendNow: run.sendNow });
+  // Your words fly from the box to the line, and from there to the chat, once both are drawn.
+  const inLine = line.rows.map(({ id }) => id).join();
+  useLayoutEffect(land, [followed, inLine]);
+  /** The things the chat's saved messages point at, also those that wait. */
+  const savedRefs = useMemo(() => (current && chat ? refsOf([{ refs: chatRefsOf(chat) }, ...current.waiting]) : []), [current, chat]);
   /** The things the chat on screen points at so far: those, also in a message on its way to it, and with the chips that wait, every numbered thing there is now. */
   const chatRefs = useMemo(() => refsOf([{ refs: savedRefs }, { refs: sent?.chips?.filter(isRef) }]), [savedRefs, sent]);
   const allRefs = useMemo(() => refsOf([{ refs: chatRefs }, { refs: chips.filter(isRef) }]), [chatRefs, chips]);
@@ -244,8 +257,8 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
   useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, hides: pending.hides, tour: pending.tour, cycle: cycleOfTurn(current!.events) } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPending?.(null), [onPending]);
   /** What Kinora waits on you for. While the chat is shut, a card with it stands over the bar at the foot of the stage. */
-  const waiting = going && canEdit && chat ? allAsked(chat) : [];
-  const asks = dock !== null && !open && waiting.length > 0;
+  const asked = going && canEdit && chat ? allAsked(chat) : [];
+  const asks = dock !== null && !open && asked.length > 0;
   useEffect(() => {
     onAsks?.(asks);
     return () => onAsks?.(false);
@@ -371,11 +384,12 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
    * `edited`, it rewinds the current chat to that message and sends it again with your new words: the
    * messages after it are gone, and Kinora stops first if it still works.
    */
-  const send = ({ message: words, find, recorded }: { message: string; find: boolean; recorded?: boolean }, edited?: Extract<ChatItem, { kind: "you" }>) => {
+  const send = ({ message: words, find, recorded }: { message: string; find: boolean; recorded?: boolean }, edited?: Extract<ChatItem, { kind: "you" }>, now = false) => {
     const editing = current !== null && chat !== undefined && edited !== undefined;
     // Until the chat here is read, a message would start a new one beside it: the words wait in the bar.
     if (followed === undefined) return setEarly(draftStore.get());
-    if (sent || rewinding || (going && !editing) || (!find && !words)) return;
+    if (sent || rewinding || (!find && !words)) return;
+    if (going && !editing) return sendWhileWorking(words, find, now);
     // With no AI yet, sending asks for one first. Your words stay in the box.
     if (noAi && !recorded) return setConnecting({});
     const typed = draftStore.get();
@@ -392,28 +406,41 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
     setPage({ kind: "now" });
     if (!editing) draftStore.set("");
     if (!open) openChat();
-    // The 3D view may still have to look along the tour, which holds the page up: your message shows first.
-    const start = async () => {
-      await afterPaint();
-      const line = tour?.sent();
-      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }), ...(cycle && { cycle }), ...(recorded && { recorded }) }, choice);
-    };
-    start().then(
+    post({ message, find, chat: onward, ...(editing && { from: edited.turn }), steps, shots, refs, ...(recorded && { recorded }) }).then(
       ({ id }) => setSent((now) => now && { ...now, id }),
       (failed: unknown) => {
         setSent(undefined);
         setPutAside(aside);
         // Its box opens again with your new words.
         if (editing) edits.set(editKey(current.run.id, edited), message);
-        else {
-          // Without the numbers of the refused message itself: they were given for a turn that never was.
-          const box = withSince({ chips, draft: typed }, { chips: latest.current.chips, draft: draftStore.get() }, latest.current.savedRefs);
-          setChips(box.chips);
-          draftStore.set(box.draft);
-        }
+        else backInBox({ chips, draft: typed });
         setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
       },
     );
+  };
+  /** Posts a message with what is open now. The 3D view may still have to look along the tour, which holds the page up: your message shows first. */
+  const post = async ({ steps, shots, refs, ...message }: Parameters<typeof run.start>[0]) => {
+    await afterPaint();
+    const line = tour?.sent();
+    return run.start({ ...message, ...(steps?.length && { steps }), ...(shots?.length && { shots }), ...(refs?.length && { refs }), ...(line && { line }), ...(cycle && { cycle }) }, choice);
+  };
+  /** Puts a message that couldn't be sent back into the box, before what you wrote since. Without the numbers of the refused message itself: they were given for a turn that never was. */
+  const backInBox = (box: Box) => fillBox(withSince(box, boxNow(), latest.current.savedRefs));
+  /** Your message while Kinora works waits in the line for her. `now`: she skips or stops what she does and reads it first. */
+  const sendWhileWorking = (words: string, find: boolean, now: boolean) => {
+    const typed = draftStore.get();
+    const { chips: about, draft: message } = settle(chips, chatRefs, words);
+    const { steps, shots, refs } = splitChosen(about);
+    setStartError(undefined);
+    // About another cycle than hers, or to find what moves: it needs its own turn, so no question is skipped and no change rejected for it.
+    const own = find || (cycle ?? FIRST_CYCLE) !== cycleOfTurn(current!.events);
+    const { waits } = endsFor({ goes: own ? "next-turn" : "next-answer" }, { going, asked });
+    line.add({ message, find, effort: choice.effort, ask: choice.ask, steps, shots, refs, ...(own && { goes: "next-turn" }) }, (id) => post({ id, message, find, chat: current!.run.id, steps, shots, refs }), now, waits).catch((failed: unknown) => {
+      backInBox({ chips, draft: typed });
+      setStartError(failed instanceof Error ? failed.message : t("chat.start.cantStart"));
+    });
+    setChips([]);
+    draftStore.set("");
   };
   /** Whether a rewind, or its Undo, is on its way. */
   const [rewinding, setRewinding] = useState(false);
@@ -536,14 +563,15 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
       where={where}
       asks={current && ended && turns > 0 ? "followUp" : "first"}
       error={startError}
-      onSend={() => send(messageOf(draftStore.get()))}
+      onSend={(now) => send(messageOf(draftStore.get()), undefined, now)}
       onStop={run.stop}
       blocked={blocked}
       early={early}
       choice={noAi ? undefined : choice}
       onChoice={changeChoice}
       skills={skills ?? []}
-      note={note}
+      tray={line.rows.length > 0 && <WaitingTray key="waiting" line={line} going={going} asked={asked} names={names ?? NO_NAMES} edits={edits} onLeftOver={(words) => draftStore.add(words)} />}
+      note={where === "dock" && line.rows.length > 0 ? <NotSentYet count={line.rows.length} onOpen={openChat} /> : note}
       onWide={where === "dock" ? onEngage : undefined}
       onOpen={where === "dock" ? openChat : undefined}
       names={names}
@@ -572,16 +600,16 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
     if (going) {
       return (
         <div className="flex w-full flex-col items-center gap-2">
-          <AskStack waiting={waiting} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
-          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(waiting.length > 0 ? "chat.ask.needsAnswer" : playing ? "guide.recording.name" : "chat.news.working")} meta={<Ticking from={turnStart} />} onOpen={openChat} />
+          <AskStack waiting={asked} chatStart={Date.parse(current.run.startedAt)} motion={motion ?? null} onAnswer={run.answer} onPermit={run.permit} onDecide={run.decide} onOpen={openChat} />
+          <DockNews mark={<WorkingMark />} words={pending && !canEdit ? asksText(pending) : t(asked.length > 0 ? "chat.ask.needsAnswer" : playing ? "guide.recording.name" : "chat.news.working")} meta={line.rows.length > 0 ? t("chat.waiting.count", { count: line.rows.length }) : <Ticking from={turnStart} />} onOpen={openChat} />
         </div>
       );
     }
     if (fresh && chat?.end) {
       const bad = chat.end.end !== "done";
-      const handedInNow = chat.items.slice(chat.items.findLastIndex((item) => item.kind === "you") + 1).some((item) => item.kind === "proposal");
+      const handedInNow = newestTurn(chat.items).some((item) => item.kind === "proposal");
       const words = bad ? endText(chat.end.end) : t(handedInNow ? "chat.news.foundMoves" : "chat.news.done");
-      return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
+      return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={line.rows.length > 0 ? t("chat.waiting.countNotSent", { count: line.rows.length }) : secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
     if (canEdit) return bar("dock");
     if (newest) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
@@ -685,7 +713,7 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
             {followed !== undefined && !current && !sent && (canEdit ? <Welcome noAi={noAi && !guided.recorded} recorded={guided.recorded} onFind={blocked && !guided.recorded ? undefined : () => send(guided.recorded ? { message: "", find: true, recorded: true } : { message: draftStore.get().trim(), find: true })} onConnect={() => setConnecting({})} onAddMotion={onAddMotion} /> : <OnlyBuilder />)}
             {looked && followed !== undefined && !current && !sent && <Newest proposal={newest} shown={shown} onShow={showParts} />}
           </ChatScroll>
-          {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
+          {chat?.end && ended && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
           {asking && open && playing && (
             <div className="shrink-0 px-2">
               <RecordingCard recorded={playing} onSkip={run.skip} />
@@ -693,13 +721,26 @@ export function MotionPanel({ workspaceId, moduleId, view, message: { draft: dra
           )}
           {/* The line under it, how the run stands, brings its own room. */}
           {asking && open && !playing && <div className={cn("shrink-0 px-2", !(current && chat && turns > 0) && "pb-2")}>{bar("card")}</div>}
-          {current && chat && turns > 0 && <RunStatus chat={chat} going={going} startedAt={turnStart} />}
+          {current && chat && turns > 0 && <RunStatus chat={going ? { ...chat, end: undefined } : chat} going={going} startedAt={turnStart} />}
         </>
       )}
       {dock && !open && createPortal(docked(), dock)}
       <ConnectAi open={connecting} onClose={() => setConnecting(null)} />
     </div>
     </RefsProvider>
+  );
+}
+
+/** Behind the bar on the dock: messages that Kinora never got to wait in the chat, where you send them or take them out. */
+function NotSentYet({ count, onOpen }: { count: number; onOpen: () => void }) {
+  return (
+    <p className="flex items-center gap-2 text-xs text-muted-foreground">
+      <Clock aria-hidden size={14} className="shrink-0" />
+      {t("chat.waiting.countNotSent", { count })}
+      <Button variant="link" size="sm" className="-my-1 ml-auto h-6 px-1.5 text-xs text-foreground" onClick={onOpen}>
+        {t("chat.open")}
+      </Button>
+    </p>
   );
 }
 

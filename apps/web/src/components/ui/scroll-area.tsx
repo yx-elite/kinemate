@@ -42,6 +42,7 @@ export function ScrollArea({ className, viewportClassName, viewportRef, viewport
       <ScrollAreaPrimitive.Viewport
         ref={setBox}
         render={viewport}
+        data-scrolls=""
         data-fade-top={fade && !ends.top ? "" : undefined}
         data-fade-bottom={fade && !ends.bottom ? "" : undefined}
         className={cn("min-h-0 flex-auto overscroll-contain", fade && "scroll-fade", viewportClassName)}

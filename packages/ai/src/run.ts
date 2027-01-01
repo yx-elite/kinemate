@@ -5,6 +5,7 @@ import { NO_COST, Proposal, type RunCost, type RunEnd, type RunEvent, type Sessi
 import { type Said, say, sentences, t, told } from "@kinemate/words";
 import type { Capabilities, EndEvent, Ending, Run, RunSettings } from "./adapter.ts";
 import { approvedQuestion } from "./approved-ask.ts";
+import { MessageBox } from "./messages.ts";
 import { priceOf } from "./prices.ts";
 import { errorInEnglish, errorText } from "./problems.ts";
 import { handsInMotion, runsWithoutAsking, type Tool, ToolUses, toolWords } from "./tools.ts";
@@ -144,6 +145,9 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
   };
   const quiet = () => (waiting.size > 0 ? 0 : performance.now() - heard);
 
+  /** What the engineer writes meanwhile, on its way to Kinora. */
+  const messages = new MessageBox(request.questions, (id) => settings.onRead?.(id));
+
   /** The proposal being saved, if one was handed in. The end waits for it. */
   let handingIn = Promise.resolve();
   /** The proposal file as last saved: a step tool that changed the saved motion instead writes none, so the old one is never saved twice. */
@@ -187,7 +191,10 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     }
     settings.onEvent(event);
     if (overLimit) finish("spending-limit");
-    if (event.type === "tool-end" && !event.failed && tools.handsIn(event.id)) handingIn = handingIn.then(handIn);
+    if (event.type !== "tool-end" || event.failed) return;
+    if (tools.handsIn(event.id)) handingIn = handingIn.then(handIn);
+    const tool = tools.toolboxTool(event.id);
+    if (tool) messages.ended(tool);
   };
 
   let resolveEnded: (event: EndEvent) => void = () => {};
@@ -206,7 +213,9 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     for (const deny of permits.values()) deny(false);
     // Waits for both, even when the program couldn't be stopped: the proposal is still saved first.
     const stopping = (async () => attempt?.stop())();
-    void Promise.allSettled([stopping, handingIn]).then(([stopped]) => {
+    void Promise.allSettled([stopping, handingIn]).then(async ([stopped]) => {
+      // The tool box is gone now, so nothing more goes out: what the AI got in its last moment still counts as read.
+      await messages.look();
       // Without its proposal, or with a program that may still run, the run didn't end as it should have.
       const wrong = [notSaved, stopped.status === "rejected" && t("ai.run.notStopped", { why: errorText(stopped.reason) })].filter(Boolean);
       if (wrong.length > 0) {
@@ -232,7 +241,9 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
       late.add(id);
       void passOn(id, null).catch(() => {});
     }
-    for (const file of await readdir(request.questions).catch(() => [])) {
+    const files = await readdir(request.questions).catch(() => []);
+    await messages.look(files);
+    for (const file of files) {
       const [, id, kind] = /^(.+)\.(question|change|reply)\.json$/.exec(file) ?? [];
       if (!id || asked.has(id)) continue;
       asked.add(id);
@@ -369,6 +380,15 @@ export async function startRunWith(talk: Talk, settings: RunSettings): Promise<R
     stop: (end = "stopped") => finish(end),
     answer: async (id, answer) => (await passOn(id, answer)) || !late.has(id),
     permit: (id, allow) => permits.get(id)?.(allow),
+    messages: talk.capabilities.messages,
+    offer: async (wanted) => {
+      if (talk.capabilities.messages !== "next-answer") return [];
+      const taken = ended ? [] : await messages.offer(wanted);
+      if (!ended) return taken;
+      // It is ending: only then is it sure which ones Kinora got in the last moment.
+      await endedPromise;
+      return [];
+    },
     pid: () => attempt?.pid(),
     models: () => Object.fromEntries(attempt?.models() ?? []),
   };

@@ -617,6 +617,40 @@ const refShown = { n: z.number().int().min(1).max(99), words: z.string().min(1).
 export const ChosenRef = z.union([z.object({ ...refShown, path: PartPath }), z.object({ ...refShown, mover: Id })]);
 export type ChosenRef = z.infer<typeof ChosenRef>;
 
+/** How hard the model thinks before it acts: more finds more, and costs more. */
+export const RunEffort = z.enum(["low", "medium", "high", "xhigh", "max"]);
+export type RunEffort = z.infer<typeof RunEffort>;
+
+/** What you sent, and what you chose with it: the steps and the shots it is about, and the things of the machine you pointed at. With `find` it asks to find what moves, and the words are a hint. */
+const Sent = z.object({ message: z.string(), find: z.boolean(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional() });
+
+/**
+ * A message you wrote while Kinora worked, as it waits for her. `cycle` is the one it is about, left out for the one a module
+ * starts with. `model`, `effort` and `ask` are how you chose to run it, for when it starts a turn of its own. A `paused` one
+ * is not sent by itself: the turn it waited for was stopped or failed, or Kinemate closed.
+ */
+export const WaitingMessage = Sent.extend({ id: z.uuid(), cycle: CycleId.optional(), model: z.string().min(1).optional(), effort: RunEffort, ask: z.boolean(), paused: z.literal(true).optional() });
+export type WaitingMessage = z.infer<typeof WaitingMessage>;
+
+const MessageIds = z.array(z.uuid()).min(1).max(100);
+
+/**
+ * One change of the messages that wait, as a page asks for it. `hold` keeps Kinora from reading some while you edit or drag
+ * them, until they are saved, put in order or let go. Ask again within two minutes to keep holding them.
+ */
+export const LineChange = z.discriminatedUnion("do", [
+  z.object({ do: z.literal("hold"), ids: MessageIds }),
+  z.object({ do: z.literal("let-go"), ids: MessageIds }),
+  z.object({ do: z.literal("order"), ids: MessageIds }),
+  z.object({ do: z.literal("edit"), id: z.uuid(), message: z.string().max(2000) }),
+  z.object({ do: z.literal("remove"), id: z.uuid() }),
+]);
+export type LineChange = z.infer<typeof LineChange>;
+
+/** Sends some of the messages that wait now. `waits` is the question or the change the page shows waiting: it is skipped or rejected, instead of stopping Kinora. */
+export const SendWaiting = z.object({ do: z.literal("send"), ids: MessageIds, waits: z.string().min(1).optional() });
+export type SendWaiting = z.infer<typeof SendWaiting>;
+
 /** What Kinora shows on the timeline: steps it chooses, or a part of the cycle it plays, in seconds. */
 export const TimelineShow = z.object({ steps: z.array(Id).optional(), from: z.number().min(0).optional(), to: z.number().min(0).optional() });
 export type TimelineShow = z.infer<typeof TimelineShow>;
@@ -680,8 +714,12 @@ const switched = { was: z.string().min(1).optional(), mark: z.string().min(1).op
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. `cycle` is the one all of the turn is about, left out for the one a module starts with. `point` is the machine just before it, to rewind to: a chat from before Kinemate kept those has none. `from` on an edited message, in a chat that holds a rewind: it stands in place of turn `from` (0 is the first of those the chat showed then) and the ones after it. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), cycle: CycleId.optional(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional(), point: Checkpoint.optional(), from: z.number().int().min(0).optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. `cycle` is the one all of the turn is about, left out for the one a module starts with. `point` is the machine just before it, to rewind to: a chat from before Kinemate kept those has none. `from` on an edited message, in a chat that holds a rewind: it stands in place of turn `from` (0 is the first of those the chat showed then) and the ones after it. `waited` is the id of the message that started it, when it waited or the page gave it one. */
+  z.object({ ...when, type: z.literal("turn"), ...Sent.shape, cycle: CycleId.optional(), model: z.string().min(1).optional(), recorded: RecordedTurn.optional(), point: Checkpoint.optional(), from: z.number().int().min(0).optional(), waited: z.uuid().optional() }),
+  /** The messages that wait for Kinora now, all of them in their order. Every change of them is one such event, so a crash leaves the line before it or after it, never half of one. See `waitingLine`. */
+  z.object({ ...when, type: z.literal("waiting"), messages: z.array(WaitingMessage) }),
+  /** Kinora read message `id` of those that waited, here in the turn. */
+  z.object({ ...when, type: z.literal("said"), id: z.uuid(), ...Sent.shape }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -826,6 +864,11 @@ export const ToolboxRequest = z.object({
   camera: z.string().min(1).optional(),
   /** Set for a run that answers one question of the compare page: the tool box then only looks, and hands in one answer. */
   asks: z.literal("question").optional(),
+  /**
+   * What tells a message of the engineer's from any other text in a tool's answer: made anew for each run, so nothing
+   * from outside can hold it. Kinora hears it in the run's first message. Without it no message goes in.
+   */
+  mark: z.string().regex(/^[0-9a-f]{12}$/).optional(),
 });
 export type ToolboxRequest = z.infer<typeof ToolboxRequest>;
 
@@ -898,6 +941,17 @@ export type ToolboxReply = z.infer<typeof ToolboxReply>;
  */
 export const ToolboxAnswer = z.object({ format: z.literal(1), answer: z.string().nullable(), check: z.string().optional() });
 export type ToolboxAnswer = z.infer<typeof ToolboxAnswer>;
+
+/**
+ * m<N>.message.json: what the engineer wrote while Kinora works, for the top of the tool box's next answer, the
+ * lowest number first. Whoever makes m<N>.claim has it: the tool box to hand it over, or the helper to take it back.
+ */
+export const ToolboxMessage = z.object({ format: z.literal(1), text: z.string().min(1) });
+export type ToolboxMessage = z.infer<typeof ToolboxMessage>;
+
+/** m<N>.receipt.json: message m<N> went into an answer of `tool` at `at`, in milliseconds since 1970. */
+export const ToolboxReceipt = z.object({ format: z.literal(1), tool: z.string().min(1), at: z.number() });
+export type ToolboxReceipt = z.infer<typeof ToolboxReceipt>;
 
 /**
  * <id>.change.json: a change Kinora makes to the saved motion while the timeline is the engineer's
@@ -1022,16 +1076,25 @@ export const UsageReport = z.object({
 export type UsageReport = z.infer<typeof UsageReport>;
 
 /**
+ * A message that waits, as the page shows it. `goes` says when Kinora reads it: with the next answer of a tool, or only once
+ * this turn is over, such as when it is about another cycle than the one she works on.
+ */
+export const WaitingNow = WaitingMessage.extend({ goes: z.enum(["next-answer", "next-turn"]) });
+export type WaitingNow = z.infer<typeof WaitingNow>;
+
+/**
  * A module's chat as the page follows it: the chat on this computer, or null when there is none,
  * and its events from number `after` on. Ask again with `after` set to `next`. `id` is the chat's,
  * `hint` its first message, `startedAt` when it started, `ended` whether its newest turn ended, and `writing`
  * is there while Kinora writes motion to hand in, which is no event: ask again with it, to hear when it changes.
- * A chat stays here until the next one starts, so a reload still shows how it ended.
+ * A chat stays here until the next one starts, so a reload still shows how it ended. `waiting` are the messages that
+ * wait for Kinora, in their order: every change of them comes with an event.
  */
 export const RunNews = z.object({
   run: z.object({ id: z.string().min(1), hint: z.string(), startedAt: z.iso.datetime(), ended: z.boolean(), writing: z.literal(true).optional() }).nullable(),
   events: z.array(RunEvent),
   next: z.int().nonnegative(),
+  waiting: z.array(WaitingNow),
 });
 export type RunNews = z.infer<typeof RunNews>;
 
@@ -1087,10 +1150,6 @@ export const RunModel = z
   .regex(/^[a-z0-9][\w.[\]-]*(?:\/[\w.[\]-]+)*$/i, "That is not a model name.")
   .refine((id) => !id.includes(".."), "That is not a model name.");
 export type RunModel = z.infer<typeof RunModel>;
-
-/** How hard the model thinks before it acts: more finds more, and costs more. */
-export const RunEffort = z.enum(["low", "medium", "high", "xhigh", "max"]);
-export type RunEffort = z.infer<typeof RunEffort>;
 
 /** One model in your Claude Code's model menu, with its own words and the efforts it takes. */
 export const AiModel = z.object({ id: RunModel, name: z.string().min(1), about: z.string(), efforts: z.array(RunEffort) });

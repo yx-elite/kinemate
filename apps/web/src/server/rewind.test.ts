@@ -107,7 +107,7 @@ async function played(settings: RunSettings): Promise<Run> {
     return end;
   };
   // Like a program: it starts once the run is known.
-  return { ended: Promise.resolve().then(play), stop: () => stopping.abort(), answer: async () => true, permit: () => {}, pid: () => undefined, models: () => ({}) };
+  return { ended: Promise.resolve().then(play), stop: () => stopping.abort(), answer: async () => true, permit: () => {}, messages: "next-turn", offer: async () => [], pid: () => undefined, models: () => ({}) };
 }
 
 beforeEach(async () => {

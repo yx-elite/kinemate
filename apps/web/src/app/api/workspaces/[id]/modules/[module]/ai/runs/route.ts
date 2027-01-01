@@ -11,10 +11,11 @@ import { builderChangeRoute } from "@/server/module-ref";
  * the message is a hint. Also the model and effort they chose, and whether every tool use asks
  * first, and the steps and the shots of the tour they chose and the parts and groups they pointed at,
  * which the message is about. `cycle` is the one that was open, which all of the turn is about, or the main one. `line` is the tour as the page shows it: only the page can make the one
- * from the motion. With no model, the AI's own default. `recorded` plays the sample's recorded run. One run at a time on a machine; other machines may have theirs.
+ * from the motion. `id` is the one the page gave the message, to know it again. With no model, the AI's own default. `recorded` plays the sample's recorded run. One run at a time on a machine; other machines may have theirs.
  */
 export const POST = builderChangeRoute(
   {
+    id: z.uuid().optional(),
     message: z.string().max(2000),
     find: z.boolean().default(false),
     chat: z.uuid().optional(),

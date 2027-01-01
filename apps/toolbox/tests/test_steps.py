@@ -18,7 +18,7 @@ from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import shape_problem
 from mcp import Client
 from test_hand_in import SHARED, _answer_later, _proposal
-from toolbox_runs import call, conveyor_run, error, make_server_for
+from toolbox_runs import answer, call, conveyor_run, error, make_server_for
 
 APPROVED = {"by": "Ada", "at": "2026-12-13T09:00:00.000Z"}
 
@@ -120,7 +120,7 @@ def test_finds_the_same_approval_problems_as_the_helper() -> None:
 def test_the_cycle_says_which_steps_are_approved(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
-    said = call(_server(conveyor, tmp_path), "cycle").structured_content
+    said = answer(_server(conveyor, tmp_path), "cycle")
     assert said["cycle"] == "Saved by the engineer"
     assert said["cycleTime"] == 3.3
     run, stopper = said["steps"]
@@ -132,11 +132,11 @@ def test_the_cycle_is_the_restored_motion_not_a_proposal_from_before_the_restore
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path
 ) -> None:
     server = _server(conveyor, tmp_path, waiting=True)
-    assert call(server, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    assert answer(server, "cycle")["cycle"] != "Saved by the engineer"
     # The engineer restores a version: p002 was handed in before that, so it waits no more.
     current = {"format": 1, "revision": "rev01", "newest": "rev01", "pastProposal": "p002"}
     write_json(tmp_path / "current.json", current)
-    said = call(server, "cycle").structured_content
+    said = answer(server, "cycle")
     assert said["cycle"] == "Saved by the engineer"
     assert said["steps"][1]["approved"] == APPROVED
 
@@ -148,9 +148,9 @@ def test_the_cycle_is_a_proposal_only_until_the_next_restore_or_update(
     imported = {"format": 1, "revision": "rev02", "newest": "rev02"}
     # A plain import leaves the draft, and p002 has no mark, so its run started before the update.
     write_json(tmp_path / "current.json", imported)
-    assert call(server, "cycle").structured_content["cycle"] != "Saved by the engineer"
+    assert answer(server, "cycle")["cycle"] != "Saved by the engineer"
     write_json(tmp_path / "current.json", imported | {"mark": "m1"})
-    assert call(server, "cycle").structured_content["cycle"] == "Saved by the engineer"
+    assert answer(server, "cycle")["cycle"] == "Saved by the engineer"
 
 
 def test_the_cycle_is_the_one_of_a_switch_that_is_still_being_written(
@@ -167,7 +167,7 @@ def test_the_cycle_is_the_one_of_a_switch_that_is_still_being_written(
         "machine": {"motion": motion} | rest,
     }
     write_json(tmp_path / "current.json", current)
-    assert call(server, "cycle").structured_content["cycleTime"] == 4.3
+    assert answer(server, "cycle")["cycleTime"] == 4.3
 
 
 def test_a_change_to_the_saved_motion_goes_to_the_engineer_with_only_the_steps_it_touches(
@@ -420,7 +420,7 @@ def test_a_copy_goes_by_its_name_in_the_question_and_in_the_cycle(
     call(server, "ask_to_change_approved", step=step, change={"time": 2}, why="Slower.")
     question = json.loads(asked[0].read_text(encoding="utf-8"))
     assert question["approved"]["step"] == said
-    rows = call(server, "cycle").structured_content["steps"]
+    rows = answer(server, "cycle")["steps"]
     assert [row["name"] for row in rows if row["id"] == step] == [said["name"]]
 
 
@@ -732,7 +732,7 @@ def test_gives_belts_speeds_and_groups_start_places_and_hands_back_the_check(
         [{"id": "stop1"} | up],
     ]
     assert all(shape_problem("ToolboxChange", change) is None for change in taken)
-    assert call(server, "cycle").structured_content["check"] == check.read_text(encoding="utf-8")
+    assert answer(server, "cycle")["check"] == check.read_text(encoding="utf-8")
     # Each kind takes only its own fields, and the checks of a proposal still hold.
     assert '"stop1" is a slide group, so "speed" can\'t be changed on it' in error(
         server, "change_group", id="stop1", change={"speed": 1}, why="?"
@@ -764,16 +764,15 @@ def test_a_long_cycle_comes_in_several_answers_with_the_check_first(
     check.write_text("What holds what:\n- Wrong: two boxes in one place.", encoding="utf-8")
     server = _server(conveyor, tmp_path, check=str(check))
     ids = _long_cycle(tmp_path, 800)
-    first = call(server, "cycle")
-    said = first.structured_content
+    said = answer(server, "cycle")
     assert next(iter(said)) == "check" and "Wrong" in said["check"]
     assert said["cycleTime"] > 0 and said["groups"]
     got: list[str] = []
     after = ""
     while True:
-        answer = call(server, "cycle", after=after)
-        assert len(_text(answer)) <= SAID_AT_ONCE
-        said = answer.structured_content
+        result = call(server, "cycle", after=after)
+        assert len(_text(result)) <= SAID_AT_ONCE
+        said = json.loads(_text(result))
         got += [step["id"] for step in said["steps"]]
         if "goesOn" not in said:
             break
@@ -793,7 +792,7 @@ def test_a_very_long_check_says_what_is_wrong_first(
     server = _server(conveyor, tmp_path, check=str(check))
     _takes_changes(tmp_path / "questions", check=long)
     told = call(server, "change_group", id="top", change={"speed": 200}, why="200 mm/s.")
-    for said in (call(server, "cycle").structured_content["check"], _text(told)):
+    for said in (answer(server, "cycle")["check"], _text(told)):
         assert "What holds what:\n- Wrong: box 7 jumps.\n- Box 0 is" in said
         assert said.endswith("more lines are left out here, 0 of them Wrong.")
         assert len(said) < SAID_AT_ONCE
@@ -853,7 +852,7 @@ def test_a_tour_waits_only_for_steps_the_cycle_has_and_follows_only_what_it_move
     assert 'waits for step "s9"' in refused and "s1, s2" in refused
     # A camera may follow a group of the cycle, such as the stopper, or a part inside one, and
     # nothing else: not a part that stands still.
-    clear = call(server, "tour_guide").structured_content["example"]["camera"]
+    clear = answer(server, "tour_guide")["example"]["camera"]
     group = _proposal(conveyor[1])["groups"][0]
     follows = {**shot, "step": "s2", "camera": {"start": clear, "end": clear}}
     for follow in (group["id"], group["parts"][0]):
@@ -873,7 +872,7 @@ def test_a_damaged_current_json_leaves_the_saved_motion(
     conveyor: tuple[Path, dict[str, Any]], tmp_path: Path, held: Any
 ) -> None:
     server = _server(conveyor, tmp_path)
-    before = call(server, "cycle").structured_content["cycleTime"]
+    before = answer(server, "cycle")["cycleTime"]
     current = {"format": 1, "revision": "rev01", "newest": "rev01", "machine": held}
     write_json(tmp_path / "current.json", current)
-    assert call(server, "cycle").structured_content["cycleTime"] == before
+    assert answer(server, "cycle")["cycleTime"] == before

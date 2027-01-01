@@ -77,6 +77,9 @@ export const TWO_PART_PROPOSAL = {
   cycle: [{ id: "s1", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.3, why: "Stops the pallet" }],
 };
 
+/** The mark of every run folder the tests write: the code a message of the engineer's comes with (`ToolboxRequest`). */
+export const RUN_MARK = "0a1b2c3d4e5f";
+
 /**
  * Writes a run folder into `folder`: the tool box's request.json and the two-part machine. With
  * `motion`, the module saved the motion of its one proposal, so the step tools change the engineer's
@@ -102,6 +105,7 @@ export async function writeRunFolder(folder: string, motion = false): Promise<st
     proposal: path.join(folder, "proposal.json"),
     beat: path.join(folder, "beat"),
     answerWithin: 1800,
+    mark: RUN_MARK,
   };
   await writeFile(path.join(folder, "request.json"), JSON.stringify(request));
   return folder;

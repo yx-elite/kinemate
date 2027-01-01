@@ -59,6 +59,7 @@ export const SHORTCUTS = {
   addToChat: { keys: "a", area: "chat" },
   talk: { keys: "mod+e", area: "chat" },
   send: { keys: "enter", area: "chat" },
+  sendNow: { keys: "mod+enter", area: "chat" },
   newLine: { keys: "shift+enter", area: "chat" },
 
   tour: { keys: "s", area: "tour" },

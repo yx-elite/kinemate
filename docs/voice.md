@@ -6,6 +6,10 @@ words show in the box after what you typed, the last few in grey while they may 
 Press the check (or ⌘E again) and they stay; throw the recording away and the box is as it was.
 Nothing is sent until you press Send.
 
+You can speak into a message that waits for Kinora too, while you edit it. Both boxes are `SpokenField`, `MicButton`
+and `VoiceStrip` in `apps/web/src/components/voice/voice-parts.tsx`. The keys talk into the newest box on screen, and two never
+record at once: starting one ends the other with its words kept.
+
 The code lives in `packages/speech` (`@kinemate/speech`). Only the local helper uses it, never a
 screen: it loads native code and reads the keychain. The shapes it hands to screens
 (`SpeechState`, `LiveText`, `Transcript`) are in `packages/schema/src/speech.ts`, and your choices

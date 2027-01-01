@@ -77,6 +77,10 @@
     "asks": {
       "type": "string",
       "const": "question"
+    },
+    "mark": {
+      "type": "string",
+      "pattern": "^[0-9a-f]{12}$"
     }
   },
   "required": [

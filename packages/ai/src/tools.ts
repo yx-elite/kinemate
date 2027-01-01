@@ -200,12 +200,15 @@ function siteOf(url: unknown): string | undefined {
  */
 export class ToolUses {
   private open = new Set<string>();
+  /** The tool box's own tools, by the id of their use. */
+  private ours = new Map<string, string>();
   private handIns = new Set<string>();
 
   /** The `tool` event for a tool use that starts. Only the tool box's own tools reach the timeline, the views and the tour. */
   start(id: string, tool: Tool, input: Record<string, unknown>): RunEvent {
     this.open.add(id);
     const ours = tool.kind === "toolbox";
+    if (ours) this.ours.set(id, tool.name);
     if (handsInMotion(tool)) this.handIns.add(id);
     const { show, views, tour, ...said } = toolWords(tool.name, input);
     return { type: "tool", id, tool: tool.name, ...said, ...(show && ours && { show }), ...(views && ours && { views }), ...(tour && ours && { tour }) };
@@ -221,6 +224,11 @@ export class ToolUses {
   /** True while tool use `id` is open: it started and hasn't ended. */
   isOpen(id: string): boolean {
     return this.open.has(id);
+  }
+
+  /** The tool of the tool box that use `id` is of, or undefined for a tool of the program's. */
+  toolboxTool(id: string): string | undefined {
+    return this.ours.get(id);
   }
 
   /** True when tool use `id` hands in a proposal: a whole one, or a change to single steps. */

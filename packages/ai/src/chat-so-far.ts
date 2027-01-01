@@ -52,10 +52,13 @@ export function chatSoFar(turns: readonly Turn[], proposals: ReadonlyMap<string,
   return lines.join("\n\n");
 }
 
-const asked = ({ message, find }: Turn) => {
+const asked = ({ message, find }: Pick<Turn, "message" | "find">) => {
   const said = message.trim();
   return find ? `Find what moves${said ? `. ${said}` : "."}` : said;
 };
+
+/** What the engineer wrote while this turn went on, and Kinora read in it. */
+const askedLater = (turn: Turn) => turn.events.flatMap((event) => (event.type === "said" ? [asked(event)] : []));
 
 const wordsOf = (turn: Turn) =>
   turn.events
@@ -64,7 +67,7 @@ const wordsOf = (turn: Turn) =>
     .replace(/\s+/g, " ");
 
 function whole(turn: Turn, proposals: ReadonlyMap<string, Proposal>): string {
-  const lines = [`Engineer: ${asked(turn)}`];
+  const lines = [`Engineer: ${asked(turn)}`, ...askedLater(turn).map((said) => `Engineer, while you worked: ${said}`)];
   const tools = turn.events.flatMap((event) => (event.type === "tool" ? [event.words] : []));
   if (tools.length > 0) {
     const more = tools.length - TOOLS_PER_TURN;
@@ -93,7 +96,7 @@ function oneLine(turn: Turn): string {
   const words = wordsOf(turn);
   const handedIn = turn.events.some((event) => event.type === "proposal");
   const said = words ? ` You said: ${words.length > WORDS_PER_LINE ? `${words.slice(0, WORDS_PER_LINE)}…` : words}` : "";
-  return `Engineer: ${asked(turn)}${said}${handedIn ? " You handed in a proposal." : ""}`;
+  return `Engineer: ${[asked(turn), ...askedLater(turn)].join(" Then: ")}${said}${handedIn ? " You handed in a proposal." : ""}`;
 }
 
 /**

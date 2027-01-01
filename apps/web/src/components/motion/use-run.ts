@@ -1,6 +1,6 @@
 "use client";
 
-import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, MotionFile, ProposalListed, RewindLook, type RunEvent, RunNews, type SentLine } from "@kinemate/schema";
+import { Chat, ChatListed, type ChosenRef, type ChosenShot, type ChosenStep, type LineChange, MotionFile, ProposalListed, RewindLook, type RunEvent, RunNews, type SendWaiting, type SentLine, type WaitingNow } from "@kinemate/schema";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { z } from "zod";
 import { editsLanded } from "@/hooks/use-lands-before-version";
@@ -10,9 +10,10 @@ import { followNews } from "@/lib/follow-news";
 import { moduleApi } from "@/lib/hrefs";
 import { runChanged } from "@/lib/module-signals";
 import { windowId } from "@/lib/window-id";
+import { leavesLine } from "./message-flight";
 
-/** The module's run on this computer, as the page follows it: null when there is none. */
-export type Followed = { run: NonNullable<RunNews["run"]>; events: RunEvent[] } | null;
+/** The module's run on this computer, as the page follows it, with the messages that wait for Kinora: null when there is none. */
+export type Followed = { run: NonNullable<RunNews["run"]>; events: RunEvent[]; waiting: WaitingNow[] } | null;
 
 /**
  * Asks the helper for something that reads or changes the motion and the tour, once your own changes here are saved.
@@ -23,7 +24,7 @@ const afterEdits: typeof api.post = async (...asked) => {
   return api.post(...asked);
 };
 
-const sameRun = (a: NonNullable<RunNews["run"]>, b: NonNullable<RunNews["run"]>) => JSON.stringify(a) === JSON.stringify(b);
+const same = (a: unknown, b: unknown) => JSON.stringify(a) === JSON.stringify(b);
 
 /**
  * Follows the module's run on this computer (`followNews`). A reload starts again from the first
@@ -35,29 +36,30 @@ export function useRun(workspaceId: string, moduleId: string) {
   useEffect(() => {
     const stop = new AbortController();
     let firstNullPending = true;
-    let known: { id: string; next: number; run: NonNullable<RunNews["run"]> } | undefined;
+    let known: { id: string; next: number; run: NonNullable<RunNews["run"]>; waiting: WaitingNow[] } | undefined;
     void followNews(
       (wait, signal) => {
-        const asked = new URLSearchParams({ ...(wait && { wait: "1" }), ...(known && { run: known.id, after: String(known.next) }), ...(known?.run.writing && { writing: "1" }) });
+        const asked = new URLSearchParams({ ...(wait && { wait: "1" }), ...(known && { run: known.id, after: String(known.next), ended: String(known.run.ended) }), ...(known?.run.writing && { writing: "1" }) });
         return api.get(`${route}?${asked}`, RunNews, signal);
       },
-      ({ run, events, next }) => {
+      ({ run, events, next, waiting }) => {
         if (!run) {
           if (known !== undefined || firstNullPending) {
             firstNullPending = false;
             setFollowed(null);
           }
         } else if (known?.id === run.id) {
-          if (events.length > 0 || !sameRun(known.run, run)) {
-            setFollowed((before) => before && { run, events: events.length === 0 ? before.events : [...before.events, ...events] });
+          if (events.length > 0 || !same(known.run, run) || !same(known.waiting, waiting)) {
+            leavesLine(known.waiting.flatMap(({ id }) => (waiting.some((message) => message.id === id) ? [] : [id])));
+            setFollowed((before) => before && { run, events: events.length === 0 ? before.events : [...before.events, ...events], waiting });
           }
         } else {
           firstNullPending = false;
-          setFollowed({ run, events });
+          setFollowed({ run, events, waiting });
         }
         // The signs on the tabs and in the sidebar follow at once.
         if (known !== undefined || run?.ended === false) runChanged();
-        known = run ? { id: run.id, next, run } : undefined;
+        known = run ? { id: run.id, next, run, waiting } : undefined;
         return true;
       },
       stop.signal,
@@ -73,10 +75,17 @@ export function useRun(workspaceId: string, moduleId: string) {
      * Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what
      * moves, and the message is a hint. `steps` and `shots` are those you chose on the timeline and
      * `refs` the parts and groups you pointed at: the message is about them. `line` is the tour as the
-     * page shows it, and `cycle` the one of several that is open. `recorded` plays the sample's recorded run, with no AI.
+     * page shows it, and `cycle` the one of several that is open. While Kinora works in `chat`, the message waits in its line, as
+     * `id`. `recorded` plays the sample's recorded run, with no AI.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine; cycle?: string; recorded?: boolean }, choice: { model?: string; effort: string; ask: boolean }) =>
+    start: (turn: { id?: string; message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine; cycle?: string; recorded?: boolean }, choice: { model?: string; effort: string; ask: boolean }) =>
       afterEdits(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
+    /** Changes the messages that wait, or keeps Kinora from reading them meanwhile. */
+    change: (what: LineChange) => api.post(runRoute("/waiting"), z.unknown(), { window: windowId(), ...what }),
+    /** Lets go of messages as the page closes. */
+    letGoLast: (ids: string[]) => api.postLast(runRoute("/waiting"), JSON.stringify({ window: windowId(), do: "let-go", ids } satisfies LineChange & { window: string })).catch(() => undefined),
+    /** Sends messages that wait now: `waits` is the question or the change that is skipped or rejected for it, else Kinora stops first. */
+    sendNow: (ids: string[], waits?: string) => afterEdits(runRoute("/waiting"), z.unknown(), { window: windowId(), do: "send", ids, ...(waits !== undefined && { waits }) } satisfies SendWaiting & { window: string }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
     /** Plays a recorded run to its end at once. */

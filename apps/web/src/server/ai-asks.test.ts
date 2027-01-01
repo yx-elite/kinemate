@@ -3,7 +3,7 @@ import os from "node:os";
 import path from "node:path";
 import type { AskedKinora, UsageLine } from "@kinemate/schema";
 import { currentRevision, type HeldLock, readMotion, usagePath } from "@kinemate/workspace";
-import { afterEach, beforeEach, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Asks, createAsks, QuestionGoneError } from "./ai-asks";
 import type { AsksKept } from "./ai-running";
 import { AiRunBusyError, createRuns, type Runs } from "./ai-runs";
@@ -154,4 +154,61 @@ it("refuses a question that isn't asked any more, and starts nothing", async () 
   await expect(asks.start(held, "rev02", "travel:lift", {}, CHOICE)).rejects.toBeInstanceOf(QuestionGoneError);
   expect(runs.running(lift())).toBeUndefined();
   expect((await asks.news(lift(), "rev02")).asked).toEqual([]);
+});
+
+describe("a message of the chat that waits while she answers a question of the compare page", () => {
+  /** What the chat's turn and the question play: Kinora speaks and goes on until somebody stops her. */
+  const ON_AND_ON = [{ say: "Looking." }, { hang: true }];
+  const events = async () => (await runs.news(lift())).events;
+  /** A chat whose turn plays `steps`, with `words` in its line. */
+  const waits = async (words: string, steps: object[]) => {
+    const file = path.join(scratch, "chat.json");
+    await writeFile(file, JSON.stringify({ steps }));
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", file);
+    const { id } = await runs.start(held, "the table lifts");
+    await runs.start(held, words, undefined, { chat: id, find: true });
+    return { id, message: (await runs.news(lift())).waiting[0]! };
+  };
+  /** The message is still there and not sent, and the chat rests. */
+  const staysInLine = async (id: string) => {
+    const { waiting, run } = await runs.news(lift());
+    expect(waiting).toMatchObject([{ id, paused: true }]);
+    expect(run?.ended).toBe(true);
+  };
+  const over = () => vi.waitFor(async () => expect((await events()).some(({ type }) => type === "end")).toBe(true), { timeout: 15_000 });
+
+  it("isn't sent, and holds up nothing: it is refused at once, stays in the line, and goes once the question is over", async () => {
+    const { id, message } = await waits("two belts", ON_AND_ON);
+    await runs.stop(lift(), id);
+    await over();
+    await ask(ON_AND_ON);
+    // As a new message is.
+    await expect(runs.start(held, "hello", undefined, { chat: id, find: false })).rejects.toThrow(AiRunBusyError);
+    await expect(runs.sendNow(held, id, [message.id])).rejects.toThrow(AiRunBusyError);
+    await staysInLine(message.id);
+
+    asks.stop(lift(), "rev02", ID);
+    await vi.waitFor(() => expect(kept.asks.size).toBe(0), { timeout: 15_000 });
+    vi.stubEnv("FAKE_CLAUDE_SCRIPT", path.join(scratch, "chat.json"));
+    await runs.sendNow(held, id, [message.id]);
+    expect((await events()).findLast(({ type }) => type === "turn")).toMatchObject({ message: "two belts", waited: message.id });
+  });
+
+  it("doesn't start by itself either, when its hold ends, and the chat doesn't count as working for it", async () => {
+    const error = vi.spyOn(console, "error").mockImplementation(() => {});
+    const { id, message } = await waits("two belts", [{ call: "ask_engineer", args: { question: "How far?", options: ["25 mm"] } }]);
+    await runs.line(lift(), id, { do: "hold", ids: [message.id] });
+    const question = await vi.waitFor(async () => {
+      const asked = (await events()).find((event) => event.type === "question");
+      return asked?.type === "question" ? asked.id : Promise.reject(new Error("No question yet."));
+    }, { timeout: 15_000 });
+    await runs.answer(lift(), id, question, "25 mm");
+    await over();
+    await runs.finished(lift());
+    await ask(ON_AND_ON);
+    await runs.line(lift(), id, { do: "let-go", ids: [message.id] });
+    await vi.waitFor(() => expect(error).toHaveBeenCalledWith("Kinemate couldn't send the message that waited:", expect.any(AiRunBusyError)), { timeout: 15_000 });
+    await staysInLine(message.id);
+    error.mockRestore();
+  });
 });

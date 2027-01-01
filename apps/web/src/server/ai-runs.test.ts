@@ -46,7 +46,7 @@ import { endLine, fakeClaude, makeLine } from "./run-test-line";
 // CI machines, that takes seconds, more than the usual 5 s limit.
 vi.setConfig({ testTimeout: 20_000 });
 
-type Step = { say?: string; call?: string; args?: object; permission?: string; hang?: true; writes?: string; pieces?: number; every?: number };
+type Step = { say?: string; crash?: string; call?: string; args?: object; permission?: string; hang?: true; writes?: string; pieces?: number; every?: number };
 
 let scratch: string;
 let root: string;
@@ -85,14 +85,16 @@ async function start(steps: Step[], hint = "", turn?: Parameters<Runs["start"]>[
   return runs.start(held, hint, undefined, turn);
 }
 
-/** What each run started from, from the stand-in's record: its first message, the session it resumed and its folder. */
+/** What every first message starts with: the turn's own code, by which Kinora knows what the engineer writes while she works. */
+const CODE = /^This turn's code: \[[0-9a-f]{12}\]\n\n/;
+/** What each run started from, from the stand-in's record: its first message after that code, the session it resumed and its folder. */
 const records = async (record: string): Promise<{ prompt: string; resume: string | null; cwd: string }[]> =>
   (await readFile(record, "utf8"))
     .trim()
     .split("\n")
     .flatMap((line) => {
       const started = JSON.parse(line) as { prompt?: string; resume: string | null; cwd: string };
-      return started.prompt === undefined ? [] : [{ prompt: started.prompt, resume: started.resume, cwd: started.cwd }];
+      return started.prompt === undefined ? [] : [{ prompt: started.prompt.replace(CODE, ""), resume: started.resume, cwd: started.cwd }];
     });
 /** The first message each run got. */
 const prompts = async (record: string): Promise<string[]> => (await records(record)).map((started) => started.prompt);
@@ -421,7 +423,7 @@ describe("AI runs", () => {
     await importStep(held, { name: "unit-2.stp", body: Readable.from([Buffer.from("ISO-10303-21;\r\n/* 2 */\r\nEND-ISO-10303-21;\r\n")]) });
 
     await expect(start([])).rejects.toBeInstanceOf(PartListMissingError);
-    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0, waiting: [] });
     expect(await runFolders()).toEqual([]);
   });
 
@@ -455,7 +457,7 @@ describe("AI runs", () => {
     const failedAt = Date.now();
     fail();
     await starting;
-    expect(await waiting).toEqual({ run: null, events: [], next: 0 });
+    expect(await waiting).toEqual({ run: null, events: [], next: 0, waiting: [] });
     expect(Date.now() - failedAt).toBeLessThan(2_000);
   });
 
@@ -684,16 +686,6 @@ describe("chats with more than one turn", () => {
       expect((await ask("and now?", id)).asked).toMatch(/^The timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 20 mm/);
     });
 
-    it("goes whole after a turn you stopped, whose words the session may not hold", async () => {
-      const { id } = await ask("what moves?");
-      const { id: going } = await start([{ say: "Looking" }, { hang: true }], "wait", { find: false, chat: id });
-      await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events).slice(-2)).toContain("text"), { timeout: 10_000 });
-      runs.stop(infeed(), going);
-      await follow();
-      await settled();
-      expect((await ask("go on", id)).asked).toMatch(whole);
-    });
-
     it("goes whole while a draft waits beside it, as the cycle tool gives only the draft then", async () => {
       const { id } = await ask("slower", undefined, [{ call: "submit_proposal", args: { proposal: { ...PROPOSAL, cycle: [{ ...PROPOSAL.cycle[0]!, time: 0.9 }] } } }]);
       for (const message of ["which is faster?", "sure?"]) {
@@ -701,6 +693,96 @@ describe("chats with more than one turn", () => {
         expect(asked).toMatch(whole);
         expect(asked).toContain("Your newest draft, proposal p002, not accepted yet");
       }
+    });
+  });
+
+  describe("the first turn after one that was cut off", () => {
+    const whole = /\n\nThe timeline now \(motion\.json[^\n]*\n- s1: Stopper \(stop1\) moves/;
+    const stopped = /^The engineer stopped your last turn before it was done\. What you had not handed in by then is gone, .+ The timeline now, below, is the true state, /;
+    /** Slower, and back down, in one change. */
+    const twoSteps = { call: "change_steps", args: { changes: [{ step: "s1", time: 0.9, why: "It is slow." }], add: [{ id: "s2", do: "move", group: "stop1", to: 0, start: { after: "s1" }, time: 0.5, why: "Lets it go." }] } };
+    let record: string;
+    beforeEach(() => {
+      record = path.join(scratch, "runs.jsonl");
+      vi.stubEnv("FAKE_CLAUDE_RUN_RECORD", record);
+    });
+    /** Sends a message that plays `steps`, in the chat `chat` when there is one, to its end. Gives the chat, what the run was told and what happened. */
+    const turn = async (steps: Step[], chat?: string, onEvent?: Parameters<typeof follow>[0]) => {
+      const { id } = await start(steps, "slower", { find: false, ...(chat && { chat }) });
+      const events = await follow(onEvent);
+      await settled();
+      return { id, told: (await prompts(record)).at(-1)!, events: events.slice(events.findLastIndex((event) => event.type === "turn")) };
+    };
+    const stepsNow = async () => (await readMotion(root, "infeed"))!.steps.map(({ id, time }) => [id, time]);
+
+    it("is told so once, by how it ended, with the whole timeline", async () => {
+      await savedMotion();
+      const { id } = await turn([{ say: "Yes." }]);
+      await start([{ say: "Looking" }, { hang: true }], "slower", { find: false, chat: id });
+      await vi.waitFor(async () => expect(kinds((await runs.news(infeed())).events).slice(-2)).toContain("text"), { timeout: 10_000 });
+      runs.stop(infeed(), id);
+      await follow();
+      await settled();
+      const after = await turn([{ crash: "It broke." }], id);
+      expect(after.told).toMatch(stopped);
+      expect(after.told).toMatch(whole);
+      expect(after.events.at(-1)).toMatchObject({ type: "end", end: "failed" });
+
+      const again = await turn([{ say: "Yes." }], id);
+      expect(again.told).toMatch(/^Your last turn was cut off before it was done, /);
+      expect(again.told).toMatch(whole);
+      // That one was done, so nothing is said any more, and the timeline it told still stands.
+      expect((await turn([{ say: "Yes." }], id)).told).toMatch(/^The timeline now: exactly the one you were last given/);
+
+      // Kinemate closes in the middle of the work and starts again.
+      await start([{ say: "Looking" }, { hang: true }], "slower", { find: false, chat: id });
+      await settled();
+      runs = helper();
+      expect((await turn([{ say: "Yes." }], id)).told).toMatch(/^Your last turn was cut off /);
+    });
+
+    it("has a change whole when it went in just before the stop, though Kinora never heard so", async () => {
+      await savedMotion();
+      await saveSettings({ askBeforeChange: false });
+      let stops = true;
+      runs = helper({
+        inTurn: async (_, work) => {
+          const done = await work();
+          const { run } = await runs.news(infeed());
+          if (stops) runs.stop(infeed(), run!.id);
+          return done;
+        },
+      });
+      const { id, events } = await turn([twoSteps, { say: "Done." }]);
+      expect(events.find((event) => event.type === "end")).toMatchObject({ end: "stopped" });
+      expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "applied" });
+      expect(await stepsNow()).toEqual([["s1", 0.9], ["s2", 0.5]]);
+      stops = false;
+      const { told } = await turn([{ say: "Yes." }], id);
+      expect(told).toMatch(stopped);
+      expect(told).toMatch(/\n- s1: Stopper \(stop1\) moves [^\n]*0\.9 s[^\n]*\n- s2: Stopper \(stop1\) moves/);
+    });
+
+    it("has nothing of a change that waited for you, and the timeline whole though it is the one she knew", async () => {
+      await savedMotion();
+      const { id } = await turn([{ say: "Yes." }]);
+      const { events } = await turn([twoSteps, { say: "Done." }], id, (event, run) => event.type === "change" && runs.stop(infeed(), run));
+      expect(events.find((event) => event.type === "change-end")).toMatchObject({ result: "no-answer" });
+      expect(await stepsNow()).toEqual([["s1", 0.3]]);
+      const { told } = await turn([{ say: "Yes." }], id);
+      expect(told).toMatch(stopped);
+      expect(told).toMatch(whole);
+      expect(told).not.toContain("- s2:");
+    });
+
+    it("has none of the parts of a long proposal, and can't hand them in any more", async () => {
+      const part = { call: "submit_proposal", args: { proposal: PROPOSAL, more: true } };
+      const { id } = await turn([part, { say: "The first part is in." }, { hang: true }], undefined, (event, run) => event.type === "text" && runs.stop(infeed(), run));
+      expect(await listProposals(root, "infeed")).toEqual([]);
+      const { told, events } = await turn([{ call: "submit_proposal" }], id);
+      expect(told).toMatch(/^The engineer stopped .+ also the parts of a long proposal .+ Nothing is on the timeline yet, and what the engineer writes now counts more/);
+      expect(events.find((event) => event.type === "tool-end")).toMatchObject({ failed: true, why: expect.stringContaining("There is nothing to hand in.") });
+      expect(await listProposals(root, "infeed")).toEqual([]);
     });
   });
 
@@ -740,7 +822,7 @@ describe("chats with more than one turn", () => {
     await settled();
 
     const [firstAsked, asked] = await prompts(record);
-    expect(firstAsked).toBe("Find what moves in this machine.");
+    expect(firstAsked).toBe("Now: Find what moves in this machine.");
     expect(asked).toMatch(/^The timeline now: nothing accepted yet, so it plays your draft from proposal p001: [^\n]*\n- s1: Stopper \(stop1\) moves from 0 to 25 mm/);
     expect(asked).toContain("\n\nWhat moves in this machine, from the module's newest saved proposal p001: ");
     expect(asked).not.toContain("The chat so far:");
@@ -865,7 +947,7 @@ describe("chats with more than one turn", () => {
     expect(forgotten).toEqual([[sessionIn(events), path.join(chatsFolder(), id)]]);
     expect(await readdir(chatsFolder())).toEqual([]);
     expect(await listChats(workspace, "infeed")).toEqual([]);
-    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0, waiting: [] });
   });
 
   it("lets a chat be deleted or go on, never both at once", async () => {
@@ -1360,6 +1442,6 @@ describe("AI runs and the builder lock", () => {
     expect(await listChats(workspace, "infeed")).toEqual([]);
     expect(await readdir(chatsFolder())).toEqual([]);
     await addModule(root, "Infeed");
-    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0 });
+    expect(await runs.news(infeed())).toEqual({ run: null, events: [], next: 0, waiting: [] });
   });
 });

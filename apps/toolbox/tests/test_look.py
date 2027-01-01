@@ -176,9 +176,8 @@ def test_starts_as_claude_code_starts_it(conveyor: tuple[Path, dict[str, Any]]) 
     command = StdioServerParameters(
         command=sys.executable, args=["-m", "kinemate_toolbox", str(conveyor[0])]
     )
-    result = call(command, "overview")
-    assert not result.is_error
-    assert result.structured_content["counts"]["parts"] == conveyor[1]["counts"]["leafInstances"]
+    overview = answer(command, "overview")
+    assert overview["counts"]["parts"] == conveyor[1]["counts"]["leafInstances"]
 
 
 def test_on_the_line_a_hollow_square_column_is_not_round_but_a_sensor_is(

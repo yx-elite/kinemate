@@ -109,6 +109,7 @@ export const ai = {
     // `module` is the name of a part of the machine someone builds, such as "Infeed".
     busy: "{{agent}} is already working on {{module}}. Wait until it is done, or stop it first.",
     stillWorking: "{{agent}} is still working in this chat. Stop it first, then delete the chat.",
+    messageRead: "{{agent}} has already read this message.",
     runEnded: "This run has ended.",
     ended: "This chat has ended.",
     startNew: "This chat has ended. Start a new one.",

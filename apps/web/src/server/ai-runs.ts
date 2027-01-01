@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, cyclesText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRecording, recordedTurn, type RecordedRun, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, cutText, cyclesText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRecording, recordedTurn, type RecordedRun, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import { recordingOf } from "@kinemate/library";
 import {
@@ -22,6 +22,7 @@ import {
   FIRST_CYCLE,
   forCycle,
   type KinoraSigns,
+  type LineChange,
   type MotionFile,
   newestFor,
   NO_COST,
@@ -49,6 +50,8 @@ import {
   undoChanges,
   USAGE_ASKED_LENGTH,
   type UsageLine,
+  type WaitingMessage,
+  waitingLine,
 } from "@kinemate/schema";
 import {
   aboutModuleNow,
@@ -98,6 +101,7 @@ import { checkpointOf, lookAtRewind, type Rewind, rewindMachine, rewindText, sha
 import { type AsksKept, keptAsks, newsOrTimeout, stopAnswered, stopAsk, wakeAll } from "./ai-running";
 import { looked, type Place, signsOf } from "./kinora-signs";
 import { type ModuleRef, moduleKey } from "./module-ref";
+import { change as changeMessage, hold, join, letGo, type LineMemory, nextTurn, noMemory, pause, pausedLine, putInOrder, sendNow, sendOn, textOf, turnEnded, waitingNow, wasRead } from "./waiting-line";
 import { lineOf, readTours, saveTours, tourNow } from "./tour-line";
 import { hidesAfter } from "@/lib/film-hiding";
 import { madeTour, shotsBefore, tourOfChange } from "@/lib/kinora-shots";
@@ -196,7 +200,9 @@ type Pointed = { steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] 
 /** `line` is the showcase tour that was open as you sent the message, as the page showed it: the chat doesn't keep it. */
 /** `recording` is the recorded run the turn plays, in place of the AI. */
 /** `cycle` is the one it is about: what Kinora reads, changes and hands in. */
-type Turn = { message: string; find: boolean; choice: Choice; cycle: string; line?: SentLine; recording?: Recording } & Pointed;
+/** `screen` is the language of your screen as you sent it, for Kinora. */
+/** `id` is the message's own, when the page gave it one. `waited` are the messages of the waiting line that start it: the first is the turn's own, and the others go along. */
+type Turn = { id?: string; message: string; find: boolean; choice: Choice; cycle: string; line?: SentLine; recording?: Recording; screen?: string; waited?: readonly WaitingMessage[] } & Pointed;
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -224,10 +230,14 @@ type Current = {
   /**
    * Set for a chat you edited a message of: chat `id`'s file still holds the turns after the cut, and Claude
    * Code still keeps its `sessions`, until the run has started. With `from`, this one holds all of them too, for the
-   * Undo of a rewind among them, and its new turn stands in place of turn `from`.
+   * Undo of a rewind among them, and its new turn stands in place of turn `from`. `line` are the messages that waited in it.
    */
-  rewound?: { id: string; sessions: string[]; from?: number };
+  rewound?: { id: string; sessions: string[]; from?: number; line: WaitingMessage[] };
   ended: boolean;
+  /** Its turn ended, and the next one starts in a moment from the messages that wait. Until then it counts as going on. */
+  goesOn?: boolean;
+  /** What this helper knows of the messages that wait, the same for every turn (see `waiting-line.ts`). */
+  memory: LineMemory;
   /** Kinora writes motion to hand in now, which can take minutes with no event. */
   writing?: boolean;
   /**
@@ -238,8 +248,12 @@ type Current = {
   run?: Run & Partial<Pick<RecordedRun, "skip">>;
   /** A stop asked for while the run was starting. */
   stopWith?: Parameters<Run["stop"]>[0];
-  /** Adds an event to the chat and its file, while the turn's run is open. */
-  add?: (event: RunEvent) => void;
+  /** Adds an event to the chat and its file, once it has one. Done when it is on the disk. */
+  add?: (event: RunEvent) => Promise<void>;
+  /** Starts the next turn from the messages that wait, in the module's queue, if the chat still `goesOn` then. */
+  goOn?: () => void;
+  /** What goes with the words of a message that waits: the text about what you chose with it, as it is now. */
+  aboutMessage?: (message: WaitingMessage, line: SentLine | undefined) => Promise<{ chosen?: string; line?: SentLine }>;
   /** Answers a change of Kinora's that waits for the engineer: true to accept it. */
   decide?: (change: string, accept: boolean) => void;
   /** Writes what the tool box knows of the cycle and the tour, as they are now, into the run folder. */
@@ -295,10 +309,12 @@ export function createRuns({
   const ofModule = (module: ModuleRef) => kept.chats.get(moduleKey(module));
   /** The questions of the compare page about the module. */
   const asksOf = (module: ModuleRef) => [...asks.asks].filter((ask) => ask.key === moduleKey(module));
-  /** What Kinora works on in the module: its chat's turn or a question of the compare page. A question that has its answer only writes down what it cost. */
+  /** The question of the compare page Kinora works on in the module. One that has its answer only writes down what it cost. */
+  const askGoingOn = (module: ModuleRef) => asksOf(module).find((ask) => !ask.reply);
+  /** What Kinora works on in the module: its chat's turn or a question of the compare page. */
   const goingOn = (module: ModuleRef) => {
     const chat = ofModule(module);
-    return chat && !chat.ended ? chat : asksOf(module).find((ask) => !ask.reply);
+    return chat && busy(chat) ? chat : askGoingOn(module);
   };
   /** Chats being deleted now: none of them is read back or goes on, so a delete never takes files a turn uses. */
   const deleting = new Set<string>();
@@ -313,11 +329,21 @@ export function createRuns({
     if (!chat) return;
     const failed = unfinishedRewind(chat.events, await switchMark(module.root, module.moduleId));
     const key = moduleKey(module);
-    if (kept.chats.get(key)?.ended === false || deleting.has(chat.head.id)) return;
-    if (failed) chat.events.push(failed);
-    kept.chats.set(key, fromFile(key, chat));
+    const now = kept.chats.get(key);
+    if ((now && busy(now)) || deleting.has(chat.head.id)) return;
+    const current = fromFile(key, chat);
+    kept.chats.set(key, current);
+    const file = continueChat(chat.head.workspace.id, module.moduleId, chat.head.id);
+    current.add = async (event) => {
+      const timed = { ...event, at: event.at ?? Math.round((clock() - Date.parse(current.startedAt)) / 100) / 10 };
+      current.events.push(timed);
+      wake();
+      await file.add(timed).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+    };
     // Said in the file too, before another switch hides that this one never came.
-    if (failed) await continueChat(chat.head.workspace.id, module.moduleId, chat.head.id).add(failed).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+    if (failed) await current.add(failed);
+    // Kinemate closed while they waited: nothing goes by itself after a restart.
+    await pause(current);
   }
 
   /** The module's run that goes on, with run id `id`. Fails with `AiRunNotFoundError` otherwise. */
@@ -331,14 +357,36 @@ export function createRuns({
   async function chatHere(module: ModuleRef, id: string): Promise<Current> {
     if (!ofModule(module)) await readBack(module, id);
     const current = ofModule(module);
-    if (current?.id !== id) throw new AiRunNotFoundError(say("ai.chat.ended"));
+    // One that is being deleted gets nothing more written into its file.
+    if (current?.id !== id || deleting.has(id)) throw new AiRunNotFoundError(say("ai.chat.ended"));
     return current;
   }
 
-  function stopCurrent(current: Current | undefined, end: NonNullable<Current["stopWith"]>) {
-    if (!current || current.ended) return;
-    if (current.run) current.run.stop(end);
+  /** Ends the chat's turn, and with it what would go on by itself after one. Gives when the line says so on the disk. */
+  async function stopCurrent(current: Current | undefined, end: NonNullable<Current["stopWith"]>): Promise<void> {
+    if (!current) return;
+    if (current.ended) await pause(current);
+    else if (current.run) current.run.stop(end);
     else current.stopWith = end;
+  }
+
+  /** Starts the next turn from the messages that wait in the chat (`nextTurn`), for the module's builder. */
+  async function startWaiting(held: HeldLock, current: Current): Promise<void> {
+    const waited = nextTurn(current);
+    const [first] = waited;
+    if (!first) {
+      // You took it out, or hold it.
+      current.goesOn = undefined;
+      return wake();
+    }
+    const { message, find, cycle, model, effort, ask, steps, shots, refs } = first;
+    try {
+      await start(held, message, { model, effort, ask }, { chat: current.id, find, cycle, steps, shots, refs, line: current.memory.about.get(first.id)?.line, screen: current.turn.screen, waited });
+    } catch (error) {
+      // Refused, such as while she answers a question of the compare page: they stay in the line, and nothing tries again by itself.
+      if (ofModule(held) === current) await pause(current);
+      throw error;
+    }
   }
 
   /**
@@ -353,36 +401,54 @@ export function createRuns({
    * does with the `shots` of the tour. `refs` are the parts and groups you pointed at, each with its number
    * in the chat. `cycle` is the one of the module's cycles that was open, which all of the turn is about, or the main one without it.
    * `line` is the tour as the page shows it. `recorded` plays the recorded run of the sample the guide
-   * goes on with, and asks no AI.
+   * goes on with, and asks no AI. While Kinora works in `chat`, the message joins the line that waits for her instead. `id` is the one the page
+   * gave the message, so it knows it again wherever it ends up. `waited` are
+   * the messages of that line this turn starts from, in place of a new one.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, recorded, cycle, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine; recorded?: boolean; cycle?: string } & Pointed = {}): Promise<{ id: string }> {
+  async function start(
+    held: HeldLock,
+    message: string,
+    choice: Choice = DEFAULT_RUN_CHOICE,
+    // The screen is read before anything is awaited: another window, in another language, may ask for a page meanwhile.
+    { id, chat, find = true, from, line, recorded, cycle, screen = screenNow(), waited, ...pointed }: { id?: string; chat?: string; find?: boolean; from?: number; line?: SentLine; recorded?: boolean; cycle?: string; screen?: string; waited?: readonly WaitingMessage[] } & Pointed = {},
+  ): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
-    // Read before anything is awaited: another window, in another language, may ask for a page meanwhile.
-    const screen = screenNow();
     const key = moduleKey(held);
+    const chosen = Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed;
+    const works = kept.chats.get(key);
+    if (works?.aboutMessage && works.id === chat && busy(works) && from === undefined && !recorded && !waited) {
+      const about = works.aboutMessage;
+      await join(works, { id, message, find, cycle: await cycleHere(held, cycle), ...choice, ...chosen }, (waiting) => about(waiting, line));
+      return { id: works.id };
+    }
     if (chat !== undefined && kept.chats.get(key)?.id !== chat) await readBack(held, chat);
     // Checked with no wait before the chat is taken below, so a delete that started first wins.
     if (chat !== undefined && deleting.has(chat)) throw new AiRunNotFoundError(say("ai.chat.startNew"));
     const previous = kept.chats.get(key);
-    const going = goingOn(held);
     const shown = previous && chat !== undefined && previous.id === chat ? shownEvents(previous.events) : [];
     // A message that isn't in the chat is refused before anything stops.
     const cut = shown.length > 0 && from !== undefined ? cutOf(shown, from) : undefined;
-    if (going) {
-      if (cut === undefined || going !== previous || !going.run) throw new AiRunBusyError(going.moduleName);
-      going.run.stop("stopped");
+    // Never waits for a question of the compare page: this start holds the module's queue, where its Stop would stand behind it.
+    const question = askGoingOn(held);
+    if (question) throw new AiRunBusyError(question.moduleName);
+    // The chat's own next turn starts while the chat still counts as going on.
+    if (previous && busy(previous) && !(waited && previous.ended)) {
+      if (cut === undefined || !previous.run) throw new AiRunBusyError(previous.moduleName);
+      if (!previous.ended) previous.run.stop("stopped");
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError(say("ai.chat.startNew"));
     const questions = asksOf(held);
     stopAnswered(questions);
     const before = [previous, ...questions];
-    const turn: Turn = { message, find, choice, cycle: cycle ?? FIRST_CYCLE, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
-    const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
+    // What would have started by itself doesn't any more.
+    if (previous) previous.goesOn = undefined;
+    const turn: Turn = { id: waited ? waited[0].id : id, message, find, choice, cycle: cycle ?? FIRST_CYCLE, ...(line && { line }), ...(screen && { screen }), ...(waited && { waited }), ...chosen };
+    const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false, memory: noMemory() });
     const current: Current =
       previous && cut !== undefined
         ? rewound(previous, shown, cut, from!, turn)
         : previous && chat !== undefined
-          ? { ...previous, turn, ended: false, seen: undefined, rewound: undefined, run: undefined, stopWith: undefined, finished: undefined, add: undefined, decide: undefined, refreshFacts: undefined, told: undefined }
+          ? { ...previous, turn, ended: false, goesOn: undefined, seen: undefined, rewound: undefined, run: undefined, stopWith: undefined, finished: undefined, decide: undefined, refreshFacts: undefined, told: undefined }
           : fresh();
     // Taken at once, before anything is awaited, so a second start at the same moment is refused.
     kept.chats.set(key, current);
@@ -394,21 +460,30 @@ export function createRuns({
       current.moduleName = inputs.module.name;
       current.place = { workspace: inputs.workspace.id, module: inputs.module.id };
       current.moduleMadeAt = inputs.moduleMadeAt;
+      // The module's run before this one may still write its last, which counts in what Kinora is told.
+      await Promise.all(before.map((run) => run?.finished));
       turn.cycle = await cycleHere(held, cycle);
       // The part list places what the machine carries, so the timeline and the check can say where each thing is.
       const parts = (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts;
       // After an edit, and after Rewind everything, a new session starts: the old one remembers the turns that went.
       const session = current.rewound ? undefined : sessionOf(rememberedEvents(current.events));
       const { sameTimeline, ...known } = await whatIsKnown(held, current, parts, previous?.told?.session === session?.id ? previous?.told?.timeline : undefined);
+      current.aboutMessage = async (waiting, line) => {
+        const at = waiting.cycle ?? FIRST_CYCLE;
+        const chosen = await chosenWith(held, { ...waiting, cycle: at, line }, await playing(held, at), parts, [...refsIn(shownEvents(current.events)), ...waitingLine(current.events).flatMap(({ refs }) => refs ?? [])]);
+        return { ...(chosen && { chosen }), ...(line && { line }) };
+      };
+      // The machine may have changed since they were written, or Kinemate started again.
+      for (const waiting of waitingLine(current.events)) current.memory.about.set(waiting.id, await current.aboutMessage(waiting, current.memory.about.get(waiting.id)?.line));
       if (recorded) turn.recording = await guideRecording(inputs.sha256);
       const how = turn.recording ? RECORDED : await setup();
       // No model picked: Kinemate's usual one on Claude, and the program's own default on another AI.
       turn.choice = { ...choice, model: turn.recording?.model ?? choice.model ?? defaultModelOf(how.connection.kind) };
-      // The module's run before this one may still write its last.
-      await Promise.all(before.map((run) => run?.finished));
-      folder = (await makeRunFolder({ ...inputs, cycle: turn.cycle, answerWithin: limits.answerWithin })).folder;
-      const fresh = turnMessage({ ...turn, screen, ...known });
-      const resumed = session && { message: turnMessage({ ...turn, screen, ...known, ...(sameTimeline && { timeline: SAME_TIMELINE }), earlier: undefined }), resume: session.id, before: session.total, fresh };
+      const made = await makeRunFolder({ ...inputs, cycle: turn.cycle, answerWithin: limits.answerWithin });
+      folder = made.folder;
+      const sent = { ...turn, ...known, mark: made.request.mark, then: waited?.slice(1).map((message) => textOf(current, message)) };
+      const fresh = turnMessage(sent);
+      const resumed = session && { message: turnMessage({ ...sent, ...(sameTimeline && { timeline: SAME_TIMELINE }), earlier: undefined }), resume: session.id, before: session.total, fresh };
       await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) }, known.timeline);
     } catch (error) {
       if (!current.run) {
@@ -421,6 +496,8 @@ export function createRuns({
         else kept.chats.delete(key);
         wake();
         if (folder) await removeRunFolder(folder);
+        // Nothing tries a second time by itself.
+        if (previous?.ended) await pause(previous);
       }
       throw error;
     }
@@ -429,14 +506,14 @@ export function createRuns({
   }
 
   /**
-   * What the run is told before your message: the timeline as it is now, the chat so far, for a
+   * What the run is told before your message: that the turn before was cut off, the timeline as it is now, the chat so far, for a
    * run that can't resume the chat's session, and the module's newest saved proposal when the chat
    * doesn't hold it, the steps you chose, as the timeline plays them, the shots you chose, as the camera's
    * row has them, and the things you pointed at, by their numbers. A file that can't be read is left out: the chat still goes on.
    * `sameTimeline` says that the timeline is still the one the session was `told` last. Never while a draft waits
    * beside the accepted motion: the `cycle` tool gives only the draft then, so Kinora couldn't read both again.
    */
-  async function whatIsKnown(held: HeldLock, current: Current, parts: PartBoxes | undefined, told: string | undefined): Promise<{ sameTimeline: boolean; earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
+  async function whatIsKnown(held: HeldLock, current: Current, parts: PartBoxes | undefined, told: string | undefined): Promise<{ sameTimeline: boolean; earlier?: string; saved?: string; cut?: string; timeline?: string; chosen?: string }> {
     const { cycle } = current.turn;
     const [listed, file] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readCycles(held.root, held.moduleId).catch(() => null)]);
     const motion = (file && cycleOf(file, cycle)) ?? null;
@@ -448,15 +525,14 @@ export function createRuns({
     // After a restore, what moves is what the version was made from, not what came later.
     const moves = listed.find((file) => cycleOfProposal(file) === cycle && (!file.past || file.id === motion?.fromProposal));
     const timeline = [cyclesText(file, cycle), timelineNow(motion, newest, parts)].filter(Boolean).join("\n\n") || undefined;
-    const ids = current.turn.steps?.map((step) => step.id) ?? [];
     const draft = draftOf(motion, newest);
     const drafted = draft ?? motion;
-    const earlierRefs = events.flatMap((event) => (event.type === "turn" ? (event.refs ?? []) : []));
-    const tour = current.turn.shots && (await tourNow(held, cycle, drafted, current.turn.line).catch(() => undefined));
-    const shots = tour && chosenShotsText(lineOf(tour, current.turn.line), current.turn.shots!.map(({ shot }) => shot));
-    const chosen = [rewindText(current.events), chosenText(drafted, ids), shots, chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
+    const chosen = [rewindText(current.events), await chosenWith(held, current.turn, drafted, parts, refsIn(events))].filter(Boolean).join("\n\n");
+    const last = events.findLast((event) => event.type === "turn" || event.type === "end");
+    const cut = last && cutText(last.type === "end" ? last.end : undefined, timeline !== undefined);
     return {
       sameTimeline: timeline !== undefined && timeline === told && !(motion && draft),
+      ...(cut && { cut }),
       ...(timeline && { timeline }),
       ...(chosen && { chosen }),
       ...(events.length > 0 && { earlier: chatSoFar(turnsOf(events, { message: current.hint, find: current.find }), proposals) }),
@@ -474,8 +550,10 @@ export function createRuns({
     const whole = previous.events.some((event) => event.type === "rewound");
     // The kept turns go without the old session, so no later turn resumes what was cut.
     const events = (whole ? previous.events : shown.slice(0, cut)).filter((event) => event.type !== "session");
+    // What waits belongs to no turn, so it stays too.
+    const line = waitingLine(previous.events);
     const first = cut === 0 && !whole ? { hint: turn.message, find: turn.find, startedAt: new Date(clock()).toISOString() } : { hint: previous.hint, find: previous.find, startedAt: previous.startedAt };
-    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, ...first, turn, events, rewound: { id: previous.id, sessions: sessionsOf(previous.events), ...(whole && { from }) }, ended: false };
+    return { id: randomUUID(), key: previous.key, moduleName: previous.moduleName, ...first, turn, events, rewound: { id: previous.id, sessions: sessionsOf(previous.events), ...(whole && { from }), line }, ended: false, memory: noMemory() };
   }
 
   /**
@@ -518,7 +596,7 @@ export function createRuns({
   async function begin(current: Current, held: HeldLock, inputs: RunInputs, how: Setup, folder: string, parts: PartBoxes | undefined, told: Pick<RunSettings, "message" | "work" | "resume" | "before" | "fresh">, timeline: string | undefined) {
     const startedAt = clock();
     const chatStartedAt = Date.parse(current.startedAt);
-    const { choice, recording } = current.turn;
+    const { choice, recording, waited } = current.turn;
     const chat = await openChat(current, inputs, how);
     /** The chat file's last line on its way: the run has finished only once it landed. */
     let chatSaved = Promise.resolve();
@@ -573,18 +651,19 @@ export function createRuns({
     const applying = new Set<Promise<unknown>>();
     // Kinora's changes that wait for the engineer's Accept or Reject, by id: true accepts, false rejects, null is no answer.
     const waits = new Map<string, (accept: boolean | null) => void>();
-    const onEvent = (happened: RunEvent) => {
+    const onEvent = (happened: RunEvent): Promise<void> => {
       // A run that ends while a change waits leaves it unmade: its card says so before the end shows.
       if (happened.type === "end") {
         for (const [id, resolve] of waits) {
           waits.delete(id);
-          onEvent({ type: "change-end", id, result: "no-answer" });
+          void onEvent({ type: "change-end", id, result: "no-answer" });
           resolve(null);
         }
       }
       const event = { ...happened, at: Math.round((clock() - chatStartedAt) / 100) / 10 };
       current.events.push(event);
-      chatSaved = chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+      const saved = chat.add(event).catch((error: unknown) => console.error("Kinemate couldn't add to the chat file:", error));
+      chatSaved = saved;
       if (event.type === "cost") cost = costOf(event);
       if (event.type === "limit") {
         limit = { window: event.window, used: event.used, resetsAt: event.resetsAt, status: event.status };
@@ -602,8 +681,10 @@ export function createRuns({
         const session = event.end === "done" ? sessionOf(rememberedEvents(current.events)) : undefined;
         current.told = session && { session: session.id, timeline };
         if (event.log) console.error(`A run of Kinora's failed: ${event.message}\n${event.log.join("\n")}`);
+        turnEnded(current, event.end);
       }
       wake();
+      return saved;
     };
 
     const onWriting = (writing: boolean) => {
@@ -631,7 +712,7 @@ export function createRuns({
         return id;
       } catch (error) {
         if (!(error instanceof LockLostError || error instanceof NewerModuleError)) throw error;
-        stopCurrent(current, "lock-lost");
+        void stopCurrent(current, "lock-lost");
         return undefined;
       }
     };
@@ -648,6 +729,12 @@ export function createRuns({
         });
       });
     current.add = onEvent;
+    current.goOn = () => {
+      const next = async () => {
+        if (current.goesOn && ofModule(held) === current) await startWaiting(held, current);
+      };
+      void inTurn(held, next).catch((error: unknown) => console.error("Kinemate couldn't send the message that waited:", error));
+    };
     current.decide = (id, accept) => {
       const resolve = waits.get(id);
       if (!resolve) throw new AiRunNotFoundError(say("ai.chat.answeredAlready"));
@@ -686,7 +773,7 @@ export function createRuns({
         return { answer: CHANGE_ACCEPTED, ...(!done.shots && facts && { check: facts.check }) };
       } catch (error) {
         if (error instanceof LockLostError || error instanceof NewerModuleError) {
-          stopCurrent(current, "lock-lost");
+          void stopCurrent(current, "lock-lost");
           return null;
         }
         onEvent({ type: "change-end", id, result: "failed", why: errorText(error).slice(0, 2000) });
@@ -718,15 +805,19 @@ export function createRuns({
 
     // Before the run can change anything. A recorded one plays on a sample's own motion, with nothing to rewind.
     const point = recording ? undefined : await checkpointOf(held, chatRef(inputs, current.id));
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(cycle !== FIRST_CYCLE && { cycle }), ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }), ...(recording && { recorded: recordedTurn(recording) }), ...(point && { point }), ...(current.rewound?.from !== undefined && { from: current.rewound.from }) });
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(cycle !== FIRST_CYCLE && { cycle }), ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }), ...(recording && { recorded: recordedTurn(recording) }), ...(point && { point }), ...(current.rewound?.from !== undefined && { from: current.rewound.from }), ...(current.turn.id && { waited: current.turn.id }) });
+    if (current.rewound && current.rewound.line.length > 0) onEvent({ type: "waiting", messages: pausedLine(current.rewound.line) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
       // run costs about $0.30, and $0.85 on a big real file. A Claude plan has its own limits, so its runs have none.
       const { spendingLimitUsd, spendingLimitOn } = await loadSettings();
       const limit = capabilitiesOf(how.connection).paysPerRun && spendingLimitOn ? { spendingLimitUsd } : {};
-      const settings: RunSettings = { python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onWriting, onProposal, onChange };
+      const settings: RunSettings = { python: how.python, ...limit, quietLimitMs: limits.quietLimitMs, folder, ...told, ...choice, model: choice.model ?? "", onEvent, onWriting, onProposal, onChange, onRead: (id) => wasRead(current, id) };
       current.run = await (recording ? startRecording(recording, settings) : launch(settings, how.connection));
+      // They went along in the turn's first message.
+      for (const { id } of waited?.slice(1) ?? []) wasRead(current, id);
+      sendOn(current);
     } catch (error) {
       onEvent({ type: "end", end: "failed", message: errorText(error), seconds: seconds(), ...cost });
       if (!recording) await addUsage(usage("failed"));
@@ -738,7 +829,7 @@ export function createRuns({
     const lockCheck = setInterval(() => {
       // Only a lock that is surely lost ends the run. While the drive is away or gives an error, the next check asks again.
       void lockStanding(held).then(
-        (standing) => standing === "lost" && stopCurrent(current, "lock-lost"),
+        (standing) => standing === "lost" && void stopCurrent(current, "lock-lost"),
         () => undefined,
       );
     }, lockCheckEvery);
@@ -772,10 +863,10 @@ export function createRuns({
     /**
      * The module's run and its events after number `after`. With `waitMs`, when the page already
      * knows everything, also the end, it waits up to that long for news, so a page never asks again
-     * and again. `run` is the run the page knows: for another one, its events come from the first. `writing` is
-     * whether the page shows that Kinora writes motion: a change of that is news too.
+     * and again. `run` is the run the page knows: for another one, its events come from the first. `ended` is whether
+     * the page shows that it ended, and `writing` that Kinora writes motion: a change of one of them is news too.
      */
-    async news(module: ModuleRef, { after = 0, run, writing = false, waitMs = 0 }: { after?: number; run?: string; writing?: boolean; waitMs?: number } = {}): Promise<RunNews> {
+    async news(module: ModuleRef, { after = 0, run, ended, writing = false, waitMs = 0 }: { after?: number; run?: string; ended?: boolean; writing?: boolean; waitMs?: number } = {}): Promise<RunNews> {
       const key = moduleKey(module);
       // Someone may have deleted the module and made another in its folder: then the last chat is about the old one.
       const last = ofModule(module);
@@ -792,19 +883,20 @@ export function createRuns({
       }
       const shown = (): RunNews => {
         const current = ofModule(module);
-        if (!current) return { run: null, events: [], next: 0 };
+        if (!current) return { run: null, events: [], next: 0, waiting: [] };
         const from = run === current.id ? after : 0;
         return {
-          run: { id: current.id, hint: current.hint, startedAt: current.startedAt, ended: current.ended, ...(current.writing && { writing: true }) },
+          run: { id: current.id, hint: current.hint, startedAt: current.startedAt, ended: !busy(current), ...(current.writing && { writing: true }) },
           events: current.events.slice(from),
           next: current.events.length,
+          waiting: waitingNow(current),
         };
       };
       const until = performance.now() + waitMs;
       for (;;) {
         const now = shown();
         const left = until - performance.now();
-        if (left <= 0 || now.events.length > 0 || now.run?.id !== run || !!now.run?.writing !== writing) return now;
+        if (left <= 0 || now.events.length > 0 || now.run?.id !== run || !!now.run?.writing !== writing || (ended !== undefined && now.run?.ended !== ended)) return now;
         // Woken by any module's news: what is new on another one is none here.
         await newsOrTimeout(kept.waiting, left);
       }
@@ -818,7 +910,7 @@ export function createRuns({
     async openChat(module: ModuleRef, id: string): Promise<void> {
       const current = ofModule(module);
       if (current?.id === id) return;
-      if (current && !current.ended) throw new AiRunBusyError(current.moduleName);
+      if (current && busy(current)) throw new AiRunBusyError(current.moduleName);
       await readBack(module, id);
       if (ofModule(module)?.id !== id) throw new ChatNotFoundError();
       wake();
@@ -837,7 +929,7 @@ export function createRuns({
       const current = await chatHere(held, id);
       await rewindMachine(held, { workspaceId, moduleId: held.moduleId, id }, () => current.events, how, {
         stop: async () => {
-          stopCurrent(current, "stopped");
+          await stopCurrent(current, "stopped");
           await current.finished;
         },
         add: (event) => void current.events.push(event),
@@ -909,14 +1001,7 @@ export function createRuns({
       });
       // A run going on gets the cycle and the camera line as they are now, as after the engineer's own change.
       if (!current.ended) await current.refreshFacts?.();
-      const event: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
-      if (current.add) current.add(event);
-      else {
-        const timed = { ...event, at: Math.round((clock() - Date.parse(current.startedAt)) / 100) / 10 };
-        current.events.push(timed);
-        await continueChat(workspaceId, held.moduleId, current.id).add(timed);
-        wake();
-      }
+      await current.add?.({ type: "undone", ids: made.map((found) => found.id) });
       return cycleIn(saved, cycle) ?? EMPTY_MOTION;
     },
 
@@ -924,10 +1009,47 @@ export function createRuns({
     permit: (module: ModuleRef, id: string, permission: string, allow: boolean) => going(module, id).permit(permission, allow),
 
     /** Whether the turn of chat `id` goes on, in any module, so its folder is in use. */
-    goesOn: (id: string) => [...kept.chats.values()].some((chat) => chat.id === id && !chat.ended),
+    goesOn: (id: string) => [...kept.chats.values()].some((chat) => chat.id === id && busy(chat)),
 
-    /** Stops the module's run `id` at once. */
-    stop: (module: ModuleRef, id: string) => going(module, id).stop("stopped"),
+    /** Stops the module's run `id` at once, and with it what would go on by itself after it: the messages that wait are "Not sent yet" then. */
+    stop: (module: ModuleRef, id: string): Promise<void> => {
+      const current = ofModule(module);
+      if (current?.id !== id || (!busy(current) && waitingNow(current).every(({ paused }) => paused))) throw new AiRunNotFoundError();
+      return stopCurrent(current, "stopped");
+    },
+
+    /** Changes the line of messages that wait in the module's chat `id`. Each call is one change of it, made in the module's queue. */
+    line: async (module: ModuleRef, id: string, change: LineChange): Promise<void> => {
+      const current = await chatHere(module, id);
+      const later = () => {
+        const chat = ofModule(module);
+        return chat?.id === id ? chat : undefined;
+      };
+      if (change.do === "hold") await hold(current, change.ids, later);
+      if (change.do === "let-go") letGo(current, change.ids);
+      if (change.do === "order") await putInOrder(current, change.ids);
+      if (change.do === "remove") await changeMessage(current, change.id, () => undefined);
+      if (change.do === "edit") {
+        const { id, message } = change;
+        if (!message.trim() && !waitingNow(current).some((waiting) => waiting.id === id && waiting.find)) throw new EmptyMessageError();
+        await changeMessage(current, id, (waiting) => ({ ...waiting, message }));
+      }
+      wake();
+    },
+
+    /** Sends messages `ids` of those that wait in the module's chat `id` now, for its builder (see `sendNow`). */
+    sendNow: async (held: HeldLock, id: string, ids: readonly string[], waits?: string): Promise<void> => {
+      const current = await chatHere(held, id);
+      const starts = await sendNow(current, ids, waits, {
+        stop: async () => {
+          await stopCurrent(current, "stopped");
+          await current.finished;
+        },
+        skip: (question) => going(held, id).answer(question, null),
+        reject: (change) => current.decide?.(change, false),
+      });
+      if (starts) await startWaiting(held, current);
+    },
 
     /**
      * Deletes chat `id` of the module in workspace `workspaceId` from this computer, with the Claude
@@ -938,7 +1060,7 @@ export function createRuns({
     async deleteChat(module: ModuleRef, workspaceId: string, id: string): Promise<void> {
       const key = moduleKey(module);
       const current = ofModule(module);
-      if (current?.id === id && !current.ended) throw new AiRunGoingError();
+      if (current?.id === id && busy(current)) throw new AiRunGoingError();
       // Taken before anything is awaited: from here no message goes on in this chat.
       deleting.add(id);
       try {
@@ -981,7 +1103,7 @@ export function createRuns({
     /** The cycle of the module Kinora's turn is about while it goes on, else undefined. */
     cycleWorkedOn: (module: ModuleRef): string | undefined => {
       const chat = ofModule(module);
-      return chat && !chat.ended ? chat.turn.cycle : undefined;
+      return chat && busy(chat) ? chat.turn.cycle : undefined;
     },
 
     /** The module's name while Kinora works on it, in its chat or on a question of the compare page, else undefined. */
@@ -1006,20 +1128,36 @@ export function createRuns({
     stopModule(module: ModuleRef, yours = false) {
       const chat = ofModule(module);
       if (chat && yours) chat.seen = true;
-      stopCurrent(chat, "lock-lost");
+      void stopCurrent(chat, "lock-lost");
       for (const ask of asksOf(module)) stopAsk(ask, "lock-lost");
     },
 
     /** Stops every run that goes on, and waits until their usage lines are written. For when the helper quits. */
     async stopAll(): Promise<void> {
-      for (const chat of kept.chats.values()) stopCurrent(chat, "app-closed");
+      const stopped = [...kept.chats.values()].map((chat) => stopCurrent(chat, "app-closed"));
       for (const ask of asks.asks) stopAsk(ask, "app-closed");
-      await Promise.all([...kept.chats.values(), ...asks.asks].map((run) => run.finished));
+      await Promise.all([...stopped, ...[...kept.chats.values(), ...asks.asks].map((run) => run.finished)]);
     },
 
     /** Ends what runs an earlier start of the helper left. Call it once when the helper starts. */
     closeLeftovers: () => closeLeftoverRuns(new Date(clock())),
   };
+}
+
+/** The things you pointed at in a chat's messages so far, in the order you sent them. */
+const refsIn = (events: readonly RunEvent[]): ChosenRef[] => events.flatMap((event) => (event.type === "turn" || event.type === "said" ? (event.refs ?? []) : []));
+
+/** Whether Kinora works in the chat, or goes on in a moment with what waits in it. */
+const busy = ({ ended, goesOn }: Current) => !ended || goesOn === true;
+
+/**
+ * What goes with the words of a message: the steps you chose, as `motion` plays them, the shots, as the camera's row has
+ * them, and the things you pointed at, by their numbers. `earlier` are those of the rest of the chat: a number means one thing in all of it.
+ */
+async function chosenWith(held: HeldLock, { steps, shots, refs, cycle, line }: Pointed & Pick<Turn, "cycle" | "line">, motion: MotionFile | null, parts: PartBoxes | undefined, earlier: readonly ChosenRef[]): Promise<string | undefined> {
+  const tour = shots && (await tourNow(held, cycle, motion, line).catch(() => undefined));
+  const ofShots = tour && chosenShotsText(lineOf(tour, line), shots.map(({ shot }) => shot));
+  return [chosenText(motion, steps?.map(({ id }) => id) ?? []), ofShots, chosenRefsText(earlier, refs ?? [], motion, parts)].filter(Boolean).join("\n\n") || undefined;
 }
 
 /** Chat `id` of the module a run is on. */
@@ -1093,6 +1231,7 @@ function fromFile(key: string, { head, events }: Chat): Current {
     startedAt: head.startedAt,
     events,
     ended: true,
+    memory: noMemory(),
     // From before this start of Kinemate: nothing to tell you of it any more.
     seen: true,
   };

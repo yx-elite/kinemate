@@ -10,13 +10,13 @@ import { cn } from "cn";
 import { toast } from "sonner";
 import { DeleteButton } from "@/components/delete-button";
 import { RenameField } from "@/components/rename-field";
+import { movedIn, ReorderGrip } from "@/components/reorder-grip";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { Keys } from "@/components/keys";
 import { BarCard, CardTop } from "./bar-card";
 import { CARD_FOOT } from "./stage-card";
-import { movedIn, ReorderGrip } from "./reorder-grip";
 
 /** From this many views on, the card can find one by its name. */
 const SEARCH_FROM = 10;

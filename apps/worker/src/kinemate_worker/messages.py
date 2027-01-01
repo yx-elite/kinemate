@@ -10,7 +10,9 @@ from __future__ import annotations
 import json
 import os
 import sys
+import time
 import uuid
+from collections.abc import Callable
 from pathlib import Path
 from typing import Any, TextIO
 
@@ -46,4 +48,16 @@ def write_json(out: Path, data: Any) -> None:
     # A new name each time, so a file already at the temporary name is never written through.
     temp = out.with_name(f"{out.name}.{uuid.uuid4().hex}.tmp")
     temp.write_text(json.dumps(data, ensure_ascii=False), encoding="utf-8")
-    os.replace(temp, out)
+    while_busy(lambda: os.replace(temp, out))
+
+
+def while_busy[T](action: Callable[[], T]) -> T:
+    """Does `action`, and tries again for half a second while the system says "not allowed": Windows
+    holds a file for a moment that a virus scanner or the search reads. As `retryWhileBusy` does in
+    packages/workspace."""
+    for wait in (0.05, 0.1, 0.15, 0.2):
+        try:
+            return action()
+        except PermissionError:
+            time.sleep(wait)
+    return action()

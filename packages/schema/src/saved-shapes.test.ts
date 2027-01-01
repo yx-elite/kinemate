@@ -6,7 +6,7 @@ import * as schema from "./index.ts";
 import { formatsOf, mayStay, OWN_FILES, savedShapes, SHAPES_FOLDER, TEAM_FILES } from "./saved-shapes.ts";
 
 /** What has a `format` and is no saved file: what a run's own folder holds, what is asked of the worker, what an older Kinemate wrote, what a shared page gets, and what comes from the internet. */
-const NOT_SAVED = ["CameraLine", "FirstLookFile", "LibraryList", "OldLookFile", "PiecesFile", "Playback", "Recording", "RunNote", "ToolboxAnswer", "ToolboxChange", "ToolboxReply", "ToolboxRequest"];
+const NOT_SAVED = ["CameraLine", "FirstLookFile", "LibraryList", "OldLookFile", "PiecesFile", "Playback", "Recording", "RunNote", "ToolboxAnswer", "ToolboxChange", "ToolboxMessage", "ToolboxReceipt", "ToolboxReply", "ToolboxRequest"];
 
 const HELP = [
   "The shape of this saved file changed, and its `format` is still the same.",

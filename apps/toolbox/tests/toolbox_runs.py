@@ -69,10 +69,11 @@ def call(server: MCPServer | StdioServerParameters, tool: str, **args: Any) -> A
     return anyio.run(ask)
 
 
-def answer(server: MCPServer, tool: str, **args: Any) -> Any:
+def answer(server: MCPServer | StdioServerParameters, tool: str, **args: Any) -> Any:
+    """What a tool that looks things up answers."""
     result = call(server, tool, **args)
     assert not result.is_error, result.content
-    return result.structured_content
+    return json.loads(result.content[0].text)
 
 
 def error(server: MCPServer, tool: str, **args: Any) -> str:

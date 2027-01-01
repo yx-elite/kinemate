@@ -43,9 +43,11 @@ export function turnStart(events: readonly RunEvent[], turn: number): number | u
  * chat, says that their changes are gone from the machine. What you had undone since the message is back in it. Its line stays
  * while the chat goes on, also when an edited message takes the turns round it away, and its Undo brings back what showed
  * before it, followed by the turns sent since, whose changes are gone. A change from before stays one you can undo.
+ * The line of messages that wait isn't in it, as it is no part of any turn: see `waitingLine`.
  */
-export function shownEvents(events: readonly RunEvent[]): RunEvent[] {
-  if (!events.some((event) => event.type === "rewound")) return [...events];
+export function shownEvents(all: readonly RunEvent[]): RunEvent[] {
+  const events = all.filter((event) => event.type !== "waiting");
+  if (!events.some((event) => event.type === "rewound")) return events;
   /** What showed as each rewind came. */
   const before = new Map<string, RunEvent[]>();
   let shown: RunEvent[] = [];

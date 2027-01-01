@@ -149,7 +149,15 @@ describe("run folders", () => {
       answerWithin: 1800,
       motion: "/m/motion.json",
       proposals: "/m/proposals",
+      mark: expect.stringMatching(/^[0-9a-f]{12}$/),
     });
+  });
+
+  it("has a mark of its own in each run folder, but none for a run that only answers one question", async () => {
+    const inputs = { tree: "t", parts: "p", up: "z", answerWithin: 60 } as const;
+    const [one, other, question] = [await makeRunFolder(inputs), await makeRunFolder(inputs), await makeRunFolder({ ...inputs, asks: "question" })];
+    expect(one.request.mark).not.toBe(other.request.mark);
+    expect(question.request).not.toHaveProperty("mark");
   });
 
   it("ends the runs the app closed in the middle of: the usage line, the end of its chat, and its folder gone", async () => {

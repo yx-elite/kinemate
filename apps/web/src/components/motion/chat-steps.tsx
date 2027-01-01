@@ -120,11 +120,11 @@ function useNow() {
  * What you asked Kinora: one bubble on the right of the chat, and inside it everything starts at
  * the left, as you read it. The steps, the shots and the numbered things it is about come first, then your words.
  */
-export function YouSaid({ message, find, chips }: { message: string; find: boolean; chips?: readonly Chosen[] }) {
+export function YouSaid({ id, message, find, chips }: { /** By which it is known again when it comes from the line of those that waited. */ id?: string; message: string; find: boolean; chips?: readonly Chosen[] }) {
   return (
-    <div className="bubble ml-auto flex max-w-[86%] min-w-0 flex-col items-start gap-1.5 px-2.5 py-2 text-(length:--fs-name) leading-snug">
+    <div data-message={id} className="bubble ml-auto flex max-w-[86%] min-w-0 flex-col items-start gap-1.5 px-2.5 py-2 text-(length:--fs-name) leading-snug">
       {chips && chips.length > 0 && <ChosenChips chips={chips} inBubble />}
-      <p className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
+      <p data-words="" className="max-w-full whitespace-pre-wrap [overflow-wrap:anywhere]">
         <WithRefs text={askedText(message, find)} />
       </p>
     </div>
@@ -180,7 +180,8 @@ function MessageActions({ end, at, children }: { end?: boolean; at?: number; chi
  * What you sent, with Copy, Edit and Rewind to here. Editing turns the bubble into a box with your words: Enter or
  * Send rewinds the chat to this message and sends it again, so the messages after it are gone, and
  * Kinora stops first if it still works. Escape or Cancel puts the bubble back. `edits` keeps the new words
- * under `id`: the box opens again with them when the chat is drawn anew, or when they couldn't be sent.
+ * under `id`: the box opens again with them when the chat is drawn anew, or when they couldn't be sent. One Kinora read in
+ * the middle of a turn can only be copied.
  */
 function YourMessage({ item, at, onEdit, rewind, edits, id }: { item: Extract<ChatItem, { kind: "you" }>; at?: number; rewind?: RewindTo; onEdit?: (item: Extract<ChatItem, { kind: "you" }>, message: string) => void; edits?: Edits; id: string }) {
   const [editing, setEditing] = useState(() => edits?.get(id));
@@ -242,8 +243,8 @@ function YourMessage({ item, at, onEdit, rewind, edits, id }: { item: Extract<Ch
     );
   }
   return (
-    <div className="group/message flex flex-col items-end py-1">
-      <YouSaid message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.shots ?? []), ...(item.refs ?? [])]} />
+    <div className={cn("group/message flex flex-col items-end py-1", item.inTurn && "pt-3")}>
+      <YouSaid id={item.id} message={item.message} find={item.find} chips={[...(item.steps ?? []), ...(item.shots ?? []), ...(item.refs ?? [])]} />
       <MessageActions end at={at}>
         {rewind && item.rewinds !== undefined && <RewindButton turn={item.turn} at={at === undefined ? "" : timeText(new Date(at))} rewind={item.rewinds ? rewind : undefined} className={ACTION} />}
         {onEdit && (
@@ -356,7 +357,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
           case "you":
             return (
               <li key={item.key}>
-                <YourMessage item={item} at={sentAt(item)} onEdit={onEdit} rewind={rewind} edits={edits} id={editKey(chat, item)} />
+                <YourMessage item={item} at={sentAt(item)} onEdit={item.inTurn ? undefined : onEdit} rewind={item.inTurn ? undefined : rewind} edits={edits} id={editKey(chat, item)} />
               </li>
             );
           case "rewound": {

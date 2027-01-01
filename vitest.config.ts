@@ -10,6 +10,7 @@ const PROGRAMS = [
   "apps/desktop/main.test.ts",
   "apps/web/src/server/ai-asks.test.ts",
   "apps/web/src/server/ai-runs.test.ts",
+  "apps/web/src/server/ai-runs-waiting.test.ts",
   "apps/web/src/server/ai-routes.test.ts",
   "apps/web/src/server/two-copies.test.ts",
   "apps/web/src/server/two-machines.test.ts",
