@@ -35,26 +35,34 @@ async function releases() {
   return feed;
 }
 
-it("installs the version its notice names, also when the download of a newer one broke off since", async () => {
-  // The updater for Windows itself runs here, with Node's web requests in place of Electron's.
+/** The app with the updater for Windows itself, with Node's web requests in place of Electron's. `installs` is what it starts the installer with. */
+async function windowsApp(feed: { url: string }) {
   Object.defineProperty(process, "platform", { value: "win32" });
   vi.useFakeTimers({ toFake: ["setInterval"] });
-  const feed = await releases();
-  const { ask, electron, resources, run, seen } = standInElectron();
+  const standIn = standInElectron();
+  const { electron, resources, run } = standIn;
   electron.net = { request: ({ session: _, redirect: __, ...options }: Record<string, unknown>) => http.request(options) };
   vi.stubEnv("KINEMATE_UPDATE_FEED", feed.url);
   vi.stubEnv("LOCALAPPDATA", resources);
   writeFileSync(path.join(resources, "app-update.yml"), "updaterCacheDirName: kinemate-updater");
-  const { autoUpdater } = createRequire(import.meta.url)("electron-updater");
-  let installed;
-  autoUpdater.doInstall = () => (installed = readFileSync(autoUpdater.installerPath, "utf8"));
+  // A new updater for each test: it remembers that it installed.
+  const load = createRequire(import.meta.url);
+  for (const file of Object.keys(load.cache)) if (/[\\/]electron-updater[\\/]/.test(file)) delete load.cache[file];
+  const { autoUpdater } = load("electron-updater");
+  const installs: { installer: string; isSilent: boolean; isForceRunAfter: boolean }[] = [];
+  autoUpdater.doInstall = ({ isSilent, isForceRunAfter }: (typeof installs)[number]) => installs.push({ installer: readFileSync(autoUpdater.installerPath, "utf8"), isSilent, isForceRunAfter });
   const looks = vi.spyOn(autoUpdater, "checkForUpdates");
   /** Settles once the last look for a new version is over, with its download if there is one. */
   const looked = async () => (await looks.mock.results.at(-1)!.value)?.downloadPromise?.catch(() => {});
-
   const page = new electron.BrowserWindow();
   run("updates.cjs").startUpdates({ window: page, ours: () => true, beforeInstall: async () => {} }).look();
   await looked();
+  return { ...standIn, page, looked, installs };
+}
+
+it("installs the version its notice names, also when the download of a newer one broke off since", async () => {
+  const feed = await releases();
+  const { ask, page, looked, installs, seen } = await windowsApp(feed);
   expect(page.heard).toEqual([["update:ready", "0.1.1"]]);
 
   feed.newest = "0.1.2";
@@ -62,6 +70,13 @@ it("installs the version its notice names, also when the download of a newer one
   await looked();
   expect(await ask(page, "update:ready")).toBe("0.1.1");
   await ask(page, "update:restart");
-  expect(installed).toBe(installerOf("0.1.1"));
+  // The installer shows its window, and opens the new version when done.
+  expect(installs).toEqual([{ installer: installerOf("0.1.1"), isSilent: false, isForceRunAfter: true }]);
   await vi.waitFor(() => expect(seen.over).toBe(true));
+});
+
+it("installs in silence at a quit, and doesn't open the app again", async () => {
+  const { electron, installs } = await windowsApp(await releases());
+  electron.app.emit("quit", {}, 0);
+  expect(installs).toEqual([{ installer: installerOf("0.1.1"), isSilent: true, isForceRunAfter: false }]);
 });

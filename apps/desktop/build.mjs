@@ -9,6 +9,7 @@ import path from "node:path";
 import { build } from "esbuild";
 import { onlyUsedTexts } from "../../packages/words/scripts/only-used-texts.mjs";
 import { flatten } from "./flatten.mjs";
+import { leaveOut, WEB_EXTRAS } from "./leave-out.mjs";
 import { building } from "./same-code.mjs";
 import { carryVisualCpp } from "./visual-cpp.mjs";
 
@@ -32,6 +33,7 @@ cpSync(path.join(web, "public"), path.join(out, "apps", "web", "public"), { recu
 // The page that goes into every shared file, which the web app's own build made first.
 cpSync(path.join(web, ".share-player"), path.join(out, "apps", "web", ".share-player"), { recursive: true });
 flatten(out, path.join(repo, "node_modules", ".pnpm"));
+console.log(`Left out ${leaveOut(out, WEB_EXTRAS)} files of the web app that only a build or an editor reads.`);
 cpSync(path.join(import.meta.dirname, "helper.cjs"), path.join(bundle, "helper.cjs"));
 if (process.platform === "win32") {
   const carried = carryVisualCpp(out, path.join(import.meta.dirname, ".cache", "windows-runtime"));

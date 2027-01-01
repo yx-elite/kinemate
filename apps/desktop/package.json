@@ -74,6 +74,9 @@
       ],
       "icon": ".cache/icons/windows.png"
     },
+    "nsis": {
+      "include": "installer/installer.nsh"
+    },
     "publish": [
       {
         "provider": "github",

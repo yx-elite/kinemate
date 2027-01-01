@@ -283,8 +283,8 @@ describe("when you open Kinemate again", () => {
     app.window().close();
     app.electron.app.emit("second-instance");
     await app.quits();
-    // Without a sound, and open it when done.
-    expect(install.mock.calls).toEqual([[true, true]]);
+    // With the installer's own window, so nobody looks at an empty screen, and open it when done.
+    expect(install.mock.calls).toEqual([[false, true]]);
     expect(app.seen.relaunches).toBe(0);
   });
 

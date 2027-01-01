@@ -161,6 +161,9 @@ Everything sits in `resources/bundle` of the installed app, built into `apps/des
   as built packages, and the packages they use at the versions in `uv.lock`. OpenCascade comes from
   `cadquery-ocp-novtk`, the build of it without VTK. Its twin `cadquery-ocp` is the same OpenCascade, but needs
   VTK's libraries to load, which our code never uses and which made the app much bigger.
+- Not in it: what the builds bring along but the app never uses, such as pip, Tcl/Tk, types for editors, tests and
+  our own sources (`leave-out.mjs`). That is 4 in 10 files, and each one costs time at every install on
+  Windows. When a package starts to need one of them, the checks below fail and name it: take it off the list.
 - `words.cjs`: the app's own texts, for its start screen, its menu and its messages, in every language.
 - `helper.cjs`: starts the helper and makes it quit when the app is gone.
 
@@ -217,6 +220,23 @@ builds its own. A local build is signed only when your keychain holds a Develope
 Every file is named the same way: name, version, system and chip, such as
 `Kinemate-0.1.0-win-x64.exe` and `Kinemate-0.1.0-mac-arm64.dmg`. For now the app is built for
 Windows on x64 and for Macs with Apple chips.
+
+### The Windows installer
+
+electron-builder makes it with its own script. Two files in `apps/desktop/installer` change the slow part, because a
+virus scanner looks at every file that is written, and the script wrote each of them twice:
+
+- `installer.nsh`: the old version's `resources` folder, which has nearly all files, goes into the installer's temp folder
+  in one move. The uninstaller of the old version takes away the rest. What is in the temp folder is deleted
+  at the very end, when the new Kinemate is open already. So both versions need room at the same time: with less than 1.5 GB
+  free the old uninstaller takes everything away first, slower, as electron-builder does.
+- `unpack.nsh`: the new version is unpacked beside its place, in `Kinemate.new`, and then moved there in one step. So an
+  install that is stopped in the middle never leaves half an app there. When it can't be moved, the files are copied, as
+  electron-builder does. The unpacker gives no error on a full disk, so then half an app is still possible.
+
+`unpack.nsh` takes the place of a macro of electron-builder's, `extractUsing7za`. After an update of electron-builder,
+compare the two. The build fails when that macro is gone. On a Mac with an Apple chip the installer only builds with
+`-c.toolsets.nsis=1.2.1`, and nothing but Windows can run it.
 
 The icons come from the design package (`app-icon-mac.svg` and `app-icon-windows.svg`, made with
 `pnpm --filter @kinemate/design assets`). `dist` first draws them into 1024 px PNG files with
@@ -292,6 +312,11 @@ and Restart installs it at once: the app first closes its window and stops the h
 quit, so the installer finds none of the app's programs running. While a version waits, no newer one is
 downloaded: it would take the place of the file the notice names. The app finds it after the restart.
 What the updater does goes to `updates.log`, beside `helper.log`.
+
+On Windows, Restart shows the installer's own small window with a bar, so nobody looks at an empty screen, and then the
+new version opens (`quitAndInstall(false, true)`). A plain quit installs the waiting version in silence, and nothing
+opens by itself. Kinemate can't be opened while an update installs: the installer closes the old one, and until the new one is there whole there is none.
+The version you have starts the update, so a change to `updates.cjs` shows only from the update after the one that brings it.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
 `onUpdateReady(listener)` and `restartToUpdate()`, and the system and how the window stands for the

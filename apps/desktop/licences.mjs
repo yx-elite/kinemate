@@ -8,7 +8,7 @@ import path from "node:path";
 /** The licences we take from anyone: use it, change it and pass it on, as long as its text comes along. */
 const ALLOWED = new Set(
   ("MIT MIT-0 MIT-CMU MIT-Modern-Variant ISC 0BSD BSD-2-Clause BSD-3-Clause BSD-3-Clause-Open-MPI Apache-2.0 BlueOak-1.0.0 BSL-1.0 CC0-1.0 CC-BY-4.0 OFL-1.1 PSF-2.0 Python-2.0 " +
-    "Unlicense Zlib Unicode-3.0 Unicode-DFS-2016 X11 HPND-sell-variant TCL FTL IJG Minpack AOM-Patent libpng-2.0 libtiff bzip2-1.0.6 blessing").split(" "),
+    "Unlicense Zlib Unicode-3.0 Unicode-DFS-2016 X11 HPND-sell-variant FTL IJG Minpack AOM-Patent libpng-2.0 libtiff bzip2-1.0.6 blessing").split(" "),
 ).add("Public domain");
 
 /** Everything else, one by one, and only in the package it was looked at in: each under exactly this licence. */
@@ -30,7 +30,6 @@ const BY_NAME = {
   "Open CASCADE Technology in cadquery-ocp-novtk": "LGPL-2.1-only WITH OCCT-exception-1.0",
   "FreeImage in cadquery-ocp-novtk": "FreeImage",
   "LibRaw in cadquery-ocp-novtk": "LGPL-2.1-only",
-  "certifi in pip": "MPL-2.0",
   // Its exception lets a program that GCC built carry it under any terms. Without it, GPL is never fine.
   "GCC runtime library in numpy": "GPL-3.0-or-later WITH GCC-exception-3.1",
   "Microsoft Visual C++ runtime in Windows": "Microsoft's own terms",
