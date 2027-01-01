@@ -8,7 +8,7 @@
     "dev": "next dev -H 127.0.0.1 -p 3550",
     "build": "node scripts/media.ts check --loose && next build && node scripts/check-site.ts",
     "start": "node scripts/serve.ts",
-    "lint": "eslint",
+    "lint": "eslint && node scripts/check-styles.ts",
     "fonts": "node scripts/fonts.ts",
     "media": "node scripts/media.ts",
     "smooth": "node scripts/smooth.ts",
