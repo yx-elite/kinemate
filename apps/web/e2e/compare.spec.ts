@@ -64,7 +64,7 @@ test("the compare page shows each change in the list, in its card and on the mac
   await expect(card(page, "Gantry Beam 900")).toContainText("3 of 5");
   await expect(dimensions(page)).toHaveText(["900 mm", "was 850 mm"]);
   await page.getByRole("button", { name: "Next", exact: true }).click();
-  await expect(card(page, "Cap 28")).toContainText("Moved 30 mm left");
+  await expect(card(page, "Infeed Nest and 1 more")).toContainText("Moved 30 mm left");
   await expect(dimensions(page)).toHaveText(["30 mm"]);
 
   // A sum leaves only its own kind, and every question.
@@ -98,7 +98,7 @@ test("the compare page shows each change in the list, in its card and on the mac
   await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/versions`);
   await page.getByRole("link", { name: "Compare v001" }).click();
   await expect(view(page)).toHaveAttribute("data-state", "ready", { timeout: 30_000 });
-  await expect(row(page, "Clamp Pad")).toBeVisible();
+  await expect(row(page, "Swing Arm 110 and 1 more")).toBeVisible();
   await expect(list(page)).not.toContainText("To check");
   await expect(page.getByRole("button", { name: "Update to rev02" })).toHaveCount(0);
   // Choosing the file of the other place swaps the two.
@@ -164,8 +164,8 @@ test("the compare page's panels stand where the layout says, and on a phone the 
   await expect(list(page)).toBeHidden();
   await page.getByRole("button", { name: "Changes" }).click();
   const drawer = page.getByRole("dialog", { name: "Changes" });
-  await drawer.getByRole("button", { name: "Cap 28" }).click();
+  await drawer.getByRole("button", { name: "Infeed Nest and 1 more" }).click();
   await expect(drawer).toBeHidden();
-  await expect(card(page, "Cap 28")).toBeInViewport({ ratio: 1 });
+  await expect(card(page, "Infeed Nest and 1 more")).toBeInViewport({ ratio: 1 });
   await expect(page.getByRole("button", { name: "Update to rev02" })).toBeInViewport({ ratio: 1 });
 });

@@ -30,7 +30,7 @@ const hiddenNow = (old: Placed[], parts: Placed[], hides: string[]) => {
 
 test("what is hidden stays hidden when its sub-assembly is dissolved, or a part of it is in another one now", () => {
   const loose = hidden(revised(({ path }) => (path.startsWith(CABINET) ? { path: path.replace(CABINET, "Cell") } : undefined)), [CABINET]);
-  expect(loose.names).toEqual(modules.map((name) => `Cell/${name}`));
+  expect(loose.names!.toSorted()).toEqual(modules.map((name) => `Cell/${name}`));
   expect(loose.ids).toEqual([]);
   const other = hidden(revised(({ path }) => (path === `${CABINET}/Module 2:1` ? { path: `${FENCE}/Module 2:1` } : undefined)), [CABINET]);
   expect(other.names).toEqual([CABINET, `${FENCE}/Module 2:1`]);

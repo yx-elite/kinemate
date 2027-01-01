@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { REPLY_WHY_MAX, RunEnd } from "./ai-run.ts";
 import { Vector } from "./cache.ts";
+import { Materials } from "./look.ts";
 import { Placement } from "./placement.ts";
 
 // What carrying the work over to a newer revision asks its person, and what else it says changed:
@@ -148,6 +149,8 @@ const Changed = z.object({
   parts: PartChanges,
   /** Where the whole machine went in its file: a turn and a shift in mm, as the three rows of a matrix. */
   went: z.array(z.number()).length(12),
+  /** The materials the module's builder chose, for the parts of each file. The 3D view shows what stands behind glass. */
+  materials: z.object({ from: Materials, to: Materials }),
 });
 
 /** Any two revisions of a module beside each other, only to look at: all that changed is in `changes`. `placement` is how the machine of `from` stands. */

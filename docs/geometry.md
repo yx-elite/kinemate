@@ -385,8 +385,11 @@ The surest signs come first, so a weaker one never takes a part that a surer one
 3. **Sub-assemblies with another size in the name**, such as "Tray L900" and "Tray L1000", and last
    one that stands in the place of an old one.
 4. **Parts that moved alone**, with the same name and shape. Then the same name with a new shape, the
-   same shape with a new name, another size in the name, and another part in the same place. First
-   inside their sub-assembly, then anywhere in the machine.
+   same shape with a new name, another size in the name, more than half of the same words in the name,
+   and another part in the same place. First inside their sub-assembly, then anywhere in the machine, where
+   the last two say too little. So a chute cut short under a shorter cover stays a chute, though the cover
+   that is gone lay where it ends now. A screw or a nut that is gone is never looked for in another
+   sub-assembly: a machine has hundreds of each.
 
 - **The same shape** means that volume, area and all three moments are within 1 %, so a part with a
   new small hole is still found. Each shape is compared with the smallest of its group and never with
@@ -567,7 +570,9 @@ one line and not 200:
   lamp with its bracket and its screws.
 
 A line names a sub-assembly in place of its parts when more than half of them changed that way.
-`parts` says how many parts it is about.
+`parts` says how many parts it is about. `compare-words.ts` in the web app makes its title: one name as it is,
+"Parts of Cable Tray" for more than six names in a sub-assembly that is still there, and else the biggest one's
+with how many names more, such as "Lamp and 2 more". A part that has another name now says the one it had.
 
 ### What it can't tell
 

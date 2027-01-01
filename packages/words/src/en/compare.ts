@@ -108,6 +108,8 @@ export const compare = {
     longer: "{{length}} longer",
     shorter: "{{length}} shorter",
     reshaped: "New shape",
+    // `name` is the name it had.
+    reshapedWas: "New shape, was {{name}}",
     added: "Added",
     removed: "Removed",
     regrouped: "Other assembly",
@@ -133,6 +135,13 @@ export const compare = {
   was: "was {{size}}",
   // How often a part is there: "Side Stop × 2".
   times: "{{name}} × {{count}}",
+  // Many parts of one thing that is still there, such as "Parts of Cable Tray".
+  partsOf: "Parts of {{name}}",
+  // The biggest of several things with different names, and how many names more: "Lamp and 2 more".
+  andMore_one: "{{name}} and {{count}} more",
+  andMore_other: "{{name}} and {{count}} more",
+  // Under a part's name in the list of a change: the name it had before.
+  hadName: "was {{name}}",
   // "SC-20-40 is now SC-20-80".
   isNow: "{{was}} is now {{is}}",
   // "Push Plate: 200 mm → 240 mm".

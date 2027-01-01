@@ -137,7 +137,7 @@ export function ComparePage({ workspace, module, from, to, files: choosable, on,
   const files = { before: { full: file(from, "model.glb"), far: file(from, "model-far.glb") }, after: { full: file(to, "model.glb"), far: file(to, "model-far.glb") } };
   const address = JSON.stringify(files);
   // The same value until something else is to show: the 3D view starts again for another one.
-  const compared = useMemo<Compared | undefined>(() => first && placement && { files: JSON.parse(address) as Compared["files"], parts: first.parts, went: first.went as unknown as Compared["went"], placement }, [first, address, placement]);
+  const compared = useMemo<Compared | undefined>(() => first && placement && { files: JSON.parse(address) as Compared["files"], parts: first.parts, went: first.went as unknown as Compared["went"], placement, looks: { before: first.materials.from, after: first.materials.to } }, [first, address, placement]);
 
   const pins = useMemo<ComparePin[]>(() => every.questions.filter(({ key }) => lit === undefined || key === lit).map(({ key, at, place }) => ({ ...place, n: at, lit: key === lit })), [every, lit]);
   const measure = useMemo(() => {

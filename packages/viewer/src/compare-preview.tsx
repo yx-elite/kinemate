@@ -1,6 +1,6 @@
 "use client";
 
-import type { PartChanges, Placement } from "@kinemate/schema";
+import type { Materials, PartChanges, Placement } from "@kinemate/schema";
 import type { Move } from "@kinemate/schema/moves";
 import { type Ref, useEffect, useEffectEvent, useImperativeHandle, useRef } from "react";
 import type { CompareMeasure } from "./compare-measure.ts";
@@ -11,8 +11,8 @@ import type { PreviewState } from "./model-preview.tsx";
 /** What a page can ask of the two revisions it shows: see the same names on `CompareStage`. */
 export type CompareHandle = Pick<CompareStage, "resetView" | "fitView" | "viewFrom" | "watchView" | "setLine" | "watchLine" | "free">;
 
-/** The two revisions to show, what became of each part, and where the whole machine went in its newer file. */
-export type Compared = { files: Record<CompareSide, CompareFiles>; parts: PartChanges; went: Move; placement: Pick<Placement, "up" | "front"> };
+/** The two revisions to show, what became of each part, where the whole machine went in its newer file, and the materials chosen for the parts of each (`looks`): glass is see-through. */
+export type Compared = { files: Record<CompareSide, CompareFiles>; parts: PartChanges; went: Move; placement: Pick<Placement, "up" | "front">; looks: Record<CompareSide, Materials> };
 
 /**
  * Two revisions of one machine in one 3D view. `compared` must be the same value until something else is to
@@ -93,8 +93,8 @@ export function ComparePreview({
   useEffect(() => stage.current?.setCovered({ left, right, top, bottom }), [left, right, top, bottom]);
   useEffect(() => {
     let now = true;
-    const { files, parts, went, placement } = compared;
-    stage.current?.show(files, parts, went, placement, (detail) => now && told("ready", detail)).catch(() => now && told("failed"));
+    const { files, parts, went, placement, looks } = compared;
+    stage.current?.show(files, parts, went, placement, looks, (detail) => now && told("ready", detail)).catch(() => now && told("failed"));
     return () => {
       now = false;
     };

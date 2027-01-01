@@ -1,6 +1,6 @@
 import type { ChangeLine, MotionFile, UpdatePreview, UpdateQuestion } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { answerText, type Before, changeFacts, itemAt, type Item, itemsOf, measureOf, nameCounts, questionFacts } from "./compare-words";
+import { answerText, becameText, type Before, changeFacts, itemAt, type Item, itemsOf, measureOf, nameCounts, questionFacts, titleOf } from "./compare-words";
 
 /** A line with a pusher that slides 50 mm and a stop in a frame of its own. */
 const motion = {
@@ -13,7 +13,7 @@ const motion = {
 const before: Before = { motion, placed: { up: "z", front: "-y" } };
 const change = (line: Partial<ChangeLine> & Pick<ChangeLine, "kind">): ChangeLine => ({ old: ["Line/Cabinet:1"], new: ["Line/Cabinet:1"], parts: 1, ...line });
 const facts = (line: Parameters<typeof change>[0], on = before) => Object.fromEntries(changeFacts(change(line), on).map(({ name, was, is }) => [name, was === undefined ? is : `${was} → ${is}`]));
-const itemOf = (line: ChangeLine): Item => ({ key: "a", at: 1, title: "", place: { old: line.old, new: line.new }, change: line });
+const itemOf = (line: ChangeLine): Item => ({ key: "a", at: 1, title: "", place: { old: line.old, new: line.new }, change: line, names: nameCounts(line) });
 const measured = (line: Parameters<typeof change>[0]) => measureOf(itemOf(change(line)), before);
 
 describe("changeFacts", () => {
@@ -46,6 +46,37 @@ describe("changeFacts", () => {
 
   it("leaves out how many parts there are when the list under it says so", () => {
     expect(facts({ kind: "moved", by: [0, 0, 20], old: ["Line/Stop:1", "Line/Pin:1"], new: ["Line/Stop:1", "Line/Pin:1"], parts: 2 })).not.toHaveProperty("Parts");
+  });
+});
+
+describe("titleOf", () => {
+  const under = (holder: string, names: string[]) => names.map((name) => `Line/${holder}:1/${name}:1`);
+
+  it("says that many parts of a thing are not the thing itself", () => {
+    expect(titleOf(under("Chute", ["Plate", "Cover", "Strut", "Tab", "Saddle", "Lid", "Hinge"]))).toBe("Parts of Chute");
+    expect(titleOf(["Line/Chute:1"])).toBe("Chute");
+  });
+
+  it("counts the other names after the biggest one's, and leaves its screws out", () => {
+    expect(titleOf(under("Chute", ["Arm Left", "Arm Right", "Rest", "Hex Nut M6"]))).toBe("Arm Left and 2 more");
+    expect(titleOf(under("Chute", ["Hex Nut M6", "Arm Left", "Washer 6"]))).toBe("Arm Left");
+  });
+});
+
+describe("a part with a new shape and a new name", () => {
+  const line = change({ kind: "reshaped", old: ["Line/Chute Cover 87x225:1"], new: ["Line/Chute Stub Cover 84x115:1"], grew: [-110, 0, 0] });
+
+  it("says the name it had", () => {
+    expect(becameText(line, before)).toBe("New shape, was Chute Cover 87x225");
+    expect(facts(line)).toMatchObject({ Change: "110 mm shorter", Name: "Chute Cover 87x225 → Chute Stub Cover 84x115" });
+    // With only another size in its name, how much longer it got says more.
+    expect(becameText({ ...line, old: ["Line/Tray L3750:1"], new: ["Line/Tray L4050:1"], grew: [300, 0, 0] }, before)).toBe("300 mm longer");
+  });
+
+  it("also says it in the list of the parts of one change", () => {
+    const parts = { ...preview.parts, reshaped: [["Line/Strut 18x5:1", "Line/Arm 93x5:1"], ["Line/Strut 18x5:2", "Line/Arm 93x5:2"], ["Line/Rest:1", "Line/Rest:1"]] satisfies [string, string][] };
+    const several = change({ kind: "reshaped", old: parts.reshaped.map(([old]) => old), new: parts.reshaped.map(([, now]) => now), parts: 3 });
+    expect(itemsOf({ ...preview, changes: [several], parts }, before).changes[0]!.names).toEqual([{ name: "Arm 93x5", was: "Strut 18x5", count: 2 }, { name: "Rest", count: 1 }]);
   });
 });
 
@@ -105,6 +136,7 @@ const preview: UpdatePreview = {
   counts: { same: 10, moved: 1, reshaped: 2, added: 0, removed: 0 },
   parts: { moved: [["Line/Cabinet:1", "Line/Cabinet:1"]], reshaped: travel.parts.map((part): [string, string] => [part.old, part.new]), added: [], removed: [] },
   went: [1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0],
+  materials: { from: {}, to: {} },
   things: 2,
   carried: 1,
   draft: false,

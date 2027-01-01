@@ -46,6 +46,37 @@ describe("takeApart", () => {
   });
 });
 
+describe("glass", () => {
+  const glass = { byPart: { "Line/Frame:1": { finish: "glass" }, "Line/Guard:1": { finish: "glass" } } } as const;
+  /** The newer file with a frame and a new guard of glass, by the path of its parts. */
+  const drawn = () => {
+    // Each of them has a shape of its own: a choice goes to every copy of a shape.
+    const machine = model();
+    for (const mesh of machine.children as Mesh[]) mesh.geometry = mesh.geometry.clone();
+    const clay = createClay(true);
+    const parts = takeApart(machine, after, clay, true, glass);
+    const by = (path: string) => [...parts.same.children, ...parts.changed.children].find(({ userData }) => (userData.paths as string[]).includes(path)) as InstancedMesh;
+    return { clay, parts, by };
+  };
+
+  it("is see-through here too, casts no shadow and hides nothing behind it", () => {
+    const { by } = drawn();
+    for (const path of ["Line/Frame:1", "Line/Guard:1"]) {
+      const { material, castShadow } = by(path);
+      expect([path, castShadow, (material as MeshStandardMaterial).transparent, (material as MeshStandardMaterial).depthWrite]).toEqual([path, false, true, false]);
+      expect((material as MeshStandardMaterial).opacity).toBeLessThan(0.5);
+    }
+    expect((by("Line/Tray 400:1").material as MeshStandardMaterial).transparent).toBe(false);
+  });
+
+  it("is so by its CAD colour as well, when nobody chose", () => {
+    const machine = model();
+    (machine.children[0] as Mesh).material = new MeshStandardMaterial({ transparent: true, opacity: 0.3 });
+    const { same } = takeApart(machine, after, createClay(true), true);
+    expect(same.children.map(({ userData }) => userData.pane)).toEqual([true, false]);
+  });
+});
+
 describe("colourChanges", () => {
   it("shows every change pale in its own hue while nothing is chosen", () => {
     const { of } = coloured();
@@ -78,5 +109,11 @@ describe("throughAll", () => {
     // Once where it shows anyway, and once behind what stands in front of it.
     expect(through.children.map((drawn) => (drawn as InstancedMesh).count)).toEqual([1, 1]);
     expect(throughAll(parts.changed, new Set(["Line/Frame:1"]), after, clay)).toBeNull();
+  });
+
+  it("is only a hint of all that changed while nothing is chosen", () => {
+    const { parts, clay } = coloured();
+    const hidden = (faint: boolean) => (throughAll(parts.changed, new Set(after.keys()), after, clay, faint)!.children.at(-1) as InstancedMesh).material as MeshStandardMaterial;
+    expect(hidden(true).opacity).toBeLessThan(hidden(false).opacity);
   });
 });

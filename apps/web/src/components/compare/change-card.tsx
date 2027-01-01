@@ -10,7 +10,7 @@ import { CARD_FOOT, CARD_TITLE } from "@/components/model/stage-card";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { CheckBadge, Dot } from "./changes-panel";
-import { type Before, changeFacts, DOT, type Fact, type Item, nameCounts, questionFacts } from "./compare-words";
+import { type Before, changeFacts, DOT, type Fact, type Item, type Named, questionFacts } from "./compare-words";
 import { AskKinora, type Kinora } from "./ask-kinora";
 import { type Asked, askText, QuestionAnswers } from "./question-answers";
 
@@ -37,7 +37,7 @@ export function ChangeCard({ item, at, all, before, asked, kinora, onStep, onClo
               <AskKinora {...asked} kinora={kinora} />
             </section>
           )}
-          {"change" in item && <Names names={nameCounts(item.change)} parts={item.change.parts} />}
+          {"change" in item && <Names names={item.names} parts={item.change.parts} />}
         </div>
       </ScrollArea>
       <div className={cn(CARD_FOOT, "mt-auto")}>
@@ -55,8 +55,8 @@ export function ChangeCard({ item, at, all, before, asked, kinora, onStep, onClo
   );
 }
 
-/** The names of all the parts of a change, each with how often it is there. One name is the title already. */
-function Names({ names, parts }: { names: ReturnType<typeof nameCounts>; parts: number }) {
+/** The names of all the parts of a change, each with how often it is there and the name it had before. One name is the title already. */
+function Names({ names, parts }: { names: Named[]; parts: number }) {
   if (names.length < 2) return null;
   return (
     <section className="flex flex-col gap-1 px-3 pt-2 pb-3">
@@ -65,10 +65,17 @@ function Names({ names, parts }: { names: ReturnType<typeof nameCounts>; parts: 
         <span className="font-normal text-muted-foreground tabular-nums">{numberText(parts)}</span>
       </h3>
       <ul className="flex flex-col">
-        {names.map(({ name, count }) => (
-          <li key={name} className="flex min-h-6 items-center gap-2">
-            <span data-says={name} className="min-w-0 flex-1 truncate text-foreground">
-              {name}
+        {names.map(({ name, was, count }) => (
+          <li key={`${name}\n${was}`} className="flex min-h-6 items-center gap-2">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span data-says={name} className="truncate text-foreground">
+                {name}
+              </span>
+              {was !== undefined && (
+                <span data-says={was} className="truncate pb-1 text-(length:--fs-note) text-muted-foreground">
+                  {t("compare.hadName", { name: was })}
+                </span>
+              )}
             </span>
             {count > 1 && <span className="text-muted-foreground tabular-nums">{numberText(count)}</span>}
           </li>

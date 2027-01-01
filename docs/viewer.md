@@ -1094,6 +1094,12 @@ red for removed (`stageCompare` in `@kinemate/design`).
 - The four sums over the list are switches. One leaves its colour to its own kind (`only`), and the list shows
   only that kind. A question always stays: it waits for an answer.
 - **Hide** beside the unchanged parts takes them out of the view (`hidesSame`).
+- What is glass on the other pages, by the look or by its CAD colour, is see-through here too (`seeThroughIn`), casts
+  no shadow, and a click goes through it. Without that a closed guard is a grey box with the change inside. The
+  helper says which material each part has in both files (`materials`), because its name can be another one in the newer.
+- What changed behind something solid shows through it, flat and faint, and in more of its colour once you choose it
+  (`throughAll`). In Overlay the ghost already stands beside the new place of what moved, so of the older file
+  only what is gone shows so.
 
 ### Its numbers and tags
 

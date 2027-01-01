@@ -1,5 +1,5 @@
 import { stageLights } from "@kinemate/design/tokens";
-import { litBy, type PartChanges, type Placement } from "@kinemate/schema";
+import { litBy, type Materials, type PartChanges, type Placement } from "@kinemate/schema";
 import { type Move, undo } from "@kinemate/schema/moves";
 import {
   ACESFilmicToneMapping,
@@ -22,7 +22,7 @@ import {
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
 import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { type CompareMeasure, createMeasures } from "./compare-measure.ts";
-import { changesOf, colourChanges, type CompareKind, type ComparePlace, type CompareSide, createClay, GHOST_ORDER, piecesAt, type RevisionParts, takeApart, throughAll } from "./compare-parts.ts";
+import { changesOf, colourChanges, type CompareKind, type ComparePlace, type CompareSide, createClay, GHOST_ORDER, isPane, piecesAt, type RevisionParts, takeApart, throughAll } from "./compare-parts.ts";
 import { clearestWay } from "./cover.ts";
 import { createFarShapes, standingOf } from "./far-shapes.ts";
 import { createFloorGrid, createShadowFloor } from "./floor-grid.ts";
@@ -152,8 +152,10 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   let covered: CompareCover = cover;
   let size = { width: 0, height: 0 };
   let chosen: ComparePlace | null = null;
-  /** The chosen parts of each side once more, to show through what stands in front of them. */
+  /** The chosen parts of each side once more, to show through what stands in front of them: all that changed while nothing is chosen. */
   let through: Record<CompareSide, Group | null> = { before: null, after: null };
+  /** Whether that is all that changed. */
+  let hinting = false;
 
   const cameras = forEach(() => new PerspectiveCamera(FIELD_OF_VIEW));
   /** The side whose camera you turned last: the other one follows it. Both sides look through it while they turn together. */
@@ -256,7 +258,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     before.made.near.visible = side === null;
     after.made.changed.visible = side !== "before";
     // Over each other, the newer parts show through: of the older ones only what is gone.
-    if (through.before) through.before.visible = side === "before" || (side === null && !through.after);
+    if (through.before) through.before.visible = side === "before" || (side === null && (hinting || !through.after));
     if (through.after) through.after.visible = side !== "before";
     suns.before.visible = side === "before";
     suns.after.visible = side !== "before";
@@ -267,9 +269,10 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     if (!revisions) return;
     const ghosts = mode === "overlay";
     for (const drawn of revisions.before.made.changed.children as InstancedMesh[]) {
-      drawn.material = ghosts ? clay.ghost : clay.paint;
-      drawn.renderOrder = ghosts ? GHOST_ORDER.ghost : 0;
-      drawn.castShadow = !ghosts;
+      const pane = isPane(drawn);
+      drawn.material = pane ? (ghosts ? clay.paneGhost : clay.panePaint) : ghosts ? clay.ghost : clay.paint;
+      drawn.renderOrder = pane ? GHOST_ORDER.pane : ghosts ? GHOST_ORDER.ghost : 0;
+      drawn.castShadow = !ghosts && !pane;
     }
   }
 
@@ -282,7 +285,16 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     colourChanges(before.made.changed, before.kinds, { chosen: some ? old : null, only, dark });
     colourChanges(after.made.changed, after.kinds, { chosen: some ? now : null, only, dark });
     unmark();
+    hinting = !some;
     if (some) through = { before: throughAll(before.made.changed, old, before.kinds, clay), after: throughAll(after.made.changed, now, after.kinds, clay) };
+    else {
+      // Over each other, the ghost of an old part stands beside its new place, so only what is gone is told here.
+      const hinted = ({ kinds }: Revision, told = (_: CompareKind) => true) => new Set([...kinds].flatMap(([path, kind]) => (told(kind) && (!only || kind === only) ? [path] : [])));
+      through = {
+        before: throughAll(before.made.changed, hinted(before, (kind) => mode !== "overlay" || kind === "removed"), before.kinds, clay, true),
+        after: throughAll(after.made.changed, hinted(after), after.kinds, clay, true),
+      };
+    }
     for (const side of SIDES) if (through[side]) revisions[side].made.group.add(through[side]);
     upright.updateMatrixWorld(true);
     dirty = true;
@@ -484,7 +496,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     });
     const own = new Set(pieces.map(({ mesh, copy }) => `${mesh.id}:${copy}`));
     const isOwn = ({ mesh, copy }: Placed) => own.has(`${mesh.id}:${copy}`);
-    stands ??= { all: [revisions!.after.made.same, revisions!.after.made.changed].flatMap((group) => placedIn(group, () => false)), old: placedIn(revisions!.before.made.changed, () => false) };
+    stands ??= { all: [...placedIn(revisions!.after.made.same, ({ mesh }) => isPane(mesh)), ...placedIn(revisions!.after.made.changed, () => false)], old: placedIn(revisions!.before.made.changed, () => false) };
     const { all } = stands;
     const old = stands.old.filter(isOwn);
     return ways[clearestWay(lenses, { looked: [...all.filter(isOwn), ...old], others: all.filter((piece) => !isOwn(piece)) })]!;
@@ -571,7 +583,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const { before, after } = revisions;
     const old = new Set(before.made.changed.children);
     const isOld = (piece: Piece) => old.has(piece.mesh);
-    const hides = ({ mesh }: Piece) => mesh.parent === through.before || mesh.parent === through.after || (side === "after" ? old.has(mesh) : side === "before" && mesh.parent === after.made.changed) || mesh.parent === before.made.near || (hidesSame && mesh.parent === after.made.same);
+    const hides = ({ mesh }: Piece) => mesh.parent === through.before || mesh.parent === through.after || (side === "after" ? old.has(mesh) : side === "before" && mesh.parent === after.made.changed) || mesh.parent === before.made.near || (mesh.parent === after.made.same && (hidesSame || isPane(mesh)));
     const parts: PartIndex = { ...after.made.parts, pathOf: (piece) => `${isOld(piece) ? "before" : "after"}:${(piece.mesh.userData.paths as string[])[piece.copy ?? 0]}` };
     const met = pick(upright, parts, ray, hides);
     if (!met) return null;
@@ -621,15 +633,15 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
 
 
   /** Puts two loaded models on the stage in place of what stood there. `went`: where the whole machine is in the newer file. */
-  function put(models: Record<CompareSide, Awaited<ReturnType<typeof loadModel>>>, changes: PartChanges, went: Move) {
+  function put(models: Record<CompareSide, Awaited<ReturnType<typeof loadModel>>>, changes: PartChanges, went: Move, looks: Record<CompareSide, Materials>) {
     unmark();
     const old = revisions;
     stands = undefined;
     const standing = old && standingOf(old.after.made.same, old.after.made.parts);
     const kinds = forEach((side) => changesOf(side, changes));
     revisions = {
-      before: { kinds: kinds.before, made: takeApart(models.before, kinds.before, clay, false) },
-      after: { kinds: kinds.after, made: takeApart(models.after, kinds.after, clay, true) },
+      before: { kinds: kinds.before, made: takeApart(models.before, kinds.before, clay, false, looks.before) },
+      after: { kinds: kinds.after, made: takeApart(models.after, kinds.after, clay, true, looks.after) },
     };
     const { before, after } = revisions;
     // Back to where it was in the older file, in the metres of the model.
@@ -705,15 +717,15 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     /**
      * Shows the two revisions: their light models as soon as those are here, and the whole ones in their
      * place after that. `changes` says what became of each part, `went` where the whole machine went in its
-     * new file, and `placed` how the machine stands. Resolves with true for each as it shows, and rejects when a file can't be opened.
+     * new file, `placed` how the machine stands, and `looks` the materials chosen for each file's parts. Resolves with true for each as it shows, and rejects when a file can't be opened.
      */
-    async show(files: Record<CompareSide, CompareFiles>, changes: PartChanges, went: Move, placed: Pick<Placement, "up" | "front">, onShown: (detail: "far" | "full") => void) {
+    async show(files: Record<CompareSide, CompareFiles>, changes: PartChanges, went: Move, placed: Pick<Placement, "up" | "front">, looks: Record<CompareSide, Materials>, onShown: (detail: "far" | "full") => void) {
       const ticket = ++loads;
       upright.rotation.set(placed.up === "y" ? Math.PI / 2 : 0, 0, turnOf(placed));
       for (const detail of ["far", "full"] as const) {
         const [before, after] = await Promise.all(SIDES.map((side) => loadModel(files[side][detail])));
         if (ticket !== loads || !live) return;
-        put({ before: before!, after: after! }, changes, went);
+        put({ before: before!, after: after! }, changes, went, looks);
         if (detail === "far") {
           covered = cover;
           frame(START.clone(), 0);
@@ -733,6 +745,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
       // With one picture there is one camera again: the one you turned last.
       follower();
       dress();
+      colour();
       placeMarks();
       tellLine?.(lineAt());
       if (halves === 0) return;

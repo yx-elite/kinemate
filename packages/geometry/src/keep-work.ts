@@ -1,12 +1,12 @@
-import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type LookFile, type Materials, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { dot, type Move, movedPoint, type Point, turned } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { changeCounts, changeLines, partChanges } from "./change-lines.ts";
 import { keepLook } from "./keep-look.ts";
 import { type KeptMotion, keepMotion, type Revisions, UPWARD } from "./keep-motion.ts";
 
-/** What changed from one revision to another, and where the whole machine went in its file. */
-export type ChangedParts = { changes: ChangeLine[]; counts: ChangeCounts; parts: PartChanges; went: Move };
+/** What changed from one revision to another, where the whole machine went in its file, and the materials of both. */
+export type ChangedParts = { changes: ChangeLine[]; counts: ChangeCounts; parts: PartChanges; went: Move; materials: { from: Materials; to: Materials } };
 /** A person's work on a newer revision: the files, the questions with their suggested answers, and what else changed. */
 export type KeptWork = ChangedParts & { machine: Machine; questions: UpdateQuestion[] };
 
@@ -18,17 +18,21 @@ export type KeptWork = ChangedParts & { machine: Machine; questions: UpdateQuest
  */
 export function keepWork(revisions: Revisions, { motion, look, placement }: Machine, answers: UpdateAnswers = {}): KeptWork {
   const kept = keepMotion(revisions, motion ?? EMPTY_MOTION, answers);
+  const lookNow = keepLook(revisions, kept, look, motion?.steps ?? []);
   return {
-    machine: { motion: motion && kept.motion, look: keepLook(revisions, kept, look, motion?.steps ?? []), placement: placed(placement, revisions.up, kept) },
+    machine: { motion: motion && kept.motion, look: lookNow, placement: placed(placement, revisions.up, kept) },
     questions: kept.questions,
-    ...changed(kept),
+    ...changed(kept, look, lookNow),
   };
 }
 
-const changed = (kept: KeptMotion): ChangedParts => ({ changes: changeLines(kept), counts: changeCounts(kept), parts: partChanges(kept), went: kept.machineWent });
+const changed = (kept: KeptMotion, { materials: from = {} }: LookFile, { materials: to = {} }: LookFile): ChangedParts => ({ changes: changeLines(kept), counts: changeCounts(kept), parts: partChanges(kept), went: kept.machineWent, materials: { from, to } });
 
-/** What changed, with no work to carry over: with nothing to ask about, every change is in the list. */
-export const changedParts = (revisions: Revisions): ChangedParts => changed(keepMotion(revisions, EMPTY_MOTION, {}));
+/** What changed, with no work to carry over: with nothing to ask about, every change is in the list. `look` is the module's, made on the older file when `carries` says so. */
+export function changedParts(revisions: Revisions, look: LookFile, carries: boolean): ChangedParts {
+  const kept = keepMotion(revisions, EMPTY_MOTION, {});
+  return changed(kept, look, carries ? keepLook(revisions, kept, look, []) : look);
+}
 
 /** The floor goes with the whole machine, and when the machine turned in its file, so do its front and what is up. */
 export function placed(placement: PlacementFile, was: Up, { machineWent, up }: Pick<KeptMotion, "machineWent" | "up">): PlacementFile {
