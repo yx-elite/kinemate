@@ -1,6 +1,8 @@
 import { Idle } from "@kinemate/design";
 import { t } from "@kinemate/words";
 import { catchKinemateError, KinemateError, loadHome, tryLoadSettings } from "@kinemate/workspace";
+import { ChevronRight } from "lucide-react";
+import Link from "next/link";
 import { redirect } from "next/navigation";
 import { Frame } from "@/components/app-shell/frame";
 import { HomeActions } from "@/components/home/home-actions";
@@ -9,6 +11,7 @@ import { PageHeader } from "@/components/page/page-header";
 import { WidePage } from "@/components/page/wide-page";
 import { HomePanel } from "@/components/panels/home-panel";
 import { SettingsProblem } from "@/components/settings/settings-card";
+import { buttonVariants } from "@/components/ui/button";
 
 /** Home: every workspace as a folder. */
 export default async function HomePage() {
@@ -51,6 +54,11 @@ function NoWorkspaces() {
       <div className="flex flex-wrap justify-center gap-2">
         <HomeActions />
       </div>
+      {/* Its words stand 16 px under the buttons. Its own box is higher than they are. */}
+      <Link href="/library" className={buttonVariants({ variant: "link", className: "-my-1.5 gap-0.5" })}>
+        {t("library.browse")}
+        <ChevronRight aria-hidden className="size-3.5" />
+      </Link>
     </section>
   );
 }

@@ -7,6 +7,8 @@ const port = firstPort;
 const secondPort = port + 10;
 /** For a third helper that a test starts itself (pieces.spec.ts). */
 export const thirdPort = port + 20;
+/** Where the first helper asks for the list of samples. Nothing answers there, but while library.spec.ts serves one. */
+export const libraryPort = port + 25;
 // Settings for test runs live here, never in your real settings folder.
 export const testHome = path.resolve(".cache", "e2e-home");
 // A second helper with its own settings and its own person acts as another computer.
@@ -72,8 +74,8 @@ export const firstHelperEnv = {
   KINEMATE_TRASH: standInTrash,
   KINEMATE_TRASH_DIR: testTrashDir,
   KINEMATE_TRASH_FAIL_FILE: fakeTrashFail,
-  // No test asks the internet for the list of samples: there is none here, as on a computer with no internet.
-  KINEMATE_LIBRARY: `http://127.0.0.1:${port}/no-list.json`,
+  // No test asks the internet for the list of samples: there is none, as on a computer with no internet.
+  KINEMATE_LIBRARY: `http://127.0.0.1:${libraryPort}/list.json`,
   // Offers the languages that aren't finished too, for language.spec.ts. Pages stay in English: the test browser asks for it.
   KINEMATE_DRAFT_LANGUAGES: "1",
 };

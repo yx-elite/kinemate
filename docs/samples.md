@@ -1,12 +1,17 @@
-# Samples and the getting-started guide
+# The Library, samples and the getting-started guide
 
 Someone new to Kinemate learns it on a sample machine: a palletizing cell. A small card points at the next button, in six
 steps, and then offers short lessons. The sample comes from the internet, so the app stays small and a new sample needs no new app.
+
+The **Library**, in the sidebar under Home, shows this sample and every other machine of the list. **Browse library** leads there too, from Home
+while it has no workspace and from the first start.
 
 ## Where things are
 
 - `packages/library`: the list of samples, their downloads, and a workspace made from one.
 - `apps/web/src/server/samples.ts` and `/api/samples`: what the screens ask the helper for.
+- `apps/web/src/components/library`: the Library page, its tiles and the details of a machine.
+- `packages/library/pictures`: how the pictures of the machines are made, so all look equally big.
 - `apps/web/src/components/guide`: the card, the list of steps in the sidebar and the window that starts the guide.
 - `packages/ai/src/recording.ts`: plays a recorded run of Kinora's.
 
@@ -28,7 +33,54 @@ for each edition of a sample, and one called `list` with only the list, as `list
 edition: never put another file in the place of a published one, because its SHA-256 stands in the lists that people already
 have.
 
-To try your own list, set `KINEMATE_LIBRARY` to its address. `http://127.0.0.1` is allowed there.
+To try your own list, set `KINEMATE_LIBRARY` to its address. `http://127.0.0.1` is allowed there. Kinemate keeps the list for a
+day, so delete `library/list.json` in the local data folder after you change yours.
+
+### What a list can say of a machine
+
+Kinemate 0.1.0 reads only what is named above. All of this came later, and each can be left out. One that is wrong is left out too, and
+the machine stays.
+
+| Name | What it is |
+|---|---|
+| `about` | What the machine does, in each language. One short line: it stands on the tile. |
+| `model`, `author`, `licence`, `parts` | Its type number, who made it, the licence by its SPDX name (`CC-BY-4.0`), and how many parts it has |
+| `motions` | How many motions it has. Then it opens on the Motion page. The details say how many only when there is more than one. |
+| `designs` | How many STEP files of it there are to compare |
+| `guide` | `true` on the one machine the guide is written for. It needs a `recording.json`. |
+| `tags` | One `kind`, up to two `job` and up to three `has`, by id. Their names stand in the list's own `tags`, in each language, so a new tag needs no new app. |
+| `picture` | `light` and `dark`, each with an address, a size and a SHA-256. Made after the rule in `packages/library/pictures`. |
+
+**The palletizing cell always stands first.** Kinemate 0.1.0 offers only the first machine of the list and runs its guide on it, and a
+newer one does the same when no machine says `guide`. `packages/library/test` has the list as 0.1.0 knew it and one with more
+machines, and a test reads both the way 0.1.0 does.
+
+## The Library
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/library-dark.webp">
+  <img alt="The Library: three machines as tiles, each with its picture, its name, what it does, the size of its download and a button" src="images/library-light.webp" width="100%">
+</picture>
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/library-details-dark.webp">
+  <img alt="The details of one machine: a big picture, its tags, its type, parts, motion, maker and licence, and the Download button" src="images/library-details-light.webp" width="480">
+</picture>
+
+One tile for each machine, with one button: **Download**, **Cancel**, **Open** or **Update**. A click anywhere else on the tile opens its details. A
+download goes on while you are on another page. Before one starts, the helper checks that the disk has room for the zip and for what comes
+out of it. **Open** makes a workspace of its own each time. While a newer edition waits, the one that is here still opens, from the details.
+
+**Remove download** gives the room back. Your workspaces stay, and it can be downloaded again. So nobody's own work may ever be kept in
+`library/` of the local data folder.
+
+Only the helper asks the internet, never the page. It asks GitHub for the list once a day at most, for each picture once, and for a zip when you
+download it. These are plain requests with no name, no id and no cookie. As with any download, GitHub sees the internet address of the
+computer and which file it asks for. Nothing else is sent.
+
+The machines stand in sections (`sectionsOf` in `library-board.tsx`). There is one now, and its name shows only once there is a second.
+
+The browser tests serve lists of their own (`apps/web/e2e/library.spec.ts`), so no test asks the internet.
 
 ## What is in a sample's zip
 

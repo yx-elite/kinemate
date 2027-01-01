@@ -30,8 +30,9 @@ export function downloadsOf(kind: string) {
         })
         .finally(() => downloads.delete(id));
     },
-    /** Cancels the download of `id`. False when there is none. */
+    /** Cancels the download of `id`, and forgets why the last one failed. False when there is none. */
     cancel(id: string): boolean {
+      store().problems.delete(id);
       const going = store().downloads.get(id);
       going?.controller.abort();
       return going !== undefined;

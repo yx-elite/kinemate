@@ -1,0 +1,20 @@
+{
+ "format": 1,
+ "items": [
+  {
+   "kind": "sample",
+   "id": "palletizing-cell",
+   "edition": 1,
+   "name": {
+    "en": "Palletizing cell",
+    "zh-CN": "码垛单元"
+   },
+   "zip": {
+    "url": "https://github.com/yx-elite/kinemate-library/releases/download/palletizing-cell-1/palletizing-cell.kinemate.zip",
+    "size": 30043118,
+    "sha256": "38dab372a46cb0603df5de9b3407144df6a7e81a409f6c87b5d11effad7cd9ad",
+    "unpacked": 185366820
+   }
+  }
+ ]
+}

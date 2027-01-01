@@ -8,9 +8,10 @@ import { LibraryList, type LibrarySample } from "@kinemate/schema";
 import { findWorkspacePath, listModules } from "@kinemate/workspace";
 import { zipSync } from "fflate";
 import { afterAll, afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { z } from "zod";
 import { libraryList } from "./list.ts";
 import { openSample, recordingOf } from "./open-sample.ts";
-import { downloadSample, removeUnfinishedSamples, sampleFolder, sampleHere } from "./samples.ts";
+import { downloadSample, editionHere, removeSample, removeUnfinishedSamples, roomFor, sampleFolder, sampleHere, samplePicture } from "./samples.ts";
 import { unzip } from "./unzip.ts";
 
 const STEP = Buffer.from("ISO-10303-21; ".repeat(5000));
@@ -91,6 +92,43 @@ describe("the list", () => {
   });
 });
 
+const fixture = async (name: string): Promise<unknown> => JSON.parse(await readFile(path.join(import.meta.dirname, "..", "test", name), "utf8"));
+
+describe("the published list, in any Kinemate", () => {
+  /**
+   * How Kinemate 0.1.0 reads the list, word for word. People still have it, so never change this copy. It offers the
+   * first sample only, and runs its guide on it.
+   */
+  const name = z.object({ en: z.string().min(1).max(40) }).catchall(z.string().min(1).max(40));
+  const url = z.url().refine((text) => /^(https:|http:\/\/127\.0\.0\.1[:/])/.test(text));
+  const file = z.object({ url, size: z.number().int().positive(), sha256: z.string().regex(/^[0-9a-f]{64}$/), unpacked: z.number().int().positive() });
+  const sample = z.object({ kind: z.literal("sample"), id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/), edition: z.number().int().positive(), name, zip: file });
+  const ListIn010 = z.object({ format: z.literal(1), items: z.array(z.unknown()).transform((items) => items.flatMap((item) => sample.safeParse(item).data ?? [])) });
+
+  it("from the days of 0.1.0, with one machine and none of the newer facts, is read whole", async () => {
+    const list = LibraryList.parse(await fixture("list-as-in-0.1.0.json"));
+    expect(list).toEqual(await fixture("list-as-in-0.1.0.json"));
+    expect(list.items).toHaveLength(1);
+  });
+
+  it("with more machines and facts is read whole, but for a kind this app doesn't know", async () => {
+    const written = (await fixture("list-with-three.json")) as { items: unknown[] };
+    expect(LibraryList.parse(written)).toEqual({ ...written, items: written.items.slice(0, 3) });
+  });
+
+  it("with more machines still opens in 0.1.0, with the palletizing cell first and the same download", async () => {
+    const before = ListIn010.parse(await fixture("list-as-in-0.1.0.json"));
+    const now = ListIn010.parse(await fixture("list-with-three.json"));
+    expect(now.items).toHaveLength(3);
+    expect(now.items[0]).toEqual(before.items[0]);
+  });
+
+  it("keeps a machine with a wrong fact, without that fact", () => {
+    const wrong = { model: "", about: "no languages", parts: -1, motions: 0, guide: "yes", tags: { kind: "Big Cell" }, picture: { light: { url: "http://example.com/a.webp" } } };
+    expect(LibraryList.parse({ format: 1, tags: "none", items: [{ ...cell(), ...wrong, author: "Kinemate" }] })).toEqual({ format: 1, items: [cell({ author: "Kinemate" })] });
+  });
+});
+
 describe("a sample", () => {
   it("is downloaded whole, unpacked, and tells how far it is", async () => {
     const seen: number[] = [];
@@ -115,6 +153,35 @@ describe("a sample", () => {
     await downloadSample(cell());
     await downloadSample(cell({ edition: 1 }));
     expect((await readdir(path.dirname(sampleFolder(cell())))).sort()).toEqual(["1", "2"]);
+  });
+
+  it("says which edition is here, and goes when you remove it", async () => {
+    expect(await editionHere("cell")).toBeUndefined();
+    await downloadSample(cell({ edition: 1 }));
+    await downloadSample(cell({ id: "other" }));
+    expect(await editionHere("cell")).toBe(1);
+    // The list has edition 2 by now.
+    await removeSample(cell());
+    expect(await editionHere("cell")).toBeUndefined();
+    expect(await editionHere("other")).toBe(2);
+  });
+
+  it("needs room for its zip and for what comes out of it", async () => {
+    expect(await roomFor(cell())).toMatchObject({ needs: zip.size + zip.unpacked, enough: true });
+    expect(await roomFor(cell({ zip: { ...zip, unpacked: 1e18 } }))).toMatchObject({ enough: false });
+  });
+
+  it("has a picture for each theme, which is asked for once and then shows with no internet", async () => {
+    const [light, dark] = [Buffer.from("a light picture"), Buffer.from("a dark one")];
+    served.set("/light.webp", light).set("/dark.webp", dark);
+    const small = (name: string, bytes: Buffer) => ({ url: `${host}/${name}.webp`, size: bytes.length, sha256: sha(bytes) });
+    const shown = cell({ picture: { light: small("light", light), dark: small("dark", dark) } });
+    expect(await samplePicture(shown, "light")).toEqual(light);
+    expect(asked).toEqual(["/light.webp"]);
+    down = true;
+    expect(await samplePicture(shown, "light")).toEqual(light);
+    await expect(samplePicture(shown, "dark")).rejects.toThrow("answered 503");
+    expect(await samplePicture(cell(), "light")).toBeNull();
   });
 
   const nothingLeft = async () => {

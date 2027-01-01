@@ -107,7 +107,7 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
       <FoldContext value={state}>
         {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
         <div ref={frameScope} data-frame="" className={cn("grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[auto_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0", dragging && "select-none")}>
-          <Sidebar ref={side} current={current} you={you} panel={panel} over={onStage} within={pathname !== "/" && pathname !== (current && workspaceHref(current.id))} />
+          <Sidebar ref={side} current={current} you={you} panel={panel} over={onStage} within={pathname !== "/" && pathname !== "/library" && pathname !== (current && workspaceHref(current.id))} />
           <div className="shell-frame relative z-10 flex min-h-0 min-w-0">
             {!folded && !onStage && <div {...edge} className="pull-edge focus-ring absolute inset-y-4 -left-1.5 z-20 w-3 max-md:hidden" />}
             <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">

@@ -1,0 +1,229 @@
+{
+  "format": 1,
+  "tags": {
+    "kind": [
+      {
+        "id": "cell",
+        "name": {
+          "en": "Cell",
+          "zh-CN": "单元"
+        }
+      },
+      {
+        "id": "machine",
+        "name": {
+          "en": "Machine",
+          "zh-CN": "单机"
+        }
+      },
+      {
+        "id": "vehicle",
+        "name": {
+          "en": "Vehicle",
+          "zh-CN": "车辆"
+        }
+      }
+    ],
+    "job": [
+      {
+        "id": "palletizing",
+        "name": {
+          "en": "Palletizing",
+          "zh-CN": "码垛"
+        }
+      },
+      {
+        "id": "assembly",
+        "name": {
+          "en": "Assembly",
+          "zh-CN": "装配"
+        }
+      },
+      {
+        "id": "material-handling",
+        "name": {
+          "en": "Material handling",
+          "zh-CN": "物料搬运"
+        }
+      }
+    ],
+    "has": [
+      {
+        "id": "robot",
+        "name": {
+          "en": "Robot",
+          "zh-CN": "机器人"
+        }
+      },
+      {
+        "id": "conveyor",
+        "name": {
+          "en": "Conveyor",
+          "zh-CN": "输送机"
+        }
+      },
+      {
+        "id": "rotary-table",
+        "name": {
+          "en": "Rotary table",
+          "zh-CN": "转盘"
+        }
+      },
+      {
+        "id": "lift",
+        "name": {
+          "en": "Lift",
+          "zh-CN": "升降机"
+        }
+      }
+    ]
+  },
+  "items": [
+    {
+      "kind": "sample",
+      "id": "palletizing-cell",
+      "edition": 1,
+      "name": {
+        "en": "Palletizing cell",
+        "zh-CN": "码垛单元"
+      },
+      "zip": {
+        "url": "https://github.com/yx-elite/kinemate-library/releases/download/palletizing-cell-1/palletizing-cell.kinemate.zip",
+        "size": 30043118,
+        "sha256": "38dab372a46cb0603df5de9b3407144df6a7e81a409f6c87b5d11effad7cd9ad",
+        "unpacked": 185366820
+      },
+      "about": {
+        "en": "A robot stacks cartons on pallets",
+        "zh-CN": "机器人将纸箱码放到托盘上"
+      },
+      "author": "Yi Xian, Kinemate",
+      "licence": "CC-BY-4.0",
+      "model": "PZ-2400",
+      "parts": 10264,
+      "designs": 2,
+      "guide": true,
+      "tags": {
+        "kind": "cell",
+        "job": [
+          "palletizing"
+        ],
+        "has": [
+          "robot",
+          "conveyor"
+        ]
+      },
+      "picture": {
+        "light": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/palletizing-cell-1/palletizing-cell-light.webp",
+          "size": 40000,
+          "sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        },
+        "dark": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/palletizing-cell-1/palletizing-cell-dark.webp",
+          "size": 40000,
+          "sha256": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      }
+    },
+    {
+      "kind": "sample",
+      "id": "rotary-assembly",
+      "edition": 1,
+      "name": {
+        "en": "Rotary assembly machine",
+        "zh-CN": "转盘装配设备"
+      },
+      "zip": {
+        "url": "https://github.com/yx-elite/kinemate-library/releases/download/rotary-assembly-1/rotary-assembly.kinemate.zip",
+        "size": 16498692,
+        "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+        "unpacked": 79570058
+      },
+      "about": {
+        "en": "Assembles a regulator every 4.5 s",
+        "zh-CN": "每 4.5 秒装配一个调压阀"
+      },
+      "author": "Yi Xian, Kinemate",
+      "licence": "CC-BY-4.0",
+      "model": "RA-800",
+      "parts": 4215,
+      "designs": 2,
+      "motions": 3,
+      "tags": {
+        "kind": "machine",
+        "job": [
+          "assembly"
+        ],
+        "has": [
+          "rotary-table",
+          "conveyor"
+        ]
+      },
+      "picture": {
+        "light": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/rotary-assembly-1/rotary-assembly-light.webp",
+          "size": 40000,
+          "sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc"
+        },
+        "dark": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/rotary-assembly-1/rotary-assembly-dark.webp",
+          "size": 40000,
+          "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd"
+        }
+      }
+    },
+    {
+      "kind": "sample",
+      "id": "telescopic-amr",
+      "edition": 1,
+      "name": {
+        "en": "Telescopic AMR",
+        "zh-CN": "伸缩货叉 AMR"
+      },
+      "zip": {
+        "url": "https://github.com/yx-elite/kinemate-library/releases/download/telescopic-amr-1/telescopic-amr.kinemate.zip",
+        "size": 7580919,
+        "sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
+        "unpacked": 38434344
+      },
+      "about": {
+        "en": "Lifts pallets into low racks",
+        "zh-CN": "将托盘放入低位货架"
+      },
+      "author": "Yi Xian, Kinemate",
+      "licence": "CC-BY-4.0",
+      "model": "TA-600",
+      "parts": 3054,
+      "motions": 1,
+      "tags": {
+        "kind": "vehicle",
+        "job": [
+          "material-handling"
+        ],
+        "has": [
+          "lift"
+        ]
+      },
+      "picture": {
+        "light": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/telescopic-amr-1/telescopic-amr-light.webp",
+          "size": 40000,
+          "sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
+        },
+        "dark": {
+          "url": "https://github.com/yx-elite/kinemate-library/releases/download/telescopic-amr-1/telescopic-amr-dark.webp",
+          "size": 40000,
+          "sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
+        }
+      }
+    },
+    {
+      "kind": "made-up",
+      "id": "a-later-kind",
+      "name": {
+        "en": "A later kind"
+      }
+    }
+  ]
+}

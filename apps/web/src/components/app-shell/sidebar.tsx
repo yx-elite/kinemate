@@ -11,6 +11,7 @@ import { useIconHover } from "@/components/animated-icon";
 import { BrandMark, BrandName } from "@/components/brand-name";
 import { GuideRow } from "@/components/guide/guide-row";
 import { HomeIcon } from "@/components/icons/home";
+import { PlayingCardsFanIcon } from "@/components/icons/playing-cards-fan";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
 import { SearchIcon } from "@/components/icons/search";
@@ -125,6 +126,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
         <div ref={track} data-slides={placed ? "" : undefined} className="side-links">
           {thumb}
           <SideLink href="/" name={t("shell.home")} icon={HomeIcon} current={pathname === "/"} sign={signs(({ workspace }) => workspace !== current?.id)} />
+          <SideLink href="/library" name={t("library.title")} icon={PlayingCardsFanIcon} current={pathname === "/library"} />
           {current && here && (
             <WorkspaceMenu workspace={current} leaveOnRemove className={dotsOnHover}>
               {(dots) => <SideLink href={here} name={current.name} label={t("shell.currentWorkspace", { name: current.name })} icon={WorkspaceIcon} current={pathname.startsWith(here)} sign={signs(({ workspace }) => workspace === current.id)} action={dots} />}

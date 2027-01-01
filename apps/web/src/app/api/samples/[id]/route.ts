@@ -10,4 +10,4 @@ export const POST = defineRoute({
 });
 
 /** Cancels the sample's download. */
-export const DELETE = defineRoute({ handler: async (_, { id }: { id: string }) => cancelSample(id) });
+export const DELETE = defineRoute({ handler: async (_, { id }: { id: string }) => void cancelSample(id) });

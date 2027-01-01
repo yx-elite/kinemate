@@ -1059,6 +1059,7 @@
       "cannotReach": "Kinemate 无法连接下载服务器。检查网络连接，然后重试。",
       "serverAnswered": "下载服务器返回了 {{status}}。请稍后重试。",
       "stoppedShort": "下载提前中断：只收到 {{done}} / {{size}} 字节。请重试。",
+      "noRoom": "磁盘空间不足。需要 {{needs}}，可用 {{free}}。",
       "wrongFile": "下载的文件与预期不符，已删除。请重试。",
       "failed": "下载失败，请重试。"
     },
@@ -1192,7 +1193,7 @@
     "newWorkspace": "新建工作区",
     "empty": {
       "title": "还没有工作区",
-      "detail": "一个工作区就是一台设备的文件夹，存放设备的模块、STEP 文件和已保存的版本。你可以新建工作区，也可以打开同事共享的工作区。"
+      "detail": "一个工作区就是一台设备的文件夹。"
     },
     "folder": {
       "open": "打开 {{name}}",
@@ -1213,6 +1214,52 @@
     "incomplete": "Kinemate 安装不完整。重新安装 Kinemate 即可。",
     "workerNotStarted": "无法开始处理，Kinemate 可能被杀毒软件拦截了。请允许 Kinemate 运行，然后重试。",
     "leftOut_other": "{{count}} 个零件没有实体形状，已略过。"
+  },
+  "library": {
+    "title": "资源库",
+    "about": "可下载试用的设备，来自 GitHub。",
+    "browse": "浏览资源库",
+    "details": "{{name}} 的详情",
+    "download": "下载",
+    "open": "打开",
+    "update": "更新",
+    "state": {
+      "downloading": "{{done}} / {{size}}",
+      "unpacking": "正在解压…",
+      "opening": "正在打开…",
+      "here": "已在这台电脑上",
+      "update": "有新版 · {{size}}",
+      "needsInternet": "需要联网"
+    },
+    "facts": {
+      "model": "型号",
+      "parts": "零件",
+      "motion": "运动",
+      "included": "已包含",
+      "motions_other": "{{count}} 个运动",
+      "inGuide": "在引导中生成",
+      "none": "暂无",
+      "designs": "设计方案",
+      "compare_other": "{{count}} 个，可对比",
+      "edition": "版次",
+      "author": "作者",
+      "licence": "许可协议",
+      "onDisk": "占用空间"
+    },
+    "remove": {
+      "name": "移除下载",
+      "title": "移除此下载？",
+      "text": "最多可释放 {{size}}。你的工作区会保留，之后可重新下载。",
+      "submit": "移除",
+      "done": "下载已移除"
+    },
+    "offline": {
+      "title": "无法连接资源库",
+      "detail": "连接互联网后重试。你自己的工作不需要联网。"
+    },
+    "sections": {
+      "kinemate": "来自 Kinemate"
+    }
   },
   "look": {
     "close": "关闭外观设置",
