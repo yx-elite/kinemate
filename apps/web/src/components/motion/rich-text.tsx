@@ -37,7 +37,7 @@ function remarkRefs() {
  * maths in LaTeX (`$…$` and `$$…$$`), in the chat's sizes and the design system's recipes. A "@1"
  * is the mark of the chat's thing number 1. Anything wider than the chat, such as a table, a code
  * block or a long formula, scrolls sideways in its own box, so nothing is cut off. Raw HTML in the
- * words shows as text, never as markup.
+ * words shows as text, never as markup, and a picture as its words, so nothing is loaded from the internet.
  */
 export function RichText({ text }: { text: string }) {
   return (
@@ -79,6 +79,8 @@ const COMPONENTS: Components & { "km-ref": (props: { n?: string }) => ReactNode 
       <>{children}</>
     );
   },
+  // A picture shows its words: what Kinora writes must never make the page load something by itself.
+  img: ({ alt }) => <>{alt}</>,
   blockquote: ({ children }) => <blockquote className="my-2 border-l-2 pl-3 text-muted-foreground">{children}</blockquote>,
   hr: () => <hr className="my-3 border-t" />,
   // Inline code is a small chip that wraps; a fenced block is a pane that scrolls sideways.

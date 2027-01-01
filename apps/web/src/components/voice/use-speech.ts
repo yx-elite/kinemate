@@ -1,7 +1,7 @@
 "use client";
 
-import { SpeechState, type VoiceSettings } from "@kinemate/schema";
-import { useEffect, useState } from "react";
+import { SpeechState, type VoiceChange, type VoiceSettings } from "@kinemate/schema";
+import { useEffect, useRef, useState } from "react";
 import { useSavedSetting } from "@/hooks/use-saved-setting";
 import { api } from "@/lib/api";
 
@@ -18,13 +18,27 @@ export type Speech = ReturnType<typeof useSpeech>;
 export function useSpeech(initial: SpeechState) {
   const [state, setState] = useState(initial);
   const setVoice = (update: (now: VoiceSettings) => VoiceSettings) => setState((now) => ({ ...now, voice: update(now.voice) }));
-  const { change, error, setError } = useSavedSetting(state.voice, setVoice, (change) =>
+  const { change: save, error, setError } = useSavedSetting(state.voice, setVoice, (change) =>
     // The answer may be older than a change made since: the settings on the page stay as they are.
     api.post("speech", SpeechState, change).then((answer) => setState((now) => ({ ...answer, voice: now.voice }))),
   );
   const downloading = state.models.some((model) => model.download);
 
-  const refresh = () => api.get("speech", SpeechState).then(setState);
+  /** The changes made so far, and the save of the last one. Saves go one after another, so once it ended, all did. */
+  const changes = useRef<{ made: number; saved: Promise<unknown> }>({ made: 0, saved: Promise.resolve() });
+  const change = (next: VoiceChange) => {
+    changes.current = { made: changes.current.made + 1, saved: save(next) };
+  };
+
+  /** Reads the state again. An answer may not know a change made since it was asked for, so then it asks anew. */
+  const refresh = async () => {
+    for (;;) {
+      const { made, saved } = changes.current;
+      await saved;
+      const answer = await api.get("speech", SpeechState);
+      if (made === changes.current.made) return setState(answer);
+    }
+  };
 
   useEffect(() => {
     if (!downloading) return;

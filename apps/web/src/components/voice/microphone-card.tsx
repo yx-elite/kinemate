@@ -51,12 +51,13 @@ export function MicrophoneCard({ voice, change }: { voice: VoiceSettings; change
       if (!alive.current) return opened.stop();
       capture.current = opened;
       setLevel(0);
-      setMicrophones(await listMicrophones());
       setTimeout(() => {
         capture.current?.stop();
         capture.current = null;
         setLevel(null);
       }, TEST_MS);
+      // The names show now. The test goes on without them, and always stops.
+      void listMicrophones().then(setMicrophones, () => undefined);
     } catch (failure) {
       setProblem(microphoneProblem(failure));
     } finally {
