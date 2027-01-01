@@ -57,7 +57,7 @@ export const LibrarySample = z.object({
   /** By its short name in the SPDX list, such as "CC-BY-4.0". */
   licence: z.string().regex(/^[A-Za-z0-9.+-]{1,40}$/).optional().catch(undefined),
   parts: z.number().int().positive().optional().catch(undefined),
-  /** How many motions it has, such as a normal and a reject cycle. Left out, it has none. */
+  /** How many cycles it has, such as a normal and a reject cycle. Left out, it has no motion. */
   motions: z.number().int().positive().optional().catch(undefined),
   /** It has a recorded run, and the getting-started guide is written for it. */
   guide: z.boolean().optional().catch(undefined),

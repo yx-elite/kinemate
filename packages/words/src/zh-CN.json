@@ -1244,7 +1244,7 @@
       "parts": "零件",
       "motion": "运动",
       "included": "已包含",
-      "motions_other": "{{count}} 个运动",
+      "motions_other": "{{count}} 个循环",
       "inGuide": "在引导中生成",
       "none": "暂无",
       "designs": "设计方案",
