@@ -403,8 +403,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       file (`dialog-drop`), the places of this computer or the picture in the Share window. At the right the title and what you
       fill in. The foot says where it goes (`FootNote`), beside the buttons, but New workspace says it under the name. The side sits 5 px inside the sheet, as the sheet does
       in its tray, so the three corners are 16, 11 and 6 px. `size` of `AppDialog` sets the width, so a dialog is never flat, about twice as
-      wide as high at most: `form`, 460 px, with a side or several fields, `list`, 640 px, with a list, and `quick`, 380 px, for a
-      question or one field (rename, note, delete, restore), which has no side. `film-frame` is the video in the Share window, a print in its side.
+      wide as high at most: `form`, 460 px, with a side or several fields, `path`, 495 px, for New workspace, which shows a whole path
+      beside its side, `list`, 640 px, with a list, and `quick`, 380 px, for a question or one field (rename, note, delete, restore), which has no side. `film-frame` is the video in the Share window, a print in its side.
     - `welcome` and its parts (`apps/web/src/app/welcome.css`): the first start. One panel in the middle of the
       window, 1120 × 700 px, half a film of a machine that runs and half the steps, and nothing in a box: one question
       to a step, in the middle, with much air round it. The film stands on its own ground (`--km-film-lit` and

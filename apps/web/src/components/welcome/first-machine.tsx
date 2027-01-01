@@ -9,6 +9,7 @@ import { SampleRow } from "@/components/guide/sample-row";
 import type { useSample } from "@/components/guide/use-sample";
 import { OpenFolderDialog } from "@/components/open-folder-dialog";
 import { useSavedChoices } from "@/components/saved-choices";
+import { SavedIn } from "@/components/saved-in";
 import { StepPicker } from "@/components/step-slot";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -19,7 +20,6 @@ import { api } from "@/lib/api";
 import { fileSize } from "@/lib/file-size";
 import { moduleHref } from "@/lib/hrefs";
 import { isStepFile, nameFromFile } from "@/lib/import-step";
-import { folderName } from "@/lib/module-facts";
 import { NameForm, OtherWay, type StepView } from "./step-page";
 
 /**
@@ -145,13 +145,11 @@ export function machineView(machine: FirstMachine, sample: ReturnType<typeof use
   };
 }
 
-/** Where the workspace goes, in one quiet line: the folder's own name, its whole path when you point at it, and Change. */
+/** Where the workspace goes, in one quiet line: its path, and Change. */
 function Folder({ machine: { parent, setParent, busy } }: { machine: FirstMachine }) {
   return (
     <p className="mt-3 flex h-7 items-center justify-center text-[13px] text-muted-foreground">
-      <span className="truncate" data-says={parent}>
-        {parent ? t("shell.newWorkspace.savedIn", { folder: folderName(parent) }) : t("shell.newWorkspace.noFolder")}
-      </span>
+      {parent ? <SavedIn folder={parent} /> : <span className="truncate">{t("shell.newWorkspace.noFolder")}</span>}
       <AppDialog
         size="list"
         trigger={

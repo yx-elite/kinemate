@@ -33,6 +33,8 @@ const makeWorkspace = (request: APIRequestContext, baseURL: string, name: string
 const onDisk = (target: string) => access(target).then(() => true, () => false);
 const main = (page: Page) => page.getByRole("main");
 const dialog = (page: Page) => page.getByRole("dialog");
+/** The line of New workspace that says where it goes, as you select and copy it. The second one is the same, drawn in pieces. */
+const savedIn = (page: Page, folder: string) => dialog(page).getByText(`Saved in ${folder}`, { exact: true }).first();
 
 test("a new workspace is still there after a restart, and opens from the list", { tag: ["@home"] }, async ({ page, browser }) => {
   await page.goto("/");
@@ -43,7 +45,7 @@ test("a new workspace is still there after a restart, and opens from the list", 
   await dialog(page).getByLabel("Name").fill("Test Line");
   // Its folder shows the name as you type, and the foot says where it goes, with the whole path when you point at it.
   await expect(dialog(page).getByText("Test Line", { exact: true })).toBeVisible();
-  await expect(dialog(page).locator(`[data-says=${JSON.stringify(parent)}]`)).toContainText("Saved in");
+  await expect(savedIn(page, parent)).toBeVisible();
   await dialog(page).getByRole("button", { name: "Create workspace" }).click();
 
   await expect(page).toHaveURL(/\/workspaces\/[0-9a-f-]{36}$/);
@@ -311,7 +313,33 @@ test("Settings sets the default folder and clears the recent list", { tag: ["@ho
   expect(await onDisk(path.join(workspace.path, "workspace.json"))).toBe(true);
 
   await main(page).getByRole("button", { name: "New workspace" }).click();
-  await expect(dialog(page).locator(`[data-says=${JSON.stringify(elsewhere)}]`)).toContainText("Saved in");
+  await expect(savedIn(page, elsewhere)).toBeVisible();
+});
+
+test("New workspace shows the whole path of its folder, and cuts a long one in its middle", { tag: ["@home"] }, async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  /** Opens the dialog with new workspaces going in `folder`. Gives how much of each piece of its path doesn't show. */
+  const cutIn = async (folder: string) => {
+    await page.route("**/api/folders", (route) => route.fulfill({ json: { path: folder, parent: null, workspace: false, folders: [], places: [] } }));
+    await page.goto("/");
+    await main(page).getByRole("button", { name: "New workspace" }).click();
+    await expect(savedIn(page, folder)).toBeVisible();
+    return dialog(page).locator("[data-says] [aria-hidden] span span").evaluateAll((pieces) => pieces.map((piece) => ({ words: piece.textContent, cut: piece.scrollWidth > piece.clientWidth })));
+  };
+  expect((await cutIn("C:\\Users\\alexandra\\Documents")).filter(({ cut }) => cut)).toEqual([]);
+  const long = "C:\\Users\\alexandra.wolfeschlegelstein\\Documents";
+  expect(await cutIn(long)).toEqual([
+    { words: "C:\\Users\\", cut: false },
+    { words: "alexandra.wolfeschlegelstein", cut: true },
+    { words: "\\Documents", cut: false },
+  ]);
+  // You copy it as one line, also the part that doesn't show.
+  await savedIn(page, long).selectText();
+  await page.keyboard.press("ControlOrMeta+c");
+  expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(`Saved in ${long}`);
+  await page.mouse.move(0, 0);
+  await savedIn(page, long).hover();
+  await expect(page.getByRole("tooltip").or(page.locator("[data-slot=tooltip-content]")).first()).toHaveText(long);
 });
 
 test("New workspace turns to the folders and back, and keeps the name", { tag: ["@home"] }, async ({ page }) => {
@@ -330,7 +358,7 @@ test("New workspace turns to the folders and back, and keeps the name", { tag: [
   // The foot names the folder you are in.
   await expect(dialog(page).locator(`[data-says=${JSON.stringify(elsewhere)}]`)).toHaveText("Elsewhere");
   await dialog(page).getByRole("button", { name: "Use this folder" }).click();
-  await expect(dialog(page).getByText(/^Saved in/)).toHaveAttribute("data-says", elsewhere);
+  await expect(savedIn(page, elsewhere)).toBeVisible();
   await dialog(page).getByRole("button", { name: "Create workspace" }).click();
   await expect(main(page).getByRole("heading", { name: "Line 9" })).toBeVisible();
   expect(await onDisk(path.join(elsewhere, "Line 9.kinemate", "workspace.json"))).toBe(true);
