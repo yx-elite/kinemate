@@ -68,8 +68,9 @@ Right after the scan, the builder's computer starts the `process` job. It reads 
 full with OpenCascade and writes the part list, `cache/rev01/r5/parts.json`: every placed part
 that has a solid shape, with its path from the tree, where it sits and its box, and each different
 shape measured once (volume, area, moments and colour). All lengths are in mm, even for a STEP
-file written in inches. Parts with no volume, such as surfaces or sketches, are left out and listed
-under `skipped`. Kinora reads the part list through its tool box (see [ai-runs.md](ai-runs.md)). Then the job makes the 3D model,
+file written in inches. A part whose colours are on its solids or its faces, as many programs write a
+part made of several solids, gets the one that covers the most of it, and none when more of it has no
+colour. Parts with no volume, such as surfaces or sketches, are left out and listed under `skipped`. Kinora reads the part list through its tool box (see [ai-runs.md](ai-runs.md)). Then the job makes the 3D model,
 which the Model page shows.
 
 It runs in six steps. The Python worker runs the first four and starts `model` by writing a raw

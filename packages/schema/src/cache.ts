@@ -73,7 +73,7 @@ export const Shape = z.object({
   /** In the part's own coordinates. */
   box: Box,
   triangles: z.int().nonnegative(),
-  /** 0 to 1. Colours per face stay in the 3D file. */
+  /** 0 to 1. The colour that covers the most of a part whose solids or faces have their own, which stay in the 3D file. None when more of it has no colour. */
   colour: Vector.nullable(),
   /** Whether it is a fastener. The 3D view hides the sure ones at first. */
   fastener: FastenerFound.nullable(),
