@@ -1,15 +1,18 @@
 import { mkdir, rm } from "node:fs/promises";
 import path from "node:path";
 import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
-import { testWorkspaces } from "../playwright.config";
+import { secondHelper, testWorkspaces } from "../playwright.config";
 
 /**
  * Gives each test a new "Line" workspace in its own folder, `parent`, and deletes the folder after
- * the test. Big test files stay inside `parent`, so they never stay behind either.
+ * the test. Big test files stay inside `parent`, so they never stay behind either. With `perTest` each test has a folder of its
+ * own name: the helper knows a module's last run and its builder by its folder, so a new workspace in the folder of the test
+ * before would show that test's.
  */
-export function freshLine(folder: string) {
+export function freshLine(folder: string, { perTest = false }: { perTest?: boolean } = {}) {
   const line = { parent: path.join(testWorkspaces, folder), workspace: { id: "", path: "" } };
-  test.beforeEach(async ({ baseURL }) => {
+  test.beforeEach(async ({ baseURL }, testInfo) => {
+    if (perTest) line.parent = path.join(testWorkspaces, `${folder}-${testInfo.title.replace(/\W+/g, "-").slice(0, 40)}`);
     line.workspace = await makeLine(baseURL!, line.parent);
   });
   test.afterEach(async ({ browser }) => {
@@ -55,6 +58,15 @@ export async function makeLine(helper: string, parent: string): Promise<{ id: st
   const workspace = await ask(helper, "workspaces", { parent, name: "Line" });
   await ask(helper, `workspaces/${workspace.id}/modules`, { name: "Infeed" });
   return workspace;
+}
+
+/**
+ * A window of Engineer B on Computer B, the second helper (playwright.config.ts). With a `workspace`, that computer opens the same
+ * folder first, as on a shared drive.
+ */
+export async function onSecondComputer(browser: Browser, workspace?: { path: string }): Promise<Page> {
+  if (workspace) await ask(secondHelper, "workspaces/open", { path: workspace.path });
+  return (await browser.newContext({ baseURL: secondHelper })).newPage();
 }
 
 /** Where the panels beside the 3D view stand on a new computer. */
@@ -112,6 +124,12 @@ export const reportGraphics = (page: Page, renderer: string) =>
 
 /** The 3D preview on the Model page. */
 export const preview = (page: Page) => page.getByRole("img", { name: /^3D preview of/ });
+
+/** Waits until a 3D view, such as `preview`, shows its model. */
+export const viewReady = (view: Locator, timeout = 30_000) => expect(view).toHaveAttribute("data-state", "ready", { timeout });
+
+/** The address of the 3D page of the Infeed module. */
+export const modelUrl = (workspaceId: string) => `/workspaces/${workspaceId}/modules/infeed/model`;
 
 /** Goes to the Model page and waits for the full model on it. The Overview has a preview too, so it waits for the page first. */
 export async function openModelPage(page: Page) {

@@ -1,10 +1,10 @@
-import { execFileSync } from "node:child_process";
 import { existsSync } from "node:fs";
 import { rm } from "node:fs/promises";
 import path from "node:path";
 import { expect, type Page, test } from "@playwright/test";
-import { testMachines, testWorkspaces } from "../playwright.config";
+import { testWorkspaces } from "../playwright.config";
 import { importFresh, longTasks, middle, preview, ready, shownOnModelPage, stillModel, watchLongTasks } from "./helpers";
+import { conveyor, makeConveyor } from "./machines";
 
 // How fast the 3D view is with the Mac's own graphics: the numbers in docs/viewer.md come from
 // here. CI's computers draw 3D on the processor, where a frame rate says nothing about the view,
@@ -14,7 +14,7 @@ const chip = process.env.KINEMATE_NO_CHIP ? [] : ["--use-angle=metal", "--enable
 test.use({ launchOptions: { args: chip }, viewport: { width: 1440, height: 900 } });
 
 const samples = [
-  { name: "test conveyor", file: path.join(testMachines, "test-conveyor.step") },
+  { name: "test conveyor", file: conveyor },
   { name: "54 MB real conveyor", file: path.resolve("..", "..", "private", "prototype", "conveyor-sample.stp") },
   { name: "546 MB sample", file: path.resolve("..", "..", "private", "prototype", "samples", "kinemate-sample-10x.stp") },
 ];
@@ -37,7 +37,7 @@ async function whileMoving(page: Page, move: (step: number) => Promise<void>) {
 
 for (const sample of samples) {
   test(`@local how fast the ${sample.name} opens, turns and zooms`, { tag: ["@model"] }, async ({ browser, page, baseURL }) => {
-    if (sample.file.startsWith(testMachines)) execFileSync("uv", ["run", "kinemate-make-test-machine", "conveyor", "--out", testMachines], { cwd: path.resolve("..", ".."), stdio: "inherit" });
+    if (sample.file === conveyor) makeConveyor();
     test.skip(!existsSync(sample.file), `${sample.file} is not on this computer`);
     test.setTimeout(900_000);
     const parent = path.join(testWorkspaces, "viewer-speed-local");
