@@ -55,6 +55,25 @@ const card = (page: Page, name: string) => page.getByRole("region", { name, exac
 /** The words of the dimensions on the machine. */
 const dimensions = (page: Page) => page.locator("svg text");
 
+/** The share of the pixels of two pictures that you would see change. */
+const changed = (page: Page, a: Buffer, b: Buffer) =>
+  page.evaluate(
+    async (pictures) => {
+      const [before, after] = await Promise.all(
+        pictures.map(async (png) => {
+          const image = await createImageBitmap(await (await fetch(`data:image/png;base64,${png}`)).blob());
+          const canvas = new OffscreenCanvas(image.width, image.height).getContext("2d")!;
+          canvas.drawImage(image, 0, 0);
+          return canvas.getImageData(0, 0, image.width, image.height).data;
+        }),
+      );
+      let count = 0;
+      for (let at = 0; at < before.length; at += 4) if (Math.abs(before[at] - after[at]) + Math.abs(before[at + 1] - after[at + 1]) + Math.abs(before[at + 2] - after[at + 2]) > 30) count++;
+      return count / (before.length / 4);
+    },
+    [a.toString("base64"), b.toString("base64")],
+  );
+
 test("the compare page shows each change in the list, in its card and on the machine, updates the module with your answers, and later shows the two files again, only to look at", { tag: ["@model", "@versions"] }, async ({ page }) => {
   await openCompare(page);
   await expect(page.getByText("No change selected")).toBeHidden();
@@ -89,6 +108,25 @@ test("the compare page shows each change in the list, in its card and on the mac
   await expect(dimensions(page)).toHaveCount(0);
   await added.click();
   await expect(list(page).getByRole("listitem")).toHaveCount(9);
+
+  // As after a driver starts again, the browser takes the graphics chip away and gives it back empty: the same picture comes back, with its light and shadows.
+  const shown = () => view(page).screenshot({ animations: "disabled" });
+  let before = await shown();
+  await expect
+    .poll(async () => {
+      const last = before;
+      return (before = await shown()).equals(last);
+    })
+    .toBe(true);
+  await page.evaluate(async () => {
+    const chips = [...document.querySelectorAll("canvas")].flatMap((canvas) => canvas.getContext("webgl2")?.getExtension("WEBGL_lose_context") ?? []);
+    for (const chip of chips) chip.loseContext();
+    // The browser takes a moment to say so, and gives back only what it said was lost.
+    await new Promise((resolve) => setTimeout(resolve, 200));
+    for (const chip of chips) chip.restoreContext();
+  });
+  // The edges of the machine may come out a little different on a fresh chip. With nothing drawn, a third of the picture changes.
+  await expect.poll(async () => changed(page, before, await shown()), { timeout: 15_000 }).toBeLessThan(0.002);
 
   // An answer in the card is the same in the table under Side by side.
   await row(page, "Swing clamp").click();

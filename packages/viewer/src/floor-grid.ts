@@ -1,5 +1,5 @@
 import { stageGrid } from "@kinemate/design/tokens";
-import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, ShadowMaterial, Vector2 } from "three";
+import { Color, DoubleSide, Mesh, PlaneGeometry, ShaderMaterial, ShadowMaterial, Vector2, type Vector3 } from "three";
 
 // The floor grid: lines at real distances from the workspace's origin, in steps of ten. Squares
 // of 100 mm inside squares of 1 m, and so on. As you zoom in, the next smaller squares fade in,
@@ -130,4 +130,17 @@ export function createShadowFloor(opacity: number) {
   const mesh = new Mesh(new PlaneGeometry(1, 1), material);
   mesh.receiveShadow = true;
   return { mesh, material };
+}
+
+/**
+ * How far under the floor's height the grid and the shadow lie, in model radiuses: neither flickers against the machine's
+ * feet, and the grid shows on the shadow. What a stage has under them lies lower.
+ */
+const UNDER = { grid: 0.0005, shadow: 0.001 };
+
+/** Lays the shadow floor and the grid under a machine with this `centre` and `radius`, at the height `z`. */
+export function layFloor(shadow: Mesh, grid: FloorGrid, centre: Vector3, radius: number, z: number) {
+  shadow.scale.setScalar(radius * 8);
+  shadow.position.set(centre.x, centre.y, z - radius * UNDER.shadow);
+  grid.place(centre, z - radius * UNDER.grid, radius);
 }

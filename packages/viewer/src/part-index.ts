@@ -3,6 +3,26 @@ import { Box3, InstancedMesh, Matrix4, Mesh, type Object3D, Vector3 } from "thre
 /** One drawn piece of a part: a mesh, or one copy of a mesh that is drawn many times. */
 export type Piece = { mesh: Mesh; copy?: number };
 
+/** The box of a mesh's own shape, in its own frame. It is the shape's: never change it. */
+export function shapeBox({ geometry }: Mesh): Box3 {
+  if (!geometry.boundingBox) geometry.computeBoundingBox();
+  return geometry.boundingBox!;
+}
+
+/** Where a piece stands in the scene, written into `into`. Its model's places must be up to date. */
+export function standsAt({ mesh, copy }: Piece, into = new Matrix4()): Matrix4 {
+  // A copy carries its own place and scale, on top of its mesh's.
+  if (copy !== undefined && mesh instanceof InstancedMesh) return mesh.getMatrixAt(copy, into).premultiply(mesh.matrixWorld);
+  return into.copy(mesh.matrixWorld);
+}
+
+/** The eight corners of a box. */
+export function cornersOfBox({ min, max }: Box3): Vector3[] {
+  const corners: Vector3[] = [];
+  for (const x of [min.x, max.x]) for (const y of [min.y, max.y]) for (const z of [min.z, max.z]) corners.push(new Vector3(x, y, z));
+  return corners;
+}
+
 /**
  * Which drawn pieces belong to which part of the tree, both ways. A part's path is the one the
  * parts tree gives it, such as `Line/Conveyor:1/Leg 870:3`. The model file carries it: a node
@@ -82,13 +102,9 @@ export function indexParts(model: Object3D): PartIndex {
       for (const [path, list] of pieces) {
         box.makeEmpty();
         // The pieces of one part share its own frame, so their boxes add up to the part's.
-        for (const { mesh, copy } of list) {
-          mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-          // A copy carries its own place and scale, on top of its mesh's.
-          if (copy !== undefined && mesh instanceof InstancedMesh) mesh.getMatrixAt(copy, placed).premultiply(mesh.matrixWorld);
-          else placed.copy(mesh.matrixWorld);
-          scale.setFromMatrixScale(placed);
-          own.copy(mesh.geometry.boundingBox!);
+        for (const piece of list) {
+          scale.setFromMatrixScale(standsAt(piece, placed));
+          own.copy(shapeBox(piece.mesh));
           own.min.multiply(scale);
           own.max.multiply(scale);
           box.union(own);

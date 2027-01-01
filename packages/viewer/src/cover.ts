@@ -1,5 +1,6 @@
 import { Box3, DoubleSide, Frustum, Matrix4, type PerspectiveCamera, Ray, Raycaster, Vector2, Vector3 } from "three";
 import { fliesPast } from "./fly-past.ts";
+import { shapeBox } from "./part-index.ts";
 import { type Placed, treeOf } from "./placed.ts";
 
 /** How many rays look at the part of the picture that what is looked at fills, across and down: a few to choose a side, and many to find each thin post in the way from there. */
@@ -92,10 +93,7 @@ function sightsOf(camera: PerspectiveCamera, { looked, others }: Pick<LookedAt, 
 const covered = (sights: readonly Sight[], pieces: readonly Placed[], share: number) => sights.filter((sight) => pieces.some((piece) => before(sight, piece, share))).length / (sights.length || 1);
 
 /** The box round a piece, in the scene. */
-function boxOf({ mesh, toScene }: Placed): Box3 {
-  if (!mesh.geometry.boundingBox) mesh.geometry.computeBoundingBox();
-  return mesh.geometry.boundingBox!.clone().applyMatrix4(toScene);
-}
+const boxOf = ({ mesh, toScene }: Placed): Box3 => shapeBox(mesh).clone().applyMatrix4(toScene);
 
 /** A camera of a tour, with its places up to date, and the point it looks at. */
 export type Lens = { camera: PerspectiveCamera; target: Vector3 };

@@ -1,6 +1,6 @@
 import { Box3, type InstancedMesh, Matrix4, type Mesh, type Object3D, Vector3 } from "three";
 import type { DrawnBox } from "@kinemate/schema";
-import type { PartIndex, Piece } from "./part-index.ts";
+import { type PartIndex, type Piece, shapeBox } from "./part-index.ts";
 
 /** A group's parts and its move, in the drawing's frame. */
 export type GroupMove = { paths: readonly string[]; pose: Matrix4 };
@@ -130,11 +130,10 @@ export function boxOf(model: Object3D, parts: PartIndex, paths: readonly string[
   for (const piece of pieces) {
     const { mesh, copy } = piece;
     const drawn = drawnAt(piece);
-    mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
     if (copy === undefined && drawn) placed.copy(toModel).multiply(mesh.parent!.matrixWorld).multiply(drawn);
     else placed.copy(toModel).multiply(mesh.matrixWorld);
     if (copy !== undefined) placed.multiply(drawn ?? (mesh as InstancedMesh).getMatrixAt(copy, new Matrix4()));
-    box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
+    box.union(own.copy(shapeBox(mesh)).applyMatrix4(placed));
   }
   if (box.isEmpty()) return undefined;
   const mm = (corner: Vector3): [number, number, number] => [corner.x * 1000, corner.y * 1000, corner.z * 1000];

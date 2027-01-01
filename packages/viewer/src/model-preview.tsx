@@ -32,7 +32,7 @@ export type PreviewState = "loading" | "ready" | "failed";
  * side of the machine the camera looks at now, the nearest along the floor, or null while it looks
  * from more above or below than from the side.
  */
-export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshots" | "snapshotBlob" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure" | "saveRays"> & {
+export type PreviewHandle = Pick<Stage, "resetView" | "showWhole" | "snapshotBlob" | "fitView" | "viewFrom" | "watchView" | "pose" | "viewNow" | "goTo" | "viewOf" | "viewsOfAll" | "shotOf" | "shotsOf" | "steer" | "watchTaken" | "eachFrame" | "monitor" | "cameraOnScreen" | "onScreen" | "floorAt" | "floorUnder" | "showPoints" | "middleOf" | "shotPicture" | "film" | "inTheWayOf" | "fliesPast" | "walksInto" | "clearWay" | "fitPart" | "fitParts" | "fitBox" | "fitCameras" | "seeThrough" | "setGlass" | "setFilmHiding" | "hiddenAs" | "setPlayhead" | "play" | "pause" | "watchPlayhead" | "measure" | "saveRays"> & {
   frontInView(): Side | null;
   /** Where the cycle stands now, in seconds. */
   playhead(): number;
@@ -285,7 +285,6 @@ export function ModelPreview({
     floorAt: (at) => stage.current?.floorAt(at) ?? null,
     floorUnder: (point) => stage.current?.floorUnder(point) ?? null,
     middleOf: (paths) => stage.current?.middleOf(paths) ?? null,
-    snapshots: (shots, width, format) => stage.current?.snapshots(shots, width, format) ?? [],
     snapshotBlob: (shot, width, format) => stage.current?.snapshotBlob(shot, width, format) ?? Promise.resolve(null),
     shotPicture: (shot, width) => stage.current?.shotPicture(shot, width),
     film: (width, height, options) => stage.current?.film(width, height, options) ?? null,

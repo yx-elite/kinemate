@@ -6,7 +6,6 @@ import {
   Box3,
   DirectionalLight,
   Group,
-  HemisphereLight,
   type InstancedMesh,
   Matrix4,
   PCFShadowMap,
@@ -20,17 +19,17 @@ import {
   WebGLRenderer,
 } from "three";
 import { OrbitControls } from "three/addons/controls/OrbitControls.js";
-import { RoomEnvironment } from "three/addons/environments/RoomEnvironment.js";
 import { type CompareMeasure, createMeasures } from "./compare-measure.ts";
 import { changesOf, colourChanges, type CompareKind, type ComparePlace, type CompareSide, createClay, GHOST_ORDER, isPane, piecesAt, type RevisionParts, takeApart, throughAll } from "./compare-parts.ts";
 import { clearestWay } from "./cover.ts";
 import { createFarShapes, standingOf } from "./far-shapes.ts";
-import { createFloorGrid, createShadowFloor } from "./floor-grid.ts";
-import { fit, seenFrom } from "./framing.ts";
+import { createFloorGrid, createShadowFloor, layFloor } from "./floor-grid.ts";
+import { FIELD_OF_VIEW, fit, HALF_VIEW_TAN, LOWEST, seenFrom } from "./framing.ts";
+import { aimLights, createSky, standFill, standSun, studioRoom } from "./lights.ts";
 import { loadModel } from "./load-model.ts";
 import { createEase, sharpnessOf } from "./pace.ts";
-import type { PartIndex, Piece } from "./part-index.ts";
-import { pick } from "./picking.ts";
+import { cornersOfBox, type PartIndex, type Piece, shapeBox, standsAt } from "./part-index.ts";
+import { CLICK_WITHIN, pick } from "./picking.ts";
 import { type Frame, toward, viewOffset } from "./picture-frame.ts";
 import { createLabels, createPins, PIN_HEIGHT, type Taken } from "./pins.ts";
 import { type Placed, placedIn } from "./placed.ts";
@@ -48,13 +47,9 @@ export type CompareTag = ComparePlace & { text: string; spare?: boolean };
 /** How many pixels of the view's sides lie under cards and bars. */
 export type CompareCover = { left: number; right: number; top: number; bottom: number };
 
-const FIELD_OF_VIEW = 35;
-const HALF_VIEW_TAN = Math.tan(((FIELD_OF_VIEW / 2) * Math.PI) / 180);
 /** Where the camera starts, as a direction from the machine's centre: front right and well above, so a change behind another part shows too. */
 const START = new Vector3(2600, -2600, 2400).normalize();
 const UP = new Vector3(0, 0, 1);
-/** Just above the floor: how far down you can turn the camera. */
-const LOWEST = Math.PI * 0.495;
 /** How much of the free part the whole machine fills, and how much less of it a change you chose does, so you see what is round it. */
 const FILL = 0.92;
 const ROOM_ROUND = 2.1;
@@ -69,11 +64,7 @@ const HEIGHTS = [24, 42, 8, 62];
 const HALF_AS_WIDE = 1.6;
 /** How long after the last movement the picture is drawn sharp again, in milliseconds. */
 const REST_MS = 180;
-/** How far under the machine its floor and its grid lie, as a share of its size: they never flicker against its feet. */
-const UNDER = { grid: 0.0005, shadow: 0.001 };
 const SHADOW = { light: 0.24, dark: 0.5, detail: 2048 };
-/** A press that moves the pointer by more than this many pixels is a drag, not a click. */
-const CLICK_WITHIN = 4;
 const SIDES = ["before", "after"] as const;
 /** One of something for each revision. */
 const forEach = <T>(make: (side: CompareSide) => T): Record<CompareSide, T> => ({ before: make("before"), after: make("after") });
@@ -110,13 +101,13 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   const scene = new Scene();
   scene.environmentRotation.x = Math.PI / 2;
   scene.environmentIntensity = light.reflections;
-  const blur = new PMREMGenerator(renderer);
-  const room = new RoomEnvironment();
-  scene.environment = blur.fromScene(room, 0.04).texture;
-  room.dispose();
-  blur.dispose();
-  const sky = new HemisphereLight(stageLights.sky, stageLights.ground, 0.45);
-  sky.position.copy(UP);
+  const reflectRoom = () => {
+    const blur = new PMREMGenerator(renderer);
+    scene.environment = studioRoom(blur);
+    blur.dispose();
+  };
+  reflectRoom();
+  const sky = createSky();
   const fill = new DirectionalLight(stageLights.fill, light.fill);
   /** One sun for each revision, with a shadow of its own: only the one whose picture is drawn shines. */
   const suns = forEach(() => {
@@ -468,12 +459,7 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const box = new Box3();
     const own = new Box3();
     const placed = new Matrix4();
-    for (const { mesh, copy } of pieces) {
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      placed.copy(mesh.matrixWorld);
-      if (copy !== undefined) placed.multiply((mesh as InstancedMesh).getMatrixAt(copy, new Matrix4()));
-      box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
-    }
+    for (const piece of pieces) box.union(own.copy(shapeBox(piece.mesh)).applyMatrix4(standsAt(piece, placed)));
     return box;
   }
 
@@ -504,19 +490,17 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     return ways[clearestWay(lenses, { looked: [...all.filter(isOwn), ...old], others: all.filter((piece) => !isOwn(piece)) })]!;
   }
 
-  const cornersOf = ({ min, max }: Box3) => Array.from({ length: 8 }, (_, at) => new Vector3(at & 1 ? min.x : max.x, at & 2 ? min.y : max.y, at & 4 ? min.z : max.z));
-
   /** The way to look at `place`, or null when it has no parts. */
   const wayTo = (place: ComparePlace): Vector3 | null => {
     const pieces = shape && size.width > 0 ? piecesOf(place) : [];
-    return pieces.length > 0 ? clearWay(cornersOf(boxOf(pieces)), pieces) : null;
+    return pieces.length > 0 ? clearWay(cornersOfBox(boxOf(pieces)), pieces) : null;
   };
 
   /** Frames the chosen place, or the whole machine when there is none, in `seconds`. Both cameras look from the same side. */
   function frame(from: Vector3 | null, seconds: number) {
     if (!shape || size.width === 0) return;
     const pieces = chosen ? piecesOf(chosen) : [];
-    const corners = pieces.length > 0 ? cornersOf(boxOf(pieces)) : shape.corners;
+    const corners = pieces.length > 0 ? cornersOfBox(boxOf(pieces)) : shape.corners;
     const now = glide ? glide.to[led].position.clone().sub(glide.to[led].target) : cameras[led].position.clone().sub(rigs[led].target);
     const way = from ?? (now.lengthSq() > 0 ? now.normalize() : START.clone());
     const to = forEach((side) => spotOf(side, corners, way, pieces.length > 0 ? ROOM_ROUND : 1));
@@ -565,6 +549,13 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
   container.addEventListener("pointerdown", press, { capture: true });
   container.addEventListener("wheel", lead, { capture: true, passive: true });
   renderer.domElement.addEventListener("pointerup", release);
+  // The browser took the graphics chip away and gives it back empty. three.js fills it with the machines again for the next
+  // picture, but asks for none itself, and has no copy of the room or the shadows, which were made on the chip.
+  renderer.domElement.addEventListener("webglcontextrestored", () => {
+    reflectRoom();
+    for (const side of SIDES) stale.add(side);
+    dirty = true;
+  });
   for (const side of SIDES)
     rigs[side].addEventListener("start", () => {
       yours = true;
@@ -669,10 +660,9 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const corners: Vector3[] = [];
     const placed = new Matrix4();
     const box = new Box3();
-    for (const { mesh, copy } of pieces) {
-      mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-      placed.multiplyMatrices(mesh.matrixWorld, (mesh as InstancedMesh).getMatrixAt(copy!, new Matrix4()));
-      for (const corner of cornersOf(mesh.geometry.boundingBox!)) {
+    for (const piece of pieces) {
+      standsAt(piece, placed);
+      for (const corner of cornersOfBox(shapeBox(piece.mesh))) {
         corner.applyMatrix4(placed);
         box.expandByPoint(corner);
         corners.push(corner);
@@ -681,24 +671,13 @@ export function createCompareStage(container: HTMLElement, startsDark: boolean) 
     const centre = box.getCenter(new Vector3());
     const radius = box.getSize(new Vector3()).length() / 2 || 1;
     shape = { box, centre, radius, corners };
-    const around = (light.sunDirection * Math.PI) / 180;
-    const high = (light.sunHeight * Math.PI) / 180;
-    const from = new Vector3(Math.cos(around) * Math.cos(high), Math.sin(around) * Math.cos(high), Math.sin(high));
-    for (const side of SIDES) {
-      const sun = suns[side];
-      sun.position.copy(centre).addScaledVector(from, radius * 3);
-      sun.target.position.copy(centre);
-      Object.assign(sun.shadow.camera, { left: -radius, right: radius, top: radius, bottom: -radius, near: radius * 0.1, far: radius * 6 });
-      sun.shadow.camera.updateProjectionMatrix();
-      sun.shadow.bias = -0.0004;
-      sun.shadow.normalBias = radius * 0.001;
-    }
-    fill.position.copy(centre).add(new Vector3(-from.x, -from.y, 0.36).normalize().multiplyScalar(radius * 2));
+    const [sunFrom, fillFrom] = [new Vector3(), new Vector3()];
+    aimLights(light, sunFrom, fillFrom);
+    for (const side of SIDES) standSun(suns[side], centre, radius, sunFrom);
+    standFill(fill, centre, radius, fillFrom);
     fill.target.position.copy(centre);
-    floor.scale.setScalar(radius * 8);
-    floor.position.set(centre.x, centre.y, box.min.z - radius * UNDER.shadow);
+    layFloor(floor, grid, centre, radius, box.min.z);
     grid.mesh.visible = showsGrid;
-    grid.place(centre, box.min.z - radius * UNDER.grid, radius);
   }
 
   const watch = new ResizeObserver(() => {

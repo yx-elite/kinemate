@@ -1,6 +1,6 @@
 import { stagePin } from "@kinemate/design/tokens";
 import { Box3, type Camera, type InstancedMesh, Matrix4, type Object3D, Vector3 } from "three";
-import type { PartIndex, Piece } from "./part-index.ts";
+import { type PartIndex, type Piece, shapeBox, standsAt } from "./part-index.ts";
 
 /** A numbered pin: its number, the paths of the parts it stands on, and whether it is lit. */
 export type Pin = { n: number; paths: readonly string[]; lit?: boolean };
@@ -143,7 +143,6 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
   const box = new Box3();
   const own = new Box3();
   const placed = new Matrix4();
-  const copyAt = new Matrix4();
   const middle = new Vector3();
   const size = new Vector3();
   return {
@@ -187,11 +186,7 @@ function createMarkers<T extends { paths: readonly string[]; at?: readonly [numb
         for (const path of one.item.paths) {
           for (const piece of parts.piecesOf(path)) {
             if (hides(piece)) continue;
-            const { mesh, copy } = piece;
-            mesh.geometry.boundingBox ?? mesh.geometry.computeBoundingBox();
-            placed.copy(mesh.matrixWorld);
-            if (copy !== undefined) placed.multiply((mesh as InstancedMesh).getMatrixAt(copy, copyAt));
-            box.union(own.copy(mesh.geometry.boundingBox!).applyMatrix4(placed));
+            box.union(own.copy(shapeBox(piece.mesh)).applyMatrix4(standsAt(piece, placed)));
           }
         }
         one.seen = !box.isEmpty();
