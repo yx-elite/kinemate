@@ -18,7 +18,7 @@
     "e2e:slow": "pnpm --filter web e2e:slow"
   },
   "devDependencies": {
-    "jscpd": "^5.4.4",
+    "jscpd": "^5.5.0",
     "vitest": "^5.1.2"
   }
 }
