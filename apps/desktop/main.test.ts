@@ -183,6 +183,91 @@ describe("when the app stops the helper", () => {
   });
 });
 
+describe("the last save of a page that closes", () => {
+  /** A helper that takes `ms` to save, and refuses once it is asked to quit, as one that has freed its locks. */
+  const saving = (ms: number) => `
+    let quits = false;
+    require("node:http").createServer((_, answer) => setTimeout(() => answer.end(quits ? "refused" : "saved"), ${ms})).listen(process.env.PORT, "127.0.0.1");
+    process.on("message", () => {
+      quits = true;
+      setTimeout(() => process.exit(0), 300);
+    });
+  `;
+  type App = ReturnType<typeof openApp>;
+  const ways: [string, (app: App) => unknown][] = [
+    ["you quit", (app) => app.electron.app.quit()],
+    ["you close the window", (app) => app.window().close()],
+    ["you restart for an update", (app) => app.ask(app.window(), "update:restart")],
+  ];
+  /** An open app whose page saves as it goes, and what the helper answered. */
+  const opened = async (ms: number) => {
+    const app = openApp(saving(ms));
+    await app.shows();
+    const answers: string[] = [];
+    app.window().leaves = () => void app.window().saves().then((answer) => answers.push(answer));
+    return { app, answers };
+  };
+
+  it.each(ways)("arrives before the helper stops when %s", async (_, leave) => {
+    const { app, answers } = await opened(200);
+    app.downloads("0.2.0");
+    await leave(app);
+    await app.quits();
+    expect(answers).toEqual(["saved"]);
+    expect(app.seen).toMatchObject({ box: undefined, relaunches: 0 });
+  });
+
+  it("arrives also when the page asks to stay, as while it makes a video", async () => {
+    const { app, answers } = await opened(0);
+    app.window().asksToStay = true;
+    app.electron.app.quit();
+    await app.quits();
+    expect(answers).toEqual(["saved"]);
+  });
+
+  it("arrives also when the page asked to stay at first, and you close its window again later", async () => {
+    const { app, answers } = await opened(200);
+    app.window().asksToStay = true;
+    app.window().close();
+    await sleep(300);
+    expect(app.window().gone).toBe(false);
+    app.window().asksToStay = false;
+    app.window().close();
+    await app.quits();
+    expect(answers).toEqual(["saved"]);
+  });
+
+  it("is waited for only a moment when the helper doesn't answer it", async () => {
+    const { app } = await opened(60_000);
+    const from = Date.now();
+    app.electron.app.quit();
+    await app.quits();
+    expect(Date.now() - from).toBeLessThan(5_000);
+  });
+
+  it("is given up when the page hangs, and its window goes by force", async () => {
+    const { app, answers } = await opened(0);
+    app.window().hangs = true;
+    const from = Date.now();
+    app.electron.app.quit();
+    await app.quits();
+    expect(app.window().gone).toBe(true);
+    expect(answers).toEqual([]);
+    expect(Date.now() - from).toBeLessThan(5_000);
+  });
+
+  it("is saved once, and Kinemate opens once, when you quit again and open it again meanwhile", async () => {
+    const { app, answers } = await opened(200);
+    app.electron.app.quit();
+    app.electron.app.quit();
+    app.electron.app.emit("second-instance");
+    await app.quits();
+    await sleep(200);
+    expect(answers).toEqual(["saved"]);
+    expect(app.seen.relaunches).toBe(1);
+  });
+});
+
 describe("when you open Kinemate again", () => {
   // Windows starts a second Kinemate, which gives way to this one. A Mac only tells this one.
   it.each(["second-instance", "activate"])("opens anew when the one before still quits (%s)", async (again) => {

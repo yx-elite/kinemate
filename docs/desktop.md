@@ -31,14 +31,17 @@ app. The code lives in `apps/desktop` (`@kinemate/desktop`), with Electron.
    Select All (`field-menu.cjs`). On selected words it has only Copy. The words are Kinemate's, not the ones of
    Electron's roles, which are always English. Where the page has a menu of its own, it calls `preventDefault`, and
    none of this opens. So a right-click handler round a text field must let the field's click through (`typing`).
-7. Closing the window quits the app. The app first asks the helper to quit over an IPC channel, on
-   Windows too: the helper stops its workers and AI runs and frees its locks, so others can build at
-   once. A helper that hangs is ended after 8 seconds, with every program it started, also the
-   workers it starts in process groups of their own. When you open Kinemate again in that time, it opens
-   anew once it is gone, and in the new version when one waits.
-7. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
+7. Closing the window quits the app, and quitting closes the window first (`last-saves.cjs`). A page sends an edit that
+   still waits to be saved as it goes, so the helper must answer that before it stops. Two seconds at most: a page that
+   hangs or a slow drive never keeps Kinemate open.
+8. The app then asks the helper to quit over an IPC channel, on Windows too: the helper stops its workers
+   and AI runs and frees its locks, so others can build at once. A helper that hangs is ended after
+   8 seconds, with every program it started, also the workers it starts in process groups of their own.
+   When you open Kinemate again in that time, it opens anew once it is gone, and in the new version when
+   one waits.
+9. When the app ends without asking, such as by Force Quit or Task Manager, the IPC channel closes,
    and `helper.cjs` makes the helper quit the same way. No helper is left holding the port or locks.
-8. The app looks for a new version once its window shows, or after 10 seconds of a slow start, and then
+10. The app looks for a new version once its window shows, or after 10 seconds of a slow start, and then
    every 4 hours (`updates.cjs`). See
    [Updates](#updates).
 
@@ -279,10 +282,10 @@ first public release.
 
 `updates.cjs` uses electron-updater. It reads the newest release of this repository on GitHub,
 downloads it quietly, and installs it when the app quits. Once it is ready the page shows a notice,
-and Restart installs it at once: the app first stops the helper, so the installer finds none of the
-app's programs running. While a version waits, no newer one is downloaded: it would take the place of
-the file the notice names. The app finds it after the restart. What the updater does goes to
-`updates.log`, beside `helper.log`.
+and Restart installs it at once: the app first closes its window and stops the helper, as when you
+quit, so the installer finds none of the app's programs running. While a version waits, no newer one is
+downloaded: it would take the place of the file the notice names. The app finds it after the restart.
+What the updater does goes to `updates.log`, beside `helper.log`.
 
 The page asks through `preload.cjs`, which gives it `window.kinemateDesktop`: `updateReady()`,
 `onUpdateReady(listener)` and `restartToUpdate()`, and the system and how the window stands for the

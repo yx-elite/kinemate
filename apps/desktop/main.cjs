@@ -8,6 +8,7 @@ const { setTimeout: sleep } = require("node:timers/promises");
 const { bundle } = require("./app-files.cjs");
 const { followFields } = require("./field-menu.cjs");
 const { t, useLanguage } = require("./language.cjs");
+const { closeWindows, followLastSaves } = require("./last-saves.cjs");
 const { openStart } = require("./start.cjs");
 const { startUpdates } = require("./updates.cjs");
 const { answerWindowState, chromeOptions, connectWindow, firstSize, followTheme, followWelcome, ground, middleOf, screenInUse, setMenu } = require("./window.cjs");
@@ -151,7 +152,7 @@ else {
   answerWindowState((event) => BrowserWindow.fromWebContents(event.sender));
   // The helper starts while Electron still gets ready: the two take their time side by side.
   const launched = launch();
-  app.whenReady().then(() => open(launched));
+  app.whenReady().then(() => quitting || open(launched));
 }
 
 // Starts the helper at its port, and says why Kinemate quits when it stops by itself, now or later: without it no
@@ -196,6 +197,7 @@ async function open(launched) {
   followTheme(window);
   followWelcome(window);
   followFields(window);
+  followLastSaves(window);
   const begun = await launched;
   // You quit before Electron was ready.
   if (!begun || quitting) return;
@@ -218,7 +220,7 @@ async function open(launched) {
     openOutside(event.url);
   });
   // The helper stops first, so the installer finds none of the app's programs running.
-  const updates = startUpdates({ window, ours, beforeInstall: () => stopHelper(child) });
+  const updates = startUpdates({ window, ours, beforeInstall: goDown });
   installUpdate = updates.install;
   slow = setTimeout(updates.look, LOOK_WITHIN);
   try {
@@ -240,17 +242,27 @@ async function open(launched) {
   }
 }
 
-// Closing the window quits the app. The app waits for the helper to quit first, so its locks are
-// free and nothing it started is left running.
-app.on("window-all-closed", () => app.quit());
-let stopped = false;
+// Closes the windows, lets their last saves arrive and then stops the helper, so its locks are free and nothing it
+// started is left running. Once only, however often you ask.
+let down;
+let isDown = false;
+function goDown() {
+  stopping = true;
+  down ??= closeWindows()
+    .finally(() => stopHelper(helper))
+    .finally(() => (isDown = true));
+  return down;
+}
+
+// Closing the window quits the app.
+app.on("window-all-closed", () => down || app.quit());
 app.on("before-quit", (event) => {
-  quitting = true;
   clearTimeout(slow);
-  if (stopped) return;
+  if (isDown) return;
   event.preventDefault();
-  stopHelper(helper).finally(() => {
-    stopped = true;
+  if (quitting) return;
+  quitting = true;
+  goDown().finally(() => {
     // A version that waits takes this one's place as it quits, so then the new one opens.
     if (openAgain && installUpdate()) return;
     if (openAgain) app.relaunch();

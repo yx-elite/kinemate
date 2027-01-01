@@ -25,12 +25,21 @@ class StandInWindow extends EventEmitter {
   heard: unknown[][] = [];
   /** What a menu did in its page, such as "paste". */
   edits: string[] = [];
+  /** What its page does as it goes, such as a last save. */
+  leaves: () => void = () => {};
+  /** Its page asks to stay, as while it makes a video. */
+  asksToStay = false;
+  /** Its page doesn't answer any more, so only force closes it. */
+  hangs = false;
+  /** What the app hears of the requests of a page. */
+  hears: Record<string, ((request: { id: number; method: string }, goOn: () => void) => void) | undefined> = {};
   /** What the app answers when a page asks for a window of its own, as a ⌘-click does. */
   opens: (asked: { url: string }) => { action: string } = () => ({ action: "allow" });
   webContents = Object.assign(new EventEmitter(), {
     setWindowOpenHandler: (answer: StandInWindow["opens"]) => void (this.opens = answer),
     send: (...message: unknown[]) => void this.heard.push(message),
     executeJavaScript: async () => {},
+    session: { webRequest: Object.fromEntries(["onBeforeRequest", "onCompleted", "onErrorOccurred"].map((when) => [when, (hear: StandInWindow["hears"][string]) => void (this.hears[when] = hear)])) },
     // What a menu does with the words in a field.
     ...Object.fromEntries(["undo", "redo", "cut", "copy", "paste", "selectAll"].map((edit) => [edit, () => void this.edits.push(edit)])),
   });
@@ -56,11 +65,31 @@ class StandInWindow extends EventEmitter {
     this.shown = true;
   }
   close() {
+    this.emit("close");
+    if (this.hangs) return;
+    const asks = { preventDefault: vi.fn() };
+    if (this.asksToStay) this.webContents.emit("will-prevent-unload", asks);
+    if (this.asksToStay && asks.preventDefault.mock.calls.length === 0) return;
+    this.leaves();
+    this.destroy();
+  }
+  destroy() {
+    if (this.gone) return;
     this.gone = true;
     this.emit("closed");
   }
-  destroy() {
-    this.close();
+  /** Sends a save to the helper as the page goes. Electron starts it a moment after the window is gone. Gives the helper's answer. */
+  async saves() {
+    const request = { id: 1, method: "POST" };
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    this.hears.onBeforeRequest?.(request, () => {});
+    try {
+      return await fetch(this.url, { method: "POST" }).then((answer) => answer.text());
+    } catch {
+      return "no helper";
+    } finally {
+      this.hears.onCompleted?.(request, () => {});
+    }
   }
   async loadFile() {
     this.emit("ready-to-show");
