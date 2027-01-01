@@ -36,13 +36,13 @@ export type IncomingFile = { name: string; body: AsyncIterable<Uint8Array> };
  * step. So a cancel or a failure only ever deletes that folder, never a revision: not even one a
  * teammate imported after this helper stopped building.
  *
- * The upload takes as long as it takes, and only then the module's list changes. That part runs in `inTurn`:
+ * The upload takes as long as it takes, and only then the module's list changes. That part, and asking `waits` when it is a function, runs in `inTurn`:
  * never beside a restore or an update, which changes the same files.
  *
  * Fails with `NotAStepFileError`, `LockLostError` or `ImportCancelledError`, and then nothing is
  * saved. A crash leaves only a temporary folder, which `removeImportLeftovers` deletes.
  */
-export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal, { waits = false, inTurn = (work) => work() }: { waits?: boolean; inTurn?: (work: () => Promise<ImportResult>) => Promise<ImportResult> } = {}): Promise<ImportResult> {
+export async function importStep(held: HeldLock, file: IncomingFile, signal?: AbortSignal, { waits: toWait = false, inTurn = (work) => work() }: { waits?: boolean | (() => Promise<boolean>); inTurn?: (work: () => Promise<ImportResult>) => Promise<ImportResult> } = {}): Promise<ImportResult> {
   const paths = modulePaths(held.root, held.moduleId);
   const temp = path.join(paths.source, `${IMPORTING}${randomUUID()}`);
   const local = new LocalCopy();
@@ -57,6 +57,7 @@ export async function importStep(held: HeldLock, file: IncomingFile, signal?: Ab
 
     return await inTurn(async () => {
       signal?.throwIfAborted();
+      const waits = typeof toWait === "function" ? await toWait() : toWait;
       const revisions = await listRevisions(held.root, held.moduleId);
       const same = revisions.find((revision) => revision.sha256 === sha256);
       if (same) {

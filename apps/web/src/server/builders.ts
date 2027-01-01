@@ -305,7 +305,8 @@ export function createBuilders({
       });
       const { held, imports } = building;
       const save = async () => {
-        const waits = (await readMotion(module.root, module.moduleId)) !== null;
+        // Asked once the file is there: you may have got a motion during a long upload.
+        const waits = async () => (await readMotion(module.root, module.moduleId)) !== null;
         return importStep(held, file, AbortSignal.any([signal, imports.signal]), { inTurn: (work) => inOrder(module, () => work()), waits });
       };
       const result = await save().finally(() => (building.importing -= 1));

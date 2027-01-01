@@ -87,7 +87,7 @@ import { inKeychain } from "./in-keychain";
 import { type KinoraChange, motionChange, tourChange } from "./kinora-changes";
 import { type MadeChange, madeChanges } from "./made-changes";
 import { checkpointOf, lookAtRewind, type Rewind, rewindMachine, rewindText, shareChatCheckpoints } from "./rewind";
-import { type AsksKept, keptAsks, newsOrTimeout, stopAsk, wakeAll } from "./ai-running";
+import { type AsksKept, keptAsks, newsOrTimeout, stopAnswered, stopAsk, wakeAll } from "./ai-running";
 import { looked, type Place, signsOf } from "./kinora-signs";
 import { type ModuleRef, moduleKey } from "./module-ref";
 import { lineOf, readTours, saveTours, tourNow } from "./tour-line";
@@ -363,7 +363,9 @@ export function createRuns({
       going.run.stop("stopped");
     }
     if (chat !== undefined && previous?.id !== chat) throw new AiRunNotFoundError(say("ai.chat.startNew"));
-    const before = [previous, ...asksOf(held)];
+    const questions = asksOf(held);
+    stopAnswered(questions);
+    const before = [previous, ...questions];
     const turn: Turn = { message, find, choice, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
