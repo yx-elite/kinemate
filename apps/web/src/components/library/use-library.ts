@@ -10,6 +10,8 @@ import { api } from "@/lib/api";
 import { modelHref, motionHref } from "@/lib/hrefs";
 
 const ASK_EVERY_MS = 400;
+/** How long after Download a press on Cancel is still its double-click: Cancel stands in the same place. */
+const DOUBLE_CLICK_MS = 600;
 
 /** What one machine of the Library can do now: how far it is, and what its button does. */
 export type Stand = "download" | "downloading" | "here" | "update" | "opening" | "away";
@@ -27,6 +29,8 @@ export function useLibrary() {
   /** The machine you wait for: the page goes there once its workspace is made. Each click on Open is another one. */
   const waiting = useRef<{ id: string }>(undefined);
   useEffect(() => () => void (waiting.current = undefined), []);
+  /** The download you started last, and when. */
+  const started = useRef<{ id: string; at: number }>(undefined);
   /** Why the last thing you did with a machine failed, by its id. */
   const [failed, setFailed] = useState<Record<string, string | undefined>>({});
   // When one answer doesn't come, the list from before stays, so a download still shows and goes on being asked for.
@@ -50,8 +54,14 @@ export function useLibrary() {
     read,
     stand,
     problem: (one: SampleState) => failed[one.id] ?? (one.done === null && !one.here ? one.problem : undefined),
-    download: ({ id }: SampleState) => act(id, () => api.post(`samples/${id}`, Samples, {}).then(setList)),
-    cancel: ({ id }: SampleState) => act(id, () => api.delete(`samples/${id}`, {}).then(read)),
+    download: ({ id }: SampleState) => {
+      started.current = { id, at: performance.now() };
+      return act(id, () => api.post(`samples/${id}`, Samples, {}).then(setList));
+    },
+    cancel: async ({ id }: SampleState) => {
+      if (started.current?.id === id && performance.now() - started.current.at < DOUBLE_CLICK_MS) return;
+      await act(id, () => api.delete(`samples/${id}`, {}).then(read));
+    },
     remove: ({ id }: SampleState) => api.deleteFor(`samples/${id}/files`, Samples).then(setList),
     /** You no longer wait for this machine, so no page opens once it is ready. Its workspace is made all the same, and shows on Home. */
     stay: (id: string) => {

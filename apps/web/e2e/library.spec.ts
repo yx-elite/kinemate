@@ -191,8 +191,10 @@ test.describe("a machine with its module", () => {
     await page.goto("/library");
     const rotary = machine(page, "Rotary assembly machine");
     const button = (words: string) => rotary.getByRole("button", { name: `${words}: Rotary assembly machine` });
-    await button("Download").click();
+    // The second press of a double-click comes down on Cancel, and must not stop it.
+    await button("Download").dblclick({ delay: 100 });
     await expect(rotary.getByRole("progressbar")).toHaveAttribute("aria-valuenow", /^(49|50)$/);
+    await page.waitForTimeout(600);
     await button("Cancel").click();
     await expect(button("Download")).toBeVisible();
     await expect(rotary.getByRole("alert")).toHaveCount(0);

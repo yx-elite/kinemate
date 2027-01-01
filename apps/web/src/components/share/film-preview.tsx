@@ -13,7 +13,7 @@ import { loadRays } from "@/components/look/use-can-trace";
 import { useSettled } from "@/components/tour/use-settled";
 import { useTourSet } from "@/components/tour/use-tour-set";
 import { Button } from "@/components/ui/button";
-import { useDark } from "@/hooks/use-dark";
+import { useHeldDark } from "@/hooks/use-dark";
 import { moduleApi } from "@/lib/hrefs";
 import { type FilmFormat, ratioOf } from "./film-format";
 import { createDresser, type FilmCamera, type FilmPlan, stillFilm, tourFilm } from "./film-plan";
@@ -101,7 +101,8 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
     onPlain(drawn.plain);
   }, [onPlain]);
   const calm = useReducedMotion() ?? false;
-  const pageDark = useDark();
+  // A film keeps the theme of its first picture to the last, whatever the page does meanwhile.
+  const pageDark = useHeldDark(closed);
   const dark = video.colours === "own" ? pageDark : video.colours === "dark";
   const backdrop = backdropOf(playback.background, dark, visual);
   const ready = state === "ready";
