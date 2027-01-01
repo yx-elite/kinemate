@@ -2996,6 +2996,26 @@ test("on a phone the chat opens as a drawer", { tag: ["@motion", "@chat"] }, asy
   await expect(drawer).toBeHidden();
 });
 
+test("on a phone Add to chat opens the chat with the part, and a shut chat keeps what you were writing", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  await onMotion(page);
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: /^Parts/ }).click();
+  const parts = page.getByRole("dialog", { name: "Parts tree" });
+  await parts.getByRole("listitem").first().click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+
+  const chat = page.getByRole("dialog", { name: "Chat" });
+  const chips = chat.getByRole("list", { name: "Chosen for the message" }).getByRole("listitem");
+  await expect(chips).toHaveCount(1);
+  await expect(parts).toBeHidden();
+  await hintBox(page).fill("It moves too late.");
+  await page.keyboard.press("Escape");
+  await expect(chat).toBeHidden();
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(hintBox(page)).toHaveValue("It moves too late.");
+  await expect(chips).toHaveCount(1);
+});
+
 test("the chat stands over the look settings while it is open and gives them their place back, and going to another page shuts it", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {
   await onMotion(page);
   const pages = page.getByRole("navigation", { name: "Module pages" });

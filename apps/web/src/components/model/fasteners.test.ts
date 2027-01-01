@@ -35,3 +35,22 @@ describe("a list of fasteners that can't be read", () => {
     expect((await stage()).now).toMatchObject({ ready: true, paths: [] });
   });
 });
+
+it("a window that closes sends the answers that wait for the one on its way", async () => {
+  const last: unknown[] = [];
+  vi.stubGlobal("fetch", async (_: string, init?: RequestInit) => {
+    if (init?.keepalive) last.push(JSON.parse(String(init.body)).answers);
+    // The first answer never lands: the drive is slow.
+    return init?.method === "POST" ? new Promise<Response>(() => {}) : Response.json(list);
+  });
+  list = found("M8", "Washer", "Pin");
+  const page = await stage();
+  const closes = () => page.does(() => window.dispatchEvent(new Event("pagehide")));
+  await page.does(() => void page.now.mark(["Line/M8"], false));
+  await closes();
+  expect(last).toEqual([]);
+  await page.does(() => void page.now.mark(["Line/Washer"], false));
+  await page.does(() => void page.now.mark(["Line/Pin"], false));
+  await closes();
+  expect(last).toEqual([[{ path: "Line/Washer", fastener: false }, { path: "Line/Pin", fastener: false }]]);
+});

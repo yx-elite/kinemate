@@ -150,6 +150,17 @@ export function kindStays(motion: MotionFile, id: string): boolean {
   return named || [...motion.belts, ...motion.groups].some((other) => other.on === id || ("pinnedTo" in other && other.pinnedTo?.group === id) || ("drivenBy" in other && other.drivenBy?.belt === id) || ("copies" in other && other.copies?.some((copy) => copy.on === id)));
 }
 
+/**
+ * `draft`, a card opened on a move that was `from`, for the move as it is `now`, such as after a change of Kinora's or Undo: only what you
+ * changed in the card stays yours. Mm and degrees can't change places: when its kind changed meanwhile that is only its name and parts,
+ * and when you changed its kind, all numbers of the card are yours.
+ */
+export function onto(draft: MoveDraft, from: MoveDraft, now: MoveDraft): MoveDraft {
+  const changed = (key: keyof MoveDraft) => JSON.stringify(draft[key]) !== JSON.stringify(from[key]);
+  const yours = (key: keyof MoveDraft) => (key === "name" || key === "parts" ? changed(key) : draft.kind !== from.kind || (from.kind === now.kind && changed(key)));
+  return Object.fromEntries((Object.keys(now) as (keyof MoveDraft)[]).map((key) => [key, yours(key) ? draft[key] : now[key]])) as MoveDraft;
+}
+
 /** `mover` as `draft` has it now, for parts whose box as drawn is `box`. What the card doesn't show stays, such as what it is mounted on. */
 function editedOf(mover: Mover, draft: MoveDraft, box: DrawnBox, up: Up, place: (at: number) => number): Mover {
   const was = draftFrom(mover);

@@ -712,8 +712,13 @@ export function ModelStage({
         view={view}
         onMark={setMarked}
         titled={titled}
-        open={phone || chatOpen}
-        onOpen={() => (phone ? setPhoneChat(true) : panels.show("chat"))}
+        open={phone ? phoneChat : chatOpen}
+        onOpen={() => {
+          if (!phone) return panels.show("chat");
+          // One drawer at a time: a part you add to the chat comes from the other one.
+          setPhoneParts(false);
+          setPhoneChat(true);
+        }}
         onClose={() => (phone ? setPhoneChat(false) : panels.hide("chat"))}
         dock={phone ? null : dock}
         onEngage={setEngaged}
@@ -976,7 +981,7 @@ export function ModelStage({
             </Away>
           )}
           {chatHere && (
-            <StageDrawer label={t("model.panels.chat")} close={t("model.panels.closeChat")} title={<h2 className={CARD_TITLE}>{t("model.panels.chat")}</h2>} open={phoneChat} onOpenChange={setPhoneChat}>
+            <StageDrawer label={t("model.panels.chat")} close={t("model.panels.closeChat")} title={<h2 className={CARD_TITLE}>{t("model.panels.chat")}</h2>} open={phoneChat} keeps onOpenChange={setPhoneChat}>
               {chatPanel(false)}
             </StageDrawer>
           )}

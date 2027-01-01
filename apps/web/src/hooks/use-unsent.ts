@@ -27,5 +27,7 @@ export function useUnsent(path: string) {
     },
     /** The request of `body` starts. A newer one still waits. */
     starts: (body: object) => void (unsent.current?.body === body && (unsent.current = undefined)),
+    /** Nothing waits any more. */
+    clear: () => void (unsent.current = undefined),
   };
 }
