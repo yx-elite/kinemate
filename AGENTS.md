@@ -10,6 +10,8 @@ libraries that apps import.
 
 - `apps/web/`: Next.js app (screens and local helper). `share-player/` in it is the page inside a shared
   file, built with esbuild into one script and one style sheet. See `docs/share.md`
+- `apps/site/`: the website kinemate3d.com (`@kinemate/site`), Next.js built into plain files. Its films and large
+  pictures are not in Git. See `docs/site.md`
 - `apps/worker/`: Python geometry worker (`kinemate-worker`), started by the web app
 - `apps/desktop/`: the desktop app for macOS and Windows (`@kinemate/desktop`), with Electron: a
   window around the web app, with its own Python. See `docs/desktop.md`
@@ -68,7 +70,7 @@ Run commands from the repo root:
 - `pnpm lint`: lint every package, then run the copy checker (`jscpd`, set in
   `.jscpd.json`). It fails when the same block of code appears twice. Move shared code
   into one function instead.
-- `pnpm build`: build every package
+- `pnpm build`: build every package but the website, which has checks of its own (`pnpm --filter site build`)
 - `pnpm test`: unit tests (Vitest). Test files sit next to their code as `*.test.ts`
   inside a `src/` folder, and in `apps/desktop`, which has none.
 - `pnpm test:changed`: only the unit tests your changes reach, against `origin/main`

@@ -1,0 +1,67 @@
+name: Website
+
+# Only the website (apps/site, see docs/site.md). The big films and pictures are not in Git, so it is
+# built and tested without them.
+on:
+  push:
+    branches: [main]
+    paths: &paths
+      - "apps/site/**"
+      # What it uses of the app
+      - "apps/web/src/app/buttons.css"
+      - "apps/web/src/components/provider-mark.tsx"
+      - "apps/web/src/components/provider/providers.ts"
+      - "apps/web/src/lib/drawn.ts"
+      - "packages/design/**"
+      - "packages/schema/**"
+      - "packages/viewer/**"
+      - "packages/words/**"
+      - "patches/**"
+      - "pnpm-lock.yaml"
+      - ".github/actions/setup/**"
+      - ".github/workflows/site.yml"
+  pull_request:
+    paths: *paths
+
+permissions:
+  contents: read
+
+concurrency:
+  group: site-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  site:
+    name: Website (${{ matrix.browser }})
+    # Each browser on its own computer, at the same time
+    strategy:
+      fail-fast: false
+      matrix:
+        browser: [chromium, firefox, webkit]
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: ./.github/actions/setup
+
+      - name: Lint
+        run: pnpm --filter site lint
+
+      - name: Build
+        run: pnpm --filter site build
+
+      - name: Install browser for tests
+        run: pnpm --filter site exec playwright install --with-deps ${{ matrix.browser }}
+
+      - name: Browser tests
+        run: pnpm --filter site e2e --project=${{ matrix.browser }}
+
+      # Open a recording with `pnpm --filter site exec playwright show-trace`.
+      - name: Keep recordings of failed tests
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v7
+        with:
+          name: site-recordings-${{ matrix.browser }}
+          path: apps/site/test-results/
+          if-no-files-found: ignore
+          retention-days: 7
