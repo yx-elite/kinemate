@@ -19,8 +19,9 @@ function startUpdates({ window, ours, beforeInstall }) {
   let autoUpdater;
   const install = () => {
     if (!ready) return false;
-    // Silent on Windows, as at a quit, and opens the new version when done.
-    autoUpdater.quitAndInstall(true, true);
+    // Not silent on Windows: the installer shows its own window while it works, and then opens the new version.
+    // A quit with no restart installs silently and opens nothing: electron-updater does that one itself.
+    autoUpdater.quitAndInstall(false, true);
     return true;
   };
   ipcMain.handle("update:ready", () => ready ?? null);

@@ -3,6 +3,7 @@
 import { execFileSync } from "node:child_process";
 import { cpSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
+import { leaveOut, PYTHON_EXTRAS } from "./leave-out.mjs";
 import { ALONE, EVERY_MODULE, processConveyor, pythonIn } from "./python-check.mjs";
 import { building } from "./same-code.mjs";
 
@@ -37,6 +38,7 @@ const site = run(python, ["-c", "import sysconfig; print(sysconfig.get_paths()['
 // shapes.py looks first. Every AI starts the tool box with this Python, so it finds them too.
 cpSync(path.join(repo, "packages", "schema", "json"), path.join(site, "kinemate_worker", "schemas"), { recursive: true });
 
+console.log(`Left out ${leaveOut(target, PYTHON_EXTRAS)} files of Python that the app never uses.`);
 sealPython();
 checkWorks();
 done();
