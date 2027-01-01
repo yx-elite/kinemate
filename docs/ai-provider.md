@@ -961,8 +961,9 @@ says what a run cost (Claude Code with an API key, OpenCode) that number counts.
 price (Codex, and Gemini CLI or Antigravity with a key), Kinemate estimates it from the tokens with
 its own price table, `packages/ai/src/prices.ts`: US dollars per million input, output and
 cache-read tokens for the common OpenAI and Gemini models, with the date they were checked
-(2026-12-18) and links to the price pages. Cache writes count as input. A name with its service in
-front or a dated ending is found by the longest name in the table it starts with. An estimate is
+(2026-12-18, and 2027-01-01 for the pro models) and links to the price pages. Cache writes count as input. A name with its service in
+front or a dated ending is found by the longest name in the table it starts with. A pro model that is not in the table,
+such as `gpt-6-sol-pro`, has no price: it costs far more than the plain one. An estimate is
 never exact (`usdExact: false`), and the screens show it with "about".
 
 Claude Code through a gateway of your own says its own estimate at Anthropic's
@@ -978,7 +979,7 @@ has no price, the run ends the same way before Kinora is asked anything. Check t
 Models in the table: OpenAI `gpt-6.3-astra`, `gpt-6.2-astra`, `gpt-6.2-sol`, `gpt-6.1-sol`,
 `gpt-6.1-terra`, `gpt-6-astra`, `gpt-6-sol`, `gpt-6-luna`, `gpt-5.6-sol`, `gpt-5.6-terra`,
 `gpt-5.6-luna`, `gpt-5.5`, `gpt-5.5-pro`, `gpt-5.4`, `gpt-5.4-pro`, `gpt-5.4-mini`, `gpt-5.4-nano`,
-`gpt-5.2`, `gpt-5.1`, `gpt-4.1` and `gpt-4.1-mini`; Gemini `gemini-4-carbon`, `gemini-4-neon`,
+`gpt-5.2`, `gpt-5.2-pro`, `gpt-5.1`, `gpt-4.1` and `gpt-4.1-mini`; Gemini `gemini-4-carbon`, `gemini-4-neon`,
 `gemini-4-hydrogen`, `gemini-3.8-flash`, `gemini-3.6-flash`, `gemini-3.5-flash-lite`,
 `gemini-3.1-pro` (and `-preview`), `gemini-3.1-flash-lite`, `gemini-3-flash-preview` and
 `gemini-2.5-flash-lite`. Gemini 3.6 and 3.8 Flash cost less until the end of 2026: the table holds
