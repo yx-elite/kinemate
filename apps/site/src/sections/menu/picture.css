@@ -1,0 +1,70 @@
+/* What a card shows that is no photo of one thing. */
+.menu-three {
+  display: grid;
+  grid-template: 1fr 1fr / 1.72fr 1fr;
+  gap: 2px;
+  height: 100%;
+  & span {
+    position: relative;
+    overflow: clip;
+    &:first-child {
+      grid-row: span 2;
+    }
+  }
+  & img {
+    position: absolute;
+    inset: 0;
+  }
+}
+.menu-drawn {
+  display: grid;
+  place-items: center;
+  color: var(--km-ink);
+  & > svg {
+    width: 27px;
+    height: 27px;
+  }
+}
+.menu-marks {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: 9px 11px;
+  width: 78px;
+  & svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+.menu-balls {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: 8px 9px;
+  & i {
+    width: 22px;
+    height: 22px;
+    border-radius: 50%;
+    background:
+      radial-gradient(circle at 34% 27%, rgb(255 255 255 / 0.95), rgb(255 255 255 / 0) 34%),
+      radial-gradient(circle at 42% 36%, var(--of) 30%, color-mix(in srgb, var(--of) 48%, #000));
+  }
+  & [data-of="steel"] {
+    background: conic-gradient(from 210deg, #f4f6f8, #8b929c, #e3e6ea, #6f7680, #f4f6f8);
+  }
+  & [data-of="yellow"] {
+    --of: #f2c81d;
+  }
+  & [data-of="black"] {
+    --of: #3a3d43;
+  }
+  & [data-of="orange"] {
+    --of: #ef7b2c;
+  }
+  & [data-of="glass"] {
+    --of: #a9d3df;
+    opacity: 0.8;
+  }
+  & [data-of="blue"] {
+    --of: #3d6fd8;
+  }
+}

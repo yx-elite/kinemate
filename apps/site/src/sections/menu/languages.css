@@ -1,0 +1,40 @@
+.language-menu {
+  top: 60px;
+  min-width: 168px;
+  padding: 4px;
+  border-radius: 12px;
+  & .languages {
+    display: grid;
+  }
+  & a {
+    justify-content: space-between;
+    gap: 24px;
+    padding: 0 8px;
+    border-radius: 8px;
+    font-size: 14px;
+    color: var(--km-ink);
+    &:focus-visible {
+      outline-offset: -2px;
+    }
+  }
+  & svg {
+    width: 15px;
+    height: 15px;
+  }
+}
+.language-tap[aria-expanded="true"] {
+  color: var(--km-ink);
+  background: color-mix(in srgb, var(--km-hover) 70%, transparent);
+}
+/* Room for a finger. */
+@media (pointer: coarse) {
+  .language-menu a {
+    height: 40px;
+  }
+}
+@media (max-width: 900px) {
+  .top .language-tap,
+  .language-menu {
+    display: none;
+  }
+}

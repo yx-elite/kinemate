@@ -1,0 +1,163 @@
+.skip {
+  position: fixed;
+  top: 10px;
+  left: 10px;
+  z-index: 50;
+  padding: 8px 14px;
+  border-radius: 8px;
+  background: var(--km-ink);
+  color: var(--km-shell);
+  &:not(:focus) {
+    translate: 0 -80px;
+  }
+}
+.brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  font:
+    600 16px/1 var(--font-logo),
+    var(--font);
+  letter-spacing: -0.02em;
+  text-decoration: none;
+  & svg {
+    width: 26px;
+    height: 26px;
+    overflow: visible;
+  }
+}
+.top {
+  position: fixed;
+  inset: 0 0 auto;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 22px;
+  height: var(--bar);
+  padding-inline: var(--side);
+  & :is(a, .top-button) {
+    transition: color 0.2s;
+  }
+  & .brand svg * {
+    transition:
+      fill 0.2s,
+      stroke 0.2s;
+  }
+  /* The glass behind it has no edge: it fades out into the page below. */
+  &::before {
+    content: "";
+    --in: (100% - 40px);
+    --fades: linear-gradient(
+      #000 calc(40px + 0.44 * var(--in)),
+      rgb(0 0 0 / 0.93) calc(40px + 0.53 * var(--in)),
+      rgb(0 0 0 / 0.74) calc(40px + 0.64 * var(--in)),
+      rgb(0 0 0 / 0.42) calc(40px + 0.77 * var(--in)),
+      rgb(0 0 0 / 0.15) calc(40px + 0.89 * var(--in)),
+      transparent
+    );
+    position: absolute;
+    z-index: -1;
+    inset: -40px -40px -54px;
+    pointer-events: none;
+    background: color-mix(in oklab, var(--page) var(--bar-fill, 46%), transparent);
+    -webkit-backdrop-filter: blur(16px);
+    backdrop-filter: blur(16px);
+    -webkit-mask-image: var(--fades);
+    mask-image: var(--fades);
+    opacity: 0;
+    transition: opacity 0.2s;
+    @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+      background: var(--page);
+    }
+    @media (prefers-reduced-transparency: reduce) {
+      background: var(--page);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+    }
+  }
+  &[data-moved]::before {
+    opacity: 1;
+  }
+}
+.top-button {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: var(--km-muted);
+  &:hover {
+    color: var(--km-ink);
+    background: color-mix(in srgb, var(--km-hover) 70%, transparent);
+  }
+  [data-moved] & {
+    color: var(--km-ink);
+  }
+  & svg {
+    width: 17px;
+    height: 17px;
+  }
+}
+/* The icons stand close together. */
+.top-button + .top-button {
+  margin-left: -14px;
+}
+.top-github {
+  width: 33px;
+  margin-right: -8px;
+}
+/* A link is a finger high, and the button in it stays slim. */
+.tap {
+  display: grid;
+  align-items: center;
+  min-height: 44px;
+  text-decoration: none;
+  &:focus-visible {
+    outline-offset: -2px;
+    border-radius: 12px;
+  }
+}
+
+/* Over the film of the first view it is clear, and its words are light in both looks. */
+.top[data-over] {
+  --km-ink: var(--on-film);
+  --km-muted: #c9ced6;
+  --km-live: var(--km-lime);
+  color: var(--on-film);
+  &::before {
+    opacity: 0;
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: 0 0 -40px;
+    pointer-events: none;
+    background: linear-gradient(rgb(var(--film-ground) / 0.55), transparent);
+  }
+  & .brand {
+    --page: var(--page-dark);
+  }
+}
+@media (max-width: 900px) {
+  .top [data-theme-switch] {
+    margin-left: auto;
+  }
+}
+/* Room for a finger. */
+@media (max-width: 1080px), (pointer: coarse) {
+  .top :is(.language-tap, [data-theme-switch]) {
+    width: 42px;
+    height: 40px;
+  }
+}
+@media (max-width: 760px) {
+  .top {
+    --bar: 60px;
+    --bar-fill: 54%;
+    gap: 10px;
+  }
+  .top-github {
+    display: none;
+  }
+}

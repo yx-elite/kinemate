@@ -1,0 +1,147 @@
+/* The app on the laptop's screen. It is as large as in the app, and its transform lays it into the picture (hero.ts). */
+.screen {
+  position: absolute;
+  left: 0;
+  top: 0;
+  width: 760px;
+  height: 494px;
+  transform-origin: 0 0;
+  border-radius: 15px 15px 0 0;
+  overflow: hidden;
+  user-select: none;
+  -webkit-user-select: none;
+  &:not([data-on]) {
+    visibility: hidden;
+  }
+}
+/* The machine. It is in the picture already: here only its clip, its marks and the live view come over it. */
+.screen-stage {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  cursor: grab;
+  touch-action: pan-y;
+  outline-offset: -4px;
+  &[data-drags] {
+    cursor: grabbing;
+  }
+  & .clip {
+    transition: opacity 0.15s;
+    [data-live] & {
+      opacity: 0;
+    }
+  }
+  & .live {
+    background: var(--page-light);
+    transition: opacity 0.25s;
+    :root[data-theme="dark"] & {
+      background: #2a2f38;
+    }
+  }
+}
+.screen-mark {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  transition: opacity 0.12s;
+  pointer-events: none;
+  &[data-on] {
+    opacity: 1;
+  }
+  & path {
+    fill: color-mix(in srgb, var(--km-lime) 46%, transparent);
+    fill-rule: evenodd;
+    stroke: var(--km-lime);
+    stroke-width: 1.6;
+    stroke-linejoin: round;
+  }
+}
+.screen-home {
+  --veil: 45%;
+  --rim: 12;
+  --bend: 40;
+  --word: max(13.4px, calc(12.4px / var(--z, 0.8)));
+  position: absolute;
+  right: 14px;
+  top: 14px;
+  z-index: 2;
+  height: calc(var(--word) * 2.2);
+  padding: 0 0.85em;
+  border-radius: 8px;
+  font: 500 var(--word) / 1 var(--font);
+}
+/* The camera of the laptop, over whatever moves under it. */
+.screen-notch {
+  position: absolute;
+  left: 50%;
+  top: 0;
+  z-index: 3;
+  width: 90px;
+  height: 14px;
+  margin-left: -45px;
+  border-radius: 0 0 5px 5px;
+  background: #050506;
+  pointer-events: none;
+}
+/* The timeline lies on glass over the foot of the picture. */
+.screen .k-line {
+  --veil: 8%;
+  --veil-of: var(--km-surface);
+  --rim: 26;
+  --bend: 120;
+  position: absolute;
+  left: 12px;
+  right: 12px;
+  bottom: 12px;
+  height: 177px;
+  border-radius: 13px;
+  & .k-row {
+    box-shadow: inset 0 1px 0 color-mix(in srgb, var(--km-ink) 8%, transparent);
+    &::before {
+      content: none;
+    }
+  }
+}
+.k-hint {
+  margin-left: auto;
+  min-width: 0;
+  padding-left: 10px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  font-size: var(--k-small);
+  color: var(--km-muted);
+  white-space: nowrap;
+  transition: opacity 0.3s;
+  &[data-gone] {
+    opacity: 0;
+  }
+  & + .k-cycle {
+    flex: none;
+    margin-left: 1.5em;
+  }
+}
+@media (max-width: 1500px) {
+  .screen .k-name span {
+    display: none;
+  }
+}
+@media (max-width: 1150px) {
+  .screen .k-cycle {
+    display: none;
+  }
+}
+/* On a phone the timeline stands under the picture, so the machine gets the whole screen. */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .screen .k-line {
+    display: none;
+  }
+  .screen-stage {
+    inset: 26px -38px auto;
+    height: 543px;
+    & :is(video, .live) {
+      mask: linear-gradient(transparent, #000 14% 90%, transparent);
+    }
+  }
+}

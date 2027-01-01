@@ -1,0 +1,83 @@
+.leaves {
+  width: max-content;
+  max-width: calc(100vw - 2 * var(--gutter));
+  /* The card lies over the words of the page. */
+  --veil-of: var(--km-surface);
+  --veil: calc(82% - 6% * var(--dark-is));
+  --soft: 10;
+  position: fixed;
+  margin: auto;
+  padding: 14px 20px 16px;
+  border: 0;
+  border-radius: 20px;
+  color: var(--km-ink);
+  font-size: 14px;
+  line-height: 20px;
+  & h3 {
+    font-size: 15px;
+    line-height: 20px;
+    letter-spacing: calc(-0.01em * var(--snug));
+  }
+  & svg {
+    width: 17px;
+    height: 17px;
+    stroke-width: 1.75;
+  }
+  & li {
+    isolation: isolate;
+    display: grid;
+    grid-template-columns: 17px auto;
+    align-items: center;
+    column-gap: 11px;
+    min-height: 34px;
+    &:first-child {
+      margin-bottom: 6px;
+      padding-bottom: 6px;
+      border-bottom: 1px solid var(--edge);
+      font-weight: 600;
+    }
+  }
+  @media (max-width: 760px) {
+    & li {
+      padding-block: 5px;
+      text-wrap: balance;
+    }
+  }
+}
+.leaves-top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: 8px;
+}
+.leaves-close {
+  display: grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  margin-right: -6px;
+  border-radius: 8px;
+  color: var(--km-muted);
+  &:hover {
+    color: var(--km-ink);
+    background: color-mix(in oklab, var(--km-ink) 7%, transparent);
+  }
+}
+.leaves-safe {
+  position: relative;
+  display: grid;
+  color: var(--km-ok);
+  &::before {
+    content: "";
+    position: absolute;
+    z-index: -1;
+    inset: -5px;
+    border-radius: 7px;
+    background: color-mix(in srgb, var(--km-ok) 12%, transparent);
+  }
+}
+.leaves-button {
+  color: var(--km-ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
