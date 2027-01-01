@@ -1,0 +1,33 @@
+/* English and Chinese: one word of the app, which gives way to the next. */
+.fact-word {
+  display: grid;
+  justify-items: center;
+  font-size: clamp(34px, 3vw, 44px);
+  line-height: 1.2;
+  letter-spacing: calc(-0.03em * var(--snug));
+  & b {
+    grid-area: 1 / 1;
+    font-weight: 600;
+    white-space: nowrap;
+    transition:
+      opacity 0.35s,
+      translate 0.5s var(--fluid),
+      filter 0.35s;
+    &:not([data-on]) {
+      opacity: 0;
+      translate: 0 14px;
+      filter: blur(4px);
+    }
+  }
+}
+.fact-tongues {
+  padding: 2px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: color-mix(in srgb, var(--km-ink) 6%, transparent);
+  & button {
+    min-width: 52px;
+    height: 28px;
+    border-radius: 7px;
+  }
+}

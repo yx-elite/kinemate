@@ -1,0 +1,109 @@
+.foot {
+  padding: 44px var(--side) 30px;
+  & h3 {
+    font-size: 14px;
+    letter-spacing: calc(-0.01em * var(--snug));
+    line-height: 1.4;
+  }
+}
+.foot-top {
+  display: flex;
+  justify-content: space-between;
+  gap: 36px 64px;
+  padding-top: 40px;
+  border-top: 1px solid var(--edge);
+  & p {
+    margin-top: 14px;
+    max-width: 17em;
+    font-size: 15px;
+    line-height: 1.45;
+    color: var(--km-muted);
+  }
+}
+.foot-ways {
+  display: grid;
+  grid-template-columns: repeat(5, max-content);
+  gap: 28px clamp(28px, 3.4vw, 64px);
+  & ul {
+    display: grid;
+    gap: 9px;
+    margin-top: 12px;
+  }
+  & a {
+    font-size: 14.5px;
+    line-height: 1.35;
+    color: var(--km-muted);
+    text-decoration: none;
+    transition: color 0.15s;
+    &:hover {
+      color: var(--km-ink);
+    }
+  }
+}
+.foot-end {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 40px;
+  margin-top: 38px;
+  padding-top: 18px;
+  border-top: 1px solid var(--edge);
+  font-size: 13.5px;
+  line-height: 1.5;
+  color: var(--km-muted);
+}
+.foot-social {
+  display: flex;
+  gap: 4px;
+  margin-right: -10px;
+  & a {
+    display: grid;
+    place-items: center;
+    width: 40px;
+    height: 40px;
+    border-radius: 8px;
+    color: var(--km-ink);
+    transition: background-color 0.15s;
+    &:hover {
+      background: var(--km-hover);
+    }
+  }
+  & svg {
+    width: 20px;
+    height: 20px;
+  }
+}
+/* A finger needs more room for each link. */
+@media (max-width: 1080px), (pointer: coarse) {
+  .foot-ways {
+    & ul {
+      gap: 0;
+      margin-top: 4px;
+    }
+    & a {
+      display: inline-block;
+      padding-block: 9px;
+    }
+  }
+}
+@media (max-width: 1080px) {
+  .foot-top {
+    flex-direction: column;
+  }
+  .foot-ways {
+    grid-template-columns: repeat(5, 1fr);
+  }
+}
+@media (max-width: 760px) {
+  .foot-ways {
+    grid-template-columns: 1fr 1fr;
+    gap: 30px 20px;
+  }
+  .foot-end {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .foot-social {
+    margin: 0 0 0 -10px;
+  }
+}
