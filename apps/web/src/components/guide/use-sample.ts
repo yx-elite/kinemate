@@ -51,7 +51,8 @@ export function useSample(open = true) {
       setBusy("opening");
       const { workspaceId, moduleId, guide } = await api.post(`samples/${sample.id}/open`, OpenedSample, { ...(parent && { parent }) });
       if (guide) take({ guide });
-      onOpen(modelHref(workspaceId, moduleId));
+      // Who shut the window meanwhile stays where they are. The workspace is made, and shows on Home.
+      if (wanted.current) onOpen(modelHref(workspaceId, moduleId));
     } catch (failed) {
       setError(failed instanceof Error ? failed.message : t("errors.download.failed"));
     } finally {

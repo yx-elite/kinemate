@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import { mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { chmod, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import { createServer } from "node:http";
 import type { AddressInfo } from "node:net";
 import os from "node:os";
@@ -164,6 +164,40 @@ describe("a sample", () => {
     await removeSample(cell());
     expect(await editionHere("cell")).toBeUndefined();
     expect(await editionHere("other")).toBe(2);
+  });
+
+  describe.skipIf(process.platform === "win32" || process.getuid?.() === 0)("when a file of it can't be deleted", () => {
+    /** Keeps what is in `folder` from being deleted or renamed, as Windows does with a file another program reads. */
+    const held = async (folder: string) => {
+      await chmod(folder, 0o500);
+      return () => chmod(folder, 0o700);
+    };
+    const inCell = () => readdir(path.dirname(sampleFolder(cell())));
+
+    it("is gone all the same, and the rest of its files goes the next time you remove it", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      await downloadSample(cell());
+      await held(path.join(sampleFolder(cell()), "module/source/rev01"));
+      await removeSample(cell());
+      expect(await sampleHere(cell())).toBe(false);
+      expect(await editionHere("cell")).toBeUndefined();
+      const [left, ...others] = await inCell();
+      expect([left, others]).toEqual([expect.stringMatching(/\.part$/), []]);
+
+      await chmod(path.join(path.dirname(sampleFolder(cell())), left, "module/source/rev01"), 0o700);
+      await downloadSample(cell());
+      await removeSample(cell());
+      expect(await inCell()).toEqual([]);
+    });
+
+    it("stays whole when its folder can't be taken away at all, and says so", async () => {
+      await downloadSample(cell());
+      const letGo = await held(path.dirname(sampleFolder(cell())));
+      await expect(removeSample(cell())).rejects.toThrow();
+      await letGo();
+      expect(await readFile(path.join(sampleFolder(cell()), "module/source/rev01/model.step"))).toEqual(STEP);
+      expect(await readFile(path.join(sampleFolder(cell()), "module/motion.json"))).toEqual(MOTION);
+    });
   });
 
   it("needs room for its zip and for what comes out of it", async () => {
