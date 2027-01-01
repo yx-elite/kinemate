@@ -1,7 +1,7 @@
 {
   "name": "@kinemate/desktop",
   "productName": "Kinemate",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Turns a STEP file into an animated 3D machine model.",
   "author": "Kinemate",
   "private": true,
