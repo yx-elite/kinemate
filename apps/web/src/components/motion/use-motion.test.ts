@@ -5,14 +5,15 @@ import { aTurn, openPage } from "@/testing/open-page";
 import type { MadeMotion } from "./kinora-act";
 import { useMotion } from "./use-motion";
 
-/** motion.json as the helper holds it, whether its disk takes no save now, and what a save waits for before the helper answers. */
-const helper: { file: MotionFile; diskFull: boolean; answers?: Promise<void> } = { file: undefined as never, diskFull: false };
+/** motion.json as the helper holds it, whether its disk takes no save now, what a save waits for before the helper answers, and what a closing window sent last. */
+const helper: { file: MotionFile; diskFull: boolean; answers?: Promise<void>; last: { on: string; changes: MotionChange[] }[] } = { file: undefined as never, diskFull: false, last: [] };
 const said: string[] = [];
 vi.mock("sonner", () => ({ toast: { error: (words: string) => said.push(words) } }));
 vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
 vi.mock("@/lib/api", () => ({
   api: {
     get: async () => (await aTurn(), helper.file),
+    postLast: async (_path: string, body: string) => void helper.last.push(JSON.parse(body)),
     post: async (_path: string, _shape: unknown, body: { on: string; accept?: string; changes: MotionChange[] }) => {
       await aTurn();
       await helper.answers;
@@ -81,7 +82,7 @@ function kinoraSets(id: string, time: number): MadeMotion {
 beforeEach(() => {
   vi.useFakeTimers({ toFake: ["Date"] });
   said.length = 0;
-  Object.assign(helper, { file: { format: 1, belts: [], groups: [group("stop"), group("lift")], stations: [], steps: [step("s1", "stop"), step("s2", "lift")] }, diskFull: false, answers: undefined });
+  Object.assign(helper, { file: { format: 1, belts: [], groups: [group("stop"), group("lift")], stations: [], steps: [step("s1", "stop"), step("s2", "lift")] }, diskFull: false, answers: undefined, last: [] });
 });
 afterEach(() => {
   vi.useRealTimers();
@@ -201,6 +202,30 @@ describe("Undo of Kinora's change", () => {
       await page.undo();
       expect(times()).toEqual(left);
     }
+  });
+});
+
+describe("a window that closes", () => {
+  it("sends the changes that wait for the save on its way, as one change on top of it", async () => {
+    const page = await motionPage();
+    let answer = () => {};
+    helper.answers = new Promise((resolve) => (answer = resolve));
+    const closes = () => page.does(() => window.dispatchEvent(new Event("pagehide")));
+    await page.setTime("s1", 2);
+    // The one on its way needs nothing more.
+    await closes();
+    expect(helper.last).toEqual([]);
+    await page.setTime("s2", 5);
+    await page.setTime("s1", 3);
+    await closes();
+    await page.does(() => answer());
+    helper.file = applyChanges(helper.file, [timed("s1", 2), timed("s2", 1)]);
+    expect(helper.last).toMatchObject([{ window: "window-1", on: motionStamp(helper.file) }]);
+    helper.file = applyChanges(helper.file, helper.last[0]!.changes);
+    expect(times()).toEqual([3, 5]);
+    // Nothing waits any more.
+    await closes();
+    expect(helper.last).toHaveLength(1);
   });
 });
 
