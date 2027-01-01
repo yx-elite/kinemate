@@ -322,8 +322,8 @@ importers:
         specifier: ^6.0.1
         version: 6.0.1
       '@fontsource-variable/unbounded':
-        specifier: ^5.3.1
-        version: 5.3.1
+        specifier: ^6.0.1
+        version: 6.0.1
       '@kinemate/programs':
         specifier: workspace:*
         version: link:../../packages/programs
@@ -1127,8 +1127,8 @@ packages:
   '@fontsource-variable/geist@6.0.1':
     resolution: {integrity: sha512-4/ativG71vj54y7bqfHT6PvSzTmKAIQSg8h9ESi0PeSIdCzwrlrcGW/H9P3yE9UkJ3V1ef6U5XSqrZyKzYzgYw==}
 
-  '@fontsource-variable/unbounded@5.3.1':
-    resolution: {integrity: sha512-05+bMKGnxFdMNZwlXijz5sETGkd5/pWTGkNPS9FVLzzFmFA/88J8wMBt+vQTT7Ta6dcnXwm7m0h1cWeSVN0/Pw==}
+  '@fontsource-variable/unbounded@6.0.1':
+    resolution: {integrity: sha512-aaDZu2l9bA++xvcAwsgMe38dqDE7Zz6QT9dD4FinDJQQHIxJz6ZzHWJKb3YgB9MMWxa+H68blW2BkupmAdjvKw==}
 
   '@gltf-transform/core@4.5.1':
     resolution: {integrity: sha512-OWgBYssKHKoXMIrMb2N20jXqWRnMP9HdtcTFQBEAJtz4P+OOxx5fozl5eAeK7nktIs5uDE/lu4NbkE5VCZaR9g==}
@@ -6088,7 +6088,7 @@ snapshots:
 
   '@fontsource-variable/geist@6.0.1': {}
 
-  '@fontsource-variable/unbounded@5.3.1': {}
+  '@fontsource-variable/unbounded@6.0.1': {}
 
   '@gltf-transform/core@4.5.1':
     dependencies:
