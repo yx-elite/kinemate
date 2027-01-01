@@ -6,7 +6,7 @@ import { cn } from "cn";
 import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
-import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
+import { type Dispatch, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, type SetStateAction, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { Tool } from "@/components/model/stage-tools";
 import { Tip } from "@/components/tip";
@@ -22,7 +22,7 @@ import { Keys } from "@/components/keys";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
 import { sayWhyNotSent } from "./answers";
 import { RefBadge } from "./ref-mark";
-import type { Thing } from "./refs";
+import { type Chosen, isRef, isShot, type Thing } from "./refs";
 import { skillsFor } from "./skill-words";
 
 /** How long the bar takes to flow between the dock and the chat card. */
@@ -151,6 +151,30 @@ export function createDraftStore(initial = ""): DraftStore {
       return () => void listeners.delete(hear);
     },
   };
+}
+
+export type Message = {
+  draft: DraftStore;
+  /** The steps, the shots and the numbered things it is about, chosen on the timeline, the part menu or the @ list. */
+  chips: Chosen[];
+  setChips: Dispatch<SetStateAction<Chosen[]>>;
+};
+
+/**
+ * The message you are writing. The stage holds it, not the chat: on a phone the chat is in a drawer, and a phone
+ * turned to wide draws the chat anew in its panel, with your words still in it. `tour` and `cycle` are the ones that are open.
+ */
+export function useMessage(tour: string, cycle: string): Message {
+  const [draft] = useState(() => createDraftStore());
+  const [chips, setChips] = useState<Chosen[]>([]);
+  // A shot you pointed at is of the tour that was open then, and a step of the cycle. Your message goes with those that
+  // are open now, and a copied cycle has the same step ids, so a step left here would be another one there.
+  const [pointedIn, setPointedIn] = useState({ tour, cycle });
+  if (pointedIn.tour !== tour || pointedIn.cycle !== cycle) {
+    setPointedIn({ tour, cycle });
+    setChips(chips.filter((chip) => isRef(chip) || (!isShot(chip) && pointedIn.cycle === cycle)));
+  }
+  return { draft, chips, setChips };
 }
 
 function useDraft(draft: DraftStore): string {

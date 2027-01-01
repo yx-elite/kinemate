@@ -2,7 +2,7 @@
 
 import { Tip } from "@/components/tip";
 import { tourPlaying } from "@/components/tour/tour-meta";
-import { addSums, type ChatListed, type ChosenRef, FIRST_CYCLE, messageOf, type MotionFile, newestFor, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, newestFor, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { dateText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -43,12 +43,12 @@ import { actsOf, cycleOfChange, cycleOfTurn, type KinoraAct, type PendingChange 
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
-import { barMoves, createDraftStore, DockNews, type Mention, PromptBar } from "./prompt-bar";
+import { barMoves, DockNews, type Mention, type Message, PromptBar } from "./prompt-bar";
 import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
 import { deleteChats } from "./delete-chats";
-import { aboutIn, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
+import { aboutIn, type Chosen, chosenAgain, chosenKey, isRef, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
 import { sayNotRewound } from "./rewind";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
@@ -82,6 +82,8 @@ type Props = {
   workspaceId: string;
   moduleId: string;
   view: RefObject<PreviewHandle | null>;
+  /** Your next message, from `useMessage`. */
+  message: Message;
   /** Marks parts in 3D, such as one moving group, or none. */
   onMark: (paths: readonly string[]) => void;
   /** Whether the card shows its own title. Not in a drawer, which has one. */
@@ -139,7 +141,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onProposals, handle, clears = 0, names, motion, cycle, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, message: { draft: draftStore, chips, setChips }, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onProposals, handle, clears = 0, names, motion, cycle, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
   const { canEdit } = useBuilder();
   const router = useRouter();
   const run = useRun(workspaceId, moduleId);
@@ -154,9 +156,6 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
    * what came before it.
    */
   const [sent, setSent] = useState<{ message: string; find: boolean; id?: string; turns: number; cut?: number; chips?: Chosen[] }>();
-  const draftStore = useMemo(() => createDraftStore(), []);
-  /** The steps, the shots and the numbered things your next message is about, chosen on the timeline, the part menu or the @ list. */
-  const [chips, setChips] = useState<Chosen[]>([]);
   /** The number under the pointer in the chat's words, whose pin lights up in 3D. */
   const [lit, setLit] = useState<number | null>(null);
   /** The words you sent before the page knew the chat here: they wait in the bar, and go as soon as it does. */
@@ -207,14 +206,6 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   useEffect(() => {
     latest.current = { chips, savedRefs };
   }, [chips, savedRefs]);
-  // A shot you pointed at is of the tour that was open then, and a step of the cycle. Your message goes with those that
-  // are open now, and a copied cycle has the same step ids, so a step left here would be another one there.
-  const here = { tour: tour?.open, cycle: cycle ?? FIRST_CYCLE };
-  const [pointedIn, setPointedIn] = useState(here);
-  if (pointedIn.tour !== here.tour || pointedIn.cycle !== here.cycle) {
-    setPointedIn(here);
-    setChips(chips.filter((chip) => isRef(chip) || (!isShot(chip) && pointedIn.cycle === here.cycle)));
-  }
   /** A thing with its number: the one it has in this chat already, or the next. */
   const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
   // Once the turn you sent shows, it tells its own story.

@@ -2991,6 +2991,14 @@ test("on a phone Add to chat opens the chat with the part, and a shut chat keeps
   await page.getByRole("button", { name: "Chat", exact: true }).click();
   await expect(hintBox(page)).toHaveValue("It moves too late.");
   await expect(chips).toHaveCount(1);
+
+  // Turned to wide, the chat is no drawer any more, and the message is still there.
+  await page.setViewportSize({ width: 844, height: 390 });
+  await expect(chat).toBeHidden();
+  await expect(hintBox(page)).toHaveValue("It moves too late.");
+  // The bar on the dock shows its chips once it is open wide.
+  await hintBox(page).click();
+  await expect(page.getByRole("list", { name: "Chosen for the message" }).getByRole("listitem")).toHaveCount(1);
 });
 
 test("the chat stands over the look settings while it is open and gives them their place back, and going to another page shuts it", { tag: ["@motion", "@chat", "@look"] }, async ({ page }) => {
