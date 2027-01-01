@@ -19,15 +19,17 @@ const SETTLED_MS = 250;
 type Found = { key: string; version: string | null } & ({ preview: SharePreview } | { why: string });
 
 /**
- * Everything behind the Share window. What you choose is kept for next time, but not the version, the
+ * Everything behind the Share window. What you choose is kept for next time, but not the version, the cycle, the
  * first view and the file's name: those belong to one machine. `shown` is the saved version on the
- * stage, `live` the one the module is just like now, and `hid` the parts you hid for yourself there. `measured` says to count how big the HTML file gets.
+ * stage, `live` the one the module is just like now, `hid` the parts you hid for yourself there, and `on` the cycle that is open there, which a video shows at first. `measured` says to count how big the HTML file gets.
  */
-export function useShare({ workspaceId, moduleId, name, shown, live, hid, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; hid: readonly string[]; measured: boolean }) {
+export function useShare({ workspaceId, moduleId, name, shown, live, hid, on, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; hid: readonly string[]; on?: string; measured: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.share;
   const [version, setVersion] = useState(shown);
   const [opens, setOpens] = useState<string | null>(null);
+  const [picked, setCycle] = useState<string>();
+  const cycle = picked ?? (measured || version !== shown ? undefined : on);
   const [typed, setTyped] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [found, setFound] = useState<Found>();
@@ -35,7 +37,7 @@ export function useShare({ workspaceId, moduleId, name, shown, live, hid, measur
   const route = moduleApi(workspaceId, moduleId, "share");
 
   const leaveOut = useLeaveOut(workspaceId, moduleId, hid);
-  const asked: ShareRequest = { version, opens, leaveOut: leaveOut.asks, choices: kept };
+  const asked: ShareRequest = { version, opens, leaveOut: leaveOut.asks, choices: kept, ...(cycle !== undefined && { cycle }) };
   const key = JSON.stringify([asked, tries]);
   useEffect(() => {
     const [asked] = JSON.parse(key) as [ShareRequest, number];
@@ -76,6 +78,8 @@ export function useShare({ workspaceId, moduleId, name, shown, live, hid, measur
   const preview = answer && "preview" in answer ? answer.preview : undefined;
   const leftOut = useLeftOut(workspaceId, moduleId, preview, hid);
   const wrong = nameProblem(fileName);
+  /** The cycle you chose was deleted since, such as in another window: no other one goes out in its place until you choose again. */
+  const cycleGone = cycle !== undefined && preview !== undefined && !preview.cycles.some(({ id }) => id === cycle) ? t("errors.sharedCycleGone") : undefined;
 
   return {
     asked,
@@ -86,11 +90,15 @@ export function useShare({ workspaceId, moduleId, name, shown, live, hid, measur
     /** Whether the machine has a cycle to play. Until the helper answered, it counts as one. */
     moves: preview?.moves ?? true,
     views: preview?.views,
+    /** The machine's cycles, the main one first. None until the helper answered. */
+    cycles: preview?.cycles ?? [],
+    /** Why the chosen cycle can't go out, in a file or a video. */
+    cycleGone,
     /** Which parts stay out of the HTML file, and what each choice leaves out. */
     leaveOut,
     leftOut,
-    /** Why there would be nothing in the HTML file. */
-    cannot: preview?.empty ? t("errors.nothingToShare") : undefined,
+    /** Why no HTML file can be made, such as when nothing would be in it. */
+    cannot: cycleGone ?? (preview?.empty ? t("errors.nothingToShare") : undefined),
     /** Why this machine can't be shared now, such as a 3D model that isn't made yet. */
     why: answer && "why" in answer ? answer.why : undefined,
     tries,
@@ -102,9 +110,12 @@ export function useShare({ workspaceId, moduleId, name, shown, live, hid, measur
     choose: (change: Partial<ShareChoices>) => saved.choose({ share: { ...kept, ...change } }),
     chooseVersion(next: string | null) {
       setVersion(next);
-      // Another version has its own views.
+      // Another version has its own views and cycles.
       setOpens(null);
+      setCycle(undefined);
     },
+    /** Which cycle goes out: undefined for all of them, or the main one in a video. */
+    chooseCycle: setCycle,
     chooseOpens: setOpens,
     rename(next: string) {
       const ending = [SHARE_ENDING, VIDEO_ENDING].find((one) => next.endsWith(one)) ?? "";

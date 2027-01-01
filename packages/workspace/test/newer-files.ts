@@ -16,5 +16,5 @@ export async function contents(root: string): Promise<Record<string, string | nu
 /** Saves `file` as a newer Kinemate would: in a higher format, with `changes`. A file that isn't there yet holds nothing else. */
 export async function saveNewer(file: string, changes: object = {}): Promise<void> {
   const known = await readFile(file, "utf8").then(JSON.parse, () => ({}));
-  await writeFile(file, JSON.stringify({ ...known, format: 2, ...changes }));
+  await writeFile(file, JSON.stringify({ ...known, format: 3, ...changes }));
 }

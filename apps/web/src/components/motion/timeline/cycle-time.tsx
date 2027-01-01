@@ -2,6 +2,7 @@
 
 import { t } from "@kinemate/words";
 import { ChevronDown } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { Row } from "@/components/look/parts";
 import { CardTop } from "@/components/model/bar-card";
 import { Button } from "@/components/ui/button";
@@ -12,9 +13,10 @@ import { round } from "./words";
 
 /**
  * The cycle time, and how far it is over or under the cycle time you aim for. Click it to set that
- * target, or clear it; only where you may change the motion (`onTarget`).
+ * target, or clear it; only where you may change the motion (`onTarget`). `foot` stands at the foot of that card.
  */
-export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?: number; onTarget?: (target: number | null) => void }) {
+export function CycleTime({ cycle, target, onTarget, foot }: { cycle: number; target?: number; onTarget?: (target: number | null) => void; foot?: (close: () => void) => ReactNode }) {
+  const [open, setOpen] = useState(false);
   const over = target === undefined ? 0 : cycle - target;
   const off = Math.abs(over) >= 0.05;
   const seconds = round(Math.abs(over));
@@ -32,7 +34,7 @@ export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?:
     );
   }
   return (
-    <Popover>
+    <Popover open={open} onOpenChange={setOpen}>
       <PopoverTrigger render={<Button variant="quiet" size="sm" aria-label={t("timeline.cycle.name")} className="group gap-1.5 px-2 text-(length:--fs-row) font-normal" />}>
         {words}
         <ChevronDown aria-hidden className="size-3 transition-transform duration-200 group-aria-expanded:rotate-180" />
@@ -54,6 +56,7 @@ export function CycleTime({ cycle, target, onTarget }: { cycle: number; target?:
             </Button>
           </div>
         </div>
+        {foot?.(() => setOpen(false))}
       </PopoverContent>
     </Popover>
   );

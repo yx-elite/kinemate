@@ -4,7 +4,7 @@ import { EVEN } from "@/components/look/parts";
 import { Segmented } from "@/components/segmented";
 import { SelectMenu } from "@/components/select-menu";
 import { Switch } from "@/components/ui/switch";
-import { BackgroundField, Extras, Field, StyleField, VersionField } from "./fields";
+import { BackgroundField, CycleField, Extras, Field, StyleField, VersionField } from "./fields";
 import { LeaveOutField } from "./leave-out-field";
 import type { Share } from "./use-share";
 
@@ -28,6 +28,7 @@ export function HtmlChoices({ share, versions }: { share: Share; versions: Versi
       <Field label={t("share.html.motion")}>
         <Switch label={t("share.html.motion")} checked={choices.motion && moves} disabled={!moves} onChange={(motion) => choose({ motion })} />
       </Field>
+      {choices.motion && <CycleField share={share} />}
       <Field label={t("share.html.views")}>
         <Switch label={t("share.html.views")} checked={choices.views && viewed} disabled={!viewed} onChange={(views) => choose({ views })} />
       </Field>

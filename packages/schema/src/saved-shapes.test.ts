@@ -3,10 +3,10 @@ import path from "node:path";
 import { describe, expect, it, test } from "vitest";
 import { z } from "zod";
 import * as schema from "./index.ts";
-import { formatOf, mayStay, OWN_FILES, savedShapes, SHAPES_FOLDER, TEAM_FILES } from "./saved-shapes.ts";
+import { formatsOf, mayStay, OWN_FILES, savedShapes, SHAPES_FOLDER, TEAM_FILES } from "./saved-shapes.ts";
 
 /** What has a `format` and is no saved file: what a run's own folder holds, what is asked of the worker, what an older Kinemate wrote, what a shared page gets, and what comes from the internet. */
-const NOT_SAVED = ["CameraLine", "LibraryList", "OldLookFile", "PiecesFile", "Playback", "Recording", "RunNote", "ToolboxAnswer", "ToolboxChange", "ToolboxReply", "ToolboxRequest"];
+const NOT_SAVED = ["CameraLine", "FirstLookFile", "LibraryList", "OldLookFile", "PiecesFile", "Playback", "Recording", "RunNote", "ToolboxAnswer", "ToolboxChange", "ToolboxReply", "ToolboxRequest"];
 
 const HELP = [
   "The shape of this saved file changed, and its `format` is still the same.",
@@ -23,12 +23,13 @@ test.each(Object.entries(savedShapes()))("%s is the shape Kinemate saves", (name
 });
 
 test("every shape with a format is stored, or known as no saved file", () => {
-  const found = Object.entries(schema).flatMap(([name, shape]) => (formatOf(shape) === undefined ? [] : [name]));
-  expect(found.sort()).toEqual([...Object.keys(TEAM_FILES), ...Object.keys(OWN_FILES), ...NOT_SAVED].sort());
+  const saved = Object.values({ ...TEAM_FILES, ...OWN_FILES }).flatMap((shape) => [...formatsOf(shape).values(), shape] as unknown[]);
+  const found = Object.entries(schema).flatMap(([name, shape]) => (formatsOf(shape).size === 0 || saved.includes(shape) ? [] : [name]));
+  expect(found.sort()).toEqual([...NOT_SAVED].sort());
 });
 
 test("every format a file ever had keeps its copy", () => {
-  const formats = Object.entries({ ...TEAM_FILES, ...OWN_FILES }).flatMap(([name, shape]) => Array.from({ length: formatOf(shape)! }, (_, index) => `${name}.format-${index + 1}.json`));
+  const formats = Object.entries({ ...TEAM_FILES, ...OWN_FILES }).flatMap(([name, shape]) => Array.from({ length: Math.max(...formatsOf(shape).keys()) }, (_, index) => `${name}.format-${index + 1}.json`));
   expect(stored.map(([name]) => name).sort()).toEqual(formats.sort());
 });
 

@@ -1,6 +1,7 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { madeFrom, Vector } from "./cache.ts";
+import { CycleId, FIRST_CYCLE } from "./cycle-id.ts";
 import { pinLoops, turnsRound } from "./linkage.ts";
 import { ChangedHides, ChangedShot, HiddenParts, ShotEdit, ShotId, SHOTS_MAX, SuggestedTour, SuggestedViews, TourId, TourShot } from "./look.ts";
 import { Person } from "./person.ts";
@@ -563,8 +564,8 @@ export const PlanLimit = z.object({
 });
 export type PlanLimit = z.infer<typeof PlanLimit>;
 
-/** <module>/proposals/pNNN/proposal.json: one run's proposal, written once, by the builder. */
-export const ProposalFile = z.object({
+/** What a proposal.json holds of format 1, which is for the cycle a module starts with. */
+const ProposalBase = z.object({
   format: z.literal(1),
   /** The part list it was made from. */
   revision: RevisionId,
@@ -582,7 +583,18 @@ export const ProposalFile = z.object({
   /** Set on a copy a rewind made, so that proposal `copyOf` waits again: which one waits goes by the newest number. */
   copyOf: ProposalId.optional(),
 });
+/** <module>/proposals/pNNN/proposal.json: one run's proposal, written once, by the builder. Format 2 is for another `cycle` than the one a module starts with. */
+export const ProposalFile = z.discriminatedUnion("format", [ProposalBase, ProposalBase.extend({ format: z.literal(2), cycle: CycleId })]);
 export type ProposalFile = z.infer<typeof ProposalFile>;
+
+/** A proposal as far as it says which cycle it is for: none for the one a module starts with. */
+type ForCycle = { cycle?: string; proposal: Proposal };
+/** The cycle a proposal is for. */
+export const cycleOfProposal = (proposal: ForCycle): string => proposal.cycle ?? FIRST_CYCLE;
+/** The newest of `proposals`, newest first, that is for `cycle`: only that one can wait for the engineer there. */
+export const newestFor = <P extends ForCycle>(proposals: readonly P[], cycle: string): P | undefined => proposals.find((proposal) => cycleOfProposal(proposal) === cycle);
+/** What says in a proposal.json which cycle it is for. */
+export const forCycle = (cycle: string): { format: 1 } | { format: 2; cycle: string } => (cycle === FIRST_CYCLE ? { format: 1 } : { format: 2, cycle });
 
 /** Where something is, for a run event: its id and its name, as the screens show them. */
 const Named = z.object({ id: z.string().min(1), name: z.string() });
@@ -639,13 +651,20 @@ const Kept = z.string().regex(/^[0-9a-f]{64}$/);
 /**
  * The machine as it was at one moment of a chat, to rewind to: the STEP file it was on, and what names its
  * motion (none before a proposal was accepted), its look with the tours, and its placement. The files stand beside
- * the chat's own, each kept once. `draft` is the proposal of Kinora's that waited for the engineer then.
+ * the chat's own, each kept once. `draft` is the proposal of Kinora's that waited for the engineer then in the
+ * cycle a module starts with, and `drafts` those that waited in its other cycles, by the cycle's id.
  */
-export const Checkpoint = z.object({ revision: RevisionId, motion: Kept.optional(), look: Kept, placement: Kept, draft: ProposalId.optional() });
+export const Checkpoint = z.object({ revision: RevisionId, motion: Kept.optional(), look: Kept, placement: Kept, draft: ProposalId.optional(), drafts: z.record(CycleId, ProposalId).optional() });
 export type Checkpoint = z.infer<typeof Checkpoint>;
 
-/** Whether two checkpoints keep the same machine. The draft that waited counts too. */
-export const sameCheckpoint = (a: Checkpoint, b: Checkpoint) => (["revision", "motion", "look", "placement", "draft"] as const).every((part) => a[part] === b[part]);
+/** The proposal that waited at a checkpoint in each cycle, by the cycle's id. */
+export const draftsAt = ({ draft, drafts }: Pick<Checkpoint, "draft" | "drafts">): Record<string, string> => ({ ...(draft && { [FIRST_CYCLE]: draft }), ...drafts });
+/** The same, as a checkpoint keeps them. */
+export const keptDrafts = ({ [FIRST_CYCLE]: draft, ...drafts }: Record<string, string>): Pick<Checkpoint, "draft" | "drafts"> => ({ ...(draft && { draft }), ...(Object.keys(drafts).length > 0 && { drafts }) });
+
+/** Whether two checkpoints keep the same machine. The drafts that waited count too. */
+export const sameCheckpoint = (a: Checkpoint, b: Checkpoint) => (["revision", "motion", "look", "placement"] as const).every((part) => a[part] === b[part]) && sameDrafts(draftsAt(a), draftsAt(b));
+const sameDrafts = (a: Record<string, string>, b: Record<string, string>) => Object.keys({ ...a, ...b }).every((cycle) => a[cycle] === b[cycle]);
 
 /** The module's last switch before and after a rewind or its Undo (`mark` in `CurrentFile`): both leave the STEP file, so what named its parts before still does. */
 const switched = { was: z.string().min(1).optional(), mark: z.string().min(1).optional() };
@@ -661,8 +680,8 @@ const switched = { was: z.string().min(1).optional(), mark: z.string().min(1).op
  * shows nothing for it.
  */
 export const RunEvent = z.discriminatedUnion("type", [
-  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. `point` is the machine just before it, to rewind to: a chat from before Kinemate kept those has none. `from` on an edited message, in a chat that holds a rewind: it stands in place of turn `from` (0 is the first of those the chat showed then) and the ones after it. */
-  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional(), point: Checkpoint.optional(), from: z.number().int().min(0).optional() }),
+  /** What you sent: your words, and whether you asked to find what moves (then the words are a hint), with the steps and the shots it is about and the things you pointed at. `recorded` when no AI answers it. `cycle` is the one all of the turn is about, left out for the one a module starts with. `point` is the machine just before it, to rewind to: a chat from before Kinemate kept those has none. `from` on an edited message, in a chat that holds a rewind: it stands in place of turn `from` (0 is the first of those the chat showed then) and the ones after it. */
+  z.object({ ...when, type: z.literal("turn"), message: z.string(), find: z.boolean(), cycle: CycleId.optional(), model: z.string().min(1).optional(), steps: z.array(ChosenStep).optional(), shots: z.array(ChosenShot).optional(), refs: z.array(ChosenRef).optional(), recorded: RecordedTurn.optional(), point: Checkpoint.optional(), from: z.number().int().min(0).optional() }),
   z.object({ ...when, type: z.literal("text"), text: z.string() }),
   /**
    * `show` is what `play` or `select_steps` shows on the timeline once the tool ends well. `views`
@@ -798,6 +817,8 @@ export const ToolboxRequest = z.object({
   answerWithin: z.number().positive(),
   motion: z.string().min(1).optional(),
   proposals: z.string().min(1).optional(),
+  /** The cycle of motion.json the run works on. Without it, the one a module starts with. */
+  cycle: CycleId.optional(),
   check: z.string().min(1).optional(),
   /** Where the tour guide's facts are kept: where each thing that moves stands as each step starts. The helper writes them with the check. */
   tour: z.string().min(1).optional(),
@@ -1037,8 +1058,8 @@ export type ChatListed = z.infer<typeof ChatListed>;
 export const Chat = z.object({ head: ChatListed, events: z.array(RunEvent) });
 export type Chat = z.infer<typeof Chat>;
 
-/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. `past`: it is no draft, as a restore or an update came after its run started (see `CurrentFile`). */
-export const ProposalListed = ProposalFile.omit({ format: true }).extend({ id: ProposalId, past: z.literal(true).optional() });
+/** A saved proposal as the list shows it: the file without its `format`, and its folder's name as `id`. No `cycle`: it is for the one a module starts with. `past`: it is no draft, as a restore or an update came after its run started (see `CurrentFile`). */
+export const ProposalListed = ProposalBase.omit({ format: true }).extend({ id: ProposalId, cycle: CycleId.optional(), past: z.literal(true).optional() });
 export type ProposalListed = z.infer<typeof ProposalListed>;
 
 /**

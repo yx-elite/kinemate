@@ -9,6 +9,9 @@ export const counts = {
   // A step of a machine's motion, such as "the lift goes up".
   steps_one: "{{count}} step",
   steps_other: "{{count}} steps",
+  // A cycle of a machine, such as its normal one and one for bad parts.
+  cycles_one: "{{count}} cycle",
+  cycles_other: "{{count}} cycles",
   // A shot of the camera in the showcase tour.
   shots_one: "{{count}} shot",
   shots_other: "{{count}} shots",

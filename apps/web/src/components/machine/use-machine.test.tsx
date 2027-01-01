@@ -1,3 +1,4 @@
+import { cyclesOf } from "@kinemate/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { testPage } from "@/testing/page";
 import { SAMPLE_REVISION } from "./test-revision";
@@ -5,7 +6,7 @@ import { SAMPLE_REVISION } from "./test-revision";
 const fetched: string[] = [];
 const revisions = [SAMPLE_REVISION];
 const motion = {
-  version: 1,
+  format: 1,
   belts: [{ id: "b1", name: "Belt", parts: ["p1"], direction: [1, 0, 0], surface: 100 }],
   groups: [],
   stations: [],
@@ -18,7 +19,7 @@ vi.mock("@/lib/api", () => ({
       fetched.push(path);
       if (path.endsWith("/revisions")) return revisions;
       if (path.endsWith("/look")) return {};
-      if (path.endsWith("/motion")) return motion;
+      if (path.endsWith("/cycles")) return motion;
       if (path.endsWith("/versions")) return { live: null, versions: [] };
       throw new Error(`unexpected ${path}`);
     }),
@@ -54,6 +55,6 @@ describe("useMachineLook", () => {
     await page.show(<FullUser />);
     // Full reader still fetches its own cache entry and gets the real motion.
     expect(fetched).toHaveLength(4);
-    expect(seenFull?.motion?.steps).toHaveLength(1);
+    expect(cyclesOf(seenFull?.motion ?? null)[0]?.steps).toHaveLength(1);
   });
 });

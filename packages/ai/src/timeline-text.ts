@@ -1,4 +1,5 @@
-import { AWAY, type Belt, boxAround, boxesOf, boxMiddle, type CameraLine, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, draftOf, movedPoint, moveFrom, ownerOf, placesOf, type Proposal, timing, turnsRound } from "@kinemate/schema";
+import { AWAY, type Belt, boxAround, boxesOf, boxMiddle, type CameraLine, carriedThings, type ChosenRef, type CycleStep, type DrawnBox, GROUND, type Group, type MotionFile, type MotionStep, type MoveProfile, cyclesOf, draftOf, movedPoint, moveFrom, neededBy, ownerOf, placesOf, type Proposal, saidCycle, type SavedMotion, timing, turnsRound } from "@kinemate/schema";
+import { inEnglish } from "@kinemate/words";
 
 /** A step of the timeline or of a proposal's draft cycle: what both have, and what only the timeline's steps have. */
 type AnyStep = CycleStep | (MotionStep & { approved?: unknown });
@@ -172,6 +173,23 @@ function stepLines(motion: Pick<MotionFile, "belts" | "groups" | "stations" | "s
 export function cycleText(proposal: Proposal): string {
   const names = namesOf(proposal.belts, proposal.groups);
   return proposal.cycle.map((step) => stepText(step, names).slice(2)).join(" | ");
+}
+
+/**
+ * What Kinora is told of a machine with several cycles: which one this turn is about, and what it shares with the
+ * others, whose steps she doesn't see. Undefined for a machine with one.
+ */
+export function cyclesText(saved: SavedMotion | null, open: string): string | undefined {
+  const cycles = cyclesOf(saved);
+  const at = cycles.findIndex(({ id }) => id === open);
+  if (!saved || cycles.length < 2 || at < 0) return undefined;
+  const named = (place: number) => `"${inEnglish(saidCycle(cycles[place]!, place))}"`;
+  const others = cycles.flatMap(({ steps }, place) => {
+    if (place === at) return [];
+    const uses = [...neededBy(saved, steps).things];
+    return [`- ${named(place)}: ${steps.length} steps, ${seconds(timing(steps).cycle)}${uses.length > 0 ? `, uses ${uses.join(", ")}` : ""}`];
+  });
+  return `This machine has ${cycles.length} cycles. The engineer has ${named(at)} open, and the chat is about that one: the timeline below, and every tool that reads or changes steps or shots, is of it alone. The others:\n${others.join("\n")}\nAll of them share the belts, the moving groups and the stations. Keep the id and the kind of each one another cycle uses, and say so when a change to how one moves changes another cycle too. To work on another cycle, the engineer opens it first.`;
 }
 
 /**

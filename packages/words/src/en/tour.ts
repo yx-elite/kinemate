@@ -111,10 +111,10 @@ export const tour = {
     title: "Shot title",
     // Why nothing can be changed now. Accept and Reject are buttons in the chat.
     waits: "Accept or reject {{agent}}’s change first.",
-    // Which shot it is, such as "3 of 8", and in which cycle it starts, such as "cycle 2". They stand in one line: "3 of 8, cycle 2".
+    // Which shot it is, such as "3 of 8", and in which loop of the cycle it starts, such as "loop 2". They stand in one line: "3 of 8, loop 2".
     shot: "Shot",
     place: "{{number}} of {{all}}",
-    cycle: "cycle {{cycle}}",
+    cycle: "loop {{cycle}}",
     // When the shot shows: from and to a time in the cycle.
     when: "When",
     // Another shot stands on the same time, so this one doesn't show.
@@ -329,7 +329,7 @@ export const tour = {
     startsWith: "starts with {{step}}",
     startsWithOther: "starts with another step",
     startsWithNone: "starts with no step",
-    inCycle: "in cycle {{cycle}}",
+    inCycle: "in loop {{cycle}}",
     at: "at {{time}} s",
     later: "later",
     earlier: "earlier",

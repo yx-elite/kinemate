@@ -1,4 +1,4 @@
-import { type LookFile, type Materials, type MotionStep, ownerOf, type SavedView, type SectionCut, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
+import { cyclesOf, FIRST_CYCLE, type LookFile, type Materials, type MotionStep, ownerOf, type SavedMotion, type SavedView, type SectionCut, type Tour, type TourShot, VIEW_PARTS_MAX } from "@kinemate/schema";
 import { dot, isStill, type Move, movedPoint, type Point, turned } from "@kinemate/schema/moves";
 import type { KeptMotion, Revisions } from "./keep-motion.ts";
 import { pointAfter, round } from "./part-fates.ts";
@@ -8,7 +8,7 @@ import { pointAfter, round } from "./part-fates.ts";
  * stays hidden, wherever it is now. A camera follows what it shows, and else the whole machine. What a thing
  * that moves is told apart by, its id, stays.
  */
-export function keepLook(revisions: Revisions, kept: KeptMotion, look: LookFile, steps: readonly MotionStep[]): LookFile {
+export function keepLook(revisions: Revisions, kept: KeptMotion, look: LookFile, motion: SavedMotion | null): LookFile {
   const { older, find, say } = kept;
   const { materials, fasteners, views, tours, ...rest } = look;
   /** A list under its key, or nothing when it is empty: a file has no empty list. */
@@ -33,7 +33,8 @@ export function keepLook(revisions: Revisions, kept: KeptMotion, look: LookFile,
     const went = kept.wentWith(parts ?? []).map((value, at) => (at % 4 === 3 ? value / 1000 : value));
     return { ...saved, position: pointAfter(went, saved.position, 6), target: pointAfter(went, saved.target, 6), ...list("parts", shown(parts)), ...(cut && { cut: cutAfter(went, cut) }) };
   };
-  const shot = ({ parts, camera, seeThrough, hides, shows, ...saved }: TourShot): TourShot => {
+  /** A shot of a tour whose cycle has these `steps`. */
+  const shotAmong = (steps: readonly MotionStep[]) => ({ parts, camera, seeThrough, hides, shows, ...saved }: TourShot): TourShot => {
     const step = steps.find(({ id }) => id === saved.step);
     const follow = camera && "start" in camera ? camera.follow : undefined;
     // A walk stays on its floor.
@@ -54,12 +55,13 @@ export function keepLook(revisions: Revisions, kept: KeptMotion, look: LookFile,
       }),
     };
   };
+  const stepsOf = ({ cycle = FIRST_CYCLE }: Pick<Tour, "cycle">) => cyclesOf(motion).find(({ id }) => id === cycle)?.steps ?? [];
   return {
     ...rest,
     ...(materials && { materials: { ...materials, ...(materials.byPart && { byPart: byPartNow(kept, materials.byPart) }) } }),
     ...(fasteners && { fasteners: marksNow(revisions, kept, fasteners) }),
     ...(views && { views: views.map(view) }),
-    ...(tours && { tours: tours.map(({ shots, hides, ...tour }) => ({ ...tour, ...hidden({ hides }), ...(shots && { shots: shots.map(shot) }) })) }),
+    ...(tours && { tours: tours.map(({ shots, hides, ...tour }) => ({ ...tour, ...hidden({ hides }), ...(shots && { shots: shots.map(shotAmong(stepsOf(tour))) }) })) }),
   };
 }
 

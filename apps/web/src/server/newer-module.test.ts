@@ -1,6 +1,5 @@
 import { readdir } from "node:fs/promises";
 import path from "node:path";
-import { USUAL_SHARE } from "@kinemate/schema";
 import { createWorkspace } from "@kinemate/workspace";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { DELETE as deleteWorkspace, POST as renameWorkspace } from "@/app/api/workspaces/[id]/route";
@@ -9,6 +8,7 @@ import { addFullModule } from "../../../../packages/workspace/test/full-module";
 import { contents, saveNewer } from "../../../../packages/workspace/test/newer-files";
 import { helperBuilders } from "./builders";
 import { helperJobs } from "./jobs";
+import { ADDRESS, changeIn, headers, named, paramsOf, ROUTES, type Way, WAYS, window } from "./module-ways";
 import { tempHome } from "./temp-home";
 
 // Two copies of Kinemate on one shared folder, a newer and an older one. This helper is the older one, and tries every
@@ -17,55 +17,6 @@ import { tempHome } from "./temp-home";
 vi.mock("./show-in-folder", () => ({ showInFolder: async () => {} }));
 
 const home = tempHome();
-const ADDRESS = "http://127.0.0.1:3000";
-const ROUTES = path.join(import.meta.dirname, "..", "app", "api", "workspaces", "[id]", "modules", "[module]");
-const window = crypto.randomUUID();
-const RUN = crypto.randomUUID();
-
-type Method = "POST" | "DELETE" | "PATCH" | "PUT";
-/** One way to change a module. `file`: the body is that file, and the rest goes into the address. `quiet`: it has nothing to refuse, because it writes nothing into the module. */
-type Way = { route: string; method: Method; send?: object; file?: string; quiet?: true; revision?: string };
-
-const run = { hint: "", model: "a-model", effort: "medium" };
-const everything = { version: null, opens: null, leaveOut: [], choices: USUAL_SHARE };
-const WAYS: Way[] = [
-  { route: "", method: "POST", send: { seen: "Infeed", name: "Outfeed" } },
-  { route: "", method: "DELETE" },
-  { route: "lock", method: "POST", send: { action: "take" } },
-  { route: "lock", method: "POST", send: { action: "take-over" } },
-  { route: "lock", method: "POST", send: { action: "stop" }, quiet: true },
-  { route: "motion", method: "POST", send: { on: "x", changes: [{ change: "target", target: 4 }] } },
-  { route: "motion", method: "POST", send: { on: "x", accept: "p001" } },
-  { route: "look", method: "POST", send: { quality: null } },
-  { route: "placement", method: "POST", send: { placement: { format: 1, up: "z" } } },
-  { route: "revisions", method: "POST", send: { name: "c.step" }, file: "ISO-10303-21;\nHEADER;\nENDSEC;\nEND-ISO-10303-21;\n" },
-  { route: "revisions/[revision]/fasteners", method: "POST", send: { answers: [{ path: "Top/Box:1", fastener: true }] } },
-  { route: "revisions/[revision]/update", method: "POST", send: { answers: {} }, revision: "rev02" },
-  { route: "revisions/[revision]/update/ask", method: "POST", send: { question: "q1", answers: {} }, revision: "rev02" },
-  { route: "revisions/[revision]/update/ask", method: "DELETE", send: { question: "q1" }, quiet: true },
-  { route: "revisions/[revision]/update/preview", method: "POST", send: { answers: {} }, quiet: true },
-  { route: "versions", method: "POST", send: { note: "Mine" } },
-  { route: "versions/[version]", method: "DELETE" },
-  { route: "versions/[version]", method: "PATCH", send: { note: "Mine" } },
-  { route: "versions/[version]", method: "PATCH", send: { note: null } },
-  { route: "versions/[version]/restore", method: "POST" },
-  { route: "jobs", method: "POST", send: { revision: "rev02", kind: "process" } },
-  { route: "jobs", method: "DELETE", send: { job: RUN }, quiet: true },
-  { route: "ai/runs", method: "POST", send: { ...run, message: "Go", find: true } },
-  { route: "ai/runs/[run]", method: "DELETE", quiet: true },
-  { route: "ai/runs/[run]/answer", method: "POST", send: { id: "c1", accept: true }, quiet: true },
-  { route: "ai/chats/[run]", method: "POST" },
-  { route: "ai/chats/[run]", method: "DELETE", quiet: true },
-  { route: "ai/chats/[run]/rewind", method: "POST", send: { how: { turn: 0, keepsChat: true } } },
-  { route: "ai/chats/[run]/undo", method: "POST" },
-  { route: "ai/looked", method: "POST", quiet: true },
-  { route: "share", method: "POST", send: { ...everything, name: "Mine" } },
-  { route: "share/size", method: "POST", send: everything },
-  { route: "share/preview", method: "POST", send: everything },
-  { route: "share/video", method: "POST", send: { name: "Mine" }, file: "film" },
-  { route: "show", method: "POST", quiet: true },
-];
-const named = (way: Way) => [`${way.method} ${way.route || "module"} ${JSON.stringify(way.send ?? {})}`, way] as const;
 
 let workspace: { id: string; path: string };
 let root: string;
@@ -76,17 +27,8 @@ beforeEach(async () => {
   root = path.join(workspace.path, "modules", "infeed");
 });
 
-const headers = { host: "127.0.0.1:3000", origin: ADDRESS, "content-type": "application/json" };
-const paramsOf = (revision = "rev01") => ({ params: Promise.resolve({ id: workspace.id, module: "infeed", revision, version: "v001", run: RUN }) });
-
 /** Does one change as this Kinemate's window does, and says how it was answered. */
-async function change({ route, method, send = {}, file, revision }: Way): Promise<{ status: number; code?: string }> {
-  const handler = (await import(path.join(ROUTES, route, "route.ts")))[method];
-  const asked = { window, ...send };
-  const request = file === undefined ? new Request(`${ADDRESS}/api/x`, { method, headers, body: JSON.stringify(asked) }) : new Request(`${ADDRESS}/api/x?${new URLSearchParams(asked)}`, { method, headers, body: file });
-  const answer: Response = await handler(request, paramsOf(revision));
-  return { status: answer.status, code: (await answer.json())?.error?.code };
-}
+const change = (way: Way) => changeIn(workspace.id, way);
 
 /** Starts building, and waits until the lock's first beat is on disk: it is written in the background. */
 async function build() {
@@ -95,7 +37,7 @@ async function build() {
 }
 
 /** How the module's lock looks to this Kinemate's window. */
-const state = async () => (await lockState(new Request(`${ADDRESS}/api/x?window=${window}`, { headers }), paramsOf() as never)).json();
+const state = async () => (await lockState(new Request(`${ADDRESS}/api/x?window=${window}`, { headers }), paramsOf(workspace.id) as never)).json();
 
 /** Every file of the module but the lock's own, which goes when building ends. */
 const withoutLock = async () => Object.fromEntries(Object.entries(await contents(root)).filter(([name]) => !/^lock(\.json|-beats\/)/.test(name)));

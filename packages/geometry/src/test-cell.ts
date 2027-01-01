@@ -1,4 +1,4 @@
-import { LookFile, MotionFile, type MotionStep, type UpdateAnswers } from "@kinemate/schema";
+import { LookFile, mainCycle, MotionFile, type MotionStep, type UpdateAnswers } from "@kinemate/schema";
 import type { Machine } from "@kinemate/workspace";
 import { expect } from "vitest";
 import { keepWork } from "./keep-work.ts";
@@ -83,7 +83,7 @@ export const before = listOf(cell);
 export function update(parts: Placed[], { answers, work = machine }: { answers?: UpdateAnswers; work?: Machine } = {}) {
   const after = listOf(parts);
   const kept = keepWork({ match: matchParts(before, after), before, after, up: "z" }, work, answers);
-  const now = MotionFile.parse(kept.machine.motion);
+  const now = MotionFile.parse(mainCycle(kept.machine.motion));
   LookFile.parse(kept.machine.look);
   return { ...kept, motion: now, group: (id: string) => now.groups.find((group) => group.id === id)!, ids: kept.questions.map(({ id }) => id), after };
 }

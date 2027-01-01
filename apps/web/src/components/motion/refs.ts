@@ -1,4 +1,4 @@
-import type { ChosenRef, ChosenShot, ChosenStep, MotionFile } from "@kinemate/schema";
+import { type ChosenRef, type ChosenShot, type ChosenStep, FIRST_CYCLE, type MotionFile } from "@kinemate/schema";
 
 /** Something of the machine to point Kinora at, before it has its number: a part by its path, or a belt or moving group by its id. */
 export type Thing = { path: string; words: string } | { mover: string; words: string };
@@ -53,12 +53,21 @@ export function settle(chips: readonly Chosen[], chat: readonly ChosenRef[], dra
   return { chips: settled, draft: renamed.size === 0 ? draft : draft.replace(MENTION, (written, n: string) => (renamed.has(Number(n)) ? `@${renamed.get(Number(n))}` : written)) };
 }
 
+/** What a message was about: the steps, the shots and the things it was sent with. */
+type About = { steps?: readonly ChosenStep[]; shots?: readonly ChosenShot[]; refs?: readonly ChosenRef[] };
+
+/**
+ * What a message of the chat is about in the open cycle of a module with several (`open`). The steps and the shots of
+ * another cycle stay behind: in a copied cycle other steps have the same ids.
+ */
+export const aboutIn = (open: string | undefined, { cycle = FIRST_CYCLE, steps, shots, refs }: About & { cycle?: string }): About => (open === undefined || cycle === open ? { steps, shots, refs } : { refs });
+
 /**
  * What a message you edit is about: the steps, the shots and the things it was sent with, and each other thing
  * your new words name, also one that came later in the `chat` and whose message goes. All keep their numbers.
  * `earlier` are the things of the messages before it, which stay.
  */
-export function chosenAgain({ steps = [], shots = [], refs = [] }: { steps?: readonly ChosenStep[]; shots?: readonly ChosenShot[]; refs?: readonly ChosenRef[] }, words: string, chat: readonly ChosenRef[], earlier: readonly ChosenRef[]): Chosen[] {
+export function chosenAgain({ steps = [], shots = [], refs = [] }: About, words: string, chat: readonly ChosenRef[], earlier: readonly ChosenRef[]): Chosen[] {
   const known = new Set([...earlier, ...refs].map((ref) => ref.n));
   const named = new Set([...words.matchAll(MENTION)].map(([, n]) => Number(n)));
   return [...steps, ...shots, ...refs, ...chat.filter((ref) => named.has(ref.n) && !known.has(ref.n))];

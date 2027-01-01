@@ -45,6 +45,8 @@ export const share = {
   },
   // `version` is a saved version of the machine, such as "v002".
   version: { name: "Version", current: "Current", currentSameAs: "Current, same as {{version}}" },
+  // Which of the machine's cycles goes out, such as the normal one or one for bad parts. `names` is the note under "All 3 cycles", and `deleted` stands for a chosen one that is gone.
+  cycle: { name: "Cycle", all: "All {{count}} cycles", names: "The file shows their names.", deleted: "Deleted cycle" },
   // Bolts, nuts and washers.
   fasteners: "Fasteners",
   // Which parts stay out of an HTML file: none, those the main tour hides in all its shots, or those you hid for yourself in the 3D view. "None" stands beside one of these that hides no part. `key` is the key on the keyboard that hides a part.
@@ -84,8 +86,8 @@ export const share = {
     speed: { name: "Tour speed", slow: "Slow", normal: "Normal", fast: "Fast" },
     // Parts of the time, not of the machine: those the tour's camera has no shot of.
     skips: { name: "Skip gaps", whole: "Skip time without a shot", about: "Skips time without a shot" },
-    // How long the video is. A cycle is all the machine does once, from start to end.
-    length: { name: "Length", cycles_one: "{{count}} cycle", cycles_other: "{{count}} cycles" },
+    // How long the video is: how often the cycle plays in it. A cycle is all the machine does once, from start to end.
+    length: { name: "Length", cycles_one: "{{count}} loop", cycles_other: "{{count}} loops" },
     // How many pixels the video has: 1080p or 4K.
     resolution: "Resolution",
     // How many pictures a second.
@@ -158,5 +160,7 @@ export const share = {
     timeOf: "{{time}} of {{cycle}} seconds",
     // How fast the motion plays.
     speed: "Speed",
+    // The choice of the machine's cycles, such as "Normal cycle".
+    cycles: "Cycles",
   },
 } as const;

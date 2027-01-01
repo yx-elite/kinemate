@@ -51,6 +51,9 @@ the machine stays.
 | `tags` | One `kind`, up to two `job` and up to three `has`, by id. Their names stand in the list's own `tags`, in each language, so a new tag needs no new app. |
 | `picture` | `light` and `dark`, each with an address, a size and a SHA-256. Made after the rule in `packages/library/pictures`. |
 
+**A machine 0.1.0 can't open has the kind `machine`**, not `sample`, such as one whose `motion.json` has several cycles (format 2, see
+"Several cycles" in [motion.md](motion.md)). All else in it is the same. 0.1.0 knows no such kind and leaves it out, so nobody is offered a file their Kinemate can't read.
+
 **The palletizing cell always stands first.** Kinemate 0.1.0 offers only the first machine of the list and runs its guide on it, and a
 newer one does the same when no machine says `guide`. `packages/library/test` has the list as 0.1.0 knew it and one with more
 machines, and a test reads both the way 0.1.0 does.

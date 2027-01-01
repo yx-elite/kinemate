@@ -1,4 +1,4 @@
-import { type ChangedGroup, FIRST_TOUR, holdOf, type LookFile, mergeProposal, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type Tour, toursOf } from "@kinemate/schema";
+import { allTours, type ChangedGroup, cycleOf, cycleOfProposal, cyclesOf, EMPTY_MOTION, FIRST_TOUR, holdOf, type LookFile, mergeInCycle, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type SavedMotion, type Tour } from "@kinemate/schema";
 import type { Machine } from "@kinemate/workspace";
 import { withShots } from "@/lib/kinora-shots";
 import { type MadeChange, madeChanges } from "./made-changes";
@@ -30,19 +30,35 @@ const heldBy = <T extends MotionFile["groups"][number] | MotionFile["belts"][num
     return last ? { ...mover, ...Object.fromEntries(Object.keys(holdOf(mover)).map((key) => [key, undefined])), ...last.after } : mover;
   });
 
-/** How many parts of the motion somebody changed besides Kinora, between `was` and `now`. */
-function motionEdits(was: MotionFile | null, now: MotionFile | null, made: readonly MadeChange[], proposals: readonly Proposal[]): number {
+/** A proposal Kinora handed in, and the cycle it is for, none for the one a module starts with. */
+type HandedIn = { cycle?: string; proposal: Proposal };
+
+/**
+ * How many parts of the motion somebody changed besides Kinora, between `was` and `now`: the steps, the target and the name of each
+ * cycle, and what moves, which all of them share. A cycle that came or went is one.
+ */
+function motionEdits(was: SavedMotion | null, now: SavedMotion | null, made: readonly MadeChange[], proposals: readonly HandedIn[]): number {
   if (sameContents(was, now)) return 0;
-  const known = [was, ...proposals.map((proposal) => mergeProposal(was, "p001", proposal))].map((motion) => ({ belts: motion?.belts ?? [], groups: motion?.groups ?? [], stations: motion?.stations ?? [], steps: motion?.steps ?? [] }));
+  const [before, after] = [was ?? EMPTY_MOTION, now ?? EMPTY_MOTION];
+  const merged = proposals.flatMap((file) => {
+    const cycle = cycleOfProposal(file);
+    return cycleOf(before, cycle) ? [{ cycle, motion: mergeInCycle(before, cycle, "p001", file.proposal) }] : [];
+  });
   const held = made.flatMap((change) => change.groups);
   /** Each list of a kind as Kinora may have left it: before and after her changes. */
-  const lists = <T>(of: (motion: (typeof known)[number]) => T[], after: (list: T[]) => T[] = (list) => list) => known.flatMap((motion) => [of(motion), after(of(motion))]);
+  const lists = <M, T>(known: readonly M[], of: (motion: M) => T[], after: (list: T[]) => T[]) => known.flatMap((motion) => [of(motion), after(of(motion))]);
+  const shared = [before, ...merged.map(({ motion }) => motion)];
+  const cycles = [...new Set([...cyclesOf(before), ...cyclesOf(after)].map(({ id }) => id))].map((id) => {
+    const [old, current] = [before, after].map((file) => cyclesOf(file).find((cycle) => cycle.id === id));
+    if (!old || !current) return 1;
+    const [hers, known] = [made.filter(({ cycle }) => cycle === id), [old, ...merged.flatMap(({ cycle, motion }) => (cycle === id ? [motion] : []))]];
+    return unlike(plain(current.steps), lists(known, (cycle) => cycle.steps, (steps) => changedBy(steps, hers)).map(plain), (step) => step.id) + Number(old.target !== current.target) + Number(old.name !== current.name);
+  });
   return (
-    unlike(plain(now?.steps), lists((motion) => motion.steps, (steps) => changedBy(steps, made)).map(plain), (step) => step.id) +
-    unlike(now?.groups ?? [], lists((motion) => motion.groups, (groups) => heldBy(groups, held)), (group) => group.id) +
-    unlike(now?.belts ?? [], lists((motion) => motion.belts, (belts) => heldBy(belts, held)), (belt) => belt.id) +
-    unlike(now?.stations ?? [], lists((motion) => motion.stations), (station) => station.name) +
-    Number(was?.target !== now?.target)
+    cycles.reduce((sum, edits) => sum + edits, 0) +
+    unlike(after.groups, lists(shared, (motion) => motion.groups, (groups) => heldBy(groups, held)), (group) => group.id) +
+    unlike(after.belts, lists(shared, (motion) => motion.belts, (belts) => heldBy(belts, held)), (belt) => belt.id) +
+    unlike(after.stations, shared.map((motion) => motion.stations), (station) => station.name)
   );
 }
 
@@ -63,9 +79,12 @@ function tourEdited(was: Tour | undefined, now: Tour | undefined, made: readonly
  * tour as one, and each choice of the look. What Kinora changed in `events`, or handed in (`proposals`) and the
  * engineer took over, is no edit by hand. A rewind says it before it takes them back, and rather too often than not at all.
  */
-export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly Proposal[]): number {
+export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly HandedIn[]): number {
   const made = madeChanges(events);
-  const [before, after] = [was.look, now.look].map((look) => new Map(toursOf(look).map((tour) => [tour.id, tour])));
+  // A cycle that came or went counts by itself, and its tours with it.
+  const [old, current] = [was, now].map(({ motion }) => cyclesOf(motion ?? EMPTY_MOTION).map(({ id }) => id));
+  const both = old!.filter((id) => current!.includes(id));
+  const [before, after] = [was.look, now.look].map((look) => new Map(allTours(look, both).map((tour) => [tour.id, tour])));
   const about = (tourId: string | undefined, id: string) => (tourId ?? FIRST_TOUR) === id;
   const tours = [...new Set([...before!.keys(), ...after!.keys()])].filter((id) => {
     const written = events.find((event) => event.type === "change-end" && event.made && about(event.tourId, id));

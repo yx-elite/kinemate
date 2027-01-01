@@ -1,31 +1,33 @@
 import type { PartBoxes } from "@kinemate/ai";
-import { above, boxAround, boxesAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, toursOf, type TourShot } from "@kinemate/schema";
-import { changeLook, type HeldLock, readLook } from "@kinemate/workspace";
+import { above, allTours, boxAround, boxesAround, type CameraLine, cameraLineOf, type ChangedHides, type ChangedShot, cyclesOf, EMPTY_MOTION, isOfCycle, type MotionFile, onLine, sameContents, type SentLine, timing, type Timing, type ToolboxChange, touchedBy, type Tours, type TourShot } from "@kinemate/schema";
+import { changeLook, type HeldLock, readCycles, readLook } from "@kinemate/workspace";
 import { type FilmLists, tourHiding } from "@/lib/film-hiding";
 import { childrenOver } from "@/lib/hidden-paths";
 import { changedShots, kinoraShots } from "@/lib/kinora-shots";
 import { type Follow, followOf } from "@/lib/tour-follow";
-import { changeTour, keptTours } from "@/lib/tours";
+import { changeTour } from "@/lib/tours";
 
 /** A showcase tour of a module now: its id, the name it goes by, its shots on the line of the cycle that plays, whether they are only the ones made from the motion, what the whole tour hides, and where the things stand that a camera follows. */
 export type TourNow = { id: string; name?: string; shots: TourShot[]; made: boolean; hides?: string[]; timing: Timing; follow?: Follow };
 
-/** The module's showcase tours as look.json keeps them, the main one first. */
-export const readTours = async (held: HeldLock): Promise<Tours> => toursOf(await readLook(held.root, held.moduleId));
+const cyclesIn = async ({ root, moduleId }: HeldLock) => cyclesOf((await readCycles(root, moduleId)) ?? EMPTY_MOTION).map(({ id }) => id);
+
+/** The showcase tours of every cycle of the module, one at least for each, its main one first. */
+export const readTours = async (held: HeldLock): Promise<Tours> => allTours(await readLook(held.root, held.moduleId), await cyclesIn(held));
 
 /** Keeps `tours` as the module's. */
-export const saveTours = (held: HeldLock, tours: Tours) => changeLook(held, (look) => ({ ...look, tours: keptTours(tours) }));
+export const saveTours = (held: HeldLock, tours: Tours) => changeLook(held, (look) => ({ ...look, tours }));
 
 /**
- * The tour of the module whose cycle plays as `motion` that the page `sent`, the one that was open there, or
+ * The tour of the module's cycle `cycle`, which plays as `motion`, that the page `sent`, the one that was open there, or
  * the main one when it sent none: the builder's own shots, or else those made from the motion as they were
  * sent. Undefined while there is no cycle, or the page didn't send any. Throws, in words Kinora can act on,
  * once that tour is deleted, so no other one gets a change meant for it, or a step is gone that a sent shot
  * shows: the page makes that tour anew then, and the old one would be written down in its place. `parts` are
  * the part list's boxes, for a change of the tour.
  */
-export async function tourNow(held: HeldLock, motion: MotionFile | null, sent: SentLine | undefined, parts?: PartBoxes): Promise<TourNow | undefined> {
-  const tours = await readTours(held);
+export async function tourNow(held: HeldLock, cycle: string, motion: MotionFile | null, sent: SentLine | undefined, parts?: PartBoxes): Promise<TourNow | undefined> {
+  const tours = (await readTours(held)).filter((tour) => isOfCycle(tour, cycle));
   const tour = sent ? tours.find(({ id }) => id === sent.tour.id) : tours[0];
   if (!tour) throw new Error("The engineer deleted this tour since their message, so nothing changed. Tell them, and ask them to open the tour they mean and send the message from there.");
   const own = tour.shots;

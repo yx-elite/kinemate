@@ -278,6 +278,13 @@ export class MotionChangedError extends KinemateError {
   }
 }
 
+/** Someone deleted the cycle that is looked at or changed. Nothing was saved. */
+export class CycleNotFoundError extends KinemateError {
+  constructor() {
+    super("CYCLE_NOT_FOUND", say("errors.cycleNotFound"));
+  }
+}
+
 /** A change to the motion before any was accepted, or one that doesn't fit, such as a loop. Nothing was saved. */
 export class MotionChangeError extends KinemateError {
   constructor(problem: Said) {
@@ -310,6 +317,13 @@ export class ModelNotReadyError extends KinemateError {
 export class NothingToShareError extends KinemateError {
   constructor() {
     super("NOTHING_TO_SHARE", say("errors.nothingToShare"));
+  }
+}
+
+/** The cycle chosen for a shared file was deleted since, so there is none to make the file of. */
+export class CycleGoneError extends KinemateError {
+  constructor() {
+    super("CYCLE_GONE", say("errors.sharedCycleGone"));
   }
 }
 

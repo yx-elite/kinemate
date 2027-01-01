@@ -73,9 +73,9 @@ export function useRun(workspaceId: string, moduleId: string) {
      * Sends your message: a new chat, or the next turn of `chat`. With `find`, it asks to find what
      * moves, and the message is a hint. `steps` and `shots` are those you chose on the timeline and
      * `refs` the parts and groups you pointed at: the message is about them. `line` is the tour as the
-     * page shows it. `recorded` plays the sample's recorded run, with no AI.
+     * page shows it, and `cycle` the one of several that is open. `recorded` plays the sample's recorded run, with no AI.
      */
-    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine; recorded?: boolean }, choice: { model?: string; effort: string; ask: boolean }) =>
+    start: (turn: { message: string; find: boolean; chat?: string; from?: number; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; line?: SentLine; cycle?: string; recorded?: boolean }, choice: { model?: string; effort: string; ask: boolean }) =>
       afterEdits(moduleApi(workspaceId, moduleId, "ai/runs"), z.object({ id: z.string() }), { window: windowId(), ...turn, ...choice }),
     /** Stops the run at once. */
     stop: () => api.delete(runRoute(), { window: windowId() }),
@@ -87,8 +87,8 @@ export function useRun(workspaceId: string, moduleId: string) {
     permit: (id: string, allow: boolean) => api.post(runRoute("/answer"), z.unknown(), { window: windowId(), id, allow }),
     /** Accepts or rejects a change Kinora waits to make to the motion or the tour. */
     decide: (id: string, accept: boolean) => afterEdits(runRoute("/answer"), z.unknown(), { window: windowId(), id, accept }),
-    /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion. Refused in words when a step or a shot changed since. */
-    undo: (change?: string) => afterEdits(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }) }),
+    /** Takes back Kinora's change `change` in the chat, or every one it made: gives the saved motion of `cycle`, or of the main one. Refused in words when a step or a shot changed since. */
+    undo: (change?: string, cycle?: string) => afterEdits(moduleApi(workspaceId, moduleId, `ai/chats/${runId}/undo`), MotionFile, { window: windowId(), ...(change && { change }), ...(cycle && { cycle }) }),
     /** What a rewind to turn `turn` would do, once your own changes here are saved: they count too. */
     rewindLook: async (turn: number) => {
       await editsLanded();

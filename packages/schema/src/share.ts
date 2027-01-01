@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CycleId } from "./cycle-id.ts";
 import { LiveStyle, Tours, VisualStyle } from "./look.ts";
 import { nameProblem } from "./names.ts";
 import { Playback } from "./playback.ts";
@@ -71,8 +72,8 @@ export const USUAL_VIDEO: VideoChoices = { shape: "16:9", speed: "normal", skips
 export const LeaveOut = z.union([z.literal("tour"), z.array(z.string().min(1))]);
 export type LeaveOut = z.infer<typeof LeaveOut>;
 
-/** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, without the parts of `leaveOut`, and how. */
-export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), opens: z.string().min(1).max(40).nullable(), leaveOut: LeaveOut, choices: ShareChoices });
+/** What to share: the module as it is now (`version` null) or a saved version, seen first from the saved view `opens`, without the parts of `leaveOut`, and how. `cycle` is the one that goes out. Without it an HTML file has all of them, and a video shows the main one. */
+export const ShareRequest = z.object({ version: z.string().regex(/^v\d+$/).nullable(), cycle: CycleId.optional(), opens: z.string().min(1).max(40).nullable(), leaveOut: LeaveOut, choices: ShareChoices });
 export type ShareRequest = z.infer<typeof ShareRequest>;
 
 /** The last part of the name of every shared file, and of every video. */
@@ -83,7 +84,7 @@ export const ShareName = z.string().trim().superRefine(refusing(nameProblem));
 
 /**
  * What a video is filmed from: the STEP file's id, how the machine stands, moves and looks, its visual
- * style on the Look page, and its showcase tours, the main one first. It never leaves this computer, so its parts keep their own names.
+ * style on the Look page, and the showcase tours of the cycle, the main one first. It never leaves this computer, so its parts keep their own names.
  */
 export const FilmSet = z.object({ revision: z.string().min(1), playback: Playback, style: VisualStyle, tours: Tours });
 export type FilmSet = z.infer<typeof FilmSet>;
@@ -93,6 +94,8 @@ export const SharePreview = z.object({
   /** The same for the same machine, its version and its STEP file. Another one means the open preview shows a machine that is gone. */
   machine: z.string().min(1),
   moves: z.boolean(),
+  /** The cycles to choose from, by the names the screens show. */
+  cycles: z.array(z.object({ id: CycleId, name: z.string() })),
   views: z.array(z.object({ id: z.string(), name: z.string() })),
   /** Whether an HTML file would have no part left in it. */
   empty: z.boolean(),

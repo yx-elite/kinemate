@@ -57,6 +57,8 @@ export const Playback = z.object({
   version: z.string().min(1).optional(),
   placement: Placement,
   motion: PlayedMotion.nullable(),
+  /** Every cycle in the file when there are several, `motion` with the first: its name and its steps. What moves is the same for all. */
+  cycles: z.array(z.object({ name: z.string().min(1), steps: z.array(PlayedStep) })).min(2).optional(),
   /** Whether the cycle plays by itself, round and round, as the file opens. */
   plays: z.boolean(),
   /** Always light or always dark. Left out, the page follows the computer it opens on. */

@@ -1,6 +1,6 @@
 "use client";
 
-import { backedBy, type MotionFile, type RevisionRow, timing } from "@kinemate/schema";
+import { backedBy, type MotionFile, type RevisionRow, type SavedMotion, timing } from "@kinemate/schema";
 import { backdropOf, type PreviewState } from "@kinemate/viewer";
 import { t, numberText } from "@kinemate/words";
 import dynamic from "next/dynamic";
@@ -12,6 +12,7 @@ import { useBuilder } from "@/components/builder-state";
 import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
 import type { Shown } from "@/components/machine/live-machine";
+import { CycleList, useShownCycle } from "@/components/machine/cycle-list";
 import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
 import { isProcessed, type Processed, shownOf } from "@/components/machine/processed";
 import { PersonAvatar } from "@/components/person-avatar";
@@ -52,9 +53,9 @@ export function ModulePreview({
   revisions: RevisionRow[] | undefined;
   importer: RefObject<StepImporter | null>;
   look: Shown;
-  motion: MotionFile | null;
-  /** How many shots its tour has, when someone made one. */
-  shots: number;
+  motion: SavedMotion | null;
+  /** How many shots the tour of each cycle has, by its id, when someone made one. */
+  shots: Readonly<Record<string, number>>;
   /** It has a motion, but only a newer Kinemate can read it. */
   motionHidden: boolean;
 }) {
@@ -103,7 +104,8 @@ const BESIDE = 768;
 /** How far the card stands from the stage's edges, in pixels. */
 const GAP = 12;
 
-function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots, motionHidden }: { workspaceId: string; moduleId: string; revision: Processed; /** A newer STEP file that is ready to compare. */ waiting: string | null; look: Shown; motion: MotionFile | null; shots: number; motionHidden: boolean }) {
+function Stage({ workspaceId, moduleId, revision, waiting, look, motion: saved, shots, motionHidden }: { workspaceId: string; moduleId: string; revision: Processed; /** A newer STEP file that is ready to compare. */ waiting: string | null; look: Shown; motion: SavedMotion | null; shots: Readonly<Record<string, number>>; motionHidden: boolean }) {
+  const { shown: cycle, linked, ...cycles } = useShownCycle(saved);
   const [state, setState] = useState<PreviewState>("loading");
   const [paused, setPaused] = useState(false);
   const [runs, setRuns] = useState(false);
@@ -116,7 +118,6 @@ function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots, 
   const [stageBox, cardBox] = [useBox(stage), useBox(card)];
   const covered = stageBox && cardBox && stageBox.width >= BESIDE ? { right: cardBox.width + GAP } : undefined;
   const clock = useRef<ClockHandle>(null);
-  const cycle = motion && motion.steps.length > 0 ? motion : null;
   return (
     <article ref={stage} className="studio [--studio-corner:var(--radius-xl)] @3xl:grid @3xl:grid-cols-[minmax(0,1fr)]">
       {!plain && <div aria-hidden style={backdrop.style} className="stage absolute inset-0" />}
@@ -128,7 +129,7 @@ function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots, 
             moduleId={moduleId}
             revision={revision}
             look={look}
-            motion={motion}
+            motion={cycle}
             dark={plain ? dark : backdrop.dark}
             around={plain ? undefined : backdrop}
             covered={covered}
@@ -159,15 +160,16 @@ function Stage({ workspaceId, moduleId, revision, waiting, look, motion, shots, 
         <FileLine revision={revision} />
         <Facts label={t("workspace.overview.modelFacts")} facts={[...machineFacts(revision), ...(waiting ? [{ name: t("compare.ready.name"), value: t("compare.ready.value", { revision: waiting }), href: compareHref(workspaceId, moduleId) }] : [])]} />
         <div className="mt-auto flex flex-col gap-3">
-          <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots)} />
+          <CycleList {...cycles} className="-mx-2" />
+          <Facts label={t("workspace.overview.motionFacts")} facts={motionFacts(cycle, shots[cycles.chosen ?? ""] ?? 0)} />
           {cycle ? <MiniCycle motion={cycle} ref={clock} words short runs={runs} paused={paused} onPause={setPaused} /> : <BlankCycle hidden={motionHidden} />}
           <div className="mt-1 flex flex-wrap gap-2 *:flex-1">
             <ActionLink data-guide="page-model" icon={BoxIcon} href={modelHref(workspaceId, moduleId)}>
               {t("workspace.openIn3d")}
             </ActionLink>
             {/* This page is where a module gets its motion too, so the way there is always open. */}
-            <ActionLink data-guide="page-motion" icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId)}>
-              {t(cycle || motionHidden ? "pages.motion" : "workspace.overview.addMotion")}
+            <ActionLink data-guide="page-motion" icon={RouteIcon} variant="raised" href={motionHref(workspaceId, moduleId, linked)}>
+              {t(cycles.cycles.some(({ seconds }) => seconds > 0) || motionHidden ? "pages.motion" : "workspace.overview.addMotion")}
             </ActionLink>
           </div>
         </div>

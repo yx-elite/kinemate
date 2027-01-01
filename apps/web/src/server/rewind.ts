@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { type Checkpoint, checkpointsOf, lastRewind, type RewindLook, type RunEvent, sameCheckpoint, shownEvents, turnStart } from "@kinemate/schema";
+import { type Checkpoint, checkpointsOf, draftsAt, keptDrafts, lastRewind, type RewindLook, type RunEvent, sameCheckpoint, shownEvents, turnStart } from "@kinemate/schema";
 import {
   type ChatRef,
   checkpointNow,
@@ -57,19 +57,24 @@ export async function lookAtRewind({ root, moduleId }: ModuleRef, chat: ChatRef,
   if ((await currentRevision(root, moduleId)) !== point.revision) return { otherFile: true };
   const [now, was, listed] = await Promise.all([checkpointNow(root, moduleId), readCheckpoint(chat, point), listProposals(root, moduleId)]);
   const since = shown.slice(turnStart(shown, turn));
-  const handedIn = new Set([point.draft, ...since.flatMap((event) => (event.type === "proposal" ? [event.proposal] : []))]);
-  const edits = editsByHand(was, now.machine, since, listed.flatMap(({ id, proposal }) => (handedIn.has(id) ? [proposal] : [])));
+  const handedIn = new Set([...Object.values(draftsAt(point)), ...since.flatMap((event) => (event.type === "proposal" ? [event.proposal] : []))]);
+  const edits = editsByHand(was, now.machine, since, listed.filter(({ id }) => handedIn.has(id)));
   return { otherFile: false, changed: !sameCheckpoint(now.point, point), edits };
 }
 
 /**
  * What the Undo of rewind `last` puts back, with the machine `now`: what was there before the rewind. A draft of Kinora's handed
- * in since waits on, in place of one that waited then, as a newer one always does: you never saw it go.
+ * in since waits on, in place of one that waited in its cycle then, as a newer one always does: you never saw it go.
  */
-const undoneTo = ({ before, to }: { before: Checkpoint; to: Checkpoint }, now: Checkpoint): Checkpoint => (now.draft && now.draft !== to.draft ? { ...before, draft: now.draft } : before);
+function undoneTo({ before, to }: { before: Checkpoint; to: Checkpoint }, now: Checkpoint): Checkpoint {
+  const left = draftsAt(to);
+  const since = Object.entries(draftsAt(now)).filter(([cycle, draft]) => draft !== left[cycle]);
+  return since.length > 0 ? { ...withoutDrafts(before), ...keptDrafts({ ...draftsAt(before), ...Object.fromEntries(since) }) } : before;
+}
+const withoutDrafts = (point: Checkpoint): Checkpoint => ({ ...point, draft: undefined, drafts: undefined });
 
 /** Whether `now` is the machine a rewind left, whatever Kinora handed in since. */
-const untouched = (now: Checkpoint, left: Checkpoint) => sameCheckpoint({ ...now, draft: undefined }, { ...left, draft: undefined });
+const untouched = (now: Checkpoint, left: Checkpoint) => sameCheckpoint(withoutDrafts(now), withoutDrafts(left));
 
 /**
  * Rewinds the machine of `chat`, whose events are `events`, or takes its newest rewind back, for the module's

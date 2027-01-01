@@ -1,4 +1,4 @@
-import { type Group, LookFile, MotionFile, placesOf, type UpdateAnswers } from "@kinemate/schema";
+import { type Group, LookFile, mainCycle, MotionFile, placesOf, type UpdateAnswers } from "@kinemate/schema";
 import type { Move } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { describe, expect, test } from "vitest";
@@ -233,7 +233,7 @@ describe("a cylinder of another size", () => {
     // It is drawn 10 mm further back because its travel is 10 mm shorter, so there is nothing to ask.
     expect(updated.ids).toEqual(["travel:pusher"]);
     expect(updated.group("pusher")).toMatchObject({ travel: 40, modelledAt: 40 });
-    const [was, is] = [playing(work.motion!, before), playing(updated.motion, updated.after)];
+    const [was, is] = [playing(mainCycle(work.motion)!, before), playing(updated.motion, updated.after)];
     expect(is(face, 4.5)).toEqual(was(face, 4.5));
     // With the travel it had, it is a place on it.
     expect(update(drawn, { work }).questions).toMatchObject([{ asks: "travel", travel: 50 }, { asks: "place", places: [{ from: 50, to: 40 }] }]);

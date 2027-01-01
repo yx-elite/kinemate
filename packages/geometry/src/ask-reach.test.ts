@@ -1,5 +1,6 @@
-import { MotionFile, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { cycleOf, cyclesOf, mainCycle, MotionFile, type SavedMotion, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { expect, test } from "vitest";
+import { threeCycles } from "../../workspace/test/three-cycles.ts";
 import { keepWork } from "./keep-work.ts";
 import { matchParts } from "./match-parts.ts";
 import type { Point } from "./part-tree.ts";
@@ -142,7 +143,7 @@ test("many hand-overs that miss by as much are one question", () => {
   const [older, newer] = [listOf(many), listOf(many.map((part) => (part.path.includes("Cap") || part.path.includes("Nest") ? { ...part, at: add(part.at, [30, 0, 0]) } : part)))];
   const { questions, machine } = keepWork({ match: matchParts(older, newer), before: older, after: newer, up: "z" }, { motion: work, look: { format: 1 }, placement: { format: 1 } });
   expect(reach(questions)).toMatchObject([{ passes: ["take0", "take1", "take2"], steps: ["x0", "x1", "x2"], to: 200, suggested: 230 }]);
-  expect(machine.motion!.steps.flatMap((step) => (step.do === "move" && step.group === "x" ? [step.to] : []))).toEqual([230, 330, 430]);
+  expect(mainCycle(machine.motion)!.steps.flatMap((step) => (step.do === "move" && step.group === "x" ? [step.to] : []))).toEqual([230, 330, 430]);
 });
 
 test("the suggested end stays on a travel with more digits than an answer has", () => {
@@ -184,4 +185,32 @@ test("a turn that goes all the way round gets there past its start too", () => {
   const after = listOf(parts.map((part) => (part.path.startsWith("Line/Table") ? { ...part, at: add(part.at, [0, -2 * 290 * sin, 0]) } : part)));
   const kept = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion: round, look: { format: 1 }, placement: { format: 1 } });
   expect(reach(kept.questions)).toMatchObject([{ id: "reach:drop:arm", steps: ["swing"], to: 10, suggested: 350 }]);
+});
+
+test("each of several cycles comes through an update as it would alone, and only its own answers change it", () => {
+  const saved = threeCycles(motion);
+  const nest = by([30, 0, 0], "Nest", "Cap");
+  const after = listOf(parts.map((part) => ({ ...part, ...nest(part) })));
+  const carry = (work: SavedMotion, answers?: UpdateAnswers) => keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion: work, look: { format: 1 }, placement: { format: 1 } }, answers);
+
+  const all = carry(saved);
+  for (const { id } of saved.cycles) {
+    const alone = cycleOf(carry(cycleOf(saved, id)!).machine.motion!)!;
+    const { toCheck = [], ...among } = cycleOf(all.machine.motion!, id)!;
+    expect({ ...among, ...(alone.toCheck && { toCheck: toCheck.map((one) => ({ ...one, id: one.id.replace(/@.*/, "") })) }) }).toEqual(alone);
+  }
+  expect(all.questions.map(({ id }) => id)).toEqual(["reach:take:x", "reach:take:x@c2"]);
+
+  const answered = carry(saved, { "reach:take:x@c2": 100 });
+  const text = (work: typeof all) => cyclesOf(work.machine.motion).map((cycle) => JSON.stringify(cycle));
+  expect(text(answered)[0]).toBe(text(all)[0]);
+  expect(text(answered)[2]).toBe(text(all)[2]);
+  expect(cyclesOf(answered.machine.motion)[1]).toEqual(saved.cycles[1]);
+});
+
+test("an update that moved nothing the cycles use leaves each to the byte", () => {
+  const saved = threeCycles(motion);
+  const after = listOf([...parts, { path: "Line/Sign:1", shape: block([20, 30, 70]), at: [-900, 700, 35] }]);
+  const { machine } = keepWork({ match: matchParts(before, after), before, after, up: "z" }, { motion: saved, look: { format: 1 }, placement: { format: 1 } });
+  expect(JSON.stringify(cyclesOf(machine.motion))).toBe(JSON.stringify(saved.cycles));
 });

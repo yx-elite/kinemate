@@ -176,3 +176,11 @@ it("names a way that is none of the choices", () => {
   expect(answerText(question, [0, 0, -1], before)).toBe("Along −Z");
   expect(answerText(question, [0.6, 0.8, 0], before)).toContain("0.6, 0.8");
 });
+
+it("names the cycle a question about steps is for, once the machine has several", () => {
+  const question: UpdateQuestion = { id: "reach:s2:pusher@c2", things: ["pusher"], asks: "reach", does: "takes", thing: "clamp", passes: [], steps: ["s2"], travel: 50, to: 10, off: [5, 0, 0], suggested: 15 };
+  const names = (cycles?: Before["cycles"]) => questionFacts(question, { ...before, cycles }).map(({ name, is }) => `${name}: ${is}`);
+  expect(names([{ id: "c1" }, { id: "c2", name: "Reject" }])[0]).toBe("Cycle: Reject");
+  expect(names([{ id: "c2" }, { id: "c1", name: "Normal" }])[0]).toBe("Cycle: Cycle 1");
+  expect(names([{ id: "c1" }])).toEqual(names());
+});

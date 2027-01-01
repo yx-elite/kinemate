@@ -11,7 +11,7 @@ import { addProblem } from "./said.ts";
 /** A short name for a step, such as "s1" or "stop1-down". */
 const Id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(40);
 /** Seconds, more than none. */
-const Seconds = z.number().positive().finite();
+export const Seconds = z.number().positive().finite();
 
 /**
  * The named profiles: an air cylinder leaves fast and is cushioned at its end, on straight ramps;
@@ -20,7 +20,9 @@ const Seconds = z.number().positive().finite();
 export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3, soft: 0 }, smooth: { speedUp: 0.4, slowDown: 0.4, soft: 1 }, even: { speedUp: 0, slowDown: 0, soft: 0 } } as const;
 
 /**
- * <workspace>/modules/<module>/motion.json, written only by the module's builder: the belts,
+ * The motion of one cycle, which everything plays, edits and measures. It is also what
+ * <workspace>/modules/<module>/motion.json holds while the module has one cycle; with several it is a
+ * `CyclesFile`, and `cycleOf` gives each as one of these. The belts,
  * groups and stations accepted from Kinora's proposals, the cycle's steps, and the cycle time you
  * aim for, if any. `fromProposal` is the newest proposal taken whole: while a newer one is not, it
  * shows as Kinora's draft. Left out while steps were taken one by one from a first proposal.
@@ -221,9 +223,10 @@ function kinoraStep(found: CycleStep, saved: MotionStep | undefined): MotionStep
  * engineer's yes (`allowed`) stays as the engineer approved it, and so does the way, travel and pivot
  * of the group it moves: Kinora can't get past an approval.
  * Any other change is Kinora's, with its reason and a guessed time. What is still to check stays so
- * while what it is about is there. Accept all saves this.
+ * while what it is about is there. `others` are the steps of the module's other cycles: what an approved one
+ * moves stays as approved too. Accept all saves this.
  */
-export function mergeProposal(saved: MotionFile | null, id: string, proposal: Proposal): MotionFile {
+export function mergeProposal(saved: MotionFile | null, id: string, proposal: Proposal, others: readonly MotionStep[] = []): MotionFile {
   const before = new Map((saved?.steps ?? []).map((found) => [found.id, found]));
   const allowed = allowedIn(proposal.allowed, saved?.steps ?? []);
   const holds = (found: MotionStep) => found.approved !== undefined && !allowed.has(found.id);
@@ -235,7 +238,9 @@ export function mergeProposal(saved: MotionFile | null, id: string, proposal: Pr
   const inDraft = new Set(proposal.cycle.map((found) => found.id));
   for (const found of saved?.steps ?? []) if (!inDraft.has(found.id) && holds(found)) steps.push(found);
   // A group a held step moves goes on as the engineer approved it: its way, travel and pivot, and the group itself if the proposal drops it.
-  const kept = new Map((saved?.groups ?? []).filter((group) => steps.some((found) => found.do === "move" && found.group === group.id && holds(found))).map((group) => [group.id, group]));
+  // So does one that an approved step of another cycle moves.
+  const held = [...steps.filter(holds), ...others.filter((found) => found.approved !== undefined)];
+  const kept = new Map((saved?.groups ?? []).filter((group) => held.some((found) => found.do === "move" && found.group === group.id)).map((group) => [group.id, group]));
   const groups = proposal.groups.map((group) => (kept.has(group.id) ? withShape(group, kept.get(group.id)!) : group));
   for (const [keptId, group] of kept) if (!groups.some((found) => found.id === keptId)) groups.push(group);
   const moving = new Set([...proposal.belts, ...groups].map((found) => found.id));

@@ -54,8 +54,10 @@ export type CardBuilders = z.infer<typeof CardBuilders>;
 export const ModuleCard = ModuleSummary.extend({
   /** How many parts the machine has. */
   parts: z.number().int().nullable(),
-  /** How long its cycle takes, in seconds. */
+  /** How long its cycle takes, in seconds: of several, the first that has steps. */
   cycle: z.number().nullable(),
+  /** How many cycles it has. */
+  cycles: z.number().int(),
   /** Its newest saved version, such as "v003". */
   version: z.string().nullable(),
   /** When you opened it last on this computer. */

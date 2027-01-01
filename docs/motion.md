@@ -2,7 +2,7 @@
 
 A module's motion lives in one file, `motion.json` (the `MotionFile` shape in
 `packages/schema/src/motion.ts`). The timeline, the player, the cycle time and Kinora all read it.
-Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
+Only the module's builder writes it (`changeCycle` in `@kinemate/workspace`).
 
 ## Where it comes from
 
@@ -10,6 +10,82 @@ Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
 cycle. `mergeProposal`, with nothing saved yet, turns it into the first `motion.json`. Every step
 starts as Kinora's (`by: "kinora"`), with its reason and its time marked as a guess, and moves with
 the `smooth` profile.
+
+## Several cycles
+
+Many machines run more than one cycle, such as Normal, Reject and Cleaning. The belts, groups and stations are
+the machine, so all cycles share them. Each cycle has its own `steps`, `target` and name, and the proposal its steps came from:
+
+```json
+{ "format": 2, "belts": [], "groups": [], "stations": [],
+  "cycles": [{ "id": "c1", "name": "Normal", "steps": [], "target": 12 }, { "id": "c2", "name": "Reject", "steps": [] }] }
+```
+
+- **The first cycle is the main one.** It shows wherever nobody picked one. A cycle without a name shows as
+  "Cycle 1", by its place.
+- **The `id` names a cycle as long as it is there.** It stays when the cycle gets another name or place, and is
+  never used again.
+- **A module with one cycle stays in format 1**, with its `steps` at the top of the file, so Kinemate 0.1.0 still opens it.
+
+**The code works on one cycle.** The timeline, the player, the checks and Kinora get a `MotionFile`: one cycle with what
+moves in it. Two functions in `packages/schema/src/cycles.ts` are the only ones that know how the cycles lie in the file:
+`cycleOf` takes one out, and `putCycle` puts it back and leaves the others alone.
+
+**One place writes a changed cycle:** `changeCycle` in `packages/workspace/src/motion.ts`. It reads the file, changes the
+one cycle, puts it back, checks all of them and writes the file once. So a change of Reject can't lose Normal. A change that
+takes away a belt or a group another cycle still uses is refused, and nothing is written. A save, a restore, an update and a
+rewind never take a cycle out: they copy or carry the whole file.
+
+**The list of cycles** changes through `changeCycleList`: add, remove, name, and another place in the list. No step of any
+cycle changes with it, but by the changes of single cycles that an undo sends along. The first place is the main one. `cyclesBetween` gives the changes from one list to another, for undo and redo.
+The last cycle can't go, and a module has at most 20.
+
+**A proposal for one cycle** (`mergeInCycle`) may leave out a belt, a group or a station that only another cycle uses. It then stays
+(`keepNeeded`), and the other cycle plays as before. `neededBy` says what a cycle uses, to the end of each chain: what its steps move, what
+moves along with that (a pallet on the belt, a slide on the arm, a pulley, the rest of a pinned loop, all a lift can take), what starts away from
+the drawing, and what holds these. One whose parts now move with something else can't stay: the two would pull at the same parts. When a
+step of the other cycle names it, the proposal is refused, and the message names the cycle.
+
+**Kinora works on one cycle at a time**, the one that was open as you sent the message. A `proposal.json` says which one it is for
+(`cycle`, in format 2; format 1 is for the first cycle), and waits for you only there. A draft in Normal stays when
+Reject gets one. A cycle can't be removed while she works on it. See "A machine with several cycles" in
+[ai-runs.md](ai-runs.md).
+
+**Each cycle has its own tours**, in `look.json`: a tour says which one it is for (`cycle`), and without that it is for the
+one a module starts with. `toursOf` gives those of one cycle. They go as their cycle goes, and come back with it. `look.json` is in
+format 2 only while another cycle has tours of its own (`asLookFile`). See "The showcase tour".
+
+Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
+
+**On screen** the cycles are the last row of the timeline (`timeline/cycle-strip.tsx`), 28 px high, and 36 px for a
+finger, with 32 px to touch. It is there only with two cycles or more, also while the timeline is folded.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/cycles-dark.webp">
+  <img alt="The motion timeline of a rotary assembly machine. Its last row, Cycles 3, has Normal, Reject and Service, each with its time. Reject is open" src="images/cycles-light.webp" width="100%">
+</picture>
+
+- **The second cycle** starts in the card of the **cycle time**: **New cycle**, then a copy of the open one, an empty one, or
+  **Ask Kinora**, which makes an empty one and begins your message about it. Later ones come from the **+** at the end of the row. A new
+  cycle opens at once, with its name to type over. A copy takes the steps and the target, not the tours: its tour is made from its motion.
+- **Click** a cycle to open it. Whoever only watches can do this too, and it saves nothing: the address holds the open one
+  (`?cycle=`), and the other pages of the module keep it (`useOpenCycle`). It starts at 0 s, with no step chosen.
+- **Drag** one to another place with the mouse, or **double-click** it to rename it. Its menu (right-click, a long press, or on the open one
+  the arrow, Enter or Space) has the same and **Duplicate**, **Set as main** and **Delete**. Delete asks first, and takes the tours of
+  the cycle along. A swipe scrolls the row and never moves a cycle.
+- **The chat** lets go of the steps and shots you chose for a message as you open another cycle, also when you edit an older message: a
+  copied cycle has the same step ids, so Kinora would get another step. The parts and groups stay.
+- **What rests in this cycle** stands folded under **Not in this cycle** at the end, because every cycle shares the belts and groups.
+- **Undo** goes through the changes of all cycles in the order you made them, and opens the one it changes. The page keeps
+  the whole `motion.json` (`use-motion.ts`), and `savesBetween` says what to send. It all goes in one save, to the `cycles` route, so an
+  undo is made whole or not at all. A window that closes sends what still waits the same way.
+- **A change of Kinora's** that waits opens its cycle once, so you see what you answer.
+
+The Overview and a module's details list the cycles too, and play the one you click. A tile says how many there are.
+
+Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`
+in `apps/web`, which tries every route of the helper, and `rewind.test.ts` for Kinora's changes. After each change the other
+cycles must be the same to the byte.
 
 ## Steps
 
@@ -229,6 +305,10 @@ The change `{ "change": "toCheck", "toCheck": [...] }` puts the questions that a
 undo brings one back. A question goes away by itself when Kinora's next proposal, taken whole, no
 longer has the thing it is about. A later update gives its parts their new names, and asks the same
 question anew only when something changed again.
+
+With several cycles, a question about what moves, such as a new travel, is asked once for all of them. Where a slide or
+turn must stop is about the steps, so each cycle asks for itself (`askReach`) and keeps the question in its own `toCheck`. Its id ends
+with the cycle (`cycleAsked`), and the compare page says its name.
 
 ## Approving steps
 
@@ -525,8 +605,8 @@ or S, plays it on the whole stage of the Motion page. On Model and Look the same
 Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
 timeline, in the camera's row (below).
 
-**Several tours.** A machine can have up to 20 tours, such as a long film for a customer and a short clip. They
-are a list in `look.json` (`tours`), and the first one is the main tour: it is open when you come to the Motion page,
+**Several tours.** A cycle can have up to 20 tours, such as a long film for a customer and a short clip. They
+are a list in `look.json` (`tours`), and the first one of a cycle is its main tour: it is open when you come to the Motion page,
 and it plays wherever nobody picked one. Each tour has its own shots and its own look for the words. The name in the
 camera's row opens the menu of the tours, with how long each film is:
 
@@ -568,7 +648,7 @@ As the poses are kept for one moment, they are taken along when that moment chan
 shot starts with another step, follows another thing or does another move. The picture it starts with stays
 the same.
 
-A change of the motion, yours or Kinora's, takes them along too, in every tour (`goAlong` in `use-showcase.ts`), such as
+A change of the motion, yours or Kinora's, takes them along too, in every tour of that cycle (`goAlong` in `use-showcase.ts`), such as
 when you delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
 films the thing. It is no step of Undo of its own: an undo, a redo and a refused save change the motion too, and take
 the cameras along the same way (`changeAlong` in `use-choice.ts`). The page remembers how each camera was set, and
@@ -739,7 +819,7 @@ in `docs/viewer.md`).
 move and as much of its title as fits, which stay in sight while you move along the time. Between two shots a line is
 a glide, a dark block a fade, and a bare seam a cut; zoomed in, a small button there picks another way. Thin dashes are
 a part that no shot shows, which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on
-through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the tour's name. The row is 44 px high.
+through the cycle more than once shows one loop at a time, picked with **Loop 1 | 2** beside the tour's name. The row is 44 px high.
 Folded it is 32 px, room enough for that choice, and each shot keeps the icon of its move and its title.
 
 - **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and

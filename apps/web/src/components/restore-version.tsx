@@ -1,6 +1,6 @@
 "use client";
 
-import { draftOf, MotionFile, ProposalListed, RestoreResult, shownName, type Version } from "@kinemate/schema";
+import { cyclesOf, draftIn, FIRST_CYCLE, newestFor, ProposalListed, RestoreResult, SavedMotion, shownName, type Version } from "@kinemate/schema";
 import { dateText, t } from "@kinemate/words";
 import { useEffect, useEffectEvent } from "react";
 import { toast } from "sonner";
@@ -35,8 +35,9 @@ export function RestoreDialog({ version, open, onOpenChange, onRestored }: { ver
 /** Whether a draft of Kinora's waits for you as the dialog opens. It is in no version, so a restore ends it for good. */
 function useDraftWaits({ workspaceId, moduleId }: { workspaceId: string; moduleId: string }) {
   const [waits, read] = useNewestAnswer(async () => {
-    const [saved, proposals] = await Promise.all([api.get(moduleApi(workspaceId, moduleId, "motion"), MotionFile.nullable()), api.get(moduleApi(workspaceId, moduleId, "proposals"), ProposalListed.array())]);
-    return draftOf(saved, proposals[0]) !== null;
+    const [saved, proposals] = await Promise.all([api.get(moduleApi(workspaceId, moduleId, "cycles"), SavedMotion.nullable()), api.get(moduleApi(workspaceId, moduleId, "proposals"), ProposalListed.array())]);
+    // Before there is a motion, a draft is for the cycle every module starts with.
+    return (saved ? cyclesOf(saved) : [{ id: FIRST_CYCLE }]).some(({ id }) => draftIn(saved, id, newestFor(proposals, id)) !== null);
   });
   const opened = useEffectEvent(() => void read());
   useEffect(() => opened(), []);

@@ -2,7 +2,7 @@
 
 import { Tip } from "@/components/tip";
 import { tourPlaying } from "@/components/tour/tour-meta";
-import { addSums, type ChatListed, type ChosenRef, messageOf, type MotionFile, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
+import { addSums, type ChatListed, type ChosenRef, FIRST_CYCLE, messageOf, type MotionFile, newestFor, type ProposalListed, type RunEvent, shownName, sumPrices } from "@kinemate/schema";
 import type { PreviewHandle } from "@kinemate/viewer";
 import { dateText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -39,7 +39,7 @@ import { sayWhyNotSent } from "./answers";
 import { AskStack } from "./ask-card";
 import { allAsked, askedText, type ChatItem, type ChatState, changeWaiting, chatOf, newestLook } from "./chat-items";
 import { ChatSteps, ChosenChips, preloadRichText, Thinking, Ticking, WorkingMark, YouSaid } from "./chat-steps";
-import { actsOf, type KinoraAct, type PendingChange } from "./kinora-act";
+import { actsOf, cycleOfChange, cycleOfTurn, type KinoraAct, type PendingChange } from "./kinora-act";
 import { kinoraActing } from "./timeline/kinora-cursor";
 import { landChip } from "./land-chip";
 import { useAgentChoice } from "./agent-choice";
@@ -48,7 +48,7 @@ import { type Refs, RefsProvider } from "./ref-mark";
 import { useTourHere } from "@/components/tour/suggested-tour";
 import { asksText } from "./change-words";
 import { deleteChats } from "./delete-chats";
-import { type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
+import { aboutIn, type Chosen, chosenAgain, chosenKey, isRef, isShot, isThing, numberFor, pathsOf, refsOf, settle, splitChosen, type Thing, thingKey, topMatches, withSince } from "./refs";
 import { sayNotRewound } from "./rewind";
 import { repeatedAsk, sameWords, skillName } from "./skill-words";
 import { SkillNote, type SkillNoteState, useSkills } from "./skills";
@@ -96,8 +96,8 @@ type Props = {
   onEngage?: (engaged: boolean) => void;
   /** Hears when a card of Kinora's that waits for you stands over the bar at the foot of the stage, and when it goes. */
   onAsks?: (asks: boolean) => void;
-  /** Hears the newest proposal each time the list is read, or undefined while there is none. */
-  onNewest?: (proposal: ProposalListed | undefined) => void;
+  /** Hears what AI runs handed in, newest first, each time the list is read. */
+  onProposals?: (proposals: readonly ProposalListed[]) => void;
   /** Lets the stage open the chat about one thing, such as the chosen step. */
   handle?: Ref<ChatHandle>;
   /** Counts the clicks beside the machine: each one leaves no row of the chat chosen. */
@@ -106,6 +106,8 @@ type Props = {
   names?: readonly string[];
   /** What moves on the timeline now, which names the steps of Kinora's changes. */
   motion?: MotionFile | null;
+  /** The open cycle of a module with several: your message is about it. */
+  cycle?: string;
   /** Hears what Kinora does on the timeline as its run goes on: never what it did before the page read the chat. */
   onAct?: (act: KinoraAct) => void;
   /** Hears the change that waits for your Accept, for its preview, or null when none waits. */
@@ -137,7 +139,7 @@ type Page = { kind: "now" } | { kind: "chats" } | { kind: "chat"; id: string };
  * chats on this computer open again, read-only, and Replay walks the camera through one. Only the
  * builder asks Kinora and answers it. Everyone else sees the newest proposal.
  */
-export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onNewest, handle, clears = 0, names, motion, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
+export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true, open, onOpen, onClose, dock, onEngage, onAsks, onProposals, handle, clears = 0, names, motion, cycle, onAct, onPending, listed, onRefs, onAddMotion }: Props) {
   const { canEdit } = useBuilder();
   const router = useRouter();
   const run = useRun(workspaceId, moduleId);
@@ -184,8 +186,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   // Read again each time a turn starts, hands in or ends.
   const again = `${followed?.run.id}:${turns}:${handedIn}:${ended}`;
   const proposals = useProposals(workspaceId, moduleId, again);
-  const newest = proposals?.[0];
-  useEffect(() => onNewest?.(newest), [newest, onNewest]);
+  useEffect(() => proposals && onProposals?.(proposals), [proposals, onProposals]);
   /** How many chats you deleted here, so the list is read again after each. */
   const [deleted, setDeleted] = useState(0);
   const chats = useChats(workspaceId, moduleId, `${again}:${deleted}`);
@@ -206,11 +207,13 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   useEffect(() => {
     latest.current = { chips, savedRefs };
   }, [chips, savedRefs]);
-  // A shot you pointed at is of the tour that was open then. Your message goes with the one that is open now.
-  const [pointedIn, setPointedIn] = useState(tour?.open);
-  if (pointedIn !== tour?.open) {
-    setPointedIn(tour?.open);
-    setChips(chips.filter((chip) => !isShot(chip)));
+  // A shot you pointed at is of the tour that was open then, and a step of the cycle. Your message goes with those that
+  // are open now, and a copied cycle has the same step ids, so a step left here would be another one there.
+  const here = { tour: tour?.open, cycle: cycle ?? FIRST_CYCLE };
+  const [pointedIn, setPointedIn] = useState(here);
+  if (pointedIn.tour !== here.tour || pointedIn.cycle !== here.cycle) {
+    setPointedIn(here);
+    setChips(chips.filter((chip) => isRef(chip) || (!isShot(chip) && pointedIn.cycle === here.cycle)));
   }
   /** A thing with its number: the one it has in this chat already, or the next. */
   const numbered = (thing: Thing, taken: readonly ChosenRef[]): ChosenRef => ({ ...thing, n: numberFor(thing, taken) });
@@ -249,7 +252,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   }, [followed, onAct, router]);
   /** The change that waits for your Accept, whose preview the timeline shows. */
   const pending = current && chat ? changeWaiting(chat) : undefined;
-  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, hides: pending.hides, tour: pending.tour } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => onPending?.(pending ? { steps: pending.steps, groups: pending.groups, shots: pending.shots, hides: pending.hides, tour: pending.tour, cycle: cycleOfTurn(current!.events) } : null), [pending?.id, onPending]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => () => onPending?.(null), [onPending]);
   /** What Kinora waits on you for. While the chat is shut, a card with it stands over the bar at the foot of the stage. */
   const waiting = going && canEdit && chat ? allAsked(chat) : [];
@@ -391,7 +394,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const onward = current && (ended || editing) ? current.run.id : undefined;
     // An edited message is sent again with what it was about: the chips above the bar belong to the message you write now.
     // Those get their numbers for the chat they go to, and your words go along.
-    const { chips: about, draft: message } = editing ? { chips: chosenAgain(edited, words, allRefs, chatRefsOf({ items: before(chat.items, edited.turn) })), draft: words } : settle(chips, onward ? chatRefs : [], words);
+    const { chips: about, draft: message } = editing ? { chips: chosenAgain(aboutIn(cycle, edited), words, allRefs, chatRefsOf({ items: before(chat.items, edited.turn) })), draft: words } : settle(chips, onward ? chatRefs : [], words);
     const { steps, shots, refs } = splitChosen(about);
     setStartError(undefined);
     setUnsentEdit(undefined);
@@ -405,7 +408,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     const start = async () => {
       await afterPaint();
       const line = tour?.sent();
-      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }), ...(recorded && { recorded }) }, choice);
+      return run.start({ message, find, chat: onward, ...(editing && { from: edited.turn }), ...(steps.length > 0 && { steps }), ...(shots.length > 0 && { shots }), ...(refs.length > 0 && { refs }), ...(line && { line }), ...(cycle && { cycle }), ...(recorded && { recorded }) }, choice);
     };
     start().then(
       ({ id }) => setSent((now) => now && { ...now, id }),
@@ -446,7 +449,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       .then(() => {
         if (keepsChat) return;
         const was = boxNow();
-        const now = withSince({ chips: chosenAgain(item, item.message, [], earlier), draft: item.find ? `/find ${item.message}`.trim() : item.message }, was, earlier);
+        const now = withSince({ chips: chosenAgain(aboutIn(cycle, item), item.message, [], earlier), draft: item.find ? `/find ${item.message}`.trim() : item.message }, was, earlier);
         boxes.current.push({ was, now });
         fillBox(now);
         focusBox();
@@ -458,6 +461,13 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
     await run.rewind({ undo: id });
     const box = keepsChat ? undefined : boxes.current.pop();
     if (box && same(box.now, boxNow())) fillBox(box.was);
+  };
+  /** Takes back a change of Kinora's, or all of them: each in the cycle it was made in. */
+  const undo = async (change?: string) => {
+    const of = cycle && cycleOfChange(followed!.events, change);
+    const after = await run.undo(change, of);
+    // All of them may be in several cycles: then the file is read again.
+    onAct?.({ kind: "motion", key: `undo:${Date.now()}`, ...(of ? { cycle: of } : { after }) });
   };
   const known = followed !== undefined;
   const sendEarly = useEffectEvent((words: string) => {
@@ -565,6 +575,9 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
   /** Whether the dock shows the bar now, not news of Kinora's run. */
   const docksBar = canEdit && !going && !(fresh && chat?.end);
 
+  /** What Kinora found last, for the open cycle of a module with several. */
+  const newest = cycle ? newestFor(proposals ?? [], cycle) : proposals?.[0];
+
   /** What waits at the bottom of the stage while the card is shut. */
   const docked = () => {
     if (going) {
@@ -582,7 +595,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
       return <DockNews mark={<RunMark state={bad ? "bad" : "done"} />} words={words} meta={secondsText(chat.end.seconds)} onOpen={openChat} />;
     }
     if (canEdit) return bar("dock");
-    if (proposals?.[0]) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
+    if (newest) return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("chat.news.seeFound")} onOpen={openChat} />;
     // Only the builder asks, but the way into the chat always stands there.
     return <DockNews mark={<Sparkle aria-hidden size={14} className="shrink-0 text-muted-foreground" />} words={t("common.chat")} onOpen={openChat} />;
   };
@@ -669,7 +682,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
                 onUndoRewind={canEdit && !sent && !rewinding ? undoRewind : undefined}
                 motion={motion}
                 onDecide={canEdit && going ? run.decide : undefined}
-                onUndo={canEdit ? (change) => run.undo(change).then((after) => onAct?.({ kind: "motion", key: `undo:${Date.now()}`, after })) : undefined}
+                onUndo={canEdit ? undo : undefined}
               />
             )}
             {sent && (
@@ -681,7 +694,7 @@ export function MotionPanel({ workspaceId, moduleId, view, onMark, titled = true
               </>
             )}
             {followed !== undefined && !current && !sent && (canEdit ? <Welcome noAi={noAi && !guided.recorded} recorded={guided.recorded} onFind={blocked && !guided.recorded ? undefined : () => send(guided.recorded ? { message: "", find: true, recorded: true } : { message: draftStore.get().trim(), find: true })} onConnect={() => setConnecting({})} onAddMotion={onAddMotion} /> : <OnlyBuilder />)}
-            {looked && followed !== undefined && !current && !sent && <Newest proposal={proposals?.[0]} shown={shown} onShow={showParts} />}
+            {looked && followed !== undefined && !current && !sent && <Newest proposal={newest} shown={shown} onShow={showParts} />}
           </ChatScroll>
           {chat?.end && chat.end.end !== "done" && chat.end.end !== "stopped" && <EndNote chat={chat} />}
           {asking && open && playing && (

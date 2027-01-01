@@ -778,6 +778,7 @@
     "carriesOver": "沿用",
     "noMotion": "无运动",
     "motion": "运动",
+    "cycle": "循环",
     "stays": "更新前仍使用 {{revision}}",
     "update": "更新到 {{revision}}",
     "startFirst": "开始编辑后才能更新。",
@@ -908,6 +909,7 @@
     "parts_other": "{{count}} 个零件",
     "modules_other": "{{count}} 个模块",
     "steps_other": "{{count}} 个步骤",
+    "cycles_other": "{{count}} 个循环",
     "shots_other": "{{count}} 个镜头",
     "groups_other": "{{count}} 组",
     "runs_other": "{{count}} 次运行",
@@ -1037,10 +1039,12 @@
     "versionNotFound": "没有版本 {{version}}，它可能已被删除。",
     "proposalNotFound": "没有找到方案 {{proposal}}。请重新识别运动部件。",
     "motionChanged": "运动已在另一个窗口中更改，因此你的更改没有保存。现在显示的是当前的运动。",
+    "cycleNotFound": "此模块中已没有这个循环。未保存任何内容。",
     "chatNotFound": "此对话不在这台电脑上。对话只保存在运行它的电脑上。",
     "partListMissing": "Kinemate 仍在读取 STEP 文件。读取完成后，再识别运动部件。",
     "modelNotReady": "此 STEP 文件的 3D 模型尚未生成。请等 3D 视图显示后重试。",
     "nothingToShare": "所有零件都被排除，文件会是空的。",
+    "sharedCycleGone": "所选的循环已被删除。请重新选择循环。",
     "exportNotFound": "此文件已不在导出文件夹中。",
     "stillChanging": "此模块正在更改中。请稍后重试。",
     "moduleSwitched": "此模块已切换到其他版本或 STEP 文件。重新加载页面后继续。",
@@ -1917,7 +1921,9 @@
       "ground": "地面",
       "away": "设备外"
     },
+    "cycleNumber": "循环 {{number}}",
     "problems": {
+      "inCycle": "{{cycle}}：{{problem}}",
       "nameTwice": "名称“{{name}}”使用了两次。",
       "nameKept": "名称“{{name}}”已保留，用来表示物料的位置。换一个名称。",
       "holdsItself": "“{{thing}}”不能由自己承载。",
@@ -2409,6 +2415,12 @@
       "current": "当前",
       "currentSameAs": "当前，与 {{version}} 相同"
     },
+    "cycle": {
+      "name": "循环",
+      "all": "全部 {{count}} 个循环",
+      "names": "文件会显示它们的名称。",
+      "deleted": "已删除的循环"
+    },
     "fasteners": "紧固件",
     "leaveOut": {
       "name": "排除零件",
@@ -2465,7 +2477,7 @@
       },
       "length": {
         "name": "时长",
-        "cycles_other": "{{count}} 个循环"
+        "cycles_other": "{{count}} 轮"
       },
       "resolution": "分辨率",
       "frameRate": "帧率",
@@ -2526,7 +2538,8 @@
       "pause": "暂停",
       "time": "循环中的时间",
       "timeOf": "{{time}} / {{cycle}} 秒",
-      "speed": "速度"
+      "speed": "速度",
+      "cycles": "循环"
     }
   },
   "shell": {
@@ -2891,7 +2904,8 @@
       "movingGroups": "运动组",
       "noStation": "不在工位旁",
       "pulleys": "联动带轮",
-      "carried": "物料"
+      "carried": "物料",
+      "atRest": "此循环中不动"
     },
     "row": {
       "turnsWith": "随 {{belt}} 转动",
@@ -2958,6 +2972,28 @@
       "showAs": "循环的显示方式",
       "timeline": "时间轴",
       "steps": "步骤"
+    },
+    "cycles": {
+      "name": "循环",
+      "add": "新建循环",
+      "newCopy": "创建此循环的副本",
+      "newEmpty": "空白循环",
+      "newAsked": "询问 {{agent}}",
+      "mainSays": "{{cycle}}，默认循环",
+      "duplicate": "复制",
+      "setMain": "设为默认",
+      "moveLeft": "左移",
+      "moveRight": "右移",
+      "newNameOf": "{{cycle}} 的新名称",
+      "askWords": "用现有的运动组为此循环创建步骤。它的动作是：",
+      "delete": {
+        "menu": "删除…",
+        "title": "删除 {{cycle}}？",
+        "about_other": "包含 {{count}} 个步骤的循环。",
+        "what": "会为所有人删除它及其导览。撤销即可恢复。",
+        "nextMain": "{{cycle}} 将成为默认循环。",
+        "action": "删除循环"
+      }
     },
     "cycle": {
       "now": "循环 {{time}}",
@@ -3094,10 +3130,10 @@
       "shots": "时间轴上的镜头",
       "noShots": "还没有镜头",
       "noShotsAdd": "还没有镜头。点击 + 添加第一个。",
-      "cycle": "循环",
-      "cycleHint": "导览跨越多个循环。选择要显示的一个。",
-      "cycles": "导览的循环",
-      "nextCycle": "导览的下一个循环",
+      "cycle": "轮次",
+      "cycleHint": "导览跨越多轮播放。选择要显示的一轮。",
+      "cycles": "导览的轮次",
+      "nextCycle": "导览的下一轮",
       "cycleOf": "{{cycle}} / {{cycles}}",
       "add": "在此添加镜头",
       "gap": "这里没有镜头：导览会跳过这一段",
@@ -3124,7 +3160,7 @@
       "newAsked": "询问 {{agent}}",
       "playTour": "播放导览",
       "words": "文字样式",
-      "addCycle": "添加一个循环",
+      "addCycle": "添加一轮",
       "setMain": "设为默认",
       "newName": "{{tour}} 的新名称",
       "deleteTour": {
@@ -3207,7 +3243,7 @@
       "waits": "先采纳或拒绝 {{agent}} 的更改。",
       "shot": "镜头",
       "place": "{{number}} / {{all}}",
-      "cycle": "循环 {{cycle}}",
+      "cycle": "第 {{cycle}} 轮",
       "when": "时段",
       "covered": "被下一个镜头覆盖",
       "follows": "跟随",
@@ -3393,7 +3429,7 @@
       "startsWith": "与 {{step}} 同时开始",
       "startsWithOther": "与另一个步骤同时开始",
       "startsWithNone": "不再随步骤开始",
-      "inCycle": "在循环 {{cycle}} 中",
+      "inCycle": "在第 {{cycle}} 轮中",
       "at": "位于 {{time}} s",
       "later": "推后",
       "earlier": "提前",

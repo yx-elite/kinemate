@@ -7,7 +7,7 @@ import Link from "next/link";
 import { cn } from "cn";
 import { dotsOnHover } from "@/components/action-menu";
 import { type BoardModule, DetailsButton, useBoard } from "@/components/board/board";
-import { ModuleMarks } from "@/components/board/module-tile";
+import { CycleCount, ModuleMarks } from "@/components/board/module-tile";
 import { MachinePicture } from "@/components/machine/machine-picture";
 import { FLUID } from "@/components/reveal";
 import { StatusDot } from "@/components/status-dot";
@@ -78,6 +78,7 @@ function Row({ thing, longest }: { thing: BoardModule; longest: number }) {
             <MachinePicture workspaceId={workspace.id} module={module} className="h-8 w-12 [--studio-corner:6px]" />
             <span className="min-w-0 truncate font-medium">{module.name}</span>
             <ModuleMarks thing={thing} />
+            <CycleCount module={module} />
           </span>
           <span className={cn(FROM.md, "text-right")}>{module.parts === null ? "–" : numberText(module.parts)}</span>
           <span className={cn("hidden items-center gap-2.5 @md:flex", module.cycle === null && "text-muted-foreground")}>

@@ -1,6 +1,6 @@
-import type { ChangeLine, Group, MotionFile, Placement, UpdateAnswers, UpdateQuestion } from "@kinemate/schema";
+import { type ChangeLine, type Cycle, cycleAsked, type Group, type MotionFile, type Placement, saidCycle, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { type CompareMeasure, type ComparePlace, inScene } from "@kinemate/viewer";
-import { listText, numberText, t } from "@kinemate/words";
+import { listText, numberText, t, told } from "@kinemate/words";
 import { designName } from "@/components/model/tree-rows";
 import { axisName, snapped } from "@/components/motion/make-move";
 import type { DotState } from "@/components/status-dot";
@@ -8,8 +8,8 @@ import type { Preview } from "./use-preview";
 
 /** One answer to a question, as the helper takes it. */
 export type Answer = UpdateAnswers[string];
-/** The machine as it was before: what its belts and groups are called, and how it stands. With two files only to look at, `motion` is null: nothing carries over. */
-export type Before = { motion: MotionFile | null; placed: Pick<Placement, "up" | "front"> };
+/** The machine as it was before: what its belts and groups are called, and how it stands. With two files only to look at, `motion` is null: nothing carries over. `cycles` are its cycles by name. */
+export type Before = { motion: MotionFile | null; placed: Pick<Placement, "up" | "front">; cycles?: readonly Pick<Cycle, "id" | "name">[] };
 /** One line of facts: what it is about, before and after. With no `was`, one value for both. */
 export type Fact = { name: string; was?: string; is: string };
 /** One question or one change, as the lists show it. `at` is its number among the ones like it, from 1. `names` are what the parts of a change are called. */
@@ -258,6 +258,12 @@ export function whyText(question: UpdateQuestion, before: Before): string {
   }
 }
 
+/** Which of several cycles a question is about: each has its own steps. Nothing to say of a machine with one. */
+function inCycle(question: UpdateQuestion, { cycles = [] }: Before): Fact[] {
+  const at = cycles.findIndex(({ id }) => id === cycleAsked(question));
+  return cycles.length > 1 && at >= 0 ? [{ name: t("compare.cycle"), is: told(saidCycle(cycles[at]!, at)) }] : [];
+}
+
 /** What a question shows before its answers: how it was, and how it is now. */
 export function questionFacts(question: UpdateQuestion, before: Before): Fact[] {
   const turn = turns(before, question.things[0]!);
@@ -280,7 +286,7 @@ export function questionFacts(question: UpdateQuestion, before: Before): Fact[] 
     case "way":
       return [{ name: motion, was: axisText(question.from as Vec3, turn), is: axisText(question.suggested as Vec3, turn) }];
     case "reach":
-      return [{ name: t("compare.ask.reach.stopsAt"), is: amount(question.to, turn) }, { name: motion, is: motionText(question.travel, turn) }];
+      return [...inCycle(question, before), { name: t("compare.ask.reach.stopsAt"), is: amount(question.to, turn) }, { name: motion, is: motionText(question.travel, turn) }];
   }
 }
 

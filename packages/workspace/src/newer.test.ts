@@ -201,7 +201,7 @@ describe("a file of a newer Kinemate", () => {
   });
 
   it("is known also when its format isn't the first thing in it", async () => {
-    await writeFile(paths.look, JSON.stringify({ views: [{ name: "x".repeat(500) }], format: 2 }));
+    await writeFile(paths.look, JSON.stringify({ views: [{ name: "x".repeat(500) }], format: 3 }));
     expect(await newerIn(root, "infeed")).toEqual({ hidden: ["look"] });
   });
 

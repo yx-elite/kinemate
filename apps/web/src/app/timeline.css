@@ -78,7 +78,7 @@
   &[data-flush] {
     transition-property: transform;
     &[data-shut] {
-      transform: translateY(calc(100% - 40px));
+      transform: translateY(calc(100% - var(--tl-rest, 40px)));
     }
   }
   [data-settling] & {
@@ -708,5 +708,62 @@
     width: 3px;
     border-radius: 2px;
     background-color: var(--hue);
+  }
+}
+
+/* The cycles of a module, as the last row of the timeline: named like the rows over it. The open one has a flat quiet
+   fill, as a tag has, and is never raised: the app's own tabs at the top of the window look like that. */
+@utility cycle-strip {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  @media (pointer: coarse) {
+    height: 36px;
+  }
+  border-top: 1px solid var(--border);
+  background-color: var(--tl-band);
+}
+@utility cycle-tag {
+  @apply focus-ring;
+  position: relative;
+  isolation: isolate;
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  max-width: 200px;
+  height: 20px;
+  padding: 0 8px;
+  border-radius: var(--radius-md);
+  color: var(--km-muted);
+  font-size: var(--fs-note);
+  font-weight: 500;
+  white-space: nowrap;
+  cursor: default;
+  user-select: none;
+  &::before {
+    content: "";
+    position: absolute;
+    inset: 0;
+    z-index: -1;
+    border-radius: inherit;
+  }
+  /* A finger has the whole height to touch. The fill is a little lower, as on a desktop. */
+  @media (pointer: coarse) {
+    height: 32px;
+    &::before {
+      inset: 3px 0;
+    }
+  }
+  &:is(:hover, [data-chosen]) {
+    color: var(--km-ink);
+  }
+  &:hover::before {
+    background-color: var(--km-hover);
+  }
+  &[data-chosen]::before {
+    background-color: color-mix(in oklab, var(--km-ink) 12%, transparent);
   }
 }

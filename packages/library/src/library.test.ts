@@ -123,6 +123,13 @@ describe("the published list, in any Kinemate", () => {
     expect(now.items[0]).toEqual(before.items[0]);
   });
 
+  it("says of a machine 0.1.0 can't open that it is no sample, so only newer ones show it", () => {
+    const several = { ...cell({ id: "several-cycles", motions: 3 }), kind: "machine" as const };
+    const items = [cell(), several];
+    expect(ListIn010.parse({ format: 1, items }).items.map(({ id }) => id)).toEqual(["cell"]);
+    expect(LibraryList.parse({ format: 1, items }).items).toEqual(items);
+  });
+
   it("keeps a machine with a wrong fact, without that fact", () => {
     const wrong = { model: "", about: "no languages", parts: -1, motions: 0, guide: "yes", tags: { kind: "Big Cell" }, picture: { light: { url: "http://example.com/a.webp" } } };
     expect(LibraryList.parse({ format: 1, tags: "none", items: [{ ...cell(), ...wrong, author: "Kinemate" }] })).toEqual({ format: 1, items: [cell({ author: "Kinemate" })] });

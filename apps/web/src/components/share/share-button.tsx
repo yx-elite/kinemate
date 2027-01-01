@@ -14,7 +14,7 @@ import type { CloseAttempt } from "./share-dialog";
 
 const ShareDialog = dynamic(() => import("./share-dialog").then((found) => found.ShareDialog), { ssr: false });
 
-type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** The parts you hid for yourself on the stage, by path. */ hid: readonly string[]; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean; /** Why nothing can be shared now. The button is then off and says so. */ off?: string };
+type Props = { workspaceId: string; moduleId: string; name: string; versions: VersionList | undefined; /** Reads the versions again. */ onRead: () => void; /** The saved version on the stage, if any: the window starts on it. */ shown: string | null; /** The parts you hid for yourself on the stage, by path. */ hid: readonly string[]; /** The open cycle on the stage of a module with several: a video shows it at first. */ on?: string; /** Shows the icon alone, where the stage's top row is short of room. */ small?: boolean; /** Why nothing can be shared now. The button is then off and says so. */ off?: string };
 
 /** The Share button of the stage's top row, for everyone, also someone who only views. On a phone it is its icon alone. */
 export function ShareButton({ onRead, small = false, off, ...machine }: Props) {

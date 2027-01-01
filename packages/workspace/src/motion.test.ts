@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import { mkdir, readdir, readFile, writeFile } from "node:fs/promises";
-import { mergeProposal, MotionFile, motionStamp, Proposal } from "@kinemate/schema";
+import { mergeProposal, motionStamp, Proposal, SavedMotion } from "@kinemate/schema";
 import { beforeEach, describe, expect, it, vi } from "vitest";
 
 const pause = vi.hoisted(() => ({ onTempMotion: null as (() => Promise<void>) | null }));
@@ -100,28 +100,28 @@ describe("motion.json", () => {
     const old = motionStamp(null);
     await saveMotion(held, motion);
     const target = { change: "target", target: 4 } as const;
-    await expect(changeMotion(held, [target], old)).rejects.toBeInstanceOf(MotionChangedError);
+    await expect(changeMotion(held, [target], { madeOn: old })).rejects.toBeInstanceOf(MotionChangedError);
     const run = { adapter: "claude-code", model: "claude-opus-5-5", usd: 0.3, usdExact: false, seconds: 50 } as const;
     const id = await saveProposal(held, { format: 1, revision: "rev01", sha256: "a".repeat(64), recipe: 1, madeAt: "2026-12-12T10:00:00.000Z", madeBy: held.lock.builder, run, hint: "", proposal, questions: [] });
-    await expect(acceptProposal(held, id, old)).rejects.toBeInstanceOf(MotionChangedError);
+    await expect(acceptProposal(held, id, { madeOn: old })).rejects.toBeInstanceOf(MotionChangedError);
     expect(await readMotion(root, "infeed")).toEqual(motion);
-    const saved = await changeMotion(held, [target], motionStamp(motion));
+    const saved = await changeMotion(held, [target], { madeOn: motionStamp(motion) });
     expect(saved.target).toBe(4);
   });
 
   it("checks the changed motion once on save, while saveMotion still refuses an invalid file", async () => {
     const held = await takeLock(root, "infeed");
     await saveMotion(held, motion);
-    const parse = vi.spyOn(MotionFile, "safeParse");
+    const parse = vi.spyOn(SavedMotion, "safeParse");
     try {
-      await changeMotion(held, [{ change: "target", target: 5 }], motionStamp(motion));
-      // Once in readMotion, once for the changed file: never a third time when writing it.
+      await changeMotion(held, [{ change: "target", target: 5 }], { madeOn: motionStamp(motion) });
+      // Once as the file is read, once for the changed file: never a third time when writing it.
       expect(parse).toHaveBeenCalledTimes(2);
     } finally {
       parse.mockRestore();
     }
     const invalid = { ...motion, steps: motion.steps.map((step, at) => (at === 0 ? { ...step, start: { after: "s3" } } : step)) };
-    await expect(saveMotion(held, invalid)).rejects.toBeInstanceOf(InvalidFileError);
+    await expect(saveMotion(held, invalid)).rejects.toBeInstanceOf(MotionChangeError);
   });
 
   it("writes the same file text from changeMotion and saveMotion, refuses a lost lock, and settles a half-finished switch", async () => {
@@ -130,7 +130,7 @@ describe("motion.json", () => {
     await saveMotion(held, { ...motion, target: 5 });
     const fromSave = await readFile(paths.motion, "utf8");
     await saveMotion(held, motion);
-    await changeMotion(held, [{ change: "target", target: 5 }], motionStamp(motion));
+    await changeMotion(held, [{ change: "target", target: 5 }], { madeOn: motionStamp(motion) });
     expect(await readFile(paths.motion, "utf8")).toBe(fromSave);
 
     // A switch that stopped halfway holds the new machine inside current.json until the next write settles it.

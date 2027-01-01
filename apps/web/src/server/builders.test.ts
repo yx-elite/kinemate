@@ -303,7 +303,7 @@ describe("a network drive that drops while you build", () => {
 });
 
 describe("a file of a newer Kinemate that lands while you build, as a sync program brings one", () => {
-  const newerMotion = () => writeFileSync(path.join(root, "modules", "infeed", "motion.json"), JSON.stringify({ format: 2 }));
+  const newerMotion = () => writeFileSync(path.join(root, "modules", "infeed", "motion.json"), JSON.stringify({ format: 3 }));
   const files = async () => (await readdir(path.join(root, "modules", "infeed"), { recursive: true })).filter((name) => !name.startsWith("history")).sort();
 
   it("stops building at once when it lands in the middle of a save, says so in plain words, and saves nothing", async () => {
@@ -449,7 +449,7 @@ describe("importing a STEP file", () => {
     await helper.act(infeed, "window-a", "take");
     await helper.importStep(infeed, "window-a", step("a"), open);
     const { imported, sends } = slowImport(helper, "b");
-    await helper.changeMotion(infeed, "window-a", [{ change: "target", target: 4 }], motionStamp(null));
+    await helper.changeMotion(infeed, "window-a", [{ change: "target", target: 4 }], { madeOn: motionStamp(null) });
     await sends();
     expect((await imported).revision).toMatchObject({ id: "rev02", waits: true });
     expect(await currentRevision(root, "infeed")).toBe("rev01");

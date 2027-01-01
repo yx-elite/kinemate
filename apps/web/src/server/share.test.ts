@@ -46,7 +46,7 @@ vi.mock("@kinemate/share", async (original) => {
   };
 });
 
-const { previewShare } = await import("./share");
+const { previewShare, saveShare, shareSize } = await import("./share");
 
 const request = ShareRequest.parse({ version: null, opens: null, leaveOut: [], choices: USUAL_SHARE });
 const mod = { root: "/tmp/share-test", moduleId: "infeed" };
@@ -90,6 +90,14 @@ describe("share open cache", () => {
     const updated = await previewShare(mod, request);
     expect(state.opens).toBe(2);
     expect(updated.machine).not.toBe(a.machine);
+  });
+
+  it("makes no file when the chosen cycle was deleted since, and the preview says which cycles there are", async () => {
+    const asked = { ...request, cycle: "c2" };
+    const { signal } = new AbortController();
+    await expect(saveShare(mod, asked, "Infeed", signal)).rejects.toMatchObject({ code: "CYCLE_GONE" });
+    await expect(shareSize(mod, asked, signal)).rejects.toMatchObject({ code: "CYCLE_GONE" });
+    expect(await previewShare(mod, asked)).toMatchObject({ cycles: [{ id: "c1" }], playback: { motion: null }, film: { playback: { motion: null } } });
   });
 
   it("never caches a failed open and frees entries after the post-open idle TTL", async () => {

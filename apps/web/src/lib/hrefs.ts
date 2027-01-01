@@ -5,7 +5,7 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/looked" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb" | "compare" | "update" | "update/preview" | "update/ask"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "cycles" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/looked" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb" | "compare" | "update" | "update/preview" | "update/ask"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
 /** The Model page, which shows the revision the module is on, or `revision` when you name one. */
 export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;
 /** The Look page: the same stage as the Model page, with the look settings beside it, of `revision` when you name one. */
@@ -25,8 +25,8 @@ export type Viewing = { version?: string; revision?: string };
 export const viewingOf = (version: string | undefined, revision: string | null, on: string | null): Viewing => (version ? { version } : revision !== null && revision !== on ? { revision } : {});
 /** `href`, a page of the 3D stage, showing a saved version or a STEP file instead of the module as it is now. The same address for the module as it is now. */
 export const viewingHref = (href: string, { version, revision }: Viewing = {}) => (version || revision ? `${href}${href.includes("?") ? "&" : "?"}${version ? `version=${version}` : `revision=${revision}`}` : href);
-/** The Motion page: the same stage, with the chat that finds what moves beside it. */
-export const motionHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/model?view=motion`;
+/** The Motion page: the same stage, with the chat that finds what moves beside it. It opens the main cycle, or `cycle`. */
+export const motionHref = (workspaceId: string, moduleId: string, cycle?: string) => `${moduleHref(workspaceId, moduleId)}/model?view=motion${cycle ? `&cycle=${cycle}` : ""}`;
 
 const PAGE_HREFS: Record<ModulePage, (workspaceId: string, moduleId: string) => string> = { overview: moduleHref, model: modelHref, look: lookHref, motion: motionHref, versions: versionsHref };
 

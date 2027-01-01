@@ -1,6 +1,6 @@
 import { applyChanges, type MotionFile, motionProblems, timing } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { armsOf, newStep, nextEnd, nudged, phaseAt, phaseBoundaries, phaseWindow, removal, rulerMarks, scrollAfterZoom, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, stepsNear, tickEvery, zoomMost } from "./layout";
+import { armsOf, newStep, nextEnd, nudged, phaseAt, phaseBoundaries, phaseWindow, removal, restingLast, rulerMarks, scrollAfterZoom, sectionsOf, startAt, startAtTime, stepBeside, stepOrder, stepsNear, tickEvery, zoomMost } from "./layout";
 
 const finding = { evidence: "seen", sure: "high" } as const;
 const motion: MotionFile = {
@@ -44,6 +44,18 @@ describe("the timeline's rows", () => {
       ["Carried", ["pallet"]],
     ]);
     expect(sections[1].rows[0].steps.map((step) => step.id)).toEqual(["lift-up", "lift-down"]);
+  });
+
+  it("puts what rests in this cycle under one heading at the end, but not a pulley whose belt runs or what is carried", () => {
+    const belts = [...motion.belts, { ...motion.belts[0], id: "return", name: "Return belt" }];
+    const groups = [...motion.groups, pulley("drum", "Drum", "top"), pulley("tail", "Tail", "return")];
+    const sections = restingLast(sectionsOf({ ...motion, belts, groups }, times, new Map([["stop1", [20, 30, 850] as const]])));
+    expect(sections.at(-1)!.name).toBe("Not in this cycle");
+    expect(sections.at(-1)!.rows.map(({ id }) => id).toSorted()).toEqual(["arm", "return", "tail"]);
+    expect(sections.slice(0, -1).flatMap(({ rows }) => rows.map(({ id }) => id)).toSorted()).toEqual(["drum", "lift", "pallet", "stop1", "top"]);
+    // With nothing at rest, the headings stay as they are.
+    const moving = sections.slice(0, -1);
+    expect(restingLast(moving)).toEqual(moving);
   });
 
   it("puts the pulleys that only turn with their belt under one heading before what is carried, each its own row, by their belts", () => {

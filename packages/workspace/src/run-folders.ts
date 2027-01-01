@@ -1,6 +1,6 @@
 import { rm } from "node:fs/promises";
 import path from "node:path";
-import { CACHE_RECIPE, CameraLine, costOf, guessUp, ModuleFile, NO_COST, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
+import { CACHE_RECIPE, CameraLine, costOf, FIRST_CYCLE, guessUp, ModuleFile, NO_COST, placedBy, type PlacementFile, RunNote, type Side, ToolboxRequest, type Up, WorkspaceFile } from "@kinemate/schema";
 import { continueChat } from "./chats.ts";
 import { ModuleNotFoundError, NoSourceRevisionError, NotAWorkspaceError, PartListMissingError } from "./errors.ts";
 import { readRevision } from "./cache.ts";
@@ -82,7 +82,7 @@ export async function runInputs(held: HeldLock, other?: { revision: string; plac
  * Questions, answers, the heartbeat and the proposal go into it too, and Claude Code starts in its
  * own empty folder inside. Remove it with `removeRunFolder` when the run ends.
  */
-export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, asks }: Pick<ToolboxRequest, "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "asks">): Promise<{ folder: string; request: ToolboxRequest }> {
+export async function makeRunFolder({ tree, parts, up, front, answerWithin, motion, proposals, cycle, asks }: Pick<ToolboxRequest, "cycle" | "tree" | "parts" | "up" | "front" | "answerWithin" | "motion" | "proposals" | "asks">): Promise<{ folder: string; request: ToolboxRequest }> {
   const folder = await makeOwnFolder(localRunsFolder(), "run");
   const request: ToolboxRequest = {
     format: 1,
@@ -99,6 +99,7 @@ export async function makeRunFolder({ tree, parts, up, front, answerWithin, moti
     answerWithin,
     ...(motion && { motion }),
     ...(proposals && { proposals }),
+    ...(cycle !== undefined && cycle !== FIRST_CYCLE && { cycle }),
     ...(asks && { asks }),
   };
   await writeJsonSafely(path.join(folder, "request.json"), ToolboxRequest, request);

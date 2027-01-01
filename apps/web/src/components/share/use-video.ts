@@ -188,7 +188,7 @@ export function useVideo({ workspaceId, moduleId, share, recorder, on }: { works
     tellReady: setPreviewReady,
     format,
     /** Why a video can't be made with these choices here. */
-    cannot,
+    cannot: share.cycleGone ?? cannot,
     estimate,
     hint,
     made,

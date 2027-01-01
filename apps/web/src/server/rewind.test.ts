@@ -5,11 +5,13 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import type { EndEvent, Run, RunSettings } from "@kinemate/ai";
 import { TWO_PART_PROPOSAL } from "@kinemate/ai/testing";
-import { draftOf, NO_COST, Proposal, type RunEvent, shownEvents, ToolboxChange } from "@kinemate/schema";
+import { draftOf, NO_COST, Proposal, type RunEvent, type SentLine, shownEvents, ToolboxChange, type Tours, type TourShot } from "@kinemate/schema";
 import {
   acceptProposal,
+  changeCycleList,
   changeLook,
   changeMotion,
+  CycleNotFoundError,
   type HeldLock,
   importStep,
   LockLostError,
@@ -18,7 +20,9 @@ import {
   modulePaths,
   ModuleSwitchedError,
   readChat,
+  readCycles,
   readMachine,
+  readLook,
   readMotion,
   readNewestProposal,
   releaseLock,
@@ -27,12 +31,14 @@ import {
   switchMark,
   takeLock,
   updateRevision,
+  waitingProposals,
 } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { chatOf } from "@/components/motion/chat-items";
 import { createRuns, type Runs } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { NoCheckpointError, OtherStepFileError, RewindGoneError } from "./rewind";
+import { cyclesIn, saveThreeCycles } from "../../../../packages/workspace/test/three-cycles";
 import { endLine, fakeClaude, makeLine } from "./run-test-line";
 
 /** What a rewind did on the disk, in order, and whether the disk is too full to share the machines a chat kept. */
@@ -77,8 +83,8 @@ let will: Does;
 const infeed = () => ({ root, moduleId: "infeed" });
 const helper = (more: Parameters<typeof createRuns>[0] = {}) => createRuns({ setup: fakeClaude, forget: async () => {}, launch: played, lockCheckEvery: 50, ...more });
 
-/** What Kinora does in one turn, step by step: she says something, hands in a proposal, sets how long the first step takes, or goes on until she is stopped. */
-type Does = ({ say: string } | { finds: Proposal } | { time: number } | { hang: true })[];
+/** What Kinora does in one turn, step by step: she says something, hands in a proposal, sets how long the first step takes, changes a shot of the open tour, or goes on until she is stopped. */
+type Does = ({ say: string } | { finds: Proposal } | { time: number } | { shot: TourShot } | { hang: true })[];
 
 /** A run that plays what Kinora `will` do in this process: the tests of `ai-runs.ts` start real programs. */
 async function played(settings: RunSettings): Promise<Run> {
@@ -93,6 +99,7 @@ async function played(settings: RunSettings): Promise<Run> {
       if ("say" in step) settings.onEvent({ type: "text", text: step.say });
       if ("finds" in step) settings.onEvent({ type: "proposal", proposal: (await settings.onProposal!(step.finds))! });
       if ("time" in step) await Promise.race([stopped, settings.onChange!(`c${at + 1}`, ToolboxChange.parse({ format: 1, why: "Quick.", steps: [{ id: "s1", step: { ...PROPOSAL.cycle[0], time: step.time } }] }), stopping.signal)]);
+      if ("shot" in step) await settings.onChange!(`c${at + 1}`, ToolboxChange.parse({ format: 1, why: "Longer.", shots: [{ id: step.shot.id, shot: step.shot }] }), stopping.signal);
       if ("hang" in step) await stopped;
     }
     const end: EndEvent = { type: "end", end: stopping.signal.aborted ? "stopped" : "done", seconds: 1, ...NO_COST };
@@ -115,13 +122,23 @@ afterEach(() => endLine(scratch, runs));
 const finds = { finds: PROPOSAL };
 
 /** Sends `words` in the chat `chat`, or a new one, and gives its id. Kinora goes on until its turn ends, or until `until` happened. */
-async function send(words: string, does: Does, chat?: string, until: (event: RunEvent) => boolean = (event) => event.type === "end"): Promise<string> {
+async function send(words: string, does: Does, chat?: string, until: (event: RunEvent) => boolean = (event) => event.type === "end", cycle?: string, line?: SentLine): Promise<string> {
   will = does;
-  const { id } = await runs.start(held, words, undefined, { chat, find: false });
+  const { id } = await runs.start(held, words, undefined, { chat, cycle, line, find: false });
   const start = (await events()).findLastIndex((event) => event.type === "turn");
   await vi.waitFor(async () => expect((await events()).slice(start).some(until)).toBe(true), SLOW_DISK);
   await runs.finished(infeed());
   return id;
+}
+
+/** A chat whose proposal you accepted, in a module that has three cycles since: its motion.json `file`, and each cycle as it is in there. */
+async function inThreeCycles() {
+  const id = await send("what moves?", [finds]);
+  await acceptProposal(held, "p001");
+  const file = modulePaths(root, "infeed").motion;
+  await saveThreeCycles(file);
+  const was = await cyclesIn(file);
+  return { id, file, was };
 }
 
 /** Everything that happened in the chat the module shows. */
@@ -175,6 +192,76 @@ describe("rewinding everything", () => {
     expect(await talk()).toEqual(["what moves?", "faster", "faster still"]);
     expect(await listVersions(root, "infeed")).toEqual([]);
     await expect(runs.rewind(held, workspace, id, { undo: "none" })).rejects.toBeInstanceOf(RewindGoneError);
+  });
+
+  it.each(["c1", "c2", "c3"])("changes only the cycle a message is about, and the others are the same to the byte, also once it is all taken back: %s", async (cycle) => {
+    const { id, file, was } = await inThreeCycles();
+    const others = async () => ({ ...(await cyclesIn(file)), [cycle]: was[cycle] });
+    const about = (words: string, does: Does) => send(words, does, id, undefined, cycle);
+    await about("faster", [{ time: 0.2 }]);
+    expect([(await readMotion(root, "infeed", cycle))!.steps[0]!.time, await others()]).toEqual([0.2, was]);
+    await runs.undo(held, workspace, id);
+    expect(await cyclesIn(file)).toEqual(was);
+    await about("faster again", [{ time: 0.1 }]);
+    const now = await cyclesIn(file);
+    await back(id, 1);
+    expect(await cyclesIn(file)).toEqual(was);
+    await undo(id);
+    expect(await cyclesIn(file)).toEqual(now);
+    expect(await others()).toEqual(was);
+  });
+
+  it("changes only the tours of the cycle a message is about, and takes that back", async () => {
+    const { id } = await inThreeCycles();
+    const shot = (seconds: number): TourShot => ({ id: "s1", title: "All", from: [0, -1, 0], move: "hold", seconds, at: 0 });
+    const tours: Tours = [{ id: "film", shots: [shot(4)] }, { id: "bad", cycle: "c2", shots: [shot(4)] }];
+    await changeLook(held, (look) => ({ ...look, tours }));
+    const line = { tour: { id: "bad", name: "Bad parts" }, shots: [], shown: {} };
+    await send("longer", [{ shot: shot(6) }], id, undefined, "c2", line);
+    expect((await readLook(root, "infeed")).tours).toEqual([tours[0], { ...tours[1], shots: [shot(6)] }]);
+    await runs.undo(held, workspace, id);
+    expect((await readLook(root, "infeed")).tours).toEqual(tours);
+  });
+
+  it("takes back what Kinora changed in two cycles together, and is refused once one of them is gone", async () => {
+    const { id, file, was } = await inThreeCycles();
+    await send("faster", [{ time: 0.2 }], id);
+    await send("here too", [{ time: 0.1 }], id, undefined, "c2");
+    expect((await runs.undo(held, workspace, id, undefined, "c2")).target).toBe(30);
+    expect(await cyclesIn(file)).toEqual(was);
+    await send("once more", [{ time: 0.1 }], id, undefined, "c2");
+    await changeCycleList(held, [{ change: "remove", id: "c2" }]);
+    await expect(runs.undo(held, workspace, id)).rejects.toThrow(CycleNotFoundError);
+    await expect(runs.start(held, "slower", undefined, { chat: id, find: false, cycle: "c2" })).rejects.toThrow(CycleNotFoundError);
+    expect(await cyclesIn(file)).toMatchObject({ c1: was.c1, c3: was.c3 });
+  });
+
+  it("keeps a draft waiting in one cycle while another one gets and loses its own", async () => {
+    const id = await send("what moves?", [finds]);
+    await acceptProposal(held, "p001");
+    await saveThreeCycles(modulePaths(root, "infeed").motion);
+    const waiting = async () => (await waitingProposals(root, "infeed", await readCycles(root, "infeed"))).map((proposal) => [proposal.cycle, proposal.copyOf ?? proposal.id]);
+    await send("again", [finds], id);
+    await send("and the reject cycle", [finds], id, undefined, "c2");
+    expect(asked.at(-1)!.message).toContain('This machine has 3 cycles. The engineer has "Reject" open');
+    expect(await waiting()).toEqual([[undefined, "p002"], ["c2", "p003"]]);
+    // Her step tools change the motion of a cycle only while no draft waits there.
+    await send("faster", [{ time: 0.1 }], id, undefined, "c3");
+    expect((await readMotion(root, "infeed", "c3"))!.steps[0]!.time).toBe(0.1);
+    await back(id, 2);
+    expect(await waiting()).toEqual([[undefined, "p002"]]);
+    await undo(id);
+    expect(await waiting()).toEqual([[undefined, "p002"], ["c2", "p003"]]);
+  });
+
+  it("says which cycle Kinora works on", async () => {
+    const id = await send("what moves?", [finds]);
+    await acceptProposal(held, "p001");
+    await saveThreeCycles(modulePaths(root, "infeed").motion);
+    await send("look", [{ say: "Looking." }, { hang: true }], id, (event) => event.type === "text", "c3");
+    expect(runs.cycleWorkedOn(infeed())).toBe("c3");
+    runs.stop(infeed(), id);
+    await vi.waitFor(() => expect(runs.cycleWorkedOn(infeed())).toBeUndefined(), SLOW_DISK);
   });
 
   it("goes back over Accept all: the motion is gone, and what Kinora handed in after the message waits no more", async () => {

@@ -2,7 +2,7 @@ import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import path from "node:path";
 import { gunzipSync } from "node:zlib";
-import { boxAround, type DrawnBox, EMPTY_MOTION, type LeaveOut, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, type PlayedMotion, playedOf, Proposal, type ShareChoices, USUAL_SHARE } from "@kinemate/schema";
+import { boxAround, cycleOf, type DrawnBox, EMPTY_MOTION, type LeaveOut, type LookFile, mergeProposal, type MotionFile, placesOf, Playback, type PlayedMotion, playedOf, Proposal, type ShareChoices, STILL, USUAL_SHARE } from "@kinemate/schema";
 import { spokenLanguages } from "@kinemate/words";
 import { Document, type TypedArray, WebIO } from "@gltf-transform/core";
 import { EXTMeshGPUInstancing, EXTMeshoptCompression, type InstancedMesh, KHRMeshQuantization } from "@gltf-transform/extensions";
@@ -10,7 +10,7 @@ import { MeshoptDecoder, MeshoptEncoder } from "meshoptimizer";
 import { expect, onTestFinished, test } from "vitest";
 import { modelForSharing, openModel, partsOf, pathsIn } from "./model.ts";
 import { type Player, sizeOf, writePage } from "./page.ts";
-import { type Asked, type MachineToShare, playbackOf } from "./playback.ts";
+import { type Asked, cycleGone, leftOut, type MachineToShare, playbackOf } from "./playback.ts";
 import { createRenamer } from "./renamer.ts";
 import { filmPlayback, leavesNothing, previewPlayback, shareMachine } from "./share.ts";
 
@@ -443,4 +443,84 @@ test("a video keeps every id, so the builder's tour finds its steps, and its vie
   expect(film.motion).toEqual(playedOf(motion));
   expect(film.views).toEqual(look.views);
   expect(Playback.parse(film)).toEqual(film);
+});
+
+const { format: _format, steps, target: _target, ...things } = motion;
+/** The machine with a second cycle that has one step and a tour of its own, and a third with no name. */
+const several: MachineToShare = {
+  ...machine(),
+  machine: {
+    motion: { format: 2, ...things, cycles: [{ id: "c1", name: "Normal", steps }, { id: "c2", name: "Scrap", steps: steps.slice(0, 1) }, { id: "secret-c3", steps: [] }] },
+    look: { ...look, format: 2, tours: [...look.tours!, { id: "secret-two", cycle: "c2", hides: ["Conveyor/secret-part:1"] }] },
+  },
+};
+const played = (asked: Partial<Asked> = {}) => playbackOf(several, { ...chosen(), ...asked }, createRenamer());
+
+test("a file holds every cycle by its name, each as the file with that one alone has it", () => {
+  const all = played();
+  expect(Playback.parse(all)).toEqual(all);
+  expect(all.cycles?.map(({ name }) => name)).toEqual(["Normal", "Scrap", "Cycle 3"]);
+  expect(all.motion).toEqual(playbackOf(machine(), chosen(), createRenamer()).motion);
+  expect(all.cycles![0]!.steps).toEqual(all.motion!.steps);
+  for (const [at, cycle] of ["c1", "c2", "secret-c3"].entries()) expect(played({ cycle }).motion!.steps).toHaveLength(all.cycles![at]!.steps.length);
+});
+
+/** What the file with cycle `cycle` alone has to play, with the parts under their own paths. */
+const alone = (cycle: string) => playbackOf(several, { ...chosen(), cycle }, (path) => path).motion!;
+
+test("a file with one cycle has only the belts and groups it needs, and plays it as before", () => {
+  const box: DrawnBox = [[0, 880, 0], [100, 900, 100]];
+  const placesIn = (motion: PlayedMotion) => {
+    const places = placesOf(motion, new Map(motion.groups.map(({ id }) => [id, box])));
+    return [0, 0.3, 0.7, 1].map((share) => new Map([...motion.belts, ...motion.groups].map(({ id, parts }) => [parts.join(), places.at(places.cycle * share).get(id) ?? { move: STILL, shown: 1 }])));
+  };
+  // The second one only runs the belt: the pallet, the part on it and the pulley go along, and the stopper and the arm move in the others alone.
+  const needed = { c1: [belt, ...motion.groups], c2: [belt, pallets, part, motion.groups[4]], "secret-c3": [belt, pallets, part] };
+  for (const [cycle, things] of Object.entries(needed)) {
+    const { belts, groups } = alone(cycle);
+    expect([...belts, ...groups].map(({ parts }) => parts)).toEqual(things.map(({ parts }) => parts));
+    const whole = placesIn(playedOf(cycleOf(several.machine.motion!, cycle)!));
+    placesIn(alone(cycle)).forEach((places, at) => {
+      // What stays out of the file stands as it is drawn.
+      for (const [parts, place] of whole[at]!) expect(place).toEqual(places.get(parts) ?? { move: STILL, shown: 1 });
+    });
+  }
+});
+
+test("the finished file of one cycle holds no name, no way and no stroke of what only the others move", async () => {
+  const model = await modelOf([...motion.belts, ...motion.groups].map(({ parts }) => parts));
+  const { format: _, steps, ...rest } = motion;
+  const named: MachineToShare = { ...several, machine: { look: { ...look, light: { scene: "studio" } }, motion: { ...rest, format: 2, cycles: [{ id: "c1", name: "Normal", steps }, { id: "c2", name: "Scrap", steps: steps.slice(0, 1) }] } } };
+  const page = await whole(await shareMachine({ machine: named, model, asked: { ...chosen(), cycle: "c2" }, player: playerFolder() }));
+  const { motion: moves } = Playback.parse(JSON.parse(tag(page, "playback")!));
+  expect(moves!.groups.map(({ kind }) => kind)).toEqual(["carried", "carried", "turn"]);
+  for (const word of [...PRIVATE, "Normal", "Scrap", "Arm", '"slide"', "pinnedTo"]) expect(page).not.toContain(word);
+  const everything = await whole(await shareMachine({ machine: named, model, asked: chosen(), player: playerFolder() }));
+  for (const word of ["Normal", "Scrap", '"slide"', "pinnedTo"]) expect(everything).toContain(word);
+});
+
+test("a file with one cycle says nothing of the others", () => {
+  for (const one of [played({ cycle: "c2" }), filmPlayback(several, { ...chosen(), cycle: "c2" })]) {
+    expect(one.cycles).toBeUndefined();
+    expect(one.motion!.steps).toHaveLength(1);
+    for (const word of ["Normal", "Scrap"]) expect(JSON.stringify(one)).not.toContain(word);
+  }
+  expect(played({ choices: { ...USUAL_SHARE, motion: false } })).toMatchObject({ motion: null });
+  expect(played({ choices: { ...USUAL_SHARE, motion: false } }).cycles).toBeUndefined();
+  for (const word of PRIVATE) expect(JSON.stringify(played())).not.toContain(word);
+});
+
+test("a chosen cycle that is gone lets no other one out in its place", () => {
+  const gone = { ...chosen(), cycle: "gone" };
+  expect([cycleGone(several, gone), cycleGone(several, { cycle: "c2" }), cycleGone(several, {})]).toEqual([true, false, false]);
+  for (const one of [playbackOf(several, gone, createRenamer()), filmPlayback(several, gone)]) {
+    expect(one).toMatchObject({ motion: null });
+    for (const word of ["Normal", "Scrap", "Cycle 3"]) expect(JSON.stringify(one)).not.toContain(word);
+  }
+});
+
+test("what the main tour hides is that of the cycle that goes out", () => {
+  const fasteners = { ...USUAL_SHARE, fasteners: true };
+  expect(leftOut(several, { ...chosen(), choices: fasteners })).toEqual([]);
+  expect(leftOut(several, { ...chosen(), choices: fasteners, cycle: "c2" })).toEqual(["Conveyor/secret-part:1"]);
 });

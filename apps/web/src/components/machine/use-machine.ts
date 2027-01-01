@@ -1,6 +1,6 @@
 "use client";
 
-import { LookFile, type ModuleSummary, MotionFile, RevisionRow, VersionList } from "@kinemate/schema";
+import { cyclesOf, LookFile, type ModuleSummary, RevisionRow, SavedMotion, VersionList } from "@kinemate/schema";
 import { useEffect } from "react";
 import { z } from "zod";
 import { api } from "@/lib/api";
@@ -8,8 +8,8 @@ import { moduleApi } from "@/lib/hrefs";
 import { sharedMap } from "@/lib/shared-map";
 import { type Processed, shownOf } from "./processed";
 
-/** A module's machine as it is now: its STEP files, newest first, the one to show (`shownOf`), its look, its cycle if it has one, and its saved versions. */
-export type MachineNow = { revisions: RevisionRow[]; shown: Processed | null; look: LookFile; motion: MotionFile | null; versions: VersionList };
+/** A module's machine as it is now: its STEP files, newest first, the one to show (`shownOf`), its look, its motion with every cycle if one of them has a step, and its saved versions. */
+export type MachineNow = { revisions: RevisionRow[]; shown: Processed | null; look: LookFile; motion: SavedMotion | null; versions: VersionList };
 
 /** The look-only subset used when turning a module tile on hover, kept separate so it never overwrites `read` with `motion: null`. */
 export type MachineLook = { revisions: RevisionRow[]; shown: Processed | null; look: LookFile };
@@ -29,10 +29,10 @@ export function useMachine(workspaceId: string, { id, updatedAt }: Pick<ModuleSu
     const before = read.get(key);
     if (before?.updatedAt === updatedAt && before.machine?.shown) return;
     const of = (route: Parameters<typeof moduleApi>[2]) => moduleApi(workspaceId, id, route);
-    Promise.all([api.get(of("revisions"), z.array(RevisionRow)), api.get(of("look"), LookFile), api.get(of("motion"), MotionFile.nullable()), api.get(of("versions"), VersionList)]).then(
+    Promise.all([api.get(of("revisions"), z.array(RevisionRow)), api.get(of("look"), LookFile), api.get(of("cycles"), SavedMotion.nullable()), api.get(of("versions"), VersionList)]).then(
       ([revisions, look, motion, versions]) => {
         const shown = shownOf(revisions);
-        read.set(key, { updatedAt, machine: { revisions, shown, look, motion: motion && motion.steps.length > 0 ? motion : null, versions } });
+        read.set(key, { updatedAt, machine: { revisions, shown, look, motion: cyclesOf(motion).some(({ steps }) => steps.length > 0) ? motion : null, versions } });
         readLook.set(key, { updatedAt, machine: { revisions, shown, look } });
       },
       () => read.set(key, { updatedAt, machine: null }),

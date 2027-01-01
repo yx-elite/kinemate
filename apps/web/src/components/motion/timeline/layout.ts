@@ -17,6 +17,15 @@ export type Section = { name: string; carried?: true; rows: Row[] };
 
 const capital = (words: string) => words.replace(/^./, (letter) => letter.toUpperCase());
 
+/** The same rows, with those that rest in this cycle under one heading at the end: another cycle of the machine moves them. */
+export function restingLast(sections: readonly Section[]): Section[] {
+  const moving = new Set(sections.flatMap(({ rows }) => rows.flatMap(({ id, steps }) => (steps.length > 0 ? [id] : []))));
+  const rests = (row: Row) => row.kind !== "carried" && row.steps.length === 0 && !(row.follows && moving.has(row.follows));
+  const left = sections.map((section) => ({ ...section, rows: section.rows.filter((row) => !rests(row)) })).filter(({ rows }) => rows.length > 0);
+  const resting = sections.flatMap(({ rows }) => rows.filter(rests));
+  return resting.length > 0 ? [...left, { name: t("timeline.sections.atRest"), rows: resting }] : left;
+}
+
 /** The words every name starts with, whole words only: "Robot" for "Robot J1" and "Robot J2". */
 function sharedStart(names: readonly string[]): string {
   const [first, ...others] = names.map((name) => name.split(" "));

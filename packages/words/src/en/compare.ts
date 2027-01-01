@@ -80,6 +80,8 @@ export const compare = {
   noMotion: "No motion",
   // The column for what a change means for the motion.
   motion: "Motion",
+  // Which cycle of the machine a question is about: a fact beside "Stops at".
+  cycle: "Cycle",
   // On the button that updates.
   stays: "{{revision}} stays until you update",
   update: "Update to {{revision}}",

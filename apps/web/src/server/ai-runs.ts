@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRecording, recordedTurn, type RecordedRun, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
+import { adapterFor, CantStartError, capabilitiesOf, chatSoFar, checkText, chosenRefsText, chosenShotsText, chosenText, cyclesText, type Connection, type EndEvent, errorInEnglish, errorText, forgetSession, type PartBoxes, type Run, type RunSettings, SAME_TIMELINE, savedProposal, screenNow, sessionOf, startRecording, recordedTurn, type RecordedRun, startRun, timelineNow, tourText, turnMessage, turnsOf } from "@kinemate/ai";
 import { findPython } from "@kinemate/geometry";
 import { recordingOf } from "@kinemate/library";
 import {
@@ -12,12 +12,18 @@ import {
   type ChosenShot,
   type ChosenStep,
   costOf,
+  cycleOf,
+  cycleOfProposal,
+  cyclesOf,
   DEFAULT_RUN_CHOICE,
   defaultModelOf,
   draftOf,
   EMPTY_MOTION,
+  FIRST_CYCLE,
+  forCycle,
   type KinoraSigns,
   type MotionFile,
+  newestFor,
   NO_COST,
   ownerOf,
   type PlanLimit,
@@ -47,12 +53,13 @@ import {
 import {
   aboutModuleNow,
   addUsage,
-  changeMotion,
+  changeMotions,
   chatFolder,
   ChatNotFoundError,
   closeLeftoverRuns,
   type ChatWriter,
   continueChat,
+  cycleIn,
   deleteChat,
   type HeldLock,
   KinemateError,
@@ -68,6 +75,7 @@ import {
   noteRun,
   readCache,
   readChat,
+  readCycles,
   readModuleChat,
   readMotion,
   readNewestProposal,
@@ -187,7 +195,8 @@ type Choice = { model?: RunModel; effort: RunEffort; ask: boolean };
 type Pointed = { steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[] };
 /** `line` is the showcase tour that was open as you sent the message, as the page showed it: the chat doesn't keep it. */
 /** `recording` is the recorded run the turn plays, in place of the AI. */
-type Turn = { message: string; find: boolean; choice: Choice; line?: SentLine; recording?: Recording } & Pointed;
+/** `cycle` is the one it is about: what Kinora reads, changes and hands in. */
+type Turn = { message: string; find: boolean; choice: Choice; cycle: string; line?: SentLine; recording?: Recording } & Pointed;
 
 /**
  * A module's chat: the one whose turn goes on, or the last one, until the next starts. Its id,
@@ -342,10 +351,11 @@ export function createRuns({
    * the same chat from that point, and Kinora starts anew. `steps` are the steps you chose on
    * the timeline: the message is about them, and Kinora gets each with its fields as they are now, as it
    * does with the `shots` of the tour. `refs` are the parts and groups you pointed at, each with its number
-   * in the chat. `line` is the tour as the page shows it. `recorded` plays the recorded run of the sample the guide
+   * in the chat. `cycle` is the one of the module's cycles that was open, which all of the turn is about, or the main one without it.
+   * `line` is the tour as the page shows it. `recorded` plays the recorded run of the sample the guide
    * goes on with, and asks no AI.
    */
-  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, recorded, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine; recorded?: boolean } & Pointed = {}): Promise<{ id: string }> {
+  async function start(held: HeldLock, message: string, choice: Choice = DEFAULT_RUN_CHOICE, { chat, find = true, from, line, recorded, cycle, ...pointed }: { chat?: string; find?: boolean; from?: number; line?: SentLine; recorded?: boolean; cycle?: string } & Pointed = {}): Promise<{ id: string }> {
     if (!find && !message.trim()) throw new EmptyMessageError();
     // Read before anything is awaited: another window, in another language, may ask for a page meanwhile.
     const screen = screenNow();
@@ -366,7 +376,7 @@ export function createRuns({
     const questions = asksOf(held);
     stopAnswered(questions);
     const before = [previous, ...questions];
-    const turn: Turn = { message, find, choice, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
+    const turn: Turn = { message, find, choice, cycle: cycle ?? FIRST_CYCLE, ...(line && { line }), ...(Object.fromEntries(Object.entries(pointed).filter(([, chosen]) => chosen && chosen.length > 0)) as Pointed) };
     const fresh = (): Current => ({ id: randomUUID(), key, moduleName: held.moduleId, hint: message, find, turn, startedAt: new Date(clock()).toISOString(), events: [], ended: false });
     const current: Current =
       previous && cut !== undefined
@@ -384,6 +394,7 @@ export function createRuns({
       current.moduleName = inputs.module.name;
       current.place = { workspace: inputs.workspace.id, module: inputs.module.id };
       current.moduleMadeAt = inputs.moduleMadeAt;
+      turn.cycle = await cycleHere(held, cycle);
       // The part list places what the machine carries, so the timeline and the check can say where each thing is.
       const parts = (await readCache(held.root, held.moduleId, inputs.revision, "parts").catch(() => null))?.parts;
       // After an edit, and after Rewind everything, a new session starts: the old one remembers the turns that went.
@@ -395,7 +406,7 @@ export function createRuns({
       turn.choice = { ...choice, model: turn.recording?.model ?? choice.model ?? defaultModelOf(how.connection.kind) };
       // The module's run before this one may still write its last.
       await Promise.all(before.map((run) => run?.finished));
-      folder = (await makeRunFolder({ ...inputs, answerWithin: limits.answerWithin })).folder;
+      folder = (await makeRunFolder({ ...inputs, cycle: turn.cycle, answerWithin: limits.answerWithin })).folder;
       const fresh = turnMessage({ ...turn, screen, ...known });
       const resumed = session && { message: turnMessage({ ...turn, screen, ...known, ...(sameTimeline && { timeline: SAME_TIMELINE }), earlier: undefined }), resume: session.id, before: session.total, fresh };
       await begin(current, held, inputs, how, folder, parts, { message: fresh, ...resumed, work: await makeChatFolder(current.id) }, known.timeline);
@@ -426,20 +437,22 @@ export function createRuns({
    * beside the accepted motion: the `cycle` tool gives only the draft then, so Kinora couldn't read both again.
    */
   async function whatIsKnown(held: HeldLock, current: Current, parts: PartBoxes | undefined, told: string | undefined): Promise<{ sameTimeline: boolean; earlier?: string; saved?: string; timeline?: string; chosen?: string }> {
-    const [listed, motion] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readMotion(held.root, held.moduleId).catch(() => null)]);
+    const { cycle } = current.turn;
+    const [listed, file] = await Promise.all([listProposals(held.root, held.moduleId).catch(() => []), readCycles(held.root, held.moduleId).catch(() => null)]);
+    const motion = (file && cycleOf(file, cycle)) ?? null;
     const proposals = new Map<string, Proposal>(listed.map((file) => [file.id, file.proposal]));
     // An edited message stands in place of the turns from there on, so Kinora hears of the ones before it.
     const events = current.rewound?.from === undefined ? shownEvents(current.events) : shownEvents([...current.events, { type: "turn", message: "", find: false, from: current.rewound.from }]).slice(0, -1);
     const inChat = new Set(events.flatMap((event) => (event.type === "proposal" ? [event.proposal] : [])));
-    const [newest] = listed;
+    const newest = newestFor(listed, cycle);
     // After a restore, what moves is what the version was made from, not what came later.
-    const moves = listed.find((file) => !file.past || file.id === motion?.fromProposal);
-    const timeline = timelineNow(motion, newest, parts);
+    const moves = listed.find((file) => cycleOfProposal(file) === cycle && (!file.past || file.id === motion?.fromProposal));
+    const timeline = [cyclesText(file, cycle), timelineNow(motion, newest, parts)].filter(Boolean).join("\n\n") || undefined;
     const ids = current.turn.steps?.map((step) => step.id) ?? [];
     const draft = draftOf(motion, newest);
     const drafted = draft ?? motion;
     const earlierRefs = events.flatMap((event) => (event.type === "turn" ? (event.refs ?? []) : []));
-    const tour = current.turn.shots && (await tourNow(held, drafted, current.turn.line).catch(() => undefined));
+    const tour = current.turn.shots && (await tourNow(held, cycle, drafted, current.turn.line).catch(() => undefined));
     const shots = tour && chosenShotsText(lineOf(tour, current.turn.line), current.turn.shots!.map(({ shot }) => shot));
     const chosen = [rewindText(current.events), chosenText(drafted, ids), shots, chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
     return {
@@ -539,16 +552,16 @@ export function createRuns({
     };
     note();
 
-    const { line } = current.turn;
+    const { line, cycle } = current.turn;
     /**
      * Writes what the tool box knows of the cycle as it plays now, and gives it: what holds what, placed by
      * the part list's boxes, for its `cycle` tool, where things stand as each step starts, for its tour guide,
      * and the tour's camera line, for its shot tools. A file that can't be read leaves it as it was.
      */
     const refreshFacts = async () => {
-      const motion = await playing(held);
+      const motion = await playing(held, cycle);
       if (!motion) return undefined;
-      const tour = await tourNow(held, motion, line).catch(() => undefined);
+      const tour = await tourNow(held, cycle, motion, line).catch(() => undefined);
       const facts = { check: checkText(motion, parts), tour: tourText(motion, parts ?? []), ...(tour && { camera: lineOf(tour, line) }) };
       await writeRunCheck(folder, facts).catch(() => {});
       return facts;
@@ -600,7 +613,7 @@ export function createRuns({
 
     const onProposal: RunSettings["onProposal"] = async (proposal) => {
       const file: ProposalFile = {
-        format: 1,
+        ...forCycle(cycle),
         revision: inputs.revision,
         sha256: inputs.sha256,
         recipe: inputs.recipe,
@@ -691,7 +704,7 @@ export function createRuns({
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
       try {
-        const made = await (change.shots || change.hiding ? tourChange(held, change, async () => tourNow(held, await playing(held), line, parts), line, parts?.map(({ path }) => path)) : motionChange(held, change));
+        const made = await (change.shots || change.hiding ? tourChange(held, change, async () => tourNow(held, cycle, await playing(held, cycle), line, parts), line, parts?.map(({ path }) => path)) : motionChange(held, cycle, change));
         if (made.nothing) return made.nothing;
         const ask = made.asks && (await loadSettings()).askBeforeChange;
         // The run may have ended while this was worked out: nobody would close its card then.
@@ -705,7 +718,7 @@ export function createRuns({
 
     // Before the run can change anything. A recorded one plays on a sample's own motion, with nothing to rewind.
     const point = recording ? undefined : await checkpointOf(held, chatRef(inputs, current.id));
-    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }), ...(recording && { recorded: recordedTurn(recording) }), ...(point && { point }), ...(current.rewound?.from !== undefined && { from: current.rewound.from }) });
+    onEvent({ type: "turn", message: current.turn.message, find: current.turn.find, ...(cycle !== FIRST_CYCLE && { cycle }), ...(choice.model && { model: choice.model }), ...(current.turn.steps && { steps: current.turn.steps }), ...(current.turn.shots && { shots: current.turn.shots }), ...(current.turn.refs && { refs: current.turn.refs }), ...(recording && { recorded: recordedTurn(recording) }), ...(point && { point }), ...(current.rewound?.from !== undefined && { from: current.rewound.from }) });
     const turnNumber = current.events.filter((event) => event.type === "turn").length;
     try {
       // When runs are paid as they go, such as with an API key, Settings › AI sets where a run stops: $2 unless you changed it or turned it off. A normal
@@ -860,15 +873,16 @@ export function createRuns({
 
     /**
      * Takes back Kinora's changes in the module's chat `id`: the change `change`, or every one it
-     * made when left out (Undo all), and gives the saved motion. The motion and the tours change
+     * made when left out (Undo all), and gives the saved motion of `cycle`, or of the main one without it. Each change is taken back
+     * in the cycle it was made in, whichever is open. The motion and the tours change
      * together, or neither does. Refuses, before anything is written, with `UndoClashError` when a step or a
      * shot they touched changed since, by you or by a later change of Kinora's, so no edit is ever lost, with
-     * `TourGoneError` when a tour they touched is deleted, and with `UndoOutdatedError` when the module was
+     * `TourGoneError` or `CycleNotFoundError` when a tour or a cycle they touched is deleted, and with `UndoOutdatedError` when the module was
      * restored or updated since.
      * The chat notes what was undone. For the module's builder; `workspaceId` names the workspace for the
      * chat file.
      */
-    async undo(held: HeldLock, workspaceId: string, id: string, change?: string): Promise<MotionFile> {
+    async undo(held: HeldLock, workspaceId: string, id: string, change?: string, cycle?: string): Promise<MotionFile> {
       const current = ofModule(held);
       if (!current || current.id !== id) throw new AiRunNotFoundError(say("ai.chat.ended"));
       const shown = shownEvents(current.events);
@@ -876,29 +890,34 @@ export function createRuns({
       if (made.length === 0) throw new NothingToUndoError();
       const mark = await switchMark(held.root, held.moduleId);
       if (made.some((found) => (found.mark ?? "") !== mark)) throw new UndoOutdatedError();
-      const motion = (await readMotion(held.root, held.moduleId)) ?? EMPTY_MOTION;
-      const [steps, groups] = [made.flatMap((found) => found.steps), made.flatMap((found) => found.groups)];
-      const { changes, clashes } = undoChanges(motion, steps, groups);
+      const file = await readCycles(held.root, held.moduleId);
+      // The groups are every cycle's, so they are taken back once, with the first of them.
+      const undone = [...new Set(made.map((found) => found.cycle))].map((of, at) => {
+        const motion = cycleIn(file, of) ?? EMPTY_MOTION;
+        const steps = made.flatMap((found) => (found.cycle === of ? found.steps : []));
+        const { changes, clashes } = undoChanges(motion, steps, at === 0 ? made.flatMap((found) => found.groups) : []);
+        return { of, changes, clashes: clashes.map((step) => stepName(motion, steps, step)) };
+      });
       const filmed = made.filter(({ shots, hides }) => shots.length > 0 || hides);
       const back = filmed.length > 0 ? await toursBefore(held, filmed, shown) : undefined;
-      const names = [...clashes.map((step) => stepName(motion, steps, step)), ...(back?.clashes ?? [])];
+      const names = [...undone.flatMap(({ clashes }) => clashes), ...(back?.clashes ?? [])];
       if (names.length > 0) throw new UndoClashError(names);
       if (back) await saveTours(held, back.tours);
-      const saved = changes.length === 0 ? motion : await changeMotion(held, changes).catch(async (failure: unknown) => {
+      const saved = await changeMotions(held, new Map(undone.map(({ of, changes }) => [of, changes]))).catch(async (failure: unknown) => {
         if (back) await saveTours(held, back.were);
         throw failure;
       });
       // A run going on gets the cycle and the camera line as they are now, as after the engineer's own change.
       if (!current.ended) await current.refreshFacts?.();
-      const undone: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
-      if (current.add) current.add(undone);
+      const event: RunEvent = { type: "undone", ids: made.map((found) => found.id) };
+      if (current.add) current.add(event);
       else {
-        const event = { ...undone, at: Math.round((clock() - Date.parse(current.startedAt)) / 100) / 10 };
-        current.events.push(event);
-        await continueChat(workspaceId, held.moduleId, current.id).add(event);
+        const timed = { ...event, at: Math.round((clock() - Date.parse(current.startedAt)) / 100) / 10 };
+        current.events.push(timed);
+        await continueChat(workspaceId, held.moduleId, current.id).add(timed);
         wake();
       }
-      return saved;
+      return cycleIn(saved, cycle) ?? EMPTY_MOTION;
     },
 
     /** Allows or denies a tool the module's run `id` asked to use. */
@@ -959,6 +978,12 @@ export function createRuns({
       }
     },
 
+    /** The cycle of the module Kinora's turn is about while it goes on, else undefined. */
+    cycleWorkedOn: (module: ModuleRef): string | undefined => {
+      const chat = ofModule(module);
+      return chat && !chat.ended ? chat.turn.cycle : undefined;
+    },
+
     /** The module's name while Kinora works on it, in its chat or on a question of the compare page, else undefined. */
     running: (module: ModuleRef) => goingOn(module)?.moduleName,
 
@@ -1003,10 +1028,17 @@ const chatRef = ({ workspace, module }: RunInputs, id: string) => ({ workspaceId
 /** A model for a usage line or a proposal, left out when none is known. */
 const withModel = (model: string | undefined) => (model ? { model } : {});
 
-/** The motion that plays in the module now: Kinora's draft while it waits for the engineer, else the saved one. */
-async function playing(held: HeldLock): Promise<MotionFile | null> {
-  const [newest, motion] = await Promise.all([readNewestProposal(held.root, held.moduleId).catch(() => undefined), readMotion(held.root, held.moduleId).catch(() => null)]);
+/** The motion of `cycle` that plays in the module now: Kinora's draft while it waits for the engineer, else the saved one. */
+async function playing(held: HeldLock, cycle: string): Promise<MotionFile | null> {
+  const [newest, motion] = await Promise.all([readNewestProposal(held.root, held.moduleId, cycle).catch(() => undefined), readMotion(held.root, held.moduleId, cycle).catch(() => null)]);
   return draftOf(motion, newest) ?? motion;
+}
+
+/** The cycle a turn is about: `asked`, or the module's main one. Fails with `CycleNotFoundError` once it is gone. */
+async function cycleHere(held: HeldLock, asked: string | undefined): Promise<string> {
+  const saved = await readCycles(held.root, held.moduleId);
+  cycleIn(saved, asked);
+  return asked ?? cyclesOf(saved)[0]?.id ?? FIRST_CYCLE;
 }
 
 /**
@@ -1015,16 +1047,17 @@ async function playing(held: HeldLock): Promise<MotionFile | null> {
  */
 async function toursBefore(held: HeldLock, made: readonly MadeChange[], events: readonly RunEvent[]): Promise<{ were: Tours; tours: Tours; clashes: string[] }> {
   const were = await readTours(held);
-  const times = timing((await playing(held))?.steps ?? []);
   const clashes: string[] = [];
-  const tours = [...new Set(made.map(tourOfChange))].reduce((all, id) => {
+  let tours = were;
+  for (const id of new Set(made.map(tourOfChange))) {
     const tour = were.find((found) => found.id === id);
     if (!tour) throw new TourGoneError();
+    const times = timing((await playing(held, tour.cycle ?? FIRST_CYCLE))?.steps ?? []);
     const own = made.filter((found) => tourOfChange(found) === id);
     const before = shotsBefore(tour.shots, own.flatMap(({ shots }) => shots), madeTour(events, id), times);
     clashes.push(...before.clashes);
-    return changeTour(all, id, { shots: before.shots, hides: hidesAfter(tour.hides, own.flatMap(({ hides }) => hides ?? []), true) });
-  }, were);
+    tours = changeTour(tours, id, { shots: before.shots, hides: hidesAfter(tour.hides, own.flatMap(({ hides }) => hides ?? []), true) });
+  }
   return { were, tours, clashes };
 }
 
@@ -1056,7 +1089,7 @@ function fromFile(key: string, { head, events }: Chat): Current {
     moduleMadeAt: head.moduleMadeAt,
     hint: head.hint,
     find: head.find,
-    turn: { message: turn?.message ?? head.hint, find: turn?.find ?? head.find, choice: { ...DEFAULT_RUN_CHOICE, model: turn?.model ?? head.model } },
+    turn: { message: turn?.message ?? head.hint, find: turn?.find ?? head.find, cycle: turn?.cycle ?? FIRST_CYCLE, choice: { ...DEFAULT_RUN_CHOICE, model: turn?.model ?? head.model } },
     startedAt: head.startedAt,
     events,
     ended: true,

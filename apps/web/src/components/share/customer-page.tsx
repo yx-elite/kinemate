@@ -5,10 +5,11 @@ import { type PlayedStep, type Playback, type Timing, timing } from "@kinemate/s
 import { backdropOf, type Drawn, type PreviewHandle, type PreviewState, useGlass, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
-import { Bookmark, Fullscreen, Maximize2, Minimize2, Pause, Play } from "lucide-react";
+import { Bookmark, ChevronDown, Fullscreen, Maximize2, Minimize2, Pause, Play } from "lucide-react";
 import { type CSSProperties, type RefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { Tool } from "@/components/model/stage-tools";
 import { type Speed, speedText, usePlayer } from "@/components/motion/timeline/use-player";
+import { Segmented } from "@/components/segmented";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuCheckItem, DropdownMenuContent, DropdownMenuItem, DropdownMenuRadioGroup, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { Slider } from "@/components/ui/slider";
@@ -27,12 +28,19 @@ type View = RefObject<PreviewHandle | null>;
 
 /**
  * What your customer sees when they open a shared file: the machine fills the window, with small bars
- * in the corners. Its name is at the top left, the views at the top right and the player at the bottom.
+ * in the corners. Its name is at the top left, the views at the top right and the player at the bottom,
+ * with the cycles over it when there are several.
  * View only. It runs inside the file, with no helper and no internet, so everything it shows is in
  * `playback` and in the 3D model at `src`, which is there once it is unpacked.
  */
 export function CustomerPage({ playback, src, state, onState }: { playback: Playback; src: string | undefined; state: PreviewState; onState: (state: PreviewState) => void }) {
-  const { name, version, motion, grid, plays, opens, views, watermark, theme, style } = playback;
+  const { name, version, cycles, grid, plays, opens, views, watermark, theme, style } = playback;
+  /** Which of the cycles plays, by its place. A preview may have fewer of them by now. */
+  const [chosen, setChosen] = useState("0");
+  const cycleAt = cycles?.[Number(chosen)] ? chosen : "0";
+  const steps = cycles?.[Number(cycleAt)]?.steps;
+  const motion = useMemo(() => playback.motion && (steps ? { ...playback.motion, steps } : playback.motion), [playback.motion, steps]);
+  const shown = useMemo(() => ({ ...playback, motion }), [playback, motion]);
   const view = useRef<PreviewHandle>(null);
   const [drawn, setDrawn] = useState<Drawn>();
   const dark = useDark();
@@ -55,6 +63,10 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
 
   const times = useMemo(() => motion && timing(motion.steps), [motion]);
   const player = ready && motion !== null && times !== null && times.cycle > 0;
+  // The switch stands there without a player too: a cycle with no steps has none, and the others must stay in reach.
+  const bars = Number(player) + Number(ready && cycles !== undefined);
+  // On a phone the view cube and the mark stand over them.
+  const above = [undefined, "max-md:bottom-17", "max-md:bottom-28"][bars];
   const lines = backdrop.style && ({ "--line-stage": backdrop.dark ? "var(--line-on-dark)" : "var(--line-on-light)" } as CSSProperties);
   return (
     <TooltipProvider delay={400}>
@@ -68,12 +80,12 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
               ref={view}
               src={src}
               label={t("share.page.machine", { name })}
-              playback={playback}
+              playback={shown}
               style={style}
               backdrop={backdrop}
               // What a preview hides is not in the file.
               gone
-              coveredBottom={player ? (phone ? 68 : 60) : 0}
+              coveredBottom={bars > 0 ? (phone ? 68 : 60) + (bars - 1) * 44 : 0}
               onState={onState}
               onDrawn={setDrawn}
               className="size-full touch-none"
@@ -103,19 +115,20 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
           )}
         </div>
         {ready && (
-          <div className={cn("pointer-events-none absolute bottom-3 left-3 flex", player && "max-md:bottom-17")}>
+          <div className={cn("pointer-events-none absolute bottom-3 left-3 flex", above)}>
             <ViewCube view={view} dark={backdrop.dark} className="pointer-events-auto ml-2" />
           </div>
         )}
         {watermark && (
-          <a href={REPO_URL} target="_blank" rel="noreferrer" className={cn("on-stage veil focus-ring absolute right-3 bottom-4 flex h-7 items-center gap-1.5 px-2.5 text-xs", player && "max-md:bottom-17")}>
+          <a href={REPO_URL} target="_blank" rel="noreferrer" className={cn("on-stage veil focus-ring absolute right-3 bottom-4 flex h-7 items-center gap-1.5 px-2.5 text-xs", above)}>
             <Mark theme={backdrop.dark ? "dark" : "light"} size={14} decorative />
             {t("share.page.madeWith")}
           </a>
         )}
-        {player && (
-          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex justify-center">
-            <Player key={String(plays)} view={view} steps={motion.steps} timing={times} plays={plays} phone={phone} />
+        {bars > 0 && (
+          <div className="pointer-events-none absolute inset-x-3 bottom-3 flex flex-col items-center gap-2">
+            {cycles && <Cycles names={cycles.map(({ name }) => name)} at={cycleAt} onChoose={setChosen} phone={phone} />}
+            {player && <Player key={`${plays} ${cycleAt}`} view={view} steps={motion.steps} timing={times} plays={plays} phone={phone} />}
           </div>
         )}
       </main>
@@ -127,6 +140,35 @@ const BAR = "menu pointer-events-auto flex items-center gap-0.5 p-1";
 
 /** A quiet button for an icon: 28 px as on Kinemate's own stage, and 36 px on a phone, for a finger. */
 const IconButton = ({ big, ...props }: Omit<Parameters<typeof Button>[0], "size" | "variant"> & { big: boolean }) => <Button variant="quiet" size="icon-sm" {...props} className={cn(big && "size-9", props.className)} />;
+
+/** How many letters the names of the cycles may have together to stand side by side. */
+const SIDE_BY_SIDE = 48;
+
+/** Which cycle plays: all of them side by side, or one button with a menu when they don't fit. */
+function Cycles({ names, at, onChoose, phone }: { names: string[]; at: string; onChoose: (at: string) => void; phone: boolean }) {
+  const label = t("share.page.cycles");
+  const choices = names.map((name, place) => ({ value: String(place), label: name }));
+  if (names.join("").length <= (phone ? SIDE_BY_SIDE / 2 : SIDE_BY_SIDE)) return <Segmented floats label={label} value={at} onChange={onChoose} choices={choices} className="pointer-events-auto" />;
+  return (
+    <DropdownMenu>
+      <div className={BAR}>
+        <DropdownMenuTrigger aria-label={label} render={<Button variant="quiet" size="sm" className="max-w-64 text-foreground" />}>
+          <span className="truncate">{names[Number(at)]}</span>
+          <ChevronDown />
+        </DropdownMenuTrigger>
+      </div>
+      <DropdownMenuContent side="top" align="center" sideOffset={8} aria-label={label} className="w-64">
+        <DropdownMenuRadioGroup value={at} onValueChange={(next) => onChoose(next as string)}>
+          {choices.map((each) => (
+            <DropdownMenuCheckItem key={each.value} value={each.value} className={cn(phone && "h-9")}>
+              <span className="min-w-0 flex-1 truncate">{each.label}</span>
+            </DropdownMenuCheckItem>
+          ))}
+        </DropdownMenuRadioGroup>
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
 
 /** The views the engineer saved, and the one the file opened on. */
 function Views({ view, views, big, onStart }: { view: View; views: Playback["views"]; big: boolean; onStart: () => void }) {

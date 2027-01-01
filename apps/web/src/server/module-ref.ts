@@ -1,4 +1,4 @@
-import { nameProblem, RevisionId } from "@kinemate/schema";
+import { CycleId, nameProblem, RevisionId } from "@kinemate/schema";
 import { type CacheKind, findWorkspacePath, ModuleNotFoundError, readCache, readCacheText, RevisionNotFoundError } from "@kinemate/workspace";
 import { z } from "zod";
 import { defineRoute } from "./define-route";
@@ -52,6 +52,17 @@ export function moduleListRoute<P extends ModuleParams = ModuleParams>(list: (ro
     handler: async (_, params: P) => {
       const { root, moduleId } = await moduleOf(params, options);
       return list(root, moduleId, params);
+    },
+  });
+}
+
+/** A GET route that reads the motion of one cycle, named by `cycle` in the address, or of the main one. Anyone can look. */
+export function cycleRoute<P extends ModuleParams = ModuleParams>(read: (root: string, moduleId: string, cycle: string | undefined, params: P) => Promise<unknown>) {
+  return defineRoute({
+    input: z.object({ cycle: CycleId.optional() }),
+    handler: async ({ cycle }, params: P) => {
+      const { root, moduleId } = await moduleOf(params);
+      return read(root, moduleId, cycle, params);
     },
   });
 }

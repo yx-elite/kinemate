@@ -1,8 +1,8 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, styledBy, toursOf, VIDEO_ENDING } from "@kinemate/schema";
-import { filmPlayback, leavesNothing, pathsIn, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
-import { assertKnown, type ModelFileName, moduleFilesStamp, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
+import { cyclesOf, SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, styledBy, VIDEO_ENDING } from "@kinemate/schema";
+import { cycleGone, cyclesOut, filmPlayback, leavesNothing, type MachineToShare, nameIn, pathsIn, previewPlayback, shareMachine, sizeOf, toursOut } from "@kinemate/share";
+import { assertKnown, CycleGoneError, type ModelFileName, moduleFilesStamp, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
 /** The page of a shared file, as `share-player/build.mjs` built it. The helper always runs in the web app's own folder. */
@@ -11,7 +11,7 @@ const PLAYER = path.join(process.cwd(), ".share-player");
 type Opened = {
   model: Uint8Array;
   revision: string;
-  machine: Omit<Awaited<ReturnType<typeof openMachine>>, "model" | "revision">;
+  machine: MachineToShare;
   paths: () => Promise<readonly string[]>;
 };
 type CachedOpen = { stamp: string; opened: Promise<Opened>; timer?: ReturnType<typeof setTimeout> };
@@ -88,14 +88,16 @@ async function open({ root, moduleId }: ModuleRef, version: string | null, file:
 export async function previewShare(module: ModuleRef, asked: ShareRequest): Promise<SharePreview> {
   const { machine, revision, paths } = await open(module, asked.version, "model-far.glb");
   const { motion, look } = machine.machine;
+  const cycles = cyclesOf(motion);
   const partPaths = await paths();
   return {
     machine: createHash("sha256").update(JSON.stringify([revision, machine])).digest("base64url"),
-    moves: motion !== null && motion.steps.length > 0,
+    moves: cyclesOut(machine, asked).some(({ steps }) => steps.length > 0),
+    cycles: cycles.map((cycle) => ({ id: cycle.id, name: nameIn(machine, cycle) })),
     views: (look.views ?? []).map(({ id, name }) => ({ id, name })),
     empty: leavesNothing(machine, partPaths, asked),
     playback: previewPlayback(machine, partPaths, asked),
-    film: { revision, playback: filmPlayback(machine, asked), style: styledBy(look.style), tours: toursOf(look) },
+    film: { revision, playback: filmPlayback(machine, asked), style: styledBy(look.style), tours: toursOut(machine, asked) },
   };
 }
 
@@ -104,6 +106,7 @@ async function pageOf(module: ModuleRef, asked: ShareRequest, signal: AbortSigna
   const { machine, model, paths } = await open(module, asked.version, preview || asked.choices.detail === "smaller" ? "model-far.glb" : "model.glb");
   // While you still choose, most questions are out of date by now.
   signal.throwIfAborted();
+  if (!preview && cycleGone(machine, asked)) throw new CycleGoneError();
   if (!preview && leavesNothing(machine, await paths(), asked)) throw new NothingToShareError();
   return shareMachine({ machine, model, asked, player: PLAYER, preview });
 }

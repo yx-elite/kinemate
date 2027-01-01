@@ -1,6 +1,6 @@
-import { type ChangedShot, FIRST_TOUR, type RunEvent, type TourShot } from "@kinemate/schema";
+import { type ChangedShot, FIRST_CYCLE, FIRST_TOUR, type RunEvent, type TourShot } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { actsOf } from "./kinora-act";
+import { actsOf, cycleOfChange } from "./kinora-act";
 
 const step = { id: "s1", do: "move", group: "stop1", to: 25, start: { first: true }, time: 0.6, by: "kinora", profile: "air" } as const;
 
@@ -42,6 +42,13 @@ describe("actsOf", () => {
       { kind: "tour", key: "r:3", tour: FIRST_TOUR, shots: two },
       { kind: "tour", key: "r:4:showcase", tour: FIRST_TOUR, shots: [...one, ...two], made: [shot], undone: true },
     ]);
+    // Each says the cycle it was made in, when that is another one than the first.
+    const turn = (cycle: string): RunEvent => ({ type: "turn", message: "", find: false, cycle });
+    expect(actsOf([turn("c2"), ...before], [turn("c3"), ...next, { type: "undone", ids: ["1.c1"] }], "r")).toMatchObject([
+      { kind: "tour", shots: two, cycle: "c3" },
+      { kind: "tour", shots: one, cycle: "c2", undone: true },
+    ]);
+    expect([cycleOfChange([turn("c2"), ...before, turn("c3"), ...next], "1.c1"), cycleOfChange([turn("c2"), ...before, turn("c3"), ...next]), cycleOfChange([])]).toEqual(["c2", "c3", FIRST_CYCLE]);
     // An undone change to the motion comes with the saved motion instead.
     expect(actsOf(before, [{ type: "undone", ids: ["1.c9"] }], "r")).toEqual([]);
   });
