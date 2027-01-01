@@ -32,8 +32,9 @@ type View = RefObject<PreviewHandle | null>;
  * with the cycles over it when there are several.
  * View only. It runs inside the file, with no helper and no internet, so everything it shows is in
  * `playback` and in the 3D model at `src`, which is there once it is unpacked.
+ * `topRoom` is how much of its top a page around it covers, in pixels: the two cards there stand under it, but not in full screen.
  */
-export function CustomerPage({ playback, src, state, onState }: { playback: Playback; src: string | undefined; state: PreviewState; onState: (state: PreviewState) => void }) {
+export function CustomerPage({ playback, src, state, onState, topRoom = 0 }: { playback: Playback; src: string | undefined; state: PreviewState; onState: (state: PreviewState) => void; topRoom?: number }) {
   const { name, version, cycles, grid, plays, opens, views, watermark, theme, style } = playback;
   /** Which of the cycles plays, by its place. A preview may have fewer of them by now. */
   const [chosen, setChosen] = useState("0");
@@ -97,7 +98,7 @@ export function CustomerPage({ playback, src, state, onState }: { playback: Play
             {t(state === "failed" ? "share.page.no3d" : "share.page.opening")}
           </p>
         )}
-        <div className="pointer-events-none absolute inset-x-3 top-3 flex items-start justify-between gap-2">
+        <div style={{ "--top-room": `${topRoom}px` } as CSSProperties} className="pointer-events-none absolute inset-x-3 top-3 flex translate-y-(--top-room) items-start justify-between gap-2 in-[:fullscreen]:translate-y-0">
           <h1 className={cn(BAR, "min-w-0")}>
             <span className={cn("flex min-w-0 items-center gap-2.5 px-2.5", phone ? "h-9" : "h-7")}>
               <span className="truncate font-heading text-[15px] font-semibold tracking-tight">{name}</span>
