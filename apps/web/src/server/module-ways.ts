@@ -47,6 +47,8 @@ export const WAYS: Way[] = [
   { route: "ai/runs", method: "POST", send: { ...run, message: "Go", find: true } },
   { route: "ai/runs/[run]", method: "DELETE", quiet: true },
   { route: "ai/runs/[run]/answer", method: "POST", send: { id: "c1", accept: true }, quiet: true },
+  { route: "ai/runs/[run]/waiting", method: "POST", send: { do: "send", ids: [RUN] } },
+  { route: "ai/runs/[run]/waiting", method: "POST", send: { do: "remove", id: RUN }, quiet: true },
   { route: "ai/chats/[run]", method: "POST" },
   { route: "ai/chats/[run]", method: "DELETE", quiet: true },
   { route: "ai/chats/[run]/rewind", method: "POST", send: { how: { turn: 0, keepsChat: true } } },

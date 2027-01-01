@@ -1,8 +1,8 @@
-import type { Proposal, RunEvent } from "@kinemate/schema";
+import { type Proposal, RunEnd, type RunEvent } from "@kinemate/schema";
 import { setLocale } from "@kinemate/words";
 import { afterEach, describe, expect, it } from "vitest";
 import { chatSoFar, savedProposal, sessionOf, turnsOf } from "./chat-so-far.ts";
-import { screenNow, turnMessage } from "./run-prompt.ts";
+import { cutText, screenNow, turnMessage } from "./run-prompt.ts";
 
 const end = (over: Partial<Extract<RunEvent, { type: "end" }>> = {}): RunEvent => ({
   type: "end",
@@ -51,6 +51,15 @@ describe("turnsOf", () => {
 });
 
 describe("chatSoFar", () => {
+  it("keeps what the engineer wrote while Kinora worked, in a turn told whole and in one of one line", () => {
+    const said: RunEvent = { type: "said", id: "0a7f3f52-6a5e-4d0e-9f5b-0d6b1c1f1a11", message: "The door is fixed.", find: false };
+    const turn: RunEvent[] = [{ type: "turn", message: "two belts", find: true }, { type: "text", text: "On it." }, said, end()];
+    const one = chatSoFar(turnsOf(turn, { message: "", find: true }), new Map());
+    expect(one).toContain("Engineer: Find what moves. two belts\nEngineer, while you worked: The door is fixed.");
+    const many = Array.from({ length: 20 }, (): RunEvent[] => turn).flat();
+    expect(chatSoFar(turnsOf(many, { message: "", find: true }), new Map())).toContain("Engineer: Find what moves. two belts Then: The door is fixed.");
+  });
+
   it("tells the next run what was asked, looked at, answered, said and handed in", () => {
     const text = chatSoFar(turnsOf(find, { message: "", find: true }), new Map([["p001", proposal]]));
     expect(text).toContain("Engineer: Find what moves. two belts");
@@ -102,6 +111,20 @@ describe("turnMessage", () => {
     expect(saved).not.toContain("cycle");
     expect(turnMessage({ message: "how far does the lifter go?", find: false, saved })).toBe(`${saved}\n\nNow: The engineer says: how far does the lifter go?`);
     expect(turnMessage({ message: "and the belt?", find: false, saved, earlier: "Engineer: how far?" })).toBe(`${saved}\n\nThe chat so far:\n\nEngineer: how far?\n\nNow: The engineer says: and the belt?`);
+  });
+});
+
+describe("a turn that was cut off", () => {
+  it("is told by who ended it, and one that was done isn't", () => {
+    expect(cutText("done", true)).toBeUndefined();
+    expect(cutText("stopped", true)).toMatch(/^The engineer stopped your last turn before it was done\. What you had not handed in by then is gone/);
+    for (const end of [undefined, ...RunEnd.exclude(["done", "stopped"]).options]) expect(cutText(end, true)).toMatch(/^Your last turn was cut off before it was done, such as by an error, a limit or a restart\. What you had not handed in by then is gone/);
+  });
+
+  it("stands before the timeline, and points at it only when there is one", () => {
+    const message = (timeline?: string) => turnMessage({ message: "slower", find: false, mark: "0a1b2c3d4e5f", cut: cutText("stopped", timeline !== undefined), timeline });
+    expect(message("The timeline now: …")).toMatch(/^This turn's code: \[0a1b2c3d4e5f\]\n\nThe engineer stopped .+The timeline now, below, is the true state.+\n\nThe timeline now: …\n\nNow: The engineer says: slower$/);
+    expect(message()).toMatch(/Nothing is on the timeline yet, and what the engineer writes now counts more .+\n\nNow: The engineer says: slower$/);
   });
 });
 

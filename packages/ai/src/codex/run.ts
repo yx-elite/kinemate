@@ -37,7 +37,7 @@ export type CodexConnection = {
 
 /** What Codex can do, by how it reaches the AI. Only a ChatGPT plan has limits Kinemate can show; anything else is paid as it goes. */
 export function codexCapabilities(account: CodexAccount): Capabilities {
-  const capabilities: Capabilities = { permissionPrompts: true, planLimit: account === "chatgpt", resume: true, webSearch: true, exactCost: false, paysPerRun: false };
+  const capabilities: Capabilities = { permissionPrompts: true, planLimit: account === "chatgpt", resume: true, webSearch: true, exactCost: false, paysPerRun: false, messages: "next-answer" };
   return account === "api-key" || account === "provider" ? withKey(capabilities) : capabilities;
 }
 

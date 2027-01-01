@@ -17,7 +17,8 @@
 //   FAKE_CLAUDE_RUN_RECORD  a file. It gets a line with the MCP servers sent, the tool box's process
 //                           number, the system prompt, the first message, the session it resumed and the
 //                           folder it ran in, then a line with the answer to each permission and with each
-//                           call of the tool box (`tool`, `args`, and `failed` when the tool box refused it).
+//                           call of the tool box (`tool`, `args`, and `failed` when the tool box refused it)
+//                           followed by one with its answer, each text by itself (`answered`).
 import { appendFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { randomUUID } from "node:crypto";
@@ -87,6 +88,7 @@ export async function playRun({ send, ask, servers, system, prompt, session }) {
       turn([{ type: "tool_use", id, name: `mcp__kinemate__${step.call}`, input: step.args ?? {} }]);
       const result = await toolbox.client.callTool({ name: step.call, arguments: step.args ?? {} }, undefined, { timeout: 3_600_000 });
       note({ tool: step.call, args: step.args ?? {}, failed: result.isError === true });
+      note({ answered: result.content.flatMap((part) => (part.type === "text" ? [part.text] : [])) });
       const content = [{ type: "tool_result", tool_use_id: id, content: result.content, is_error: result.isError === true }];
       send({ type: "user", message: { role: "user", content }, parent_tool_use_id: null });
     }

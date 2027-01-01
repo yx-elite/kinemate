@@ -22,7 +22,6 @@ from uuid import uuid4
 from jsonschema import Draft202012Validator
 from kinemate_worker.messages import write_json
 from kinemate_worker.shapes import SCHEMAS, problem_with, shape_problem
-from mcp.server.mcpserver import MCPServer
 from mcp.server.mcpserver.exceptions import ToolError
 from mcp.types import ToolAnnotations
 from pydantic import Field, WithJsonSchema
@@ -31,6 +30,7 @@ from . import cycle as cycles
 from . import proposal as proposals
 from . import rounds
 from .machine import Machine
+from .messages import ToolBox
 from .proposal import TOO_LONG, ZERO, number, too_long
 from .run_folder import (
     ALLOW,
@@ -426,7 +426,7 @@ def read_request(folder: Path) -> dict[str, Any]:
     return request
 
 
-def make_server(request: dict[str, Any]) -> MCPServer:
+def make_server(request: dict[str, Any]) -> ToolBox:
     up = request["up"].upper()
 
     @cache
@@ -434,8 +434,10 @@ def make_server(request: dict[str, Any]) -> MCPServer:
         # On the first call, not at the start, so Claude Code connects fast even for a big file.
         return Machine.read(Path(request["tree"]), Path(request["parts"]), request["up"])
 
-    server = MCPServer(
+    server = ToolBox(
         "kinemate",
+        folder=Path(request["questions"]),
+        mark=request.get("mark"),
         instructions=(
             "Looks at one machine module through its parts tree and part list, read from its STEP "
             f"file. Lengths are mm in the drawing's own axes, and +{up} is up. A path names a part "

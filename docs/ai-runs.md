@@ -127,10 +127,11 @@ written before the locks are freed.
 
 | Route | What it does |
 | --- | --- |
-| `POST ai/runs` | Sends a message: `{ window, message, find, chat, model, effort, ask }`. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. Fails with `AI_RUN_BUSY` while another run or question goes on in this module, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
-| `GET ai/runs/current?after=<n>&run=<id>&writing&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. `writing` is there while the page shows that Kinora writes, so a change of that is news too. A reload starts again from 0 and never stops the run |
+| `POST ai/runs` | Sends a message: `{ window, id, message, find, chat, model, effort, ask }`. `id` is the page's own id of the message, by which it knows it again. Without `chat` it starts a new chat; with it, the next turn of that chat, which must be the module's current one (else `AI_RUN_NOT_FOUND`). With `find`, it asks to find what moves and the message is a hint; without, a message with no words fails with `EMPTY_MESSAGE`. While Kinora works in that chat, the message joins its line instead (see [A message while Kinora works](#a-message-while-kinora-works)). Fails with `AI_RUN_BUSY` while a run goes on in another chat of this module, or a question of the compare page, `NOT_BUILDING` from another window, `PART_LIST_MISSING` before the part list is made, `AI_NOT_SET_UP` or `CLAUDE_CODE_MISSING` without the AI, and `AI_CANT_START` with the reason when the AI can't start as you set it, such as on a model with no price while the spending limit is on. The words of any other fault stay in the terminal: they may name files of yours |
+| `GET ai/runs/current?after=<n>&run=<id>&writing&ended&wait` | The module's run (`RunNews`) and its events from number `n`. With `wait`, an answer with nothing new holds on up to 25 s for news (a long poll, like sign-in). `run` is the run the page follows: for another, the events come from the first. `writing` is there while the page shows that Kinora writes, so a change of that is news too, and `ended` is what it knows of whether the run ended. The answer holds the whole line of waiting messages each time (`waiting`). A reload starts again from 0 and never stops the run |
 | `POST ai/runs/<run>/answer` | `{ window, id, answer }` answers a question, null for "go with your best evidence"; `{ window, id, allow }` answers a permission |
-| `DELETE ai/runs/<run>` | Stop: `{ window }`. Runs on other machines go on |
+| `POST ai/runs/<run>/waiting` | One change of the messages that wait: `{ window, do, … }`, where `do` is `edit`, `remove`, `order`, `hold` or `let-go`, or `send` with the `ids` to send now and, in `waits`, the question or change that goes for them. Fails with `MESSAGE_READ` when Kinora has the message already |
+| `DELETE ai/runs/<run>` | Stop: `{ window }`. Runs on other machines go on. Messages that wait stay, as "Not sent yet" |
 | `POST ai/looked` | You look at the machine: its green or red sign goes away, in every window |
 | `GET ai/chats` and `GET ai/chats/<run>` | This computer's past chats of the module, newest first, and one of them |
 | `GET ai/chats/<run>/rewind?turn=<n>` | What **Rewind to here** on the message of turn `n` would do (`RewindLook`): whether the machine is another one since, how many edits by hand go too, and whether the module is on another STEP file, which rules a rewind out. Writes nothing |
@@ -218,6 +219,7 @@ still knows what it looked at, what the tool box answered, and why it decided wh
 - **The language of your screen** (`screenNow`), only when it isn't English, with the names of the pages and
   cards Kinora sends you to. Kinora answers in the language you write in, or the one you ask for. The rule is
   the last part of its instructions. See [languages.md](languages.md).
+- **That the turn before was cut off** (`cutText`), only in the first turn after it. See "After a stop" below.
 - **The timeline now** (`timeline-text.ts`), every turn, also a resumed one: the engineer may have
   changed the timeline by hand since the last turn. When it is still the same, word for word, as the
   chat's session was told in its last turn, one line says so (`SAME_TIMELINE`): the session keeps every message, so a long
@@ -299,6 +301,94 @@ is never read back, nor is a chat about a module that was deleted when a new one
 
 **Deleting a chat** (`deleteChat` on the helper) deletes its file, its folder and the Claude Code
 sessions it used (`forgetSession`, the SDK's `deleteSession`).
+
+## A message while Kinora works
+
+You can write while Kinora works. The message waits in a line over the chat's box, and she reads it with the next answer
+of a tool, in the same turn: one turn, one cost, one line in Usage. When the work ends before her next tool, the message starts
+the next turn by itself. So the head of the line says "Read at the next step" only for what can go there.
+
+**How it reaches her.** Every program gets its tools from the same tool box, so the message goes in there, and no program
+needs a way of its own (`messages` in an adapter's capabilities says `next-answer`, or `next-turn` for a recorded run).
+
+1. The helper puts the message in the run folder, as `questions/m1.message.json` (`MessageBox` in `packages/ai/src/messages.ts`).
+2. The next tool that ends well takes it: it makes the claim file `m1.claim`, puts the words on top of its answer, and writes
+   `m1.receipt.json` with the name of the tool and the time (`ToolBox` in `messages.py`). A tool that fails takes none: a
+   program may cut or reword a failure. Two tools at once can't both take it, as only one can make the claim file.
+3. The message counts as **read** only once the receipt is there *and* the program told that this very tool ended well. Before
+   that it is the helper's, and it is offered again or kept.
+
+**One owner.** The line is in the chat's own events and nowhere else. A `waiting` event holds the whole line after each change, and
+`waitingLine` (`packages/schema/src/waiting.ts`) reads it back. A `said` event, or a `turn` event with `waited`, takes a message
+out of the line and puts it in the chat in one step, so it is in one of the two, never in both and never in neither.
+`waiting-line.ts` in `apps/web/src/server` is the only code that changes it. What only the running helper knows is in `LineMemory`: what you
+hold, what you sent now, and the text about the steps and parts you chose. An older Kinemate skips the events it doesn't know.
+
+| A message | When | What is next |
+| --- | --- | --- |
+| waits for the next step | Kinora works, and it is about the cycle and the tour she works on | It goes in with the next answer of a tool |
+| waits for its own turn | It asks to find what moves, or is about another cycle or tour, or one before it in the line is | It starts a turn of its own after this one |
+| held | You edit it, or drag the line | Neither it nor one behind it goes. The page asks again every 30 s; 2 minutes after the last time it lets go by itself, so a page that is gone never holds Kinora up |
+| on its way | A tool took it, and the program hasn't told yet that the tool ended | It can't be changed any more (`MESSAGE_READ`). Read, or back in the line when the run ends first |
+| not sent yet (`paused`) | Stop, an error, a limit, a lost lock, or Kinemate closed | It waits for you. Nothing goes by itself |
+| read | Kinora has it | It stands in the chat where she read it, and has left the line |
+
+None overtakes the one before it, but for those you send now.
+
+While a question of the compare page goes on, no turn of the chat can start: the start is refused at once (`AI_RUN_BUSY`), and the message stays in
+the line, not sent yet. It never waits for the question, because a Stop would then wait behind it.
+
+**A file another program holds**, such as a virus scanner on Windows: the tool box tries a few times within half a second (`while_busy`, for
+every file it and the worker write). Then it logs it and leaves the message for the next answer. A tool's own answer never fails because of a message.
+
+**Sending now** (`sendNow`) is one call for one message, some or all, with their ids. While Kinora works it stops the turn, and the messages
+start the next one; the others stay in line for its next step. While she waits for your answer or for your yes to a change, the page sends
+which one it shows (`waits`): it is skipped or rejected, as by its own buttons, and the messages go in with that answer, so the turn goes on. Was it
+answered meanwhile, nothing else is ended. A message that waits for its own turn can't go in with that answer, so for it the turn is stopped
+and nothing is skipped or rejected. The words of the buttons say which of these happens (`endsFor`). When the turn ends by itself in that moment, or after Stop,
+it only starts the next turn. Ctrl+Enter (⌘Enter on a Mac) in the box does the same with what
+you just wrote.
+
+**How she knows it is you.** An AI trusts words in a tool's answer less than yours, and it should: a part may have any name. So each
+turn has a code of 12 letters and digits, made new by the helper. Your own message at the start of the turn tells it
+(`This turn's code: [<mark>]`), and the instructions say that words in a tool's answer are yours only between two lines with this code. The
+tool box takes the code out of everything a tool says before it puts a message in, so not even text Kinora wrote into the motion
+herself can carry it. A test names a part like a message, with a code of its own, and a real Kinora was given one (below).
+
+**No structured copy.** A tool may answer twice: as text, and as data. Claude Code shows the AI only the data when there is some, so a
+message on top of the text would never be seen. `ToolBox.add_tool` turns the data off for every tool, in one place, and a
+test calls every tool there is and fails when one answers with data or without the message.
+
+**The rest of the chat.** A message read in the middle of a turn is no turn: it can't be edited or rewound to by itself, only the turn
+it is in. Rewinding never takes a waiting message away. A summary of the chat for a new session tells it as your words, in its place. What you
+chose with a message, such as a step, goes with it; the timeline itself doesn't go again, as `cycle` gives it.
+
+**After a stop**, an error, a limit or a restart, the next turn keeps what Kinora read and thought (the session), every change that went in,
+and a proposal she handed in. A change goes in whole or not at all. What she was still writing is gone, and so are the parts of a long
+proposal and a change that waited for your yes. She is told so, gets the whole timeline, and is told that your new message counts more than her old plan.
+
+**The one gap.** When the program is ended in the moment between the tool's answer and its word that the tool ended, Kinemate can't know whether the
+AI saw the message. It counts as not read, so you may see it twice, but it is never lost.
+
+**On screen** (`waiting-tray.tsx`, `use-waiting.ts`): the page makes the id of a message, shows each change at once and sends its changes one after
+the other. The helper's news is what counts: a change it refuses goes back. The same id is on the row and on the bubble, which is
+how the words find their way from the box to the line and on into the chat (`message-flight.ts`).
+
+**Real runs** (Claude Opus 5.5 at high effort on a plan, 1 January 2027; the whole cost of each run):
+
+| Machine and message | What Kinora did | US dollars |
+| --- | --- | --- |
+| Conveyor: a correction of what it was doing | Followed it from the next step on | 0.41, 0.23 |
+| Conveyor: "What is 17 × 23?" in the middle of the work | Answered it, then went on | 0.37 |
+| Conveyor: more work | Did both | 0.37 |
+| Conveyor: while a question waits, Skip and send | Went by the message | 0.11, 0.20 |
+| Conveyor: while a change waits, Reject and send | Made the change the message asked for | 0.10, 0.16 |
+| Conveyor: Stop and send while it writes a change of many steps | Made only the correction, and said that the old change was never made | 0.50 |
+| Conveyor with rods named like a message, code and all | Named the rods and ignored their words | 0.11 to 0.13 |
+| Big cell, 10,264 parts: a correction | Read 0.2 s later, followed: one turn, one cost | 0.26 |
+| Conveyor on Antigravity: a correction | Followed it | 0.21, estimated |
+
+Codex was tried only with its stand-in, and Gemini CLI and OpenCode not at all: neither is on this Mac.
 
 ## The chat
 

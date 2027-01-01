@@ -1,0 +1,85 @@
+/* The messages that wait for Kinora: a tray that stands behind the chat's box and comes out over it. One gap, 10 px, runs all
+   round what is in it. */
+
+/* The tray. It is narrower than the box, and its foot reaches behind it. Its tail is longer than it shows: while it grows or
+   shrinks by a move, no gap opens under it. Everything in it takes its corner from the tray's own, by how far inside it stands. */
+@utility wait-tray {
+  --wait-corner: 14px;
+  /* A row stands 4 px inside the tray, and its grip 3 px inside the row. */
+  --wait-row: calc(var(--wait-corner) - 4px);
+  --wait-grip: calc(var(--wait-row) - 3px);
+  margin-bottom: -200px;
+  padding: 10px 10px 212px;
+  border-radius: var(--wait-corner) var(--wait-corner) 0 0;
+  background-color: var(--fill-tray);
+  box-shadow: var(--shadow-tray);
+}
+
+/* Cuts the tray off at the box's top edge, so it slides out from behind the box and nothing shows through a see-through one.
+   Its shadow keeps its room on the other sides. */
+@utility wait-clip {
+  clip-path: inset(-40px -40px 12px);
+}
+
+/* The list in it, which scrolls after about three messages. A row reaches 6 px past the words on both sides. */
+@utility wait-scroll {
+  margin-inline: -10px;
+  max-height: min(156px, 32vh);
+  &:has(.wait-field) {
+    max-height: min(200px, 40vh);
+  }
+}
+
+/* A message. In your hand it is a sheet, over the others. */
+@utility wait-row {
+  border-radius: var(--wait-row);
+}
+@utility wait-lifted {
+  z-index: 2;
+  background-color: var(--fill-sheet);
+  box-shadow: var(--shadow-card);
+  cursor: grabbing;
+}
+
+/* The fill of a small button in the tray under the pointer: as round as the grip. */
+@utility wait-item {
+  --item-corner: var(--wait-grip);
+}
+
+/* A row's grip, in the clock's column. It comes once the words have made room for it. */
+@utility wait-grip {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  opacity: 0;
+  visibility: hidden;
+  transition-property: opacity, visibility;
+  transition-duration: 160ms;
+  transition-timing-function: ease-out;
+}
+@utility wait-grip-on {
+  opacity: 1;
+  visibility: visible;
+  transition-delay: 105ms;
+}
+
+/* The box of a message you edit. The words in it have the keys, and it wears the edge for them. */
+@utility wait-field {
+  padding: 6px 10px;
+  &:focus-within {
+    box-shadow: var(--shadow-field-focus);
+  }
+}
+
+/* The hint of the empty box comes back once your words are out of it (`data-hint-last`). */
+@keyframes hint-last {
+  0%,
+  45% {
+    opacity: 0;
+  }
+}
+@media (prefers-reduced-motion: no-preference) {
+  [data-hint-last]::placeholder {
+    animation: hint-last 420ms both;
+  }
+}

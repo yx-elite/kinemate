@@ -1,22 +1,19 @@
 "use client";
 
-import { type KinoraCommand, kinoraCommands, type LiveText, type Skill, skillCommand } from "@kinemate/schema";
+import { type KinoraCommand, kinoraCommands, type Skill, skillCommand } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { ArrowUp, Check, ChevronUp, MessagesSquare, Mic, Sparkle, Square, X } from "lucide-react";
+import { ArrowUp, ChevronUp, MessagesSquare, Sparkle, Square } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
-import Link from "next/link";
 import { type Dispatch, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, type SetStateAction, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNote } from "@/components/error-note";
-import { Tool } from "@/components/model/stage-tools";
 import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { itemClass } from "@/components/ui/dropdown-menu";
-import { Popover, PopoverContent } from "@/components/ui/popover";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import type { Blocked } from "@/components/provider/ai-line";
 import { useVoice } from "@/components/voice/use-voice";
-import { drawn } from "@/lib/drawn";
+import { MicButton, SpokenField, voiceProblem, VoiceStrip, withHeard } from "@/components/voice/voice-parts";
 import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
@@ -45,8 +42,6 @@ export const CORNER_WIDE = 20;
 const WIDE_DROP = 6;
 /** What shows once the dock opened wide: it fades in as the frame finishes growing. */
 const AFTER_WIDE = { initial: { opacity: 0 }, animate: { opacity: 1 }, transition: { duration: 0.2, delay: 0.16 } };
-/** One line of words in the bar. */
-const LINE = 20;
 /** How tall the dock is while it waits. */
 const SMALL_HIGH = 36;
 
@@ -158,7 +153,7 @@ export type Message = {
   /** The steps, the shots and the numbered things it is about, chosen on the timeline, the part menu or the @ list. */
   chips: Chosen[];
   setChips: Dispatch<SetStateAction<Chosen[]>>;
-  /** The new words of the older messages whose edit is open, by `editKey`. */
+  /** The new words of the older messages whose edit is open, by `editKey`, and of one that waits, by its id. */
   edits: Edits;
 };
 
@@ -190,14 +185,15 @@ function useDraft(draft: DraftStore): string {
 
 type Props = {
   draft: DraftStore;
-  /** A run goes on: the arrow turns into Stop. */
+  /** A run goes on: the main button is Stop while the box is empty. What you write then waits for Kinora. */
   busy: boolean;
   /** On the stage's dock, or at the foot of the chat card. */
   where: "dock" | "card";
   /** Whether your words start a chat or go on in one, for the hint in the empty box. */
   asks: "first" | "followUp";
   error?: string;
-  onSend: () => void;
+  /** Sends your words. `now`: ends what Kinora does first, when she works. */
+  onSend: (now: boolean) => void;
   onStop: () => Promise<unknown>;
   /** What holds the box while the AI can't run: its line stands over it and nothing is sent. Your words stay. */
   blocked?: Blocked;
@@ -208,6 +204,8 @@ type Props = {
   onChoice: (change: Partial<AgentChoice>) => void;
   /** The skills / lists. */
   skills: readonly Skill[];
+  /** The messages that wait for Kinora, as a tray that stands behind the box and comes out over it. */
+  tray?: ReactNode;
   /** A note tucked behind the bar's top edge, such as the offer to keep a hint as a skill. */
   note?: ReactNode;
   /** Tells whether you use the dock now: it opens wide while it has focus or hears you. */
@@ -228,16 +226,6 @@ type Props = {
 
 /** A row of the @ list: a thing of the machine, what kind it is, and its number when the chat has it already. */
 export type Mention = { thing: Thing; kind: string; n?: number };
-
-/**
- * The box's words while you speak: what you wrote, then what you said so far, split where the
- * grey part starts. `shown` is all of it, the same words `onHeard` writes in once you are done.
- */
-function liveWords(text: string, { committed, tentative }: LiveText) {
-  const before = text.trim() && (committed || tentative) ? `${text.trimEnd()} ` : text.trim() ? text.trimEnd() : "";
-  const sure = committed && tentative ? `${committed} ` : committed;
-  return { before, committed: sure, tentative, shown: before + sure + tentative };
-}
 
 const NO_NUMBERS: readonly number[] = [];
 
@@ -261,7 +249,7 @@ function commandsFor(typed: string, skills: readonly Skill[]): KinoraCommand[] {
  * or a click elsewhere, makes it small again. In the chat card it sits at the foot, with room for
  * two lines.
  */
-export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blocked, early, choice, onChoice, skills, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
+export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blocked, early, choice, onChoice, skills, tray, note, onWide, onOpen, names = [], chips, mentions, onMention, numbers = NO_NUMBERS }: Props) {
   const text = useDraft(draft);
   const onText = draft.set;
   const ref = useRef<HTMLFormElement>(null);
@@ -271,27 +259,15 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
   const [focused, setFocused] = useState(false);
   const [choosing, setChoosing] = useState(false);
   const still = useReducedMotion();
-  const micButton = useRef<HTMLButtonElement>(null);
   // What you said goes at the end of what you wrote.
   const voice = useVoice({
     names,
     onHeard: (heard) => {
-      onText(text.trim() ? `${text.trimEnd()} ${heard}` : heard);
+      onText(withHeard(text, heard));
       box.current?.focus();
     },
   });
-  const shownError = voice.tryAgain ? (
-    <>
-      {voice.error}{" "}
-      <Button type="button" variant="link" className="inline h-auto p-0 text-foreground underline underline-offset-4" onClick={voice.tryAgain}>
-        {t("common.tryAgain")}
-      </Button>
-    </>
-  ) : (
-    (voice.error ?? error)
-  );
-  // While you speak, the words so far show after what you wrote, the part that may still change in grey.
-  const live = voice.live && liveWords(text, voice.live);
+  const problem = voiceProblem(voice) ?? error;
   const dock = where === "dock";
   const recording = voice.recording !== null;
   const wide = dock && (focused || choosing || recording || voice.writing);
@@ -354,26 +330,19 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
   const at = Math.min(active, Math.max(0, found.length - 1));
   const empty = !text.trim();
 
-  // The box grows with all its words; past 132 px the frame around it scrolls. Small on the dock, it shows one line.
-  useLayoutEffect(() => {
-    const area = box.current;
-    if (!area) return;
-    area.style.height = "auto";
-    const least = dock ? (wide ? 3 * LINE : LINE) : 2 * LINE;
-    area.style.height = `${dock && !wide ? LINE : Math.max(area.scrollHeight, least)}px`;
-  }, [text, wide, dock, live?.shown]);
-  // After the box took its height, so the flow lands on the bar's real frame.
+  // After the box in it took its height, so the flow lands on the bar's real frame.
   useFlowIn(ref);
 
   const submit = (event?: FormEvent) => {
     event?.preventDefault();
-    if (busy) {
-      setStopping(true);
-      onStop().catch(sayWhyNotSent).finally(() => setStopping(false));
-    } else if (!blocked) onSend();
+    if (!empty && !blocked && !voice.live) onSend(false);
+  };
+  const stop = () => {
+    setStopping(true);
+    onStop().catch(sayWhyNotSent).finally(() => setStopping(false));
   };
   const onKey = (event: KeyboardEvent<HTMLTextAreaElement>) => {
-    if (live) return;
+    if (voice.live) return;
     if (listing && ["ArrowDown", "ArrowUp", "Enter", "Tab", "Escape"].includes(event.key)) {
       event.preventDefault();
       const count = Math.max(1, found.length);
@@ -381,9 +350,9 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
       else if (event.key === "ArrowUp") setActive((at - 1 + count) % count);
       else if (event.key === "Escape") setHiddenAt(text);
       else if (found[at]) found[at].pick();
-    } else if (event.key === "Enter" && !event.shiftKey) {
+    } else if (event.key === "Enter" && !event.shiftKey && !event.nativeEvent.isComposing) {
       event.preventDefault();
-      if (!busy && !empty) submit();
+      if (!empty && !blocked) onSend(event.metaKey || event.ctrlKey);
     } else if (event.key === "Escape" && dock) {
       event.preventDefault();
       event.currentTarget.blur();
@@ -398,78 +367,60 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
 
   const words = (
     <ScrollArea className="max-h-[132px]">
-      <div className="relative">
-        <textarea
-          ref={box}
-          data-ask=""
-          rows={1}
-          value={live ? live.shown : text}
-          readOnly={!!live}
-          onChange={(event) => {
-            onText(event.target.value);
-            setCaret(event.target.selectionStart);
-          }}
-          onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
-          onKeyDown={onKey}
-          maxLength={2000}
-          aria-label={t("chat.box.message")}
-          aria-autocomplete="list"
-          aria-controls={listing ? listId : undefined}
-          aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
-          placeholder={voice.writing || live ? "" : hint}
-          className={cn("block w-full resize-none overflow-hidden bg-transparent text-(length:--fs-name) leading-5 outline-none placeholder:text-muted-foreground", live && "text-transparent caret-transparent")}
-        />
-        {live && (
-          <div aria-hidden className="pointer-events-none absolute inset-0 text-(length:--fs-name) leading-5 break-words whitespace-pre-wrap">
-            {live.before}
-            {live.committed}
-            <span className="text-muted-foreground">{live.tentative}</span>
-          </div>
-        )}
-        {/* In place of the hint while the box is empty; under your words when you wrote some, where what you said will go. */}
-        {voice.writing && <span className={cn("shimmer-text pointer-events-none text-(length:--fs-name) leading-5", (live?.shown ?? text) ? "block" : "absolute top-0 left-0")}>{t("chat.voice.writing")}</span>}
-      </div>
+      <SpokenField
+        ref={box}
+        voice={voice}
+        text={text}
+        // Past 132 px the frame around it scrolls. Small on the dock, it shows one line.
+        lines={dock ? (wide ? 3 : 1) : 2}
+        shut={dock && !wide}
+        data-ask=""
+        onChange={(event) => {
+          onText(event.target.value);
+          setCaret(event.target.selectionStart);
+        }}
+        onSelect={(event) => setCaret(event.currentTarget.selectionStart)}
+        onKeyDown={onKey}
+        aria-label={t("chat.box.message")}
+        aria-autocomplete="list"
+        aria-controls={listing ? listId : undefined}
+        aria-activedescendant={listing && found[at] ? `${listId}-${at}` : undefined}
+        placeholder={hint}
+      />
     </ScrollArea>
   );
+  const stops = busy && empty;
+  // With words in the box both stand there: Send, which puts them in the line, and a quieter Stop.
   const send = (
-    <Tip label={t(busy ? "chat.box.stopAgent" : "chat.box.send")}>
-      <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked || text === early} className="relative">
-        <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-          <ArrowUp />
-        </motion.span>
-        <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-          <Square fill="currentColor" strokeWidth={0} />
-        </motion.span>
-      </Button>
-    </Tip>
-  );
-  const mic = voice.on && (
     <>
-      <Tool label={t("chat.voice.speak")} shortcut="talk" render={<Button ref={micButton} type="button" variant="quiet" size="icon-sm" disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick} />}>
-        <Mic size={16} />
-      </Tool>
-      <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>
-        <PopoverContent anchor={micButton} side="top" align="end" sideOffset={8} className="w-auto px-3 py-2 text-[13px] leading-5 whitespace-nowrap">
-          <p>
-            {drawn("chat.voice.pickModel", {
-              page: (
-                <Link href="/settings/voice" className="font-medium underline underline-offset-4">
-                  {t("chat.voice.page")}
-                </Link>
-              ),
-            })}
-          </p>
-        </PopoverContent>
-      </Popover>
+      {busy && !empty && (
+        <motion.span initial={{ opacity: 0, scale: 0.8 }} animate={{ opacity: 1, scale: 1 }} transition={{ duration: 0.22, ease: EASE_FLUID }} className="flex">
+          <Tip label={t("chat.box.stopAgent")}>
+            <Button type="button" variant="raised" size="icon-sm" aria-label={t("chat.box.stop")} disabled={stopping} onClick={stop}>
+              <Square fill="currentColor" strokeWidth={0} />
+            </Button>
+          </Tip>
+        </motion.span>
+      )}
+      <Tip label={t(stops ? "chat.box.stopAgent" : "chat.box.send")}>
+        <Button type={stops ? "button" : "submit"} size="icon-sm" aria-label={t(stops ? "chat.box.stop" : "chat.box.send")} disabled={stops ? stopping : empty || !!blocked || text === early} onClick={stops ? stop : undefined} className="relative">
+          <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={stops ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
+            <ArrowUp />
+          </motion.span>
+          <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={stops ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
+            <Square fill="currentColor" strokeWidth={0} />
+          </motion.span>
+        </Button>
+      </Tip>
     </>
   );
+  const mic = <MicButton voice={voice} />;
   const choiceMenu = choice && (
     <div className="flex min-w-0 items-center">
       <ChoiceMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
       <AskMenu choice={choice} onChoice={onChoice} onOpenChange={setChoosing} />
     </div>
   );
-  const strip = (className: string) => voice.recording !== null && <VoiceStrip started={voice.recording} level={voice.level} onCancel={voice.cancel} onDone={voice.done} className={className} />;
   // The dock says why it can't send once you use it, not over the machine all the time.
   const tucked = blocked ? dock && (wide || blocked.stays) && blocked.line : note;
   const above = (
@@ -517,36 +468,40 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
     return (
       <div className="flex flex-col gap-1.5">
         {blocked && <div className="pr-1.5 pl-3.5">{blocked.line}</div>}
-        <div className="relative" {...focusMoves}>
-          {above}
-          <form ref={ref} data-guide="ask" aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 pt-2.5 pr-1.5 pb-1.5 pl-2" onClick={toBox}>
-            <div className="flex flex-col gap-2 px-1.5">
-              {chips}
-              {words}
-            </div>
-            <div className="relative flex h-7 items-center gap-0.5">
-              {recording ? (
-                strip("inset-0")
-              ) : (
-                <>
-                  {/* Its last button's blank end may lie over the microphone's, so the whole name of a model fits. */}
-                  <div className="-mr-3.5 -ml-0.5 min-w-0">{choiceMenu}</div>
-                  <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
-                    {mic}
-                    {send}
-                  </div>
-                </>
-              )}
-            </div>
-          </form>
+        {/* In one box with the bar, so no gap comes between them. */}
+        <div className="relative">
+          <AnimatePresence initial={false}>{tray}</AnimatePresence>
+          <div className="relative" {...focusMoves}>
+            {above}
+            <form ref={ref} data-guide="ask" aria-label={t("chat.box.ask")} onSubmit={submit} data-glow={focused ? "" : undefined} className="field-inset glow-ring glow-short relative z-10 flex cursor-text flex-col gap-1 pt-2.5 pr-1.5 pb-1.5 pl-2" onClick={toBox}>
+              <div className="flex flex-col gap-2 px-1.5">
+                {chips}
+                {words}
+              </div>
+              <div className="relative flex h-7 items-center gap-0.5">
+                {recording ? (
+                  <VoiceStrip voice={voice} className="inset-0" />
+                ) : (
+                  <>
+                    {/* Its last button's blank end may lie over the microphone's, so the whole name of a model fits. */}
+                    <div className="-mr-3.5 -ml-0.5 min-w-0">{choiceMenu}</div>
+                    <div className="ml-auto flex shrink-0 items-center gap-1 pl-1">
+                      {mic}
+                      {send}
+                    </div>
+                  </>
+                )}
+              </div>
+            </form>
+          </div>
         </div>
-        <ErrorNote>{shownError}</ErrorNote>
+        <ErrorNote>{problem}</ErrorNote>
       </div>
     );
   }
   return (
     <div className="on-stage flex w-full flex-col items-center gap-2">
-      {shownError && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{shownError}</ErrorNote>}
+      {problem && <ErrorNote className="veil pointer-events-auto px-3 py-1.5 text-bad">{problem}</ErrorNote>}
       <div className="pointer-events-auto relative max-w-full" {...focusMoves}>
         {above}
         <motion.form
@@ -592,7 +547,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
               {send}
             </div>
           )}
-          {strip("inset-x-2 bottom-2 h-7")}
+          <VoiceStrip voice={voice} className="inset-x-2 bottom-2 h-7" />
         </motion.form>
       </div>
     </div>
@@ -633,70 +588,5 @@ export function DockNews({ mark, words, meta, onOpen }: { mark: ReactNode; words
       {meta && <span className="shrink-0 text-xs text-muted-foreground tabular-nums">{meta}</span>}
       <ChevronUp aria-hidden size={16} className="shrink-0 text-muted-foreground transition-colors group-hover:text-foreground" />
     </motion.button>
-  );
-}
-
-const BARS = 48;
-/** A bar's height in quiet, as a part of the tallest, so the wave still shows as a line. */
-const LOWEST = 0.12;
-
-/**
- * The recording row, in place of the bar's buttons: throw away, a red dot and the time, the wave of
- * your voice, and the main button to use what you said. No fill of its own, so the bar stays calm.
- * The wave moves left, a bar for each tenth of a second, as tall as you were loud, and the dot
- * swells with your voice. With less motion asked for, both stay still.
- */
-function VoiceStrip({ started, level, onCancel, onDone, className }: { started: number; level: RefObject<number>; onCancel: () => void; onDone: () => void; className: string }) {
-  const wave = useRef<HTMLSpanElement>(null);
-  const dot = useRef<HTMLSpanElement>(null);
-  const done = useRef<HTMLButtonElement>(null);
-  const [seconds, setSeconds] = useState(0);
-  const still = useReducedMotion();
-  useEffect(() => {
-    done.current?.focus();
-    const heights: number[] = Array.from({ length: BARS }, () => LOWEST);
-    let smooth = 0;
-    const timer = setInterval(() => {
-      setSeconds(Math.floor((Date.now() - started) / 1000));
-      if (still) return;
-      // A little smoothing, so one loud click doesn't jump out, but each word still shows.
-      smooth = smooth * 0.35 + level.current * 0.65;
-      heights.shift();
-      heights.push(LOWEST + (1 - LOWEST) * smooth);
-      // Height through `scale` only: a class that sets it too would multiply with it and flatten the wave.
-      wave.current?.childNodes.forEach((bar, at) => ((bar as HTMLElement).style.scale = `1 ${heights[at].toFixed(2)}`));
-      if (dot.current) dot.current.style.scale = String(1 + smooth);
-    }, 100);
-    return () => clearInterval(timer);
-  }, [started, still, level]);
-  return (
-    <motion.div
-      role="group"
-      aria-label={t("chat.voice.recording")}
-      className={cn("absolute flex items-center gap-2", className)}
-      initial={{ opacity: 0, x: 8 }}
-      animate={{ opacity: 1, x: 0 }}
-      transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE_FLUID }}
-    >
-      <Tip label={t("chat.voice.cancel")}>
-        <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.cancel")} onClick={onCancel}>
-          <X size={16} />
-        </Button>
-      </Tip>
-      <span ref={dot} aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad transition-[scale] duration-100 ease-linear" />
-      <span className="min-w-8 text-xs text-muted-foreground tabular-nums">
-        {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
-      </span>
-      <span ref={wave} aria-hidden className="flex h-5 min-w-0 flex-1 items-center gap-[3px] overflow-hidden">
-        {Array.from({ length: BARS }, (_, at) => (
-          <i key={at} style={{ scale: `1 ${LOWEST}` }} className="h-full max-w-[2px] min-w-0.5 flex-1 bg-foreground transition-[scale] duration-100 ease-linear" />
-        ))}
-      </span>
-      <Tip label={t("chat.voice.use")}>
-        <Button ref={done} type="button" size="icon-sm" aria-label={t("chat.voice.use")} onClick={onDone}>
-          <Check />
-        </Button>
-      </Tip>
-    </motion.div>
   );
 }

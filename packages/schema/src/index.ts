@@ -29,5 +29,6 @@ export * from "./share.ts";
 export * from "./speech.ts";
 export * from "./tour.ts";
 export * from "./version.ts";
+export * from "./waiting.ts";
 export * from "./worker.ts";
 export * from "./workspace.ts";

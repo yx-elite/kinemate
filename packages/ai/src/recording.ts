@@ -66,7 +66,7 @@ export async function startRecording(recording: Recording, settings: RunSettings
 
   const started = await startRunWith(
     {
-      capabilities: { permissionPrompts: false, planLimit: false, resume: false, webSearch: false, exactCost: true, paysPerRun: false },
+      capabilities: { permissionPrompts: false, planLimit: false, resume: false, webSearch: false, exactCost: true, paysPerRun: false, messages: "next-turn" },
       workFolder: "work",
       start: (input) => {
         const ending = run(input);

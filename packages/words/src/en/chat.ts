@@ -79,7 +79,8 @@ export const chat = {
     hint: { first: "Ask {{agent}} about this machine", followUp: "Ask a follow-up" },
     // The same once the box is open. The person types the signs / and @.
     hintOpen: { first: "Ask {{agent}}, / for commands, @ for parts", followUp: "Ask a follow-up, / for commands, @ for parts" },
-    working: "{{agent}} is working…",
+    // The same while {{agent}} works: what you write then waits until it reads it.
+    working: "Message {{agent}} while it works",
     // The box and its bar, for screen readers. "Message" is a verb here: write to {{agent}}.
     message: "Message {{agent}}",
     ask: "Ask {{agent}}",
@@ -91,6 +92,50 @@ export const chat = {
     things: { name: "Parts and groups", none: "No matching parts or groups.", movingGroup: "Moving group", belt: "Belt", part: "Part", assembly: "Sub-assembly" },
     // What a message is about, as small chips over your words.
     chosen: { name: "Chosen for the message", remove: "Remove {{thing}}" },
+  },
+  // Messages you wrote while {{agent}} works, in a list over the box. It reads them between two steps of its work.
+  waiting: {
+    name: "Waiting messages",
+    // When {{agent}} reads them. Short, as they stand beside a button in a slim panel: the same for one message and for several.
+    next: "Read at the next step",
+    after: "Sent when {{agent}} is done",
+    // Some at the next step, and some only when it is done.
+    inOrder: "Sent in this order",
+    // {{agent}} waits for an answer to its question, or for Accept or Reject of its change.
+    afterAnswer: "Read after your answer",
+    afterDecision: "Read after you decide",
+    held: "{{agent}} waits for your edit",
+    // You pressed Stop, or the work failed.
+    notSent: "Not sent yet",
+    // How many of several.
+    someNotSent: "{{count}} not sent yet",
+    // The button: what ends first, then the messages go. `question` skips {{agent}}'s question, `change` rejects its change.
+    send: { nothing: "Send", work: "Stop and send", question: "Skip and send", change: "Reject and send" },
+    sendAll: "Send all",
+    // What that button does, as its tooltip.
+    tips: {
+      work_one: "Stops {{agent}}, then sends your message",
+      work_other: "Stops {{agent}}, then sends all messages",
+      question_one: "Skips the question, then sends your message",
+      question_other: "Skips the question, then sends all messages",
+      change_one: "Rejects the change, then sends your message",
+      change_other: "Rejects the change, then sends all messages",
+    },
+    // The arrow of one message, and what it does. The others follow at the next step.
+    sendThis: "Send this message",
+    thisFirst: {
+      nothing: "Send this message first",
+      work: "Stops {{agent}}, then sends this message first",
+      question: "Skips the question, then sends this message first",
+      change: "Rejects the change, then sends this message first",
+    },
+    edit: "Edit message",
+    remove: "Remove message",
+    // On the small bar at the foot of the 3D view while the chat is closed.
+    count_one: "{{count}} message waiting",
+    count_other: "{{count}} messages waiting",
+    countNotSent_one: "{{count}} message not sent yet",
+    countNotSent_other: "{{count}} messages not sent yet",
   },
   // To talk instead of typing.
   voice: {

@@ -41,8 +41,8 @@ export const CLAUDE_WEB = [...CLAUDE_WEB_TOOLS.keys()];
 export function claudeCapabilities(kind: ClaudeKind, runsOn?: string): Capabilities {
   // Through another service, such as a gateway, each run is paid for as it goes, and there is no Claude
   // plan to read. Claude Code's price is Anthropic's, not that service's, so the cost is an estimate.
-  if (runsOn) return { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: true };
-  return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key" };
+  if (runsOn) return { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: true, messages: "next-answer" };
+  return { permissionPrompts: true, planLimit: kind === "claude-code", resume: true, webSearch: true, exactCost: true, paysPerRun: kind === "api-key", messages: "next-answer" };
 }
 
 /**

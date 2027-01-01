@@ -509,6 +509,13 @@ truth files say what moves and where each pin is; the score can't score them yet
       blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 14 px and its papers' 10 px, because it
       is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its corners shrink
       with it, such as the one in New workspace (`FolderPicture`).
+    - `wait-tray` and its parts (`apps/web/src/app/waiting.css`): the messages you write while Kinora works, as a tray that stands
+      behind the chat's box and comes out over it (`WaitingTray` in `components/motion/waiting-tray.tsx`). It is 12 px narrower than the
+      box on each side and reaches 12 px behind it, where `wait-clip` cuts it off, and the box itself never moves. One gap, 10 px, runs all round what is in it, and every corner is worked
+      out from the tray's own, 14 px, by how far inside it stands: a row (`wait-row`, `wait-lifted` in your hand), then its grip and its
+      buttons (`wait-grip`, `wait-item`). Its one button is quiet words, never a raised button. Your words fly from the box to
+      their row, and from there into the chat (`message-flight.ts`). A flight over the page is `fly` in `components/motion/fly.ts`, here and for a number that
+      drops into the box: never write a second one.
     - `studio`, `machine-still`, `push-pin`, `module-tile`, `mini-cycle`, `cycle-bar` and `live-note`, in `apps/web/src/app/machines.css`:
       the light a machine stands in, its picture (drawn once on this computer, `machine-shots.tsx`), the push pin in the corner of a pinned tile,
       its tile (a `tray` with the studio raised in it, its name at the foot, and when it changed, in whose place its buttons show while
@@ -703,6 +710,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     class. On a page that starts a 3D view, move them with `transform` and opacity only: a
     busy page makes anything else stutter. A page that changes what the one before showed,
     such as the sidebar, slides it from where it was. A reload never plays a slide.
+  - A list you put in order by hand is Motion's `Reorder` with `ReorderGrip` and `GLIDES_HOME` from `components/reorder-grip.tsx`: the
+    grip, its arrow keys, and how the others make room.
   - A width or height you drag is `useResizeEdge` in `src/hooks/use-resize-edge.ts`, on a thin strip that wears
     `pull-edge` (`panels.css`): a soft light on its line follows the pointer, the same on the sidebar, the sides
     of the 3D view, their halves and the timeline. The light stands on the panel's own ground, never on the 3D

@@ -136,7 +136,7 @@ export const ANTIGRAVITY: AcpProgram = {
   // are left alone: with a key it runs on a Gemini folder of its own (`--gemini-dir`), which also
   // keeps your MCP servers, plugins and sign-in out of the run.
   apiKey: { secret: "antigravity-api-key", env: "GEMINI_API_KEY", ownFolder: { args: (folder) => ["--gemini-dir", folder], file: ["antigravity-cli", "settings.json"], settings: { modelProvider: "gemini" } } },
-  capabilities: { permissionPrompts: true, planLimit: true, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
+  capabilities: { permissionPrompts: true, planLimit: true, resume: true, webSearch: true, exactCost: false, paysPerRun: false, messages: "next-answer" },
 };
 
 /**
@@ -194,7 +194,7 @@ export const GEMINI_CLI: AcpProgram = {
     signIn: { command: "/auth", inside: "gemini" },
   },
   installFolders: commonFolders,
-  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: false },
+  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: false, paysPerRun: false, messages: "next-answer" },
 };
 
 /**
@@ -253,7 +253,7 @@ export const OPENCODE: AcpProgram = {
     signIn: { command: "opencode auth login" },
   },
   installFolders: (computer) => [path.join(computer.home, ".opencode", "bin"), ...commonFolders(computer)],
-  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: true, paysPerRun: true },
+  capabilities: { permissionPrompts: true, planLimit: false, resume: true, webSearch: true, exactCost: true, paysPerRun: true, messages: "next-answer" },
 };
 
 export const ACP_PROGRAMS: Record<AcpKind, AcpProgram> = { antigravity: ANTIGRAVITY, "gemini-cli": GEMINI_CLI, opencode: OPENCODE };

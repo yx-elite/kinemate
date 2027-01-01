@@ -187,13 +187,20 @@ export function adapterContract<C>(name: string, driver: ContractDriver<C>): voi
       },
 
       async question() {
-        const { events, end } = await turn("question", await newPlace(), 1, {}, (event, run) => event.type === "question" && void run.answer(event.id, "Up"));
+        const read: string[] = [];
+        // What the engineer writes while the question waits goes in with its answer.
+        const answer = async (run: Run, id: string) => {
+          await run.offer([{ id: "a-message", text: "The engineer says: and how far?" }]);
+          await run.answer(id, "Up");
+        };
+        const { events, end } = await turn("question", await newPlace(), 1, { onRead: (id) => read.push(id) }, (event, run) => event.type === "question" && void answer(run, event.id));
         expect(end.end).toBe("done");
         expect(events).toContainEqual(expect.objectContaining({ type: "question", ...CONTRACT_WORDS.question }));
         expect(events).toContainEqual(expect.objectContaining({ type: "answer", answer: "Up" }));
         const used = events.filter((event) => event.type === "tool-end");
         expect(used.length).toBeGreaterThan(0);
         expect(used.every((event) => event.type === "tool-end" && !event.failed)).toBe(true);
+        expect(read).toEqual(driver.adapter.capabilities.messages === "next-answer" ? ["a-message"] : []);
       },
 
       async permission() {

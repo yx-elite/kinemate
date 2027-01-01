@@ -1,0 +1,24 @@
+{
+  "title": "ToolboxReceipt",
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1
+    },
+    "tool": {
+      "type": "string",
+      "minLength": 1
+    },
+    "at": {
+      "type": "number"
+    }
+  },
+  "required": [
+    "format",
+    "tool",
+    "at"
+  ],
+  "additionalProperties": false
+}

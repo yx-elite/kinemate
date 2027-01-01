@@ -1,4 +1,5 @@
 import type { Secret } from "./keychain.ts";
+import type { MessageWay, Offer } from "./messages.ts";
 import type { AiModel, CheckResult, CheckStep, PlanUsage, Proposal, ProviderKind, ProviderStatus, RunEffort, RunEnd, RunEvent, SessionTotal, Tokens, ToolboxChange, ToolboxReply } from "@kinemate/schema";
 
 /**
@@ -18,6 +19,8 @@ export type Capabilities = {
   exactCost: boolean;
   /** Each run is paid for as it goes, such as with an API key, so the spending limit in Settings › AI applies. A plan has its own limits. */
   paysPerRun: boolean;
+  /** How a message the engineer writes while Kinora works reaches her. */
+  messages: MessageWay;
 };
 
 /** What a way to the AI can do with an API key instead of a sign-in: every run is paid for as it goes, and there is no plan. */
@@ -84,6 +87,8 @@ export type RunSettings = {
    * tool box tells the AI: that it is taken, or what to put right. Without it, every one is refused.
    */
   onReply?: (reply: ToolboxReply) => Promise<string>;
+  /** Hears that the AI got message `id`, one of those `offer` gave the run. Once for each, and before the end event. */
+  onRead?: (id: string) => void;
 };
 
 export type EndEvent = Extract<RunEvent, { type: "end" }>;
@@ -97,6 +102,15 @@ export type Run = {
   answer(id: string, answer: string | null): Promise<boolean>;
   /** Allows or denies a tool Kinora asked to use. */
   permit(id: string, allow: boolean): void;
+  /** How a message the engineer writes now reaches Kinora. */
+  messages: MessageWay;
+  /**
+   * Makes these the messages that wait for Kinora, in this order, in place of the ones offered before. Gives the ids of those
+   * on their way to her already, which can't be changed any more: `onRead` tells of each. One it never tells of, such as when
+   * the run ends first, she didn't get. In a run that is ending it waits for the end, so then all is told: nothing waits in it
+   * any more, and nothing ever does in one that takes none.
+   */
+  offer(messages: readonly Offer[]): Promise<string[]>;
   /** The program's process number, once it runs. */
   pid(): number | undefined;
   /** The tokens so far, by model, such as "claude-opus-5-5". */

@@ -9,7 +9,7 @@ import { scratchFolder } from "./testing/scratch.ts";
 
 const runFolder = async () => writeRunFolder(await scratchFolder());
 
-const CAPABILITIES = { permissionPrompts: true, planLimit: false, resume: true, webSearch: false, exactCost: false, paysPerRun: false };
+const CAPABILITIES = { permissionPrompts: true, planLimit: false, resume: true, webSearch: false, exactCost: false, paysPerRun: false, messages: "next-answer" as const };
 
 /** A stand-in adapter: each start does what `starts` says, in order. */
 function talkOf(starts: ((input: AttemptInput) => Partial<Attempt> & { ending: Promise<Ending> })[]): Talk {
@@ -347,6 +347,61 @@ describe("the shared run", () => {
     expect(await told(reply)).toBe("This run has no question to answer.");
     expect(await told({ format: 1, answer: "100" }, async () => "Taken.")).toMatch(/^Kinemate couldn't read the answer/);
     expect(await told(reply, () => Promise.reject(new Error("The disk is full.")))).toBe("Kinemate couldn't take the answer: The disk is full.");
+  });
+
+  /** A run that goes on until it is stopped, with the tool box played by the test: `overview` answers, with what waits at its top. */
+  async function working(more: Partial<RunSettings> = {}, messages: "next-answer" | "next-turn" = "next-answer") {
+    const folder = await runFolder();
+    const { questions } = JSON.parse(await readFile(path.join(folder, "request.json"), "utf8")) as { questions: string };
+    const order: string[] = [];
+    const { settings } = settingsFor(folder, { onRead: (id) => order.push(id), ...more });
+    let input!: AttemptInput;
+    const talk = talkOf([(given) => ((input = given), { ending: new Promise<Ending>(() => {}) })]);
+    const run = await startRunWith({ ...talk, capabilities: { ...CAPABILITIES, messages } }, settings);
+    void run.ended.then(() => order.push("end"));
+    const files = () => readdir(questions).then((names) => names.filter((name) => name.endsWith(".message.json")));
+    const overview = async (failed = false) => {
+      input.emit(input.tools.start("t1", { name: "overview", kind: "toolbox" }, {}));
+      await writeFile(path.join(questions, "m1.claim"), "", { flag: "wx" });
+      await writeFile(path.join(questions, "m1.receipt.json"), JSON.stringify({ format: 1, tool: "overview", at: Date.now() }));
+      for (const event of input.tools.end("t1", failed)) input.emit(event);
+    };
+    return { run, order, files, overview };
+  }
+
+  it("says that Kinora read a message, also one she got in the last moment before the end", async () => {
+    const { run, order, overview } = await working();
+    expect(await run.offer([{ id: "a", text: "Not the door." }])).toEqual([]);
+    await overview();
+    // Stop comes before the run's next look at the folder.
+    run.stop();
+    await run.ended;
+    expect(order).toEqual(["a", "end"]);
+  });
+
+  it("doesn't call a message read when the tool's answer never reached the AI, or the run ended first", async () => {
+    const lost = await working();
+    await lost.run.offer([{ id: "a", text: "Not the door." }]);
+    await lost.overview(true);
+    expect(await lost.run.offer([])).toEqual(["a"]);
+    const unread = await working();
+    await unread.run.offer([{ id: "a", text: "Not the door." }]);
+    for (const { run, order } of [lost, unread]) {
+      run.stop();
+      await run.ended;
+      expect(order).toEqual(["end"]);
+      expect(await run.offer([{ id: "b", text: "Too late." }])).toEqual([]);
+    }
+    expect(await unread.files()).toEqual(["m1.message.json"]);
+  });
+
+  it("puts nothing in front of a program that takes messages only after the turn", async () => {
+    const { run, files } = await working({}, "next-turn");
+    expect(run.messages).toBe("next-turn");
+    expect(await run.offer([{ id: "a", text: "Not the door." }])).toEqual([]);
+    expect(await files()).toEqual([]);
+    run.stop();
+    await run.ended;
   });
 
   it("asks before the web only, when that is what the run asks for", async () => {

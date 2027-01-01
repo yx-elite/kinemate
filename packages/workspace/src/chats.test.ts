@@ -40,6 +40,15 @@ describe("chats", () => {
     expect(read.events).toEqual(EVENTS);
   });
 
+  it("leaves out an event it doesn't know, as an older Kinemate does with the line of messages that wait", async () => {
+    const id = randomUUID();
+    const chat = await startChat(WORKSPACE, "labeller", id, head("2026-12-16T10:00:00.000Z"));
+    await chat.add(EVENTS[0]);
+    await appendFile(path.join(process.env.KINEMATE_HOME!, "chats", WORKSPACE, "labeller", `${id}.jsonl`), '{"type":"from-a-newer-kinemate"}\n');
+    await chat.add({ type: "waiting", messages: [] });
+    expect((await readChat(WORKSPACE, "labeller", id)).events).toEqual([EVENTS[0], { type: "waiting", messages: [] }]);
+  });
+
   it("lists the module's chats newest first, by their first lines", async () => {
     const [older, newer] = [randomUUID(), randomUUID()];
     await startChat(WORKSPACE, "infeed", older, head("2026-12-15T10:00:00.000Z"));

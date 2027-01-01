@@ -9,17 +9,24 @@ import { api } from "@/lib/api";
 import { type Capture, levelOf, microphoneProblem, QUIET, startCapture } from "@/lib/microphone";
 import { pressed as keysPressed, SHORTCUTS } from "@/lib/shortcuts";
 
+import { type Dictation, startDictation } from "./dictation";
+
 /** The letter of the shortcut that talks: letting go of it ends a hold. */
 const TALK_KEY = SHORTCUTS.talk.keys.slice(-1);
-import { type Dictation, startDictation } from "./dictation";
 
 /** A press longer than this is a hold, and letting go ends the recording. A shorter one is a tap, which leaves it going. */
 const HOLD_MS = 400;
 
 const NOTHING_YET: LiveText = { committed: "", tentative: "" };
 
-/** The bars on screen that may hear the shortcut. Only the newest one does, so two bars never record at once. */
+/** The boxes on screen that may hear the shortcut. Only the newest one does, such as a message you edit over the chat's box. */
 const bars: object[] = [];
+/** The box that records now, and what ends it with its words kept: two never record at once. One object, changed in place, as the React Compiler drops a hook's writes to a module `let`. */
+const recorder: { now: { bar: object; end: () => void } | null } = { now: null };
+/** `bar` records no more. */
+const rests = (bar: object) => {
+  if (recorder.now?.bar === bar) recorder.now = null;
+};
 
 export type Voice = {
   /** Voice input is on in Settings › Voice: the bar shows its microphone. */
@@ -50,7 +57,7 @@ export type Voice = {
  * The chat's microphone: records with the microphone and the speech model chosen in Settings ›
  * Voice, and has the helper write it down while you speak. The words so far are in `live`; once
  * you are done they go to `onHeard`. ⌘E (Ctrl+E on Windows)
- * starts and stops it while the bar is on screen. `names`, the workspace's and module's, help the
+ * starts and stops it while the box is on screen: the newest one, or the one that records. `names`, the workspace's and module's, help the
  * model spell them.
  */
 export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard: (text: string) => void }): Voice {
@@ -93,6 +100,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       alive.current = false;
       asked.abort();
       bars.splice(bars.indexOf(bar), 1);
+      rests(bar);
       capture.current?.stop();
       capture.current = null;
       dictation.current?.cancel();
@@ -118,6 +126,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     capture.current = null;
     dictation.current = null;
     going.stop();
+    rests(me.current);
     setRecording(null);
     if (use) return writeDown(said);
     said.cancel();
@@ -137,8 +146,10 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
     setError(undefined);
     setUnwritten(undefined);
     if (!speech.ready) return setNote(true);
+    recorder.now?.end();
     const begun = { stop: false };
     starting.current = begun;
+    recorder.now = { bar: me.current, end: () => (starting.current ? void (starting.current.stop = true) : void finish(true)) };
     lastLoud.current = Date.now();
     // The helper starts loading the speech model while the microphone opens.
     const said = startDictation(names, {
@@ -168,6 +179,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
       if (begun.stop) void finish(true);
     } catch (failure) {
       said.cancel();
+      rests(me.current);
       setError(microphoneProblem(failure));
     } finally {
       starting.current = null;
@@ -194,7 +206,7 @@ export function useVoice({ names, onHeard }: { names: readonly string[]; onHeard
 
   // On a Mac the E key's "up" never comes while ⌘ is down, so letting go of ⌘ also ends a hold.
   const onKey = useEffectEvent((event: KeyboardEvent) => {
-    if (bars.at(-1) !== me.current || !voice?.on) return;
+    if ((recorder.now?.bar ?? bars.at(-1)) !== me.current || !voice?.on) return;
     const key = event.key.toLowerCase();
     if (event.type === "keyup") {
       if (key === TALK_KEY || key === "meta" || key === "control") release();

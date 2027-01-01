@@ -51,7 +51,7 @@ it("refuses a start without a window, or with a message too long to be one", asy
 });
 
 it("says there is no run, no chat and no proposal yet, and usage of nothing", async () => {
-  expect(await (await current(request("GET", undefined, "?after=0"), params())).json()).toEqual({ run: null, events: [], next: 0 });
+  expect(await (await current(request("GET", undefined, "?after=0"), params())).json()).toEqual({ run: null, events: [], next: 0, waiting: [] });
   expect(await (await chats(request("GET"), params())).json()).toEqual([]);
   expect(await (await proposals(request("GET"), params())).json()).toEqual([]);
   const summary = await (await usage(request("GET"), { params: Promise.resolve({}) })).json();

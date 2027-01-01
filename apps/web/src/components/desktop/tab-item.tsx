@@ -10,7 +10,7 @@ import { useIconHover } from "@/components/animated-icon";
 import { MODULE_PAGES } from "@/components/app-shell/nav";
 import { SignSlot, signWords, withSign } from "@/components/kinora-sign";
 import type { MenuAnchor } from "@/components/model/part-menu";
-import { FLUID } from "@/components/reveal";
+import { GLIDES_HOME } from "@/components/reorder-grip";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
 import { modulePageOf } from "@/lib/hrefs";
@@ -71,9 +71,7 @@ function Item({ ref, value, last, held, onHold, onPress, onMenu, raised, still, 
       initial={{ opacity: 0, scale: 0.92 }}
       animate={{ opacity: 1, scale: 1 }}
       exit={{ opacity: 0, scale: 0.92, transition: { duration: 0.15 } }}
-      transition={FLUID}
-      // Let go, it glides home as fast as the others make room.
-      dragTransition={{ bounceStiffness: 500, bounceDamping: 45 }}
+      {...GLIDES_HOME}
       {...rest}
     >
       {children}

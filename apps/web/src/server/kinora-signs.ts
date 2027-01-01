@@ -3,26 +3,29 @@ import type { AskedKinora, KinoraSign, KinoraSigns, RunEnd, RunEvent } from "@ki
 /** A module and its workspace, by the ids the pages know them by. */
 export type Place = { workspace: string; module: string };
 
-/** One run of Kinora's, as far as its sign needs it: a chat with its events, or a question of the compare page with its reply. */
-type Signed = { place?: Place; seen?: boolean } & ({ events: readonly RunEvent[]; ended: boolean } | Pick<AskedKinora, "reply">);
+/** One run of Kinora's, as far as its sign needs it: a chat with its events, which `goesOn` while its next turn starts by itself, or a question of the compare page with its reply. */
+type Signed = { place?: Place; seen?: boolean } & ({ events: readonly RunEvent[]; ended: boolean; goesOn?: boolean } | Pick<AskedKinora, "reply">);
 
 /** How a run ended, as its sign says it. One you stopped yourself needs none. */
 const endSign = (end: RunEnd | undefined): KinoraSign | undefined => (end === undefined || end === "stopped" || end === "app-closed" ? undefined : end === "done" ? "done" : "bad");
 
-/** Whether Kinora waits for you in the newest turn: for an answer, an Allow or an Accept. */
-function waitsForYou(events: readonly RunEvent[]): boolean {
-  const open = new Set<string>();
+/** What Kinora waits for you with. */
+type OpenWait = Extract<RunEvent, { type: "question" | "permission" | "change" }>;
+
+/** Everything Kinora waits for you with in the newest turn: for an answer, an Allow or an Accept. */
+export function openWaits(events: readonly RunEvent[]): OpenWait[] {
+  const open = new Map<string, OpenWait>();
   for (const event of events) {
     if (event.type === "turn") open.clear();
-    else if (event.type === "question" || event.type === "permission" || (event.type === "change" && event.ask)) open.add(event.id);
+    else if (event.type === "question" || event.type === "permission" || (event.type === "change" && event.ask)) open.set(event.id, event);
     else if (event.type === "answer" || event.type === "permitted" || event.type === "change-end") open.delete(event.id);
   }
-  return open.size > 0;
+  return [...open.values()];
 }
 
 function signOf(run: Signed): KinoraSign | undefined {
   if ("events" in run) {
-    if (!run.ended) return waitsForYou(run.events) ? "ask" : "work";
+    if (!run.ended || run.goesOn) return openWaits(run.events).length > 0 ? "ask" : "work";
     const end = run.events.findLast((event) => event.type === "end");
     return run.seen ? undefined : endSign(end?.type === "end" ? end.end : undefined);
   }

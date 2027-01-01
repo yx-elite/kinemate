@@ -12,7 +12,7 @@ import { Entries, type MenuAnchor, type MenuEntry, PartMenu } from "@/components
 import { Tool } from "@/components/model/stage-tools";
 import type { Cycles, NamedCycle } from "@/components/motion/use-cycles";
 import { RenameField } from "@/components/rename-field";
-import { FLUID } from "@/components/reveal";
+import { GLIDES_HOME } from "@/components/reorder-grip";
 import { Button } from "@/components/ui/button";
 import { DropdownMenu, DropdownMenuContent, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { ScrollArea } from "@/components/ui/scroll-area";
@@ -212,8 +212,7 @@ function CycleTab({ cycle, main, open, canEdit, back, onOpen, onName, onMenu, on
       dragListener={false}
       dragControls={grip}
       layout="position"
-      transition={FLUID}
-      dragTransition={{ bounceStiffness: 500, bounceDamping: 45 }}
+      {...GLIDES_HOME}
       {...press}
       onPointerDown={(event) => {
         onPointerDown(event);

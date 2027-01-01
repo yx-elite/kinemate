@@ -1,6 +1,6 @@
 import { messageOf, type RunEvent } from "@kinemate/schema";
 import { describe, expect, it, test } from "vitest";
-import { allAsked, askedText, changesMade, changeWaiting, chatOf, newestLook } from "./chat-items";
+import { allAsked, askedText, changesMade, changeWaiting, chatOf, newestLook, newestTurn } from "./chat-items";
 
 const cost = { tokens: { in: 10, out: 200, cacheRead: 2000, cacheWrite: 500 }, usd: 0.31, usdExact: true };
 
@@ -187,5 +187,27 @@ describe("a rewind in the chat", () => {
     const { items } = chatOf([turn("old", 0, { point: undefined }), end, turn("recorded", 9, { point: undefined, recorded: { model: "m", seconds: 1, events: 1 } })]);
     expect(items).toMatchObject([{ rewinds: false }, { message: "recorded" }]);
     expect(items[1]).not.toHaveProperty("rewinds");
+  });
+});
+
+describe("a message Kinora read while it worked", () => {
+  const turn = (message: string, more = {}): RunEvent => ({ type: "turn", message, find: false, model: "m", at: 0, ...more });
+  const said: RunEvent = { type: "said", id: "m1", message: "Slower.", find: false, at: 3 };
+
+  it("stands in the chat where it was read, in the turn that goes on, and can't be rewound to by itself", () => {
+    const chat = chatOf([turn("one"), { type: "text", text: "First.", at: 1 }, said, { type: "text", text: "Then.", at: 4 }]);
+    expect(chat.items).toMatchObject([{ kind: "you", message: "one", turn: 0 }, { kind: "text" }, { kind: "you", id: "m1", message: "Slower.", inTurn: true, turn: 0 }, { kind: "text", text: "Then." }]);
+    expect(chat.items[2]).not.toHaveProperty("rewinds");
+    expect(chat.turns).toBe(1);
+  });
+
+  it("doesn't start the newest turn: a question from before it still waits", () => {
+    const chat = chatOf([turn("one"), { type: "question", id: "q1", question: "Which way?", options: ["Left", "Right"] }, said]);
+    expect(newestTurn(chat.items)).toMatchObject([{ kind: "question" }, { kind: "you", id: "m1" }]);
+    expect(allAsked(chat)).toMatchObject([{ id: "q1" }]);
+  });
+
+  it("knows a turn that started with a waiting message by the id it had in the line", () => {
+    expect(chatOf([turn("one", { waited: "m1" })]).items).toMatchObject([{ kind: "you", id: "m1" }]);
   });
 });

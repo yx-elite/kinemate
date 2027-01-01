@@ -19,7 +19,7 @@ from kinemate_worker.shapes import shape_problem
 from mcp import Client
 from test_hand_in import _answer_later, _proposal
 from test_steps import APPROVED, _handed_in, _motion, _server, _takes_changes, _text
-from toolbox_runs import call, conveyor_run, error
+from toolbox_runs import answer, call, conveyor_run, error
 
 Conveyor = tuple[Path, dict[str, Any]]
 PRINTERS = 5
@@ -152,7 +152,7 @@ def test_a_mistake_costs_one_part_and_the_engineer_sees_nothing_until_it_is_whol
     wrong = error(server, "change_steps", add=[stopper, down | {"time": "fast"}])
     assert "doesn't fit the shape" in wrong and '("s3")' in wrong
     # None of the part went in, and the cycle tool shows the parts, not the engineer's cycle.
-    said = call(server, "cycle").structured_content
+    said = answer(server, "cycle")
     assert said["cycle"].startswith("Not handed in yet")
     assert [step["id"] for step in said["steps"]] == ["s1"]
     # The approved stopper is missing so far. It holds up only the end, and is held to as ever.
@@ -252,7 +252,7 @@ def test_a_field_both_changed_stays_the_engineers_until_kinora_asks_again(
     assert 'Step "s1": you both changed "time". It has the engineer\'s: {"time": 5}.' in refused
     assert taken == [] and "nothing" in refused
     # The rest is kept, and the step is as the engineer has it. Changed again, it is asked for.
-    steps = call(server, "cycle").structured_content["steps"]
+    steps = answer(server, "cycle")["steps"]
     assert [step["time"] for step in steps] == [5, 0.5]
     call(server, "change_steps", **FASTER)
     _text(call(server, "submit_proposal"))
@@ -272,7 +272,7 @@ def test_a_step_the_engineer_removed_does_not_come_back(building: Any, tmp_path:
     _engineer(tmp_path, edit)
     refused = error(server, "submit_proposal")
     assert 'Step "s1": you changed it, and the engineer removed it.' in refused
-    assert [step["id"] for step in call(server, "cycle").structured_content["steps"]] == ["s2"]
+    assert [step["id"] for step in answer(server, "cycle")["steps"]] == ["s2"]
     assert _text(call(server, "submit_proposal")).startswith("Nothing to change")
     assert taken == []
 
@@ -318,18 +318,18 @@ def test_a_step_that_moves_something_else_now_is_not_mixed() -> None:
 
 
 @pytest.mark.parametrize(
-    ("answer", "kept"), [("The step changed since.", True), (None, True), ("Reject", False)]
+    ("given", "kept"), [("The step changed since.", True), (None, True), ("Reject", False)]
 )
 def test_only_an_answer_of_the_engineers_ends_what_was_built(
-    conveyor: Conveyor, tmp_path: Path, answer: str | None, kept: bool
+    conveyor: Conveyor, tmp_path: Path, given: str | None, kept: bool
 ) -> None:
     server = _server(conveyor, tmp_path)
     call(server, "submit_proposal", more=True)
     call(server, "change_steps", **FASTER)
-    _answer_later(tmp_path / "questions", answer, "change")
+    _answer_later(tmp_path / "questions", given, "change")
     said = _text(call(server, "submit_proposal"))
     assert ("is kept" in said) == kept
-    assert call(server, "cycle").structured_content["steps"][0]["time"] == (2 if kept else 3)
+    assert answer(server, "cycle")["steps"][0]["time"] == (2 if kept else 3)
 
 
 def test_nothing_is_added_while_the_engineer_looks_at_what_was_built(
