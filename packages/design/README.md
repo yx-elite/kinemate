@@ -95,6 +95,9 @@ uv run packages/design/scripts/outline-wordmark.py
 pnpm --filter @kinemate/design assets
 ```
 
+`scripts/cut-font.py` cuts a font down to one weight and a few signs, for the website (`docs/site.md`). Both take their fonts
+from `scripts/font_source.py`.
+
 ## The banners
 
 The banners play once when the page loads: on a still paper grid, the curve draws, the end

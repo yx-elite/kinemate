@@ -15,23 +15,17 @@ from __future__ import annotations
 import io
 import json
 import re
-import urllib.request
 from pathlib import Path
 
 import uharfbuzz as hb
+from font_source import font_at
 from fontTools.pens.svgPathPen import SVGPathPen
 from fontTools.pens.transformPen import TransformPen
 from fontTools.ttLib import TTFont
-from fontTools.varLib.instancer import instantiateVariableFont
 
 WORD = "kinemate"
 WEIGHT = 600
 TRACKING_EM = -0.02
-# Pinned so the outline never changes unless this line does.
-FONT_URL = (
-    "https://raw.githubusercontent.com/google/fonts/8b80d4f3f73cfe02b69a6f0dc71da5a1cc574bd3"
-    "/ofl/unbounded/Unbounded%5Bwght%5D.ttf"
-)
 OUT = Path(__file__).resolve().parent.parent / "src" / "wordmark.ts"
 
 
@@ -40,12 +34,8 @@ def round_path(d: str) -> str:
 
 
 def main() -> None:
-    with urllib.request.urlopen(FONT_URL) as response:
-        data = response.read()
-
-    font = instantiateVariableFont(TTFont(io.BytesIO(data)), {"wght": WEIGHT})
     buffer = io.BytesIO()
-    font.save(buffer)
+    font_at("unbounded", WEIGHT).save(buffer)
     static = buffer.getvalue()
 
     hb_font = hb.Font(hb.Face(static))

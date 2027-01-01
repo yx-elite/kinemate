@@ -7,6 +7,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./tokens": "./src/tokens.ts",
+    "./geometry": "./src/geometry.ts",
+    "./svg": "./src/svg.tsx",
+    "./theme.css": "./theme.css",
     "./styles.css": "./styles.css",
     "./assets/*": "./assets/*"
   },
