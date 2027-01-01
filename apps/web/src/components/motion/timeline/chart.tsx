@@ -527,11 +527,11 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
       <div className="grid shrink-0 border-y" style={{ ...columns, height: WHOLE + RULER + 2 }}>
         <div className="flex min-w-0 items-center gap-2 border-r pr-1.5 pl-3">
           <SearchField label={t("timeline.chart.find")} value={find} onChange={onFind} className="min-w-0 flex-1 [&_input]:h-6 [&_input]:pl-6.5 [&_input]:text-(length:--fs-row) [&_svg]:left-2 [&_svg]:size-3" />
-          <span title={t("counts.movingGroups", { count })} className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
+          <span className="shrink-0 text-(length:--fs-note) text-muted-foreground tabular-nums">
             {find.trim() ? t("timeline.chart.found", { found: rowById.size, all: count }) : t("counts.groups", { count })}
           </span>
           {onApprove && (
-            <span title={t("timeline.chart.okHint")} className="w-[22px] shrink-0 text-center text-(length:--fs-note) text-muted-foreground">
+            <span data-says={t("timeline.chart.okHint")} className="w-[22px] shrink-0 text-center text-(length:--fs-note) text-muted-foreground">
               {t("timeline.chart.ok")}
             </span>
           )}
@@ -552,7 +552,6 @@ export function TimelineChart({ motion, timing, sections, hues, phase, player, w
             ref={ruler}
             role="group"
             aria-label={t("timeline.chart.ruler")}
-            title={t("timeline.chart.rulerHint")}
             className="relative cursor-ew-resize touch-none overflow-hidden select-none"
             style={{ height: RULER }}
             onPointerDown={(event) => {

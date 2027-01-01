@@ -369,7 +369,7 @@ function StripName({ id, name: { label, icon: Icon }, on, flat, side, disabled, 
       type="button"
       aria-pressed={on}
       disabled={disabled}
-      title={t(on ? "model.panels.fold" : "model.panels.open", { panel: label })}
+      data-says={label}
       onClick={onClick}
       className={cn("item relative flex w-6.5 touch-none flex-col items-center gap-1.5 py-2 text-(length:--fs-row) font-medium transition-[background-color,box-shadow,opacity] select-none disabled:opacity-40", flat && "segment-flat", lifted && "opacity-35")}
       {...grip}

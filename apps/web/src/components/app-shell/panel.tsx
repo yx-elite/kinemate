@@ -68,7 +68,7 @@ export function PanelLink({ href, icon: Icon, label, title, current, end, action
   const { ref, hover } = useIconHover();
   return (
     <PanelActionRow action={action}>
-      <Link href={href} title={title} aria-current={current ? "page" : undefined} className={panelRow} {...hover}>
+      <Link href={href} data-says={title} aria-current={current ? "page" : undefined} className={panelRow} {...hover}>
         <Icon ref={ref} size={16} />
         <span className="min-w-0 flex-1 truncate">{label}</span>
         {end && <span className={cn("flex shrink-0 items-center gap-1.5", action && "transition-opacity group-hover:opacity-0 group-has-[:focus-visible]:opacity-0 group-has-[[data-popup-open]]:opacity-0 [@media(hover:none)]:pr-7 [@media(hover:none)]:opacity-100!")}>{end}</span>}

@@ -182,7 +182,7 @@ export function CheckList({
               const [first] = part.paths;
               return (
                 <li key={part.name} className="flex h-9 items-center gap-2 pr-0.5">
-                  <Button variant="quiet" size="sm" title={part.name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => onSelect(first)}>
+                  <Button variant="quiet" size="sm" data-says={part.name} className="min-w-0 flex-1 justify-start gap-2 pl-1.5" onClick={() => onSelect(first)}>
                     <span className="truncate text-foreground">{part.name}</span>
                     <span className="shrink-0 font-normal text-muted-foreground">{t("model.fasteners.copies", { count: part.paths.length })}</span>
                   </Button>

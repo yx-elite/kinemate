@@ -182,7 +182,7 @@ function FileLine({ revision: { id, fileName, model } }: { revision: Processed }
     <div className="flex items-start gap-2.5">
       <Tag className="mt-px">{id}</Tag>
       <div className="flex min-w-0 flex-1 flex-col gap-1">
-        <p title={fileName} className="line-clamp-2 text-[13px] leading-[18px] font-medium wrap-anywhere">
+        <p data-says={fileName} className="line-clamp-2 text-[13px] leading-[18px] font-medium wrap-anywhere">
           {fileName}
         </p>
         <p className="flex min-w-0 items-center gap-1.5 text-xs text-muted-foreground">
@@ -222,7 +222,7 @@ function Facts({ label, facts }: { label: string; facts: Fact[] }) {
   return (
     <dl aria-label={label} className="flex flex-col border-t border-foreground/10 pt-2">
       {facts.map(({ name, value, also, hint, href }) => (
-        <div key={name} title={hint} className="flex h-6.5 items-center justify-between gap-4 text-[13px]">
+        <div key={name} data-says={hint} className="flex h-6.5 items-center justify-between gap-4 text-[13px]">
           <dt className="shrink-0 text-muted-foreground">{name}</dt>
           <dd className={cn("truncate tabular-nums", value === NONE ? "text-muted-foreground" : "font-medium")}>
             {href ? (

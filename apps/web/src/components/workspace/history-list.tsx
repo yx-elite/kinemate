@@ -67,7 +67,7 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
     if (!id) return t("versions.history.unknownVersion");
     if (!kept.has(id)) return <span className="text-[13px] tabular-nums">{id}</span>;
     return (
-      <Link href={viewingHref(modelHref(workspaceId, moduleId), { version: id })} title={t("versions.viewOne", { version: id })} className="text-[13px] font-medium underline decoration-border underline-offset-3 hover:decoration-current tabular-nums">
+      <Link href={viewingHref(modelHref(workspaceId, moduleId), { version: id })} className="text-[13px] font-medium underline decoration-border underline-offset-3 hover:decoration-current tabular-nums">
         {id}
       </Link>
     );
@@ -97,7 +97,7 @@ export function HistoryCard({ workspaceId, moduleId, versions, readVersions }: {
                             </span>
                           )}
                         </p>
-                        <time dateTime={event.at} title={dateText(event.at, WHOLE)} className="shrink-0 py-0.5 text-xs leading-5 text-muted-foreground tabular-nums">
+                        <time dateTime={event.at} data-says={dateText(event.at, WHOLE)} className="shrink-0 py-0.5 text-xs leading-5 text-muted-foreground tabular-nums">
                           {event.since ? stretchText(event.since, event.at) : timeText(event.at)}
                         </time>
                       </li>

@@ -1854,7 +1854,7 @@ test("on the camera's row you add a shot where the film has none, drag it, pull 
   await page.keyboard.press("Delete");
   await expect(shots).toHaveCount(2);
   await expect(shot).toHaveCount(0);
-  await expect(line.getByTitle("No shot here: the tour skips this part")).toHaveCount(1);
+  await expect(line.locator('[data-says="No shot here: the tour skips this part"]')).toHaveCount(1);
   await seek(0.5);
   await expect(film).toContainText("No shot here");
   await film.getByRole("button", { name: "Add shot" }).click();

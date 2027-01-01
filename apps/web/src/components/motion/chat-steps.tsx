@@ -475,11 +475,11 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
     <li data-chat-key={tool.key} className="flex flex-col">
       <div className="flex h-7 items-center">
       {looks ? (
-        <button type="button" aria-pressed={focused} title={t("chat.tool.show", { what: tool.words })} className={cn(TOOL_ROW, "item select-none")} onClick={() => onTool(tool)}>
+        <button type="button" aria-pressed={focused} data-says={tool.words} className={cn(TOOL_ROW, "item select-none")} onClick={() => onTool(tool)}>
           {words}
         </button>
       ) : (
-        <div title={tool.words} className={TOOL_ROW}>
+        <div data-says={tool.words} className={TOOL_ROW}>
           {words}
         </div>
       )}
@@ -534,7 +534,7 @@ function UndoButton({ label, quiet = false, className, onUndo, children }: { lab
       .finally(() => setUndoing(false));
   };
   return (
-    <Button variant={quiet ? "quiet" : "raised"} size="sm" aria-label={label} title={label} disabled={undoing} className={cn(quiet && "-mr-2.5 pointer-coarse:h-9", className)} onClick={undo}>
+    <Button variant={quiet ? "quiet" : "raised"} size="sm" aria-label={label} data-says={label} disabled={undoing} className={cn(quiet && "-mr-2.5 pointer-coarse:h-9", className)} onClick={undo}>
       <Undo2 className={quiet ? "size-3.5" : undefined} />
       {children}
     </Button>

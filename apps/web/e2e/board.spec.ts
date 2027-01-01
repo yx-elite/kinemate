@@ -26,7 +26,7 @@ test("a click opens a module, and its i shows its details beside the list until 
   await expect(details(page).getByRole("heading", { name: "Gripper" })).toBeVisible();
   // A module with no motion has nothing to play there, and says so.
   await expect(details(page).getByRole("button", { name: "Motion" })).toBeDisabled();
-  await expect(details(page).getByTitle("No motion yet")).toBeVisible();
+  await expect(details(page).locator('[data-says="No motion yet"]')).toBeVisible();
   await details(page).getByRole("button", { name: "Copy folder path" }).click();
   await expect(page.getByText("Path copied")).toBeVisible();
   expect(await page.evaluate(() => navigator.clipboard.readText())).toMatch(/Line\.kinemate[\\/]modules[\\/]gripper$/);

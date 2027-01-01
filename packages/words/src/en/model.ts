@@ -248,9 +248,7 @@ export const model = {
     // One shot of the camera in the tour.
     shot: "Shot",
     chat: "Chat",
-    // `panel` is one of those names. Fold: to put it away at the side.
-    open: "Open {{panel}}",
-    fold: "Collapse {{panel}}",
+    // Fold: to put it away at the side.
     foldThis: "Collapse panel",
     leftNames: "Left panels",
     rightNames: "Right panels",

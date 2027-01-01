@@ -91,7 +91,7 @@ export function SuggestedTourCard({ suggested }: { suggested: SuggestedTour }) {
             <Button
               variant="quiet"
               size="sm"
-              title={shot.words ? t("tour.suggested.shot", { title: shot.title, words: shot.words }) : t("tour.suggested.playFrom", { title: shot.title })}
+              data-says={shot.words ? t("tour.suggested.shot", { title: shot.title, words: shot.words }) : t("tour.suggested.playFrom", { title: shot.title })}
               aria-label={t("tour.suggested.playFrom", { title: shot.title })}
               className="min-w-0 flex-1 justify-start gap-2 pl-1.5"
               onClick={() => here.play(shots, shot.id, used?.hides)}

@@ -123,7 +123,7 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
                 role="radio"
                 aria-checked={model.id === choice.model}
                 data-checked={model.id === choice.model ? "" : undefined}
-                title={model.about}
+                data-says={model.about}
                 className={cn(itemClass, "w-full text-left")}
                 onClick={() => pick(model.id)}
               >

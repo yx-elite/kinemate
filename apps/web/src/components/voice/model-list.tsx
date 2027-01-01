@@ -6,6 +6,7 @@ import { Check, Download, X } from "lucide-react";
 import type { ReactNode } from "react";
 import { DeleteButton } from "@/components/delete-button";
 import { ProgressBar } from "@/components/progress-bar";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import { OpenAiKeyDialog, ServiceDialog } from "./cloud-dialogs";
@@ -89,9 +90,11 @@ function LocalAction({ model, speech }: { model: SpeechModelState; speech: Speec
           <span className="text-xs text-muted-foreground tabular-nums">{numberText(Math.floor(part * 100) / 100, 0, { style: "percent" })}</span>
           <ProgressBar label={t("voice.model.downloading", { model: model.name })} value={part} />
         </div>
-        <Button variant="quiet" size="icon-sm" aria-label={t("voice.model.cancelNamed", { model: model.name })} title={t("voice.model.cancel")} className="-mr-1.5" onClick={() => act(() => api.delete(path))}>
-          <X />
-        </Button>
+        <Tip label={t("voice.model.cancel")}>
+          <Button variant="quiet" size="icon-sm" aria-label={t("voice.model.cancelNamed", { model: model.name })} className="-mr-1.5" onClick={() => act(() => api.delete(path))}>
+            <X />
+          </Button>
+        </Tip>
       </>
     );
   }

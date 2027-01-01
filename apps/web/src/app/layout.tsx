@@ -7,6 +7,7 @@ import { connection } from "next/server";
 import { FreshOnBack } from "@/components/fresh-on-back";
 import { InLanguage } from "@/components/in-language";
 import { SavedChoices } from "@/components/saved-choices";
+import { Says } from "@/components/says";
 import { ShownTheme } from "@/components/settings/theme-picker";
 import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
@@ -61,6 +62,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
           <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide }} provider={provider?.kind ?? null}>
             <ShownTheme />
             {children}
+            <Says />
           </SavedChoices>
         </InLanguage>
       </body>

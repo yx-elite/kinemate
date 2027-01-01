@@ -76,7 +76,7 @@ export function SelectedPart({
     <DetailsCard aria-label={t("model.part.name")}>
       <PanelHead close={t("model.part.unselect")} onClose={onClear}>
         <Icon aria-hidden className="size-3.5 shrink-0" />
-        <h2 title={found?.node.name} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
+        <h2 data-says={found?.node.name} className={cn(CARD_TITLE, "min-w-0 flex-1 truncate")}>
           {found ? found.node.name : t("model.part.notHere")}
         </h2>
       </PanelHead>
@@ -216,7 +216,7 @@ export function SelectedParts({
       <ScrollArea fade className={cn("min-h-0 flex-initial", !docked && "max-h-60")}>
         <ol className="flex flex-col gap-y-1.5 px-3 pt-0.5 pb-3 leading-4.5 text-foreground">
           {listed.map(({ design, name, count }, at) => (
-            <li key={design} title={name} className="flex gap-2">
+            <li key={design} data-says={name} className="flex gap-2">
               <span className="shrink-0 text-right text-muted-foreground tabular-nums" style={{ width: `${String(listed.length).length}ch` }}>
                 {at + 1}
               </span>

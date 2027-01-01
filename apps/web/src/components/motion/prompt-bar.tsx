@@ -8,6 +8,8 @@ import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import Link from "next/link";
 import { type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNote } from "@/components/error-note";
+import { Tool } from "@/components/model/stage-tools";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { itemClass } from "@/components/ui/dropdown-menu";
 import { Popover, PopoverContent } from "@/components/ui/popover";
@@ -17,7 +19,6 @@ import { useVoice } from "@/components/voice/use-voice";
 import { drawn } from "@/lib/drawn";
 import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
-import { shortcutText, useMac } from "@/lib/shortcuts";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
 import { sayWhyNotSent } from "./answers";
 import { RefBadge } from "./ref-mark";
@@ -233,7 +234,6 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
   const [choosing, setChoosing] = useState(false);
   const still = useReducedMotion();
   const micButton = useRef<HTMLButtonElement>(null);
-  const mac = useMac();
   // What you said goes at the end of what you wrote.
   const voice = useVoice({
     names,
@@ -394,20 +394,22 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
     </ScrollArea>
   );
   const send = (
-    <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} title={t(busy ? "chat.box.stopAgent" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked || text === early} className="relative">
-      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-        <ArrowUp />
-      </motion.span>
-      <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-        <Square fill="currentColor" strokeWidth={0} />
-      </motion.span>
-    </Button>
+    <Tip label={t(busy ? "chat.box.stopAgent" : "chat.box.send")}>
+      <Button type="submit" size="icon-sm" aria-label={t(busy ? "chat.box.stop" : "chat.box.send")} disabled={busy ? stopping : empty || !!blocked || text === early} className="relative">
+        <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
+          <ArrowUp />
+        </motion.span>
+        <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={busy ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
+          <Square fill="currentColor" strokeWidth={0} />
+        </motion.span>
+      </Button>
+    </Tip>
   );
   const mic = voice.on && (
     <>
-      <Button ref={micButton} type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.speak")} title={t("chat.voice.speakKeys", { keys: shortcutText("talk", mac) })} disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick}>
+      <Tool label={t("chat.voice.speak")} shortcut="talk" render={<Button ref={micButton} type="button" variant="quiet" size="icon-sm" disabled={busy || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick} />}>
         <Mic size={16} />
-      </Button>
+      </Tool>
       <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>
         <PopoverContent anchor={micButton} side="top" align="end" sideOffset={8} className="w-auto px-3 py-2 text-[13px] leading-5 whitespace-nowrap">
           <p>
@@ -540,9 +542,11 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
                 </Faded>
                 {wide && onOpen && (
                   <motion.span {...AFTER_WIDE} className="absolute inset-0">
-                    <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.open")} title={t("chat.openWithPast")} onClick={onOpen}>
-                      <MessagesSquare size={16} />
-                    </Button>
+                    <Tip label={t("chat.openWithPast")}>
+                      <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.open")} onClick={onOpen}>
+                        <MessagesSquare size={16} />
+                      </Button>
+                    </Tip>
                   </motion.span>
                 )}
               </span>
@@ -636,9 +640,11 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
       animate={{ opacity: 1, x: 0 }}
       transition={still ? { duration: 0 } : { duration: 0.28, ease: EASE_FLUID }}
     >
-      <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.cancel")} title={t("chat.voice.cancel")} onClick={onCancel}>
-        <X size={16} />
-      </Button>
+      <Tip label={t("chat.voice.cancel")}>
+        <Button type="button" variant="quiet" size="icon-sm" aria-label={t("chat.voice.cancel")} onClick={onCancel}>
+          <X size={16} />
+        </Button>
+      </Tip>
       <span ref={dot} aria-hidden className="size-1.5 shrink-0 rounded-full bg-bad transition-[scale] duration-100 ease-linear" />
       <span className="min-w-8 text-xs text-muted-foreground tabular-nums">
         {Math.floor(seconds / 60)}:{String(seconds % 60).padStart(2, "0")}
@@ -648,9 +654,11 @@ function VoiceStrip({ started, level, onCancel, onDone, className }: { started: 
           <i key={at} style={{ scale: `1 ${LOWEST}` }} className="h-full max-w-[2px] min-w-0.5 flex-1 bg-foreground transition-[scale] duration-100 ease-linear" />
         ))}
       </span>
-      <Button ref={done} type="button" size="icon-sm" aria-label={t("chat.voice.use")} title={t("chat.voice.use")} onClick={onDone}>
-        <Check />
-      </Button>
+      <Tip label={t("chat.voice.use")}>
+        <Button ref={done} type="button" size="icon-sm" aria-label={t("chat.voice.use")} onClick={onDone}>
+          <Check />
+        </Button>
+      </Tip>
     </motion.div>
   );
 }

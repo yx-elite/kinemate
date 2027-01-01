@@ -502,10 +502,10 @@ function Row({
   return (
     <div
       role="listitem"
+      aria-label={row.label}
       aria-level={row.depth + 1}
       aria-posinset={at + 1}
       aria-setsize={count}
-      title={row.label}
       data-row={row.key}
       data-menu={menuOpen || undefined}
       {...press}
@@ -521,7 +521,7 @@ function Row({
       {path !== null ? (
         // The row selects its part. Its arrow is a button of its own, lying over the row's start.
         <>
-          <button type="button" data-name aria-pressed={selected} onClick={(event) => onMany(event) || onSelect(path)} className={shared} style={nameAt(row)}>
+          <button type="button" data-name data-says={row.label} aria-pressed={selected} onClick={(event) => onMany(event) || onSelect(path)} className={shared} style={nameAt(row)}>
             <RowFace row={row} {...face} />
           </button>
           {row.canOpen && (
@@ -532,7 +532,7 @@ function Row({
         </>
       ) : (
         // A row of copies or fasteners stands for no one part, so a click only opens or closes it.
-        <button type="button" aria-expanded={row.open} data-name aria-pressed={selected || undefined} onClick={(event) => onMany(event) || onToggle(event.altKey)} className={shared} style={nameAt(row)}>
+        <button type="button" aria-expanded={row.open} data-name data-says={row.label} aria-pressed={selected || undefined} onClick={(event) => onMany(event) || onToggle(event.altKey)} className={shared} style={nameAt(row)}>
           <span className="absolute grid h-full place-items-center" style={arrowAt(row)}>
             {arrowOf(row)}
           </span>
@@ -573,8 +573,7 @@ function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...fac
   return (
     <div className="pointer-events-auto absolute inset-x-0 overflow-y-clip" style={{ top, height: high }}>
       <div
-        title={row.label}
-        onContextMenu={(event) => {
+          onContextMenu={(event) => {
           event.preventDefault();
           onMenu({ x: event.clientX, y: event.clientY });
         }}
@@ -582,7 +581,7 @@ function StuckRow({ row, high, top, slid, selected, onGo, onShut, onMenu, ...fac
         style={{ ...fillFrom(row), transform: `translateY(${slid}px)` }}
       >
         <Guides depth={row.depth} high={high} />
-        <button type="button" tabIndex={-1} data-chosen={selected || undefined} onClick={onGo} className="tree-hit flex size-full items-center gap-1.5 pr-2 text-left" style={nameAt(row)}>
+        <button type="button" tabIndex={-1} data-says={row.label} data-chosen={selected || undefined} onClick={onGo} className="tree-hit flex size-full items-center gap-1.5 pr-2 text-left" style={nameAt(row)}>
           <RowFace row={row} {...face} />
         </button>
         <button type="button" tabIndex={-1} onClick={(event) => onShut(event.altKey)} className="tree-hit absolute top-0 grid h-full place-items-center" style={arrowAt(row)}>

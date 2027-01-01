@@ -69,8 +69,7 @@ export function SignSlot({ sign, className }: { sign: KinoraSign | undefined; cl
   if (!sign) return <span aria-hidden className={cn("sign", className)} />;
   return (
     <Tip label={signWords(sign)}>
-      {/* An empty title keeps the browser's own tooltip of the row under it away. */}
-      <span role="img" aria-label={signWords(sign)} title="" className={cn("sign", className)}>
+      <span role="img" aria-label={signWords(sign)} className={cn("sign", className)}>
         <Drawn sign={sign} />
       </span>
     </Tip>

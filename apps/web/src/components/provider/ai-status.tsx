@@ -102,7 +102,7 @@ function MenuBody({ status, close }: { status: ProviderStatus | null; close: () 
           {dot && <span aria-hidden className={cn("absolute -right-0.5 -bottom-0.5 box-content size-2 rounded-full border-2 border-popover transition-colors duration-300", DOTS[dot])} />}
         </span>
         <div className="flex min-w-0 flex-col">
-          <p className="truncate text-[13px] leading-5 font-medium text-foreground" title={title}>
+          <p className="truncate text-[13px] leading-5 font-medium text-foreground" data-says={title}>
             {title}
           </p>
           <Swap id={detail} scale={0.97} className="min-w-0 origin-left">

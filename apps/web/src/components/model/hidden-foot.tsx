@@ -58,7 +58,7 @@ export function HiddenFoot({ hiding, fasteners, canEdit, hintsRest, onlyWords, o
         <span className="flex flex-col py-1 leading-tight">
           {drawn("model.hidden.only", {
             part: (
-              <span title={onlyWords} className="truncate font-medium text-foreground">
+              <span data-says={onlyWords} className="truncate font-medium text-foreground">
                 {onlyWords}
               </span>
             ),

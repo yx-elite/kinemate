@@ -17,6 +17,7 @@ import { PickMenu } from "@/components/motion/timeline/step-card";
 import { round } from "@/components/motion/timeline/words";
 import { NumberField } from "@/components/number-field";
 import { Segmented } from "@/components/segmented";
+import { Tip } from "@/components/tip";
 import { Button } from "@/components/ui/button";
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { GLIDE } from "@/lib/glide";
@@ -306,9 +307,11 @@ function MoreFields({ locked, camera, showcase, shot, selected, onChange }: Fiel
           </span>
           <div role="radiogroup" aria-label={t("tour.card.seenFromLabel")} className="grid w-fit grid-cols-3 gap-0.5">
             {sides.map((from, at) => (
-              <button key={SIDES[at]![0]} type="button" role="radio" aria-checked={sameFrom(from, shot.from)} aria-label={t(`tour.sides.${SIDES[at]![0]}`)} title={t(`tour.sides.${SIDES[at]![0]}`)} data-checked={sameFrom(from, shot.from) || undefined} onClick={() => camera.change(shot.id, { from })} className="item grid size-6 place-items-center text-(length:--fs-note) text-muted-foreground">
-                {SIDES[at]![1]}
-              </button>
+              <Tip key={SIDES[at]![0]} label={t(`tour.sides.${SIDES[at]![0]}`)}>
+                <button type="button" role="radio" aria-checked={sameFrom(from, shot.from)} aria-label={t(`tour.sides.${SIDES[at]![0]}`)} data-checked={sameFrom(from, shot.from) || undefined} onClick={() => camera.change(shot.id, { from })} className="item grid size-6 place-items-center text-(length:--fs-note) text-muted-foreground">
+                  {SIDES[at]![1]}
+                </button>
+              </Tip>
             ))}
           </div>
         </div>
