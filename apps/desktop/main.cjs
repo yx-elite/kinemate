@@ -7,6 +7,7 @@ const path = require("node:path");
 const { setTimeout: sleep } = require("node:timers/promises");
 const { bundle } = require("./app-files.cjs");
 const { followFields } = require("./field-menu.cjs");
+const { loadOnce } = require("./first-load.cjs");
 const { t, useLanguage } = require("./language.cjs");
 const { closeWindows, followLastSaves } = require("./last-saves.cjs");
 const { openStart } = require("./start.cjs");
@@ -34,6 +35,8 @@ let stopping = false;
 // The app's own window has taken over from the start screen.
 let opened = false;
 let quitting = false;
+// Stops the first load of the geometry code, while it goes on.
+let stopFirstLoad = async () => {};
 // You opened Kinemate again while it was still quitting.
 let openAgain = false;
 // Quits, installs the version that waits and opens it. False when none waits.
@@ -235,6 +238,7 @@ async function open(launched) {
     opened = true;
     clearTimeout(slow);
     updates.look();
+    if (!stopping) stopFirstLoad = loadOnce(python);
   } catch (error) {
     // You closed the start screen, or quit, while Kinemate started.
     if (quitting || hasEnded(child)) return;
@@ -248,8 +252,11 @@ let down;
 let isDown = false;
 function goDown() {
   stopping = true;
+  // Whatever goes wrong with the load, Kinemate still quits and installs its update.
+  const loadGone = stopFirstLoad().catch(() => {});
   down ??= closeWindows()
     .finally(() => stopHelper(helper))
+    .finally(() => loadGone)
     .finally(() => (isDown = true));
   return down;
 }

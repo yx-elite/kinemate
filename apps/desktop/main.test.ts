@@ -4,7 +4,7 @@ import { setTimeout as sleep } from "node:timers/promises";
 import { afterEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { uiColors } from "../../packages/design/src/tokens.ts";
 import { AppSettings } from "../../packages/schema/src/index.ts";
-import { openApp } from "./test/stand-in-electron.ts";
+import { answers, openApp } from "./test/stand-in-electron.ts";
 
 // A test starts a real program as the helper, which takes a moment on a slow computer.
 vi.setConfig({ testTimeout: 30_000 });
@@ -16,11 +16,6 @@ afterEach(() => {
   Object.defineProperty(process, "platform", { value: SYSTEM });
 });
 
-/** A helper that answers, and takes `ms` to quit when the app asks it to. */
-const answers = (ms = 0) => `
-  require("node:http").createServer((_, answer) => answer.end("ok")).listen(process.env.PORT, "127.0.0.1");
-  process.on("message", () => setTimeout(() => process.exit(0), ${ms}));
-`;
 /** A helper that never gets ready. */
 const SILENT = "setInterval(() => {}, 1000);";
 
