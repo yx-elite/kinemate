@@ -23,7 +23,11 @@ export const motion = {
     ground: "the ground",
     away: "away",
   },
+  // A cycle nobody named yet, by its place among the cycles of the module.
+  cycleNumber: "Cycle {{number}}",
   problems: {
+    // What is wrong in one of several cycles: `cycle` is its name, and `problem` one of the sentences below.
+    inCycle: "{{cycle}}: {{problem}}",
     nameTwice: 'The name "{{name}}" is used twice.',
     nameKept: 'The name "{{name}}" is reserved for a place of carried items. Choose another name.',
     // "Held" and "rides on": a carried thing, such as a pallet, lies on a belt or another moving part.

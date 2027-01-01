@@ -378,10 +378,10 @@ export function createBuilders({
     savePlacement: (module: ModuleRef, window: string, file: PlacementFile, madeOn?: string) => inOrder(module, async (entry) => savePlacement((await buildingIn(entry, module, window)).held, file, madeOn)),
 
     /** Makes changes to the module's motion.json, for the window that builds, and gives the saved file. `madeOn` is the motion they were made on (`motionStamp`). */
-    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, madeOn)),
+    changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], madeOn: string) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, { madeOn })),
 
     /** Accepts everything proposal `id` found as the module's motion.json, for the window that builds, and gives the saved file. `madeOn` as for `changeMotion`. */
-    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, madeOn)),
+    acceptProposal: (module: ModuleRef, window: string, id: string, madeOn: string) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, { madeOn })),
 
     /** Deletes version `id`, for the window that builds. */
     deleteVersion: (module: ModuleRef, window: string, id: string) => inOrder(module, async (entry) => deleteVersion((await buildingIn(entry, module, window)).held, id)),

@@ -278,6 +278,13 @@ export class MotionChangedError extends KinemateError {
   }
 }
 
+/** Someone deleted the cycle that is looked at or changed. Nothing was saved. */
+export class CycleNotFoundError extends KinemateError {
+  constructor() {
+    super("CYCLE_NOT_FOUND", say("errors.cycleNotFound"));
+  }
+}
+
 /** A change to the motion before any was accepted, or one that doesn't fit, such as a loop. Nothing was saved. */
 export class MotionChangeError extends KinemateError {
   constructor(problem: Said) {

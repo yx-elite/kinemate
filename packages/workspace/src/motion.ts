@@ -1,67 +1,77 @@
-import { applyChanges, EMPTY_MOTION, type MotionChange, MotionFile, mergeProposal, motionStamp, ProposalFile, problemsOf } from "@kinemate/schema";
+import { applyChanges, cycleOf, EMPTY_MOTION, mainCycle, type MotionChange, type MotionFile, mergeProposal, motionStamp, ProposalFile, problemsOf, putCycle, SavedMotion } from "@kinemate/schema";
 import { asIs } from "@kinemate/words";
-import { ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
+import { CycleNotFoundError, ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { formatJson } from "./fs/write-json-safely.ts";
-import { type HeldLock, writeAsBuilder, writeTextAsBuilder } from "./lock/lock.ts";
+import { type HeldLock, writeTextAsBuilder } from "./lock/lock.ts";
 import { motionIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { pastProposals } from "./proposals.ts";
 
-/** A module's motion.json, or null before a proposal was accepted. Anyone can read it. */
-export function readMotion(root: string, moduleId: string): Promise<MotionFile | null> {
-  return motionIn(modulePaths(root, moduleId));
-}
+/** A module's whole motion.json, with every cycle, or null before a proposal was accepted. Anyone can read it. */
+export const readCycles = (root: string, moduleId: string): Promise<SavedMotion | null> => motionIn(modulePaths(root, moduleId));
 
-/** Saves the module's motion.json, for its builder. Fails with `LockLostError` when someone took over, and then nothing is written. */
-export async function saveMotion(held: HeldLock, file: MotionFile): Promise<void> {
-  await settle(held);
-  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).motion, MotionFile, file);
+/** The motion of one of a module's cycles, or of its main one without `cycle`. Null before a proposal was accepted. Fails with `CycleNotFoundError`. */
+export const readMotion = async (root: string, moduleId: string, cycle?: string): Promise<MotionFile | null> => cycleIn(await readCycles(root, moduleId), cycle);
+
+/** Cycle `id` of a motion.json. Without a file there is only the one cycle a module starts with, and it has nothing yet. */
+function cycleIn(saved: SavedMotion | null, id: string | undefined): MotionFile | null {
+  if (id === undefined) return mainCycle(saved);
+  const motion = cycleOf(saved ?? EMPTY_MOTION, id);
+  if (!motion) throw new CycleNotFoundError();
+  return saved && motion;
 }
 
 /**
- * The module's motion.json for a change made on the motion `madeOn` (`motionStamp`). Fails with
- * `MotionChangedError` when the file changed since, such as in another window. Without `madeOn`,
- * the change is made on the file as it is, as Kinora's are.
+ * Changes one cycle of the module's motion.json, for its builder: `change` gets the motion of `cycle` and hands back
+ * what to save, and the other cycles stay as they are. Gives that cycle as it was saved. Every change of a motion goes
+ * through here, and a restore, an update to a newer STEP file and a switch back to a checkpoint write the whole file (`switchTo`).
+ * Fails with `LockLostError` when someone took over, with `CycleNotFoundError`, with `MotionChangeError` when the
+ * result doesn't fit together, also in another cycle, which needs the same belts and groups, and with `MotionChangedError`
+ * when the cycle changed since `madeOn` (`motionStamp`), such as in another window. Then nothing is written.
+ * Without `madeOn`, the change is made on the file as it is, as Kinora's are.
  */
-async function motionToChange(held: HeldLock, madeOn: string | undefined): Promise<MotionFile | null> {
-  const motion = await readMotion(held.root, held.moduleId);
+async function changeCycle(held: HeldLock, { cycle, madeOn }: MadeOn, change: (motion: MotionFile | null) => MotionFile): Promise<MotionFile> {
+  const saved = await readCycles(held.root, held.moduleId);
+  const motion = cycleIn(saved, cycle);
   if (madeOn !== undefined && motionStamp(motion) !== madeOn) throw new MotionChangedError();
-  return motion;
+  const checked = SavedMotion.safeParse(putCycle(saved, cycle, change(motion)));
+  if (!checked.success) throw new MotionChangeError(problemsOf(checked.error));
+  await settle(held);
+  await writeTextAsBuilder(held, modulePaths(held.root, held.moduleId).motion, SavedMotion, formatJson(checked.data));
+  return cycleIn(checked.data, cycle)!;
 }
 
+/** The cycle a change is for, the main one without `cycle`, and the motion its page showed (`motionStamp`). */
+export type MadeOn = { cycle?: string; madeOn?: string };
+
+/** Saves `motion` as one cycle of the module, for its builder (see `changeCycle`). */
+export const saveMotion = (held: HeldLock, motion: MotionFile, on: MadeOn = {}): Promise<MotionFile> => changeCycle(held, on, () => motion);
+
 /**
- * Accepts everything proposal `id` found: its belts, groups and stations, and its cycle, saved as
+ * Accepts everything proposal `id` found: its belts, groups and stations, and its cycle, saved in
  * the module's motion.json (`mergeProposal`). Steps it left as they were stay yours, and approved
- * steps hold. Gives the saved file. Fails with `ModuleSwitchedError` when it is no draft any more: it may name
- * parts of another STEP file.
+ * steps hold. Gives the saved motion. Fails with `ModuleSwitchedError` when it is no draft any more: it may name
+ * parts of another STEP file. Fails as `changeCycle` does too.
  */
-export async function acceptProposal(held: HeldLock, id: string, madeOn?: string): Promise<MotionFile> {
+export async function acceptProposal(held: HeldLock, id: string, on: MadeOn = {}): Promise<MotionFile> {
   const found = await readJson(modulePaths(held.root, held.moduleId).proposal(id).file, ProposalFile);
   if (!found) throw new ProposalNotFoundError(id);
   if ((await pastProposals(held.root, held.moduleId))({ ...found, id })) throw new ModuleSwitchedError();
-  const motion = mergeProposal(await motionToChange(held, madeOn), id, found.proposal);
-  await saveMotion(held, motion);
-  return motion;
+  return changeCycle(held, on, (motion) => mergeProposal(motion, id, found.proposal));
 }
 
 /**
- * Makes `changes` to the module's motion.json, yours or Kinora's, in one write, and gives the saved
- * file. Before there is one, the changes start from nothing: steps taken one by one from Kinora's
+ * Makes `changes` to one cycle of the module, yours or Kinora's, in one write, and gives the saved
+ * motion. Before there is one, the changes start from nothing: steps taken one by one from Kinora's
  * first draft. Refuses them, saving nothing, when the result doesn't fit together, such as steps
- * that wait in a loop, or when they were made on an older copy of the file (`madeOn`).
+ * that wait in a loop (see `changeCycle`).
  */
-export async function changeMotion(held: HeldLock, changes: readonly MotionChange[], madeOn?: string): Promise<MotionFile> {
-  const motion = (await motionToChange(held, madeOn)) ?? EMPTY_MOTION;
-  let changed: unknown;
-  try {
-    changed = applyChanges(motion, changes);
-  } catch (failure) {
-    throw new MotionChangeError(asIs((failure as Error).message));
-  }
-  const checked = MotionFile.safeParse(changed);
-  if (!checked.success) throw new MotionChangeError(problemsOf(checked.error));
-  await settle(held);
-  await writeTextAsBuilder(held, modulePaths(held.root, held.moduleId).motion, MotionFile, formatJson(checked.data));
-  return checked.data;
-}
+export const changeMotion = (held: HeldLock, changes: readonly MotionChange[], on: MadeOn = {}): Promise<MotionFile> =>
+  changeCycle(held, on, (motion) => {
+    try {
+      return applyChanges(motion ?? EMPTY_MOTION, changes);
+    } catch (failure) {
+      throw new MotionChangeError(asIs((failure as Error).message));
+    }
+  });

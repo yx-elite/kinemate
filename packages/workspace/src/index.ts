@@ -28,7 +28,7 @@ export { watchLock, type LockWatch } from "./lock/watch-lock.ts";
 export { type JobWatch, startJobBeat, watchJobs } from "./job-file.ts";
 export { openWorkspace, openWorkspaceById } from "./open-workspace.ts";
 export { localDataFolder, localPaths, localQuestionsFolder, modulePaths } from "./paths.ts";
-export { acceptProposal, changeMotion, readMotion } from "./motion.ts";
+export { acceptProposal, changeMotion, type MadeOn, readCycles, readMotion } from "./motion.ts";
 export { readPlacement, savePlacement } from "./placement.ts";
 export { type Machine, readMachine, switchMark } from "./machine.ts";
 export { listProposals, readNewestProposal, saveProposal } from "./proposals.ts";

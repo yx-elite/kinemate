@@ -2,7 +2,7 @@ import { randomUUID } from "node:crypto";
 import { mkdir, rename, rm } from "node:fs/promises";
 import path from "node:path";
 import { isDeepStrictEqual } from "node:util";
-import { type BrokenVersion, LookFile, MotionFile, NoteFile, OldLookFile, PlacementFile, type RestoreResult, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
+import { type BrokenVersion, LookFile, NoteFile, OldLookFile, PlacementFile, type RestoreResult, SavedMotion, type SaveResult, type Version, VersionFile, type VersionList } from "@kinemate/schema";
 import { NoSourceRevisionError, RevisionNotFoundError, VersionNotFoundError } from "./errors.ts";
 import { makeModuleFolder } from "./fs/create-new.ts";
 import { exists } from "./fs/exists.ts";
@@ -81,7 +81,7 @@ export async function versionLike(paths: ModulePaths, versions: Version[], revis
     try {
       const [motionText, lookText, placementText] = await Promise.all([readTextOrNull(files.motion), readTextOrNull(files.look), readTextOrNull(files.placement)]);
       if (motionText === expected.motion && lookText === expected.look && placementText === expected.placement) return true;
-      const motion = motionText === null ? null : motionText === expected.motion ? machine.motion : parseJsonText(files.motion, MotionFile, motionText);
+      const motion = motionText === null ? null : motionText === expected.motion ? machine.motion : parseJsonText(files.motion, SavedMotion, motionText);
       const look = lookText === null ? ({ format: 1 } as const) : lookText === expected.look ? machine.look : parseJsonText(files.look, LookFile, lookText);
       let placement: Machine["placement"];
       if (placementText === expected.placement) placement = machine.placement;
@@ -119,7 +119,7 @@ export async function restoreVersion(held: HeldLock, id: string): Promise<Restor
   const restored = await findVersion(held.root, held.moduleId, id);
   // One a newer Kinemate saved would come back without what is new in it.
   const kept = paths.version(id);
-  await Promise.all([assertNotNewer(kept.file, VersionFile), assertNotNewer(kept.motion, MotionFile), assertNotNewer(kept.look, LookFile), assertNotNewer(kept.placement, PlacementFile)]);
+  await Promise.all([assertNotNewer(kept.file, VersionFile), assertNotNewer(kept.motion, SavedMotion), assertNotNewer(kept.look, LookFile), assertNotNewer(kept.placement, PlacementFile)]);
   if (!(await exists(paths.revision(restored.revision).file))) throw new RevisionNotFoundError();
   const before = await saveVersion(held, `Before restoring ${id}`);
   // The proposals so far belong to the work from before, so none of them plays over the motion that is back.

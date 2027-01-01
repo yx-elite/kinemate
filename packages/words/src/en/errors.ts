@@ -47,6 +47,7 @@ export const errors = {
   versionNotFound: "There is no version {{version}}. Someone may have deleted it already.",
   proposalNotFound: "Proposal {{proposal}} was not found. Run Detect motion again.",
   motionChanged: "The motion was changed in another window, so your change was not saved. The current motion is shown.",
+  cycleNotFound: "This cycle is not in this module any more. Nothing was saved.",
   chatNotFound: "This chat isn't on this computer. Chats stay on the computer that ran them.",
   checkpointGone: "What Kinemate kept of the machine at this message is missing or damaged. Nothing changed.",
   sampleNotFound: "This sample is no longer offered. Restart Kinemate and try again.",

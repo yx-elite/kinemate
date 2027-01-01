@@ -4,9 +4,9 @@ import { z } from "zod";
 import { ChatHead, ProposalFile, UsageLine } from "./ai-run.ts";
 import { JobFile, ModelFile, PartsFile, TreeFile } from "./cache.ts";
 import { HeartbeatFile, LockFile } from "./lock.ts";
+import { SavedMotion } from "./cycles.ts";
 import { LookFile } from "./look.ts";
 import { ModuleFile } from "./module.ts";
-import { MotionFile } from "./motion.ts";
 import { PlacementFile } from "./placement.ts";
 import { RevisionFile } from "./revision.ts";
 import { AppSettings } from "./settings.ts";
@@ -18,7 +18,7 @@ import { WorkspaceFile } from "./workspace.ts";
 // never change while its `format` stays. See "Raise a format" in docs/workspace-files.md.
 
 /** The files of a workspace. Teammates read them, each with the Kinemate on their own computer. */
-export const TEAM_FILES = { WorkspaceFile, ModuleFile, LockFile, HeartbeatFile, RevisionFile, VersionFile, NoteFile, CurrentFile, HistoryFile, MotionFile, LookFile, PlacementFile, ProposalFile, TreeFile, PartsFile, ModelFile, JobFile };
+export const TEAM_FILES = { WorkspaceFile, ModuleFile, LockFile, HeartbeatFile, RevisionFile, VersionFile, NoteFile, CurrentFile, HistoryFile, MotionFile: SavedMotion, LookFile, PlacementFile, ProposalFile, TreeFile, PartsFile, ModelFile, JobFile };
 
 /** The files next to settings.json. Only this computer reads them. */
 export const OWN_FILES = { AppSettings, ChatHead, UsageLine };
@@ -28,14 +28,15 @@ export const SHAPES_FOLDER = path.join(import.meta.dirname, "..", "shapes");
 
 type Node = Record<string, unknown>;
 
-/** The shape a file is saved in. A `z.preprocess` first puts an older file into that shape. */
-const savedAs = (shape: z.ZodType) => (shape instanceof z.ZodPipe ? (shape.out as z.ZodObject) : (shape as z.ZodObject));
-
-/** The `format` a shape writes, or undefined for one that has none. */
-export function formatOf(shape: unknown): number | undefined {
-  const saved = shape instanceof z.ZodType ? savedAs(shape) : undefined;
+/**
+ * The shapes a file is saved in, by their `format`: none for a shape that has none, and one for each format a file is
+ * still written in, such as motion.json with one cycle and with several. A `z.preprocess` first puts an older file into its shape.
+ */
+export function formatsOf(shape: unknown): Map<number, z.ZodObject> {
+  if (shape instanceof z.ZodDiscriminatedUnion && shape.def.discriminator === "format") return new Map(shape.options.flatMap((option) => [...formatsOf(option)]));
+  const saved = shape instanceof z.ZodPipe ? shape.out : shape;
   const format = saved instanceof z.ZodObject ? (saved.shape.format as unknown) : undefined;
-  return format instanceof z.ZodLiteral && typeof format.value === "number" ? format.value : undefined;
+  return new Map(format instanceof z.ZodLiteral && typeof format.value === "number" ? [[format.value, saved as z.ZodObject]] : []);
 }
 
 /**
@@ -45,10 +46,12 @@ export function formatOf(shape: unknown): number | undefined {
  */
 export function savedShapes(): Record<string, { own: boolean; shape: Node }> {
   const each = (files: Record<string, z.ZodType>, own: boolean) =>
-    Object.entries(files).map(([name, file]) => {
-      const shape = z.toJSONSchema(savedAs(file), { io: own ? "input" : "output", override: ({ jsonSchema }) => void delete jsonSchema.default });
-      return [`${name}.format-${formatOf(file)}.json`, { own, shape: shape as Node }] as const;
-    });
+    Object.entries(files).flatMap(([name, file]) =>
+      [...formatsOf(file)].map(([format, saved]) => {
+        const shape = z.toJSONSchema(saved, { io: own ? "input" : "output", override: ({ jsonSchema }) => void delete jsonSchema.default });
+        return [`${name}.format-${format}.json`, { own, shape: shape as Node }] as const;
+      }),
+    );
   return Object.fromEntries([...each(TEAM_FILES, false), ...each(OWN_FILES, true)]);
 }
 

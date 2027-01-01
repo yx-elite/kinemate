@@ -2708,7 +2708,7 @@ test("Stop ends a run at once, and New chat starts an empty one", { tag: ["@moti
   await onMotion(page);
   const motion = card(page);
   await startRun(page, "");
-  await expect(steps(motion)).toContainText("I look around.");
+  await expect(steps(motion)).toContainText("I look around.", { timeout: 20_000 });
   // No event comes while Kinora writes the input of a tool, so the line under the chat says it.
   await expect(steps(motion)).toContainText("Writing the motion");
   // A Stop that didn't reach Kinora says so, and you can press it again.

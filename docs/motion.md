@@ -2,7 +2,7 @@
 
 A module's motion lives in one file, `motion.json` (the `MotionFile` shape in
 `packages/schema/src/motion.ts`). The timeline, the player, the cycle time and Kinora all read it.
-Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
+Only the module's builder writes it (`changeCycle` in `@kinemate/workspace`).
 
 ## Where it comes from
 
@@ -10,6 +10,37 @@ Only the module's builder writes it (`saveMotion` in `@kinemate/workspace`).
 cycle. `mergeProposal`, with nothing saved yet, turns it into the first `motion.json`. Every step
 starts as Kinora's (`by: "kinora"`), with its reason and its time marked as a guess, and moves with
 the `smooth` profile.
+
+## Several cycles
+
+Many machines run more than one cycle, such as Normal, Reject and Cleaning. The belts, groups and stations are
+the machine, so all cycles share them. Each cycle has its own `steps`, `target` and name, and the proposal its steps came from:
+
+```json
+{ "format": 2, "belts": [], "groups": [], "stations": [],
+  "cycles": [{ "id": "c1", "name": "Normal", "steps": [], "target": 12 }, { "id": "c2", "name": "Reject", "steps": [] }] }
+```
+
+- **The first cycle is the main one.** It shows wherever nobody picked one. A cycle without a name shows as
+  "Cycle 1", by its place.
+- **The `id` names a cycle as long as it is there.** It stays when the cycle gets another name or place, and is
+  never used again.
+- **A module with one cycle stays in format 1**, with its `steps` at the top of the file, so Kinemate 0.1.0 still opens it.
+
+**The code works on one cycle.** The timeline, the player, the checks and Kinora get a `MotionFile`: one cycle with what
+moves in it. Two functions in `packages/schema/src/cycles.ts` are the only ones that know how the cycles lie in the file:
+`cycleOf` takes one out, and `putCycle` puts it back and leaves the others alone.
+
+**One place writes a changed cycle:** `changeCycle` in `packages/workspace/src/motion.ts`. It reads the file, changes the
+one cycle, puts it back, checks all of them and writes the file once. So a change of Reject can't lose Normal. A change that
+takes away a belt or a group another cycle still uses is refused, and nothing is written. A save, a restore, an update and a
+rewind never take a cycle out: they copy or carry the whole file.
+
+Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
+
+Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`
+in `apps/web`, which tries every route of the helper, and `rewind.test.ts` for Kinora's changes. After each change the other
+cycles must be the same to the byte.
 
 ## Steps
 
@@ -229,6 +260,9 @@ The change `{ "change": "toCheck", "toCheck": [...] }` puts the questions that a
 undo brings one back. A question goes away by itself when Kinora's next proposal, taken whole, no
 longer has the thing it is about. A later update gives its parts their new names, and asks the same
 question anew only when something changed again.
+
+With several cycles, a question about what moves, such as a new travel, is asked once for all of them. Where a slide or
+turn must stop is about the steps, so each cycle asks for itself (`askReach`) and keeps the question in its own `toCheck`.
 
 ## Approving steps
 

@@ -1,7 +1,7 @@
 import { createHash } from "node:crypto";
 import path from "node:path";
-import { SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, styledBy, toursOf, VIDEO_ENDING } from "@kinemate/schema";
-import { filmPlayback, leavesNothing, pathsIn, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
+import { mainCycle, SHARE_ENDING, type SharedFile, type SharePreview, type ShareRequest, styledBy, toursOf, VIDEO_ENDING } from "@kinemate/schema";
+import { filmPlayback, leavesNothing, type MachineToShare, pathsIn, previewPlayback, shareMachine, sizeOf } from "@kinemate/share";
 import { assertKnown, type ModelFileName, moduleFilesStamp, NothingToShareError, openMachine, saveExport } from "@kinemate/workspace";
 import type { ModuleRef } from "./module-ref";
 
@@ -11,7 +11,7 @@ const PLAYER = path.join(process.cwd(), ".share-player");
 type Opened = {
   model: Uint8Array;
   revision: string;
-  machine: Omit<Awaited<ReturnType<typeof openMachine>>, "model" | "revision">;
+  machine: MachineToShare;
   paths: () => Promise<readonly string[]>;
 };
 type CachedOpen = { stamp: string; opened: Promise<Opened>; timer?: ReturnType<typeof setTimeout> };
@@ -67,7 +67,8 @@ async function open({ root, moduleId }: ModuleRef, version: string | null, file:
     return {
       model,
       revision,
-      machine,
+      // A file shows one cycle, the main one.
+      machine: { ...machine, machine: { ...machine.machine, motion: mainCycle(machine.machine.motion) } },
       paths: () => (cachedPaths ??= pathsIn(model)),
     };
   });

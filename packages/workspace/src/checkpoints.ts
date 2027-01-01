@@ -3,7 +3,7 @@ import { copyFile, link, mkdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { gunzip, gzip } from "node:zlib";
-import { type Checkpoint, LookFile, MotionFile, PlacementFile, ProposalFile } from "@kinemate/schema";
+import { cyclesOf, type Checkpoint, LookFile, PlacementFile, ProposalFile, SavedMotion } from "@kinemate/schema";
 import { chatFiles } from "./chats.ts";
 import { CheckpointGoneError, NoSourceRevisionError } from "./errors.ts";
 import { exists } from "./fs/exists.ts";
@@ -46,7 +46,7 @@ export async function checkpointNow(root: string, moduleId: string): Promise<Nam
     return hash;
   };
   const { motion, look, placement } = machine;
-  const draft = newest && !newest.past && newest.id !== motion?.fromProposal ? (newest.copyOf ?? newest.id) : undefined;
+  const draft = newest && !newest.past && !cyclesOf(motion).some(({ fromProposal }) => fromProposal === newest.id) ? (newest.copyOf ?? newest.id) : undefined;
   return { machine, point: { revision, ...(motion && { motion: named(motion) }), look: named(look), placement: named(placement), ...(draft && { draft }) }, texts };
 }
 
@@ -76,7 +76,7 @@ export async function readCheckpoint(chat: ChatRef, { motion, look, placement }:
     if (text === undefined) throw new CheckpointGoneError();
     return parseJsonText(file, schema, text);
   };
-  const [was, seen, stood] = await Promise.all([motion ? read(motion, MotionFile) : null, read(look, LookFile), read(placement, PlacementFile)]);
+  const [was, seen, stood] = await Promise.all([motion ? read(motion, SavedMotion) : null, read(look, LookFile), read(placement, PlacementFile)]);
   return { motion: was, look: seen, placement: stood };
 }
 

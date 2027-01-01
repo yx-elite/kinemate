@@ -1,4 +1,4 @@
-import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type LookFile, type Materials, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type LookFile, mainCycle, type Materials, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { dot, type Move, movedPoint, type Point, turned } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { changeCounts, changeLines, partChanges } from "./change-lines.ts";
@@ -18,7 +18,7 @@ export type KeptWork = ChangedParts & { machine: Machine; questions: UpdateQuest
  */
 export function keepWork(revisions: Revisions, { motion, look, placement }: Machine, answers: UpdateAnswers = {}): KeptWork {
   const kept = keepMotion(revisions, motion ?? EMPTY_MOTION, answers);
-  const lookNow = keepLook(revisions, kept, look, motion?.steps ?? []);
+  const lookNow = keepLook(revisions, kept, look, mainCycle(motion)?.steps ?? []);
   return {
     machine: { motion: motion && kept.motion, look: lookNow, placement: placed(placement, revisions.up, kept) },
     questions: kept.questions,

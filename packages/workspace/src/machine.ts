@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { isDeepStrictEqual } from "node:util";
-import { CurrentFile, LookFile, MotionFile, OldLookFile, PlacementFile } from "@kinemate/schema";
+import { asCurrentFile, type Current, CurrentFile, LookFile, OldLookFile, PlacementFile, SavedMotion } from "@kinemate/schema";
 import { ModuleSwitchedError, StillChangingError } from "./errors.ts";
 import { readJson, readUnlessBroken } from "./fs/read-json.ts";
 import { writeJsonSafely } from "./fs/write-json-safely.ts";
@@ -10,8 +10,8 @@ import { type machineFiles, type ModulePaths, modulePaths } from "./paths.ts";
 /** The files that say how a module moves, looks and stands: the module's own, or a version's copies, which have no `current`. */
 export type MachineFiles = ReturnType<typeof machineFiles> & Partial<Pick<ModulePaths, "current">>;
 
-/** How a module moves, looks and stands. `motion` is null before a proposal was accepted. */
-export type Machine = { motion: MotionFile | null; look: LookFile; placement: PlacementFile };
+/** How a module moves, looks and stands. `motion` is the whole motion.json, with every cycle, or null before a proposal was accepted. */
+export type Machine = { motion: SavedMotion | null; look: LookFile; placement: PlacementFile };
 
 /** What nobody has chosen yet: no look.json, or no placement.json. */
 const NOTHING_CHOSEN = { format: 1 } as const;
@@ -23,7 +23,7 @@ const currentOf = async ({ current }: MachineFiles) => (current === undefined ? 
 
 /** Reads each part of a machine from its own file. */
 const OWN: { [K in keyof Machine]: (files: MachineFiles) => Promise<Machine[K]> } = {
-  motion: async (files) => (await readJson(files.motion, MotionFile)) ?? null,
+  motion: async (files) => (await readJson(files.motion, SavedMotion)) ?? null,
   look: async (files) => (await readJson(files.look, LookFile)) ?? NOTHING_CHOSEN,
   placement: async (files) => {
     const file = await readJson(files.placement, PlacementFile);
@@ -39,7 +39,7 @@ const partOf = <K extends keyof Machine>(part: K) => async (files: MachineFiles)
   return machine ? machine[part] : OWN[part](files);
 };
 
-/** The motion in `files`, or null before a proposal was accepted. */
+/** The whole motion in `files`, with every cycle, or null before a proposal was accepted. */
 export const motionIn = partOf("motion");
 
 /** The look in `files`, or nothing chosen when there is no look.json. */
@@ -73,7 +73,7 @@ export async function readMachine(files: MachineFiles): Promise<Machine> {
 export async function writeMachineCopy(files: MachineFiles, { motion, look, placement }: Machine): Promise<void> {
   const options = { makeFolder: false };
   await Promise.all([
-    motion ? writeJsonSafely(files.motion, MotionFile, motion, options) : undefined,
+    motion ? writeJsonSafely(files.motion, SavedMotion, motion, options) : undefined,
     writeJsonSafely(files.look, LookFile, look, options),
     writeJsonSafely(files.placement, PlacementFile, placement, options),
   ]);
@@ -88,8 +88,8 @@ export const newMark = (): string => randomUUID();
  * everyone reads the new ones. Then each goes into its own file (`settle`). Fails with `LockLostError`
  * when someone took over before that write.
  */
-export async function switchTo(held: HeldLock, current: Omit<CurrentFile, "format">): Promise<void> {
-  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, { format: 1, ...current });
+export async function switchTo(held: HeldLock, current: Current): Promise<void> {
+  await writeAsBuilder(held, modulePaths(held.root, held.moduleId).current, CurrentFile, asCurrentFile(current));
   // The switch is done. What stops this one, such as a full disk or a takeover, is left to the next write.
   await settle(held).catch(() => undefined);
 }
@@ -105,11 +105,11 @@ export async function settle(held: HeldLock): Promise<void> {
   const current = await readCurrent(paths);
   if (!current?.machine) return;
   const { machine, ...settled } = current;
-  if (machine.motion) await writeAsBuilder(held, paths.motion, MotionFile, machine.motion);
-  else await removeAsBuilder(held, paths.motion, MotionFile);
+  if (machine.motion) await writeAsBuilder(held, paths.motion, SavedMotion, machine.motion);
+  else await removeAsBuilder(held, paths.motion, SavedMotion);
   await writeAsBuilder(held, paths.look, LookFile, machine.look);
   await writeAsBuilder(held, paths.placement, PlacementFile, machine.placement);
-  await writeAsBuilder(held, paths.current, CurrentFile, settled);
+  await writeAsBuilder(held, paths.current, CurrentFile, asCurrentFile(settled));
 }
 
 /** The mark of the module's last restore or update, or "" before the first one. What a page saves goes with the mark it was shown with (see `settleFor`). */

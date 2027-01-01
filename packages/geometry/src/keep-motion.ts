@@ -1,4 +1,4 @@
-import { AT_STATION, type Belt, boxMiddle, type DrawnBox, editStep, type Group, type MotionFile, type MotionStep, newPaths, type Part, type PartsMatch, pinLoops, startOfCycle, type Station, turnsRound, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { AT_STATION, type Belt, boxMiddle, cycleOf, cyclesOf, type DrawnBox, editStep, FIRST_CYCLE, type Group, type MotionFile, type MotionStep, newPaths, type Part, type PartsMatch, pinLoops, putCycle, type SavedMotion, startOfCycle, type Station, turnsRound, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { after, jointMove, type Move, type Point, shift, STILL, turned, undo } from "@kinemate/schema/moves";
 import { askReach } from "./ask-reach.ts";
 import { namesFor, type Say, sayer } from "./keep-names.ts";
@@ -13,7 +13,7 @@ export type Revisions = { match: PartsMatch; before: PartList; after: PartList; 
 
 /** The motion on the parts of the newer revision, and what the rest of the work needs to follow it. */
 export type KeptMotion = {
-  motion: MotionFile;
+  motion: SavedMotion;
   questions: UpdateQuestion[];
   /** The match, with an answer for what it was unsure of, and where it finds an old path. */
   match: PartsMatch;
@@ -413,8 +413,13 @@ function nobodys(path: string, newer: PartIndex): string {
  * Puts a motion on the parts of a newer revision. What moves keeps its id, its steps and its numbers;
  * its parts get their new names, and its axes, pivots, pins and belt tops go where its parts went. Only
  * what no list of parts can tell becomes a question, and has the suggested answer until there is one.
+ * Several cycles share what moves, so a question about that is asked once and its answer counts in all of
+ * them. Where a slide or turn must stop is asked for each cycle by itself: each has its own steps.
  */
-export function keepMotion(revisions: Revisions, motion: MotionFile, answers: UpdateAnswers): KeptMotion {
+export function keepMotion(revisions: Revisions, saved: SavedMotion, answers: UpdateAnswers): KeptMotion {
+  const cycles = cyclesOf(saved).map(({ id }) => ({ id, was: cycleOf(saved, id)! }));
+  // What moves with the steps of every cycle: an answer about what moves changes the steps of them all.
+  const motion: MotionFile = { ...cycles[0]!.was, steps: cycles.flatMap(({ was }) => was.steps) };
   const asking = questioner(answers);
   const { ask, questions, open } = asking;
   const facts = factsOf(revisions, motion);
@@ -477,19 +482,33 @@ export function keepMotion(revisions: Revisions, motion: MotionFile, answers: Up
     const parts = [...say(new Map(seeThrough.parts.map((path) => [path, true]))).keys()];
     return { ...rest, ...(parts.length > 0 && { seeThrough: { ...seeThrough, parts } }) };
   };
-  const now: MotionFile = { ...motion, belts, groups, stations, steps: steps.map(seen) };
-  const reached = askReach({ was: { motion, list: revisions.before }, now: { motion: now, list: revisions.after }, went: (id) => (given.has(id) ? undefined : things.has(id) ? drawn(id) : machineWent), isElsewhere: (id) => [...stays.keys()].some((thing) => thing === id || ridesOn(id, thing)) }, ask);
+  let first = 0;
+  const reached = cycles.map(({ id: cycle, was }) => {
+    const now: MotionFile = { ...was, belts, groups, stations, steps: steps.slice(first, (first += was.steps.length)).map(seen) };
+    const asked = new Set<string>();
+    // Two cycles can have a step of the same id, such as a copy of a cycle, and each is asked about.
+    const askOf: Parameters<typeof askReach>[1] = (question, fits) => {
+      const id = cycle === FIRST_CYCLE ? question.id : `${question.id}@${cycle}`;
+      asked.add(id);
+      return ask({ ...question, id }, fits);
+    };
+    const reach = { was: { motion: was, list: revisions.before }, now: { motion: now, list: revisions.after }, went: (id: string) => (given.has(id) ? undefined : things.has(id) ? drawn(id) : machineWent), isElsewhere: (id: string) => [...stays.keys()].some((thing) => thing === id || ridesOn(id, thing)) };
+    return { cycle, now: { ...now, steps: askReach(reach, askOf) }, asked };
+  });
+  const isOfAnother = (asked: ReadonlySet<string>, { id }: UpdateQuestion) => !asked.has(id) && reached.some((other) => other.asked.has(id));
 
   // The questions about where one stops come as the cycle goes: the second may be about what the first left.
   const stepsOf = ({ asks, things: about }: UpdateQuestion) => asks === "reach" ? 0 : motion.steps.filter((step) => step.do === "move" && about.includes(step.group)).length;
   questions.sort((a, b) => weight(a) - weight(b) || stepsOf(b) - stepsOf(a));
   // What an update before this one left to check is still to check, unless this one asks it anew.
-  const stillOpen = (motion.toCheck ?? []).flatMap((question) => (questions.some(({ id }) => id === question.id) || !question.things.every((id) => things.has(id)) ? [] : inNewer(question, { find, things, drawn })));
-  const toCheck = [...questions.filter(({ id }) => open.has(id)), ...stillOpen];
+  const stillOpen = (toCheck: readonly UpdateQuestion[] = []) => toCheck.flatMap((question) => (questions.some(({ id }) => id === question.id) || !question.things.every((id) => things.has(id)) ? [] : inNewer(question, { find, things, drawn })));
+  const carried = reached.reduce((file, { cycle, now: { toCheck: before, ...now }, asked }) => {
+    const toCheck = [...questions.filter((question) => open.has(question.id) && !isOfAnother(asked, question)), ...stillOpen(before)];
+    return putCycle(file, cycle, { ...now, ...(toCheck.length > 0 && { toCheck }) });
+  }, saved);
 
-  const { toCheck: _, ...rest } = now;
   return {
-    motion: { ...rest, steps: reached, ...(toCheck.length > 0 && { toCheck }) },
+    motion: carried,
     questions,
     match,
     find,

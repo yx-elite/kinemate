@@ -1,4 +1,4 @@
-import { draftOf, guessUp, type PartsFile, type PartsMatch, placedBy, type Placement, type SaveResult, type UpdateAnswers } from "@kinemate/schema";
+import { draftOf, guessUp, mainCycle, type PartsFile, type PartsMatch, placedBy, type Placement, type SaveResult, type UpdateAnswers } from "@kinemate/schema";
 import { undo } from "@kinemate/schema/moves";
 import { currentRevision, type HeldLock, type Machine, ModelNotReadyError, modulePaths, NoSourceRevisionError, readCache, readMachine, readNewestProposal, readRevision, RevisionNotFoundError, StillChangingError, switchMark, updateRevision } from "@kinemate/workspace";
 import { type ChangedParts, changedParts, type KeptWork, keepWork, placed } from "./keep-work.ts";
@@ -60,7 +60,7 @@ function cachedMatch(old: PartsFile, now: PartsFile): PartsMatch {
 export async function previewUpdate(root: string, moduleId: string, id: string, answers?: UpdateAnswers): Promise<KeptWork & { draft: boolean }> {
   return settled(root, moduleId, async () => {
     const [keep, machine, newest] = await Promise.all([keeper(root, moduleId, id), readMachine(modulePaths(root, moduleId)), readNewestProposal(root, moduleId)]);
-    return () => ({ ...keep(machine, answers), draft: draftOf(machine.motion, newest) !== null });
+    return () => ({ ...keep(machine, answers), draft: draftOf(mainCycle(machine.motion), newest) !== null });
   });
 }
 

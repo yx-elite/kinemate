@@ -1,4 +1,4 @@
-import { type ChangedGroup, FIRST_TOUR, holdOf, type LookFile, mergeProposal, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type Tour, toursOf } from "@kinemate/schema";
+import { type ChangedGroup, FIRST_TOUR, holdOf, type LookFile, mainCycle, mergeProposal, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type Tour, toursOf } from "@kinemate/schema";
 import type { Machine } from "@kinemate/workspace";
 import { withShots } from "@/lib/kinora-shots";
 import { type MadeChange, madeChanges } from "./made-changes";
@@ -73,5 +73,5 @@ export function editsByHand(was: Machine, now: Machine, events: readonly RunEven
     return tourEdited(before!.get(id), after!.get(id), filmed, written?.type === "change-end" ? written.made : undefined);
   });
   const choices = [...new Set([...Object.keys(was.look), ...Object.keys(now.look)] as (keyof LookFile)[])].filter((key) => key !== "tours" && !sameContents(was.look[key], now.look[key]));
-  return motionEdits(was.motion, now.motion, made, proposals) + tours.length + choices.length + Number(!sameContents(was.placement, now.placement));
+  return motionEdits(mainCycle(was.motion), mainCycle(now.motion), made, proposals) + tours.length + choices.length + Number(!sameContents(was.placement, now.placement));
 }

@@ -303,7 +303,7 @@ describe("a network drive that drops while you build", () => {
 });
 
 describe("a file of a newer Kinemate that lands while you build, as a sync program brings one", () => {
-  const newerMotion = () => writeFileSync(path.join(root, "modules", "infeed", "motion.json"), JSON.stringify({ format: 2 }));
+  const newerMotion = () => writeFileSync(path.join(root, "modules", "infeed", "motion.json"), JSON.stringify({ format: 3 }));
   const files = async () => (await readdir(path.join(root, "modules", "infeed"), { recursive: true })).filter((name) => !name.startsWith("history")).sort();
 
   it("stops building at once when it lands in the middle of a save, says so in plain words, and saves nothing", async () => {

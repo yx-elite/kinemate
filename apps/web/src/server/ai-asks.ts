@@ -1,6 +1,6 @@
 import { answerFrom, CantStartError, capabilitiesOf, errorText, forgetSession, QUESTION_INSTRUCTIONS, questionMessage, screenNow, startRun } from "@kinemate/ai";
 import { previewUpdate } from "@kinemate/geometry";
-import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION, NO_COST, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
+import { type AskedKinora, type AskedNews, costOf, defaultModelOf, EMPTY_MOTION, leftToCheck, NO_COST, type RunCost, type RunEffort, type RunEnd, type RunModel, type UpdateAnswer, type UpdateAnswers, type UpdateQuestion, type UpdateReply, USAGE_ASKED_LENGTH, type UsageLine } from "@kinemate/schema";
 import { say, t } from "@kinemate/words";
 import { addUsage, currentRevision, type HeldLock, KinemateError, loadSettings, localQuestionsFolder, makeRunFolder, noteRun, readMotion, removeRunFolder, runInputs, usedModel } from "@kinemate/workspace";
 import { AiRunBusyError, helperRuns, QUIET_LIMIT_MS, type Runs, type Setup, yourSetup } from "./ai-runs";
@@ -88,7 +88,7 @@ export function createAsks({
   /** Whether `answer` fits the question: the update takes it, so the question is no longer open. */
   async function fits(held: HeldLock, { to, question }: Ask, answers: UpdateAnswers, answer: UpdateAnswer): Promise<boolean> {
     const { machine } = await previewUpdate(held.root, held.moduleId, to, { ...answers, [question.id]: answer });
-    return !machine.motion?.toCheck?.some(({ id }) => id === question.id);
+    return !leftToCheck(machine.motion).some(({ id }) => id === question.id);
   }
 
   async function begin(ask: Ask, held: HeldLock, answers: UpdateAnswers, choice: Choice, how: Setup, folder: string, inputs: Awaited<ReturnType<typeof runInputs>>, message: string) {

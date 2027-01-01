@@ -33,6 +33,7 @@ import { chatOf } from "@/components/motion/chat-items";
 import { createRuns, type Runs } from "./ai-runs";
 import { createBuilders, NotBuildingError } from "./builders";
 import { NoCheckpointError, OtherStepFileError, RewindGoneError } from "./rewind";
+import { cyclesIn, saveThreeCycles } from "../../../../packages/workspace/test/three-cycles";
 import { endLine, fakeClaude, makeLine } from "./run-test-line";
 
 /** What a rewind did on the disk, in order, and whether the disk is too full to share the machines a chat kept. */
@@ -175,6 +176,26 @@ describe("rewinding everything", () => {
     expect(await talk()).toEqual(["what moves?", "faster", "faster still"]);
     expect(await listVersions(root, "infeed")).toEqual([]);
     await expect(runs.rewind(held, workspace, id, { undo: "none" })).rejects.toBeInstanceOf(RewindGoneError);
+  });
+
+  it("keeps the other cycles of a machine that has three, through Kinora's changes, Undo and both ways of a rewind", async () => {
+    const id = await send("what moves?", [finds]);
+    await acceptProposal(held, "p001");
+    const file = modulePaths(root, "infeed").motion;
+    await saveThreeCycles(file);
+    const was = await cyclesIn(file);
+    const others = async () => ({ ...(await cyclesIn(file)), c1: was.c1 });
+    await send("faster", [{ time: 0.2 }], id);
+    expect([await time(), await others()]).toEqual([0.2, was]);
+    await runs.undo(held, workspace, id);
+    expect(await cyclesIn(file)).toEqual(was);
+    await send("faster again", [{ time: 0.1 }], id);
+    const now = await cyclesIn(file);
+    await back(id, 1);
+    expect(await cyclesIn(file)).toEqual(was);
+    await undo(id);
+    expect(await cyclesIn(file)).toEqual(now);
+    expect(await others()).toEqual(was);
   });
 
   it("goes back over Accept all: the motion is gone, and what Kinora handed in after the message waits no more", async () => {

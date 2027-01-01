@@ -11,7 +11,7 @@ import { addProblem } from "./said.ts";
 /** A short name for a step, such as "s1" or "stop1-down". */
 const Id = z.string().regex(/^[a-z0-9][a-z0-9-]*$/).max(40);
 /** Seconds, more than none. */
-const Seconds = z.number().positive().finite();
+export const Seconds = z.number().positive().finite();
 
 /**
  * The named profiles: an air cylinder leaves fast and is cushioned at its end, on straight ramps;
@@ -20,7 +20,9 @@ const Seconds = z.number().positive().finite();
 export const PROFILES = { air: { speedUp: 0.1, slowDown: 0.3, soft: 0 }, smooth: { speedUp: 0.4, slowDown: 0.4, soft: 1 }, even: { speedUp: 0, slowDown: 0, soft: 0 } } as const;
 
 /**
- * <workspace>/modules/<module>/motion.json, written only by the module's builder: the belts,
+ * The motion of one cycle, which everything plays, edits and measures. It is also what
+ * <workspace>/modules/<module>/motion.json holds while the module has one cycle; with several it is a
+ * `CyclesFile`, and `cycleOf` gives each as one of these. The belts,
  * groups and stations accepted from Kinora's proposals, the cycle's steps, and the cycle time you
  * aim for, if any. `fromProposal` is the newest proposal taken whole: while a newer one is not, it
  * shows as Kinora's draft. Left out while steps were taken one by one from a first proposal.

@@ -6,10 +6,15 @@ import { InvalidFileError, NewerFormatError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 type FileShape = z.ZodObject<{ format: z.ZodLiteral<number> }>;
-/** A file shape with a `format` number, so old and new files can be told apart, or a `z.preprocess` that first puts an older file into that shape. */
-export type FileSchema = FileShape | z.ZodPreprocess<FileShape>;
+/**
+ * A file shape with a `format` number, so old and new files can be told apart, a `z.preprocess` that first puts an older
+ * file into that shape, or a choice of shapes, each with its own format: a file is saved in the lowest one that holds it.
+ */
+export type FileSchema = FileShape | z.ZodPreprocess<FileShape> | z.ZodDiscriminatedUnion<readonly FileShape[], "format">;
 
-const shapeOf = (schema: FileSchema) => ("out" in schema ? schema.out : schema).shape;
+/** Every `format` a shape knows, the highest first. */
+const formatsKnown = (schema: FileSchema): number[] => ("options" in schema ? schema.options.flatMap(formatsKnown).sort((a, b) => b - a) : [("out" in schema ? schema.out : schema).shape.format.value]);
+const formatKnown = (schema: FileSchema): number => formatsKnown(schema)[0]!;
 
 /**
  * The biggest file Kinemate reads as JSON. The parts list of a 2 GB STEP file is tens of MB, so a
@@ -61,7 +66,7 @@ export async function newerFormat(path: string, schema: FileSchema): Promise<num
   const start = await retryWhileBusy(() => readStart(path));
   if (start === undefined) return undefined;
   const found = formatAt(start) ?? formatIn(await retryWhileBusy(() => readJsonText(path)));
-  return found !== undefined && found > shapeOf(schema).format.value ? found : undefined;
+  return found !== undefined && found > formatKnown(schema) ? found : undefined;
 }
 
 /** The first bytes of a file as text, or undefined when it doesn't exist. */
@@ -95,7 +100,7 @@ function formatIn(text: string | undefined): number | undefined {
 /** Fails with `NewerFormatError` when a newer Kinemate saved the file at `path`. Call it before writing over a file, or taking one away. */
 export async function assertNotNewer(path: string, schema: FileSchema): Promise<void> {
   const found = await newerFormat(path, schema);
-  if (found !== undefined) throw new NewerFormatError(path, found, shapeOf(schema).format.value);
+  if (found !== undefined) throw new NewerFormatError(path, found, formatKnown(schema));
 }
 
 /**
@@ -113,13 +118,15 @@ export function parseJsonText<S extends FileSchema>(path: string, schema: S, tex
     throw new InvalidFileError(path, "", say("errors.notJson"));
   }
 
-  const known = shapeOf(schema).format.value;
+  const known = formatKnown(schema);
   const { format: found, readableFrom } = (data ?? {}) as { format?: unknown; readableFrom?: unknown };
   if (typeof found === "number" && found > known) {
     // Anything but a whole number from 1 to the file's own format says nothing, and so does none at all: then it isn't safe to show.
     const says = typeof readableFrom === "number" && Number.isInteger(readableFrom) && readableFrom >= 1 && readableFrom <= found;
-    const read = says && readableFrom <= known ? schema.safeParse({ ...(data as object), format: known }) : undefined;
-    if (read?.success) return read.data as z.infer<S>;
+    for (const format of says ? formatsKnown(schema).filter((one) => one >= readableFrom) : []) {
+      const read = schema.safeParse({ ...(data as object), format });
+      if (read.success) return read.data as z.infer<S>;
+    }
     throw new NewerFormatError(path, found, known);
   }
 

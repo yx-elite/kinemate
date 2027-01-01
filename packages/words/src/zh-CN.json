@@ -1037,6 +1037,7 @@
     "versionNotFound": "没有版本 {{version}}，它可能已被删除。",
     "proposalNotFound": "没有找到方案 {{proposal}}。请重新识别运动部件。",
     "motionChanged": "运动已在另一个窗口中更改，因此你的更改没有保存。现在显示的是当前的运动。",
+    "cycleNotFound": "此模块中已没有这个循环。未保存任何内容。",
     "chatNotFound": "此对话不在这台电脑上。对话只保存在运行它的电脑上。",
     "partListMissing": "Kinemate 仍在读取 STEP 文件。读取完成后，再识别运动部件。",
     "modelNotReady": "此 STEP 文件的 3D 模型尚未生成。请等 3D 视图显示后重试。",
@@ -1917,7 +1918,9 @@
       "ground": "地面",
       "away": "设备外"
     },
+    "cycleNumber": "循环 {{number}}",
     "problems": {
+      "inCycle": "{{cycle}}：{{problem}}",
       "nameTwice": "名称“{{name}}”使用了两次。",
       "nameKept": "名称“{{name}}”已保留，用来表示物料的位置。换一个名称。",
       "holdsItself": "“{{thing}}”不能由自己承载。",
