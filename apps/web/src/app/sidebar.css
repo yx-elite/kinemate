@@ -284,3 +284,7 @@
     }
   }
 }
+/* On a phone this button opens the page's list in a drawer. With no list, and no new version to tell of, there is nothing to open. */
+[data-frame]:not(:has(.side :is(aside, .side-foot > .side-shows) :is(a, button))) .side-open {
+  display: none;
+}
