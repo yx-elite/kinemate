@@ -1,0 +1,304 @@
+.share {
+  --words-at: calc(50% + 24px);
+  --words-up: -54%;
+  --words-wide: calc(8.4 * var(--title));
+  & .number {
+    right: calc(var(--side) + var(--all) * 0.36);
+    bottom: 6svh;
+  }
+}
+.share-do {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 18px;
+  margin-top: 26px;
+  @media (scripting: none) {
+    display: none;
+  }
+}
+.share-note {
+  font-size: 14px;
+  line-height: 1.5;
+  color: var(--km-muted);
+}
+.share-stage {
+  /* On a wide screen the browser goes on a little into the page's side. */
+  --more: max(0px, (var(--side) - 200px) * 0.9);
+  --wide: min(var(--all) * 0.555 + var(--more), (100svh - 190px) * 1.48);
+  position: absolute;
+  right: calc(var(--side) - var(--more));
+  top: calc(50% + 24px);
+  width: var(--wide);
+  height: calc(var(--wide) * 0.625);
+  margin-top: calc(var(--wide) * 0.625 / -2);
+}
+
+/* A soft light behind it, so its glass has something to bend. */
+.share-stage::before {
+  content: "";
+  position: absolute;
+  inset: -16% -12%;
+  background: radial-gradient(closest-side, color-mix(in srgb, var(--km-ink) calc(7% + 7% * var(--dark-is)), transparent), transparent);
+  pointer-events: none;
+}
+
+/* The browser. Before the film comes it is an empty 3D stage under glass, lit from the top. */
+.share-window {
+  --round: 16px;
+  --veil-of: var(--km-surface);
+  --veil: calc(40% - 30% * var(--dark-is));
+  --rim: 40;
+  --bend: 170;
+  --soft: 0;
+  --cast: 0 0 0 1px rgb(255 255 255 / calc(0.16 * var(--dark-is))), 0 40px 90px -40px rgb(10 12 16 / calc(0.45 + 0.25 * var(--dark-is)));
+  --lit: calc(3% + 10% * var(--dark-is));
+  position: absolute;
+  inset: 0;
+  overflow: clip;
+  border-radius: var(--round);
+  background: linear-gradient(color-mix(in srgb, var(--km-ink) var(--lit), transparent), color-mix(in srgb, var(--km-ink) calc(var(--lit) / 3), transparent));
+  will-change: transform;
+  /* So large a veil and light are layers of their own, or Safari paints them anew as the film goes. */
+  &::before,
+  &::after {
+    will-change: transform;
+  }
+  /* The light on its edge lies over the film too. */
+  &::after {
+    z-index: 7;
+  }
+  &::backdrop {
+    background: var(--page);
+  }
+  /* Once the film covers all of it, nobody looks through it. */
+  [data-shown] & {
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+    transition: backdrop-filter 0s 0.7s allow-discrete;
+  }
+}
+/* The light that goes with the pointer (tilt.ts). */
+.share-light {
+  position: absolute;
+  z-index: 6;
+  inset: 0;
+  background: radial-gradient(420px circle, rgb(255 255 255 / 0.28), transparent);
+  mix-blend-mode: soft-light;
+  pointer-events: none;
+  opacity: 0;
+  transition: opacity 0.35s;
+  &[data-on] {
+    opacity: 1;
+  }
+}
+/* The bar floats in it, clear all through. */
+.share-top {
+  --veil: 0%;
+  --rim: 14;
+  --bend: 64;
+  /* More than 1, so its edge lies over the middle and shines: what is behind it is see-through itself. */
+  --soft: 1.05;
+  --dot: color-mix(in srgb, var(--km-ink) 50%, transparent);
+  position: absolute;
+  z-index: 5;
+  inset: 12px 12px auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 44px;
+  padding: 0 16px;
+  border-radius: 14px;
+  font-size: 14px;
+  & i {
+    width: 11px;
+    height: 11px;
+    border-radius: 50%;
+    background: var(--dot);
+    transition: background-color 0.5s;
+  }
+}
+.share-title {
+  margin: 0 auto;
+  /* In the middle of the window: the three dots at the left count too. */
+  translate: -26px 0;
+  font-weight: 600;
+  transition: color 0.5s;
+}
+/* The film is dark in both looks, so what lies on it is light. */
+@media (min-width: 761px) and (min-aspect-ratio: 1/1) {
+  [data-shown] .share-window:not([data-full], :has(iframe[data-on])) .share-top {
+    --dot: rgb(255 255 255 / 0.75);
+    color: #fff;
+    text-shadow:
+      0 0 12px rgb(10 12 16 / 0.75),
+      0 1px 2px rgb(10 12 16 / 0.5);
+  }
+}
+.share-acts {
+  position: absolute;
+  right: 12px;
+  display: flex;
+  gap: 2px;
+  & button {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    height: 30px;
+    padding: 6px 8px;
+    border-radius: 6px;
+    font: 500 14px/1.2 var(--font);
+    &:hover {
+      background: var(--km-hover);
+    }
+  }
+  & svg {
+    width: 16px;
+    height: 16px;
+  }
+}
+.share-in {
+  --line: color-mix(in srgb, var(--km-ink) 9%, transparent);
+  position: absolute;
+  inset: 0;
+  /* Safari shows a film that plays on a layer of its own, and the window's round edge doesn't cut that. So the corners are cut here too. */
+  clip-path: inset(0 round var(--round));
+  background:
+    linear-gradient(var(--line) 1px, transparent 1px) 0 0 / 100% 40px,
+    linear-gradient(90deg, var(--line) 1px, transparent 1px) 50% 0 / 40px 100%;
+  & :is(.share-film, img, video, iframe) {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    border: 0;
+    object-fit: cover;
+  }
+  & iframe {
+    z-index: 3;
+    opacity: 0;
+    background: var(--page);
+    transition: opacity 0.5s;
+    &[data-on] {
+      opacity: 1;
+    }
+  }
+}
+.share-film {
+  opacity: 0;
+  transform: scale(1.06);
+  transition:
+    opacity 0.6s,
+    transform 1.1s var(--fluid);
+  [data-shown] & {
+    opacity: 1;
+    transform: none;
+  }
+  @media (scripting: none) {
+    opacity: 1;
+    transform: none;
+  }
+}
+/* The file fills the screen, with one small card of buttons over it. */
+.share-window:not([data-full]) .share-big svg + svg,
+.share-window[data-full] .share-big svg:first-child {
+  display: none;
+}
+.share-window[data-full] {
+  --round: 0px;
+  background: var(--page);
+  box-shadow: none;
+  -webkit-backdrop-filter: none;
+  backdrop-filter: none;
+  &::before,
+  &::after {
+    content: none;
+  }
+  & .share-top {
+    --veil: 40%;
+    inset: calc(12px + env(safe-area-inset-top)) 0 auto;
+    width: fit-content;
+    height: 37px;
+    margin: 0 auto;
+    padding: 0 4px;
+    border-radius: 12px;
+    & > :not(.share-acts) {
+      display: none;
+    }
+  }
+  & .share-acts {
+    position: static;
+  }
+  &:fullscreen {
+    width: 100%;
+    height: 100%;
+  }
+}
+/* It fills the window without the browser's own full screen: nothing above it may move, or it would be laid out inside that. */
+[data-share-full] {
+  &,
+  & body {
+    overflow: hidden;
+  }
+  & .share-stage {
+    /* Over the words beside it. */
+    z-index: 7;
+    transform: none !important;
+  }
+  & .share {
+    z-index: 100;
+  }
+  & .share-window {
+    position: fixed;
+  }
+  & .page-bar {
+    display: none;
+  }
+}
+
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .share-stage {
+    position: relative;
+    right: auto;
+    top: auto;
+    width: auto;
+    height: calc((100vw - 2 * var(--gutter)) * 0.625 + 44px);
+    margin: 26px var(--gutter) 0;
+  }
+  /* The window is small: the bar stands over the film and the file, and not on them. */
+  .share-window:not([data-full]) {
+    & .share-in {
+      top: 44px;
+      clip-path: inset(0 round 0 0 var(--round) var(--round));
+    }
+    & .share-top {
+      inset: 0 0 auto;
+      border-radius: 0;
+      box-shadow: 0 1px 0 var(--edge);
+      -webkit-backdrop-filter: none;
+      backdrop-filter: none;
+      &::before,
+      &::after {
+        content: none;
+      }
+    }
+  }
+  .share-window[data-full] .share-top {
+    height: 44px;
+  }
+  .share-acts {
+    right: 8px;
+    & span {
+      display: none;
+    }
+    & button {
+      justify-content: center;
+      width: 40px;
+      height: 40px;
+    }
+    & svg {
+      width: 18px;
+      height: 18px;
+    }
+  }
+}

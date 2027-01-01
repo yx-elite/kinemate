@@ -1,0 +1,114 @@
+.look .scene-pin {
+  background: var(--page);
+}
+/* Pinned: the pictures lie over one another, as wide as the window, or wider where it is high. Their foot is a little under the window's. */
+[data-pins] {
+  & .look {
+    --wide: max(100vw, (100svh - var(--stage-top)) * 2);
+    --foot: max(0px, (var(--wide) / 2 - (100svh - var(--stage-top))) * 0.36);
+  }
+  & .look-frame,
+  & .look-shape {
+    position: absolute;
+    left: 50%;
+    bottom: calc(var(--foot) * -1);
+    width: var(--wide);
+    margin-left: calc(var(--wide) / -2);
+    aspect-ratio: 2;
+    transform-origin: 50% calc(100% - var(--foot));
+  }
+  /* Its sides go over into the page. Any ground laid over them instead would end on a hair of the picture. */
+  & .look-frame {
+    --sides: 15%;
+    --fades: linear-gradient(90deg, transparent, #000 var(--sides), #000 calc(100% - var(--sides)), transparent);
+    -webkit-mask: var(--fades);
+    mask: var(--fades);
+    will-change: transform;
+    &[data-whole] {
+      --fades: none;
+    }
+  }
+  & .look-one {
+    display: contents;
+    & > :is(h3, p) {
+      display: none;
+    }
+  }
+  & .look-still {
+    position: absolute;
+    inset: 0;
+    &:not([data-on], [data-was]) {
+      visibility: hidden;
+    }
+    &[data-on] {
+      z-index: 1;
+    }
+    &::after {
+      content: none;
+    }
+  }
+}
+.look-still {
+  position: relative;
+  aspect-ratio: 2;
+  & img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+}
+.look-frame {
+  & .clip {
+    z-index: 3;
+    pointer-events: none;
+  }
+}
+/* The soft ground round the machine, until the hall opens. */
+.look-soft {
+  position: absolute;
+  /* A little past the picture, for the same reason. */
+  inset: -3px 0;
+  z-index: 5;
+  pointer-events: none;
+  background: linear-gradient(var(--page), transparent 24%), linear-gradient(transparent 88%, var(--page));
+}
+
+/* The number lies over the stage, and the clip of the shape takes the machine out of it. */
+.look {
+  & .number-lay {
+    z-index: 1;
+    background: #000;
+    transition: opacity 0.3s;
+    &:not([data-on]) {
+      opacity: 0;
+    }
+  }
+  & .number {
+    right: -3vw;
+    top: 40svh;
+  }
+}
+.look-shape {
+  display: block;
+  scale: var(--small, 1);
+  mix-blend-mode: multiply;
+  mask: linear-gradient(90deg, transparent, #000 15%, #000 85%, transparent);
+}
+
+/* The four looks under one another. */
+:root:not([data-pins]) {
+  & .look-soft,
+  & .look .number-lay {
+    display: none;
+  }
+  & .look-frame {
+    display: grid;
+    gap: clamp(40px, 7vw, 90px);
+    transform: none !important;
+  }
+  & .look-one {
+    --under: 18px;
+    display: grid;
+  }
+}

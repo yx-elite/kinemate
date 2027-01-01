@@ -1,0 +1,77 @@
+.band {
+  position: fixed;
+  z-index: 17;
+  left: 0;
+  /* Seven sections with five steps of 6 px between each two (scale-band.ts). */
+  top: calc(50% - 90px);
+  width: 44px;
+  height: 180px;
+  cursor: pointer;
+  opacity: 0;
+  visibility: hidden;
+  transition:
+    opacity 0.3s,
+    visibility 0s 0.3s;
+  &[data-on] {
+    opacity: 1;
+    visibility: visible;
+    transition: opacity 0.3s;
+  }
+  /* A little more room for the pointer, above, below and beside it once it is open. */
+  &::before {
+    content: "";
+    position: absolute;
+    inset: -34px 0;
+  }
+  &:hover {
+    width: 72px;
+  }
+  @media (max-width: 1180px), (max-aspect-ratio: 1/1) {
+    display: none;
+  }
+}
+.band-mark {
+  position: absolute;
+  left: 20px;
+  top: 0;
+  color: var(--km-ink);
+  outline: none;
+}
+/* Each line as long as its longest. The script scales it. A layer each, since some of them change with every picture of the scroll. */
+.band-mark:is(i),
+.band-mark i {
+  width: 44px;
+  height: 1.5px;
+  margin-top: -0.75px;
+  border-radius: 1px;
+  background: currentColor;
+  transform-origin: 0 50%;
+  scale: 0.2 1;
+  will-change: transform, opacity;
+}
+.band-mark i {
+  display: block;
+}
+.band-name {
+  position: absolute;
+  left: 72px;
+  top: -14px;
+  padding: 0 11px;
+  border-radius: 8px;
+  background: var(--km-ink);
+  font: 500 13px/28px var(--font);
+  color: var(--page);
+  white-space: nowrap;
+  opacity: 0;
+  pointer-events: none;
+}
+.band-dot {
+  position: absolute;
+  left: 10px;
+  top: -3px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--km-live);
+  will-change: transform;
+}

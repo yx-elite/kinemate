@@ -1,0 +1,83 @@
+/* The shots of the tour and the file they become. They go by their opacity alone (share.ts). */
+:is(.share-shot, .share-file) {
+  pointer-events: none;
+}
+.share-shot {
+  position: absolute;
+  z-index: 5;
+  width: 31%;
+  padding: 9px;
+  border-radius: 16px;
+  will-change: transform, opacity;
+  &:nth-of-type(1) {
+    left: -1%;
+    top: 7%;
+  }
+  &:nth-of-type(2) {
+    left: 35%;
+    top: 50%;
+  }
+  &:nth-of-type(3) {
+    left: 74%;
+    top: 13%;
+  }
+  & img {
+    width: 100%;
+    height: auto;
+    border-radius: 9px;
+  }
+  & figcaption {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    padding: 8px 4px 3px;
+    font-size: 14px;
+    font-weight: 500;
+  }
+  & i {
+    font-style: normal;
+    color: var(--km-muted);
+    font-variant-numeric: tabular-nums;
+  }
+}
+.share-file {
+  --veil: 38%;
+  --rim: 30;
+  position: absolute;
+  z-index: 6;
+  left: 50%;
+  top: 50%;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  width: 250px;
+  height: 78px;
+  margin: -39px 0 0 -125px;
+  padding: 0 18px;
+  border-radius: 20px;
+  font-size: 16px;
+  letter-spacing: calc(-0.015em * var(--snug));
+  opacity: 0;
+  will-change: transform, opacity;
+  & svg {
+    flex: none;
+    width: 38px;
+    height: 38px;
+  }
+  & b {
+    font-weight: 600;
+    white-space: nowrap;
+  }
+}
+:root:not([data-pins]) :is(.share-shot, .share-file) {
+  display: none;
+}
+/* The real file is open, maybe before the section reached its place. */
+.share-window[data-file] ~ :is(.share-shot, .share-file) {
+  visibility: hidden;
+}
+@media (min-width: 761px) and (max-width: 1080px) {
+  .share-file {
+    left: -20px;
+  }
+}
