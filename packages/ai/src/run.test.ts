@@ -1,7 +1,7 @@
-import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import type { RunEvent } from "@kinemate/schema";
-import { describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import type { Ending, Run, RunSettings } from "./adapter.ts";
 import { type Attempt, type AttemptInput, startRunWith, type Talk } from "./run.ts";
 import { TWO_PART_PROPOSAL, writeRunFolder } from "./testing/index.ts";
@@ -31,6 +31,19 @@ function settingsFor(folder: string, more: Partial<RunSettings> = {}) {
   const settings: RunSettings = { python: "python", folder, message: "What moves?", model: "a-model", quietLimitMs: 60_000, onEvent: (event) => events.push(event), ...more };
   return { settings, events };
 }
+
+const realNow = performance.now.bind(performance);
+let skipped = 0;
+/** Moves the clock the run reads on by `seconds`, so no test waits for a limit or has to be faster than one. */
+function skipTime(seconds: number) {
+  skipped += seconds * 1000;
+  vi.spyOn(performance, "now").mockImplementation(() => realNow() + skipped);
+}
+
+afterEach(() => {
+  skipped = 0;
+  vi.restoreAllMocks();
+});
 
 describe("the shared run", () => {
   it("fails the start itself when the program can't start, and leaves no heartbeat behind", async () => {
@@ -215,51 +228,84 @@ describe("the shared run", () => {
     }
   });
 
-  /** A run that asks how far, then does nothing. Nobody answers for `answerWithin` seconds. */
-  async function asksThenHangs(answerWithin: number, more: Partial<RunSettings> = {}) {
+  /** A run that does nothing by itself, with 30 seconds to answer a question and a quiet limit of 60. `ask` asks one as the tool box does. */
+  async function hangs() {
     const folder = await runFolder();
     const file = path.join(folder, "request.json");
     const request = JSON.parse(await readFile(file, "utf8")) as { questions: string };
-    await writeFile(file, JSON.stringify({ ...request, answerWithin }));
-    const { settings, events } = settingsFor(folder, more);
-    const asks = async (): Promise<Ending> => {
-      await writeFile(path.join(request.questions, "q1.question.json"), JSON.stringify({ format: 1, question: "How far?", options: ["25 mm", "40 mm"] }));
-      return new Promise(() => {});
+    await writeFile(file, JSON.stringify({ ...request, answerWithin: 30 }));
+    const { settings, events } = settingsFor(folder);
+    const start = (then?: () => void) => startRunWith(talkOf([() => (then?.(), { ending: new Promise<Ending>(() => {}) })]), settings);
+    /** Writes the question in one step: the run may look at any moment, and never sees half a file. */
+    const ask = async (id: string) => {
+      const question = path.join(request.questions, `${id}.question.json`);
+      await mkdir(request.questions, { recursive: true });
+      await writeFile(`${question}.tmp`, JSON.stringify({ format: 1, question: "How far?", options: ["25 mm", "40 mm"] }));
+      await rename(`${question}.tmp`, question);
     };
-    const run = await startRunWith(talkOf([() => ({ ending: asks() })]), settings);
+    const seen = (event: Partial<RunEvent>) => vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining(event)), 3000);
     const answers = () => events.filter((event) => event.type === "answer");
     // The run tells of an answer before it writes it down, so a busy computer may need a moment for the file.
-    const written = () => vi.waitFor(async () => JSON.parse(await readFile(path.join(request.questions, "q1.answer.json"), "utf8")) as unknown, 3000);
-    return { run, events, answers, written };
+    const written = (id: string) => vi.waitFor(async () => JSON.parse(await readFile(path.join(request.questions, `${id}.answer.json`), "utf8")) as unknown, 3000);
+    /** Starts the run and asks q1, which nobody answers in time. */
+    const closesQuestion = async () => {
+      const run = await start();
+      await ask("q1");
+      await seen({ type: "question", id: "q1" });
+      skipTime(31);
+      await seen({ type: "answer", id: "q1" });
+      return run;
+    };
+    return { start, ask, closesQuestion, events, seen, answers, written };
   }
 
   it("closes a question nobody answers in time, and then still stops a run that does nothing", async () => {
-    const { run, events, answers, written } = await asksThenHangs(0.2, { quietLimitMs: 400 });
-    const end = await Promise.race([run.ended, new Promise((resolve) => setTimeout(resolve, 3000, "still running"))]);
-    run.stop();
-    expect(end).toMatchObject({ end: "time-limit" });
+    const { closesQuestion, events, answers, written } = await hangs();
+    const run = await closesQuestion();
+    expect(await written("q1")).toEqual({ format: 1, answer: null });
+    skipTime(61);
+    expect(await run.ended).toMatchObject({ end: "time-limit" });
     expect(events.map((event) => event.type)).toEqual(["question", "answer", "end"]);
     expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
-    expect(await written()).toEqual({ format: 1, answer: null });
+  });
+
+  it("still asks a question that was there before the quiet time was up", async () => {
+    const { start, ask, events, seen } = await hangs();
+    await ask("q1");
+    // The time is up before the run's first look, as after this computer stood still.
+    const run = await start(() => skipTime(61));
+    await seen({ type: "question", id: "q1" });
+    run.stop();
+    expect(await run.ended).toMatchObject({ end: "stopped" });
+    expect(events.map((event) => event.type)).toEqual(["question", "end"]);
   });
 
   it("says when an answer comes too late, and never shows it as given", async () => {
-    const { run, answers, written } = await asksThenHangs(0.2);
-    await vi.waitFor(() => expect(answers()).toHaveLength(1), 3000);
+    const { closesQuestion, answers, written } = await hangs();
+    const run = await closesQuestion();
     expect(await run.answer("q1", "40 mm")).toBe(false);
     expect(answers()).toEqual([{ type: "answer", id: "q1", answer: null }]);
-    expect(await written()).toEqual({ format: 1, answer: null });
+    expect(await written("q1")).toEqual({ format: 1, answer: null });
     run.stop();
     await run.ended;
   });
 
   it("keeps an answer that comes in time, also once the time is up", async () => {
-    const { run, events, answers, written } = await asksThenHangs(0.6);
-    await vi.waitFor(() => expect(events).toContainEqual(expect.objectContaining({ type: "question" })), 3000);
+    const { start, ask, seen, answers, written } = await hangs();
+    const run = await start();
+    for (const id of ["q1", "q2"]) {
+      await ask(id);
+      await seen({ type: "question", id });
+    }
     expect(await run.answer("q1", "40 mm")).toBe(true);
-    await new Promise((resolve) => setTimeout(resolve, 800));
-    expect(answers()).toEqual([{ type: "answer", id: "q1", answer: "40 mm" }]);
-    expect(await written()).toEqual({ format: 1, answer: "40 mm" });
+    skipTime(31);
+    // Once q2 is closed, the run has looked at the time of q1 too.
+    await seen({ type: "answer", id: "q2" });
+    expect(answers()).toEqual([
+      { type: "answer", id: "q1", answer: "40 mm" },
+      { type: "answer", id: "q2", answer: null },
+    ]);
+    expect(await written("q1")).toEqual({ format: 1, answer: "40 mm" });
     run.stop();
     await run.ended;
   });
