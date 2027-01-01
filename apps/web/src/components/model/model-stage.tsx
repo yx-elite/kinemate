@@ -36,7 +36,7 @@ import { Tag } from "@/components/tag";
 import { keysForFilm, useShortcut } from "@/lib/shortcuts";
 import { Button, buttonVariants } from "@/components/ui/button";
 import { useDark } from "@/hooks/use-dark";
-import { barMoves } from "@/components/motion/prompt-bar";
+import { barMoves, useMessage } from "@/components/motion/prompt-bar";
 import { SparklesIcon } from "@/components/icons/sparkles";
 import { still } from "@/components/still-icon";
 import { useKept } from "@/hooks/use-kept";
@@ -589,6 +589,7 @@ export function ModelStage({
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
   const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, cycle: motionFile.open, motionOf: (id) => (motionFile.whole && cycleOf(motionFile.whole, id)) ?? null, onOpenCycle: openCycle, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes, fasteners: hiding.fastenerGroup });
+  const message = useMessage(showcase.tour.id, motionFile.open);
   useEffect(() => {
     tookShots.current = showcase.took;
     cycleTours.current = showcase;
@@ -730,6 +731,7 @@ export function ModelStage({
         workspaceId={workspaceId}
         moduleId={moduleId}
         view={view}
+        message={message}
         onMark={setMarked}
         titled={titled}
         open={phone ? phoneChat : chatOpen}

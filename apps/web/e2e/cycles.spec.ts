@@ -206,6 +206,39 @@ test("a step you chose for a message leaves the chat as you open another cycle, 
   await expect(chips).toHaveCount(0);
 });
 
+test("a message about a step of the open cycle and a part is kept when a phone is turned, and opening another cycle takes only the step out", { tag: ["@motion", "@chat"] }, async ({ page }) => {
+  const dock = await openWith(page, await withCycles([["Normal", 0.5], ["Reject", 1]]));
+  const open = (name: string) => tabs(dock).filter({ hasText: name });
+  await open("Reject").click();
+  await expect(open("Reject")).toHaveAttribute("aria-selected", "true");
+  await stepBars(dock).first().click();
+  await page.getByRole("region", { name: /^Step: Stopper/ }).getByRole("button", { name: "Chat with Kinora" }).click();
+  await page.getByRole("region", { name: "Parts tree" }).getByRole("listitem").nth(1).click({ button: "right" });
+  await page.getByRole("menuitem", { name: "Add to chat" }).click();
+  const chips = page.getByRole("list", { name: "Chosen for the message" }).getByRole("listitem");
+  await expect(chips).toHaveCount(2);
+  await hintBox(page).fill("Make it faster.");
+
+  // Upright the chat is a drawer, and across it is a panel again.
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.getByRole("button", { name: "Chat", exact: true }).click();
+  await expect(hintBox(page)).toHaveValue("Make it faster.");
+  await expect(chips).toHaveCount(2);
+  await page.keyboard.press("Escape");
+  await expect(page.getByRole("dialog", { name: "Chat" })).toBeHidden();
+  await page.setViewportSize({ width: 1280, height: 720 });
+  await expect(open("Reject")).toHaveAttribute("aria-selected", "true");
+  await hintBox(page).click();
+  await expect(hintBox(page)).toHaveValue("Make it faster.");
+  await expect(chips).toHaveCount(2);
+
+  await open("Normal").click();
+  await expect(open("Normal")).toHaveAttribute("aria-selected", "true");
+  await hintBox(page).click();
+  await expect(hintBox(page)).toHaveValue("Make it faster.");
+  await expect(chips).toHaveText([/Frame/]);
+});
+
 test.describe("on a phone", () => {
   test.use({ hasTouch: true, isMobile: true });
 
