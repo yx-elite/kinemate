@@ -1,0 +1,52 @@
+/* The values the whole site shares. Colours are those of @kinemate/design. In dark mode the page is a step lighter than the app, so the
+   dark machines stand out from it. */
+@import "@kinemate/design/theme.css";
+
+:root {
+  /* The page's own colour, and each look's by itself. */
+  --page: var(--km-shell);
+  --page-light: #f6f7f9;
+  --page-dark: #0e1013;
+  /* A hairline round something, and the shadow of something that stands above the page. */
+  --edge: rgb(11 11 12 / 0.09);
+  --lift: 0 1px 2px rgb(40 44 52 / 0.08), 0 12px 32px -12px rgb(40 44 52 / 0.22);
+  /* 0 in light mode and 1 in dark, for a value that is a little different in each. */
+  --dark-is: 0;
+  /* What is laid over a film: the same in both looks. */
+  --on-film: #f3f5f8;
+  --film-ground: 7 8 11;
+
+  --font: var(--font-sans), system-ui, -apple-system, "Segoe UI", sans-serif;
+  /* For the titles: h1, h2, .section-title and what looks like one. */
+  --font-title: var(--font);
+  /* How tight the letters stand, how much higher a line of a title is, and how large a sign of it, beside what Latin letters need. */
+  --snug: 1;
+  --tall: 0;
+  --sign: 1;
+  --fluid: cubic-bezier(0.16, 1, 0.3, 1);
+  /* As a mask: only the padding of something shows, such as a thin light round it. */
+  --only-edge: linear-gradient(#000 0 0) content-box exclude, linear-gradient(#000 0 0);
+
+  /* The page's column, and the air beside it. */
+  --gutter: clamp(20px, 4.6vw, 72px);
+  --all: min(100vw - 2 * var(--gutter), max(1520px, min(1800px, 136svh)));
+  --side: calc((100vw - var(--all)) / 2);
+  --bar: 68px;
+  /* A section's title, its text, the air over it, and where its picture starts while it is pinned. */
+  --title: calc(clamp(34px, min(4.4vw, var(--all) / 19.4), 84px) * var(--sign));
+  --text: clamp(17px, 1.3vw, 20px);
+  --air: clamp(72px, 13svh, 150px);
+  --words-top: calc(var(--bar) + 5.2svh);
+  --stage-top: calc(var(--words-top) + var(--title) * (1.06 + var(--tall)) + var(--text) * 1.5 + 34px);
+
+  @media (max-width: 760px), (max-aspect-ratio: 1/1) {
+    --air: 76px;
+  }
+}
+/* A Chinese sign fills its whole square: it needs no tightening, more air over it, and looks larger at the same size. */
+:root:lang(zh) {
+  --font-title: "Titles", var(--font);
+  --snug: 0;
+  --tall: 0.16;
+  --sign: 0.86;
+}

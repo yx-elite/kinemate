@@ -1,0 +1,39 @@
+.calm-section {
+  position: relative;
+  /* What lies over what in it is its own matter, and never comes over the top bar. */
+  isolation: isolate;
+  height: var(--calm-high, clamp(640px, 100svh, 1300px));
+  overflow: clip;
+  background: var(--page);
+}
+/* A section may put its words elsewhere: how far down, how much of their own height back up, and how wide. */
+.calm-words {
+  position: absolute;
+  z-index: 6;
+  left: var(--side);
+  top: var(--words-at, var(--words-top));
+  translate: 0 var(--words-up, 0);
+  width: var(--words-wide, auto);
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .calm-section {
+    height: auto;
+    /* The shadow of what stands at its foot goes on below. */
+    overflow: clip visible;
+    padding-top: var(--air);
+    background: none;
+  }
+  .calm-words {
+    position: relative;
+    left: auto;
+    top: auto;
+    translate: none;
+    width: auto;
+    margin-inline: var(--gutter);
+  }
+}
+@media (min-width: 761px) and (max-aspect-ratio: 1/1) {
+  .calm-words .section-text {
+    max-width: 560px;
+  }
+}

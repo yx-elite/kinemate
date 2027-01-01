@@ -6,7 +6,7 @@
   "packageManager": "pnpm@12.26.0",
   "scripts": {
     "dev": "pnpm --filter web dev",
-    "build": "pnpm -r build",
+    "build": "pnpm -r --filter=!@kinemate/site build",
     "lint": "pnpm -r lint && jscpd",
     "test": "vitest run",
     "test:changed": "vitest run --changed origin/main",

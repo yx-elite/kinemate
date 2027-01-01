@@ -1,0 +1,94 @@
+:root:not([data-os="mac"]) .for-mac,
+:root:not([data-os="windows"]) .for-windows,
+:root:is([data-os="mac"], [data-os="windows"]) .for-other {
+  display: none;
+}
+.gets {
+  display: flex;
+  gap: 12px;
+  align-items: flex-start;
+  /* The chip "Beta", in the colour of the button it is in. */
+  & .soon {
+    margin: 0 -4px 0 0;
+    background: color-mix(in srgb, currentColor 18%, transparent);
+    color: inherit;
+    vertical-align: 0;
+  }
+}
+.get {
+  display: grid;
+  justify-items: center;
+  gap: 4px;
+}
+.for-long {
+  white-space: pre;
+}
+.also {
+  padding: 7px 10px;
+  border-radius: 7px;
+  color: var(--km-muted);
+  font-size: 14px;
+  line-height: 1.3;
+  letter-spacing: calc(-0.01em * var(--snug));
+  text-decoration: none;
+  white-space: nowrap;
+  transition: color 0.15s;
+  &:hover {
+    color: var(--km-ink);
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+  @media (max-width: 1080px), (pointer: coarse) {
+    display: grid;
+    align-items: center;
+    min-height: 40px;
+  }
+}
+/* The star turns gold while you point at its button. */
+.star {
+  --gold: #e2a30b;
+  fill: rgb(226 163 11 / 0);
+  transition:
+    transform 0.25s var(--fluid),
+    fill 0.25s var(--fluid),
+    stroke 0.25s var(--fluid);
+  :root[data-theme="dark"] & {
+    --gold: #f5c451;
+  }
+  .btn:is(:focus-visible, :active) > &,
+  .btn:hover > & {
+    fill: var(--gold);
+    stroke: var(--gold);
+    transform: scale(1.14) rotate(-12deg);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .star {
+    transform: none !important;
+  }
+}
+@media (max-width: 760px) {
+  .get {
+    width: 100%;
+  }
+  .also {
+    padding: 11px 10px;
+  }
+  .gets {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    & .btn {
+      width: 100%;
+      padding: 0 6px;
+    }
+    & .soon {
+      margin-right: 0;
+    }
+  }
+}
+@media (max-width: 520px) {
+  .for-long {
+    display: none;
+  }
+}

@@ -1,0 +1,19 @@
+/* The font of the Chinese titles: Unbounded for Latin letters and numbers, as in the logo, and Noto Sans SC for Chinese. Both files have only the signs that
+   the titles use (scripts/fonts.ts), and no other page loads them. A space is in neither: the page's own font gives it, and with it the place of a line, so
+   nothing moves up or down as they arrive. */
+@font-face {
+  font-family: "Titles";
+  src: url("./unbounded-titles.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+21-7E;
+  /* Its letters are large. So they stand as high as the Chinese beside them. */
+  size-adjust: 87%;
+}
+@font-face {
+  font-family: "Titles";
+  src: url("./noto-titles.woff2") format("woff2");
+  font-weight: 600;
+  font-display: swap;
+  unicode-range: U+A1-10FFFF;
+}

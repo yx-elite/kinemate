@@ -1,0 +1,87 @@
+/* What every element starts from. In a layer, so any class of the site wins over it. */
+@layer base {
+  * {
+    box-sizing: border-box;
+    margin: 0;
+  }
+  html {
+    background: var(--page);
+    color: var(--km-ink);
+    font: 400 17px/1.55 var(--font);
+    -webkit-font-smoothing: antialiased;
+    -webkit-text-size-adjust: 100%;
+    scroll-padding-top: 88px;
+  }
+  body {
+    overflow-x: clip;
+  }
+  h1,
+  h2,
+  h3 {
+    font-weight: 600;
+    letter-spacing: calc(-0.035em * var(--snug));
+    line-height: calc(1.02 + var(--tall));
+    text-wrap: balance;
+  }
+  :is(h1, h2, .section-title) {
+    font-family: var(--font-title);
+  }
+  /* A Chinese title breaks after its commas, and where words.ts says so, never in a word. */
+  :is(h1, h2, h3, .section-title):lang(zh) {
+    word-break: keep-all;
+    overflow-wrap: anywhere;
+  }
+  /* On a phone a long one has two lines in every font. It nearly fits on one, so it would break as its font arrives. */
+  @media (max-width: 760px) {
+    .section-title:lang(zh) {
+      max-width: 10.5em;
+    }
+  }
+  p {
+    text-wrap: pretty;
+  }
+  a {
+    color: inherit;
+    text-underline-offset: 3px;
+    text-decoration-thickness: 1px;
+  }
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    font: inherit;
+    color: inherit;
+    cursor: pointer;
+    -webkit-tap-highlight-color: transparent;
+  }
+  ul {
+    padding: 0;
+    list-style: none;
+  }
+  img,
+  video,
+  canvas,
+  svg {
+    display: block;
+  }
+  :focus-visible {
+    outline: 2px solid var(--km-ink);
+    outline-offset: 3px;
+    border-radius: 4px;
+  }
+  section:focus,
+  main:focus {
+    outline: none;
+  }
+}
+[hidden] {
+  display: none !important;
+}
+@media (prefers-reduced-motion: reduce) {
+  *,
+  ::before,
+  ::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}

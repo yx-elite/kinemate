@@ -1,0 +1,82 @@
+/* Clear glass: every pane on the page is made of it. Its edge bends what lies behind, as a thick lens does (glass.ts), and a veil with a soft edge keeps
+   the words on it easy to read. A pane only says what is its own, with these:
+   --veil, --veil-of: how much of the veil is solid, and its colour. --rim, --bend: how wide the edge is, and how far it bends, in pixels.
+   --cast: its shadow on the page. --soft, --melt: how soft what lies behind is, in the middle and under the edge, which count apart where
+   --soft is more than 1. Its corner is its border-radius.
+   A pane that nobody looks through, since it only flies past or something lies on it, is a `glass-shut` too: each pane that bends costs the graphics chip
+   a picture of its own.
+   Where the edge can't bend, all of it is a little softer. Where nothing can be made soft, or nobody wants to see through, the veil is solid. */
+.glass {
+  --veil: 30%;
+  --veil-of: var(--page);
+  --rim: 30;
+  --bend: 140;
+  --soft: 1;
+  --melt: 0;
+  --bent: blur(calc(max(6, var(--soft)) * 1px));
+  --shade: calc(0.3 * var(--dark-is));
+  --least: 0%;
+  --air-in: 5px;
+  --cast: 0 22px 44px -22px rgb(10 12 16 / calc(0.34 + var(--shade)));
+  /* Words on it are in the full text colour. */
+  --km-muted: var(--km-ink);
+  position: relative;
+  isolation: isolate;
+  background: none;
+  &:not(.glass-shut) {
+    -webkit-backdrop-filter: var(--bent);
+    backdrop-filter: var(--bent);
+  }
+  box-shadow:
+    0 0 0 0.5px color-mix(in srgb, var(--km-ink) 15%, transparent),
+    inset 0 1px 14px rgb(255 255 255 / calc(0.5 - 0.42 * var(--dark-is))),
+    inset 0 -14px 22px -16px rgb(10 12 16 / calc(0.16 + var(--shade))),
+    var(--cast);
+  &::before,
+  &::after {
+    content: "";
+    position: absolute;
+    border-radius: inherit;
+    pointer-events: none;
+  }
+  /* The veil. */
+  &::before {
+    z-index: -1;
+    inset: var(--air-in);
+    background: color-mix(in srgb, var(--veil-of) max(var(--veil), var(--least)), transparent);
+    filter: blur(var(--air-in));
+  }
+  /* One thin light on the edge. */
+  &::after {
+    z-index: 5;
+    inset: 0;
+    padding: 1px;
+    opacity: calc(1 - 0.4 * var(--dark-is));
+    background: conic-gradient(
+      from 300deg,
+      transparent,
+      rgb(255 255 255 / 0.85) 22deg,
+      transparent 62deg 170deg,
+      rgb(255 255 255 / 0.45) 202deg,
+      transparent 236deg
+    );
+    mask: var(--only-edge);
+  }
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    --least: 94%;
+    --air-in: 0px;
+  }
+  @media (prefers-reduced-transparency: reduce) {
+    --least: 100%;
+    --air-in: 0px;
+    -webkit-backdrop-filter: none;
+    backdrop-filter: none;
+  }
+}
+/* The drawings of the edges. Nobody sees them, and they never make the page longer. */
+.glass-bends {
+  position: absolute;
+  width: 0;
+  height: 0;
+  overflow: hidden;
+}

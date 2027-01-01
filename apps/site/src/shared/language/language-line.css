@@ -1,0 +1,40 @@
+/* Under the top bar, at the end of the column. It goes away with the scroll. */
+.language-line {
+  display: none;
+  position: absolute;
+  z-index: 15;
+  top: calc(var(--bar) - 4px);
+  right: calc(var(--side) - 8px);
+  align-items: center;
+  font-size: 14px;
+  line-height: 1;
+  color: var(--km-muted);
+  [data-offers] & {
+    display: flex;
+  }
+  & a {
+    display: none;
+    padding: 9px 6px;
+    color: inherit;
+  }
+  & button {
+    display: grid;
+    place-items: center;
+    width: 28px;
+    height: 28px;
+    border-radius: 8px;
+  }
+  & :is(a, button):hover {
+    color: var(--km-ink);
+  }
+  & svg {
+    width: 13px;
+    height: 13px;
+  }
+}
+/* No room beside the title: the page starts a little lower. */
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  [data-offers] .language-line ~ main {
+    margin-top: 24px;
+  }
+}
