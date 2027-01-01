@@ -1,6 +1,6 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type Background, type ChosenRef, type DrawnBox, changesOf, isUnder, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type Background, type ChosenRef, cycleOf, type DrawnBox, changesOf, FIRST_CYCLE, isUnder, type JobKind, kinoraCommands, type Light, type Materials, ModelFile, moverOf, type ModuleJob, type ModuleSummary, MotionFile, type OpenedWorkspace, type ProposalListed, type Quality, type SavedViews, type Style, styledBy, type Tours, TreeFile, type Version } from "@kinemate/schema";
 import { backdropOf, type Cost, type Drawn, type FoundMaterials, ModelPreview, type MoveArrow, type PreviewHandle, type PreviewState, type RaysState, ViewCube } from "@kinemate/viewer";
 import { numberText, t } from "@kinemate/words";
 import { cn } from "cn";
@@ -22,6 +22,7 @@ import { ViewsProvider } from "@/components/motion/suggested-views";
 import { pathsOf } from "@/components/motion/refs";
 import { moverIn } from "@/components/motion/make-move";
 import { MakeMoveCard, useMakeMove } from "@/components/motion/make-move-card";
+import { useCycles, useOpenCycle } from "@/components/motion/use-cycles";
 import { useMotion } from "@/components/motion/use-motion";
 import { useStageMarks } from "@/hooks/use-stage-marks";
 import { partCopies } from "@/components/look/part-copies";
@@ -97,6 +98,7 @@ const Showcase = dynamic(loadShowcase, { ssr: false });
 
 /** A tree not read yet. */
 const NO_NODES: TreeFile["nodes"] = [];
+const NO_PROPOSALS: readonly ProposalListed[] = [];
 const NO_SIZES: ReadonlyMap<string, number> = new Map();
 /** No parts marked. */
 const NO_PATHS: readonly string[] = [];
@@ -311,11 +313,17 @@ export function ModelStage({
    */
   const chatOpen = panels.chatOpen && chatHere;
   const chat = useRef<ChatHandle>(null);
-  /** The newest proposal, whose draft cycle plays on the Motion page until you accept it. */
-  const [newest, setNewest] = useState<ProposalListed>();
+  /** What AI runs handed in, newest first: the newest one for the open cycle plays on the Motion page until you accept it. */
+  const [proposals, setProposals] = useState<readonly ProposalListed[]>(NO_PROPOSALS);
+  const [askedCycle, openCycle] = useOpenCycle(`${workspaceId}/${moduleId}`);
   /** Takes the tour's cameras along with a change of the motion. */
   const goesAlong = useRef<ShowcaseState["goAlong"]>(undefined);
-  const motionFile = useMotion(workspaceId, moduleId, version ? undefined : newest, canEdit, history, you, version?.id, (...change) => goesAlong.current?.(...change));
+  /** The tours of each cycle, as this window has them. */
+  const cycleTours = useRef<Pick<ShowcaseState, "toursIn" | "toursBack">>(undefined);
+  const motionFile = useMotion(workspaceId, moduleId, version ? NO_PROPOSALS : proposals, canEdit, history, { cycle: askedCycle, onOpen: openCycle, you, version: version?.id, onChange: (...change) => goesAlong.current?.(...change), toursOf: (cycle) => cycleTours.current?.toursIn(cycle), onToursBack: (...back) => cycleTours.current?.toursBack(...back) });
+  const cycles = useCycles(motionFile, openCycle);
+  /** The open cycle while the module has several. */
+  const cycle = cycles.all.length > 1 ? motionFile.open : undefined;
   /** A move you make by hand, from a part's menu on the Motion page: never while Kinora's draft shows, which you accept first. */
   const makeMove = useMakeMove({ view, motion: motionFile.saved ?? null, change: motionFile.change, up: placement.placed.up, nameOf });
   const canMake = page === "motion" && canEdit && motionFile.saved !== undefined && !motionFile.draft;
@@ -334,19 +342,30 @@ export function ModelStage({
       section.done();
     }
   };
-  const ghost = useMemo(() => (pending && !tourWaits && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, tourWaits, motionFile.motion, motionFile.draft]);
+  // What Kinora waits with is in the cycle its message was about: it opens once, so you see what you answer.
+  const waitsIn = pending && motionFile.whole ? (pending.cycle ?? FIRST_CYCLE) : undefined;
+  const pendingHere = pending !== null && waitsIn === motionFile.open;
+  const showWaiting = useEffectEvent(() => cycles.all.some(({ id }) => id === waitsIn && id !== motionFile.open) && openCycle(waitsIn!));
+  useEffect(() => void showWaiting(), [pending, waitsIn]);
+  const ghost = useMemo(() => (pending && pendingHere && !tourWaits && motionFile.motion && !motionFile.draft ? previewOf(motionFile.motion, pending) : null), [pending, pendingHere, tourWaits, motionFile.motion, motionFile.draft]);
   /** Whether you can edit a belt, slide or turn that is there: not over a change of Kinora's that waits, nor while another card of a move is open. */
   const canEditMotion = canMake && !ghost && !makeMove.draft;
   /** What Kinora did on the timeline since this page opened, in order, for its cursor to act out. */
   const [acts, setActs] = useState<readonly KinoraAct[]>([]);
   const took = useRef(motionFile.took);
+  const shows = useRef(openCycle);
   useEffect(() => {
     took.current = motionFile.took;
+    shows.current = openCycle;
   });
   /** Makes a change of Kinora's to the tour on the shots here. */
   const tookShots = useRef<ShowcaseState["took"]>(undefined);
   const onAct = useCallback((act: KinoraAct) => {
-    if (act.kind === "motion") void took.current(act);
+    if (act.kind === "motion") {
+      void took.current(act);
+      // A change you took back in the chat shows, in whichever cycle it was.
+      if (!act.made && act.cycle) shows.current(act.cycle);
+    }
     else if (act.kind === "tour") tookShots.current?.(act);
     else setActs((before) => [...before, act]);
   }, []);
@@ -569,9 +588,10 @@ export function ModelStage({
   });
   const job = revision ? revisionJob(jobs, revision) : undefined;
   const parts = useMemo(() => (tree ? partCount(tree.nodes) : undefined), [tree]);
-  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes, fasteners: hiding.fastenerGroup });
+  const showcase = useShowcase({ view, motion: page === "motion" ? motionFile.motion : null, savedMotion: motionFile.saved, cycle: motionFile.open, motionOf: (id) => (motionFile.whole && cycleOf(motionFile.whole, id)) ?? null, onOpenCycle: openCycle, placement: placement.placed, name: module.name, saved: savedTours, lookApi, canEdit, history, ready: Boolean(shown), boxes, fasteners: hiding.fastenerGroup });
   useEffect(() => {
     tookShots.current = showcase.took;
+    cycleTours.current = showcase;
     goesAlong.current = showcase.goAlong;
   });
   /** While the tour plays, the stage is the tour's alone: every card and bar steps aside, and nothing marks the machine. */
@@ -587,7 +607,7 @@ export function ModelStage({
     selected: chosenPart,
     clears,
     nameOf,
-    asked: tourWaits,
+    asked: pendingHere ? tourWaits : null,
     leads: canEdit,
     look: useMemo(() => JSON.stringify([light.chosen, background.chosen, style.chosen, materials.chosen, quality.chosen, placement.placed]), [light.chosen, background.chosen, style.chosen, materials.chosen, quality.chosen, placement.placed]),
   });
@@ -723,11 +743,12 @@ export function ModelStage({
         dock={phone ? null : dock}
         onEngage={setEngaged}
         onAsks={setAsks}
-        onNewest={setNewest}
+        onProposals={setProposals}
         handle={chat}
         names={voiceNames}
         clears={clears}
         motion={motionFile.motion}
+        cycle={cycle}
         onAct={onAct}
         onPending={setPending}
         listed={tree?.nodes}
@@ -868,7 +889,7 @@ export function ModelStage({
       <StageNav workspace={workspace} module={module} shown={{ version, revision, on: module.revision, revisions, versions, onRead: readVersions }} current={page} left={left} right={right} docked={nameDocked ? panels.sides.left.covers : null} free={free} edit={!phone && !viewingWhy && <UndoRedo history={history} />}>
         <div style={phone ? undefined : { maxWidth: free - 2 * EDGE }} className={cn("on-stage flex items-center gap-2", !phone && "min-w-0")}>
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
-          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} off={newer ? t("builder.newer.detail") : undefined} />}
+          {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} on={cycle} off={newer ? t("builder.newer.detail") : undefined} />}
           <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>
@@ -1053,6 +1074,8 @@ export function ModelStage({
           <TimelineDock
             view={view}
             state={motionFile}
+            cycles={cycles}
+            onAskCycle={chatHere ? () => chat.current?.write(t("timeline.cycles.askWords")) : undefined}
             canEdit={canEdit}
             viewingWhy={viewingWhy}
             cardPlace={cardPlace}
@@ -1070,7 +1093,7 @@ export function ModelStage({
             film={film}
             onFindHidden={partsTree && !panels.floats("parts") ? findHidden : undefined}
             part={chosenPart}
-            kinora={{ ghost, pending: pending?.steps ?? null, acts }}
+            kinora={{ ghost, pending: pendingHere ? pending.steps : null, acts }}
             clears={clears}
             onMark={setStepMarked}
             onArrow={setStepArrow}

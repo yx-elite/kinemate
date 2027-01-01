@@ -1,9 +1,9 @@
 import { spawnSync } from "node:child_process";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { expect, type Locator, type Page, test } from "@playwright/test";
+import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript } from "../playwright.config";
-import { choose, openAndBuild, preview, ready, viewReady } from "./helpers";
+import { choose, modelUrl, onSecondComputer, openAndBuild, preview, ready, viewReady } from "./helpers";
 import { conveyor, conveyorTruth } from "./machines";
 
 // The Motion page as the browser tests see it: the chat with Kinora, the timeline and the step card.
@@ -74,6 +74,24 @@ export async function openMotion(page: Page, workspaceId: string, step = conveyo
   await page.waitForURL(/view=motion$/);
   await viewReady(preview(page));
   await expect(page.getByRole("navigation", { name: "Module pages" }).getByRole("link", { name: "Motion" })).toHaveAttribute("aria-current", "page");
+}
+
+/** The address of the Infeed module's Motion page. */
+export const motionPage = (workspaceId: string) => `${modelUrl(workspaceId)}?view=motion`;
+
+/** Makes the stopper's step take 1 s in the window that builds. */
+export async function stopperTakesOneSecond(page: Page) {
+  await stepBars(page.getByRole("region", { name: "Timeline" })).last().click();
+  const time = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
+  await time.fill("1");
+  await time.press("Enter");
+}
+
+/** Engineer B on Computer B opens the same folder `workspace`, as on a shared drive, and its Motion page: they only watch. */
+export async function teammateOnMotion(browser: Browser, workspace: { id: string; path: string }) {
+  const teammate = await onSecondComputer(browser, workspace);
+  await teammate.goto(motionPage(workspace.id));
+  return teammate;
 }
 
 /**

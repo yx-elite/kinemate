@@ -4,7 +4,7 @@ import { inEnglish } from "@kinemate/words";
 import { describe, expect, it } from "vitest";
 import { Proposal } from "./ai-run.ts";
 import { FIRST_CYCLE } from "./cycle-id.ts";
-import { askedOf, changeCycles, type Cycle, cycleAsked, type CyclesFile, cycleOf, cyclesBetween, cyclesOf, leftToCheck, mainCycle, mergeInCycle, putCycle, SavedMotion } from "./cycles.ts";
+import { askedOf, changeCycles, changedCycles, type Cycle, cycleAsked, type CyclesFile, cycleOf, cyclesBetween, cyclesOf, draftIn, leftToCheck, mainCycle, mergeInCycle, putCycle, SavedMotion, savesBetween } from "./cycles.ts";
 import type { UpdateQuestion } from "./keep-work.ts";
 import { applyChanges, mergeProposal, type MotionFile, motionStamp } from "./motion.ts";
 import { type DrawnBox, placesOf } from "./places.ts";
@@ -140,6 +140,7 @@ describe("a proposal for one of several cycles", () => {
       ["a lift whose column moves too", { groups: [slide("column"), slide("lift", { on: "column" })] }, [move("lift", 50)]],
       ["a rod pinned to a lever", { groups: loop }, [move("rod", 30)]],
       ["a lever that moves the rod pinned to it", { groups: loop }, [move("lever", 20)]],
+      ["a clamp on a lever that a pinned rod moves", { groups: [...loop, turn("clamp", { on: "lever" })] }, [move("rod", 30)]],
       ["a copy the drawing doesn't show", { belts: [belt], groups: [carried("pallet", { copies: [{ id: "second", at: "Near", on: "belt" }] })], stations }, [run({ to: "Far" })]],
       ["a slide that starts away from the drawing, in a cycle with no steps", { groups: [slide("gate", { startsAt: 40 }), carried("box", { on: "gate" })] }, []],
     ];
@@ -171,6 +172,46 @@ describe("a proposal for one of several cycles", () => {
     const other: Proposal = { ...proposal, groups: proposal.groups.map((group) => (group.id === "arm" ? { ...group, id: "swing" } : group)), cycle: proposal.cycle.slice(0, 2) };
     const file = putCycle(three, "c2", mergeInCycle(three, "c2", "p002", other));
     expect(problems(file).join()).toContain("Normal");
+  });
+});
+
+it("has a draft of Kinora's only in the cycle whose newest proposal you did not accept", () => {
+  const newest = { id: "p002", proposal };
+  expect(draftIn(three, "c1", { id: "p001", proposal })).toBeNull();
+  expect(draftIn(three, "c2", newest)).toEqual(mergeInCycle(three, "c2", "p002", proposal));
+  expect(draftIn(three, "c2", { ...newest, past: true })).toBeNull();
+  expect(draftIn(three, "c3", undefined)).toBeNull();
+  expect(draftIn(null, undefined, newest)).toEqual(mergeProposal(null, "p002", proposal));
+});
+
+describe("what undo and redo send", () => {
+  /** `from` after the saves that should make it `to`. */
+  const after = (from: SavedMotion, { list, cycles }: ReturnType<typeof savesBetween>) =>
+    cycles.reduce((now, { id, on, changes }) => {
+      expect(cycleOf(now, id)).toEqual(on);
+      return putCycle(now, id, applyChanges(on, changes));
+    }, list.length > 0 ? changeCycles(from, list)! : from);
+  const slower = putCycle(three, "c2", { ...cycleOf(three, "c2")!, target: 20 });
+  const renamed: SavedMotion = { ...three, groups: three.groups.map((group) => (group.id === "arm" ? { ...group, name: "Long arm" } : group)) };
+  const fewer = changeCycles(slower, [{ change: "remove", id: "c3" }, { change: "name", id: "c1", name: "Good" }])!;
+
+  it("is a change of the one cycle that is another now", () => {
+    expect(changedCycles(three, slower).map(({ id }) => id)).toEqual(["c2"]);
+    const saves = savesBetween(three, slower);
+    expect([saves.list, saves.cycles.map(({ id }) => id)]).toEqual([[], ["c2"]]);
+    expect(after(three, saves)).toEqual(slower);
+    expect(savesBetween(three, three)).toEqual({ list: [], cycles: [] });
+  });
+
+  it("sends a change of what moves once, though it is every cycle's", () => {
+    expect(changedCycles(three, renamed)).toHaveLength(3);
+    const saves = savesBetween(three, renamed);
+    expect(saves.cycles).toHaveLength(1);
+    expect(after(three, saves)).toEqual(renamed);
+  });
+
+  it("changes the list first, then the cycles, both ways", () => {
+    for (const [from, to] of [[three, fewer], [fewer, three], [three, one], [one, three]] as const) expect(after(from, savesBetween(from, to))).toEqual(to);
   });
 });
 

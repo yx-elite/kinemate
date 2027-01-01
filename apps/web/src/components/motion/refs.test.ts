@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, topMatches, withSince } from "./refs";
+import { aboutIn, chosenAgain, chosenKey, numberFor, pathsOf, refsOf, settle, splitChosen, topMatches, withSince } from "./refs";
 
 const pallet = { path: "/line/Pallet:6", words: "Pallet:6" };
 const stopper = { mover: "stop1", words: "Stopper 1" };
@@ -38,6 +38,16 @@ describe("numbers of the things a chat points at", () => {
     // Number 1 is in an earlier message, which stays. The message with 3 and 4 goes, but "@3" must still mean its thing.
     expect(chosenAgain(edited, "Does @1 touch @2 and @3?", [one, two, three, four], [one])).toEqual([step, shot, two, three]);
     expect(chosenAgain({}, "What is this?", [one, two], [one])).toEqual([]);
+  });
+
+  it("leaves the steps and the shots of a message behind in another cycle, where the same ids are other steps", () => {
+    const message = { steps: [{ id: "up", words: "Stopper 1: up" }], shots: [{ shot: "up", words: "Shot 6: Stopper 1" }], refs: [{ ...pallet, n: 1 }] };
+    const all = [...message.steps, ...message.shots, ...message.refs];
+    const about = (open: string | undefined, cycle?: string) => chosenAgain(aboutIn(open, { ...message, cycle }), "Faster.", [], []);
+    expect(about("c2", "c2")).toEqual(all);
+    expect(about("c2", "c1")).toEqual(message.refs);
+    // A message with no cycle is about the one the module started with. A module with one cycle has no other.
+    expect([about("c1"), about("c2"), about(undefined, "c2")]).toEqual([all, message.refs, all]);
   });
 
   it("puts a message that couldn't be sent before what you wrote since, each thing once and with its own number", () => {

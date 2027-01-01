@@ -197,7 +197,7 @@ test("a video of the cycle is recorded picture by picture, and a stray click doe
   const { share, pick } = await openVideo(page, "Drive end");
   await pick("1:1");
   // Long enough for a stray click to come while it records.
-  await pick("3 cycles");
+  await pick("3 loops");
   await share.getByRole("button", { name: "Advanced" }).click();
   await pick("24");
   await expect(share.getByText(/^6\.0 s · 1080 × 1080 · up to /)).toBeVisible();
@@ -488,7 +488,7 @@ test("@local a short film is estimated, saved as a ray traced MP4, and asks befo
     await share.getByRole("button", { name: "Done" }).click();
     await expect(share).toHaveCount(0);
     await openVideo(page, "Drive end");
-    await pick("3 cycles");
+    await pick("3 loops");
     await share.getByRole("button", { name: "Advanced" }).click();
     await pick("60");
     await pick("Best");

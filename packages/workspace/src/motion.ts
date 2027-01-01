@@ -1,4 +1,4 @@
-import { applyChanges, changeCycles, type Cycle, cycleOf, cycleOfProposal, type CyclesChange, cyclesOf, EMPTY_MOTION, keptTours, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, sameContents, SavedMotion } from "@kinemate/schema";
+import { applyChanges, changeCycles, cycleOf, cycleOfProposal, type CyclesChange, cyclesOf, EMPTY_MOTION, keptTours, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, sameContents, SavedMotion } from "@kinemate/schema";
 import { asIs } from "@kinemate/words";
 import { CycleNotFoundError, ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
@@ -49,23 +49,33 @@ async function write(held: HeldLock, motion: SavedMotion): Promise<SavedMotion> 
 }
 
 /**
- * Adds, removes, names and orders the module's cycles, in one write, for its builder, and gives the list as it is then (`changeCycles`).
- * No step of any cycle changes. The tours of a cycle go and come with it: they lie in look.json, which is written after motion.json. Until
- * then a tour of a cycle that is gone shows nowhere. Fails with `LockLostError` when someone took over, with `CycleNotFoundError`, and with `MotionChangeError`
- * when the list doesn't fit, such as a cycle with steps for a group that is gone. Then nothing is written.
+ * Adds, removes, names and orders the module's cycles, in one write, for its builder, and gives the motion.json as it is then (`changeCycles`).
+ * No step of any cycle changes but by `edits`, the changes of single cycles that belong to it, such as in an undo. The tours of a cycle go and come with it: they lie in look.json, which is written after motion.json. Until
+ * then a tour of a cycle that is gone shows nowhere. Fails with `LockLostError` when someone took over, with `CycleNotFoundError`, with `MotionChangeError`
+ * when the list doesn't fit, such as a cycle with steps for a group that is gone, and with `MotionChangedError` when a cycle of `edits`
+ * is not as it was there. Then nothing is written.
  */
-export async function changeCycleList(held: HeldLock, changes: readonly CyclesChange[]): Promise<Cycle[]> {
-  const motion = changeCycles(await readCycles(held.root, held.moduleId), changes);
-  if (!motion) throw new CycleNotFoundError();
-  const cycles = cyclesOf(await write(held, motion));
-  const there = cycles.map(({ id }) => id);
+export async function changeCycleList(held: HeldLock, changes: readonly CyclesChange[], edits: readonly CycleEdit[] = []): Promise<SavedMotion> {
+  const before = await readCycles(held.root, held.moduleId);
+  const listed = changes.length > 0 ? changeCycles(before, changes) : (before ?? EMPTY_MOTION);
+  if (!listed) throw new CycleNotFoundError();
+  const motion = edits.reduce<SavedMotion>((now, { cycle, on, changes }) => {
+    const was = cycleIn(now, cycle);
+    if (motionStamp(was) !== on) throw new MotionChangedError();
+    return putCycle(now, cycle, changed(was, changes));
+  }, listed);
+  const saved = await write(held, motion);
+  const there = cyclesOf(saved).map(({ id }) => id);
   const back = changes.flatMap((change) => (change.change === "add" ? (change.tours ?? []).map((tour) => ({ ...tour, cycle: change.cycle.id })) : []));
   const { tours } = await readLook(held.root, held.moduleId);
   const ids = new Set(back.map(({ id }) => id));
   const next = [...(tours ?? []).filter(({ id }) => !ids.has(id)), ...back];
   if (!sameContents(tours, keptTours(next, there))) await changeLook(held, (look) => ({ ...look, tours: next }));
-  return cycles;
+  return saved;
 }
+
+/** Changes of one cycle among others, each made on the file as the ones before it leave it: on that motion of the cycle (`motionStamp`). */
+export type CycleEdit = { cycle: string; on: string; changes: readonly MotionChange[] };
 
 /** The cycle a change is for, the main one without `cycle`, and the motion its page showed (`motionStamp`). */
 export type MadeOn = { cycle?: string; madeOn?: string };

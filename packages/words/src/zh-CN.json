@@ -909,6 +909,7 @@
     "parts_other": "{{count}} 个零件",
     "modules_other": "{{count}} 个模块",
     "steps_other": "{{count}} 个步骤",
+    "cycles_other": "{{count}} 个循环",
     "shots_other": "{{count}} 个镜头",
     "groups_other": "{{count}} 组",
     "runs_other": "{{count}} 次运行",
@@ -2903,7 +2904,8 @@
       "movingGroups": "运动组",
       "noStation": "不在工位旁",
       "pulleys": "联动带轮",
-      "carried": "物料"
+      "carried": "物料",
+      "atRest": "此循环中不动"
     },
     "row": {
       "turnsWith": "随 {{belt}} 转动",
@@ -2970,6 +2972,28 @@
       "showAs": "循环的显示方式",
       "timeline": "时间轴",
       "steps": "步骤"
+    },
+    "cycles": {
+      "name": "循环",
+      "add": "新建循环",
+      "newCopy": "创建此循环的副本",
+      "newEmpty": "空白循环",
+      "newAsked": "询问 {{agent}}",
+      "mainSays": "{{cycle}}，默认循环",
+      "duplicate": "复制",
+      "setMain": "设为默认",
+      "moveLeft": "左移",
+      "moveRight": "右移",
+      "newNameOf": "{{cycle}} 的新名称",
+      "askWords": "用现有的运动组为此循环创建步骤。它的动作是：",
+      "delete": {
+        "menu": "删除…",
+        "title": "删除 {{cycle}}？",
+        "about_other": "包含 {{count}} 个步骤的循环。",
+        "what": "会为所有人删除它及其导览。撤销即可恢复。",
+        "nextMain": "{{cycle}} 将成为默认循环。",
+        "action": "删除循环"
+      }
     },
     "cycle": {
       "now": "循环 {{time}}",

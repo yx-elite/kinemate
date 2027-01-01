@@ -9,7 +9,7 @@ import { createWorkspace } from "./create-workspace.ts";
 import { listModules } from "./list-modules.ts";
 import { takeLock } from "./lock/take-lock.ts";
 import { moduleCards } from "./module-cards.ts";
-import { saveMotion } from "./motion.ts";
+import { changeCycleList, saveMotion } from "./motion.ts";
 import { modulePaths } from "./paths.ts";
 import { importStep } from "./revisions.ts";
 import { finishedModel, stepText, tempFolder, useTempHome } from "./test-helpers.ts";
@@ -38,11 +38,14 @@ it("a card says how many parts a module has, how long its cycle takes and its ne
   await publishModel(held, "rev01", await finishedModel(revision.sha256));
   await saveMotion(held, cycleOf(2.5));
   await saveVersion(held);
-  expect(await card()).toMatchObject({ parts: 1, cycle: 2.5, version: "v001" });
+  expect(await card()).toMatchObject({ parts: 1, cycle: 2.5, cycles: 1, version: "v001" });
 
   // The cycle follows the file, also after it was read once.
   await saveMotion(held, cycleOf(12));
   expect(await card()).toMatchObject({ cycle: 12 });
+  // With an empty cycle in front, the time is that of the first one with steps.
+  await changeCycleList(held, [{ change: "add", cycle: { id: "c2", steps: [] }, at: 0 }]);
+  expect(await card()).toMatchObject({ cycle: 12, cycles: 2 });
   // A file that can't be read hides one number, never the module.
   await writeFile(modulePaths(workspace.path, id).motion, "{ broken");
   expect(await card()).toMatchObject({ name: "Infeed", parts: 1, cycle: null, version: "v001" });

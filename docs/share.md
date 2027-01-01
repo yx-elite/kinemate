@@ -40,6 +40,8 @@ names are too long to stand side by side, and your customer sees those names. A 
 switch stays. "Hidden in main tour" means the main tour of the cycle the file shows first. Another version has its own cycles,
 so the choice starts anew with it.
 
+A video shows one cycle. It starts with the one that is open on the timeline, and you can choose another.
+
 **Choose one cycle** and the file says nothing of the others: no name, no step, and no belt or moving group that only they use
 (`playedAlone` in `packages/share`). It keeps what the chosen cycle needs, also what rides on a belt or follows it (`neededBy`,
 see "Several cycles" in `docs/motion.md`). So which other parts move, which way and how far is not in the file. The parts

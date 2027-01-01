@@ -5,6 +5,7 @@ import {
   changeCycleList,
   changeLook,
   changeMotion,
+  type CycleEdit,
   cleanLeftovers,
   type Heartbeat,
   type HeldLock,
@@ -382,8 +383,8 @@ export function createBuilders({
     /** Makes changes to one cycle of the module, for the window that builds, and gives its motion as it was saved. `on` says which cycle, and the motion they were made on. */
     changeMotion: (module: ModuleRef, window: string, changes: MotionChange[], on: MadeOn) => inOrder(module, async (entry) => changeMotion((await buildingIn(entry, module, window)).held, changes, on)),
 
-    /** Adds, removes, names and orders the module's cycles, for the window that builds, and gives the list as it is then. */
-    changeCycleList: (module: ModuleRef, window: string, changes: CyclesChange[]) => inOrder(module, async (entry) => changeCycleList((await buildingIn(entry, module, window)).held, changes)),
+    /** Adds, removes, names and orders the module's cycles and makes `edits` to single ones, in one write, for the window that builds, and gives the whole motion.json as it is then. */
+    changeCycleList: (module: ModuleRef, window: string, changes: CyclesChange[], edits: CycleEdit[] = []) => inOrder(module, async (entry) => changeCycleList((await buildingIn(entry, module, window)).held, changes, edits)),
 
     /** Accepts everything proposal `id` found as the motion of one cycle, for the window that builds, and gives it as it was saved. `on` as for `changeMotion`. */
     acceptProposal: (module: ModuleRef, window: string, id: string, on: MadeOn) => inOrder(module, async (entry) => acceptProposal((await buildingIn(entry, module, window)).held, id, on)),

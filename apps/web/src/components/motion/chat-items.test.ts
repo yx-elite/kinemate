@@ -153,13 +153,13 @@ test("a change that its run ended on asks no more, also one that comes after the
   expect(changesMade(late.items)).toMatchObject([{ id: "1.c1" }]);
 });
 
-test("keeps the shots a message is about, and those a change of Kinora's touched", () => {
+test("keeps the cycle and the shots a message is about, and those a change of Kinora's touched", () => {
   const shot = { id: "lift", title: "Lift", from: [1, 0, 0] as [1, 0, 0], move: "hold" as const, seconds: 5 };
   const chat = chatOf([
-    { type: "turn", message: "shorter", find: false, model: "m", shots: [{ shot: "lift", words: "Shot 2: Lift" }] },
+    { type: "turn", message: "shorter", find: false, cycle: "c2", model: "m", shots: [{ shot: "lift", words: "Shot 2: Lift" }] },
     { type: "change", id: "1.c1", why: "Shorter.", steps: [], shots: [{ id: "lift", before: shot, after: { ...shot, seconds: 3 } }], ask: true },
   ]);
-  expect(chat.items[0]).toMatchObject({ kind: "you", shots: [{ shot: "lift" }] });
+  expect(chat.items[0]).toMatchObject({ kind: "you", cycle: "c2", shots: [{ shot: "lift" }] });
   expect(changeWaiting(chat)).toMatchObject({ id: "1.c1", steps: [], shots: [{ id: "lift", after: { seconds: 3 } }] });
 });
 

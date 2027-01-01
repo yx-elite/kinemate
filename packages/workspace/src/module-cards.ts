@@ -1,29 +1,34 @@
 import { stat } from "node:fs/promises";
-import { type AppSettings, type ModuleCard, type ModuleSummary, pinOf, timing, usualOrder } from "@kinemate/schema";
+import { type AppSettings, cyclesOf, type ModuleCard, type ModuleSummary, pinOf, timing, usualOrder } from "@kinemate/schema";
 import { readCache } from "./cache.ts";
 import { newestRecord } from "./fs/numbered-folders.ts";
-import { readMotion } from "./motion.ts";
+import { readCycles } from "./motion.ts";
 import { modulePaths } from "./paths.ts";
 import { loadSettings } from "./settings-store.ts";
 import { versionsIn } from "./records.ts";
 
-/** The cycle of each motion.json read so far, by its path, with the size and time of the file it came from. */
-const cycles = new Map<string, { bytes: number; changed: number; cycle: number | null }>();
+/** What a card says of the cycles of a module. */
+type CyclesSaid = Pick<ModuleCard, "cycle" | "cycles">;
+const NO_CYCLE: CyclesSaid = { cycle: null, cycles: 0 };
+
+/** The same of each motion.json read so far, by its path, with the size and time of the file it came from. */
+const cycles = new Map<string, { bytes: number; changed: number; said: CyclesSaid }>();
 
 /**
- * How long a module's cycle takes, in seconds, or null while it has none. A motion.json can be half a MB and a page
+ * How long a module's cycle takes, in seconds, or null while it has none, and how many it has. A motion.json can be half a MB and a page
  * lists many modules, so the file is read again only once its size or time changed.
  */
-async function cycleOf(root: string, moduleId: string): Promise<number | null> {
+async function cyclesSaid(root: string, moduleId: string): Promise<CyclesSaid> {
   const file = modulePaths(root, moduleId).motion;
   const found = await stat(file).catch(() => undefined);
-  if (!found) return null;
+  if (!found) return NO_CYCLE;
   const known = cycles.get(file);
-  if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.cycle;
-  const motion = await readMotion(root, moduleId);
-  const cycle = motion && motion.steps.length > 0 ? timing(motion.steps).cycle : null;
-  cycles.set(file, { bytes: found.size, changed: found.mtimeMs, cycle });
-  return cycle;
+  if (known?.bytes === found.size && known.changed === found.mtimeMs) return known.said;
+  const all = cyclesOf(await readCycles(root, moduleId));
+  const first = all.find(({ steps }) => steps.length > 0);
+  const said: CyclesSaid = { cycle: first ? timing(first.steps).cycle : null, cycles: all.length };
+  cycles.set(file, { bytes: found.size, changed: found.mtimeMs, said });
+  return said;
 }
 
 /** What `read` finds, or null when it fails: a file that can't be read is no reason to hide its module, whose own page says what is wrong. */
@@ -46,8 +51,8 @@ export async function moduleCards(workspace: { id: string; path: string }, modul
   return Promise.all(
     shown.map(async (module) => {
       const { id, revision } = module;
-      const [model, cycle, version] = await Promise.all([revision ? orNull(readCache(root, id, revision, "model")) : null, orNull(cycleOf(root, id)), orNull(newestRecord(versionsIn(modulePaths(root, id))))]);
-      return { ...module, parts: model?.counts.parts ?? null, cycle, version };
+      const [model, cycles, version] = await Promise.all([revision ? orNull(readCache(root, id, revision, "model")) : null, orNull(cyclesSaid(root, id)), orNull(newestRecord(versionsIn(modulePaths(root, id))))]);
+      return { ...module, parts: model?.counts.parts ?? null, ...(cycles ?? NO_CYCLE), version };
     }),
   );
 }

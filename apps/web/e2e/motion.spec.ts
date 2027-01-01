@@ -1,10 +1,10 @@
 import { mkdir, readdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
-import { type Browser, expect, type Locator, type Page, test } from "@playwright/test";
+import { expect, type Locator, type Page, test } from "@playwright/test";
 import { fakeClaudeScript, fakeHeard, fakeRunRecord, realClaude, testHome } from "../playwright.config";
-import { ask, drift, freshLine, leftToSystem, modelUrl, onSecondComputer, preview, ready, stillBox, stillModel, viewReady } from "./helpers";
+import { ask, drift, freshLine, leftToSystem, preview, ready, stillBox, stillModel, viewReady } from "./helpers";
 import { conveyorTruth, makeConveyor } from "./machines";
-import { bar, card, dragToStart, findButton, findForReal, footer, hintBox, lastWords, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, truthGroup, untilDone, welcome } from "./motion-page";
+import { bar, card, dragToStart, findButton, findForReal, footer, hintBox, lastWords, motionPage, newestChat, openMotion, playTourOnce, proposal, runDone, scoreRealRun, script, sendButton, type Step, stepBars, steps, stopLeftRun, stopperTakesOneSecond, teammateOnMotion, truthGroup, untilDone, welcome } from "./motion-page";
 import { changeSettings, fakeFinishesSignIn, fakeSays, readSettings } from "./provider";
 
 // The Motion page, with the stand-in Claude Code: it plays a script against the real tool box, so
@@ -29,7 +29,7 @@ test.beforeEach(async () => {
 test.afterEach(() => changeSettings({ provider: null, voice: undefined, askBeforeChange: undefined, models: undefined }));
 
 const PAD = 8;
-const motionUrl = () => `${modelUrl(line.workspace.id)}?view=motion`;
+const motionUrl = () => motionPage(line.workspace.id);
 const onMotion = (page: Page) => openMotion(page, line.workspace.id);
 type SavedTour = { name?: string; look?: string; hides?: string[]; shots?: { title: string; hides?: string[]; step?: string; seconds?: number; move?: string; transition?: string; seeThrough?: string | string[]; camera?: { start?: { position: number[] }; follow?: string; points?: { at: number[]; looks?: string }[]; eye?: number } }[] };
 /** The module's tours as look.json keeps them, the main one first, without the ids: none while there is only the one made from the motion. */
@@ -853,27 +853,12 @@ test("a click on a corner of the speed graph changes nothing, and a drag of it c
   expect(far.steps[0].profile).toEqual({ ...third, speedUp: 0.667 });
 });
 
-/** Engineer B on Computer B opens the same folder, as on a shared drive, and its Motion page. */
-async function teammateOnMotion(browser: Browser) {
-  const teammate = await onSecondComputer(browser, line.workspace);
-  await teammate.goto(motionUrl());
-  return teammate;
-}
-
 /** Moves building to `page` from another window of yours, through the builder chip. */
 async function buildInThisWindow(page: Page) {
   const chip = page.getByRole("main").getByRole("button", { name: "Building: you, in another window" });
   await chip.click({ timeout: 10_000 });
   await page.getByRole("dialog").getByRole("button", { name: "Build in this window" }).click();
   await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
-}
-
-/** Makes the stopper's step take 1 s in the window that builds, so the cycle takes 1.4 s. */
-async function stopperTakesOneSecond(page: Page) {
-  await stepBars(page.getByRole("region", { name: "Timeline" })).nth(1).click();
-  const time = page.getByRole("region", { name: "Step: Stopper 1 to 25 mm" }).getByRole("textbox", { name: "Time", exact: true });
-  await time.fill("1");
-  await time.press("Enter");
 }
 
 test("a version you restore plays its own motion and you can change it, though you accepted another proposal of Kinora's since", { tag: ["@motion", "@versions"] }, async ({ page, baseURL }) => {
@@ -963,7 +948,7 @@ test("a window that builds again reads what another window changed meanwhile, it
 
 test("a teammate's open page shows the builder's changes as they happen, and a look they only try stays theirs until Reset", { tag: ["@motion", "@look", "@teamwork"] }, async ({ page, browser }) => {
   const { cycleTime } = await acceptedOnTimeline(page);
-  const teammate = await teammateOnMotion(browser);
+  const teammate = await teammateOnMotion(browser, line.workspace);
   const theirCycle = teammate.getByRole("region", { name: "Timeline" }).getByLabel("Cycle time");
   await expect(theirCycle).toContainText("Cycle 0.9 s", { timeout: 30_000 });
   // A mark on the teammate's 3D view, which stays only while the view is never drawn anew.
@@ -2150,7 +2135,7 @@ test("Hide in tour in a part's menu hides it in the tour while you stay in Free 
 
   // One 3D view at a time: without a graphics chip, each open one slows down the others.
   await page.goto("about:blank");
-  const teammate = await teammateOnMotion(browser);
+  const teammate = await teammateOnMotion(browser, line.workspace);
   await teammate.getByRole("button", { name: /^Shot 1: / }).click({ timeout: 30_000 });
   const hidden = teammate.getByRole("region", { name: /^Shot: / }).getByRole("region", { name: "Hidden" });
   await expect(hidden.getByRole("list", { name: "Whole tour" }).getByRole("listitem")).toHaveText("Stopper Roller:1");
@@ -2962,7 +2947,7 @@ test("a teammate's window sees the newest proposal, but no Detect motion and non
   await startRun(page, "For the team");
   await runDone(card(page));
 
-  const teammate = await teammateOnMotion(browser);
+  const teammate = await teammateOnMotion(browser, line.workspace);
   const motion = card(teammate);
   await teammate.getByRole("button", { name: "View detected motion" }).click();
   await expect(motion).toContainText("Only the builder can chat with Kinora.");

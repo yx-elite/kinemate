@@ -37,7 +37,7 @@ takes away a belt or a group another cycle still uses is refused, and nothing is
 rewind never take a cycle out: they copy or carry the whole file.
 
 **The list of cycles** changes through `changeCycleList`: add, remove, name, and another place in the list. No step of any
-cycle changes with it. The first place is the main one. `cyclesBetween` gives the changes from one list to another, for undo and redo.
+cycle changes with it, but by the changes of single cycles that an undo sends along. The first place is the main one. `cyclesBetween` gives the changes from one list to another, for undo and redo.
 The last cycle can't go, and a module has at most 20.
 
 **A proposal for one cycle** (`mergeInCycle`) may leave out a belt, a group or a station that only another cycle uses. It then stays
@@ -56,6 +56,32 @@ one a module starts with. `toursOf` gives those of one cycle. They go as their c
 format 2 only while another cycle has tours of its own (`asLookFile`). See "The showcase tour".
 
 Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
+
+**On screen** the cycles are the last row of the timeline (`timeline/cycle-strip.tsx`), 28 px high, and 36 px for a
+finger, with 32 px to touch. It is there only with two cycles or more, also while the timeline is folded.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="images/cycles-dark.webp">
+  <img alt="The motion timeline of a rotary assembly machine. Its last row, Cycles 3, has Normal, Reject and Service, each with its time. Reject is open" src="images/cycles-light.webp" width="100%">
+</picture>
+
+- **The second cycle** starts in the card of the **cycle time**: **New cycle**, then a copy of the open one, an empty one, or
+  **Ask Kinora**, which makes an empty one and begins your message about it. Later ones come from the **+** at the end of the row. A new
+  cycle opens at once, with its name to type over. A copy takes the steps and the target, not the tours: its tour is made from its motion.
+- **Click** a cycle to open it. Whoever only watches can do this too, and it saves nothing: the address holds the open one
+  (`?cycle=`), and the other pages of the module keep it (`useOpenCycle`). It starts at 0 s, with no step chosen.
+- **Drag** one to another place with the mouse, or **double-click** it to rename it. Its menu (right-click, a long press, or on the open one
+  the arrow, Enter or Space) has the same and **Duplicate**, **Set as main** and **Delete**. Delete asks first, and takes the tours of
+  the cycle along. A swipe scrolls the row and never moves a cycle.
+- **The chat** lets go of the steps and shots you chose for a message as you open another cycle, also when you edit an older message: a
+  copied cycle has the same step ids, so Kinora would get another step. The parts and groups stay.
+- **What rests in this cycle** stands folded under **Not in this cycle** at the end, because every cycle shares the belts and groups.
+- **Undo** goes through the changes of all cycles in the order you made them, and opens the one it changes. The page keeps
+  the whole `motion.json` (`use-motion.ts`), and `savesBetween` says what to send. It all goes in one save, to the `cycles` route, so an
+  undo is made whole or not at all. A window that closes sends what still waits the same way.
+- **A change of Kinora's** that waits opens its cycle once, so you see what you answer.
+
+The Overview and a module's details list the cycles too, and play the one you click. A tile says how many there are.
 
 Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`
 in `apps/web`, which tries every route of the helper, and `rewind.test.ts` for Kinora's changes. After each change the other

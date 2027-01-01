@@ -466,6 +466,8 @@ truth files say what moves and where each pin is; the score can't score them yet
       the playhead: a chip in the live colour with a slim 4 px corner. Play and Pause is a quiet button like the ones beside it.
       `tl-mark` is the one mark before a row's name: the icon of its kind while it rests, which turns into the moving dots
       (`tl-wave`) while the cycle plays and the row moves. The place is never empty and no name moves.
+    - `cycle-strip` and `cycle-tag`, in `timeline.css` too: the cycles of a module as the last row of the timeline, 28 px (36 px for a
+      finger), only with two or more. The open one has a flat quiet fill and never the raised look: the desktop app's own tabs look like that.
     - `sign` (`apps/web/src/app/signs.css`): what Kinora does on a machine, 16 px, through `SignSlot` in
       `components/kinora-sign.tsx`: the moving dots, an amber dot with a soft ring (`PulseDot`), or a green or red dot. In a list its place
       is kept while there is none, so nothing moves. `tab-sign` puts it where a tab's "x" shows, and `sign-corner` (`SignCorner`)

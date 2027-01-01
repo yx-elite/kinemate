@@ -5,7 +5,7 @@ import { CycleId, CYCLES_MAX, FIRST_CYCLE } from "./cycle-id.ts";
 import { UpdateQuestion } from "./keep-work.ts";
 import { pinLoops } from "./linkage.ts";
 import { Tours } from "./look.ts";
-import { EMPTY_MOTION, mergeProposal, MotionFile, motionProblems, ownerOf, Seconds } from "./motion.ts";
+import { applyChanges, changesBetween, EMPTY_MOTION, mergeProposal, type MotionChange, MotionFile, motionProblems, ownerOf, Seconds } from "./motion.ts";
 import type { PlayedBelt, PlayedGroup, PlayedMotion, PlayedStep } from "./playback.ts";
 import { addProblem } from "./said.ts";
 
@@ -143,9 +143,6 @@ export const CyclesChange = z.discriminatedUnion("change", [
 ]);
 export type CyclesChange = z.infer<typeof CyclesChange>;
 
-/** The cycles of a module, for the screens. */
-export const CycleList = z.array(Cycle);
-
 /**
  * `saved` with `changes` made to its list of cycles, or undefined when one is about a cycle that isn't there. What moves
  * stays as it is, and so do the steps of every cycle. With only the first cycle left it is a file of format 1 again, and that one
@@ -241,4 +238,38 @@ export function mergeInCycle(saved: SavedMotion | null, cycle: string | undefine
   const others = otherCycles(saved, cycle);
   const merged = mergeProposal(was, id, proposal, others.flatMap(({ steps }) => steps));
   return was && others.length > 0 ? keepNeeded(merged, was, others) : merged;
+}
+
+/** Kinora's newest proposal for cycle `cycle` of `saved` as the timeline plays it while it is not the one accepted, as `draftOf` gives it for one cycle alone. */
+export function draftIn(saved: SavedMotion | null, cycle: string | undefined, newest: { id: string; proposal: Proposal; past?: boolean } | undefined): MotionFile | null {
+  const accepted = saved && cycleOf(saved, cycle)?.fromProposal;
+  return newest && !newest.past && newest.id !== accepted ? mergeInCycle(saved, cycle, newest.id, newest.proposal) : null;
+}
+
+/** One cycle that is another one in a newer motion.json: how it was and how it is. */
+export type ChangedCycle = { id: string; was: MotionFile; now: MotionFile };
+/** Each cycle that is in both `from` and `to` and not the same in them. What moves is every cycle's, so a change of that changes all of them. */
+export const changedCycles = (from: SavedMotion, to: SavedMotion): ChangedCycle[] =>
+  cyclesOf(to).flatMap(({ id }) => {
+    const [was, now] = [cycleOf(from, id), cycleOf(to, id)!];
+    return was && changesBetween(was, now).length > 0 ? [{ id, was, now }] : [];
+  });
+
+/**
+ * The saves that make `from` into `to`, as undo and redo send them: first the changes of the list of cycles, then those of each cycle, with
+ * the cycle as it is before them (`on`). What moves goes with the first cycle whose own steps change.
+ */
+export function savesBetween(from: SavedMotion, to: SavedMotion): { list: CyclesChange[]; cycles: { id: string; on: MotionFile; changes: MotionChange[] }[] } {
+  const list = cyclesBetween(cyclesOf(from), cyclesOf(to));
+  let now = list.length > 0 ? changeCycles(from, list)! : from;
+  const cycles: { id: string; on: MotionFile; changes: MotionChange[] }[] = [];
+  const ownChanged = ({ id }: Cycle) => JSON.stringify(cyclesOf(now).find((cycle) => cycle.id === id)) !== JSON.stringify(cyclesOf(to).find((cycle) => cycle.id === id));
+  for (const { id } of cyclesOf(to).toSorted((a, b) => Number(ownChanged(b)) - Number(ownChanged(a)))) {
+    const on = cycleOf(now, id)!;
+    const changes = changesBetween(on, cycleOf(to, id)!);
+    if (changes.length === 0) continue;
+    cycles.push({ id, on, changes });
+    now = putCycle(now, id, applyChanges(on, changes));
+  }
+  return { list, cycles };
 }

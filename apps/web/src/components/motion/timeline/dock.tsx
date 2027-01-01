@@ -1,12 +1,12 @@
 "use client";
 
-import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
+import { applyChanges, type ArrowChoices, type ArrowShow, type Belt, type ChangedStep, type ChosenShot, type ChosenStep, type DrawnBox, FIRST_CYCLE, type Group, type MotionFile, type MotionStep, moveFrom, ownerOf, placesOf, type StepSeeThrough, timing as timingOf } from "@kinemate/schema";
 import { type MoveArrow, type PreviewHandle, useGlass } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { Boxes, Check, ChevronDown, CirclePause, LocateFixed, MessageSquare, MoveRight, Pause, Pencil, Play, Plus, Repeat, SkipBack, Spline, SquarePen, StepForward, TrendingUp, Undo2 } from "lucide-react";
 import { animate, AnimatePresence, useReducedMotion } from "motion/react";
-import { Fragment, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
+import { type CSSProperties, Fragment, type RefObject, useCallback, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { type MenuEntry, PartMenu } from "@/components/model/part-menu";
 import { type PanelPlace, PanelProvider } from "@/components/model/panel";
@@ -30,12 +30,15 @@ import type { Showcase } from "@/components/tour/use-showcase";
 import { pressShot, useCameraRow } from "./camera-row";
 import { type Cursor, type Ghost, TimelineChart } from "./chart";
 import type { KinoraAct } from "../kinora-act";
+import type { Cycles } from "../use-cycles";
 import type { MotionState } from "../use-motion";
 import { CURSOR_GLIDE_S, setKinoraActing } from "./kinora-cursor";
+import { NAMES } from "./scale";
+import { CycleStrip, NewCycleRow, useStripHeight } from "./cycle-strip";
 import { CycleTime } from "./cycle-time";
 import { approvedOf } from "./approve-check";
 import { timeWords } from "./hover-card";
-import { newStep, NUDGE, nudged, removal, type Row, sectionsOf, stepOrder } from "./layout";
+import { newStep, NUDGE, nudged, removal, restingLast, type Row, sectionsOf, stepOrder } from "./layout";
 import { huesOf } from "./rows";
 import { StepCard } from "./step-card";
 import { StepList } from "./step-list";
@@ -55,6 +58,10 @@ type Props = {
   view: RefObject<PreviewHandle | null>;
   /** The motion that plays, a draft or saved, and the one path to change it. Shows only with a motion. */
   state: MotionState;
+  /** The cycles of the module: the one that is open is the motion here. */
+  cycles: Cycles;
+  /** Begins a message to Kinora about a new cycle. */
+  onAskCycle?: () => void;
   /** Whether this window builds: it accepts a draft and changes the motion. */
   canEdit: boolean;
   /** Why nobody changes this timeline, the builder neither, such as while it plays a saved version. */
@@ -185,7 +192,7 @@ function between(from: MotionStep, to: MotionStep, t: number, starts: readonly [
  * the arrow keys go to the step before or after, anywhere on the page but in a text field. Escape
  * closes the chosen step.
  */
-export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, film, onFindHidden, part, clears, onMark, onArrow, arrows, onArrows, onEdit, onTrying, phone, onHeight, kinora }: Props) {
+export function TimelineDock({ view, state, cycles, onAskCycle, canEdit, viewingWhy, cardPlace, cardPanel, onChosen, onOpenCard, flush = false, names, middles, boxes, onAsk, onAskTour, showcase, camera, film, onFindHidden, part, clears, onMark, onArrow, arrows, onArrows, onEdit, onTrying, phone, onHeight, kinora }: Props) {
   /** The motion as it plays: Kinora's change as a preview while its card waits, or the motion itself. */
   const saved = kinora?.ghost ?? state.motion!;
   /** You change the motion only while no change of Kinora's waits: Accept or Reject it first. */
@@ -246,9 +253,14 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   /** The parts of the belt or group a step moves, runs or passes. */
   const partsOf = (id: string) => [...saved.groups, ...saved.belts].find((found) => found.id === id)?.parts ?? [];
   /** Accepts or removes the parts Kinora named to turn see-through while the chosen step plays. */
-  const changeGlass = (step: MotionStep, glass: StepSeeThrough | null) => state.change([{ change: "step", step: { ...without(step, "seeThrough"), ...(glass && { seeThrough: glass }) } }], true, true);
+  const changeGlass = (step: MotionStep, glass: StepSeeThrough | null) => state.change([{ change: "step", step: { ...without(step, "seeThrough"), ...(glass && { seeThrough: glass }) } }], true);
   const [find, setFind] = useState("");
-  const all = useMemo(() => sectionsOf(motion, timing.times, middles), [motion, timing, middles]);
+  const several = cycles.all.length > 1;
+  const sorts = several && motion.steps.length > 0;
+  const all = useMemo(() => {
+    const sections = sectionsOf(motion, timing.times, middles);
+    return sorts ? restingLast(sections) : sections;
+  }, [motion, timing, middles, sorts]);
   const hues = useMemo(() => huesOf(all, motion), [all, motion]);
   const count = useMemo(() => all.reduce((sum, section) => sum + section.rows.length, 0), [all]);
   const sections = useMemo(() => {
@@ -259,9 +271,14 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     return all.map((section) => ({ ...section, rows: section.rows.filter((row) => fits(row.id, row.name)) })).filter((section) => section.rows.length > 0);
   }, [all, motion, find]);
   // A machine that carries many things, such as cartons, opens with their rows folded: they would bury what moves.
-  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set(all.flatMap((section) => (section.carried && section.rows.length > MANY_CARRIED ? [section.name] : []))));
+  const [folded, setFolded] = useState<ReadonlySet<string>>(() => new Set([t("timeline.sections.atRest"), ...all.flatMap((section) => (section.carried && section.rows.length > MANY_CARRIED ? [section.name] : []))]));
   const fold = useCallback((name: string) => setFolded((now) => new Set(now.has(name) ? [...now].filter((other) => other !== name) : [...now, name])), []);
   const [selected, setSelected] = useState<string | null>(null);
+  /** The row of cycles at the foot, which one cycle alone doesn't have. It stays while the timeline is folded. */
+  const stripHeight = useStripHeight();
+  const strip = several ? stripHeight : 0;
+  const builds = canEdit && !viewingWhy;
+  const adds = { cycles, waits: state.draft || Boolean(kinora?.ghost), onAsk: onAskCycle };
   const [shutKept, keepShut] = useKept("km-timeline");
   const shut = shutKept === "shut";
   const [listKept, keepList] = useKept("km-timeline-view");
@@ -352,6 +369,18 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     setProposalWas(saved.fromProposal);
     setSelected(null);
   }
+  // Another cycle leaves nothing chosen either, and starts at its beginning.
+  const [cycleWas, setCycleWas] = useState(state.open);
+  if (cycleWas !== state.open) {
+    setCycleWas(state.open);
+    setSelected(null);
+  }
+  const fromStart = useEffectEvent(() => player.seek(0));
+  const cycleSeen = useRef(state.open);
+  useEffect(() => {
+    if (cycleSeen.current !== state.open) fromStart();
+    cycleSeen.current = state.open;
+  }, [state.open]);
   // A click beside the machine leaves no step chosen. The stage clears the marks itself.
   const [clearsSeen, setClearsSeen] = useState(clears);
   if (clearsSeen !== clears) {
@@ -431,6 +460,8 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
     await pause(150, signal);
   });
   const playAct = useEffectEvent(async (act: KinoraAct) => {
+    // What Kinora does in another cycle than the one that is open has no bars here.
+    if ((act.cycle ?? FIRST_CYCLE) !== state.open) return;
     if (act.kind === "show") {
       const step = saved.steps.find((found) => found.id === act.show.steps?.[0]);
       if (step) show(step);
@@ -514,12 +545,12 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
   const root = useRef<HTMLElement>(null);
   // The height it glides to is told at once, not each frame of the glide. A phone's dock is as tall as its list.
   useEffect(() => {
-    if (!phone) return onHeight(shut ? BAR : height);
+    if (!phone) return onHeight(shut ? BAR + strip : height);
     const box = root.current!;
     const watch = new ResizeObserver(() => onHeight(box.offsetHeight));
     watch.observe(box);
     return () => watch.disconnect();
-  }, [phone, shut, height, onHeight]);
+  }, [phone, shut, height, strip, onHeight]);
   useEffect(() => () => onHeight(0), [onHeight]);
   const clock = useRef<HTMLSpanElement>(null);
   const { onFrame } = player;
@@ -542,7 +573,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
       data-side={flush ? "bottom" : undefined}
       data-shut={shut || undefined}
       data-playing={playing || undefined}
-      style={phone ? undefined : { height: shut && !flush ? BAR : height }}
+      style={phone ? undefined : ({ height: shut && !flush ? BAR + strip : height, "--tl-rest": `${BAR + strip}px` } as CSSProperties)}
       className={cn("tl-dock pointer-events-auto relative flex flex-col p-0", flush ? "panel-ground on-stage" : "menu overflow-hidden", phone && !shut && "max-h-[45dvh]")}
     >
       {!phone && !shut && <div {...edge} className={cn("pull-edge focus-ring absolute z-10 h-2", flush ? "inset-x-0 -top-1 [--line:50%]" : "inset-x-3 top-0 [--line:0px]")} />}
@@ -627,7 +658,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
               <Split />
             </>
           )}
-          <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} />
+          <CycleTime cycle={timing.cycle} target={saved.target} onTarget={canChange ? (target) => state.change([{ change: "target", target }]) : undefined} foot={several || !builds ? undefined : (close) => <NewCycleRow {...adds} onPicked={close} />} />
           {!phone && !shut && (
             <Segmented
               size="sm"
@@ -651,7 +682,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
       </div>
       {/* On a computer the cycle stays under a folded dock, cut off by it, so folding only glides its height. */}
       {(!phone || !shut) && (
-        <div inert={shut} style={phone ? undefined : { height: height - BAR }} className={cn("flow flex min-h-0 shrink-0 flex-col", phone ? "flex-1" : flush && "overflow-hidden", shut && "invisible opacity-0")}>
+        <div inert={shut} style={phone ? undefined : { height: height - BAR - strip }} className={cn("flow flex min-h-0 shrink-0 flex-col", phone ? "flex-1" : flush && "overflow-hidden", shut && "invisible opacity-0")}>
         {list ? (
           <StepList motion={saved} order={order} timing={timing} phase={player.phase} playing={playing} words={words} selected={selected} onSelect={choose} phone={phone} />
         ) : (
@@ -711,6 +742,7 @@ export function TimelineDock({ view, state, canEdit, viewingWhy, cardPlace, card
         )}
         </div>
       )}
+      {several && <CycleStrip {...adds} canEdit={builds} names={phone ? null : (names ?? NAMES)} className={cn("flow", !phone && "absolute inset-x-0 bottom-0")} style={shut && flush && !phone ? { transform: `translateY(${BAR + strip - height}px)` } : undefined} />}
       <PartMenu anchor={menu?.at ?? null} title={menu ? ("step" in menu.on ? words.what(menu.on.step) : menu.on.row.name) : undefined} entries={menu ? menuOf(menu.on) : []} onClose={() => setMenu(null)} />
       {cardPlace &&
         createPortal(

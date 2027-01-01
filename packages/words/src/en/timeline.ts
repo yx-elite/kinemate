@@ -73,6 +73,8 @@ export const timeline = {
     pulleys: "Coupled pulleys",
     // What the machine carries, such as pallets and cartons.
     carried: "Carried",
+    // What this cycle doesn't move, while another cycle of the machine does.
+    atRest: "Not in this cycle",
   },
   row: {
     // Over a pulley's row.
@@ -157,6 +159,33 @@ export const timeline = {
     // The two ways to show the cycle: as bars over time, or as a list.
     timeline: "Timeline",
     steps: "Steps",
+  },
+  // A machine can have several cycles, such as a normal one and one for bad parts. Each has its own name, steps and time.
+  cycles: {
+    name: "Cycles",
+    add: "New cycle",
+    newCopy: "Copy of this cycle",
+    newEmpty: "Empty",
+    newAsked: "Ask {{agent}}",
+    // The one that opens first, and shows on the module's picture.
+    mainSays: "{{cycle}}, the main cycle",
+    duplicate: "Duplicate",
+    setMain: "Set as main",
+    // The cycles stand side by side.
+    moveLeft: "Move left",
+    moveRight: "Move right",
+    newNameOf: "New name of {{cycle}}",
+    // Begins your message to Kinora about the new, empty cycle that is open. You write on after it.
+    askWords: "Make the steps of this cycle with the groups that are there. It does this: ",
+    delete: {
+      menu: "Delete…",
+      title: "Delete {{cycle}}?",
+      about_one: "A cycle with {{count}} step.",
+      about_other: "A cycle with {{count}} steps.",
+      what: "This deletes it and its tours for everyone. Undo restores them.",
+      nextMain: "{{cycle}} becomes the main cycle.",
+      action: "Delete cycle",
+    },
   },
   // How long the cycle is, and how long you want it to be.
   cycle: {

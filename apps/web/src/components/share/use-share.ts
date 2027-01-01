@@ -21,14 +21,15 @@ type Found = { key: string; version: string | null } & ({ preview: SharePreview 
 /**
  * Everything behind the Share window. What you choose is kept for next time, but not the version, the cycle, the
  * first view and the file's name: those belong to one machine. `shown` is the saved version on the
- * stage, `live` the one the module is just like now, and `hid` the parts you hid for yourself there. `measured` says to count how big the HTML file gets.
+ * stage, `live` the one the module is just like now, `hid` the parts you hid for yourself there, and `on` the cycle that is open there, which a video shows at first. `measured` says to count how big the HTML file gets.
  */
-export function useShare({ workspaceId, moduleId, name, shown, live, hid, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; hid: readonly string[]; measured: boolean }) {
+export function useShare({ workspaceId, moduleId, name, shown, live, hid, on, measured }: { workspaceId: string; moduleId: string; name: string; shown: string | null; live: string | null; hid: readonly string[]; on?: string; measured: boolean }) {
   const saved = useSavedChoices();
   const kept = saved.choices.share;
   const [version, setVersion] = useState(shown);
   const [opens, setOpens] = useState<string | null>(null);
-  const [cycle, setCycle] = useState<string>();
+  const [picked, setCycle] = useState<string>();
+  const cycle = picked ?? (measured || version !== shown ? undefined : on);
   const [typed, setTyped] = useState<string | null>(null);
   const [tries, setTries] = useState(0);
   const [found, setFound] = useState<Found>();

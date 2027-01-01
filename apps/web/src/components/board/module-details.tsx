@@ -1,6 +1,6 @@
 "use client";
 
-import { pinOf, type ModuleCard } from "@kinemate/schema";
+import { pinOf, type ModuleCard, type MotionFile } from "@kinemate/schema";
 import { t, numberText } from "@kinemate/words";
 import { ChevronRight, Copy, Pin, X } from "lucide-react";
 import dynamic from "next/dynamic";
@@ -12,7 +12,8 @@ import { BoxIcon } from "@/components/icons/box";
 import { RouteIcon } from "@/components/icons/route";
 import { useMachineShot } from "@/components/machine/machine-shots";
 import { MachineStill } from "@/components/machine/machine-still";
-import { type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
+import { CycleList, useShownCycle } from "@/components/machine/cycle-list";
+import { BlankCycle, type ClockHandle, MiniCycle } from "@/components/machine/mini-cycle";
 import { type MachineNow, useMachine } from "@/components/machine/use-machine";
 import { Skel } from "@/components/skel";
 import { Button } from "@/components/ui/button";
@@ -43,6 +44,8 @@ const NEWEST = 4;
  */
 export function ModuleDetails({ workspace, module, onClose }: { workspace: BoardWorkspace; module: ModuleCard; onClose: () => void }) {
   const machine = useMachine(workspace.id, module);
+  const { shown, linked, ...cycles } = useShownCycle(machine?.motion ?? null);
+  const several = cycles.cycles.length > 1;
   const clock = useRef<ClockHandle>(null);
   const ready = module.revision !== null && machine?.shown !== null && machine !== null;
   return (
@@ -63,7 +66,7 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
         </span>
       </div>
       <ScrollArea fade className="flex-1" viewportClassName="px-4 pb-6">
-        <Live workspace={workspace} module={module} machine={machine} onTime={(at) => clock.current?.(at)} />
+        <Live workspace={workspace} module={module} machine={machine} motion={shown} onTime={(at) => clock.current?.(at)} />
         <div className="arrive flex flex-col">
           <div className={"mt-3.5 grid grid-cols-2 gap-2"}>
             {ready ? (
@@ -83,15 +86,16 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
                 </ActionButton>
               </span>
             ) : (
-              <ActionLink icon={RouteIcon} variant="raised" href={motionHref(workspace.id, module.id)}>
+              <ActionLink icon={RouteIcon} variant="raised" href={motionHref(workspace.id, module.id, linked)}>
                 {t("pages.motion")}
               </ActionLink>
             )}
           </div>
           <Facts module={module} machine={machine} />
           {machine?.motion && (
-            <Part title={t("workspace.details.cycle")} detail={`${seconds(module.cycle ?? 0)} · ${t("counts.steps", { count: machine.motion.steps.length })}`}>
-              <MiniCycle motion={machine.motion} ref={clock} />
+            <Part title={t(several ? "timeline.cycles.name" : "workspace.details.cycle")} detail={shown && [...(several ? [] : [seconds(module.cycle ?? 0)]), t("counts.steps", { count: shown.steps.length })].join(" · ")}>
+              <CycleList {...cycles} className="-mx-2 mb-1" />
+              {shown ? <MiniCycle motion={shown} ref={clock} /> : <BlankCycle />}
             </Part>
           )}
           <Part title={t("workspace.details.location")}>
@@ -122,7 +126,7 @@ export function ModuleDetails({ workspace, module, onClose }: { workspace: Board
 }
 
 /** The machine in its studio, running its cycle. Its picture stands there until the live one is drawn. */
-function Live({ workspace, module, machine, onTime }: { workspace: BoardWorkspace; module: ModuleCard; machine: MachineNow | null | undefined; onTime: (seconds: number) => void }) {
+function Live({ workspace, module, machine, motion, onTime }: { workspace: BoardWorkspace; module: ModuleCard; machine: MachineNow | null | undefined; motion: MotionFile | null; onTime: (seconds: number) => void }) {
   const shot = useMachineShot(workspace.id, module);
   const dark = useDark();
   const settled = useSettled(SETTLE_MS);
@@ -131,7 +135,7 @@ function Live({ workspace, module, machine, onTime }: { workspace: BoardWorkspac
     <Link href={moduleHref(workspace.id, module.id)} aria-label={t("workspace.details.open", { module: module.name })} data-empty={words ? "" : undefined} className="studio focus-ring aspect-[16/9.6] [--studio-corner:12px]">
       {words && <span className="absolute inset-0 grid place-items-center text-[13px] text-muted-foreground">{words}</span>}
       {!words && shot && !(settled && machine?.shown) && <MachineStill shot={shot} />}
-      {settled && machine?.shown && <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={machine.motion} shot={shot} dark={dark} onTime={onTime} className="absolute inset-0" />}
+      {settled && machine?.shown && <LiveMachine workspaceId={workspace.id} moduleId={module.id} revision={machine.shown} look={machine.look} motion={motion} shot={shot} dark={dark} onTime={onTime} className="absolute inset-0" />}
     </Link>
   );
 }

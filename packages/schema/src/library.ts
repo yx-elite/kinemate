@@ -41,7 +41,8 @@ const LibraryTags = z.object({ kind: z.array(LibraryTag), job: z.array(LibraryTa
 
 /** A machine to learn Kinemate on, or to try things with. */
 export const LibrarySample = z.object({
-  kind: z.literal("sample"),
+  /** A "machine" is a sample with a file 0.1.0 can't open, such as a motion.json with several cycles: that one knows only "sample", so it leaves it out. */
+  kind: z.enum(["sample", "machine"]),
   id: z.string().regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/),
   /** Goes up by one with each new edition, so a computer with an older one downloads it again. */
   edition: z.number().int().positive(),

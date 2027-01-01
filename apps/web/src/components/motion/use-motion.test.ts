@@ -1,12 +1,13 @@
 import { applyChanges, mergeProposal, type MotionChange, type MotionFile, motionStamp, type MotionStep, type ProposalListed } from "@kinemate/schema";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHistory } from "@/components/model/use-history";
+import { type MotionBody, savedTo } from "@/testing/motion-file";
 import { aTurn, openPage } from "@/testing/open-page";
 import type { MadeMotion } from "./kinora-act";
 import { useMotion } from "./use-motion";
 
 /** motion.json as the helper holds it, whether its disk takes no save now, what a save waits for before the helper answers, and what a closing window sent last. */
-const helper: { file: MotionFile; diskFull: boolean; answers?: Promise<void>; last: { on: string; changes: MotionChange[] }[] } = { file: undefined as never, diskFull: false, last: [] };
+const helper: { file: MotionFile; diskFull: boolean; answers?: Promise<void>; last: MotionBody[] } = { file: undefined as never, diskFull: false, last: [] };
 const said: string[] = [];
 vi.mock("sonner", () => ({ toast: { error: (words: string) => said.push(words) } }));
 vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
@@ -14,12 +15,13 @@ vi.mock("@/lib/api", () => ({
   api: {
     get: async () => (await aTurn(), helper.file),
     postLast: async (_path: string, body: string) => void helper.last.push(JSON.parse(body)),
-    post: async (_path: string, _shape: unknown, body: { on: string; accept?: string; changes: MotionChange[] }) => {
+    post: async (path: string, _shape: unknown, body: MotionBody) => {
       await aTurn();
       await helper.answers;
-      if (body.on !== motionStamp(helper.file)) throw new Error("The motion changed elsewhere.");
+      const { file, answer } = savedTo(helper.file, path, body, (was, id) => mergeProposal(was, id, draft.proposal));
       if (helper.diskFull) throw new Error("The disk is full.");
-      return (helper.file = body.accept ? mergeProposal(helper.file, body.accept, draft.proposal) : applyChanges(helper.file, body.changes));
+      helper.file = file as MotionFile;
+      return answer;
     },
   },
 }));
@@ -38,9 +40,10 @@ const timed = (id: string, time: number): MotionChange => ({ change: "step", ste
 /** The Motion page, open in one window of Ben's. */
 async function motionPage(newest?: ProposalListed) {
   const sent = { canEdit: true };
+  const proposals = newest ? [newest] : [];
   const page = await openPage(() => {
     const history = useHistory(sent.canEdit);
-    return { history, motion: useMotion("w", "m", newest, sent.canEdit, history, "Ben") };
+    return { history, motion: useMotion("w", "m", proposals, sent.canEdit, history, { you: "Ben" }) };
   });
   /** What you do comes a while after what you did before, so it is a step of its own. */
   const later = (what: () => unknown) => {
@@ -220,8 +223,8 @@ describe("a window that closes", () => {
     await closes();
     await page.does(() => answer());
     helper.file = applyChanges(helper.file, [timed("s1", 2), timed("s2", 1)]);
-    expect(helper.last).toMatchObject([{ window: "window-1", on: motionStamp(helper.file) }]);
-    helper.file = applyChanges(helper.file, helper.last[0]!.changes);
+    expect(helper.last).toMatchObject([{ window: "window-1", changes: [], cycles: [{ cycle: "c1", on: motionStamp(helper.file) }] }]);
+    helper.file = savedTo(helper.file, "m/cycles", helper.last[0]!).file as MotionFile;
     expect(times()).toEqual([3, 5]);
     // Nothing waits any more.
     await closes();

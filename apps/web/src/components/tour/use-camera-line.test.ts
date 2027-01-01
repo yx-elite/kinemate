@@ -1,11 +1,13 @@
-import { applyChanges, type DrawnBox, dollyOf, draftOf, EMPTY_MOTION, filmOf, type LookFile, type MotionChange, type MotionFile, motionStamp, onLine, playheadAt, type ProposalListed, type ShotCamera, timing as timingOf, type Tours, type TourShot } from "@kinemate/schema";
+import { applyChanges, type DrawnBox, dollyOf, draftOf, EMPTY_MOTION, filmOf, FIRST_CYCLE, type LookFile, type MotionChange, type MotionFile, onLine, playheadAt, type ProposalListed, type ShotCamera, timing as timingOf, type Tours, type TourShot } from "@kinemate/schema";
 import type { CameraPose, PreviewHandle } from "@kinemate/viewer";
 import { setLocale } from "@kinemate/words";
+import { useMemo } from "react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useHistory } from "@/components/model/use-history";
 import { NUDGE, nudged, removal } from "@/components/motion/timeline/layout";
 import { useMotion } from "@/components/motion/use-motion";
 import { followOf } from "@/lib/tour-follow";
+import { type MotionBody, savedTo } from "@/testing/motion-file";
 import { openPage } from "@/testing/open-page";
 import { tourSet } from "./tour-set";
 import { useCameraLine } from "./use-camera-line";
@@ -21,11 +23,14 @@ vi.mock("@/lib/window-id", () => ({ windowId: () => "window-1" }));
 vi.mock("@/lib/api", () => ({
   api: {
     get: async () => helper.motion,
-    post: async (_path: string, _shape: unknown, body: { on?: string; changes?: MotionChange[]; tours?: LookFile["tours"] }) => {
-      if (helper.refuses.includes(body.changes ? "motion" : "tour")) throw new Error(`No ${body.changes ? "motion" : "tour"} saved.`);
-      if (body.changes && body.on !== motionStamp(helper.motion)) throw new Error("The motion changed elsewhere.");
-      if (body.changes) return (helper.motion = applyChanges(helper.motion, body.changes));
-      if ("accept" in body) return (helper.motion = draftOf(helper.motion, helper.draft)!);
+    post: async (path: string, _shape: unknown, body: Partial<MotionBody> & { tours?: LookFile["tours"] }) => {
+      const { changes, accept } = body;
+      if (helper.refuses.includes(changes ? "motion" : "tour")) throw new Error(`No ${changes ? "motion" : "tour"} saved.`);
+      if (changes || accept) {
+        const { file, answer } = savedTo(helper.motion, path, { ...body, changes: changes ?? [] }, (was) => draftOf(was, helper.draft)!);
+        helper.motion = file as MotionFile;
+        return answer;
+      }
       helper.tours = body.tours;
     },
   },
@@ -57,12 +62,13 @@ const fasteners: readonly string[] = [];
 
 /** The Motion page with the tour `shots`, and the tours `others` after it, in the window that builds. It shows Kinora's draft `newest`, if there is one. */
 async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tours = [], cycle?: string) {
-  const tours = [{ id: "film", shots }, ...others];
+  let tours = [{ id: "film", shots }, ...others];
   helper.draft = newest;
   const goesAlong: { current?: ReturnType<typeof useShowcase>["goAlong"] } = {};
   const page = await openPage(() => {
     const history = useHistory(true);
-    const motion = useMotion("w", "m", helper.draft, true, history, "Ben", undefined, (...change) => goesAlong.current?.(...change));
+    const { draft } = helper;
+    const motion = useMotion("w", "m", useMemo(() => (draft ? [draft] : []), [draft]), true, history, { you: "Ben", onChange: (was, now, drafted) => goesAlong.current?.(was, now, drafted, cycle ?? FIRST_CYCLE) });
     const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, cycle, placement, name: "Cell", saved: tours, lookApi: { path: "look" }, canEdit: true, history, ready: true, boxes, fasteners });
     goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, asked: null, leads: false });
@@ -72,6 +78,8 @@ async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tour
     does: (what: (now: typeof page.now) => unknown) => page.does(() => what(page.now)),
     /** Kinora hands in the draft `next`. */
     getsDraft: (next: ProposalListed) => ((helper.draft = next), page.draws()),
+    /** The page is read again, and look.json holds `next`. */
+    isSent: (next: Tours) => ((tours = next as typeof tours), page.draws()),
     history: () => page.now.history,
     motion: () => page.now.motion.saved!,
     shots: () => page.now.showcase.own!,
@@ -100,12 +108,10 @@ const far: TourShot = { ...follows, step: "far", at: 9.5, camera: { start: besid
 /** The gripper's first move ends at `to` mm. */
 const near = (to: number): MotionChange => ({ change: "step", step: { ...motion.steps[1]!, to } as MotionFile["steps"][number] });
 
-/** A pretend clock for the tests of a describe. `isSaved` lets the time pass until the last change is saved, or refused, so the next is an undo step of its own. */
+// A pretend clock: on the real one, a save of a test that ended could land in the next, on a busy computer. `isSaved` lets the time pass until the last change is saved, or refused, so the next is an undo step of its own.
+beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
+afterEach(() => void vi.useRealTimers());
 const isSaved = () => vi.advanceTimersByTime(500);
-function pretendClock() {
-  beforeEach(() => void vi.useFakeTimers({ toFake: ["setTimeout", "clearTimeout", "Date"] }));
-  afterEach(() => void vi.useRealTimers());
-}
 
 /** A draft of Kinora's that lacks the last step. */
 const draft = { id: "p002", proposal: { belts: [], groups: motion.groups, stations: [], cycle: motion.steps.slice(0, 3) } } as unknown as ProposalListed;
@@ -179,7 +185,6 @@ describe("a shot that follows a thing, once the motion changes", () => {
 
   describe("and a save is refused", () => {
     const slower: MotionChange = { change: "step", step: { ...motion.steps[0]!, time: 5 } as MotionFile["steps"][number] };
-    pretendClock();
 
     it("goes back with the motion, and Redo makes both again", async () => {
       const page = await tourPage([far]);
@@ -239,7 +244,6 @@ describe("a shot that follows a thing, once the motion changes", () => {
 });
 
 describe("two tours", () => {
-  pretendClock();
 
   it("both have their cameras go along with a thing as the motion changes, also the one that isn't open", async () => {
     const page = await tourPage([follows], undefined, [{ id: "clip", shots: [far] }]);
@@ -269,7 +273,6 @@ describe("two tours", () => {
 
 describe("a shot that follows a thing, and a draft of Kinora's that ends an earlier move of the thing somewhere else", () => {
   const nearer = { id: "p002", proposal: { belts: [], groups: motion.groups, stations: [], cycle: motion.steps.map((step) => (step.id === "near" ? { ...step, to: 500 } : step)) } } as unknown as ProposalListed;
-  pretendClock();
 
   /** Its camera as you set it on the draft. */
   const set: TourShot = { ...far, camera: { start: beside(0.5), end: beside(0.5), follow: "gripper" } };
@@ -342,7 +345,6 @@ describe("a shot that follows a thing, and a draft of Kinora's that ends an earl
 describe("the tour's own undo step before a change of the motion", () => {
   /** The door shuts while the gripper still moves, and the shot starts with that. */
   const shut: TourShot = { ...follows, step: "shut", at: 4, camera: { start: beside(0.2), end: beside(0.2), follow: "gripper" } };
-  pretendClock();
 
   it("can still be undone after you nudged a step a few times and undid that", async () => {
     helper.motion = applyChanges(motion, [{ change: "step", step: { ...motion.steps[2]!, start: { with: "near", wait: 0.5 } } as MotionFile["steps"][number] }]);
@@ -411,7 +413,6 @@ describe("a shot split at the playhead", () => {
 
 describe("the tours of several cycles", () => {
   const [film, reject] = [{ id: "film", shots: [far] }, { id: "bad", name: "Bad parts", cycle: "c2", shots: [] }];
-  pretendClock();
 
   it("show only those of the open cycle, and a change of one keeps the others", async () => {
     const page = await tourPage([far], undefined, [reject], "c2");
@@ -433,6 +434,17 @@ describe("the tours of several cycles", () => {
     await page.does(({ showcase }) => showcase.changeLook("caption"));
     await page.does(isSaved);
     expect(helper.tours).toEqual([film, reject, { id: "c3", cycle: "c3", look: "caption" }]);
+  });
+
+  it("come back with a deleted cycle, and the next change of another tour keeps them", async () => {
+    const page = await tourPage([far], undefined, [reject]);
+    await page.isSent([film]);
+    await page.does(({ showcase }) => showcase.toursBack("c2", [reject]));
+    await page.does(isSaved);
+    expect(helper.tours).toEqual([film, reject]);
+    await page.does(({ showcase }) => showcase.rename("film", "Whole line"));
+    await page.does(isSaved);
+    expect(helper.tours).toEqual([{ ...film, name: "Whole line" }, reject]);
   });
 
   it("go along only with the motion of their own cycle", async () => {

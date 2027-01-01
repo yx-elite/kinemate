@@ -158,6 +158,18 @@ describe("the whole machine", () => {
   });
 });
 
+it("takes the list and the steps of two cycles in one write, as an undo sends them, and nothing at all when one was made on an older copy", async () => {
+  const before = await text();
+  const target = (cycle: string, target: number) => ({ cycle, on: motionStamp(cycleOf(three, cycle)!), changes: [{ change: "target", target }] satisfies MotionChange[] });
+  const name = { change: "name", id: "c2", name: "Scrap" } as const;
+  await expect(changeCycleList(held, [name], [target("c1", 7), { ...target("c3", 8), on: "older" }])).rejects.toThrow(MotionChangedError);
+  await expect(changeCycleList(held, [], [{ ...target("c1", 7), cycle: "c9" }])).rejects.toThrow(CycleNotFoundError);
+  expect(await text()).toBe(before);
+  const saved = (await changeCycleList(held, [name], [target("c1", 7), target("c3", 8)])) as CyclesFile;
+  expect(saved.cycles.map(({ name, target }) => [name, target])).toEqual([[three.cycles[0]!.name, 7], ["Scrap", three.cycles[1]!.target], [three.cycles[2]!.name, 8]]);
+  expect(await readCycles(root, "infeed")).toEqual(saved);
+});
+
 describe("the tours of a cycle", () => {
   const [film, reject, fair] = [{ id: "film", name: "Film" }, { id: "bad", name: "Bad parts", cycle: "c2" }, { id: "fair", cycle: "c2", shots: [] }];
   const look = async () => JSON.parse(await readFile(files().look, "utf8"));

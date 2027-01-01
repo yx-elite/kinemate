@@ -14,7 +14,7 @@ type Event<T extends RunEvent["type"]> = Extract<RunEvent, { type: T }>;
  */
 export type ChatItem =
   /** What you sent: `turn` counts from 0, the chat's first message. `rewinds` says whether Kinemate kept the machine from before it to rewind to, and is left out for a recorded run, which has no way back. `steps` and `shots` are those you chose on the timeline with it, `refs` the things of the machine you pointed at, by number. */
-  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; rewinds?: boolean }
+  | { kind: "you"; key: string; at?: number; turn: number; message: string; find: boolean; cycle?: string; steps?: ChosenStep[]; shots?: ChosenShot[]; refs?: ChosenRef[]; rewinds?: boolean }
   /** You rewound the machine to the message sent `to` seconds after the chat started, and the chat too unless `keepsChat`. Only the `newest` can be undone. */
   | { kind: "rewound"; key: string; at?: number; id: string; to?: number; keepsChat: boolean; newest: boolean }
   | { kind: "text"; key: string; at?: number; text: string }
@@ -71,7 +71,7 @@ export function chatOf(all: readonly RunEvent[], first?: { message: string; find
       case "turn":
         // A turn that Kinemate closed in the middle of has no end.
         close(items);
-        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.steps && { steps: event.steps }), ...(event.shots && { shots: event.shots }), ...(event.refs && { refs: event.refs }), ...(!event.recorded && { rewinds: event.point !== undefined }) });
+        add({ kind: "you", key, at: event.at, turn: state.turns, message: event.message, find: event.find, ...(event.cycle && { cycle: event.cycle }), ...(event.steps && { steps: event.steps }), ...(event.shots && { shots: event.shots }), ...(event.refs && { refs: event.refs }), ...(!event.recorded && { rewinds: event.point !== undefined }) });
         state.turns += 1;
         state.rewound = undefined;
         state.turnAt = event.at;
