@@ -40,6 +40,10 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | take over | 接管 | |
 | processing (a STEP file) | 处理 | |
 | teammate | 同事 | |
+| sample machine | 示例设备 | |
+| edition (of a machine in the Library) | 版次 | Never 版本: that is a saved version |
+| type (of a machine, RA-800) | 型号 | |
+| material handling (a tag in the Library) | 物料搬运 | |
 
 ## The pages
 
@@ -50,6 +54,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | Look (the page, the look of the machine) | 外观 | Never the app |
 | Motion | 运动 | |
 | Versions | 版本 | |
+| Library | 资源库 | |
 | Settings | 设置 | |
 | Appearance (how the app looks) | 界面 | Never 外观 |
 | Search | 搜索 | |

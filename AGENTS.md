@@ -45,7 +45,7 @@ libraries that apps import.
 - `packages/share/`: writes a machine as one offline HTML file (`@kinemate/share`): what goes out,
   what stays, and short codes in place of part names. See `docs/share.md`
 - `packages/library/`: the sample machines you can download (`@kinemate/library`): the list of them on the internet,
-  their downloads, a workspace made from one, and the recorded run of Kinora's that comes with it. See `docs/samples.md`
+  their downloads and pictures, a workspace made from one, and the recorded run of Kinora's that comes with one. See `docs/samples.md`
 - `packages/speech/`: voice input (`@kinemate/speech`): the speech models you can download, their
   folder, downloads, writing down what you said with the model on this computer
   (`transcribe-cpp`) or a cloud service, and the speech stand-in for tests
@@ -323,11 +323,15 @@ truth files say what moves and where each pin is; the score can't score them yet
     - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
       puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
     - There is one sidebar (`Sidebar` in `components/app-shell/sidebar.tsx`), never two side by side. Shut, it is a slim
-      row of icons: Search, Home, the workspace you are in, the AI and you. Open, the same icons stay where they are and
+      row of icons: Search, Home, the Library, the workspace you are in, the AI and you. Open, the same icons stay where they are and
       get their names, and the page's own list stands under them (`panel` of `Frame`, the part called "side panel"). It is
       shut on a new computer, and stays as you leave it. The page makes room for it: fewer folders to a row, never less
       room between them.
     - The page's list is plain: a small icon and a name to a row, never a picture of a machine.
+    - The Library (`LibraryBoard` in `components/library/`) has machines to download and open, as tiles in sections. A section's
+      name shows only when there is more than one. A tile has the picture, the name, one line, the size and one button; the rest is in
+      the dialog a click opens. Its pictures are all made by one rule, so the machines look equally big
+      (`packages/library/pictures/`). Its icon is Lucide's `PlayingCardsFan`, everywhere. The sidebar's moves (`components/icons/playing-cards-fan.tsx`, drawn by us).
     - A machine stands in its own small `studio`, plain and neutral, everywhere but on its Overview, where a background
       its builder chose shows too.
   - The look is set once, as recipes (Tailwind `@utility`) in `globals.css`. Screens use

@@ -1,4 +1,4 @@
-import { mkdir, readdir, rename, rm, stat } from "node:fs/promises";
+import { mkdir, readdir, readFile, rename, rm, stat, statfs } from "node:fs/promises";
 import path from "node:path";
 import type { LibrarySample } from "@kinemate/schema";
 import { downloadFile, ownPart, removeLeftoverParts, removeScratch, retryWhileBusy } from "@kinemate/workspace";
@@ -17,10 +17,37 @@ export const sampleHere = async (sample: LibrarySample) => (await stat(sampleFol
 /** The editions of sample `id` on this computer, whole ones only. */
 const editionsHere = async (id: string) => (await readdir(editionsFolder(id)).catch(() => [])).filter((name) => /^\d+$/.test(name)).map(Number);
 
+/** The newest edition of sample `id` on this computer, or none. */
+export async function editionHere(id: string): Promise<number | undefined> {
+  const editions = await editionsHere(id);
+  return editions.length > 0 ? Math.max(...editions) : undefined;
+}
+
 /** The folder of sample `id` on this computer, its newest edition, or none. */
 export async function folderHere(id: string): Promise<string | undefined> {
-  const editions = await editionsHere(id);
-  return editions.length > 0 ? path.join(editionsFolder(id), String(Math.max(...editions))) : undefined;
+  const edition = await editionHere(id);
+  return edition === undefined ? undefined : path.join(editionsFolder(id), String(edition));
+}
+
+/** Deletes the download of a sample, to get its room back. A workspace made from it is a copy of its own, and stays. */
+export const removeSample = ({ id }: LibrarySample) => rm(editionsFolder(id), { recursive: true, force: true });
+
+/** Whether the disk has room for a sample: its zip and what comes out of it, for a moment both. */
+export async function roomFor({ zip }: LibrarySample): Promise<{ needs: number; free: number; enough: boolean }> {
+  await mkdir(samplesFolder(), { recursive: true });
+  const { bavail, bsize } = await statfs(samplesFolder());
+  const [needs, free] = [zip.size + zip.unpacked, bavail * bsize];
+  return { needs, free, enough: free >= needs };
+}
+
+/** The picture of a sample, for a light or a dark page. It is downloaded once and kept, so it shows with no internet too. */
+export async function samplePicture({ picture }: LibrarySample, theme: "light" | "dark"): Promise<Buffer<ArrayBuffer> | null> {
+  if (!picture) return null;
+  const file = path.join(libraryFolder(), "pictures", `${picture[theme].sha256}.webp`);
+  const kept = await readFile(file).catch(() => null);
+  if (kept) return kept;
+  await downloadFile(picture[theme], file);
+  return readFile(file);
 }
 
 /**

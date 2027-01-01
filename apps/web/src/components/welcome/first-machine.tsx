@@ -95,7 +95,15 @@ export function machineView(machine: FirstMachine, sample: ReturnType<typeof use
       fields: (
         <>
           <StepPicker title={t("welcome.machine.drop")} detail={t("welcome.machine.choose")} disabled={sample.busy !== undefined} onFile={onFile} className="slot-in h-44 w-full" />
-          <p className="mt-5 mb-1.5 text-xs text-muted-foreground">{t("guide.sample.noFile")}</p>
+          {/* With nothing beside them, the words stand in the middle. */}
+          <div className="mt-5 mb-1.5 flex justify-between px-2 text-xs text-muted-foreground has-[>p:only-child]:justify-center">
+            <p>{t("guide.sample.noFile")}</p>
+            {sample.more && (
+              <Button variant="link" size="sm" disabled={busy || sample.busy !== undefined} className="h-4 min-h-0 px-0 text-xs disabled:opacity-50" onClick={() => onOpen("/library")}>
+                {t("library.browse")}
+              </Button>
+            )}
+          </div>
           <SampleRow machine={sample} disabled={busy} onClick={() => void sample.start(onOpen)} />
         </>
       ),

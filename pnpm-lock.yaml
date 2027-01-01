@@ -366,6 +366,9 @@ importers:
       eslint-plugin-i18next:
         specifier: ^6.1.5
         version: 6.1.5
+      fflate:
+        specifier: ^0.8.4
+        version: 0.8.4
       oidn-weights:
         specifier: 2.3.0-1
         version: 2.3.0-1

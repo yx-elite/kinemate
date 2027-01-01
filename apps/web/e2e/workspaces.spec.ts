@@ -37,6 +37,7 @@ const dialog = (page: Page) => page.getByRole("dialog");
 test("a new workspace is still there after a restart, and opens from the list", { tag: ["@home"] }, async ({ page, browser }) => {
   await page.goto("/");
   await expect(main(page).getByText("No workspaces yet")).toBeVisible();
+  await expect(main(page).getByRole("link", { name: "Browse library" })).toHaveAttribute("href", "/library");
 
   await main(page).getByRole("button", { name: "New workspace" }).click();
   await dialog(page).getByLabel("Name").fill("Test Line");
@@ -52,6 +53,8 @@ test("a new workspace is still there after a restart, and opens from the list", 
   // The helper keeps nothing in memory, so a fresh browser on the same settings file is a restart.
   const fresh = await browser.newPage();
   await fresh.goto("/");
+  await expect(main(fresh).getByRole("link", { name: "Open Test Line" })).toBeVisible();
+  await expect(main(fresh).getByRole("link", { name: "Browse library" })).toHaveCount(0);
   await fresh.getByRole("link", { name: "Open Test Line" }).click();
   await expect(fresh).toHaveURL(page.url());
   await expect(main(fresh).getByRole("heading", { name: "Test Line" })).toBeVisible();

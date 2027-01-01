@@ -78,5 +78,7 @@ export const api = {
     call(path, schema, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
   delete: (path: string, body?: unknown) =>
     call(path, z.null(), body === undefined ? { method: "DELETE" } : { method: "DELETE", headers: { "content-type": "application/json" }, body: JSON.stringify(body) }),
+  /** A delete that answers with what is left. */
+  deleteFor: <T>(path: string, shape: z.ZodType<T>) => call(path, shape, { method: "DELETE" }),
   upload,
 };

@@ -1,0 +1,5 @@
+{
+  "palletizing-cell": { "turn": 30 },
+  "rotary-assembly": { "turn": -30 },
+  "telescopic-amr": { "turn": -30, "hide": ["Telescopic AMR TA-600/Warehouse (SUB):1", "Telescopic AMR TA-600/Load (SUB):1"], "second": 22 }
+}

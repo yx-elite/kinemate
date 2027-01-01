@@ -83,6 +83,8 @@ export const errors = {
     // Both are numbers of bytes.
     stoppedShort: "The download stopped short: {{done}} of {{size}} bytes came. Try again.",
     failed: "The download failed. Try again.",
+    // Both are sizes, such as "80 MB".
+    noRoom: "Not enough space on the disk. It needs {{needs}}, and {{free}} is free.",
     wrongFile: "The downloaded file is not the one Kinemate expects, so it was deleted. Try again.",
   },
 } as const;

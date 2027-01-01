@@ -1,6 +1,6 @@
 "use client";
 
-import { Guide, Samples } from "@kinemate/schema";
+import { OpenedSample, Samples } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useSavedChoices } from "@/components/saved-choices";
@@ -23,7 +23,7 @@ export function useSample(open = true) {
   useEffect(() => {
     if (open) read().catch(() => setSamples({ samples: [], offline: true }));
   }, [open, read]);
-  const sample = samples?.samples[0];
+  const sample = samples?.samples.find((one) => one.guide);
   function cancel() {
     if (wanted.current && sample) void api.delete(`samples/${sample.id}`, {}).catch(() => {});
     wanted.current = false;
@@ -49,9 +49,9 @@ export function useSample(open = true) {
         }
       }
       setBusy("opening");
-      const guide = await api.post(`samples/${sample.id}/open`, Guide, { ...(parent && { parent }) });
-      take({ guide });
-      onOpen(modelHref(guide.workspaceId, guide.moduleId));
+      const { workspaceId, moduleId, guide } = await api.post(`samples/${sample.id}/open`, OpenedSample, { ...(parent && { parent }) });
+      if (guide) take({ guide });
+      onOpen(modelHref(workspaceId, moduleId));
     } catch (failed) {
       setError(failed instanceof Error ? failed.message : t("errors.download.failed"));
     } finally {
@@ -59,5 +59,5 @@ export function useSample(open = true) {
       setBusy(undefined);
     }
   }
-  return { sample, offline: samples?.offline === true || samples?.samples.length === 0, busy, error, start, cancel };
+  return { sample, /** The Library has other machines too. */ more: (samples?.samples.length ?? 0) > 1, offline: samples?.offline === true || samples?.samples.length === 0, busy, error, start, cancel };
 }
