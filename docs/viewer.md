@@ -999,8 +999,12 @@ hand and never by Kinora, so they follow every change of the cycle.
   covers them.
 - **An arrow** stands along each long slide or turn while it moves at the playhead, in the same
   blue, drawn over the machine. A turn's arrow goes round its axis at its middle's distance. A turn
-  about its own middle (closer than 1 mm), such as a table, goes round at half its box across the
-  axis, corner to corner, just outside its parts. Long means its middle travels at least a tenth of the machine's
+  about its own middle or close to it, such as a table or a lever held near its middle, goes round at
+  half its box across the axis, corner to corner, just outside its parts. An arrow is as thick as suits
+  the camera's distance, but at most 4% of the size of what moves (`thickOf` in `move-arrow.ts`), so a
+  small lid or gripper is not hidden under its own arrow. It never gets thinner than 0.4 of what suits
+  the camera, so it can still be seen. The chosen step's arrow follows the same rule. Long means its
+  middle (or, close to the axis, its arrow) travels at least a tenth of the machine's
   longest side (`LONG` in `stage.ts`), such as a shuttle; a stopper's short stroke gets none. The
   chosen step keeps its own arrow, whatever its length, so its group gets no second one.
 - **Each belt or group's choice**: a row's menu on the timeline has **Arrow**. A belt's has Always
