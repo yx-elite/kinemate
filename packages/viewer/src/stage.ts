@@ -573,7 +573,7 @@ export type Stage = {
    * see-through beside the machine: a WebP is a tenth of the size, for pictures you keep many of.
    */
   snapshots(shots: readonly { pose: CameraPose; at: number }[], width: number, format?: "image/png" | "image/webp"): string[];
-  /** Draws one shot directly to a Blob (no base64 data-URL round-trip). */
+  /** Draws one shot directly to a Blob (no base64 data-URL round-trip), once the scene shows. Null when that can't be read, or the graphics chip is away. */
   snapshotBlob(shot: { pose: CameraPose; at: number }, width: number, format?: "image/png" | "image/webp"): Promise<Blob | null>;
   /**
    * A small picture of a shot, in the film's shape: the machine seen from `pose`, with the cycle at `at`
@@ -1328,7 +1328,7 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
   canvas.addEventListener("webglcontextrestored", () => {
     scenes.clear();
     styles?.forget();
-    if (wanted) void showScene(wanted).catch(() => undefined);
+    if (wanted) lightWith(wanted);
     dirty = true;
   });
   /** Points `raycaster` from the camera through the pointer. */
@@ -2169,6 +2169,12 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     back();
   }
 
+  /** Settles once the scene asked for last shows, or can't be read. */
+  let lit = Promise.resolve();
+  function lightWith(name: SceneName) {
+    lit = showScene(name).catch(() => undefined);
+  }
+
   /** Puts the scene behind the machine, or nothing. */
   function back() {
     scene.background = laidOut ? factory.haze : backdrop ? scene.environment : null;
@@ -2931,9 +2937,12 @@ async function show(src: string, sameMachine: boolean) {
     snapshots(shots, width, format = "image/png") {
       return captureShots(shots, width, (picture) => picture.canvas.toDataURL(format, 0.85));
     },
-    snapshotBlob(shot, width, format = "image/webp") {
+    async snapshotBlob(shot, width, format = "image/webp") {
+      // The picture is kept, so it must not show the metal in the room of another machine, or nothing at all.
+      await lit;
+      if (renderer.getContext().isContextLost() || (blur && wanted && !scenes.has(wanted))) return null;
       const [blob] = captureShots([shot], width, (picture) => new Promise<Blob | null>((resolve) => picture.canvas.toBlob(resolve, format, 0.85)));
-      return blob ?? Promise.resolve(null);
+      return blob ?? null;
     },
     shotPicture({ pose: from, at, glass: through }, width) {
       const picture = document.createElement("canvas").getContext("2d");
@@ -3014,7 +3023,7 @@ async function show(src: string, sameMachine: boolean) {
       scene.environmentIntensity = light.reflections;
       renderer.toneMapping = light.tone === "natural" ? AgXToneMapping : ACESFilmicToneMapping;
       renderer.toneMappingExposure = light.brightness;
-      void showScene(light.scene).catch(() => undefined);
+      lightWith(light.scene);
       if (shape) placeLights();
       dirty = true;
     },

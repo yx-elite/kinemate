@@ -21,15 +21,14 @@ export function SliderLine({ view, from, to }: { view: RefObject<CompareHandle |
     const stage = view.current;
     stage?.watchLine((left) => {
       if (line.current) line.current.style.transform = `translateX(${left}px)`;
+      // It keeps its place while the page shows the files another way.
+      const free = stage.free();
+      if (free.right > free.left) setAt(Math.round(((left - free.left) / (free.right - free.left)) * 100));
     });
     return () => stage?.watchLine();
   }, [view]);
 
-  const put = (share: number) => {
-    const within = Math.min(1, Math.max(0, share));
-    view.current?.setLine(within);
-    setAt(Math.round(within * 100));
-  };
+  const put = (share: number) => view.current?.setLine(share);
   const move = (event: PointerEvent<HTMLElement>) => {
     const stage = view.current;
     const parent = line.current?.offsetParent;

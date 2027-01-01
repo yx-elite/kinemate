@@ -24,6 +24,9 @@ const tourLooks = () => TOUR_LOOKS.map((value) => ({ value, label: t(`tour.looks
 /** How long the controls stay after the pointer stops, in ms. */
 const CONTROLS_STAY = 2400;
 
+/** How big the ring is that the callout's line points at, from its middle, in pixels. */
+const RING = 7;
+
 /** Minutes and seconds, such as 0:07. */
 const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(Math.floor(seconds % 60)).padStart(2, "0")}`;
 
@@ -85,22 +88,29 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
   const said = useRef("");
   /** Draws the callout's line from its card to the middle of what the shot shows, where it is now. */
   const pointAt = (root: HTMLElement, paths: readonly string[]) => {
-    const line = root.querySelector<SVGLineElement>("[data-lead]");
-    const ring = root.querySelector<SVGCircleElement>("[data-ring]");
+    // Each is drawn twice at one place, light on a wider dark one, so it reads on a light wall, grey steel and a dark stage alike.
+    const lines = root.querySelectorAll<SVGLineElement>("[data-lead]");
+    const rings = root.querySelectorAll<SVGCircleElement>("[data-ring]");
     const card = root.querySelector<HTMLElement>("[data-callout]");
     const middle = paths.length ? view.current?.middleOf(paths) : null;
     const at = middle ? view.current?.onScreen([middle])[0] : null;
-    for (const mark of [line, ring]) mark?.style.setProperty("opacity", at && card ? "1" : "0");
-    if (!at || !card || !line || !ring) return;
+    for (const mark of [...lines, ...rings]) mark.style.setProperty("opacity", at && card ? "1" : "0");
+    if (!at || !card) return;
     const [rect, own] = [card.getBoundingClientRect(), root.getBoundingClientRect()];
     const x = at.x < rect.left - own.left ? rect.left - own.left : rect.right - own.left;
     const y = Math.min(Math.max(at.y, rect.top - own.top + 16), rect.bottom - own.top - 16);
-    line.setAttribute("x1", String(x));
-    line.setAttribute("y1", String(y));
-    line.setAttribute("x2", String(at.x));
-    line.setAttribute("y2", String(at.y));
-    ring.setAttribute("cx", String(at.x));
-    ring.setAttribute("cy", String(at.y));
+    // It ends at the ring, so the ring stays open.
+    const short = Math.min(1, RING / Math.hypot(x - at.x, y - at.y));
+    for (const line of lines) {
+      line.setAttribute("x1", String(x));
+      line.setAttribute("y1", String(y));
+      line.setAttribute("x2", String(at.x + (x - at.x) * short));
+      line.setAttribute("y2", String(at.y + (y - at.y) * short));
+    }
+    for (const ring of rings) {
+      ring.setAttribute("cx", String(at.x));
+      ring.setAttribute("cy", String(at.y));
+    }
   };
 
   const onFrame = useEffectEvent((frame: TourFrame) => {
@@ -210,9 +220,11 @@ export function Showcase({ tour, look, onLook, name, timing, stepWords, partsOf,
             </div>,
           )}
           <svg aria-hidden className="pointer-events-none absolute inset-0 size-full overflow-visible">
-            <line data-lead className="stroke-carbon/50 transition-opacity duration-300" strokeWidth={3} style={{ opacity: 0 }} />
-            <line data-lead className="stroke-paper transition-opacity duration-300" strokeWidth={1.25} style={{ opacity: 0 }} />
-            <circle data-ring r={7} className="fill-none stroke-paper transition-opacity duration-300" strokeWidth={2} style={{ opacity: 0, filter: "drop-shadow(0 0 1px var(--km-carbon))" }} />
+            {/* The dark ones first, so the light line runs into the light ring. */}
+            <line data-lead className="stroke-carbon/85 transition-opacity duration-300" strokeWidth={4} style={{ opacity: 0 }} />
+            <circle data-ring r={RING} className="fill-none stroke-carbon/85 transition-opacity duration-300" strokeWidth={4.5} style={{ opacity: 0 }} />
+            <line data-lead className="stroke-paper transition-opacity duration-300" strokeWidth={1.5} style={{ opacity: 0 }} />
+            <circle data-ring r={RING} className="fill-none stroke-paper transition-opacity duration-300" strokeWidth={2} style={{ opacity: 0 }} />
           </svg>
           <CalloutWords
             id={shot.id}

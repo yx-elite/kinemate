@@ -221,7 +221,7 @@ export function useCameraLine({ view, showcase, on, selected, clears, look, name
     if (away) return;
     const place = clock.place();
     const at = place ? Math.max(0, shotAt(place.pass.shots, place.t)) : 0;
-    const id = place ? film.shots[place.pass.shots[at]!.index]!.shot.id : null;
+    const id = place ? (film.shots[place.pass.shots[at]!.index]?.shot.id ?? null) : null;
     const gap = place ? place.gap : true;
     seen.put({ id, gap });
     const moment = glassy || asFilm ? momentNow() : null;

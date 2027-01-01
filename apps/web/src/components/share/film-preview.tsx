@@ -209,6 +209,8 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
   };
 
   const runEstimate: Recorder["estimate"] = async (job) => {
+    // One you stopped while it waited its turn must not make a ray tracer that nobody lets go.
+    job.signal.throwIfAborted();
     const [stage, film] = [view.current, plan.current];
     if (!stage || !film || film.seconds <= 0) throw new Error(t("share.video.no3d"));
     const [{ estimateRaysFilm }, tracer] = await Promise.all([import("./record-film"), acquireRays()]);
@@ -226,6 +228,7 @@ export function FilmPreview({ workspaceId, moduleId, set, video, style: visual, 
   };
 
   const film: Recorder["record"] = async ({ raysSamples, ...job }) => {
+    job.signal.throwIfAborted();
     const [stage, box, film] = [view.current, frame.current, plan.current];
     if (!stage || !box || !film) throw new Error(t("share.video.no3d"));
     const { recordFilm } = await import("./record-film");

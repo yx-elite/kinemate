@@ -68,6 +68,18 @@ test("the compare page shows each change in the list, in its card and on the mac
   await expect(card(page, "Infeed Nest and 1 more")).toContainText("Moved 30 mm left");
   await expect(dimensions(page)).toHaveText(["30 mm"]);
 
+  // The slider's line stands where you left it, also for the keyboard, after you looked at the files another way.
+  const divider = page.getByRole("slider", { name: "Line between rev01 and rev02" });
+  await page.getByRole("radio", { name: "Slider" }).click();
+  await divider.press("End");
+  await expect(divider).toHaveAttribute("aria-valuenow", "100");
+  await page.getByRole("radio", { name: "Overlay" }).click();
+  await expect(divider).toHaveCount(0);
+  await page.getByRole("radio", { name: "Slider" }).click();
+  await expect(divider).toHaveAttribute("aria-valuenow", "100");
+  await divider.press("ArrowLeft");
+  await expect(divider).toHaveAttribute("aria-valuenow", "98");
+
   // A sum leaves only its own kind, and every question.
   const added = list(page).getByRole("group", { name: "Show only" }).getByRole("button", { name: "Added" });
   await added.click();
