@@ -1,0 +1,146 @@
+.ai {
+  --wide: min(100vw, 204svh);
+  --high: calc(var(--wide) * 0.3021);
+  /* Where the words end, how high the keys are with the line under them, and where both start: a little above the middle of the room. */
+  --under-words: calc(var(--words-top) + var(--title) * 1.04 + 16px + var(--text) * 1.5);
+  --said: calc(var(--high) * 0.73 + 24px + var(--text) * 1.5);
+  --from: calc(var(--under-words) + max(2svh, (100svh - var(--under-words) - var(--said)) * 0.42));
+  --line: calc(var(--from) + var(--high) * 0.73 + 24px);
+  & .number {
+    right: var(--side);
+    top: 13svh;
+  }
+  /* The picture of the block runs out into the page. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: auto 0 0;
+    height: 56px;
+    background: linear-gradient(to top, var(--page), transparent);
+    pointer-events: none;
+  }
+}
+.ai-stage {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+}
+.ai-block {
+  position: absolute;
+  left: calc(50% - var(--wide) / 2);
+  top: var(--from);
+  width: var(--wide);
+  touch-action: pan-y;
+  &[data-block="grid"] {
+    display: none;
+  }
+}
+.ai-lamp {
+  border-radius: 50%;
+  background: var(--km-lime);
+  opacity: 0;
+  transition: opacity 0.12s;
+  &[data-on] {
+    opacity: 1;
+  }
+}
+.ai-blank {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  fill: none;
+  stroke: #fff;
+  stroke-width: 1.3;
+  stroke-linecap: round;
+  opacity: 0;
+  transition: opacity 0.5s;
+  & path:first-child {
+    stroke-dasharray: 3.4 3.1;
+  }
+  &[data-on] {
+    opacity: 0.78;
+    transition-duration: 0.16s;
+  }
+}
+/* A key goes from its cap down to its name, which is printed on the block: letters, laid as the picture's camera sees them. */
+.ai-key {
+  border-radius: 10px;
+  font: 500 clamp(15.6px, calc(var(--wide) * 0.0122), 23px) / 1 var(--font);
+  color: #24282e;
+  outline: none;
+  & > span {
+    position: absolute;
+    left: 50%;
+    bottom: 0;
+    width: max-content;
+    white-space: nowrap;
+    transform: translate(-50%, 50%) var(--print);
+  }
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -6px 3px -0.85em;
+    border-radius: 10px;
+  }
+  :root[data-theme="dark"] [data-block="row"] & {
+    color: #e4e7ec;
+  }
+  /* The ring is for the keyboard, not for a finger. */
+  .ai-block:not([data-by-hand]) &:focus-visible::after {
+    outline: 2px solid var(--km-carbon);
+    box-shadow: 0 0 0 4px #fff;
+  }
+}
+.ai-say {
+  position: absolute;
+  inset: var(--line) 0 auto;
+  height: calc(var(--text) * 1.5);
+  overflow: clip;
+  text-align: center;
+  font-size: var(--text);
+  line-height: 1.5;
+  color: var(--km-muted);
+  pointer-events: none;
+  & p {
+    position: absolute;
+    inset: 0;
+  }
+  & b {
+    font-weight: 600;
+    color: var(--km-ink);
+  }
+}
+@media (max-width: 760px), (max-aspect-ratio: 1/1) {
+  .ai-stage {
+    --wide: min(100vw, 560px);
+    position: relative;
+    inset: auto;
+    margin-top: 22px;
+    padding-bottom: 44px;
+  }
+  .ai-block {
+    position: relative;
+    top: 0;
+    &[data-block="row"] {
+      display: none;
+    }
+    &[data-block="grid"] {
+      display: block;
+    }
+  }
+  .ai-key {
+    font-size: clamp(11px, 2.82vw, 16px);
+    letter-spacing: calc(-0.01em * var(--snug));
+    color: var(--page-dark);
+  }
+  .ai-say {
+    top: auto;
+    bottom: 48px;
+    height: calc(var(--text) * 2.8);
+    line-height: 1.4;
+    & b {
+      display: block;
+    }
+  }
+}

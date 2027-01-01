@@ -1,0 +1,91 @@
+.look-tabs {
+  display: none;
+}
+@media (max-width: 760px) and (scripting: enabled) {
+  .look .scene-stage {
+    display: none;
+  }
+  .look-tabs {
+    display: block;
+  }
+}
+.look-tabs-title {
+  margin: 0 var(--gutter);
+  line-height: calc(1.06 + var(--tall));
+  font-weight: 600;
+}
+.look-tabs-says {
+  display: grid;
+  margin: 10px var(--gutter) 18px;
+  & p {
+    grid-area: 1 / 1;
+    margin: 0;
+    opacity: 0;
+    visibility: hidden;
+    transition:
+      opacity 0.15s,
+      visibility 0s 0.15s;
+    &[data-on] {
+      opacity: 1;
+      visibility: visible;
+      transition: opacity 0.3s 0.12s;
+    }
+  }
+}
+.look-tabs-panel {
+  position: relative;
+  aspect-ratio: 1.2;
+  overflow: clip;
+  touch-action: pan-y;
+  user-select: none;
+  -webkit-user-select: none;
+  isolation: isolate;
+  &:focus-visible {
+    outline-offset: -3px;
+  }
+}
+.look-tabs-picture {
+  --fade-top: 20%;
+  --fade-foot: 84%;
+  --fade-side: 6%;
+  position: absolute;
+  inset: 0;
+  isolation: isolate;
+  &:not([data-on], [data-was]) {
+    visibility: hidden;
+  }
+  &[data-on] {
+    z-index: 1;
+  }
+  & img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    pointer-events: none;
+    -webkit-touch-callout: none;
+  }
+}
+.look-tabs-row {
+  position: relative;
+  display: flex;
+  margin: 16px var(--gutter) 0;
+  padding: 4px;
+  border-radius: 14px;
+  background: color-mix(in oklab, var(--km-ink) 7%, var(--page));
+  & button {
+    position: relative;
+    flex: 1 1 auto;
+    height: 44px;
+    padding: 0 4px;
+    border-radius: 10px;
+    color: var(--km-muted);
+    font: 500 14.5px / 1 var(--font-title);
+    letter-spacing: calc(-0.015em * var(--snug));
+    white-space: nowrap;
+    transition: color 0.2s;
+    &[aria-selected="true"] {
+      color: var(--km-ink);
+    }
+  }
+}

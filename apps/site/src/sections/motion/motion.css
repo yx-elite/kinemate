@@ -1,0 +1,127 @@
+/* The machine at the right, the timeline in front of it at the left. */
+.motion-stage {
+  /* Where the page's column starts. */
+  --left: var(--side);
+  --wide: min(68vw, 125svh);
+  --from: calc(100vw - var(--wide) + (100vw - var(--all)) / 8);
+  --panel: clamp(var(--all) * 0.4, var(--from) + var(--wide) * 0.14 - var(--side), var(--all) * 0.475);
+  /* Where the machine starts: it reaches a little behind the timeline. */
+  --machine: min(var(--from), var(--side) + var(--panel) - var(--wide) * 0.14);
+  background: var(--page);
+  :root:not([data-pins]) & {
+    display: none;
+  }
+  [data-pins] & {
+    inset: 0;
+  }
+}
+[data-pins] .motion-plain {
+  display: none;
+}
+/* All the while the machine comes a little nearer, on the browser's own timeline of the section. Its shape in the number comes with it. */
+[data-pins] :is(.motion-machine, .motion-shape) {
+  transform-origin: 50% 70%;
+  animation-name: motion-nears;
+  animation-timing-function: linear;
+  animation-fill-mode: both;
+  animation-timeline: --section;
+  animation-range: contain;
+}
+@keyframes motion-nears {
+  from {
+    scale: 1;
+  }
+  to {
+    scale: 1.1;
+  }
+}
+.motion-machine {
+  position: absolute;
+  left: var(--machine);
+  bottom: 0;
+  width: var(--wide);
+  aspect-ratio: 1.25;
+  & > *,
+  & img {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+  }
+  & > .motion-part {
+    inset: auto;
+  }
+  & .clip {
+    z-index: 3;
+  }
+  & .live {
+    z-index: 5;
+  }
+  /* The pictures go over into the page. */
+  &::after {
+    content: "";
+    position: absolute;
+    inset: -1px;
+    z-index: 8;
+    pointer-events: none;
+    background:
+      linear-gradient(90deg, var(--page) 1%, transparent 11%, transparent 90%, var(--page)),
+      linear-gradient(var(--page), transparent 15%, transparent 92%, var(--page));
+  }
+}
+/* Never quite gone, and each a layer of its own: so all of them are painted before the scroll gets there, and only fade while it moves. */
+.motion-layer {
+  opacity: 0.002;
+  will-change: opacity;
+  transition: opacity 0.5s;
+  &[data-on] {
+    opacity: 1;
+  }
+}
+/* What a picture above it covers whole (layers.ts). */
+.motion-machine[data-covered] > img,
+.motion-machine:is([data-covered="parts"], [data-covered="all"]) > .motion-part,
+.motion-machine[data-covered="all"] > [data-layer="middle"] {
+  visibility: hidden;
+}
+
+/* The number stands behind the machine, so its shape is left out. */
+.motion {
+  & .number {
+    left: calc(var(--side) + 4vw);
+    top: 27svh;
+  }
+  & .number-lay {
+    transition: opacity 0.3s;
+  }
+  /* A machine that turns has no shape of its own. */
+  & .motion-stage:has(.live) > .number-lay {
+    opacity: 0;
+  }
+}
+.motion-shape {
+  position: absolute;
+  left: var(--machine);
+  bottom: 0;
+  width: var(--wide);
+  aspect-ratio: 1.25;
+  background: #000;
+  mask:
+    url("/images/motion/shape.webp") 0 0 / 100% 100% no-repeat,
+    linear-gradient(90deg, transparent 1%, #000 11%);
+  mask-composite: intersect;
+}
+
+/* The three steps under one another. */
+.motion-plain {
+  display: grid;
+  gap: clamp(44px, 8vw, 90px);
+}
+.motion-picture {
+  width: min(100vw, 1100px);
+  margin-inline: auto;
+  & img {
+    width: 100%;
+    height: auto;
+  }
+}
