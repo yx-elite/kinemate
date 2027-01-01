@@ -320,6 +320,13 @@ export class NothingToShareError extends KinemateError {
   }
 }
 
+/** The cycle chosen for a shared file was deleted since, so there is none to make the file of. */
+export class CycleGoneError extends KinemateError {
+  constructor() {
+    super("CYCLE_GONE", say("errors.sharedCycleGone"));
+  }
+}
+
 /** The shared file isn't in the workspace's exports folder any more, so there is nothing to show. */
 export class ExportNotFoundError extends KinemateError {
   constructor() {

@@ -51,6 +51,10 @@ step of the other cycle names it, the proposal is refused, and the message names
 Reject gets one. A cycle can't be removed while she works on it. See "A machine with several cycles" in
 [ai-runs.md](ai-runs.md).
 
+**Each cycle has its own tours**, in `look.json`: a tour says which one it is for (`cycle`), and without that it is for the
+one a module starts with. `toursOf` gives those of one cycle. They go as their cycle goes, and come back with it. `look.json` is in
+format 2 only while another cycle has tours of its own (`asLookFile`). See "The showcase tour".
+
 Each cycle has its own stamp (`motionStamp`), so an edit of one is not refused because someone changed another.
 
 Three tests hold on to this, on a machine with three cycles: `cycles.test.ts` in `packages/workspace`, `cycles-kept.test.ts`
@@ -575,8 +579,8 @@ or S, plays it on the whole stage of the Motion page. On Model and Look the same
 Motion and plays it there (`&tour=play` in the address, which then forgets it). Its shots stand on the
 timeline, in the camera's row (below).
 
-**Several tours.** A machine can have up to 20 tours, such as a long film for a customer and a short clip. They
-are a list in `look.json` (`tours`), and the first one is the main tour: it is open when you come to the Motion page,
+**Several tours.** A cycle can have up to 20 tours, such as a long film for a customer and a short clip. They
+are a list in `look.json` (`tours`), and the first one of a cycle is its main tour: it is open when you come to the Motion page,
 and it plays wherever nobody picked one. Each tour has its own shots and its own look for the words. The name in the
 camera's row opens the menu of the tours, with how long each film is:
 
@@ -618,7 +622,7 @@ As the poses are kept for one moment, they are taken along when that moment chan
 shot starts with another step, follows another thing or does another move. The picture it starts with stays
 the same.
 
-A change of the motion, yours or Kinora's, takes them along too, in every tour (`goAlong` in `use-showcase.ts`), such as
+A change of the motion, yours or Kinora's, takes them along too, in every tour of that cycle (`goAlong` in `use-showcase.ts`), such as
 when you delete the step a shot starts with, or an earlier move of what it follows ends somewhere else. So the camera still
 films the thing. It is no step of Undo of its own: an undo, a redo and a refused save change the motion too, and take
 the cameras along the same way (`changeAlong` in `use-choice.ts`). The page remembers how each camera was set, and
@@ -789,7 +793,7 @@ in `docs/viewer.md`).
 move and as much of its title as fits, which stay in sight while you move along the time. Between two shots a line is
 a glide, a dark block a fade, and a bare seam a cut; zoomed in, a small button there picks another way. Thin dashes are
 a part that no shot shows, which the film skips. A shot that a later one covers is a slim, faint bar. A tour that runs on
-through more cycles shows one of them at a time, picked with **Cycle 1 | 2** beside the tour's name. The row is 44 px high.
+through the cycle more than once shows one loop at a time, picked with **Loop 1 | 2** beside the tour's name. The row is 44 px high.
 Folded it is 32 px, room enough for that choice, and each shot keeps the icon of its move and its title.
 
 - **Drag** a shot to move it, or either end to stretch it. It snaps to its step, to the shots beside it and

@@ -840,7 +840,7 @@ Kinora doesn't suggest a whole new one. `camera_line` tells it what stands on th
   another page has no line of its own to send: without saved shots, Kinora hears that the Motion page must
   be open. Once a step is gone that a sent shot shows, such as after a new draft, the page makes that tour
   anew: then Kinora can't change the old line, and asks you to send the message again.
-- **One tour.** The line says which tour was open (`tour`: its id and its name). All changes of that run go into that
+- **One tour.** It is one of the cycle the message is about. The line says which tour was open (`tour`: its id and its name). All changes of that run go into that
   one, whichever is open or the main one by then, and the `change` and `change-end` events keep its id (`tourId`). A
   chat from before there were several tours has none, so its changes are in the tour a module starts with
   (`FIRST_TOUR`). Once you deleted the tour, Kinora hears so and changes nothing, and **Undo** in the chat says so too

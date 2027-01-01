@@ -7,7 +7,7 @@ import { SelectMenu } from "@/components/select-menu";
 import { still } from "@/components/still-icon";
 import { Switch } from "@/components/ui/switch";
 import { useDark } from "@/hooks/use-dark";
-import { BackgroundField, Extras, Field, VersionField, VideoStyleField } from "./fields";
+import { BackgroundField, CycleField, Extras, Field, VersionField, VideoStyleField } from "./fields";
 import type { Share } from "./use-share";
 import type { Video } from "./use-video";
 
@@ -19,6 +19,7 @@ export function VideoChoices({ share, video, versions }: { share: Share; video: 
   return (
     <>
       <VersionField share={share} versions={versions} />
+      <CycleField share={share} video />
       <VideoStyleField own={style.own} shown={style.shown} onChange={(style) => choose({ style })} disabled={style.plain} noRays={style.noRays} />
       <Field label={t("share.video.camera.name")}>
         <SelectMenu

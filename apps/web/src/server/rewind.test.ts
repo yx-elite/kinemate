@@ -5,7 +5,7 @@ import path from "node:path";
 import { Readable } from "node:stream";
 import type { EndEvent, Run, RunSettings } from "@kinemate/ai";
 import { TWO_PART_PROPOSAL } from "@kinemate/ai/testing";
-import { draftOf, NO_COST, Proposal, type RunEvent, shownEvents, ToolboxChange } from "@kinemate/schema";
+import { draftOf, NO_COST, Proposal, type RunEvent, type SentLine, shownEvents, ToolboxChange, type Tours, type TourShot } from "@kinemate/schema";
 import {
   acceptProposal,
   changeCycleList,
@@ -22,6 +22,7 @@ import {
   readChat,
   readCycles,
   readMachine,
+  readLook,
   readMotion,
   readNewestProposal,
   releaseLock,
@@ -82,8 +83,8 @@ let will: Does;
 const infeed = () => ({ root, moduleId: "infeed" });
 const helper = (more: Parameters<typeof createRuns>[0] = {}) => createRuns({ setup: fakeClaude, forget: async () => {}, launch: played, lockCheckEvery: 50, ...more });
 
-/** What Kinora does in one turn, step by step: she says something, hands in a proposal, sets how long the first step takes, or goes on until she is stopped. */
-type Does = ({ say: string } | { finds: Proposal } | { time: number } | { hang: true })[];
+/** What Kinora does in one turn, step by step: she says something, hands in a proposal, sets how long the first step takes, changes a shot of the open tour, or goes on until she is stopped. */
+type Does = ({ say: string } | { finds: Proposal } | { time: number } | { shot: TourShot } | { hang: true })[];
 
 /** A run that plays what Kinora `will` do in this process: the tests of `ai-runs.ts` start real programs. */
 async function played(settings: RunSettings): Promise<Run> {
@@ -98,6 +99,7 @@ async function played(settings: RunSettings): Promise<Run> {
       if ("say" in step) settings.onEvent({ type: "text", text: step.say });
       if ("finds" in step) settings.onEvent({ type: "proposal", proposal: (await settings.onProposal!(step.finds))! });
       if ("time" in step) await Promise.race([stopped, settings.onChange!(`c${at + 1}`, ToolboxChange.parse({ format: 1, why: "Quick.", steps: [{ id: "s1", step: { ...PROPOSAL.cycle[0], time: step.time } }] }), stopping.signal)]);
+      if ("shot" in step) await settings.onChange!(`c${at + 1}`, ToolboxChange.parse({ format: 1, why: "Longer.", shots: [{ id: step.shot.id, shot: step.shot }] }), stopping.signal);
       if ("hang" in step) await stopped;
     }
     const end: EndEvent = { type: "end", end: stopping.signal.aborted ? "stopped" : "done", seconds: 1, ...NO_COST };
@@ -120,9 +122,9 @@ afterEach(() => endLine(scratch, runs));
 const finds = { finds: PROPOSAL };
 
 /** Sends `words` in the chat `chat`, or a new one, and gives its id. Kinora goes on until its turn ends, or until `until` happened. */
-async function send(words: string, does: Does, chat?: string, until: (event: RunEvent) => boolean = (event) => event.type === "end", cycle?: string): Promise<string> {
+async function send(words: string, does: Does, chat?: string, until: (event: RunEvent) => boolean = (event) => event.type === "end", cycle?: string, line?: SentLine): Promise<string> {
   will = does;
-  const { id } = await runs.start(held, words, undefined, { chat, cycle, find: false });
+  const { id } = await runs.start(held, words, undefined, { chat, cycle, line, find: false });
   const start = (await events()).findLastIndex((event) => event.type === "turn");
   await vi.waitFor(async () => expect((await events()).slice(start).some(until)).toBe(true), SLOW_DISK);
   await runs.finished(infeed());
@@ -207,6 +209,18 @@ describe("rewinding everything", () => {
     await undo(id);
     expect(await cyclesIn(file)).toEqual(now);
     expect(await others()).toEqual(was);
+  });
+
+  it("changes only the tours of the cycle a message is about, and takes that back", async () => {
+    const { id } = await inThreeCycles();
+    const shot = (seconds: number): TourShot => ({ id: "s1", title: "All", from: [0, -1, 0], move: "hold", seconds, at: 0 });
+    const tours: Tours = [{ id: "film", shots: [shot(4)] }, { id: "bad", cycle: "c2", shots: [shot(4)] }];
+    await changeLook(held, (look) => ({ ...look, tours }));
+    const line = { tour: { id: "bad", name: "Bad parts" }, shots: [], shown: {} };
+    await send("longer", [{ shot: shot(6) }], id, undefined, "c2", line);
+    expect((await readLook(root, "infeed")).tours).toEqual([tours[0], { ...tours[1], shots: [shot(6)] }]);
+    await runs.undo(held, workspace, id);
+    expect((await readLook(root, "infeed")).tours).toEqual(tours);
   });
 
   it("takes back what Kinora changed in two cycles together, and is refused once one of them is gone", async () => {

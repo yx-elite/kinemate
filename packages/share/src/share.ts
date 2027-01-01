@@ -1,7 +1,7 @@
-import { isUnder, type Playback, playedOf } from "@kinemate/schema";
+import { cycleOf, isUnder, type Playback, playedOf } from "@kinemate/schema";
 import { type DrawnPart, modelForSharing, openModel, partsOf, pathsIn } from "./model.ts";
 import { writePage } from "./page.ts";
-import { type Asked, leftOut, type MachineToShare, playbackOf, withOnly } from "./playback.ts";
+import { type Asked, cyclesOut, leftOut, type MachineToShare, playbackOf, withOnly } from "./playback.ts";
 import { readPlayer } from "./read-player.ts";
 import { createRenamer, type Rename } from "./renamer.ts";
 
@@ -47,7 +47,8 @@ export const previewPlayback = (machine: MachineToShare, paths: readonly string[
  * and its id: the builder's tour names steps and groups by them. The cycle and the views are always
  * there: the video's own choices say which of them it shows, and its tour what it hides.
  */
-export function filmPlayback(machine: MachineToShare, { choices }: Asked): Playback {
+export function filmPlayback(machine: MachineToShare, { choices, cycle }: Asked): Playback {
   const { motion, look } = machine.machine;
-  return { ...playbackOf(machine, { opens: null, leaveOut: [], choices }, (path) => path), motion: motion && playedOf(motion), views: look.views ?? [] };
+  const shown = cyclesOut(machine, { cycle })[0];
+  return { ...playbackOf(machine, { opens: null, leaveOut: [], choices }, (path) => path), cycles: undefined, motion: shown ? playedOf(cycleOf(motion!, shown.id)!) : null, views: look.views ?? [] };
 }

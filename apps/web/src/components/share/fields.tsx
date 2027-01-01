@@ -35,6 +35,22 @@ export function VersionField({ share: { asked, chooseVersion }, versions }: { sh
   );
 }
 
+/** What the cycle menu calls all of them. */
+const ALL = "all";
+
+/** Which cycle goes out: all of them in an HTML file, with a switch on its page, or one. A `video` shows one. Not there for a module with one cycle, unless the chosen one was deleted: then you choose again. */
+export function CycleField({ share: { asked, cycles, cycleGone, chooseCycle }, video = false }: { share: Share; video?: boolean }) {
+  if (cycles.length < 2 && !cycleGone) return null;
+  const listed = cycles.map(({ id, name }) => ({ value: id, label: name }));
+  const gone = cycleGone ? [{ value: asked.cycle!, label: t("share.cycle.deleted"), disabled: true }] : [];
+  const all = video || cycles.length < 2 ? [] : [{ value: ALL, label: t("share.cycle.all", { count: cycles.length }), note: t("share.cycle.names") }];
+  return (
+    <Field label={t("share.cycle.name")}>
+      <SelectMenu size="default" wide label={t("share.cycle.name")} value={asked.cycle ?? (video ? cycles[0]!.id : ALL)} onChange={(next) => chooseCycle(next === ALL ? undefined : next)} options={[...gone, ...all, ...listed]} />
+    </Field>
+  );
+}
+
 /** Shared style menu used by both HTML (live styles only) and Video (with Ray traced). */
 function StyleMenu<S extends VisualStyle>({ values, own, shown, onChange, disabled, noRays }: { values: readonly S[]; own: S; shown: S; onChange: (style: S | "own") => void; disabled?: boolean; noRays?: boolean }) {
   return (

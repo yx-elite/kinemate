@@ -33,8 +33,8 @@ type Node = Record<string, unknown>;
  * still written in, such as motion.json with one cycle and with several. A `z.preprocess` first puts an older file into its shape.
  */
 export function formatsOf(shape: unknown): Map<number, z.ZodObject> {
-  if (shape instanceof z.ZodDiscriminatedUnion && shape.def.discriminator === "format") return new Map(shape.options.flatMap((option) => [...formatsOf(option)]));
   const saved = shape instanceof z.ZodPipe ? shape.out : shape;
+  if (saved instanceof z.ZodDiscriminatedUnion && saved.def.discriminator === "format") return new Map(saved.options.flatMap((option) => [...formatsOf(option)]));
   const format = saved instanceof z.ZodObject ? (saved.shape.format as unknown) : undefined;
   return new Map(format instanceof z.ZodLiteral && typeof format.value === "number" ? [[format.value, saved as z.ZodObject]] : []);
 }

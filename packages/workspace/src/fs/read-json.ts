@@ -6,14 +6,15 @@ import { InvalidFileError, NewerFormatError } from "../errors.ts";
 import { retryWhileBusy } from "./retry-while-busy.ts";
 
 type FileShape = z.ZodObject<{ format: z.ZodLiteral<number> }>;
+type Formats = FileShape | z.ZodDiscriminatedUnion<readonly FileShape[], "format">;
 /**
  * A file shape with a `format` number, so old and new files can be told apart, a `z.preprocess` that first puts an older
  * file into that shape, or a choice of shapes, each with its own format: a file is saved in the lowest one that holds it.
  */
-export type FileSchema = FileShape | z.ZodPreprocess<FileShape> | z.ZodDiscriminatedUnion<readonly FileShape[], "format">;
+export type FileSchema = Formats | z.ZodPreprocess<Formats>;
 
 /** Every `format` a shape knows, the highest first. */
-const formatsKnown = (schema: FileSchema): number[] => ("options" in schema ? schema.options.flatMap(formatsKnown).sort((a, b) => b - a) : [("out" in schema ? schema.out : schema).shape.format.value]);
+const formatsKnown = (schema: FileSchema): number[] => ("out" in schema ? formatsKnown(schema.out) : "options" in schema ? schema.options.flatMap(formatsKnown).sort((a, b) => b - a) : [schema.shape.format.value]);
 const formatKnown = (schema: FileSchema): number => formatsKnown(schema)[0]!;
 
 /**

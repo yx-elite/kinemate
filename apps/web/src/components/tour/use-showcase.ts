@@ -1,6 +1,6 @@
 "use client";
 
-import { carriedThings, dollyOf, type DrawnBox, type MotionFile, motionStamp, moverOf, onLine, sameContents, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Timing, type Tour, TOURS_MAX, type TourLook, type Tours, toursOf, type TourShot, type Up } from "@kinemate/schema";
+import { carriedThings, dollyOf, type DrawnBox, FIRST_CYCLE, isOfCycle, type MotionFile, motionStamp, moverOf, onLine, sameContents, type SentLine, type ShotCamera, type ShotEnds, type Side, timing, type Timing, type Tour, TOURS_MAX, type TourLook, type Tours, toursOf, type TourShot, type Up } from "@kinemate/schema";
 import { type CameraPose, FILM_SHAPE, type PreviewHandle } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { useReducedMotion } from "motion/react";
@@ -18,7 +18,7 @@ import { type FilmLists, hidesAfter } from "@/lib/film-hiding";
 import { shotsBefore, withShots } from "@/lib/kinora-shots";
 import { sameShots, withSteps } from "@/lib/tour-edits";
 import { type Follow, followOf, takenAlong, type When } from "@/lib/tour-follow";
-import { changeTour, copyName, newTourName, tourName } from "@/lib/tours";
+import { changeTour, copyName, newTourName, ofAllCycles, tourName } from "@/lib/tours";
 import { autoTour, compass } from "./auto-tour";
 import { whenQuiet } from "./quiet";
 import { alongWith, inMm } from "./tour-path";
@@ -33,12 +33,14 @@ type Input = {
   view: RefObject<PreviewHandle | null>;
   /** The motion the page shows, or null while there is none. */
   motion: MotionFile | null;
+  /** The cycle of `motion`: its tours are the ones here. The one a module starts with, when absent. */
+  cycle?: string;
   /** The saved motion, when `motion` may be a draft of Kinora's. */
   savedMotion?: MotionFile | null;
   placement: { up: Up; front: Side };
   /** The module's name, the title of the tour's first shot. */
   name: string;
-  /** The tours in look.json, if the builder kept any. */
+  /** The tours in look.json, of every cycle, if the builder kept any. */
   saved?: Tours;
   lookApi: LookApi;
   canEdit: boolean;
@@ -75,20 +77,23 @@ function useAsked(): [boolean, () => void] {
 }
 
 /**
- * The showcase tours of the module, and the one that is open on the Motion page: the builder's shots, or
+ * The showcase tours of one cycle of the module, and the one that is open on the Motion page: the builder's shots, or
  * those made from the motion until they change one, the look it shows in, and the player that shows it on
  * the whole stage.
  */
-export function useShowcase({ view, motion, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes, fasteners }: Input) {
-  const tours = toursOf({ tours: saved });
+export function useShowcase({ view, motion, cycle = FIRST_CYCLE, savedMotion, placement, name, saved, lookApi, canEdit, history, ready, boxes, fasteners }: Input) {
+  const tours = useMemo(() => ofAllCycles(saved), [saved]);
   /** Which tour is open: the main one, until you open another. */
-  const [openId, setOpenId] = useState(tours[0]!.id);
+  const [openId, setOpenId] = useState<string>();
   const choice = useChoice<Tours>(lookApi, "tours", tours, canEdit, history, (was, now) => {
     // What an undo or a redo brought back in another tour shows.
     const changed = now.find((tour) => !sameContents(tour, was.find(({ id }) => id === tour.id)));
     if (changed) setOpenId(changed.id);
   });
-  const all = choice.chosen;
+  /** This cycle's tours as they are now, also between two changes, and how they are kept beside those of the other cycles. */
+  const newest = () => toursOf({ tours: choice.newest() }, cycle);
+  const beside = (own: Tours): Tours => ofAllCycles([...choice.newest().filter((tour) => !isOfCycle(tour, cycle)), ...own]);
+  const all = useMemo(() => toursOf({ tours: choice.chosen }, cycle), [choice.chosen, cycle]);
   const tour = all.find(({ id }) => id === openId) ?? all[0]!;
   /** Each camera's way, by its shot's step and where it stands: a shot changed in the chat comes as a new object. */
   const [ways] = useState(() => new Map<string, Way>());
@@ -140,7 +145,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
   /** Plays the tour on the whole stage, from its shot of the id `first`, or from its start. */
   const play = (first?: string) => player.play(settled(), first);
   /** Changes the tour `id`. An `alone` change is one undo step of its own. */
-  const change = (id: string, next: Partial<Tour>, alone = false) => choice.change(changeTour(choice.newest(), id, next), alone);
+  const change = (id: string, next: Partial<Tour>, alone = false) => choice.change(beside(changeTour(newest(), id, next)), alone);
   /** Keeps `next` as the shots of the tour `id`, or the ones made from the motion again for undefined, and `more` of the tour with them. */
   const keepShots = (id: string, next: readonly TourShot[] | undefined, alone: boolean, more: Pick<Tour, "hides"> = {}) => {
     const own = all.find((one) => one.id === id)?.shots;
@@ -153,11 +158,11 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
     return found === tour ? line : !found ? NO_SHOTS : found.shots ? onLine(found.shots, times) : made.shots;
   };
   /** Adds a tour of these `fields` at the end and opens it. Gives its id, or says that there is no room for it. */
-  function add(fields: Omit<Tour, "id">): string | undefined {
-    const before = choice.newest();
+  function add(fields: Omit<Tour, "id" | "cycle">): string | undefined {
+    const before = newest();
     if (before.length >= TOURS_MAX) return void toast(t("tour.tooMany", { count: TOURS_MAX }));
     const id = newId();
-    choice.change([...before, { ...fields, id }], true);
+    choice.change(beside([...before, { ...fields, id, ...(cycle !== FIRST_CYCLE && { cycle }) }]), true);
     setOpenId(id);
     return id;
   }
@@ -176,7 +181,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
   return {
     player,
     motion,
-    /** Every tour, the main one first, and the one that is open. */
+    /** Every tour of the cycle, the main one first, and the one that is open. */
     all,
     tour,
     /** Opens the tour `id`: its shots are on the timeline from then on. */
@@ -193,11 +198,11 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
     },
     rename: (id: string, name: string) => change(id, { name }, true),
     /** Makes the tour `id` the main one: it comes first. */
-    setMain: (id: string) => choice.change(choice.newest().toSorted((a, b) => Number(b.id === id) - Number(a.id === id)), true),
+    setMain: (id: string) => choice.change(beside(newest().toSorted((a, b) => Number(b.id === id) - Number(a.id === id))), true),
     /** Deletes the tour `id`. The only one stays. */
     remove(id: string) {
-      const left = choice.newest().filter((one) => one.id !== id);
-      if (left.length > 0) choice.change(left, true);
+      const left = newest().filter((one) => one.id !== id);
+      if (left.length > 0) choice.change(beside(left), true);
     },
     lineOf,
     /** The open tour's shots on its line: the builder's, or those made from the motion. */
@@ -263,7 +268,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
     changeShots: (next: readonly TourShot[], alone = false) => keepShots(tour.id, next, alone),
     /** Changes what the open tour hides, as one undo step: `to` gives its lists after it, from how they are kept now. Gives both, or null when nothing changed. */
     changeHiding(to: (before: FilmLists) => FilmLists): { before: FilmLists; after: FilmLists } | null {
-      const kept = choice.newest().find(({ id }) => id === tour.id);
+      const kept = newest().find(({ id }) => id === tour.id);
       if (!kept) return null;
       const before = { hides: kept.hides, shots: kept.shots };
       const after = to(before);
@@ -286,9 +291,10 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
      * Kinora changed the tour `id` in the helper, or you undid its changes there: makes the same change on the
      * shots here, as one undo step, so an edit of yours still on its way stays, and opens that tour. The shots
      * keep the places they come with: the motion here may still be the one from before Kinora added a step.
+     * A tour of another cycle comes with the saved look, as its steps are not here.
      */
     took({ tour: id, shots: changed, hides: lists = [], made: wrote, undone }: Omit<TourAct, "kind" | "key">) {
-      const found = choice.newest().find((one) => one.id === id);
+      const found = newest().find((one) => one.id === id);
       if (!canEdit || !found) return;
       setOpenId(id);
       const { shots: kept } = found;
@@ -303,7 +309,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
       if (kept || line.length > 0) keepShots(id, withShots(line, changed), true, whole);
     },
     /**
-     * The saved motion `was` became `now`, by a change, an undo, a redo or a refused save: in every tour, each shot whose camera
+     * The saved motion `was` became `now`, by a change, an undo, a redo or a refused save: in every tour of the cycle, each shot whose camera
      * follows a thing goes along to where that stands now. Back at a motion it stood with before, it stands as it did
      * then. Also on the pages that show no motion, where Kinora may change it.
      *
@@ -311,7 +317,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
      * the draft or on the saved motion, and its file can't say which. From then on it counts as set by `now`.
      */
     goAlong(was: MotionFile, now: MotionFile, drafted: boolean) {
-      const tours = choice.newest();
+      const tours = newest();
       if (!canEdit || !tours.some(({ shots }) => shots?.some((shot) => dollyOf(shot)?.follow !== undefined))) return;
       const measure = (paths: readonly string[]) => view.current?.measure(paths) ?? null;
       const known = new Map<MotionFile, { times: Timing["times"]; follow: Follow }>();
@@ -349,7 +355,7 @@ export function useShowcase({ view, motion, savedMotion, placement, name, saved,
         const shots = tour.shots?.map(wentAlong);
         return shots?.some((shot, at) => shot !== tour.shots![at]) ? { ...tour, shots } : tour;
       });
-      if (next.some((tour, at) => tour !== tours[at])) choice.changeAlong(next);
+      if (next.some((tour, at) => tour !== tours[at])) choice.changeAlong(beside(next));
     },
     changeLook: (next: TourLook) => (canEdit ? change(tour.id, { look: next }) : setOwnLook({ of: tour.id, look: next })),
   };

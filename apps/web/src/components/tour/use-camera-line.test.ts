@@ -56,14 +56,14 @@ const view = { current: stage };
 const fasteners: readonly string[] = [];
 
 /** The Motion page with the tour `shots`, and the tours `others` after it, in the window that builds. It shows Kinora's draft `newest`, if there is one. */
-async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tours = []) {
+async function tourPage(shots: TourShot[], newest?: ProposalListed, others: Tours = [], cycle?: string) {
   const tours = [{ id: "film", shots }, ...others];
   helper.draft = newest;
   const goesAlong: { current?: ReturnType<typeof useShowcase>["goAlong"] } = {};
   const page = await openPage(() => {
     const history = useHistory(true);
     const motion = useMotion("w", "m", helper.draft, true, history, "Ben", undefined, (...change) => goesAlong.current?.(...change));
-    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, placement, name: "Cell", saved: tours, lookApi: { path: "look" }, canEdit: true, history, ready: true, boxes, fasteners });
+    const showcase = useShowcase({ view, motion: motion.motion, savedMotion: motion.saved, cycle, placement, name: "Cell", saved: tours, lookApi: { path: "look" }, canEdit: true, history, ready: true, boxes, fasteners });
     goesAlong.current = showcase.goAlong;
     const line = useCameraLine({ view, showcase, on: true, selected: null, clears: 0, look: "", nameOf: (path) => path, asked: null, leads: false });
     return { history, motion, showcase, line };
@@ -406,5 +406,40 @@ describe("a shot split at the playhead", () => {
   it("leaves a camera that stands still as it is in both halves", async () => {
     const { cameras } = await seam({ ...way, camera: { start: beside(2), end: beside(2), follow: "gripper" } });
     expect(cameras).toEqual([{ start: beside(2), end: beside(2), follow: "gripper" }, { start: beside(2), end: beside(2), follow: "gripper" }]);
+  });
+});
+
+describe("the tours of several cycles", () => {
+  const [film, reject] = [{ id: "film", shots: [far] }, { id: "bad", name: "Bad parts", cycle: "c2", shots: [] }];
+  pretendClock();
+
+  it("show only those of the open cycle, and a change of one keeps the others", async () => {
+    const page = await tourPage([far], undefined, [reject], "c2");
+    expect(page.open()).toEqual(reject);
+    await page.does(({ showcase }) => showcase.rename("bad", "Scrap"));
+    await page.does(isSaved);
+    expect(helper.tours).toEqual([film, { ...reject, name: "Scrap" }]);
+    await page.does(({ showcase }) => showcase.addEmpty());
+    await page.does(isSaved);
+    expect(helper.tours).toMatchObject([film, { id: "bad" }, { cycle: "c2", shots: [] }]);
+    await page.does(({ history }) => history.undo());
+    await page.does(isSaved);
+    expect(helper.tours).toEqual([film, { ...reject, name: "Scrap" }]);
+  });
+
+  it("give a cycle with none the one made from its motion, and its first change one of its own", async () => {
+    const page = await tourPage([far], undefined, [reject], "c3");
+    expect(page.open()).toEqual({ id: "c3", cycle: "c3" });
+    await page.does(({ showcase }) => showcase.changeLook("caption"));
+    await page.does(isSaved);
+    expect(helper.tours).toEqual([film, reject, { id: "c3", cycle: "c3", look: "caption" }]);
+  });
+
+  it("go along only with the motion of their own cycle", async () => {
+    const page = await tourPage([far], undefined, [{ ...reject, shots: [far] }], "c2");
+    await page.does(({ motion }) => motion.change([near(500)]));
+    await page.does(isSaved);
+    expect(helper.tours![0]).toEqual(film);
+    expect(helper.tours![1]!.shots).not.toEqual([far]);
   });
 });

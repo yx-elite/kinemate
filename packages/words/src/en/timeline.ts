@@ -322,11 +322,11 @@ export const timeline = {
     // In place of the shots, for a tour that has none yet. The second is for who can add one: + is the button beside it.
     noShots: "No shots yet",
     noShotsAdd: "No shots yet. Add the first one with +.",
-    // The film can go on over several cycles of the machine. Before the numbers to pick one: "Cycle 1 2 3".
-    cycle: "Cycle",
-    cycleHint: "The tour spans several cycles. Choose one to show.",
-    cycles: "Cycle of the tour",
-    nextCycle: "Next cycle of the tour",
+    // The film can go on while the cycle repeats. Before the numbers to pick one of its loops: "Loop 1 2 3".
+    cycle: "Loop",
+    cycleHint: "The tour spans several loops. Choose one to show.",
+    cycles: "Loop of the tour",
+    nextCycle: "Next loop of the tour",
     cycleOf: "{{cycle}} of {{cycles}}",
     add: "Add shot here",
     gap: "No shot here: the tour skips this part",
@@ -362,7 +362,7 @@ export const timeline = {
     playTour: "Play tour",
     // How the shots' titles and words look in the film.
     words: "Text style",
-    addCycle: "Add a cycle",
+    addCycle: "Add a loop",
     setMain: "Set as main",
     // Names the box in which you type a new name for the tour, for screen readers.
     newName: "New name for {{tour}}",

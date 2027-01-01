@@ -1,6 +1,6 @@
 import { randomUUID } from "node:crypto";
 import { readFile, writeFile } from "node:fs/promises";
-import { CurrentFile, type CyclesFile, cycleOf, forCycle, motionStamp, type MotionChange } from "@kinemate/schema";
+import { asCurrentFile, CurrentFile, type CyclesFile, cycleOf, forCycle, motionStamp, type MotionChange } from "@kinemate/schema";
 import { beforeEach, describe, expect, it } from "vitest";
 import { addFullModule } from "../test/full-module.ts";
 import { cyclesIn, saveThreeCycles } from "../test/three-cycles.ts";
@@ -9,9 +9,9 @@ import { createWorkspace } from "./create-workspace.ts";
 import { CycleNotFoundError, MotionChangedError, MotionChangeError } from "./errors.ts";
 import type { HeldLock } from "./lock/lock.ts";
 import { releaseLock, takeLock } from "./lock/take-lock.ts";
-import { changeLook } from "./look.ts";
+import { changeLook, readLook } from "./look.ts";
 import { readMachine } from "./machine.ts";
-import { acceptProposal, changeMotion, readCycles, readMotion, saveMotion } from "./motion.ts";
+import { acceptProposal, changeCycleList, changeMotion, readCycles, readMotion, saveMotion } from "./motion.ts";
 import { modulePaths } from "./paths.ts";
 import { savePlacement } from "./placement.ts";
 import { readNewestProposal, saveProposal } from "./proposals.ts";
@@ -155,5 +155,40 @@ describe("the whole machine", () => {
     await releaseLock(held);
     held = await takeLock(root, "infeed");
     expect(await text()).toBe(before);
+  });
+});
+
+describe("the tours of a cycle", () => {
+  const [film, reject, fair] = [{ id: "film", name: "Film" }, { id: "bad", name: "Bad parts", cycle: "c2" }, { id: "fair", cycle: "c2", shots: [] }];
+  const look = async () => JSON.parse(await readFile(files().look, "utf8"));
+  beforeEach(async () => void (await changeLook(held, (was) => ({ ...was, tours: [film, reject, fair] }))));
+
+  it("go with it, and come back with it", async () => {
+    expect(await look()).toMatchObject({ format: 2, tours: [film, reject, fair] });
+    const second = three.cycles[1]!;
+    await changeCycleList(held, [{ change: "remove", id: "c2" }]);
+    expect(await look()).toMatchObject({ format: 1, tours: [film] });
+    await changeCycleList(held, [{ change: "add", cycle: second, at: 1, tours: [reject, fair] }]);
+    expect(await look()).toMatchObject({ format: 2, tours: [film, reject, fair] });
+    expect(await cyclesIn(files().motion)).toEqual(was);
+  });
+
+  it("stay as they are while the cycles get another name or place, and go to no other cycle", async () => {
+    const before = await readFile(files().look, "utf8");
+    await changeCycleList(held, [{ change: "name", id: "c2", name: "Scrap" }, { change: "remove", id: "c3" }]);
+    expect(await readFile(files().look, "utf8")).toBe(before);
+    await changeCycleList(held, [{ change: "add", cycle: { id: "c4", steps: [] }, at: 0, tours: [{ id: "new", cycle: "c2" }] }]);
+    expect((await readLook(root, "infeed")).tours).toEqual([{ id: "new", cycle: "c4" }, film, reject, fair]);
+  });
+
+  it("are in the version they were saved in, and in the one file that holds all of it", async () => {
+    const saved = await saveVersion(held);
+    await changeCycleList(held, [{ change: "remove", id: "c2" }]);
+    await restoreVersion(held, saved.version.id);
+    expect((await readLook(root, "infeed")).tours).toEqual([film, reject, fair]);
+    const { format: _, ...current } = CurrentFile.parse(JSON.parse(await readFile(files().current, "utf8")));
+    const machine = await readMachine(files());
+    // One cycle and tours for another is no state Kinemate makes, but the file must still say that an older one can't read it.
+    expect(asCurrentFile({ ...current, machine: { ...machine, motion: null } })).toMatchObject({ format: 2, machine: { look: { format: 2 } } });
   });
 });

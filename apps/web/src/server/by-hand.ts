@@ -1,4 +1,4 @@
-import { type ChangedGroup, cycleOf, cycleOfProposal, cyclesOf, EMPTY_MOTION, FIRST_TOUR, holdOf, type LookFile, mergeInCycle, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type SavedMotion, type Tour, toursOf } from "@kinemate/schema";
+import { allTours, type ChangedGroup, cycleOf, cycleOfProposal, cyclesOf, EMPTY_MOTION, FIRST_TOUR, holdOf, type LookFile, mergeInCycle, type MotionFile, type MotionStep, type Proposal, type RunEvent, sameContents, type SavedMotion, type Tour } from "@kinemate/schema";
 import type { Machine } from "@kinemate/workspace";
 import { withShots } from "@/lib/kinora-shots";
 import { type MadeChange, madeChanges } from "./made-changes";
@@ -81,7 +81,10 @@ function tourEdited(was: Tour | undefined, now: Tour | undefined, made: readonly
  */
 export function editsByHand(was: Machine, now: Machine, events: readonly RunEvent[], proposals: readonly HandedIn[]): number {
   const made = madeChanges(events);
-  const [before, after] = [was.look, now.look].map((look) => new Map(toursOf(look).map((tour) => [tour.id, tour])));
+  // A cycle that came or went counts by itself, and its tours with it.
+  const [old, current] = [was, now].map(({ motion }) => cyclesOf(motion ?? EMPTY_MOTION).map(({ id }) => id));
+  const both = old!.filter((id) => current!.includes(id));
+  const [before, after] = [was.look, now.look].map((look) => new Map(allTours(look, both).map((tour) => [tour.id, tour])));
   const about = (tourId: string | undefined, id: string) => (tourId ?? FIRST_TOUR) === id;
   const tours = [...new Set([...before!.keys(), ...after!.keys()])].filter((id) => {
     const written = events.find((event) => event.type === "change-end" && event.made && about(event.tourId, id));

@@ -1,6 +1,6 @@
 import { FIRST_TOUR, TOUR_NAME_MAX, type Tours } from "@kinemate/schema";
 import { describe, expect, it } from "vitest";
-import { copyName, keptTours, newTourName } from "./tours";
+import { copyName, newTourName, ofAllCycles } from "./tours";
 
 /** Tours of these names. The one with none is called "Showcase tour" on screen. */
 const named = (...names: (string | undefined)[]): Tours => names.map((name, at) => ({ id: `t${at}`, ...(name && { name }) }));
@@ -31,9 +31,15 @@ describe("copyName", () => {
   });
 });
 
-describe("keptTours", () => {
-  it("keeps nothing while there is only the tour a module starts with, as it was", () => {
-    expect(keptTours([{ id: FIRST_TOUR }])).toBeUndefined();
-    for (const tours of [[{ id: FIRST_TOUR, shots: [] }], [{ id: FIRST_TOUR }, { id: "b" }], [{ id: "b" }]]) expect(keptTours(tours)).toBe(tours);
+describe("ofAllCycles", () => {
+  it("is the one tour a module starts with while nothing is kept", () => {
+    expect(ofAllCycles(undefined)).toEqual([{ id: FIRST_TOUR }]);
+    expect(ofAllCycles([{ id: FIRST_TOUR }, { id: "c2", cycle: "c2" }])).toEqual([{ id: FIRST_TOUR }]);
+  });
+
+  it("is the same whatever order the cycles are in, and keeps the order within one", () => {
+    const [first, second] = [[{ id: "b" }, { id: "a" }], [{ id: "d", cycle: "c2" }, { id: "c", cycle: "c2" }]];
+    expect(ofAllCycles([...second, ...first])).toEqual([...first, ...second]);
+    expect(ofAllCycles([...first, ...second])).toEqual([...first, ...second]);
   });
 });

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { CycleId, CYCLES_MAX, FIRST_CYCLE } from "./cycle-id.ts";
 
 /** The room around the machine: it lights it and shows in shiny surfaces. */
 export const Scene = z.enum(["studio", "workshop", "warehouse", "lab", "hall", "photo-studio"]);
@@ -563,7 +564,7 @@ export const dollyOf = ({ camera }: Pick<TourShot, "camera">): ShotCamera | unde
  * each time it plays. With an empty list it has none yet. `hides` are the parts its film hides in every
  * shot that doesn't show them again: a part hidden here never leaves the motion, only the picture.
  */
-export const Tour = z.object({
+const TourOfFirst = z.object({
   id: TourId,
   /** Absent for the tour a module starts with, until someone names it. */
   name: TourName.optional(),
@@ -571,14 +572,19 @@ export const Tour = z.object({
   shots: z.array(TourShot).max(SHOTS_MAX).optional(),
   hides: HiddenParts.optional(),
 });
+/** A tour of any of the module's cycles: its shots follow the steps of that one. Without `cycle` it is the one a module starts with. */
+export const Tour = TourOfFirst.extend({ cycle: CycleId.optional() });
 export type Tour = z.infer<typeof Tour>;
 
-/** The module's tours, in the builder's order. The first is the main one, which plays wherever nobody picked one. */
+const noTwins = (tours: readonly { id: string }[]) => new Set(tours.map((tour) => tour.id)).size === tours.length;
+const TWINS = "Two tours have the same id.";
+const ToursOfFirst = z.array(TourOfFirst).min(1).max(TOURS_MAX).refine(noTwins, TWINS);
+/** The module's tours, in the builder's order, of all cycles together. The first of a cycle is its main one, which plays wherever nobody picked one. */
 export const Tours = z
   .array(Tour)
   .min(1)
-  .max(TOURS_MAX)
-  .refine((tours) => new Set(tours.map((tour) => tour.id)).size === tours.length, "Two tours have the same id.");
+  .max(TOURS_MAX * CYCLES_MAX)
+  .refine(noTwins, TWINS);
 export type Tours = z.infer<typeof Tours>;
 
 /** The id of the tour a module starts with. The one tour of a look.json or a chat from before there were several has it too. */
@@ -613,8 +619,8 @@ function severalTours(file: unknown): unknown {
  * Everything in it is a choice someone made; what is absent is worked out, so a module without
  * the file shows fine.
  */
-export const LookFile = z.preprocess(severalTours, z.object({
-  format: z.literal(1),
+const lookFile = <F extends number, T extends z.ZodType>(format: F, tours: T) => z.object({
+  format: z.literal(format),
   /** The light the builder chose. Absent, or a setting absent in it: `litBy` fills it in. */
   light: Light.optional(),
   /** The quality the builder chose. Absent, or a setting absent in it: `gradedBy` fills it in. */
@@ -632,11 +638,37 @@ export const LookFile = z.preprocess(severalTours, z.object({
   /** Which belts and groups show their motion arrow, for everyone. Absent, or a belt or group absent in it: the rule decides. */
   arrows: ArrowChoices.optional(),
   /** The showcase tours, for everyone. Absent: one made from the motion, in the cinema look. */
-  tours: Tours.optional(),
-}));
-export type LookFile = z.infer<typeof LookFile>;
+  tours: tours.optional(),
+});
+const LookOfFirst = lookFile(1, ToursOfFirst);
+const LookOfAll = lookFile(2, Tours);
+/** look.json with tours for no other cycle than the one a module starts with: that is how Kinemate 0.1.0 knows it. */
+export const FirstLookFile = z.preprocess(severalTours, LookOfFirst);
+export const LookFile = z.preprocess(severalTours, z.discriminatedUnion("format", [LookOfFirst, LookOfAll]));
+/** A look of either format. `asLookFile` gives it the right one before it is saved. */
+export type LookFile = Omit<z.infer<typeof LookOfAll>, "format"> & { format: 1 | 2 };
 
-/** What a module's tours are while the builder kept none: one, made from the motion. */
+/** `look` in the lowest format that holds it: 2 only while another cycle than the one a module starts with has tours of its own. */
+export const asLookFile = (look: LookFile): LookFile => ({ ...look, format: look.tours?.some(({ cycle }) => cycle !== undefined && cycle !== FIRST_CYCLE) ? 2 : 1 });
+
+/** Whether a tour belongs to `cycle`. */
+export const isOfCycle = (tour: Pick<Tour, "cycle">, cycle: string) => (tour.cycle ?? FIRST_CYCLE) === cycle;
+/** What the tours of a cycle are while the builder kept none: one, made from the motion. Its id is the cycle's, so no two have the same. */
 const UNTOUCHED: Tours = [{ id: FIRST_TOUR }];
-/** The tours of a look, one at least. */
-export const toursOf = ({ tours }: Pick<LookFile, "tours">): Tours => tours ?? UNTOUCHED;
+const untouched = (cycle: string): Tours => (cycle === FIRST_CYCLE ? UNTOUCHED : [{ id: cycle, cycle }]);
+/** The tours of one cycle in a look, one at least, its main one first. Without `cycle`, those of the one a module starts with. */
+export const toursOf = (look: Pick<LookFile, "tours">, cycle: string = FIRST_CYCLE): Tours => {
+  const own = look.tours?.filter((tour) => isOfCycle(tour, cycle));
+  return own?.length ? own : untouched(cycle);
+};
+/** The tours of every one of `cycles`. */
+export const allTours = (look: Pick<LookFile, "tours">, cycles: readonly string[]): Tours => cycles.flatMap((cycle) => toursOf(look, cycle));
+/** `tours` as look.json keeps them: those of `cycles` alone, and nothing for a cycle that has only the one it starts with, as it was. */
+export function keptTours(tours: Tours, cycles: readonly string[]): Tours | undefined {
+  const kept = cycles.flatMap((cycle) => {
+    const own = tours.filter((tour) => isOfCycle(tour, cycle)).map(({ cycle: _, ...tour }): Tour => (cycle === FIRST_CYCLE ? tour : { ...tour, cycle }));
+    return sameTours(own, untouched(cycle)) ? [] : own;
+  });
+  return kept.length > 0 ? kept : undefined;
+}
+const sameTours = (tours: Tours, [first]: Tours) => tours.length === 1 && tours[0]!.id === first!.id && Object.entries(tours[0]!).every(([field, value]) => value === undefined || field === "id" || field === "cycle");

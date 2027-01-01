@@ -1,4 +1,4 @@
-import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type LookFile, mainCycle, type Materials, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
+import { type ChangeCounts, type ChangeLine, EMPTY_MOTION, type LookFile, type Materials, type PartChanges, placedBy, type PlacementFile, type Side, SIDES, type Up, type UpdateAnswers, type UpdateQuestion } from "@kinemate/schema";
 import { dot, type Move, movedPoint, type Point, turned } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { changeCounts, changeLines, partChanges } from "./change-lines.ts";
@@ -18,7 +18,7 @@ export type KeptWork = ChangedParts & { machine: Machine; questions: UpdateQuest
  */
 export function keepWork(revisions: Revisions, { motion, look, placement }: Machine, answers: UpdateAnswers = {}): KeptWork {
   const kept = keepMotion(revisions, motion ?? EMPTY_MOTION, answers);
-  const lookNow = keepLook(revisions, kept, look, mainCycle(motion)?.steps ?? []);
+  const lookNow = keepLook(revisions, kept, look, motion);
   return {
     machine: { motion: motion && kept.motion, look: lookNow, placement: placed(placement, revisions.up, kept) },
     questions: kept.questions,
@@ -31,7 +31,7 @@ const changed = (kept: KeptMotion, { materials: from = {} }: LookFile, { materia
 /** What changed, with no work to carry over: with nothing to ask about, every change is in the list. `look` is the module's, made on the older file when `carries` says so. */
 export function changedParts(revisions: Revisions, look: LookFile, carries: boolean): ChangedParts {
   const kept = keepMotion(revisions, EMPTY_MOTION, {});
-  return changed(kept, look, carries ? keepLook(revisions, kept, look, []) : look);
+  return changed(kept, look, carries ? keepLook(revisions, kept, look, null) : look);
 }
 
 /** The floor goes with the whole machine, and when the machine turned in its file, so do its front and what is up. */

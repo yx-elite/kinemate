@@ -1,7 +1,7 @@
 import { readdir, readFile } from "node:fs/promises";
 import path from "node:path";
 import { type CyclesFile, cycleOf, forCycle, motionStamp } from "@kinemate/schema";
-import { createWorkspace, listVersions, modulePaths, publishCache, readRevision, releaseLock, saveProposal, saveVersion, takeLock } from "@kinemate/workspace";
+import { createWorkspace, listVersions, modulePaths, publishCache, readLook, readRevision, releaseLock, saveProposal, saveVersion, takeLock } from "@kinemate/workspace";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { partsFile } from "../../../../packages/workspace/src/test-helpers";
 import { addFullModule } from "../../../../packages/workspace/test/full-module";
@@ -70,6 +70,22 @@ describe("a module with three cycles", () => {
       expect(await cyclesIn(files().version(newest!.id).motion)).toEqual(was);
     } else if (way.route === "cycles") expect(now).toMatchObject({ c2: was.c2, c3: was.c3 });
     else expect({ ...now, ...(way.route === "motion" && { [about(way)]: was[about(way)] }) }).toEqual(was);
+  });
+
+  it("keeps a tour sent right behind its new cycle, before that one is saved", async () => {
+    await changeIn(workspace.id, { route: "lock", method: "POST", send: { action: "take" } });
+    const builders = helperBuilders();
+    const add = builders.changeCycleList;
+    let tours: ReturnType<typeof changeIn> | undefined;
+    vi.spyOn(builders, "changeCycleList").mockImplementationOnce((...asked) => {
+      const added = add(...asked);
+      // The new cycle waits for its turn, and is not in the file yet.
+      tours = changeIn(workspace.id, { route: "look", method: "POST", send: { tours: [{ id: "film", cycle: "c4", name: "Film" }, { id: "lost", cycle: "c9" }] } });
+      return added;
+    });
+    expect(await changeIn(workspace.id, { route: "cycles", method: "POST", send: { changes: [{ change: "add", cycle: { id: "c4", steps: [] }, at: 3 }] } })).toMatchObject({ status: 200 });
+    expect(await tours).toMatchObject({ status: 200 });
+    expect((await readLook(workspace.path, "infeed")).tours).toEqual([{ id: "film", name: "Film", cycle: "c4" }]);
   });
 
   it("keeps the cycle Kinora works on until she is done", async () => {

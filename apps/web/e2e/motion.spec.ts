@@ -1728,7 +1728,7 @@ test("the camera's row shows a tour made from the motion: a change on a shot's c
   // A click on a shot opens its card and looks through its camera. A new title makes the tour the builder's own.
   await shots.first().click();
   await expect(view("Camera view")).toBeChecked();
-  await expect(shot).toContainText("1 of 4, cycle 1");
+  await expect(shot).toContainText("1 of 4, loop 1");
   // A right-click in the title is the system's, for Cut, Copy and Paste, not the panel's own menu.
   expect(await leftToSystem(shot.getByRole("textbox", { name: "Shot title" }))).toBe(true);
   await shot.getByRole("textbox", { name: "Shot title" }).fill("Opening");
@@ -1850,7 +1850,7 @@ test("on the camera's row you add a shot where the film has none, drag it, pull 
   const { dock, line, shots, shot, film, view, seek } = await onCameraRow(page);
   // Shot 2 goes with the Delete key, and leaves a part that no shot shows.
   await shots.nth(1).click();
-  await expect(shot).toContainText("2 of 4, cycle 1");
+  await expect(shot).toContainText("2 of 4, loop 1");
   await page.keyboard.press("Delete");
   await expect(shots).toHaveCount(2);
   await expect(shot).toHaveCount(0);

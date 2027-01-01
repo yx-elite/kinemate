@@ -2,9 +2,9 @@ import { readdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { gunzipSync } from "node:zlib";
-import { type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
+import { type CyclesFile, type LookFile, type MotionFile, PartsFile, type TourShot, USUAL_SHARE, USUAL_VIDEO } from "@kinemate/schema";
 import { modulePaths } from "@kinemate/workspace";
-import { type Browser, chromium, expect, type Page, test } from "@playwright/test";
+import { type Browser, chromium, expect, type FrameLocator, type Page, test } from "@playwright/test";
 import { ALL_FORMATS, FilePathSource, Input } from "mediabunny";
 import { ask, choose, freshLine, openAndBuild, ready, reportGraphics } from "./helpers";
 import { conveyor, makeConveyor } from "./motion-page";
@@ -65,6 +65,13 @@ async function openFile(browser: Browser, file: string, locale: string): Promise
   return { page, trouble };
 }
 
+/** Waits until the time of a customer's `page` goes on by itself. */
+async function expectPlaying(page: Page | FrameLocator) {
+  const time = page.getByRole("slider", { name: "Time in the cycle" });
+  const before = await time.inputValue();
+  await expect.poll(() => time.inputValue()).not.toBe(before);
+}
+
 test("a machine is saved as one file that a customer opens with no internet, plays, and finds nothing private in", { tag: ["@sharing"] }, async ({ page, browser }) => {
   test.setTimeout(120_000);
   await importConveyor(page);
@@ -106,9 +113,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     const { page: customer, trouble } = await openFile(browser, file, "en-GB");
     await expect(customer).toHaveTitle("Infeed");
     await expect(customer.locator("html")).toHaveAttribute("lang", "en-GB");
-    const time = customer.getByRole("slider", { name: "Time in the cycle" });
-    const before = await time.inputValue();
-    await expect.poll(() => time.inputValue()).not.toBe(before);
+    await expectPlaying(customer);
     await customer.getByRole("button", { name: "Pause" }).click();
     await expect(customer.getByRole("button", { name: "Play" })).toBeVisible();
     await customer.getByRole("button", { name: "Views" }).click();
@@ -136,9 +141,7 @@ test("a machine is saved as one file that a customer opens with no internet, pla
     const framed = customer.frameLocator("iframe");
     await expect(framed.getByRole("toolbar", { name: "View" })).toBeVisible({ timeout: 30_000 });
     await expect(framed.locator("html")).toHaveAttribute("lang", "en-GB");
-    const time = framed.getByRole("slider", { name: "Time in the cycle" });
-    const before = await time.inputValue();
-    await expect.poll(() => time.inputValue()).not.toBe(before);
+    await expectPlaying(framed);
     expect(trouble).toEqual([]);
     await customer.context().close();
   });
@@ -350,6 +353,41 @@ test("the parts you hid in the 3D view stay out of a shared file only when you s
   await expect(leftOut(page)).toHaveCount(1);
   await expect.poll(hides).toBeGreaterThan(whole);
   expect(await saveFile(page, "Infeed 2.html")).toBeLessThan(big);
+});
+
+test("a shared file plays every cycle of the machine, or the one you chose and says nothing of the others", { tag: ["@sharing"] }, async ({ page, browser }) => {
+  test.setTimeout(120_000);
+  await importConveyor(page);
+  await giveMotion();
+  const file = modulePaths(line.workspace.path, "infeed").motion;
+  const { fromProposal, steps, belts, groups, stations }: MotionFile = JSON.parse(await readFile(file, "utf8"));
+  const cycles = [{ id: "c1", name: "Good parts", fromProposal, steps }, { id: "c2", name: "Scrap", steps: steps.map((step) => ({ ...step, time: 4 })) }];
+  await writeFile(file, JSON.stringify({ format: 2, belts, groups, stations, cycles } satisfies CyclesFile));
+  await page.goto(`/workspaces/${line.workspace.id}/modules/infeed/model`);
+
+  await openShare(page);
+  const which = shareWindow(page).getByRole("button", { name: /^Cycle: / });
+  await expect(which).toHaveText("All 2 cycles");
+  await expect(customerPage(page).getByRole("radiogroup", { name: "Cycles" }).getByRole("radio")).toHaveCount(2, { timeout: 30_000 });
+  await saveFile(page, "Infeed.html");
+  await openShare(page);
+  await which.click();
+  await page.getByRole("menuitemradio", { name: "Scrap" }).click();
+  await expect(customerPage(page).getByRole("group", { name: "Player" })).toContainText("/ 4.0 s", { timeout: 30_000 });
+  await expect(customerPage(page).getByRole("radiogroup")).toHaveCount(0);
+  await saveFile(page, "Infeed 2.html");
+  expect(await readFile(path.join(exportsFolder(), "Infeed 2.html"), "utf8")).not.toMatch(/Good parts|Scrap/);
+
+  // One 3D view at a time: without a graphics chip, each open one slows down the others.
+  await page.goto("about:blank");
+  const { page: customer, trouble } = await openFile(browser, path.join(exportsFolder(), "Infeed.html"), "en-GB");
+  const player = customer.getByRole("group", { name: "Player" });
+  await expect(player).toContainText("/ 2.0 s");
+  await customer.getByRole("radio", { name: "Scrap" }).click();
+  await expect(player).toContainText("/ 4.0 s");
+  await expectPlaying(customer);
+  expect(trouble).toEqual([]);
+  await customer.context().close();
 });
 
 test("a shared file has the visual style of the Look page until you choose another, also on a computer that can't draw it", { tag: ["@sharing", "@look"] }, async ({ page }) => {

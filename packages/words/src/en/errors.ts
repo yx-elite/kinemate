@@ -56,6 +56,7 @@ export const errors = {
   modelNotReady: "Kinemate hasn't finished this STEP file's 3D model. Try again once the 3D view shows it.",
   // Someone hid every part of the machine and leaves the hidden ones out.
   nothingToShare: "Every part is left out, so the file would be empty.",
+  sharedCycleGone: "The chosen cycle was deleted. Choose a cycle again.",
   exportNotFound: "This file isn't in the exports folder any more.",
   stillChanging: "This module is being changed right now. Try again in a moment.",
   // A version was restored, or the module was updated to another STEP file, since the page was opened.

@@ -452,7 +452,7 @@ export function createRuns({
     const draft = draftOf(motion, newest);
     const drafted = draft ?? motion;
     const earlierRefs = events.flatMap((event) => (event.type === "turn" ? (event.refs ?? []) : []));
-    const tour = current.turn.shots && (await tourNow(held, drafted, current.turn.line).catch(() => undefined));
+    const tour = current.turn.shots && (await tourNow(held, cycle, drafted, current.turn.line).catch(() => undefined));
     const shots = tour && chosenShotsText(lineOf(tour, current.turn.line), current.turn.shots!.map(({ shot }) => shot));
     const chosen = [rewindText(current.events), chosenText(drafted, ids), shots, chosenRefsText(earlierRefs, current.turn.refs ?? [], drafted, parts)].filter(Boolean).join("\n\n");
     return {
@@ -561,7 +561,7 @@ export function createRuns({
     const refreshFacts = async () => {
       const motion = await playing(held, cycle);
       if (!motion) return undefined;
-      const tour = await tourNow(held, motion, line).catch(() => undefined);
+      const tour = await tourNow(held, cycle, motion, line).catch(() => undefined);
       const facts = { check: checkText(motion, parts), tour: tourText(motion, parts ?? []), ...(tour && { camera: lineOf(tour, line) }) };
       await writeRunCheck(folder, facts).catch(() => {});
       return facts;
@@ -704,7 +704,7 @@ export function createRuns({
       // Each run counts its changes from 1, so the turn's number keeps them apart in the chat, for Undo.
       const id = `${turnNumber}.${file}`;
       try {
-        const made = await (change.shots || change.hiding ? tourChange(held, change, async () => tourNow(held, await playing(held, cycle), line, parts), line, parts?.map(({ path }) => path)) : motionChange(held, cycle, change));
+        const made = await (change.shots || change.hiding ? tourChange(held, change, async () => tourNow(held, cycle, await playing(held, cycle), line, parts), line, parts?.map(({ path }) => path)) : motionChange(held, cycle, change));
         if (made.nothing) return made.nothing;
         const ask = made.asks && (await loadSettings()).askBeforeChange;
         // The run may have ended while this was worked out: nobody would close its card then.
@@ -1047,16 +1047,17 @@ async function cycleHere(held: HeldLock, asked: string | undefined): Promise<str
  */
 async function toursBefore(held: HeldLock, made: readonly MadeChange[], events: readonly RunEvent[]): Promise<{ were: Tours; tours: Tours; clashes: string[] }> {
   const were = await readTours(held);
-  const times = timing((await playing(held, made[0]!.cycle))?.steps ?? []);
   const clashes: string[] = [];
-  const tours = [...new Set(made.map(tourOfChange))].reduce((all, id) => {
+  let tours = were;
+  for (const id of new Set(made.map(tourOfChange))) {
     const tour = were.find((found) => found.id === id);
     if (!tour) throw new TourGoneError();
+    const times = timing((await playing(held, tour.cycle ?? FIRST_CYCLE))?.steps ?? []);
     const own = made.filter((found) => tourOfChange(found) === id);
     const before = shotsBefore(tour.shots, own.flatMap(({ shots }) => shots), madeTour(events, id), times);
     clashes.push(...before.clashes);
-    return changeTour(all, id, { shots: before.shots, hides: hidesAfter(tour.hides, own.flatMap(({ hides }) => hides ?? []), true) });
-  }, were);
+    tours = changeTour(tours, id, { shots: before.shots, hides: hidesAfter(tour.hides, own.flatMap(({ hides }) => hides ?? []), true) });
+  }
   return { were, tours, clashes };
 }
 

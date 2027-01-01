@@ -1,9 +1,10 @@
-import { applyChanges, changeCycles, type Cycle, cycleOf, cycleOfProposal, type CyclesChange, cyclesOf, EMPTY_MOTION, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, SavedMotion } from "@kinemate/schema";
+import { applyChanges, changeCycles, type Cycle, cycleOf, cycleOfProposal, type CyclesChange, cyclesOf, EMPTY_MOTION, keptTours, mainCycle, type MotionChange, type MotionFile, mergeInCycle, motionStamp, ProposalFile, problemsOf, putCycle, sameContents, SavedMotion } from "@kinemate/schema";
 import { asIs } from "@kinemate/words";
 import { CycleNotFoundError, ModuleSwitchedError, MotionChangedError, MotionChangeError, ProposalNotFoundError } from "./errors.ts";
 import { readJson } from "./fs/read-json.ts";
 import { formatJson } from "./fs/write-json-safely.ts";
 import { type HeldLock, writeTextAsBuilder } from "./lock/lock.ts";
+import { changeLook, readLook } from "./look.ts";
 import { motionIn, settle } from "./machine.ts";
 import { modulePaths } from "./paths.ts";
 import { pastProposals } from "./proposals.ts";
@@ -49,13 +50,21 @@ async function write(held: HeldLock, motion: SavedMotion): Promise<SavedMotion> 
 
 /**
  * Adds, removes, names and orders the module's cycles, in one write, for its builder, and gives the list as it is then (`changeCycles`).
- * No step of any cycle changes. Fails with `LockLostError` when someone took over, with `CycleNotFoundError`, and with `MotionChangeError`
+ * No step of any cycle changes. The tours of a cycle go and come with it: they lie in look.json, which is written after motion.json. Until
+ * then a tour of a cycle that is gone shows nowhere. Fails with `LockLostError` when someone took over, with `CycleNotFoundError`, and with `MotionChangeError`
  * when the list doesn't fit, such as a cycle with steps for a group that is gone. Then nothing is written.
  */
 export async function changeCycleList(held: HeldLock, changes: readonly CyclesChange[]): Promise<Cycle[]> {
   const motion = changeCycles(await readCycles(held.root, held.moduleId), changes);
   if (!motion) throw new CycleNotFoundError();
-  return cyclesOf(await write(held, motion));
+  const cycles = cyclesOf(await write(held, motion));
+  const there = cycles.map(({ id }) => id);
+  const back = changes.flatMap((change) => (change.change === "add" ? (change.tours ?? []).map((tour) => ({ ...tour, cycle: change.cycle.id })) : []));
+  const { tours } = await readLook(held.root, held.moduleId);
+  const ids = new Set(back.map(({ id }) => id));
+  const next = [...(tours ?? []).filter(({ id }) => !ids.has(id)), ...back];
+  if (!sameContents(tours, keptTours(next, there))) await changeLook(held, (look) => ({ ...look, tours: next }));
+  return cycles;
 }
 
 /** The cycle a change is for, the main one without `cycle`, and the motion its page showed (`motionStamp`). */

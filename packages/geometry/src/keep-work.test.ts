@@ -1,4 +1,4 @@
-import { boxMiddle, LookFile, type UpdateAnswers } from "@kinemate/schema";
+import { boxMiddle, LookFile, type ShotCamera, type TourShot, type UpdateAnswers } from "@kinemate/schema";
 import { minus } from "@kinemate/schema/moves";
 import type { Machine } from "@kinemate/workspace";
 import { describe, expect, it, test } from "vitest";
@@ -211,6 +211,22 @@ test("the look follows its parts, and each camera follows what it shows", () => 
       ],
     },
   ]);
+});
+
+test("a shot follows the step of its own tour's cycle", () => {
+  const pose: ShotCamera["start"] = { position: [0, -2000, 1000], target: [0, 0, 300] };
+  const shot: TourShot = { id: "s", title: "S", step: "s1", from: [0, -1, 0], move: "hold", seconds: 4, camera: { start: pose, end: pose } };
+  const step = (group: string, to: number) => ({ id: "s1", do: "move" as const, group, to, profile: "smooth" as const, start: { first: true as const }, time: 1, by: "you" as const });
+  const { format: _, steps: _steps, ...shared } = motion;
+  // Both cycles have a step "s1": the pusher moves in the one, and the arm in the other.
+  const work: Machine = {
+    ...machine,
+    motion: { format: 2, ...shared, cycles: [{ id: "c1", steps: [step("pusher", 10)] }, { id: "c2", steps: [step("arm", 10)] }] },
+    look: { format: 2, tours: [{ id: "showcase", shots: [shot] }, { id: "c2", cycle: "c2", shots: [shot] }] },
+  };
+  const { look } = update(revised(moved([0, 0, 100], "Cell/Pusher")), { work }).machine;
+  const up = { position: [0, -2000, 1100], target: [0, 0, 400] };
+  expect(look.tours).toEqual([{ id: "showcase", shots: [{ ...shot, camera: { start: up, end: up } }] }, { id: "c2", cycle: "c2", shots: [shot] }]);
 });
 
 test("what an update before left to check is still to check, with the names of today", () => {

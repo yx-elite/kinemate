@@ -1,9 +1,10 @@
 import { type Said, say } from "@kinemate/words";
 import { z } from "zod";
 import { type Belt, type Group, MotionStep, type Proposal } from "./ai-run.ts";
-import { CycleId, FIRST_CYCLE } from "./cycle-id.ts";
+import { CycleId, CYCLES_MAX, FIRST_CYCLE } from "./cycle-id.ts";
 import { UpdateQuestion } from "./keep-work.ts";
 import { pinLoops } from "./linkage.ts";
+import { Tours } from "./look.ts";
 import { EMPTY_MOTION, mergeProposal, MotionFile, motionProblems, ownerOf, Seconds } from "./motion.ts";
 import type { PlayedBelt, PlayedGroup, PlayedMotion, PlayedStep } from "./playback.ts";
 import { addProblem } from "./said.ts";
@@ -14,8 +15,7 @@ import { addProblem } from "./said.ts";
 // the one place that knows how the cycles lie in the file, so no change of one cycle can lose another.
 // See "Several cycles" in docs/motion.md.
 
-/** The most cycles a module keeps, and the longest name of one. */
-export const CYCLES_MAX = 20;
+/** The longest name of a cycle. */
 export const CYCLE_NAME_MAX = 40;
 
 export const CycleName = z.string().trim().min(1).max(CYCLE_NAME_MAX);
@@ -133,10 +133,10 @@ export function otherCycles(saved: SavedMotion | null, id?: string): Cycle[] {
 const At = z.int().min(0);
 /**
  * One change of the list of cycles, by the window that builds. `at` is the place in the list: 0 is the main one.
- * The page gives a new cycle its id, so undo can take just that one away again, and a redo bring it back.
+ * `tours` are those of a cycle that comes back, or of a copy. The page gives a new cycle its id, so undo can take just that one away again, and a redo bring it back.
  */
 export const CyclesChange = z.discriminatedUnion("change", [
-  z.object({ change: z.literal("add"), cycle: Cycle, at: At }),
+  z.object({ change: z.literal("add"), cycle: Cycle, at: At, tours: Tours.optional() }),
   z.object({ change: z.literal("remove"), id: CycleId }),
   z.object({ change: z.literal("name"), id: CycleId, name: CycleName.nullable() }),
   z.object({ change: z.literal("place"), id: CycleId, at: At }),

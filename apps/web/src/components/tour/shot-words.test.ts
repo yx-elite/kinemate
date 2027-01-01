@@ -35,7 +35,7 @@ describe("a change of one shot, in words", () => {
     [said({ move: "push" }), "Shot 2: push in, was slide"],
     [said({ seconds: 3 }), "Shot 2: shorter, 5 to 3 s"],
     [said({ at: 11 }), "Shot 2: later, 8 to 11 s"],
-    [said({ cycle: 2 }), "Shot 2: in cycle 2, at 8 s"],
+    [said({ cycle: 2 }), "Shot 2: in loop 2, at 8 s"],
     [said({ step: "up", at: undefined }), "Shot 2: starts with Lift to 100 mm"],
     [said({ transition: "cut" }), "Shot 2: cuts in"],
     [said({ seeThrough: "auto" }), "Shot 2: obstructing parts transparent"],

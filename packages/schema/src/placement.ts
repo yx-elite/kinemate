@@ -88,4 +88,4 @@ export function guessUp(program: string | undefined): Up {
  * look.json as it was before placement.json: it held the builder's up axis. Read only for a module
  * without placement.json, so that choice is kept. Kinemate never writes it.
  */
-export const OldLookFile = z.object({ format: z.literal(1), up: Up.optional() });
+export const OldLookFile = z.discriminatedUnion("format", [z.object({ format: z.literal(1), up: Up.optional() }), z.object({ format: z.literal(2), up: Up.optional() })]);

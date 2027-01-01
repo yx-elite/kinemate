@@ -22,6 +22,7 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Visual style | Shaded, Outline or Realistic (see [viewer.md](viewer.md#visual-style)). The one of the Look page is marked; an HTML file stays live, so Ray traced goes out as Realistic. A computer with no graphics chip shows the file shaded | The Look page's |
 | First view | The view the file opens on | The whole machine |
 | Motion | The cycle, with its player | On |
+| Cycle | Only for a machine with several: all of them, or one | All |
 | Saved views | The views you saved, with their names | On |
 | Fasteners | Off, their shapes stay out of the file | Off |
 | Watermark | "Made with Kinemate", small in a corner. It opens Kinemate's page | On |
@@ -31,8 +32,19 @@ is taken gets a number, such as "Conveyor v003 2.html".
 | Colours | The customer's own light or dark, or always one of them | Viewer's system |
 | Detail | Full, or the simpler 3D model, within 3 mm of the real one | Full |
 
-The last four stand under **Advanced**, which is folded at first. The version, the first view and the
+Autoplay, Background, Colours and Detail stand under **Advanced**, which is folded at first. The version, the cycle, the first view and the
 file's name belong to one machine. The rest is kept for the next file, in `share` of `settings.json`.
+
+**A machine with several cycles** goes out with all of them. The file then has a switch over its player, or a menu when the
+names are too long to stand side by side, and your customer sees those names. A cycle with no steps has no player, but the
+switch stays. "Hidden in main tour" means the main tour of the cycle the file shows first. Another version has its own cycles,
+so the choice starts anew with it.
+
+**Choose one cycle** and the file says nothing of the others: no name, no step, and no belt or moving group that only they use
+(`playedAlone` in `packages/share`). It keeps what the chosen cycle needs, also what rides on a belt or follows it (`neededBy`,
+see "Several cycles" in `docs/motion.md`). So which other parts move, which way and how far is not in the file. The parts
+themselves are still in the 3D model, and stand still. When the chosen cycle was deleted since, such as in another window, no
+other one goes out in its place: the file isn't made, and you choose again (`cycleGone`).
 
 **Leave out** says how many parts each choice leaves out, and lists the parts by name under the one you chose. It works
 for a machine with no motion too: hide parts in the 3D view, then choose **Hidden in 3D view**. What you hide only while
@@ -52,11 +64,12 @@ foot, beside **Save file**, and so does how far a file is and where it went.
 | Choice | What it does | At first |
 |---|---|---|
 | Version | As for the HTML file | What the stage shows |
+| Cycle | Only for a machine with several: the one the video shows, with its tours | The main one |
 | Visual style | Shaded, Outline, Realistic or Ray traced, its own choice. On a computer without WebGPU and a newer graphics chip, Ray traced is off with its reason, and a saved Ray traced choice falls back to Realistic without changing what is saved. With no graphics chip at all, the menu is off and the video is shaded | The Look page's |
 | Camera | One of the showcase tours, each with its length, the start view or a saved view | The main tour |
 | Tour speed | How long each shot is: 1.5 times as long, usual, or 1.5 times as short. The machine keeps its own speed | Normal |
 | Skip time without a shot | Leaves out what no shot of the tour shows. Off, the camera stays on the shot before | On |
-| Length | In place of the speed, for a camera that stands still: 1, 2 or 3 cycles | 1 cycle |
+| Length | In place of the speed, for a camera that stands still: the cycle 1, 2 or 3 times (loops) | 1 loop |
 | Shape | 16:9, 9:16 or 1:1 | 16:9 |
 | Fasteners, Watermark | The same choice as for the HTML file | Off, on |
 | Background | The same choice as for the HTML file | From Look page |

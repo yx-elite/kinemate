@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { filmHides } from "./film-hiding.ts";
-import { BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FACTORY_DEFAULTS, FIRST_TOUR, gradedBy, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, liveStyle, LookFile, Quality, styledBy, SUNS, toursOf, VisualStyle, walkOf } from "./look.ts";
+import { allTours, asLookFile, BACKGROUND_DEFAULTS, backedBy, dollyOf, Factory, FACTORY_DEFAULTS, FIRST_TOUR, gradedBy, keptTours, laidOutBy, LEVELS, LIGHT_DEFAULTS, Light, litBy, liveStyle, LookFile, Quality, styledBy, SUNS, TOURS_MAX, toursOf, VisualStyle, walkOf } from "./look.ts";
 
 describe("litBy", () => {
   it("lights a module nobody changed with the defaults and the default sun's place", () => {
@@ -67,6 +67,36 @@ describe("the showcase tours", () => {
     for (const old of [{}, { tour: { shots } }, { tours: [{ id: "a", shots }] }]) expect(film(old)).toEqual({ hides: [], shows: [] });
     const own = [{ ...shots[0]!, hides: ["Cell/Post:1"], shows: ["Cell/Guard:1/Gate:1"] }];
     expect(film({ tours: [{ id: "a", hides: ["Cell/Guard:1"], shots: own }] })).toEqual({ hides: ["Cell/Guard:1", "Cell/Post:1"], shows: ["Cell/Guard:1/Gate:1"] });
+  });
+});
+
+describe("the tours of several cycles", () => {
+  const [film, reject] = [{ id: "film", name: "Film" }, { id: "bad", cycle: "c2" }];
+
+  it("belong to one cycle each, and a cycle with none has the one made from its motion", () => {
+    const look = { tours: [reject, film] };
+    expect(toursOf(look)).toEqual([film]);
+    expect(toursOf(look, "c2")).toEqual([reject]);
+    expect(toursOf(look, "c3")).toEqual([{ id: "c3", cycle: "c3" }]);
+    expect(allTours(look, ["c3", "c1", "c2"])).toEqual([{ id: "c3", cycle: "c3" }, film, reject]);
+  });
+
+  it("are kept in the lowest format that holds them, so a module with one cycle stays as it was", () => {
+    expect(asLookFile({ format: 2, tours: [film] })).toEqual({ format: 1, tours: [film] });
+    expect(asLookFile({ format: 2 }).format).toBe(1);
+    const both = asLookFile({ format: 1, tours: [film, reject] });
+    expect(both.format).toBe(2);
+    expect(LookFile.parse(both)).toEqual(both);
+    const many = Array.from({ length: TOURS_MAX + 1 }, (_, at) => ({ id: `t${at}`, ...(at > 0 && { cycle: "c2" }) }));
+    expect(LookFile.safeParse({ format: 2, tours: many }).success).toBe(true);
+    expect(LookFile.safeParse({ format: 1, tours: many }).success).toBe(false);
+  });
+
+  it("are not kept while a cycle has only the tour it starts with, as it was, nor for a cycle that is gone", () => {
+    expect(keptTours([{ id: FIRST_TOUR }, { id: "c2", cycle: "c2" }], ["c1", "c2"])).toBeUndefined();
+    for (const tours of [[{ id: FIRST_TOUR, shots: [] }], [{ id: FIRST_TOUR }, { id: "b" }], [{ id: "b" }]]) expect(keptTours(tours, ["c1"])).toEqual(tours);
+    expect(keptTours([reject, { ...film, cycle: "c1" }], ["c1", "c2"])).toEqual([film, reject]);
+    expect(keptTours([reject, film], ["c1", "c3"])).toEqual([film]);
   });
 });
 

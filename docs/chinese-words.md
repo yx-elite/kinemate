@@ -86,6 +86,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | New motion | 新建运动 | |
 | step | 步骤 | |
 | cycle | 循环 | The work a machine repeats |
+| loop of a tour or a video | 轮、轮次 | One time the cycle plays. Never 循环: that is which cycle |
 | cycle time | 循环时间 | Not 节拍: the time between two products can differ from it |
 | timeline | 时间轴 | |
 | playhead | 播放头 | |
