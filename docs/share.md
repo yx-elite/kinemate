@@ -214,6 +214,10 @@ A website may show the file in a frame, such as a page of an intranet. The machi
 does by itself, and the file never looks at the page around it. Only the preview in the Share window does, for
 the app's language and your choices. Its address ends with `PREVIEW_MARK`, so its page knows where it is.
 
+A page that lays a bar over the top of the frame says how high the bar is, in pixels, at the end of the file's
+address: `machine.html#top=56`. The name and the buttons at the top then stand under it, and the machine still
+fills the frame. The page may change the number at any time. In the file's own full screen it doesn't count.
+
 ## Size and browsers
 
 Measured on a Mac with an Apple M4. The player is about 1.9 MB of every file.

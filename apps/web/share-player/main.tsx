@@ -6,6 +6,7 @@ import { localeFor, SAME_AS_COMPUTER, setLocale, spokenLanguages, t } from "@kin
 import { useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { CustomerPage } from "@/components/share/customer-page";
+import { useTopRoom } from "@/components/share/top-room";
 import { embeddedModel, embeddedPlayback } from "./embedded";
 
 /** The Share window of Kinemate, when it shows this page as a preview. Any other page around it is not asked for anything: a browser refuses that between two websites. */
@@ -16,6 +17,7 @@ function SharedFile({ first }: { first: Playback }) {
   const [playback, setPlayback] = useState(first);
   const [src, setSrc] = useState<string>();
   const [state, setState] = useState<PreviewState>("loading");
+  const topRoom = useTopRoom();
   useEffect(() => {
     embeddedModel().then(setSrc, () => setState("failed"));
   }, []);
@@ -30,7 +32,7 @@ function SharedFile({ first }: { first: Playback }) {
     if (shareWindow) window.addEventListener("message", hear);
     return () => window.removeEventListener("message", hear);
   }, []);
-  return <CustomerPage playback={playback} src={src} state={state} onState={setState} />;
+  return <CustomerPage playback={playback} src={src} state={state} onState={setState} topRoom={topRoom} />;
 }
 
 // Whoever opens the file reads it in their own language: the first one their browser prefers that Kinemate
