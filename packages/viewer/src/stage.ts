@@ -43,10 +43,8 @@ import { createMarks } from "./marks.ts";
 import { createFading } from "./fading.ts";
 import { createFence } from "./fence.ts";
 import { boxOf, createMoving, middleOfBox, type Moving, placeOnce } from "./moving.ts";
-import { clearestWay, inTheWayOf } from "./cover.ts";
-import { fliesPast } from "./fly-past.ts";
-import { walkedInto } from "./walked-into.ts";
-import { createSeeThrough, inTheWay, MOST_SEE_THROUGH } from "./see-through.ts";
+import { createSeeThrough, inTheWay } from "./see-through.ts";
+import { createTourQuestions, type TourQuestions } from "./tour-questions.ts";
 import { softenShadows } from "./soft-shadow.ts";
 import { directionOf, easeInOut, leaning, newAxes, turnToward, type ViewSide } from "./views.ts";
 import { createEase, createPace, createRest, DETAILED, isSmall, SMOOTH, sharpnessOf } from "./pace.ts";
@@ -57,7 +55,7 @@ import { inSpareMoments } from "./spare-moments.ts";
 import { createShades, SUN_ONLY } from "./shades.ts";
 import { createStyles, type Styles } from "./styles/styles.ts";
 import { loadModel } from "./load-model.ts";
-import { cornersOfBox, indexParts, type PartIndex, type Piece, shapeBox } from "./part-index.ts";
+import { cornersOfBox, indexParts, type PartIndex, type Piece, pieceKey, shapeBox } from "./part-index.ts";
 import { createPartMaterials, type FoundMaterials } from "./part-materials.ts";
 import { CLICK_WITHIN, type FaceHit, faceAt, pick, prepareSome } from "./picking.ts";
 import { type Direction, turnOf } from "./placement.ts";
@@ -86,8 +84,6 @@ const CAMERA_FROM = new Vector3(2250, -3100, 1580).normalize();
 const GLIDE_SECONDS = 0.45;
 /** How long the camera takes to glide when Kinora moves it, not you: slower and calmer, so you can follow where it goes. */
 const GENTLE_SECONDS = 0.9;
-/** How wide the box is round the point a view looks at, in metres, for what is in the way of it when it looks at no parts. */
-const LOOKED_AT = 0.05;
 /** How long the camera rests before the view looks for what is in the way again, in milliseconds. */
 const REST_MS = 200;
 /** How long after the last change of size the picture is made at the new size, in milliseconds. Until then it is drawn at the old one, stretched. */
@@ -100,8 +96,6 @@ const MONITOR_EVERY = 250;
 const DRAWN_CAMERA = { share: 0.06, least: 44, most: 104 };
 /** A camera drawn over the view shows in full from this share of the machine's size away from your eye, and not at all at half of it. */
 const DRAWN_CLEAR = 0.3;
-/** One piece of the model as a key: its mesh, and its copy for a mesh drawn many times. */
-const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
 const sameList = (a: readonly string[], b: readonly string[]) => a === b || (a.length === b.length && a.every((one, at) => one === b[at]));
 const sameHiding = (a: FilmHiding | null | undefined, b: FilmHiding | null | undefined) => a === b || (a != null && b != null && sameList(a.hides, b.hides) && sameList(a.shows, b.shows));
 /**
@@ -246,8 +240,6 @@ type Vec3 = [number, number, number];
 /** What hears a face being picked: the pick itself, whether a face can be picked, and which face the pointer is over. */
 export type FaceWatch = { pick: (face: FaceHit) => void; fits: (face: FaceHit) => boolean; hover?: (fits: boolean | null) => void };
 
-/** How big a sub-assembly may be, in metres, for a walker to walk into it as one thing: a gate, a stand or a cabinet, and not a whole line. */
-const THING = 3;
 /** How far from the machine's middle you can still point at the floor, in radiuses of the machine. */
 const FLOOR_REACH = 12;
 
@@ -271,7 +263,7 @@ export type Film = {
   end(): void;
 };
 
-export type Stage = {
+export type Stage = TourQuestions & {
   /** Reports the cost twice a second to `listener`, until it is called with nothing. */
   watchCost(listener?: (cost: Cost) => void): void;
   /**
@@ -619,36 +611,6 @@ export type Stage = {
    * and all of them show together.
    */
   setGlass(paths: readonly string[] | null, from?: string): void;
-  /**
-   * The parts in the way of each of `views`, all together, at most 40: from where its
-   * `pose` stands, with the cycle at `at` seconds, every part between the camera and the parts at
-   * `paths`, or what the pose looks at when none of them shows. Never those parts, a marked one, or a
-   * hidden one. Nothing changes on screen.
-   */
-  inTheWayOf(views: readonly { pose: CameraPose; at: number; paths: readonly string[] }[]): string[];
-  /**
-   * Whether a camera that goes through `poses`, with the cycle at `at` seconds, flies past a part so
-   * close that it sweeps across the picture, or goes through one. Hidden parts never count. Nothing
-   * changes on screen.
-   */
-  fliesPast(poses: readonly CameraPose[], at: number): boolean;
-  /**
-   * What a person `tall` metres high walks into who goes through `places` on the floor, in metres in the
-   * machine's own frame, with the cycle at `at` seconds: each with the number of the first place where they
-   * do. A thing is a whole sub-assembly of up to 3 metres, such as a gate, and else the part itself. One
-   * that holds a part of `apart` is no thing: its parts count one by one. What they would step over
-   * never counts, nor does a hidden part. Nothing changes on screen.
-   */
-  walksInto(places: readonly (readonly number[])[], tall: number, at: number, apart?: readonly string[]): { path: string; near: number }[];
-  /**
-   * The first of `ways`, by its number, whose camera has the parts at `paths` in sight, with the cycle at
-   * `at` seconds: hardly anything stands in front of them in any of its poses, and no part sweeps across
-   * the picture. Else the one where the least does. `glass` are the parts that still stand in front of
-   * them there, such as a fence, at most 40, and those that touch them too when they close them in, as a
-   * housing does, unless `open`: a belt's own frame always does. Never a part at `moving`, or inside one.
-   * Hidden parts are never in the way. Nothing changes on screen.
-   */
-  clearWay(ways: readonly (readonly CameraPose[])[], at: number, looked: { paths: readonly string[]; open: boolean }, moving: readonly string[]): { way: number; glass: string[] };
   /** Tells `listener` the paths of the parts drawn see-through, each time they change. Until it is called with nothing. */
   watchSeeThrough(listener?: (paths: readonly string[]) => void): void;
   /**
@@ -701,11 +663,6 @@ type Mirror = { picture: CanvasRenderingContext2D; pose: CameraPose | null; hidi
 export type StageBackdrop = { scene: boolean; floor: Floor | null; factory: FactoryLayout | null; /** The colour of the paper behind a ray traced machine, for a background that is no place. */ paper?: string };
 
 /**
- * A 3D stage in `container`: a see-through canvas, so the page's own stage shows behind the
- * model. You can turn the model, move it and zoom, never look from below the floor. It draws
- * only while something changes.
- */
-/**
  * The name tags of a cycle: each belt and each slide or turn on its parts, and each station on its
  * point. A pulley that turns with its belt has none, nor has a carried thing: there are many of them.
  */
@@ -714,6 +671,11 @@ function labelsOf(motion: PlayedMotion): Label[] {
   return [...motion.belts.map((belt) => ({ text: belt.name, paths: belt.parts })), ...movers, ...motion.stations.map((station) => ({ text: station.name, paths: [], at: station.at }))];
 }
 
+/**
+ * A 3D stage in `container`: a see-through canvas, so the page's own stage shows behind the
+ * model. You can turn the model, move it and zoom, never look from below the floor. It draws
+ * only while something changes.
+ */
 export function createStage(container: HTMLElement, dark: boolean): Stage {
   const plain = withoutChip();
   const looks = createPartMaterials(plain);
@@ -2246,20 +2208,6 @@ export function createStage(container: HTMLElement, dark: boolean): Stage {
     closeIn(target, from, distance, gentle);
   }
 
-  /**
-   * What the part at `path` belongs to, as you would name it: the biggest sub-assembly round it of up to `THING`
-   * metres that holds none of `apart`, or the part itself. `known` keeps which are such things.
-   */
-  function thingOf(path: string, apart: readonly string[], known: Map<string, boolean>): string {
-    const names = path.split("/");
-    for (let depth = 2; depth < names.length; depth++) {
-      const whole = names.slice(0, depth).join("/");
-      if (!known.has(whole)) known.set(whole, !apart.some((one) => inside(one, whole)) && Math.max(...new Box3().setFromPoints(pieceCorners(shownPieces([whole]), shownHiding)).getSize(new Vector3())) <= THING);
-      if (known.get(whole)) return whole;
-    }
-    return path;
-  }
-
   /** The matrix that stands the machine in the scene, as it stands now. Only its own: a big machine has thousands of parts below it. */
   function standingAt(): Matrix4 {
     upright.updateWorldMatrix(true, false);
@@ -2675,6 +2623,19 @@ async function show(src: string, sameMachine: boolean) {
     return taken;
   }
 
+  const questions = createTourQuestions({
+    partsNow: () => (model ? parts : undefined),
+    standing: () => placedIn(model!, hiding.hides),
+    solidAt,
+    buildTrees,
+    blocking,
+    inSight: (pose) => placeOf(upright.matrixWorld, pose),
+    inScene,
+    sizeOf: (path) => Math.max(...new Box3().setFromPoints(pieceCorners(shownPieces([path]), shownHiding)).getSize(new Vector3())),
+    camera,
+    aspect: wholeAspect,
+  });
+
   return {
     plain,
     load(src, sameMachine = false) {
@@ -3024,69 +2985,7 @@ async function show(src: string, sameMachine: boolean) {
       stepGlass = glassFrom.size > 0 ? [...new Set([...glassFrom.values()].flat())] : null;
       solidAgain();
     },
-    inTheWayOf(views) {
-      if (!model || !parts) return [];
-      buildTrees();
-      const found = new Set<string>();
-      for (const view of views) {
-        solidAt(view.at, () => {
-          const { position, target } = placeOf(upright.matrixWorld, view.pose);
-          for (const path of blocking(position, view.paths, new Box3().setFromCenterAndSize(target, new Vector3().setScalar(LOOKED_AT)))) found.add(path);
-        });
-      }
-      return [...found].slice(0, MOST_SEE_THROUGH);
-    },
-    fliesPast(poses, at) {
-      if (!model || !parts) return false;
-      return solidAt(at, () => {
-        const places = poses.map((pose) => placeOf(upright.matrixWorld, pose));
-        return fliesPast(placedIn(model!, hiding.hides), places, camera.up);
-      });
-    },
-    walksInto(places, tall, at, apart = []) {
-      if (!model || !parts) return [];
-      return solidAt(at, () => {
-        const way = inScene(places);
-        const known = new Map<string, boolean>();
-        const met = new Map<string, number>();
-        for (const { piece, near } of walkedInto(placedIn(model!, hiding.hides), way, camera.up, tall)) {
-          const path = parts!.pathOf(piece);
-          if (path === undefined) continue;
-          const thing = thingOf(path, apart, known);
-          met.set(thing, Math.min(near, met.get(thing) ?? near));
-        }
-        return [...met].map(([path, near]) => ({ path, near })).sort((a, b) => a.near - b.near);
-      });
-    },
-    clearWay(ways, at, { paths, open }, moving) {
-      if (!model || !parts) return { way: 0, glass: [] };
-      const [own, goes] = [keysOf(paths), keysOf(moving)];
-      return solidAt(at, () => {
-        const pieces = placedIn(model!, hiding.hides);
-        const lenses = ways.map((poses) =>
-          poses.map((pose) => {
-            const { position, target } = placeOf(upright.matrixWorld, pose);
-            const lens = camera.clone();
-            // The tour fills the whole box, also while a card lies over a part of it now.
-            lens.aspect = wholeAspect();
-            lens.clearViewOffset();
-            lens.position.copy(position);
-            lens.lookAt(target);
-            lens.updateMatrixWorld();
-            return { camera: lens, target };
-          }),
-        );
-        const seen = {
-          looked: pieces.filter((piece) => own.has(pieceKey(piece))),
-          others: pieces.filter((piece) => !own.has(pieceKey(piece))),
-          moves: (piece: Piece) => goes.has(pieceKey(piece)),
-          open,
-        };
-        const way = clearestWay(lenses, seen);
-        const glass = new Set(inTheWayOf(lenses[way] ?? [], seen).flatMap((piece) => parts!.pathOf(piece) ?? []));
-        return { way, glass: [...glass].slice(0, MOST_SEE_THROUGH) };
-      });
-    },
+    ...questions,
     watchSeeThrough(listener) {
       tellSeeThrough = listener;
       listener?.(seeing);

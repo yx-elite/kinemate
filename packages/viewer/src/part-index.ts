@@ -23,6 +23,9 @@ export function cornersOfBox({ min, max }: Box3): Vector3[] {
   return corners;
 }
 
+/** One text for one piece, to find it in a set. */
+export const pieceKey = ({ mesh, copy }: Piece) => `${mesh.id}:${copy ?? -1}`;
+
 /**
  * Which drawn pieces belong to which part of the tree, both ways. A part's path is the one the
  * parts tree gives it, such as `Line/Conveyor:1/Leg 870:3`. The model file carries it: a node
