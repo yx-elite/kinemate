@@ -19,9 +19,9 @@
     "score:real": "node scripts/record-turn.ts --scenario score"
   },
   "dependencies": {
-    "@agentclientprotocol/sdk": "2.15.0",
-    "@anthropic-ai/claude-agent-sdk": "0.3.353",
-    "@anthropic-ai/sdk": "1.23.0",
+    "@agentclientprotocol/sdk": "2.16.1",
+    "@anthropic-ai/claude-agent-sdk": "0.3.358",
+    "@anthropic-ai/sdk": "1.25.0",
     "@kinemate/programs": "workspace:*",
     "@kinemate/schema": "workspace:*",
     "@kinemate/words": "workspace:*",
