@@ -14,6 +14,7 @@ import { HomeIcon } from "@/components/icons/home";
 import { PlayingCardsFanIcon } from "@/components/icons/playing-cards-fan";
 import { PanelLeftCloseIcon } from "@/components/icons/panel-left-close";
 import { PanelLeftOpenIcon } from "@/components/icons/panel-left-open";
+import { PlusIcon } from "@/components/icons/plus";
 import { SearchIcon } from "@/components/icons/search";
 import { Keys } from "@/components/keys";
 import { SignCorner, signWords, useKinoraSigns, withSign } from "@/components/kinora-sign";
@@ -23,7 +24,7 @@ import { WorkspaceMenu } from "@/components/workspace-menu";
 import type { KinoraSign } from "@kinemate/schema";
 import { TAKES_ROOM } from "@/hooks/use-reflow";
 import { useThumb } from "@/hooks/use-thumb";
-import { workspaceHref } from "@/lib/hrefs";
+import { designHref, workspaceHref } from "@/lib/hrefs";
 import { type ShortcutId, useShortcut } from "@/lib/shortcuts";
 import { AiRow } from "./ai-row";
 import { SIDE_SHUT, useFold } from "./app-shell";
@@ -71,12 +72,12 @@ function SideLink({ href, name, label = name, icon: Icon, current, sign, action 
 }
 
 /**
- * The one sidebar. Shut, a slim row of icons: Search, Home, the workspace you are in, the AI and you. Open, the same icons
+ * The one sidebar. Shut, a slim row of icons: Search, a new design where that is on (`designs`), Home, the workspace you are in, the AI and you. Open, the same icons
  * stay in place and get their names, and the page's own list stands under them (`panel`), such as a workspace's modules.
  * `over`: the page is a 3D stage, so it opens over the page and not beside it. `within`: the list says where you are.
  * On a phone it is a row along the top, and the list is in a drawer.
  */
-export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<HTMLElement>; current: SideWorkspace | null; you: You; panel: ReactNode; over: boolean; within: boolean }) {
+export function Sidebar({ ref, current, you, designs, panel, over, within }: { ref: Ref<HTMLElement>; current: SideWorkspace | null; you: You; designs: boolean; panel: ReactNode; over: boolean; within: boolean }) {
   const { folded, toggle, width, openSearch } = useFold();
   const pathname = usePathname();
   useShortcut("sidePanel", toggle);
@@ -115,7 +116,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
           </SideTip>
         </div>
         <SideTip label={t("shell.search")} shortcut="search">
-          <button type="button" aria-label={t("shell.search")} onClick={() => openSearch()} className="side-search" {...searchHover}>
+          <button type="button" aria-label={t("shell.search")} onClick={() => openSearch()} className="side-row md:mb-0.5" {...searchHover}>
             <SearchIcon ref={searchRef} size={17} />
             <span className="side-words text-muted-foreground!">
               <span className="flex-1">{t("shell.searchBox")}</span>
@@ -125,6 +126,7 @@ export function Sidebar({ ref, current, you, panel, over, within }: { ref: Ref<H
         </SideTip>
         <div ref={track} data-slides={placed ? "" : undefined} className="side-links">
           {thumb}
+          {designs && <SideLink href={designHref()} name={t("make.start.page")} icon={PlusIcon} current={pathname === designHref()} />}
           <SideLink href="/" name={t("shell.home")} icon={HomeIcon} current={pathname === "/"} sign={signs(({ workspace }) => workspace !== current?.id)} />
           <SideLink href="/library" name={t("library.title")} icon={PlayingCardsFanIcon} current={pathname === "/library"} />
           {current && here && (

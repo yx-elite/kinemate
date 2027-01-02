@@ -91,7 +91,7 @@ app's bridge (`window.kinemateDesktop`) is there.
 - **Tabs.** Each tab is one module you have open, with the icon of the page it shows and its name. Two
   tabs with one name say their workspace too, and any tab says it when you point at it. All tabs have
   one width, 200 px. When they no longer fit they share the row evenly, down to 84 px each, and then
-  the row scrolls. Home, Settings and every other page have no tab: the sidebar leads there, and no
+  the row scrolls. Workspace, Settings and every other page have no tab: the sidebar leads there, and no
   tab is raised. A link to a module shows its tab, or opens one: right after the tab you came from, or at the end when you came from
   another page. A tab remembers the page of the module it showed. "+" opens Search, to pick a module.
 - **What Kinora does.** A tab ends with a small sign of what Kinora does on its machine: moving dots, an

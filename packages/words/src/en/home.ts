@@ -1,9 +1,9 @@
-/** Home: your workspaces and folders. */
+/** The first page, called Workspace on screen: your workspaces and folders. */
 export const home = {
   // What Kinemate is, in one line, for the browser. No page shows it.
   description: "AI-assisted machine animation for STEP files.",
-  // The first page of the app. Not the home folder of a computer.
-  title: "Home",
+  // The first page of the app, with all workspaces.
+  title: "Workspace",
   workspaces: "Workspaces",
   openFolder: "Open folder…",
   newWorkspace: "New workspace",

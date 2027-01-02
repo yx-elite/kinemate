@@ -40,29 +40,32 @@ export function WorkspacePanel({ workspace, modules }: { workspace: Workspace; m
         </PanelLabel>
       }
     >
-      <ModuleRows workspace={workspace} modules={modules} />
+      <ModuleRows rows={modules.map((module) => ({ workspace, module }))} />
     </PanelSplit>
   );
 }
 
 const ModuleIcon = still(Box);
 
+/** `href` is where it leads when that isn't its first page, and `title` what it says while you point at it when that is more than its name. */
+type Row = { workspace: Pick<Workspace, "id" | "path">; module: ModuleSummary; href?: string; title?: string };
+
 /** Modules as rows, each with the sign of what Kinora does there, a pin while it is pinned, the face of who builds it, and its menu while you point at it. */
-export function ModuleRows({ workspace, modules }: { workspace: Workspace; modules: ModuleSummary[] }) {
+export function ModuleRows({ rows }: { rows: readonly Row[] }) {
   const { isPinned } = usePins();
-  const builders = useBuildersNow()?.[workspace.id];
+  const builders = useBuildersNow();
   const signs = useKinoraSigns();
-  return modules.map((module) => {
-    const builder = builders?.find(({ moduleId }) => moduleId === module.id);
+  return rows.map(({ workspace, module, href = moduleHref(workspace.id, module.id), title = module.name }) => {
+    const builder = builders?.[workspace.id]?.find(({ moduleId }) => moduleId === module.id);
     const sign = signs((place) => place.workspace === workspace.id && place.module === module.id);
     return (
-      <ModuleMenu key={module.id} workspace={workspace} module={module} className={dotsOnHover}>
+      <ModuleMenu key={`${workspace.id}/${module.id}`} workspace={workspace} module={module} className={dotsOnHover}>
         {(dots) => (
           <PanelLink
-            href={moduleHref(workspace.id, module.id)}
+            href={href}
             icon={ModuleIcon}
             label={module.name}
-            title={withSign(module.name, sign)}
+            title={withSign(title, sign)}
             action={dots}
             end={
               <>

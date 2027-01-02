@@ -21,3 +21,8 @@ export { type Compared, type CompareHandle, ComparePreview } from "./compare-pre
 export type { CompareMeasure } from "./compare-measure.ts";
 export type { CompareKind, ComparePlace, CompareSide } from "./compare-parts.ts";
 export type { CompareCover, CompareMode, ComparePin, CompareTag } from "./compare-stage.ts";
+export { type MakeHandle, MakePreview } from "./make-preview.tsx";
+export type { MakeBlock, MakeMesh } from "./make-blocks.ts";
+export { filmLong, foldedWords, FOLDS, type MakeBuild, type MakeEntry, type MakePaper, type MakeSheet, type MakeSheetView, NEVER, type SheetLine } from "./make-build.ts";
+export type { MakeCopy, MakeMoves, MakePlace, MakeShownPart } from "./make-parts.ts";
+export type { MakeNumber, MakeReach } from "./make-stage.ts";

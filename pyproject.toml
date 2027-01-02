@@ -3,7 +3,12 @@ members = [
     "apps/worker",
     "apps/toolbox",
     "packages/test-machines",
+    "apps/maker",
 ]
+
+[tool.uv]
+# bd_warehouse 0.4 names build123d below 0.14. The fasteners and bearings we take from it run on 0.14 (tried, see apps/maker/tests).
+override-dependencies = ["build123d>=0.14,<0.15"]
 
 [dependency-groups]
 dev = [
@@ -19,5 +24,8 @@ target-version = "py312"
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP", "SIM", "RUF"]
 
+[tool.ruff.lint.per-file-ignores]
+"apps/maker/**" = ["E501"]
+
 [tool.pytest.ini_options]
-testpaths = ["packages/test-machines/tests", "apps/worker/tests", "apps/toolbox/tests"]
+testpaths = ["packages/test-machines/tests", "apps/worker/tests", "apps/toolbox/tests", "apps/maker/tests"]

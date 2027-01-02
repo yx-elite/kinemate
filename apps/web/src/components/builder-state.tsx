@@ -198,6 +198,8 @@ type LockView = {
   kind: WindowLockState["kind"];
   dot: DotState;
   chip: string;
+  /** Who it is alone, for a chip in a row with little room. */
+  short: string;
   title: string;
   detail: string;
   /** Why this window can't change the module. Absent while it builds. */
@@ -218,6 +220,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "empty",
         chip: t("builder.free.chip"),
+        short: t("builder.free.chip"),
         title: t("builder.free.title"),
         detail: t("builder.free.detail"),
         reason: t("builder.free.reason"),
@@ -227,6 +230,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "busy",
         chip: t("builder.unknown.chip"),
+        short: t("builder.short.unknown"),
         title: t("builder.unknown.title"),
         detail: t("builder.unknown.detail"),
         reason: t("builder.unknown.reason"),
@@ -236,6 +240,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "bad",
         chip: t("builder.unknown.chip"),
+        short: t("builder.short.unknown"),
         title: t("builder.unknownStopped.title"),
         detail: t("builder.unknownStopped.detail"),
         reason: t("builder.unknownStopped.reason"),
@@ -245,6 +250,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "empty",
         chip: t("builder.newer.chip"),
+        short: t("builder.newer.chip"),
         title: t("builder.newer.title"),
         detail: t("builder.newer.detail"),
         reason: t("builder.newer.reason"),
@@ -260,6 +266,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "ok",
         chip: t("builder.you.chip"),
+        short: t("builder.short.you"),
         title: t("builder.you.title"),
         detail: t("builder.you.detail", { time: since }),
         step: { action: "stop", label: t("builder.steps.stop"), icon: LockOpenIcon },
@@ -268,8 +275,9 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "ok",
         chip: t("builder.otherWindow.chip"),
-        title: t("builder.otherWindow.title"),
-        detail: t("builder.otherWindow.detail"),
+        short: t("builder.short.you"),
+        title: t("builder.otherWindow.chip"),
+        detail: t("builder.otherWindow.reason"),
         reason: t("builder.otherWindow.reason"),
         step: { action: "take", label: t("builder.steps.here"), icon: AppWindowIcon },
       };
@@ -277,6 +285,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "busy",
         chip: t("builder.yourLast.chip"),
+        short: t("builder.short.you"),
         title: t("builder.yourLast.title"),
         detail: t("builder.yourLast.detail", { computer }),
         reason: t("builder.yourLast.reason"),
@@ -286,6 +295,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "bad",
         chip: t("builder.yourLastStopped.chip"),
+        short: t("builder.short.you"),
         title: t("builder.yourLastStopped.title"),
         detail: t("builder.yourLastStopped.detail", { computer }),
         reason: t("builder.yourLastStopped.reason"),
@@ -295,6 +305,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "busy",
         chip: t("builder.other.chip", { person }),
+        short: person,
         title: t("builder.other.title", { person }),
         detail: t("builder.other.detail", { computer, time: since }),
         reason: t("builder.other.reason", { person }),
@@ -303,6 +314,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "busy",
         chip: t("builder.other.chip", { person }),
+        short: person,
         title: t("builder.other.title", { person }),
         detail: t("builder.other.detailQuiet", { computer }),
         reason: t("builder.other.reason", { person }),
@@ -312,6 +324,7 @@ function describeLock(state: WindowLockState, secondsLeft = 0): Omit<LockView, "
       return {
         dot: "bad",
         chip: t("builder.other.chip", { person }),
+        short: person,
         title: t("builder.otherStopped.title", { person }),
         detail: t("builder.otherStopped.detail", { computer }),
         reason: t("builder.otherStopped.reason", { person }),

@@ -4,31 +4,28 @@ import type { Cycle, ModuleSummary, MotionFile, OpenedWorkspace, Placement, Upda
 import { type Compared, type CompareHandle, type CompareKind, type CompareMode, type ComparePin, ComparePreview, type CompareTag, type PreviewState, ViewCube } from "@kinemate/viewer";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Box, Columns2, FileDiff, Fullscreen, Layers, Link2, LoaderCircle, MonitorX, Scan, SeparatorVertical } from "lucide-react";
+import { Box, Columns2, FileDiff, Layers, Link2, LoaderCircle, MonitorX, SeparatorVertical } from "lucide-react";
 import { AnimatePresence } from "motion/react";
-import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { type ReactNode, type RefObject, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
-import { useIconHover } from "@/components/animated-icon";
+import { type ReactNode, useEffect, useEffectEvent, useMemo, useRef, useState } from "react";
 import type { StepFile } from "@/components/model/version-switch";
 import { BuilderChip } from "@/components/builder-chip";
 import { useBuilder } from "@/components/builder-state";
-import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import { SparklesIcon } from "@/components/icons/sparkles";
-import { DisplayMenu } from "@/components/model/display-menu";
+import { NameBar } from "@/components/model/name-bar";
 import { EmptyPanel } from "@/components/model/panel";
 import { PanelFrame, type PanelNames, PanelSide, usePanelGrips } from "@/components/model/panel-frame";
 import { EDGE, shareStack } from "@/components/model/panels";
 import { Readouts } from "@/components/model/readouts";
 import { STAGE_NOTE, STAGE_TOP } from "@/components/model/stage-card";
 import { StageDrawer } from "@/components/model/stage-drawer";
-import { Tool } from "@/components/model/stage-tools";
 import { usePanels } from "@/components/model/use-panels";
+import { ViewTools } from "@/components/model/view-tools";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Segmented } from "@/components/segmented";
 import { still } from "@/components/still-icon";
 import { Tip } from "@/components/tip";
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Button } from "@/components/ui/button";
 import { useBox } from "@/hooks/use-box";
 import { useDark } from "@/hooks/use-dark";
 import { useKept } from "@/hooks/use-kept";
@@ -36,7 +33,7 @@ import { useKeptWidth, type WidthRange } from "@/hooks/use-kept-width";
 import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
 import { useStageMarks } from "@/hooks/use-stage-marks";
-import { moduleApi, moduleHref, motionHref } from "@/lib/hrefs";
+import { moduleApi, motionHref } from "@/lib/hrefs";
 import { menuOpen, typing, useShortcut } from "@/lib/shortcuts";
 import { ChangeCard } from "./change-card";
 import { ChangesList, ChangesPanel, ChangesTitle, type Items, type ListProps } from "./changes-panel";
@@ -304,13 +301,7 @@ export function ComparePage({ workspace, module, from, to, files: choosable, on,
             <Readouts square={square} cost={undefined} counters={{ fps: false, draws: false, triangles: false }} />
           </div>
           <div style={byRight} role="toolbar" aria-label={t("model.bar.name")} className="menu flow absolute right-3 bottom-3 flex items-center gap-1 p-1">
-            <Tool label={t("shortcuts.names.resetView")} shortcut="resetView" render={<Button variant="quiet" size="icon-sm" onClick={reset} />}>
-              <Scan size={16} />
-            </Tool>
-            <Tool label={t("shortcuts.names.fit")} shortcut="fit" render={<Button variant="quiet" size="icon-sm" onClick={() => view.current?.fitView()} />}>
-              <Fullscreen size={16} />
-            </Tool>
-            <DisplayMenu />
+            <ViewTools onReset={reset} onFit={() => view.current?.fitView()} />
           </div>
           {side && (
             <div style={{ transform: `translateY(${-panels.dock}px)` }} className="flow pointer-events-none absolute inset-x-0 bottom-3 flex justify-center max-md:justify-start max-md:pl-3">
@@ -420,23 +411,6 @@ function Halves({ from, to, left, table, lower }: { from: string; to: string; le
         {name(t("compare.before"), from)}
       </div>
       <div className={cn("absolute right-0 left-1/2 flex justify-center", top)}>{name(t("compare.after"), to)}</div>
-    </div>
-  );
-}
-
-/** The module's name with the way back, and what else stands in its row: the first row over an open left side, or a small card of its own. */
-function NameBar({ bar, docked, left, width, workspaceId, module, children }: { bar: RefObject<HTMLDivElement | null>; docked: boolean; left: number; width: number; workspaceId: string; module: Pick<ModuleSummary, "id" | "name">; children: ReactNode }) {
-  const { ref, hover } = useIconHover();
-  return (
-    <div ref={bar} style={{ transform: docked ? `translate(${left + 6}px, 6px)` : `translate(${left + EDGE}px, ${EDGE}px)`, maxWidth: docked ? width - 12 : children ? 440 : 300 }} className={cn("menu flow absolute top-0 left-0 z-10 flex min-w-0 items-center gap-1 p-1", docked && "name-docked")}>
-      <Tool label={t("model.nav.back", { workspace: module.name })} side="bottom" render={<Link href={moduleHref(workspaceId, module.id)} className={buttonVariants({ variant: "quiet", size: "icon-sm" })} {...hover} />}>
-        <ArrowLeftIcon ref={ref} size={16} />
-      </Tool>
-      {!docked && <span aria-hidden className="mx-0.5 h-4 w-px shrink-0 bg-border max-md:hidden" />}
-      <h1 data-says={module.name} className="min-w-0 truncate pr-2.5 pl-1 max-md:hidden text-(length:--fs-title) font-semibold tracking-[-0.01em]">
-        {module.name}
-      </h1>
-      {children}
     </div>
   );
 }

@@ -6,6 +6,7 @@
   "type": "module",
   "exports": {
     ".": "./src/index.ts",
+    "./drawn-mark": "./src/drawn-mark.ts",
     "./tokens": "./src/tokens.ts",
     "./geometry": "./src/geometry.ts",
     "./svg": "./src/svg.tsx",

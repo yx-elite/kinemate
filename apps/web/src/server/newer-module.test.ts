@@ -21,6 +21,8 @@ const home = tempHome();
 let workspace: { id: string; path: string };
 let root: string;
 beforeEach(async () => {
+  // Design is a trial. Its routes refuse in the same way where it is on.
+  vi.stubEnv("KINEMATE_MAKE", "1");
   vi.spyOn(helperJobs(), "start").mockResolvedValue(undefined);
   workspace = await createWorkspace(home(), "Line");
   await addFullModule(workspace.path, "Infeed");

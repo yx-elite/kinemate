@@ -18,7 +18,7 @@ export function ReadOnlyBanner() {
         <p className="flex flex-1 items-center gap-2.5 px-2.5 py-1.5 text-[13px]">
           <Eye aria-hidden className="size-4 shrink-0 text-muted-foreground" />
           <span>
-            <span className="font-medium">{t("builder.banner.look")}</span>{" "}
+            {view?.kind !== "mine-other-window" && <span className="font-medium">{t("builder.banner.look")}</span>}{" "}
             <span className="text-muted-foreground">{sentences([view?.reason ?? t("builder.banner.checking"), view?.hidden])}</span>
           </span>
         </p>

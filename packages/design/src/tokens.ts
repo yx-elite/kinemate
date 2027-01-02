@@ -182,6 +182,9 @@ export const stageMaterials = {
   beam: "#FF3B30",
 } as const;
 
+/** Brass, of bushings and nuts on the Make page. */
+export const brass = "#BFA05A";
+
 /**
  * The lines of the floor grid under a 3D model: the page's ink, faint. `thin` and `thick` are how
  * strong the small squares and the ten-times larger ones show.

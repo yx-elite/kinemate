@@ -853,11 +853,9 @@ test("a click on a corner of the speed graph changes nothing, and a drag of it c
   expect(far.steps[0].profile).toEqual({ ...third, speedUp: 0.667 });
 });
 
-/** Moves building to `page` from another window of yours, through the builder chip. */
+/** Moves building to `page` from another window of yours. */
 async function buildInThisWindow(page: Page) {
-  const chip = page.getByRole("main").getByRole("button", { name: "Building: you, in another window" });
-  await chip.click({ timeout: 10_000 });
-  await page.getByRole("dialog").getByRole("button", { name: "Build in this window" }).click();
+  await page.getByRole("main").getByRole("button", { name: "In another window. Build here" }).click({ timeout: 10_000 });
   await expect(page.getByRole("main").getByRole("button", { name: "Building: you" })).toBeVisible();
 }
 

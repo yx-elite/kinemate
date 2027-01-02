@@ -9,6 +9,9 @@ export const builder = {
   // On the button when someone else builds, so you can only look. `who` is a whole line, such as "Alex is building".
   viewing: "Viewing · {{who}}",
 
+  // In place of `chip` in a row with little room, after a dot that says how it stands. Someone else is their name alone.
+  short: { you: "You", unknown: "Unknown" },
+
   // Each state has some of these: `chip` stands on a small button, `title` and `detail` in the card it
   // opens, and `reason` says over the page why you can't change the module.
   free: {
@@ -23,9 +26,8 @@ export const builder = {
     detail: "Since {{time}}. Others can only view.",
   },
   otherWindow: {
-    chip: "Building: you, in another window",
-    title: "You are building in another window",
-    detail: "Only one window can make changes at a time.",
+    // Stands before "Build here" in one button.
+    chip: "In another window",
     reason: "You are building in another window.",
   },
   // Kinemate closed while you were building, and now looks whether another Kinemate of yours still builds.
@@ -88,7 +90,7 @@ export const builder = {
   steps: {
     start: "Start building",
     stop: "Stop building",
-    here: "Build in this window",
+    here: "Build here",
     resume: "Resume building",
     resumeIn: "Resume building in {{time}}",
     // To build in place of someone who stopped answering.

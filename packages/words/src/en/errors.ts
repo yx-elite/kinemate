@@ -11,6 +11,10 @@ export const errors = {
   newerModule: "A newer Kinemate saved this module. Update Kinemate to change it.",
   // The same, when it did so while you were changing the module.
   newerMeanwhile: "Your change was not saved. A newer Kinemate saved this module. Update Kinemate to change it.",
+  // `file` is what Kinemate called the damaged file, which it keeps beside the new one.
+  designDamaged: "This design's file is damaged, so it can't be shown. If you start again, the old file stays as {{file}}.",
+  designNotSaved: "This design is not saved. {{why}}",
+  kinoraBusy: "{{agent}} is still working. Wait until it is done, or stop it, then send your message again.",
   fileBusy: "Another program is still using the file. Close it and try again.",
   notAllowed: "You don't have permission for this folder. Ask its owner, then try again.",
   // On Windows, which gives one answer for both.
@@ -51,6 +55,7 @@ export const errors = {
   chatNotFound: "This chat isn't on this computer. Chats stay on the computer that ran them.",
   checkpointGone: "What Kinemate kept of the machine at this message is missing or damaged. Nothing changed.",
   sampleNotFound: "This sample is no longer offered. Restart Kinemate and try again.",
+  noPage: "There is no such page.",
   noRecording: "The recording is not on this computer. Start the guide again.",
   partListMissing: "Kinemate is still reading the STEP file. Run Detect motion once it is done.",
   modelNotReady: "Kinemate hasn't finished this STEP file's 3D model. Try again once the 3D view shows it.",

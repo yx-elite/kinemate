@@ -32,6 +32,9 @@ export const OpenedWorkspace = z.object({
 });
 export type OpenedWorkspace = z.infer<typeof OpenedWorkspace>;
 
+/** A workspace you can add a module to: the folder it stands in, and the names its modules have, in small letters. */
+export type BuildPlace = { id: string; name: string; folder: string; taken: string[] };
+
 /**
  * Someone building one module, as a home card lists them. `moduleId` is the module's folder name, for
  * its link. `person` is null while lock.json can't be read, and `mine` is true when it names you on this

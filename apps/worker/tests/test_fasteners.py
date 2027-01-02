@@ -1,4 +1,4 @@
-"""The fastener rule: sure by name, maybe by shape, and never a pin, key or spring."""
+"""The fastener rule: sure by name, maybe by shape, and never a hinge pin, key or spring."""
 
 from __future__ import annotations
 
@@ -28,6 +28,21 @@ SMALL = (22, 10, 10)
         "HALF ROUND NUT M5",
         "NAT_M4",
         "Sechskantschraube",
+        "Spring washer M10",
+        "Spring Lock Washer 8",
+        "Federring DIN 127 B8",
+        "Set screw M5 x 8",
+        "Hexagon nut M8",
+        "Half round slot nut M8 for 40 mm",
+        "Rhombus slot nut M6 for 40 mm",
+        "Spring slot nut M5 for 30 mm",
+        "Hammer head bolt M8 x 25",
+        "Standard fastener for 40 mm",
+        "Dowel Pin 6x20",
+        "Dowel pin 6 m6 x 30",
+        "DOWEL_PIN_8",
+        "Zylinderstift",
+        "ISO 8734 - 6 x 30",
     ],
 )
 def test_a_standard_name_is_a_sure_fastener_whatever_its_shape(name: str) -> None:
@@ -37,14 +52,17 @@ def test_a_standard_name_is_a_sure_fastener_whatever_its_shape(name: str) -> Non
 @pytest.mark.parametrize(
     "name",
     [
-        "Dowel Pin 6x20",
         "Circlip DIN 471",
         "SnapRing 12",
         "Spring Washer Pin",
         "Wall plug HLC",
         "Key 5x5",
         "Schraubenfeder",
-        "Zylinderstift",
+        "Spring for washer M6",
+        "Compression Spring M6 Nut Side",
+        "Hinge pin 12x40",
+        "Clevis Pin M6",
+        "Passstift",
     ],
 )
 def test_a_name_for_something_else_is_never_a_fastener_even_shaped_as_one(name: str) -> None:

@@ -12,11 +12,11 @@ import { api } from "@/lib/api";
  * What you chose that more than one page shows, or that must be right when you come back to its page, saved in
  * settings.json on this computer: the theme, the Display card's switches for the 3D view, where its panels stand,
  * what you last chose in the Share window, what you pinned, the model Kinora runs on with each AI, whether it asks
- * before it changes the motion, where a run stops, and how far you are in the guide.
+ * before it changes the motion, where a run stops, whose bought parts she takes, and how far you are in the guide.
  */
 type Kept = Pick<
   AppSettings,
-  "theme" | "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned" | "askBeforeChange" | "spendingLimitUsd" | "spendingLimitOn" | "guide"
+  "theme" | "seeThrough" | "floorGrid" | "counters" | "motionArrows" | "arrowSize" | "motionLabels" | "panels" | "textSize" | "share" | "video" | "models" | "pinned" | "askBeforeChange" | "spendingLimitUsd" | "spendingLimitOn" | "guide" | "suppliers"
 >;
 /** The same on the page, with an entry for each pin, so one that isn't saved never takes another with it. */
 export type Choices = Omit<Kept, "pinned"> & { pinned: Record<string, boolean> };
@@ -51,7 +51,7 @@ function showSolid(solid: boolean) {
  */
 export function SavedChoices({ saved, provider, children }: { saved: Kept; provider: ProviderKind | null; children: ReactNode }) {
   const [choices, setChoices] = useState(() => choicesOf(saved));
-  const { change, take } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models", "pinned"]);
+  const { change, take } = useSavedSetting<Choices, SettingsChange>(choices, setChoices, (change) => api.post("settings", AppSettings, change), ["models", "pinned", "suppliers"]);
   useNewSaved(saved, (before) => take(choicesOf(saved), choicesOf(before)));
 
   const [errors, setErrors] = useState<Saved["errors"]>({});

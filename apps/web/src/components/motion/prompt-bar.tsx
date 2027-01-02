@@ -3,7 +3,7 @@
 import { type KinoraCommand, kinoraCommands, type Skill, skillCommand } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { ArrowUp, ChevronUp, MessagesSquare, Sparkle, Square } from "lucide-react";
+import { ChevronUp, MessagesSquare, Sparkle, Square } from "lucide-react";
 import { AnimatePresence, motion, useReducedMotion } from "motion/react";
 import { type Dispatch, type FocusEvent, type FormEvent, type KeyboardEvent, type ReactNode, type RefObject, type SetStateAction, useEffect, useId, useLayoutEffect, useRef, useState, useSyncExternalStore } from "react";
 import { ErrorNote } from "@/components/error-note";
@@ -17,6 +17,7 @@ import { MicButton, SpokenField, voiceProblem, VoiceStrip, withHeard } from "@/c
 import { EASE_FLUID, EASING_FLUID } from "@/lib/glide";
 import { Keys } from "@/components/keys";
 import { type AgentChoice, AskMenu, ChoiceMenu } from "./agent-choice";
+import { SendButton } from "./send-button";
 import { sayWhyNotSent } from "./answers";
 import { RefBadge } from "./ref-mark";
 import { type Chosen, isRef, isShot, type Thing } from "./refs";
@@ -402,16 +403,7 @@ export function PromptBar({ draft, busy, where, asks, error, onSend, onStop, blo
           </Tip>
         </motion.span>
       )}
-      <Tip label={t(stops ? "chat.box.stopAgent" : "chat.box.send")}>
-        <Button type={stops ? "button" : "submit"} size="icon-sm" aria-label={t(stops ? "chat.box.stop" : "chat.box.send")} disabled={stops ? stopping : empty || !!blocked || text === early} onClick={stops ? stop : undefined} className="relative">
-          <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={stops ? { opacity: 0, scale: 0.5, rotate: 45 } : { opacity: 1, scale: 1, rotate: 0 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-            <ArrowUp />
-          </motion.span>
-          <motion.span className="absolute inset-0 grid place-items-center" initial={false} animate={stops ? { opacity: 1, scale: 1, rotate: 0 } : { opacity: 0, scale: 0.5, rotate: -45 }} transition={{ duration: 0.22, ease: EASE_FLUID }}>
-            <Square fill="currentColor" strokeWidth={0} />
-          </motion.span>
-        </Button>
-      </Tip>
+      <SendButton stops={stops} disabled={stops ? stopping : empty || !!blocked || text === early} onStop={stop} />
     </>
   );
   const mic = <MicButton voice={voice} />;

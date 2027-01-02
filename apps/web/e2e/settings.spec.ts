@@ -96,7 +96,7 @@ test("your menu and the panel lead to Settings and back home", { tag: ["@setting
   // This helper runs from the code, which may be of no release, so the link leads to all of them.
   await expect(page.getByRole("link", { name: "What’s new" })).toHaveAttribute("href", /\/releases$/);
 
-  await page.getByRole("link", { name: "Home" }).first().click();
+  await page.getByRole("link", { name: "Workspace", exact: true }).first().click();
   await expect(page.getByRole("heading", { name: "Workspaces", exact: true })).toBeVisible();
 });
 

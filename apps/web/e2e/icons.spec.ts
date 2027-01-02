@@ -23,7 +23,7 @@ const nextFrames = (page: Page) => page.evaluate(() => new Promise<void>((done) 
 
 test("icons play when the pointer reaches the whole row", { tag: ["@home", "@library", "@settings"] }, async ({ page }) => {
   await page.goto("/settings/appearance");
-  for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("link", { name: "Library", exact: true }), page.getByRole("link", { name: "Appearance" }), page.getByRole("radio", { name: "Dark" }), page.getByRole("radio", { name: "Light" })]) {
+  for (const row of [page.getByRole("link", { name: "Workspace", exact: true }), page.getByRole("link", { name: "Library", exact: true }), page.getByRole("link", { name: "Appearance" }), page.getByRole("radio", { name: "Dark" }), page.getByRole("radio", { name: "Light" })]) {
     await expect.poll(await hover(row)).toBe(true);
   }
 });
@@ -31,7 +31,7 @@ test("icons play when the pointer reaches the whole row", { tag: ["@home", "@lib
 test("icons stay still when the computer asks for less motion", { tag: ["@home", "@library", "@settings"] }, async ({ page }) => {
   await page.emulateMedia({ reducedMotion: "reduce" });
   await page.goto("/settings/appearance");
-  for (const row of [page.getByRole("link", { name: "Home", exact: true }), page.getByRole("link", { name: "Library", exact: true }), page.getByRole("radio", { name: "Dark" })]) {
+  for (const row of [page.getByRole("link", { name: "Workspace", exact: true }), page.getByRole("link", { name: "Library", exact: true }), page.getByRole("radio", { name: "Dark" })]) {
     const moved = await hover(row);
     await nextFrames(page);
     expect(await moved()).toBe(false);

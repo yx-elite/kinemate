@@ -16,12 +16,12 @@ export type StartedProgram = {
  * Starts a program without a shell. Its standard error goes straight into the file `errorLog`, so
  * the log stays whole even if this process ends first. Rejects only when the program can't start
  * at all, such as when the file is missing. Stop it with `stopProgram`, which also ends every
- * program it started.
+ * program it started. With `input` its standard input is open, to write to through `child.stdin`.
  */
 export async function startProgram(
   program: string,
   args: readonly string[],
-  options: { env: Record<string, string | undefined>; errorLog: string; cwd?: string },
+  options: { env: Record<string, string | undefined>; errorLog: string; cwd?: string; input?: boolean },
 ): Promise<StartedProgram> {
   const command = commandFor(program, args);
   const log = await open(options.errorLog, "a");
@@ -32,7 +32,7 @@ export async function startProgram(
     child = spawn(command.file, command.args, {
       cwd: options.cwd,
       env: options.env as NodeJS.ProcessEnv,
-      stdio: ["ignore", "pipe", log.fd],
+      stdio: [options.input ? "pipe" : "ignore", "pipe", log.fd],
       detached: process.platform !== "win32",
       windowsHide: true,
     });

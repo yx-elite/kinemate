@@ -1,10 +1,10 @@
-"""Which parts are fasteners: screws, bolts, nuts and washers. The 3D view hides them at first.
+"""Which parts are fasteners: screws, bolts, nuts, washers and dowel pins. Hidden at first in 3D.
 
 A part's name decides first. A standard word or number ("SHCS", "Washer M6", "DIN 912") makes it
 a sure fastener, and a word for something else ("pin", "circlip", "spring") makes it none, however
-it looks. Pins, keys, springs and the like stay on screen, and so do the screws and nuts that drive
-an axis, such as a ball screw. The last main word says what a part is: a "Screw Hopper" is a hopper,
-and a "Hopper Screw M5 Zinc" is a screw. A part far too big is none, whatever its name.
+it looks. Other pins, keys, springs and the like stay on screen, and so do the screws and nuts that
+drive an axis, such as a ball screw. The last main word says what a part is: a "Screw Hopper" is a
+hopper, and a "Hopper Screw M5 Zinc" is a screw. A part far too big is none, whatever its name.
 
 A part whose name doesn't settle it is a maybe when its shape looks like a fastener: a round shank
 of a standard size with a wider head on the same centre line, a six-sided block with a hole, or a
@@ -33,23 +33,28 @@ Fastener = Literal["sure", "maybe"]
 # ISO metric thread sizes, in mm.
 METRIC = (1.6, 2, 2.5, 3, 4, 5, 6, 8, 10, 12, 14, 16, 18, 20, 22, 24, 27, 30, 36)
 # In German, words join ("Sechskantschraube").
-GERMAN_WORDS = re.compile(r"SCHRAUBE|MUTTER|UNTERLEGSCHEIBE", re.IGNORECASE)
-# Words and standards for screws, bolts, nuts and washers. "FW", "SW" and "LW" are flat, spring and
-# lock washers; "NAT_" starts a nut's name in one library.
+GERMAN_WORDS = re.compile(r"SCHRAUBE|MUTTER|UNTERLEGSCHEIBE|FEDERRING|ZYLINDERSTIFT", re.IGNORECASE)
+# Words and standards for screws, bolts, nuts, washers and dowel pins. "FW", "SW" and "LW" are flat,
+# spring and lock washers; "NAT_" starts a nut's name in one library.
 FASTENER_WORDS = re.compile(
-    r"\b(SHCS|BHCS|FHCS|SSS|SCREWS?|BOLTS?|NUTS?|WASHERS?|FW|SW|LW)\b"
+    r"\b(SHCS|BHCS|FHCS|SSS|SCREWS?|BOLTS?|NUTS?|WASHERS?|FASTENERS?|FW|SW|LW)\b"
+    r"|\bDOWELS?([-_ ]?PINS?)?(?![A-Z])"
     r"|\bHEX(AGON)?\s*(HEAD|SOCKET|BOLT|NUT)|SCREW_|NUT[-_]|[-_]NUT\b|^NAT_"
     r"|\bISO\s*(4762|4014|4017|4032|4035|7380|10642|7045|7046|7089|7090|7091|7092|7093|10511|10673)\b"
-    r"|\bDIN\s*(912|931|933|7984|7991|7985|965|966|934|985|439|125|9021|433|6798|127|913|914|916)\b",
+    r"|\bISO\s*(2338|8734|8735)\b"
+    r"|\bDIN\s*(912|931|933|7984|7991|7985|965|966|934|985|439|125|9021|433|6798|127|913|914|916|6325|7979)\b",
     re.IGNORECASE,
 )
-# Words and standards for small parts that are not fasteners: pins, keys, circlips, springs and
-# what goes into a wall or a hole. Read before the fastener words, so "Spring Washer Pin" and a
-# "Schraubenfeder" (a coil spring) stay.
+# Words and standards for small parts that are not fasteners: pins but for dowel pins, keys,
+# circlips, springs and what goes into a wall or a hole. Read before the fastener words, so "Spring
+# Washer Pin" and a "Schraubenfeder" (a coil spring) stay. A spring washer and a spring slot nut are
+# no springs.
 OTHER_WORDS = re.compile(
-    r"\b(PINS?|DOWEL|CIRCLIP|SNAP\s*RING|RETAINING\s*RING|KEY|SPRINGS?|RIVET|WALL\s*PLUG|ANCHOR"
-    r"|PLUG|INSERT|STANDOFF|SPACER|BUSH(ING)?)\b|SNAPRING|FEDER\b|STIFT\b"
-    r"|\bISO\s*(2338|8734|8735|2341|1234|8752)\b|\bDIN\s*(471|472|6885|7979|1481)\b",
+    r"\b((?<!DOWEL[-_ ])(?<!DOWEL)PINS?|CIRCLIP|SNAP\s*RING|RETAINING\s*RING|KEY|RIVET"
+    r"|WALL\s*PLUG|ANCHOR|PLUG|INSERT|STANDOFF|SPACER|BUSH(ING)?)\b"
+    r"|\bSPRINGS?\b(?!([-_ ]+(LOCK|SLOT|T))*[-_ ]+(WASHERS?|NUTS?)\b)|SNAPRING|FEDER\b"
+    r"|(?<!ZYLINDER)STIFT\b"
+    r"|\bISO\s*(2341|1234|8752)\b|\bDIN\s*(471|472|6885|1481)\b",
     re.IGNORECASE,
 )
 # Screws and nuts that drive an axis or carry goods, such as a "Ball Screw SFU1605" or a "Screw

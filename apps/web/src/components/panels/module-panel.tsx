@@ -33,7 +33,7 @@ export function ModulePanel({ workspace, module, others, current, viewing }: Pro
       {others.length > 0 && (
         <>
           <PanelLabel>{t("shell.otherModules")}</PanelLabel>
-          <ModuleRows workspace={workspace} modules={others.slice(0, OTHERS)} />
+          <ModuleRows rows={others.slice(0, OTHERS).map((module) => ({ workspace, module }))} />
         </>
       )}
     </PanelBody>

@@ -1,5 +1,6 @@
 import { z } from "zod";
 import { RunModel } from "./ai-run.ts";
+import { Suppliers } from "./make-state.ts";
 import { Profile } from "./person.ts";
 import { ProviderKind } from "./provider.ts";
 import { ShareChoices, USUAL_SHARE, USUAL_VIDEO, VideoChoices } from "./share.ts";
@@ -206,6 +207,8 @@ export const AppSettings = z.object({
   video: withDefaults(VideoChoices.shape, USUAL_VIDEO).default(USUAL_VIDEO),
   /** The guide you follow now or followed last. Older files leave it out. */
   guide: Guide.nullable().default(null),
+  /** Whose bought parts Kinora takes, by kind, for the next machine she designs. Older files leave it out. */
+  suppliers: Suppliers.default({}),
   /** Voice input. Older files leave it out. */
   voice: VoiceSettings.default(DEFAULT_VOICE),
 });
@@ -241,6 +244,7 @@ export const SettingsChange = z
     share: ShareChoices,
     video: VideoChoices,
     guide: AppSettings.shape.guide.unwrap(),
+    suppliers: AppSettings.shape.suppliers.unwrap(),
     voice: AppSettings.shape.voice.unwrap(),
   })
   .partial();

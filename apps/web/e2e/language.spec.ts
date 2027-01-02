@@ -225,7 +225,7 @@ test.describe("in the test language, no text is missed or cut off", () => {
 
   test("on Home, in its windows and in the settings", { tag: ["@home", "@settings"] }, async ({ page }) => {
     await page.goto("/");
-    await check(page, "Home", SIDEBAR);
+    await check(page, "The workspaces", SIDEBAR);
     await checkOpened(page, "New workspace", "dialog", () => button(page, "New workspace").first().click());
     await checkOpened(page, "Your menu", "menu", () => button(page, "Your profile and settings").click(), SIDEBAR);
     await checkOpened(page, "The shortcuts", "dialog", () => page.keyboard.press("?"));

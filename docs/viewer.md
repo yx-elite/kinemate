@@ -855,6 +855,7 @@ On the Model page the machine stands on a floor with a grid. The **Floor grid** 
   "▢ 100 mm".
 - The floor is at the machine's lowest point. So a machine drawn above or below its own zero still
   stands on it. Another height can be picked: see [Placement](#placement).
+- Under a drawing on the Design page it has squares of 2 and 5 in between too (`sheetLinesFor`). See `docs/design.md`.
 - It is one flat plane with a small shader (`packages/viewer/src/floor-grid.ts`), so it costs one
   draw and two triangles whatever the zoom.
 - Later work uses the same floor: a walking path or an AMR path is a line on it, and a second

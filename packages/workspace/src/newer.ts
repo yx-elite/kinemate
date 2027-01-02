@@ -1,4 +1,4 @@
-import { CurrentFile, LockFile, LookFile, ModuleFile, type NewerModule, type NewerPart, NoteFile, PlacementFile, ProposalFile, RevisionFile, SavedMotion, VersionFile, WorkspaceFile } from "@kinemate/schema";
+import { ChangeFile, CurrentFile, LockFile, LookFile, MadeFile, MakeFile, ModuleFile, type NewerModule, type NewerPart, NoteFile, PlacementFile, ProposalFile, RevisionFile, SavedMotion, StoryFile, VersionFile, WorkspaceFile } from "@kinemate/schema";
 import { catchKinemateError, KinemateError, NewerFormatError, NewerModuleError } from "./errors.ts";
 import { newestRecord } from "./fs/numbered-folders.ts";
 import { assertNotNewer, type FileSchema, newerFormat, readJson } from "./fs/read-json.ts";
@@ -28,6 +28,10 @@ export async function newerIn(root: string, moduleId: string): Promise<NewerModu
     [paths.motion, SavedMotion, "motion"],
     [paths.look, LookFile, "look"],
     [paths.placement, PlacementFile, "placement"],
+    [paths.design.make, MakeFile],
+    [paths.design.made, MadeFile],
+    [paths.design.story, StoryFile],
+    [paths.design.change, ChangeFile],
     ...(revision ? [[paths.revision(revision).file, RevisionFile] satisfies Looked] : []),
     ...(proposal ? [[paths.proposal(proposal).file, ProposalFile, "draft"] satisfies Looked] : []),
     ...(saved ? ([[saved.file, VersionFile, "versions"], [saved.note, NoteFile], [saved.motion, SavedMotion, "versions"], [saved.look, LookFile, "versions"], [saved.placement, PlacementFile, "versions"]] satisfies Looked[]) : []),

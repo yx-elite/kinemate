@@ -74,6 +74,7 @@ import { PlacementCard, type SavedPlacement, usePlacement } from "./placement-ca
 import { SectionCard, useSection } from "./section";
 import { useSavedChoices } from "@/components/saved-choices";
 import { Readouts } from "./readouts";
+import { OpenDesign } from "@/components/make/make-link";
 import { menuOpen, StageTools, Tool, typing, UndoRedo, useUndoKeys, VIEW_KEYS } from "./stage-tools";
 import { useHistory } from "./use-history";
 import { TREE_WIDTH, type TreeLook, useTreeLook } from "./tree-look";
@@ -892,6 +893,7 @@ export function ModelStage({
         <div style={phone ? undefined : { maxWidth: free - 2 * EDGE }} className={cn("on-stage flex items-center gap-2", !phone && "min-w-0")}>
           {phone && !viewingWhy && <ChatButton open={phoneChat} onToggle={() => setPhoneChat(!phoneChat)} />}
           {revision && !otherFile && <ShareButton small={free < 940} workspaceId={workspaceId} moduleId={moduleId} name={module.name} versions={versions} onRead={readVersions} shown={version?.id ?? null} hid={film.mine.hides} on={cycle} off={newer ? t("builder.newer.detail") : undefined} />}
+          {page === "motion" && <OpenDesign workspaceId={workspaceId} moduleId={moduleId} small={free < 940} />}
           <BuilderChip size="default" saveVersion={!viewingWhy} />
         </div>
       </StageNav>

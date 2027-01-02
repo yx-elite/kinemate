@@ -43,3 +43,4 @@ __pycache__/
 # Editor and OS
 .DS_Store
 .vercel
+apps/dwg/target/

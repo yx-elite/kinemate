@@ -18,6 +18,11 @@ libraries that apps import.
 - `apps/toolbox/`: Python MCP tool box (`kinemate-toolbox`), started by the AI program for one
   AI run. Its tools let Kinora look at a machine through its part list, ask you and change the
   motion. See `docs/ai-runs.md`
+- `apps/maker/`: Python side of Design (`kinemate-maker`): makes the shapes of a machine, checks it and draws
+  its parts. `apps/dwg/`, a small Rust program, writes those drawings as DWG, and is optional. See `docs/design.md`
+- `packages/make/`: Design (`@kinemate/make`): Kinora makes a machine from words, as a plan of data that programs
+  work out and check. A trial, **off** unless `KINEMATE_MAKE=1`: with it off nothing of it may show, load or start.
+  Screens may use its sums, never `@kinemate/make/session` or `/change`. See `docs/design.md`
 - `packages/design/`: design system (`@kinemate/design`) with brand tokens, the logo and
   its motion
 - `packages/test-machines/`: Python generator for test machines
@@ -101,7 +106,7 @@ Run commands from the repo root:
 ## Python
 
 uv only. Never use pip, venv or requirements.txt directly. The root `pyproject.toml` is a
-uv workspace with `apps/worker`, `apps/toolbox` and `packages/test-machines` as members.
+uv workspace with `apps/worker`, `apps/toolbox`, `apps/maker` and `packages/test-machines` as members.
 They share one `uv.lock` and one `.venv`. Python is pinned to 3.12 in `.python-version`,
 because cadquery-ocp-novtk needs it. Each member uses the src layout:
 `<folder>/src/kinemate_<name>/`.
@@ -315,7 +320,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     logo with no colours (Codex, OpenCode) is in the full text colour, never grey. Only the
     sidebar keeps its icons colourless: its AI row shows the mark in one colour (`mono`).
   - The pages outside the 3D workspace are calm, and the machines are the only thing in colour on them:
-    - Home shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
+    - The Workspace page (the first page, called Home in the code) shows the workspaces as folders, and nothing else: no modules, no details. A workspace shows its modules as
       tiles or as a list, with one switch that is remembered. They stand in groups (`groupsOf`): Pinned, Recent (opened in the last week) and
       Other modules. The order is the same everywhere (`usualOrder`): the pinned ones, then the one you opened last.
     - A machine is a picture until you point at its tile. Then it turns slowly all the way round, live, and goes back to its front
@@ -325,7 +330,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - One click always opens. The details of a module come from the small "i" on its tile, beside the list, and Escape
       puts them away. A button that can't work yet, such as Motion of a module with no motion, is off and says why.
     - There is one sidebar (`Sidebar` in `components/app-shell/sidebar.tsx`), never two side by side. Shut, it is a slim
-      row of icons: Search, Home, the Library, the workspace you are in, the AI and you. Open, the same icons stay where they are and
+      row of icons: Search, Workspace, the Library, the workspace you are in, the AI and you. Open, the same icons stay where they are and
       get their names, and the page's own list stands under them (`panel` of `Frame`, the part called "side panel"). It is
       shut on a new computer, and stays as you leave it. The page makes room for it: fewer folders to a row, never less
       room between them.
@@ -492,24 +497,24 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `meter`: a meter's track and fill, round at both ends. A plan limit's fill says how much is
       left: `ok` while under half is used, `busy` from half, `bad` from 80%. Any other meter is
       in the text colour.
-    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 280 px open until you drag it (the width is kept in a cookie, `lib/side-width.ts`). Everything in it is
+    - `side` and its parts (`apps/web/src/app/sidebar.css`): the sidebar, 52 px shut and 264 px open until you drag it (the width is kept in a cookie, `lib/side-width.ts`). Everything in it is
       laid out for its open width and only shown or hidden (`side-words`, `side-shows`), so nothing moves inside it while
-      it opens. Its rows, the raised row and the search field all take their width from `--side-row`, which glides with the
+      it opens. Its rows and the raised row all take their width from `--side-row`, which glides with the
       sidebar, so they always end 8 px inside its edge. Never set or measure such a width by code.
-      `side-row` is a row, `side-search` the search field that grows out of its icon, and `side-ground` the
+      `side-row` is a row, Search too, which has no field of its own, and `side-ground` the
       ground it stands on over a 3D stage, which slides out over the stage, so the 3D view never changes size.
     - `panel-card` and `tile-lg`: the note about a new version at the foot of the open sidebar, and the 36 px tile of its
       icon, as tall as the two lines beside it. The AI under it is one quiet row (`AiRow`): a click opens the AI menu, and
       while the sidebar is open every limit rises from behind it as you point at it.
     - `page-wide`, `shelf` and `shelf-row` (`apps/web/src/app/folders.css`): the column of a page that uses the room it
-      has. Home, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
+      has. The Workspace page, a workspace and the pages of a module share it (`WidePage`), so the title stays where it is as you go
       from one to the next. `Shelf` is the same with things side by side: 2 to 5 to a row. Folders stand 40 px
       apart, because they open; the tiles of modules, which have a frame, 20 px.
-    - `folder` and its parts, in the same file: a workspace on Home (`WorkspaceFolder`), with its first machines as
+    - `folder` and its parts, in the same file: a workspace on the Workspace page (`WorkspaceFolder`), with its first machines as
       papers in it and its name on a high, solid cover that leans a little. Point at it and the cover leans further, and the
       papers spring out and float over it. A module with no picture is a plain paper, and a folder with no machine has two
       blank sheets (`folder-sheets`). It is drawn from shapes, by us. Its corners are 14 px and its papers' 10 px, because it
-      is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on Home, so its corners shrink
+      is an object, not a card. A smaller one sets `--folder-scale`, its width beside a folder on the Workspace page, so its corners shrink
       with it, such as the one in New workspace (`FolderPicture`).
     - `wait-tray` and its parts (`apps/web/src/app/waiting.css`): the messages you write while Kinora works, as a tray that stands
       behind the chat's box and comes out over it (`WaitingTray` in `components/motion/waiting-tray.tsx`). It is 12 px narrower than the
@@ -536,7 +541,7 @@ truth files say what moves and where each pin is; the score can't score them yet
     - `window-drag`, `window-hold`, `window-row`, `tab`, `tab-group` and `tab-ground`
       (`apps/web/src/app/desktop.css`): the desktop app's top row (`DesktopRow` in `components/desktop/`), 40 px,
       only where the app's bridge is (`desktop:` variant, `data-desktop` on `<html>`). It holds one tab for each
-      open module, with the icon of the page it shows and its name, and no tab for Home: the sidebar leads there.
+      open module, with the icon of the page it shows and its name, and no tab for Workspace: the sidebar leads there.
       The raised look slides from tab to tab (`useThumb`), and the "x" (`tab-x`) shows while you point at a tab. A
       group is its name (`tab-group`) and its tabs on one sunken ground (`tab-ground`), which is measured, not drawn
       round them. The row's empty part moves the window (`window-drag`), so everything you click in it
@@ -582,7 +587,8 @@ truth files say what moves and where each pin is; the score can't score them yet
     timeline (`--radius-bar`), tags and tiles 6 px
     (`--radius-md`), controls 8 px (`--radius-lg`: buttons and fields), tab groups 10 px with
     7 px parts (`choices`), a list's rows of two lines or more 10 px too (`row-tall`), the track 11 px (8 px plus its 3 px padding), menus 12 px (8 px plus their 4 px
-    padding), cards, floats and the shell 16 px (`--radius-xl`).
+    padding), cards, floats and the shell 16 px (`--radius-xl`),
+    and only the cards of two ideas beside each other on the Concept page 22 px (`idea-card`, its `idea-sheet` 5 px tighter).
     No pills.
   - One spacing scale, set in `@theme` in `globals.css`:
     - `gutter`: the page side padding, 16 px on a phone and 32 px from 768 px up

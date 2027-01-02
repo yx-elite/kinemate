@@ -58,6 +58,10 @@ export const WAYS: Way[] = [
   { route: "share/size", method: "POST", send: everything },
   { route: "share/preview", method: "POST", send: everything },
   { route: "share/video", method: "POST", send: { name: "Mine" }, file: "film" },
+  { route: "make/say", method: "POST", send: { message: "A table", pictures: [], options: { auto: true, builders: 1 } } },
+  { route: "make/do", method: "POST", send: { work: { do: "sizes", sizes: { width: 400 } } } },
+  { route: "change/say", method: "POST", send: { message: "A wider box", pictures: [], options: { auto: true, builders: 1 } } },
+  { route: "change/do", method: "POST", send: { work: { do: "approve" } } },
   { route: "show", method: "POST", quiet: true },
 ];
 /** A way as a row of `it.each`. */

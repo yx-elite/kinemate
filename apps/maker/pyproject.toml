@@ -1,0 +1,20 @@
+[project]
+name = "kinemate-maker"
+version = "0.1.0"
+description = "Kinemate's maker: runs the small programs Kinora writes in a locked box, puts the machine together, checks it and draws its parts"
+requires-python = ">=3.12"
+dependencies = [
+    "bd-warehouse",
+    "build123d>=0.14,<0.15",
+    "cadquery-ocp-novtk>=8.0.1,<8.1",
+    "ezdxf>=1.4",
+    "kinemate-worker",
+    "numpy",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15.0"]
+build-backend = "uv_build"
+
+[tool.uv.sources]
+kinemate-worker = { workspace = true }

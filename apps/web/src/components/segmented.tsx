@@ -10,7 +10,7 @@ import { Tag } from "@/components/tag";
 import { Tip } from "@/components/tip";
 import { useThumb } from "@/hooks/use-thumb";
 
-export type Choice<V extends string> = { value: V; label: string; /** The whole words for when you point at it, in a row too slim for a longer language. */ title?: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string; /** What the guide knows it by. */ guide?: string };
+export type Choice<V extends string> = { value: V; label: string; /** The whole words for when you point at it, in a row too slim for a longer language. */ title?: string; icon?: AnimatedIcon; /** Planned: it can't be chosen yet, says "Soon", and this is what it will be, for when you point at it. */ soon?: string; /** It can't be chosen now, and why, for when you point at it. */ off?: string; /** What the guide knows it by. */ guide?: string };
 
 type Props<V extends string> = {
   label: string;
@@ -28,6 +28,8 @@ type Props<V extends string> = {
   wide?: boolean;
   /** Floats on the 3D stage by itself, in a frosted bar as the stage's pages stand in: 36 px, with parts of 28 px and every word in the full text colour. */
   floats?: boolean;
+  /** Stands in a bar of the 3D stage with other things: its parts as `floats` has them, and no frame of its own. */
+  inBar?: boolean;
   /** On a phone, the parts that aren't chosen show only their icon, and the chosen one takes the room left. */
   narrow?: boolean;
   /** Every part shows only its icon, with its name for when you point at it. */
@@ -50,13 +52,13 @@ export const segment =
  * the parts are measured: until then, as in the page the helper sends, the chosen part is raised
  * itself, so nothing flashes. It is put in place at once the first time, and glides after that.
  */
-export function Segmented<V extends string>({ label, value, onChange, onAgain, choices, className, disabled, size = "default", wide, floats, narrow, icons }: Props<V>) {
+export function Segmented<V extends string>({ label, value, onChange, onAgain, choices, className, disabled, size = "default", wide, floats, inBar, narrow, icons }: Props<V>) {
   const { track, thumb, placed } = useThumb<HTMLDivElement>("[data-checked]", [value, choices.length]);
   return (
-    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", disabled && "*:pointer-events-none", className)}>
+    <RadioGroup ref={track} aria-label={label} value={value} disabled={disabled} onValueChange={(next) => onChange(next as V)} className={cn(floats ? "menu p-1" : !inBar && "choices", "relative isolate inline-flex max-w-full gap-0.5", wide && "flex w-full", narrow && "max-sm:flex max-sm:w-full", disabled && "*:pointer-events-none", className)}>
       {thumb}
       {choices.map((choice) => (
-        <Segment key={choice.value} {...choice} onAgain={choice.value === value ? onAgain : undefined} sizing={cn(size === "sm" && SEGMENT_SM, floats && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
+        <Segment key={choice.value} {...choice} onAgain={choice.value === value ? onAgain : undefined} sizing={cn(size === "sm" && SEGMENT_SM, (floats || inBar) && "h-7 text-foreground", wide && "flex-auto", narrow && NARROW, icons && "px-2")} flat={placed} narrow={narrow} icons={icons} />
       ))}
     </RadioGroup>
   );
@@ -65,14 +67,14 @@ export function Segmented<V extends string>({ label, value, onChange, onAgain, c
 /** A part on a phone in a `narrow` choice: as small as its icon, unless it is the chosen one. */
 const NARROW = "max-sm:flex-none max-sm:px-2.5 max-sm:data-checked:flex-1";
 
-function Segment({ value, label, title, icon: Icon, soon, guide, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
+function Segment({ value, label, title, icon: Icon, soon, off, guide, onAgain, sizing, flat, narrow, icons }: Choice<string> & { onAgain?: () => void; sizing: string; flat: boolean; narrow?: boolean; icons?: boolean }) {
   const { ref, hover } = useIconHover();
-  const tip = soon ?? title ?? (icons ? label : undefined);
+  const tip = soon ?? off ?? title ?? (icons ? label : undefined);
   const part = (
     <Radio.Root
       data-guide={guide}
       value={value}
-      disabled={soon !== undefined}
+      disabled={soon !== undefined || off !== undefined}
       onClick={onAgain}
       className={cn(segment, sizing, flat && "segment-flat", soon && "gap-1.5")}
       {...hover}

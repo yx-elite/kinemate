@@ -3,7 +3,7 @@
 Someone new to Kinemate learns it on a sample machine: a palletizing cell. A small card points at the next button, in six
 steps, and then offers short lessons. The sample comes from the internet, so the app stays small and a new sample needs no new app.
 
-The **Library**, in the sidebar under Home, shows this sample and every other machine of the list. **Browse library** leads there too, from Home
+The **Library**, in the sidebar under **Workspace**, shows this sample and every other machine of the list. **Browse library** leads there too, from the Workspace page
 while it has no workspace and from the first start.
 
 ## Where things are

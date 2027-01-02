@@ -18,7 +18,7 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 
 | English | Chinese | Note |
 |---|---|---|
-| Home (the page) | 主页 | The folder of a person on their computer is named as the system names it |
+| Workspace (the first page, with all workspaces) | 工作区 | Never 主页. The home folder of a person on their computer is named as the system names it |
 | workspace | 工作区 | |
 | module | 模块 | |
 | machine | 设备 | Never 机器 |
@@ -137,6 +137,24 @@ simplified Chinese (`packages/words/src/zh-CN.json`). To change a word, change i
 | sign in, sign out | 登录、退出登录 | |
 | API key, keychain | API 密钥、系统钥匙串 | |
 | Settings › AI | 设置 › AI 设置 | As the page is called |
+
+## Design
+
+| English | Chinese | Note |
+|---|---|---|
+| Design (the page, a design) | 设计 | |
+| concept, layout, details (the steps) | 概念、布局、细节 | An idea is a 概念 too |
+| plan (of a machine) | 计划 | Never 方案: that is a proposal of a motion |
+| build (parts) | 生成 | Never 编辑: that is who may change a module |
+| drawing | 图纸 | |
+| exploded view | 爆炸视图 | |
+| replay | 回放 | |
+| made, bought (a part), product | 加工件、外购件、产品 | |
+| supplier | 供应商 | |
+| check, tolerance, requirement | 检查、公差、要求 | |
+| dowel pin | 定位销 | |
+| weld | 焊缝 | |
+| profile (aluminium) | 型材 | |
 
 ## The tour and the shared file
 

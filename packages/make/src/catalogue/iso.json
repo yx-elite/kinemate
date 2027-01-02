@@ -1,0 +1,250 @@
+{
+  "system": "ISO",
+  "region": "metric",
+  "unit": "mm",
+  "about": "Coarse threads: ISO 261 with the tapping drill of ISO 2306 and the medium clearance hole of ISO 273. Lengths are those one can buy.",
+  "lengths": [3, 4, 5, 6, 8, 10, 12, 16, 20, 25, 30, 35, 40, 45, 50, 55, 60, 65, 70, 80, 90, 100, 110, 120, 130, 140, 150, 160, 180, 200],
+  "pins": [8, 10, 12, 14, 16, 18, 20, 24, 28, 30, 32, 36, 40, 45, 50, 60, 70, 80],
+  "threads": {
+    "M3": { "d": 3, "pitch": 0.5, "drill": 2.5, "clear": 3.4 },
+    "M4": { "d": 4, "pitch": 0.7, "drill": 3.3, "clear": 4.5 },
+    "M5": { "d": 5, "pitch": 0.8, "drill": 4.2, "clear": 5.5 },
+    "M6": { "d": 6, "pitch": 1, "drill": 5, "clear": 6.6 },
+    "M8": { "d": 8, "pitch": 1.25, "drill": 6.8, "clear": 9 },
+    "M10": { "d": 10, "pitch": 1.5, "drill": 8.5, "clear": 11 },
+    "M12": { "d": 12, "pitch": 1.75, "drill": 10.2, "clear": 13.5 },
+    "M16": { "d": 16, "pitch": 2, "drill": 14, "clear": 17.5 }
+  },
+  "entries": [
+    {
+      "kind": "screw",
+      "id": "iso.4762",
+      "standard": "ISO 4762",
+      "name": "Socket head screw",
+      "head": "socket",
+      "strength": "8.8",
+      "also": [14],
+      "ranges": { "M3": [6, 200], "M4": [6, 200], "M5": [8, 200], "M6": [8, 200], "M8": [10, 200], "M10": [16, 200], "M12": [20, 200], "M16": [25, 200] },
+      "rows": {
+        "M3": { "head": 5.5, "high": 3, "key": 2.5 },
+        "M4": { "head": 7, "high": 4, "key": 3 },
+        "M5": { "head": 8.5, "high": 5, "key": 4 },
+        "M6": { "head": 10, "high": 6, "key": 5 },
+        "M8": { "head": 13, "high": 8, "key": 6 },
+        "M10": { "head": 16, "high": 10, "key": 8 },
+        "M12": { "head": 18, "high": 12, "key": 10 },
+        "M16": { "head": 24, "high": 16, "key": 14 }
+      },
+      "source": "ISO 4762, read in two published tables"
+    },
+    {
+      "kind": "screw",
+      "id": "iso.7380-1",
+      "standard": "ISO 7380-1",
+      "name": "Button head screw",
+      "head": "button",
+      "strength": "010.9",
+      "ranges": { "M3": [6, 30], "M4": [6, 40], "M5": [8, 50], "M6": [10, 60], "M8": [12, 80], "M10": [16, 90], "M12": [20, 90], "M16": [25, 90] },
+      "rows": {
+        "M3": { "head": 5.7, "high": 1.65, "key": 2 },
+        "M4": { "head": 7.6, "high": 2.2, "key": 2.5 },
+        "M5": { "head": 9.5, "high": 2.75, "key": 3 },
+        "M6": { "head": 10.5, "high": 3.3, "key": 4 },
+        "M8": { "head": 14, "high": 4.4, "key": 5 },
+        "M10": { "head": 17.5, "high": 5.5, "key": 6 },
+        "M12": { "head": 21, "high": 6.6, "key": 8 },
+        "M16": { "head": 28, "high": 8.8, "key": 10 }
+      },
+      "source": "ISO 7380-1, read in two published tables"
+    },
+    {
+      "kind": "screw",
+      "id": "iso.10642",
+      "standard": "ISO 10642",
+      "name": "Countersunk screw",
+      "head": "countersunk",
+      "strength": "010.9",
+      "ranges": { "M3": [8, 30], "M4": [8, 40], "M5": [8, 50], "M6": [8, 60], "M8": [10, 80], "M10": [12, 100], "M12": [20, 100], "M16": [30, 100] },
+      "rows": {
+        "M3": { "sharp": 6.72, "head": 5.54, "headDeep": 1.86, "key": 2 },
+        "M4": { "sharp": 8.96, "head": 7.53, "headDeep": 2.48, "key": 2.5 },
+        "M5": { "sharp": 11.2, "head": 9.43, "headDeep": 3.1, "key": 3 },
+        "M6": { "sharp": 13.44, "head": 11.34, "headDeep": 3.72, "key": 4 },
+        "M8": { "sharp": 17.92, "head": 15.24, "headDeep": 4.96, "key": 5 },
+        "M10": { "sharp": 22.4, "head": 19.22, "headDeep": 6.2, "key": 6 },
+        "M12": { "sharp": 26.88, "head": 23.12, "headDeep": 7.44, "key": 8 },
+        "M16": { "sharp": 33.6, "head": 29.01, "headDeep": 8.8, "key": 10 }
+      },
+      "source": "ISO 10642, read in two published tables"
+    },
+    {
+      "kind": "screw",
+      "id": "iso.4017",
+      "standard": "ISO 4017",
+      "name": "Hexagon head screw",
+      "head": "hexagon",
+      "strength": "8.8",
+      "ranges": { "M3": [6, 30], "M4": [8, 40], "M5": [10, 50], "M6": [12, 60], "M8": [16, 80], "M10": [20, 100], "M12": [25, 120], "M16": [30, 200] },
+      "rows": {
+        "M3": { "width": 5.5, "high": 2 },
+        "M4": { "width": 7, "high": 2.8 },
+        "M5": { "width": 8, "high": 3.5 },
+        "M6": { "width": 10, "high": 4 },
+        "M8": { "width": 13, "high": 5.3 },
+        "M10": { "width": 16, "high": 6.4 },
+        "M12": { "width": 18, "high": 7.5 },
+        "M16": { "width": 24, "high": 10 }
+      },
+      "source": "ISO 4017, read in two published tables"
+    },
+    {
+      "kind": "screw",
+      "id": "iso.4026",
+      "standard": "ISO 4026",
+      "name": "Set screw",
+      "head": "set",
+      "strength": "45H",
+      "ranges": { "M3": [3, 16], "M4": [4, 20], "M5": [5, 25], "M6": [6, 30], "M8": [8, 40], "M10": [10, 50], "M12": [12, 60], "M16": [16, 60] },
+      "rows": {
+        "M3": { "key": 1.5, "keyDeep": 1.2 },
+        "M4": { "key": 2, "keyDeep": 1.5 },
+        "M5": { "key": 2.5, "keyDeep": 2 },
+        "M6": { "key": 3, "keyDeep": 2 },
+        "M8": { "key": 4, "keyDeep": 3 },
+        "M10": { "key": 5, "keyDeep": 4 },
+        "M12": { "key": 6, "keyDeep": 4.8 },
+        "M16": { "key": 8, "keyDeep": 6.4 }
+      },
+      "source": "ISO 4026, read in two published tables"
+    },
+    {
+      "kind": "nut",
+      "id": "iso.4032",
+      "standard": "ISO 4032",
+      "name": "Hexagon nut",
+      "strength": "8",
+      "rows": {
+        "M3": { "width": 5.5, "high": 2.4 },
+        "M4": { "width": 7, "high": 3.2 },
+        "M5": { "width": 8, "high": 4.7 },
+        "M6": { "width": 10, "high": 5.2 },
+        "M8": { "width": 13, "high": 6.8 },
+        "M10": { "width": 16, "high": 8.4 },
+        "M12": { "width": 18, "high": 10.8 },
+        "M16": { "width": 24, "high": 14.8 }
+      },
+      "source": "ISO 4032, read in two published tables"
+    },
+    {
+      "kind": "flange_nut",
+      "id": "iso.4161",
+      "standard": "ISO 4161",
+      "name": "Hexagon nut with flange",
+      "strength": "8",
+      "rows": {
+        "M5": { "width": 8, "high": 5, "outer": 11.8, "seat": 9.8, "edge": 1 },
+        "M6": { "width": 10, "high": 6, "outer": 14.2, "seat": 12.2, "edge": 1.1 },
+        "M8": { "width": 13, "high": 8, "outer": 17.9, "seat": 15.8, "edge": 1.2 },
+        "M10": { "width": 15, "high": 10, "outer": 21.8, "seat": 19.6, "edge": 1.5 }
+      },
+      "source": "ISO 4161, the same sizes as DIN 6923, read in two published tables"
+    },
+    {
+      "kind": "washer",
+      "id": "iso.7089",
+      "standard": "ISO 7089",
+      "name": "Washer",
+      "strength": "200 HV",
+      "rows": {
+        "M3": { "bore": 3.2, "outer": 7, "high": 0.5 },
+        "M4": { "bore": 4.3, "outer": 9, "high": 0.8 },
+        "M5": { "bore": 5.3, "outer": 10, "high": 1 },
+        "M6": { "bore": 6.4, "outer": 12, "high": 1.6 },
+        "M8": { "bore": 8.4, "outer": 16, "high": 1.6 },
+        "M10": { "bore": 10.5, "outer": 20, "high": 2 },
+        "M12": { "bore": 13, "outer": 24, "high": 2.5 },
+        "M16": { "bore": 17, "outer": 30, "high": 3 }
+      },
+      "source": "ISO 7089, read in two published tables"
+    },
+    {
+      "kind": "spring_washer",
+      "id": "din.127-b",
+      "standard": "DIN 127",
+      "form": "B",
+      "name": "Spring washer",
+      "rows": {
+        "M3": { "bore": 3.1, "outer": 6.2, "high": 0.8 },
+        "M4": { "bore": 4.1, "outer": 7.6, "high": 0.9 },
+        "M5": { "bore": 5.1, "outer": 9.2, "high": 1.2 },
+        "M6": { "bore": 6.1, "outer": 11.8, "high": 1.6 },
+        "M8": { "bore": 8.1, "outer": 14.8, "high": 2 },
+        "M10": { "bore": 10.2, "outer": 18.1, "high": 2.2 },
+        "M12": { "bore": 12.2, "outer": 21.1, "high": 2.5 },
+        "M16": { "bore": 16.2, "outer": 27.4, "high": 3.5 }
+      },
+      "source": "DIN 127, form B, read in two published tables"
+    },
+    {
+      "kind": "counterbore",
+      "id": "din.974-1",
+      "standard": "DIN 974-1",
+      "rows": {
+        "M3": { "d": 6.5, "deep": 3.4 },
+        "M4": { "d": 8, "deep": 4.4 },
+        "M5": { "d": 10, "deep": 5.4 },
+        "M6": { "d": 11, "deep": 6.5 },
+        "M8": { "d": 15, "deep": 8.6 },
+        "M10": { "d": 18, "deep": 10.6 },
+        "M12": { "d": 20, "deep": 12.6 },
+        "M16": { "d": 26, "deep": 16.6 }
+      },
+      "source": "DIN 974-1, row 1, with room for a head as ISO 4762 has it"
+    },
+    {
+      "kind": "sink",
+      "id": "din.74-f",
+      "standard": "DIN 74",
+      "form": "F",
+      "angle": 90,
+      "rows": {
+        "M3": { "d": 6.94 },
+        "M4": { "d": 9.18 },
+        "M5": { "d": 11.47 },
+        "M6": { "d": 13.71 },
+        "M8": { "d": 18.25 },
+        "M10": { "d": 22.73 },
+        "M12": { "d": 27.21 },
+        "M16": { "d": 33.99 }
+      },
+      "source": "DIN 74, form F. ISO 15065 is for heads with a slot or a cross only"
+    },
+    {
+      "kind": "pin", "id": "iso.8734", "standard": "ISO 8734", "form": "A", "name": "Dowel pin", "zone": "m6",
+      "ranges": { "3": [8, 30], "4": [10, 40], "5": [12, 50], "6": [14, 60], "8": [18, 80], "10": [22, 100], "12": [26, 100] },
+      "rows": { "3": { "c": 0.5 }, "4": { "c": 0.63 }, "5": { "c": 0.8 }, "6": { "c": 1.2 }, "8": { "c": 1.6 }, "10": { "c": 2 }, "12": { "c": 2.5 } },
+      "source": "ISO 8734, hardened, read in two published tables"
+    },
+    {
+      "kind": "pull_pin", "id": "iso.8735", "standard": "ISO 8735", "form": "A", "name": "Dowel pin with pull-out thread", "zone": "m6",
+      "ranges": { "6": [16, 60], "8": [18, 80], "10": [22, 100], "12": [26, 120] },
+      "rows": {
+        "6": { "c": 2.1, "thread": "M4", "sink": 4.3, "threadDeep": 6, "drillDeep": 10 },
+        "8": { "c": 2.6, "thread": "M5", "sink": 5.3, "threadDeep": 8, "drillDeep": 12 },
+        "10": { "c": 3, "thread": "M6", "sink": 6.4, "threadDeep": 10, "drillDeep": 16 },
+        "12": { "c": 3.8, "thread": "M6", "sink": 6.4, "threadDeep": 12, "drillDeep": 20 }
+      },
+      "source": "ISO 8735, hardened, read in two published tables"
+    },
+    {
+      "kind": "locating_pin", "id": "din.6321", "standard": "DIN 6321", "form": "B and C", "name": "Locating pin", "zone": "g6", "shankZone": "n6",
+      "rows": {
+        "6": { "long": 7, "cone": 4, "shank": 4, "shankLong": 6, "land": 1 },
+        "8": { "long": 10, "cone": 6, "shank": 6, "shankLong": 9, "land": 1.6 },
+        "10": { "long": 10, "cone": 6, "shank": 6, "shankLong": 9, "land": 2.5 },
+        "12": { "long": 10, "cone": 6, "shank": 6, "shankLong": 9, "land": 2.5 }
+      },
+      "source": "DIN 6321, short forms B (round) and C (flattened), read in two published tables"
+    }
+  ]
+}

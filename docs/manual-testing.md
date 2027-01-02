@@ -179,9 +179,9 @@ How the lock works, with diagrams: [Builder lock](builder-lock.md).
 ### One window builds
 
 1. As Engineer A, open Infeed in two browser windows.
-2. Start building in the first window. The second one says "Building: you, in another
-   window", and its edit controls are off.
-3. In the second window, select **Build in this window**. Building moves without a
+2. Start building in the first window. The second one says "You are building in another
+   window.", and its edit controls are off.
+3. In the second window, select **Build here**. Building moves without a
    takeover.
 
 ### Recover from leftover files

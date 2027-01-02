@@ -1,5 +1,6 @@
 "use client";
 
+import type { OpenedWorkspace } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { useRouter } from "next/navigation";
 import { type ReactElement, type ReactNode, useEffect, useLayoutEffect, useRef, useState } from "react";
@@ -7,11 +8,14 @@ import { cn } from "cn";
 import { Button } from "@/components/ui/button";
 import { Dialog, DialogClose, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogSheet, DialogTitle, DialogTrigger } from "@/components/ui/dialog";
 
-/** How wide a dialog is: `quick` for a question or one field, `form` for a side or several fields, `path` for a side and the path of a folder, `list` for the folders of this computer. */
-const widths = { quick: "sm:max-w-[380px]", form: "sm:max-w-[460px]", path: "sm:max-w-[495px]", list: "sm:max-w-[640px]" };
+/** How wide a dialog is: `quick` for a question or one field, `form` for a side or several fields, `path` for a side and the path of a folder, `list` for the folders of this computer, `sheet` for a technical drawing, as big as the window lets it. */
+const widths = { quick: "sm:max-w-[380px]", form: "sm:max-w-[460px]", path: "sm:max-w-[495px]", list: "sm:max-w-[640px]", sheet: "sm:max-w-[min(1280px,92vw,calc((100vh-9rem)*1.4142))]" };
 
 /** Makes a function that closes the dialog and goes to `href`. */
 export type GoTo = (href: string) => () => void;
+
+/** How a dialog that makes or opens a workspace is opened, and who takes the workspace. Without `onDone` its page opens. */
+export type WorkspaceDialog = { trigger?: ReactElement; open?: boolean; onOpenChange?: (open: boolean) => void; onDone?: (workspace: OpenedWorkspace) => void };
 
 /**
  * A dialog opened by `trigger`, or by `open` when something else opens it, such as a menu item.

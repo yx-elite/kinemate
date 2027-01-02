@@ -144,7 +144,7 @@ test("opening a pasted folder puts that workspace once, at the top of the list",
   await dialog(page).getByRole("button", { name: "Open workspace" }).click();
   await expect(page).toHaveURL(new RegExp(`/workspaces/${line.id}$`));
 
-  await page.getByRole("link", { name: "Home", exact: true }).click();
+  await page.getByRole("link", { name: "Workspace", exact: true }).click();
   const cards = page.getByRole("link", { name: /^Open / });
   await expect(cards).toHaveCount(2);
   await expect(cards.first()).toHaveAccessibleName("Open Test Line");

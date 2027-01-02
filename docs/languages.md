@@ -59,8 +59,8 @@ import { t } from "@kinemate/words";
   `AGENTS.md`.
 - **A comment above a text is for the translator.** Write one when a word can mean two things.
   "Appearance" is how the app looks, and "Look" is how the machine looks.
-- **Write the whole key** in the code. Only the last piece may come from a value that TypeScript knows, such
-  as `` t(`speech.quality.${quality}`) ``. A test looks for each key to find texts nobody reads.
+- **Write the whole key** in the code. Only a piece after the first may come from a value that TypeScript knows, such
+  as `` t(`speech.quality.${quality}`) `` or `` t(`make.checks.${check}.name`) ``. A test looks for each key to find texts nobody reads.
 - **Call `t` when the screen is drawn**, inside a component or a function. At the top of a file it runs
   once and keeps the language of that moment. So a list with texts is a function:
   `const themes = () => [{ value: "light", label: t("…light") }]`. Lint fails on the others.

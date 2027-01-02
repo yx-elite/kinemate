@@ -16,7 +16,7 @@ const readLockFile = async () => JSON.parse(await readFile(lockFile(), "utf8"));
 const main = (page: Page) => page.getByRole("main");
 const chip = (page: Page) => main(page).getByRole("button", { name: /^(Building:|Viewing ·)/ });
 const startBuilding = (page: Page) => main(page).getByRole("button", { name: "Start building" });
-const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: "You can only view it." });
+const banner = (page: Page) => main(page).getByRole("status").filter({ hasText: /You can only view it\.|You are building in another window\./ });
 // Another window or computer shows a change on its next ask, a few seconds later.
 const soon = { timeout: 10_000 };
 
@@ -71,15 +71,16 @@ test("one computer, two windows: only one window builds, and building moves with
   await expect(chip(first)).toHaveAccessibleName("Building: you");
   const lock = await readLockFile();
 
-  await expect(chip(second)).toHaveAccessibleName("Building: you, in another window", soon);
-  await expect(banner(second)).toContainText("You are building in another window.");
+  // The banner says it once, and the header nothing more.
+  await expect(banner(second)).toContainText("You are building in another window.", soon);
+  await expect(chip(second)).toHaveCount(0);
   await expect(main(second).getByRole("button", { name: "Import STEP" })).toBeDisabled();
   await expect(main(second).getByRole("button", { name: "Save version" })).toBeDisabled();
 
-  await banner(second).getByRole("button", { name: "Build in this window" }).click();
+  await banner(second).getByRole("button", { name: "Build here" }).click();
   await expect(chip(second)).toHaveAccessibleName("Building: you");
   await expect(banner(second)).toBeHidden();
-  await expect(chip(first)).toHaveAccessibleName("Building: you, in another window", soon);
+  await expect(banner(first)).toContainText("You are building in another window.", soon);
   expect(await readLockFile()).toEqual(lock);
 });
 
