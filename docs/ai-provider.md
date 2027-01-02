@@ -64,7 +64,7 @@ for one of the tool box's.
 
 ## The screens
 
-**The welcome page** (`/welcome`, `apps/web/src/components/welcome/`). On first start, Home sends you
+**The welcome page** (`/welcome`, `apps/web/src/components/welcome/`). On first start, the Workspace page sends you
 here. It is one panel in the middle of the window: a film of a machine that runs on the left, and on
 the right three short steps, each with one question. The mark and the word "kinemate" play large in
 the middle first, then land on the film. A click or a key skips that, and with less motion turned on
