@@ -36,7 +36,7 @@ export function withoutShadow(renderer: WebGLRenderer, draw: () => void) {
 export const seeThrough = (material: Material) => (material.transparent && !material.alphaTest) || !material.depthWrite || material.side === BackSide;
 
 /** Something whose solids are drawn in a way of its own. With `whole` its see-through ones too. */
-type Drawn = { thing: Object3D; whole?: boolean };
+type Drawn = { thing: Object3D; whole?: boolean; /** Leaves out what it is false for. */ takes?: (piece: Mesh) => boolean };
 /** One of the guide's, with what it belongs to. */
 export type Guided = Drawn & { kind: number };
 
@@ -46,7 +46,7 @@ export function eachSolid<T extends Drawn>(things: readonly T[], camera: Perspec
     of.thing.traverseVisible((piece) => {
       if (!(piece instanceof Mesh) || !piece.layers.test(camera.layers)) return;
       const own = piece.material as Material | Material[];
-      if (Array.isArray(own) || (!of.whole && seeThrough(own))) hidden.push(piece);
+      if (Array.isArray(own) || (!of.whole && seeThrough(own)) || of.takes?.(piece) === false) hidden.push(piece);
       else visit(piece, own, of);
     });
 }
@@ -88,16 +88,16 @@ export function bareWith(scene: Scene, things: readonly Drawn[], draw: () => voi
 export function createGuide(renderer: WebGLRenderer, scene: Scene, screen: Screen) {
   /** The guide's own materials: one for each side, cut and holes a solid may have. */
   const materials = new Map<string, ShaderMaterial>();
-  const materialFor = (own: Material, kind: number) => {
+  const materialFor = (own: Material, kind: number, some: boolean) => {
     const holes = own.alphaTest > 0 ? ((own as MeshStandardMaterial).alphaMap ?? (own as MeshStandardMaterial).map) : null;
-    const name = [kind, own.side, own.polygonOffsetFactor, holes?.id, own.clippingPlanes?.length].join();
+    const name = [kind, some, own.side, own.polygonOffsetFactor, holes?.id, own.clippingPlanes?.length].join();
     let made = materials.get(name);
     if (!made) {
       made = new ShaderMaterial({
         vertexShader: GUIDE_VERTEX,
         fragmentShader: GUIDE_FRAGMENT,
         uniforms: { uKind: { value: kind }, uHoles: { value: holes } },
-        defines: holes ? { KM_HOLES: "" } : {},
+        defines: { ...(holes && { KM_HOLES: "" }), ...(some && { KM_SEEN: "" }) },
         side: own.side,
         clipping: true,
         blending: NoBlending,
@@ -115,7 +115,7 @@ export function createGuide(renderer: WebGLRenderer, scene: Scene, screen: Scree
   return {
     /** Has the shaders it draws `things` with made beside the page. */
     warm(camera: PerspectiveCamera, things: readonly Guided[]) {
-      compileAs(renderer, scene, camera, things, screen.guide, (_, own, { kind }) => materialFor(own, kind));
+      compileAs(renderer, scene, camera, things, screen.guide, (piece, own, { kind }) => materialFor(own, kind, piece.geometry.hasAttribute("seen")));
     },
     /** Draws the solids of `things`, each with its kind, as `camera` sees them. What is see-through is left out, unless the thing says `whole`. */
     draw(camera: PerspectiveCamera, things: readonly Guided[]) {
@@ -126,7 +126,7 @@ export function createGuide(renderer: WebGLRenderer, scene: Scene, screen: Scree
       const hidden: Object3D[] = [];
       eachSolid(things, camera, hidden, (piece, own, { kind }) => {
         swapped.push([piece, own]);
-        piece.material = materialFor(own, kind);
+        piece.material = materialFor(own, kind, piece.geometry.hasAttribute("seen"));
       });
       try {
         without(hidden, () => bareWith(scene, things, () => withoutShadow(renderer, () => screen.draw(scene, camera, screen.guide))));

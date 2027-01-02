@@ -58,6 +58,10 @@ export const GUIDE_VERTEX = /* glsl */ `
 varying vec3 vNormalV;
 varying vec2 vUvA;
 flat varying float vNumber;
+#ifdef KM_SEEN
+  // How much of this copy is seen: of its body, and of its lines.
+  attribute vec2 seen;
+#endif
 ${NUMBER}
 void main() {
   #include <beginnormal_vertex>
@@ -70,6 +74,9 @@ void main() {
   vNormalV = transformedNormal;
   vUvA = uv;
   vNumber = numberOf();
+  #ifdef KM_SEEN
+    if (seen.x <= 0.0) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+  #endif
 }
 `;
 
@@ -110,6 +117,10 @@ uniform float uFull;
 uniform mat4 uStraight;
 uniform vec2 uSize;
 uniform float uWide;
+uniform float uWider;
+#ifdef KM_SEEN
+  attribute vec2 seen;
+#endif
 uniform float uSpan;
 varying vec2 vOff;
 varying vec3 vMid;
@@ -119,6 +130,7 @@ flat varying float vRound;
 flat varying float vNumber;
 ${NUMBER}
 void main() {
+  float wide = uWide * uWider;
   mat4 toView = modelViewMatrix;
   #ifdef USE_INSTANCING
     toView = toView * instanceMatrix;
@@ -144,6 +156,10 @@ void main() {
   #endif
   // A thing that is taken away is shrunk to a point: it would leave a dot for each of its edges.
   bool gone = distance(a, b) < 1e-6;
+  #ifdef KM_SEEN
+    vHard *= seen.y;
+    gone = gone || seen.y <= 0.0;
+  #endif
   if (gone || back || (kmLookA.w < 0.01 && !contour) || (a.z > -uSpan && b.z > -uSpan)) { gl_Position = vec4(2.0, 2.0, 2.0, 1.0); return; }
   if (a.z > -uSpan) a = mix(b, a, (-uSpan - b.z) / (a.z - b.z));
   if (b.z > -uSpan) b = mix(a, b, (-uSpan - a.z) / (b.z - a.z));
@@ -154,7 +170,7 @@ void main() {
   vec2 way = (nb.xy - na.xy) * 0.5 * uSize;
   vLong = length(way);
   way = vLong > 1e-3 ? way / vLong : vec2(1.0, 0.0);
-  float reach = uWide * 0.5 + 0.85;
+  float reach = wide * 0.5 + 0.85;
   bool last = kmCorner > 0.5;
   #if NUM_CLIPPING_PLANES > 0
     // The strip lies flat on the screen, where places along a line that runs away from the camera are not evenly far apart: each is divided by how far away it is.
@@ -164,7 +180,7 @@ void main() {
   // An outline lies on its thing, not half beside it: the two of a thin wire become one.
   vec3 out3 = mat3(toView) * (kmLookA.xyz + kmLookB.xyz) * up;
   float turned = dot(vec2(-way.y, way.x), out3.xy);
-  float inside = contour && kmLookB.w < 0.5 ? -sign(turned) * (uWide * 0.5 - 0.3) : 0.0;
+  float inside = contour && kmLookB.w < 0.5 ? -sign(turned) * (wide * 0.5 - 0.3) : 0.0;
   vOff = vec2(last ? vLong + reach : -reach, side * reach);
   vMid = (last ? nb : na);
   vec2 at = vMid.xy + (way * (last ? reach : -reach) + vec2(-way.y, way.x) * (side * reach + inside)) * 2.0 / uSize;
@@ -196,7 +212,12 @@ uniform mat4 uFromStraight;
 uniform vec2 uGuide;
 uniform vec2 uSize;
 uniform float uWide;
+uniform float uWider;
 uniform float uStrength;
+uniform float uThere;
+// Which colour it goes into, and how much of it shows through what stands before it.
+uniform vec3 uInto;
+uniform float uThrough;
 uniform float uNear;
 uniform float uFar;
 uniform float uFlat;
@@ -211,9 +232,10 @@ void main() {
     vec3 vClipPosition = vCut.xyz / vCut.w;
   #endif
   #include <clipping_planes_fragment>
+  float broad = uWide * uWider;
   float past = max(max(-vOff.x, vOff.x - vLong), 0.0);
   // It fades over more than a pixel on each side: a slanted line shows no stairs, on a plain screen either.
-  float cover = 1.0 - smoothstep(uWide * 0.5 - 0.85, uWide * 0.5 + 0.85, length(vec2(past, vOff.y)));
+  float cover = 1.0 - smoothstep(broad * 0.5 - 0.85, broad * 0.5 + 0.85, length(vec2(past, vOff.y)));
   if (cover <= 0.0) discard;
   vec4 from = uFromStraight * vec4(vMid, 1.0);
   vec3 at = from.xyz / from.w;
@@ -223,30 +245,54 @@ void main() {
   float seen = 0.0;
   ivec2 mid = ivec2(floor((vMid.xy * 0.5 + 0.5) * uGuide));
   vec2 way = normalize(vec2(dFdx(vOff.y), dFdy(vOff.y)));
-  for (int k = 0; k < 3; k++) {
+  #ifdef KM_SOFT
+    // Its soft edge does for the pixels beside it. To look there too would leave dots of a line that lies just behind a rim.
+    const int looks = 1;
+  #else
+    const int looks = 3;
+  #endif
+  for (int k = 0; k < looks; k++) {
     ivec2 o = k == 0 ? ivec2(0) : ivec2(round(way * (k == 1 ? 1.2 : -1.2)));
     ivec2 xy = clamp(mid + o, ivec2(0), ivec2(uGuide) - 1);
     vec4 there = texelFetch(tGuide, xy, 0);
     if (k > 0 && uFlat < 0.5 && abs(there.z - vNumber) > 0.5) continue;
     if (there.w < 0.5) { seen = 1.0; break; }
     vec3 q = viewAt((vec2(xy) + 0.5) / uGuide, texelFetch(tDepth, xy, 0).r);
-    if (at.z > q.z - slack || dot(at - q, unpackNormal2(there.xy)) > -slack) { seen = 1.0; break; }
+    #ifdef KM_SOFT
+      // A line a hair behind a face is fainter there: else its pixels can't agree whether they are seen.
+      seen = max(seen, smoothstep(-3.0, -0.8, max(at.z - q.z, dot(at - q, unpackNormal2(there.xy))) / slack));
+      if (seen >= 1.0) break;
+    #else
+      if (at.z > q.z - slack || dot(at - q, unpackNormal2(there.xy)) > -slack) { seen = 1.0; break; }
+    #endif
   }
-  if (seen < 0.5) discard;
+  float shows = mix(uThrough, 1.0, seen);
+  if (shows <= 0.0) discard;
+  float thin = 1.0;
+  #ifndef KM_BARE
   // On a thing only a few pixels wide, such as a wire, its two outlines run into one: that one is fainter.
   // Looked for aslant, so that it is found where two wires cross too, and only what lies behind counts as free.
-  float wide = max(uWide * 2.0 * uGuide.x / uSize.x, 2.4);
+  float wide = max(broad * 2.0 * uGuide.x / uSize.x, 2.4);
   vec2 along = vec2(way.y, -way.x);
-  vec2 middle = (vMid.xy * 0.5 + 0.5) * uGuide;
+  // Not at the very end of it: both its sides are free at any corner that stands out.
+  float clear = min(wide * 3.0 * uSize.x / uGuide.x, vLong * 0.5);
+  vec2 inward = (clamp(vOff.x, clear, vLong - clear) - vOff.x) * normalize(vec2(dFdx(vOff.x), dFdy(vOff.x)));
+  vec2 middle = (vMid.xy * 0.5 + 0.5 + inward / uSize) * uGuide;
+  float deep = (vMid.z + dot(inward, vec2(dFdx(vMid.z), dFdy(vMid.z)))) * 0.5 + 0.5;
   float free[2] = float[2](0.0, 0.0);
   for (int k = 0; k < 6; k++) {
     if (free[k / 3] > 0.5) continue;
     ivec2 xy = clamp(ivec2(middle + (way * (k < 3 ? 1.0 : -1.0) + along * float(k % 3 - 1)) * wide), ivec2(0), ivec2(uGuide) - 1);
-    if (abs(texelFetch(tGuide, xy, 0).z - vNumber) > 0.5 && texelFetch(tDepth, xy, 0).r > vMid.z * 0.5 + 0.5) free[k / 3] = 1.0;
+    if (abs(texelFetch(tGuide, xy, 0).z - vNumber) > 0.5 && texelFetch(tDepth, xy, 0).r > deep) free[k / 3] = 1.0;
   }
-  float thin = free[0] * free[1] > 0.5 ? 0.3 : 1.0;
-  float strength = uStrength * vHard * thin * mix(1.0, 0.3, smoothstep(uNear, uFar, -at.z));
-  gl_FragColor = vec4(cover * strength, 0.0, 0.0, 1.0);
+  thin = free[0] * free[1] > 0.5 ? 0.3 : 1.0;
+  #ifdef KM_SOFT
+    // A plate has corners, and no wire has: its edges stay whole.
+    if (vRound < 0.5) thin = 1.0;
+  #endif
+  #endif
+  float strength = uStrength * uThere * shows * vHard * thin * mix(1.0, 0.3, smoothstep(uNear, uFar, -at.z));
+  gl_FragColor = vec4(uInto * cover * strength, 1.0);
 }
 `;
 
@@ -267,6 +313,54 @@ void main() {
   float lit = 0.5 + 0.5 * dot(normal, normalize(vec3(-0.35, 0.8, 0.45)));
   vec3 face = here.w < 0.5 || here.w > 2.5 ? uGround : mix(uGround, uFace, (here.w > 1.5 ? 0.35 : 1.0) * (0.45 + 0.55 * lit));
   gl_FragColor = vec4(mix(face, uLine, line), 1.0);
+}
+`;
+
+/** The lines alone, over a picture that is there already: those of a drawing, of a real part, and of a fault, each in a colour of its own. The first are fainter where they crowd, as far as `uCrowd` says. */
+export const INKED = /* glsl */ `
+uniform sampler2D tEdges;
+uniform vec3 uLine;
+uniform vec3 uCrease;
+uniform vec3 uBad;
+uniform float uCrowd;
+varying vec2 vUv;
+void main() {
+  vec3 line = texture2D(tEdges, vUv).rgb;
+  line.r *= mix(1.0, 0.55, uCrowd * smoothstep(0.2, 0.55, textureLod(tEdges, vUv, 3.5).r));
+  float all = 1.0 - (1.0 - line.r) * (1.0 - line.g) * (1.0 - line.b);
+  if (all < 0.003) discard;
+  gl_FragColor = vec4(mix(mix(uCrease * line.g, uLine, line.r), uBad, line.b) / all, all);
+}
+`;
+
+/** The faces of a part that is only planned: as `DRAWING` has them, and as much of each copy as is seen. Those that are whole hide what is behind them. */
+export const PLANNED_VERTEX = /* glsl */ `
+attribute vec2 seen;
+varying vec3 vNormalV;
+flat varying float vSeen;
+void main() {
+  #include <beginnormal_vertex>
+  #include <defaultnormal_vertex>
+  #include <begin_vertex>
+  #include <project_vertex>
+  vNormalV = transformedNormal;
+  vSeen = seen.x;
+  #ifdef KM_WHOLE
+    bool other = seen.x < 1.0;
+  #else
+    bool other = seen.x >= 1.0 || seen.x < 0.004;
+  #endif
+  if (other) gl_Position = vec4(0.0, 0.0, 2.0, 1.0);
+}
+`;
+export const PLANNED_FRAGMENT = /* glsl */ `
+uniform vec3 uFace;
+uniform vec3 uGround;
+varying vec3 vNormalV;
+flat varying float vSeen;
+void main() {
+  float lit = 0.5 + 0.5 * dot(normalize(vNormalV), normalize(vec3(-0.35, 0.8, 0.45)));
+  gl_FragColor = vec4(mix(uGround, uFace, 0.45 + 0.55 * lit), vSeen);
 }
 `;
 

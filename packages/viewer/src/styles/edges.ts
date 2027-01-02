@@ -1,4 +1,4 @@
-import { BufferAttribute, BufferGeometry, Int16BufferAttribute, Int8BufferAttribute, type InterleavedBufferAttribute, MathUtils, Uint32BufferAttribute } from "three";
+import { Box3, BufferAttribute, BufferGeometry, Int16BufferAttribute, Int8BufferAttribute, type InterleavedBufferAttribute, MathUtils, Sphere, Uint32BufferAttribute, Vector3 } from "three";
 import { placesOf } from "../far-shapes.ts";
 
 /** Two faces meet at a line when the surface turns by more than this there: the cosine of the angle between its normals. */
@@ -8,6 +8,8 @@ const FLAT = Math.cos(MathUtils.degToRad(0.6));
 
 /** A corner this close to its triangle's own direction belongs to a flat face. */
 const EVEN = Math.cos(MathUtils.degToRad(1));
+/** And its corners look the same way as each other: on a shallow cone they are all near the triangle's own, but never alike. */
+const SAME = Math.cos(MathUtils.degToRad(0.2));
 /** How strong the line is where a flat face runs into a round one, beside that of a sharp edge. */
 const SOFT = 0.65;
 
@@ -104,7 +106,7 @@ export function meetsOf(shape: BufferGeometry) {
   }
 
   const alike = (p: number, q: number) => normal.getX(p) * normal.getX(q) + normal.getY(p) * normal.getY(q) + normal.getZ(p) * normal.getZ(q);
-  /** Whether a triangle lies in a flat face: every corner looks the way it does. */
+  /** Whether a triangle lies in a flat face: every corner looks the way it does, and all the same way. */
   const flat = new Uint8Array(count);
   for (let triangle = 0; triangle < count; triangle++) {
     const at = triangle * 3;
@@ -113,7 +115,8 @@ export function meetsOf(shape: BufferGeometry) {
       const corner = index.getX(at + side);
       least = Math.min(least, normal.getX(corner) * looks[at]! + normal.getY(corner) * looks[at + 1]! + normal.getZ(corner) * looks[at + 2]!);
     }
-    flat[triangle] = least > EVEN ? 1 : 0;
+    const [p, q, r] = [index.getX(at), index.getX(at + 1), index.getX(at + 2)];
+    flat[triangle] = least > EVEN && Math.min(alike(p, q), alike(q, r), alike(r, p)) > SAME ? 1 : 0;
   }
   return {
     count: made,
@@ -174,31 +177,54 @@ export function edgesOf(shape: BufferGeometry): BufferGeometry {
   hard = sorted.map((at) => hard[at]!);
   lengths.sort().reverse();
 
-  const start = new Int16Array(kept.length * 16);
-  const end = new Int16Array(kept.length * 16);
-  const lookA = new Int8Array(kept.length * 16);
-  const lookB = new Int8Array(kept.length * 16);
-  const ends = new Uint8Array(kept.length * 4);
-  const order = new Uint32Array(kept.length * 6);
-  kept.forEach((edge, at) => {
-    const [p, q] = [from[edge]! * 3, to[edge]! * 3];
-    const [l, r] = [left[edge]! * 3, (right[edge]! < 0 ? left[edge]! : right[edge]!) * 3];
+  const strips = stripsOf(kept.length, (at, into) => {
+    const edge = kept[at]!;
+    const open = right[edge]! < 0;
+    const [p, q, l, r] = [from[edge]! * 3, to[edge]! * 3, left[edge]! * 3, (open ? left[edge]! : right[edge]!) * 3];
+    for (let axis = 0; axis < 3; axis++) {
+      into.a[axis] = packed[p + axis]!;
+      into.b[axis] = packed[q + axis]!;
+      into.lookA[axis] = looks[l + axis]!;
+      into.lookB[axis] = looks[r + axis]!;
+    }
+    into.hard = hard[at]!;
+    into.open = open;
+  });
+  strips.userData = { far, lengths };
+  if (!shape.boundingSphere) shape.computeBoundingSphere();
+  strips.boundingSphere = shape.boundingSphere;
+  return strips;
+}
+
+/** One edge: its ends as whole numbers, which way the faces on both sides look, how strong its line is, and whether it has nothing on its other side. */
+type Strip = { a: [number, number, number]; b: [number, number, number]; lookA: [number, number, number]; lookB: [number, number, number]; hard: number; open: boolean };
+/** The strips of `count` edges, each as `read` writes it. */
+function stripsOf(count: number, read: (at: number, into: Strip) => void): BufferGeometry {
+  const start = new Int16Array(count * 16);
+  const end = new Int16Array(count * 16);
+  const lookA = new Int8Array(count * 16);
+  const lookB = new Int8Array(count * 16);
+  const ends = new Uint8Array(count * 4);
+  const order = new Uint32Array(count * 6);
+  const one: Strip = { a: [0, 0, 0], b: [0, 0, 0], lookA: [0, 0, 0], lookB: [0, 0, 0], hard: 1, open: true };
+  for (let at = 0; at < count; at++) {
+    read(at, one);
     for (let corner = 0; corner < 4; corner++) {
       const into = (at * 4 + corner) * 4;
       for (let axis = 0; axis < 3; axis++) {
-        start[into + axis] = packed[p + axis]!;
-        end[into + axis] = packed[q + axis]!;
-        lookA[into + axis] = Math.round(looks[l + axis]! * 127);
-        lookB[into + axis] = Math.round(looks[r + axis]! * 127);
+        start[into + axis] = one.a[axis]!;
+        end[into + axis] = one.b[axis]!;
+        lookA[into + axis] = Math.round(one.lookA[axis]! * 127);
+        lookB[into + axis] = Math.round(one.lookB[axis]! * 127);
       }
       ends[at * 4 + corner] = corner < 2 ? 0 : 1;
       end[into + 3] = corner % 2 === 0 ? -32767 : 32767;
       // An edge with nothing on its other side is seen from both.
-      lookA[into + 3] = Math.round(hard[at]! * 127);
-      lookB[into + 3] = right[edge]! < 0 ? 127 : 0;
+      lookA[into + 3] = Math.round(one.hard * 127);
+      lookB[into + 3] = one.open ? 127 : 0;
     }
     order.set([0, 1, 2, 2, 1, 3].map((corner) => at * 4 + corner), at * 6);
-  });
+  }
   const strips = new BufferGeometry();
   strips.setAttribute("position", new Int16BufferAttribute(start, 4, true));
   strips.setAttribute("kmEnd", new Int16BufferAttribute(end, 4, true));
@@ -206,8 +232,28 @@ export function edgesOf(shape: BufferGeometry): BufferGeometry {
   strips.setAttribute("kmLookB", new Int8BufferAttribute(lookB, 4, true));
   strips.setAttribute("kmCorner", new BufferAttribute(ends, 1));
   strips.setIndex(new Uint32BufferAttribute(order, 1));
-  strips.userData = { far, lengths };
-  if (!shape.boundingSphere) shape.computeBoundingSphere();
-  strips.boundingSphere = shape.boundingSphere;
+  return strips;
+}
+
+/** Lines that are known already, such as those of a drawing, as the same strips: `ends` are pairs of end points, 6 numbers each. */
+export function linesOf(ends: Float32Array): BufferGeometry {
+  const count = Math.floor(ends.length / 6);
+  const long = Float32Array.from({ length: count }, (_, at) => Math.hypot(ends[at * 6]! - ends[at * 6 + 3]!, ends[at * 6 + 1]! - ends[at * 6 + 4]!, ends[at * 6 + 2]! - ends[at * 6 + 5]!));
+  const sorted = Uint32Array.from(long, (_, at) => at).sort((a, b) => long[b]! - long[a]!);
+  let far = 1e-9;
+  const box = new Box3();
+  const corner = new Vector3();
+  for (let at = 0; at < count * 6; at += 3) {
+    far = Math.max(far, Math.abs(ends[at]!), Math.abs(ends[at + 1]!), Math.abs(ends[at + 2]!));
+    box.expandByPoint(corner.fromArray(ends, at));
+  }
+  const strips = stripsOf(count, (at, { a, b }) => {
+    for (let axis = 0; axis < 3; axis++) {
+      a[axis] = Math.round((ends[sorted[at]! * 6 + axis]! / far) * 32767);
+      b[axis] = Math.round((ends[sorted[at]! * 6 + 3 + axis]! / far) * 32767);
+    }
+  });
+  strips.userData = { far, lengths: Float32Array.from(sorted, (at) => long[at]!) };
+  strips.boundingSphere = box.getBoundingSphere(new Sphere());
   return strips;
 }
