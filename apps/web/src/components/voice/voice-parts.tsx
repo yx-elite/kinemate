@@ -75,12 +75,12 @@ export function SpokenField({ ref, voice, text, lines, shut = false, placeholder
 }
 
 /** The microphone button under the words, while voice input is on, and its note that says to pick a speech model first. */
-export function MicButton({ voice, className }: { voice: Voice; className?: string }) {
+export function MicButton({ voice, disabled = false, className }: { voice: Voice; disabled?: boolean; className?: string }) {
   const button = useRef<HTMLButtonElement>(null);
   if (!voice.on) return null;
   return (
     <>
-      <Tool label={t("chat.voice.speak")} shortcut="talk" render={<Button ref={button} type="button" variant="quiet" size="icon-sm" disabled={voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick} className={className} />}>
+      <Tool label={t("chat.voice.speak")} shortcut="talk" render={<Button ref={button} type="button" variant="quiet" size="icon-sm" disabled={disabled || voice.writing} onPointerDown={voice.onPointerDown} onClick={voice.onClick} className={className} />}>
         <Mic size={16} />
       </Tool>
       <Popover open={voice.note} onOpenChange={(open) => !open && voice.closeNote()}>

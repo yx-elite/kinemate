@@ -12,7 +12,7 @@ import { Dialog, DialogClose, DialogOverlay, DialogPortal } from "@/components/u
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { usePhone } from "@/hooks/use-phone";
 import { useResizeEdge } from "@/hooks/use-resize-edge";
-import { workspaceHref } from "@/lib/hrefs";
+import { designHref, workspaceHref } from "@/lib/hrefs";
 import { remember } from "@/lib/page-cookies";
 import { SIDE_WIDTH } from "@/lib/side-width";
 import { FoldContext, SIDE_SHUT, useFold } from "./app-shell";
@@ -30,7 +30,7 @@ let shownBefore: boolean | null = null;
  * on the stage: it lies over the page instead of pushing it aside, so the 3D model never moves. A reload shows it as you
  * left it, with no motion. On a `menu` page, such as the settings, its list is the way from page to page, so it always comes open.
  */
-export function FrameShell({ panel, title, current, you, stage, menu = false, children }: { panel: ReactNode; title: string; current: SideWorkspace | null; you: You; stage?: { panelOpen: boolean }; menu?: boolean; children: ReactNode }) {
+export function FrameShell({ panel, title, current, you, designs, stage, menu = false, children }: { panel: ReactNode; title: string; current: SideWorkspace | null; you: You; designs: boolean; stage?: { panelOpen: boolean }; menu?: boolean; children: ReactNode }) {
   const fold = useFold();
   const { width, setWidth, resetWidth } = fold;
   const [before] = useState(shownBefore);
@@ -112,7 +112,7 @@ export function FrameShell({ panel, title, current, you, stage, menu = false, ch
       <FoldContext value={state}>
         {/* In the desktop app the window's top row stands above the frame, and the frame starts right under it. */}
         <div ref={frameScope} data-frame="" className={cn("grid h-[calc(100dvh-var(--desktop-row,0px))] grid-cols-[auto_minmax(0,1fr)] py-2.5 pr-2.5 desktop:pt-0 max-md:grid-cols-1 max-md:grid-rows-[auto_minmax(0,1fr)] max-md:p-0", dragging && "select-none")}>
-          <Sidebar ref={side} current={current} you={you} panel={panel} over={onStage} within={pathname !== "/" && pathname !== "/library" && pathname !== (current && workspaceHref(current.id))} />
+          <Sidebar ref={side} current={current} you={you} designs={designs} panel={panel} over={onStage} within={pathname !== "/" && pathname !== "/library" && pathname !== designHref() && pathname !== (current && workspaceHref(current.id))} />
           <div className="shell-frame relative z-10 flex min-h-0 min-w-0">
             {!folded && !onStage && <div {...edge} className="pull-edge focus-ring absolute inset-y-4 -left-1.5 z-20 w-3 max-md:hidden" />}
             <div data-shell="" className="shell relative flex min-h-0 min-w-0 flex-1 overflow-hidden">

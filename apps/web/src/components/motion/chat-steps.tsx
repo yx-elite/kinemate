@@ -3,7 +3,7 @@
 import { ALLOW_OR_DENY, allowOrDeny, type MotionFile, type ProposalListed } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Box, Brain, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, RotateCcw, Search, ScanSearch, SlidersHorizontal, Undo2, X } from "lucide-react";
+import { Box, Brain, Check, Clapperboard, CornerUpLeft, Eye, Globe, HandHelping, Hand, type LucideIcon, Pencil, PencilRuler, RotateCcw, Search, ScanSearch, SlidersHorizontal, Undo2, X } from "lucide-react";
 import { motion, useReducedMotion } from "motion/react";
 import { type KeyboardEvent, type ReactNode, useEffect, useState } from "react";
 import { toast } from "sonner";
@@ -89,9 +89,10 @@ export function WorkingMark({ className }: { className?: string }) {
   );
 }
 
-/** Seconds since this showed, ticking every tenth of a second. */
-function useTicking() {
-  const [started] = useState(Date.now);
+/** Seconds since `from`, in milliseconds since 1970, or since this showed, ticking every tenth of a second. */
+function useTicking(from?: number) {
+  const [shown] = useState(Date.now);
+  const started = from ?? shown;
   const [now, setNow] = useState(started);
   useEffect(() => {
     const timer = setInterval(() => setNow(Date.now()), 100);
@@ -259,8 +260,8 @@ function YourMessage({ item, at, onEdit, rewind, edits, id }: { item: Extract<Ch
 }
 
 /** Kinora thinks between two steps: a light sweeps across the word, and the seconds count up. */
-export function Thinking({ words }: { words: string }) {
-  const seconds = useTicking();
+export function Thinking({ words, from }: { words: string; /** When it began, in ms. Left out, it counts from when it showed. */ from?: number }) {
+  const seconds = Math.max(0, useTicking(from));
   return (
     <div className="flex h-7 items-center gap-2 px-1.5 text-(length:--fs-name) text-muted-foreground">
       {/* A pixel up: the middle of the letters is higher than the middle of their line. */}
@@ -286,6 +287,7 @@ const TOOL_ICONS: Record<string, LucideIcon> = {
   hide_in_tour: Clapperboard,
   add_shot: Clapperboard,
   remove_shot: Clapperboard,
+  working_on: PencilRuler,
   web_search: Globe,
   web_fetch: Globe,
 };
@@ -390,7 +392,7 @@ export function ChatSteps({ items, live, onAnswer, onPermit, focus, onTool, prop
               </li>
             );
           case "tool":
-            return <ToolRow key={item.key} tool={item} focused={focus === item.key} onTool={onTool} />;
+            return <ToolRow key={item.key} tool={item} since={item.at === undefined ? undefined : sentAt(item)} focused={focus === item.key} onTool={onTool} />;
           case "question": {
             // Questions asked together are one card, where the first of them stands: you answer them in a row.
             const together = live ? setOf(item, items) : [];
@@ -464,7 +466,7 @@ const TOOL_ROW = "relative flex h-7 min-w-0 flex-1 items-center gap-2 overflow-h
  * Kinemate's check sent back is no fault of yours or the app's: Kinora reads why and corrects it, so the
  * row stays calm, and the check's words, written for Kinora, wait behind Why.
  */
-function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTool: (tool: Tool) => void }) {
+function ToolRow({ tool, since, focused, onTool }: { tool: Tool; /** When it began, in ms since 1970, where the chat keeps its times. */ since?: number; focused: boolean; onTool: (tool: Tool) => void }) {
   const running = tool.state === "running";
   const failed = tool.state === "failed";
   const sentBack = tool.state === "sent-back";
@@ -475,7 +477,7 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
       <ToolIcon use={tool} />
       <span className="relative truncate">{tool.words}</span>
       <span className={cn("relative ml-auto flex shrink-0 items-center gap-1.5 pl-2 text-xs tabular-nums", failed ? "text-bad" : "text-muted-foreground")}>
-        {running ? <RunningFor /> : tool.seconds !== undefined && secondsText(tool.seconds)}
+        {running ? <RunningFor from={since} /> : tool.seconds !== undefined && secondsText(tool.seconds)}
         {!running && (failed ? <X size={13} aria-label={t("chat.tool.failed")} /> : !sentBack && <Check size={13} aria-label={t("chat.tool.done")} />)}
         {sentBack && <CornerUpLeft size={13} aria-hidden />}
       </span>
@@ -513,8 +515,8 @@ function ToolRow({ tool, focused, onTool }: { tool: Tool; focused: boolean; onTo
   );
 }
 
-function RunningFor() {
-  return <>{secondsText(useTicking())}</>;
+function RunningFor({ from }: { from?: number }) {
+  return <>{secondsText(Math.max(0, useTicking(from)))}</>;
 }
 
 /** The slow fill behind a tool use that runs: most of the way in the first seconds, then it waits for the end. */

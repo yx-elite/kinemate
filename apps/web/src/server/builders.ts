@@ -48,6 +48,7 @@ import {
 } from "@kinemate/workspace";
 import { say } from "@kinemate/words";
 import { helperRuns, type Runs } from "./ai-runs";
+import { designTalks } from "./design-talks";
 import { helperJobs, type Jobs } from "./jobs";
 import { type ModuleRef, moduleKey } from "@/server/module-ref";
 
@@ -56,6 +57,9 @@ import { type ModuleRef, moduleKey } from "@/server/module-ref";
  * uploads still running when building ends, and `importing` counts them.
  */
 type Building = { held: HeldLock; heartbeat: Heartbeat; window: string; imports: AbortController; importing: number };
+
+/** How long building waits for a design to save its last work before it ends, in ms. */
+const DESIGN_ENDS_MS = 3_000;
 
 /** Only the window that builds a module can change it. Nothing was written. */
 export class NotBuildingError extends KinemateError {
@@ -85,6 +89,7 @@ export function createBuilders({
   you,
   jobs = helperJobs(),
   runs = helperRuns(),
+  designs = designTalks,
   entries = new Map(),
   ...options
 }: {
@@ -93,6 +98,7 @@ export function createBuilders({
   you?: Person;
   jobs?: Pick<Jobs, "busy" | "start" | "cancel" | "cancelModule" | "forgetModule">;
   runs?: Pick<Runs, "running" | "stopModule" | "forgetModule">;
+  designs?: Pick<typeof designTalks, "running" | "stopModule" | "forgetModule">;
   entries?: Map<string, Entry>;
 } = {}) {
   /** Who a new lock names, read at each take, so a changed profile shows from the next build. Tests pass `you`. */
@@ -151,9 +157,11 @@ export function createBuilders({
     const { building } = entry;
     entry.building = undefined;
     building?.imports.abort();
-    // Only the builder processes and runs the AI, so its jobs and its run stop with it.
+    // Only the builder processes and runs the AI, so its jobs, its run and its design stop with it.
     if (building) {
       runs.stopModule(building.held, yours);
+      // Its last work is saved while the lock is still held. What takes longer is refused once it writes.
+      await Promise.race([designs.stopModule(building.held), sleep(DESIGN_ENDS_MS, undefined, { ref: false })]);
       await jobs.cancelModule(building.held);
     }
     await building?.heartbeat.stop();
@@ -165,7 +173,7 @@ export function createBuilders({
    * The modules are gone, so what can't be forgotten must not say they aren't.
    */
   async function forgetModules(modules: ModuleRef[], workspaceId: string): Promise<void> {
-    const forgotten = await Promise.allSettled(modules.flatMap((module) => [jobs.forgetModule(module), runs.forgetModule(module, workspaceId)]));
+    const forgotten = await Promise.allSettled(modules.flatMap((module) => [jobs.forgetModule(module), runs.forgetModule(module, workspaceId), designs.forgetModule(module)]));
     for (const each of forgotten) if (each.status === "rejected") console.error("Kinemate couldn't forget a deleted module:", each.reason);
   }
 
@@ -488,7 +496,7 @@ export function createBuilders({
         const mine = found.flatMap(({ building }) => building ?? []);
         // Someone may have started while this waited for the queues.
         for (const entry of found) if (someoneMayBuild(await check(entry))) return false;
-        if (mine.length > 0 && (jobs.busy() || moduleIds.some(({ id }) => runs.running({ root, moduleId: id })) || mine.some(({ importing }) => importing > 0))) return false;
+        if (mine.length > 0 && (jobs.busy() || moduleIds.some(({ id }) => runs.running({ root, moduleId: id }) || designs.running({ root, moduleId: id })) || mine.some(({ importing }) => importing > 0))) return false;
         await Promise.all(mine.map(({ heartbeat }) => heartbeat.stop()));
         let now = root;
         try {
@@ -503,6 +511,8 @@ export function createBuilders({
             }
             if (now === root) continue;
             const moduleId = moduleIds[index].id;
+            // It knows the old place. The next page opens it in the new one.
+            await designs.stopModule({ root, moduleId });
             entries.delete(moduleKey({ root, moduleId }));
             if (!building) continue;
             // The same entry goes on, so what waits in its queue still comes before anything asked for by the new place. A watch looks at one folder, so it gets a new one.
@@ -562,7 +572,7 @@ export function helperBuilders(): Builders {
  */
 export function freeLocksOnQuit(): void {
   // Workers and the AI runs stop first, so none writes into a module after its lock is free.
-  const stopWork = () => Promise.all([helperJobs().stopAll(), helperRuns().stopAll()]);
+  const stopWork = () => Promise.all([helperJobs().stopAll(), helperRuns().stopAll(), designTalks.stopAll()]);
   const freed = () => Promise.race([stopWork().then(() => helperBuilders().releaseAll()), sleep(QUIT_WAIT)]);
   for (const signal of ["SIGINT", "SIGTERM"] as const) {
     process.once(signal, () => {

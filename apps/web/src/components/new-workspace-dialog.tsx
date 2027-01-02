@@ -3,8 +3,8 @@
 import { NAME_MAX, OpenedWorkspace, workspaceNameProblem } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { type ReactElement, useState } from "react";
-import { AppDialog, FormFooter, type GoTo, SplitSheet } from "@/components/app-dialog";
+import { useState } from "react";
+import { AppDialog, FormFooter, SplitSheet, type WorkspaceDialog } from "@/components/app-dialog";
 import { FolderBrowser } from "@/components/folder-browser";
 import { FolderPicture } from "@/components/home/folder-picture";
 import { NameField } from "@/components/name-field";
@@ -17,17 +17,18 @@ import { useParentFolder } from "@/hooks/use-parent-folder";
 import { api } from "@/lib/api";
 import { workspaceHref } from "@/lib/hrefs";
 
-export function NewWorkspaceDialog({ trigger }: { trigger: ReactElement }) {
+/** Makes a workspace and goes to it, or gives it to `onDone`. */
+export function NewWorkspaceDialog({ trigger, open, onOpenChange, onDone }: WorkspaceDialog) {
   const [browsing, setBrowsing] = useState(false);
   return (
-    <AppDialog trigger={trigger} size={browsing ? "list" : "path"} onOpenChange={(open) => open && setBrowsing(false)}>
-      {(_, goTo) => <NewWorkspaceForm goTo={goTo} browsing={browsing} setBrowsing={setBrowsing} />}
+    <AppDialog trigger={trigger} size={browsing ? "list" : "path"} open={open} onOpenChange={(next) => (next && setBrowsing(false), onOpenChange?.(next))}>
+      {(close, goTo) => <NewWorkspaceForm onMade={(workspace) => (onDone ? () => (close(), onDone(workspace)) : goTo(workspaceHref(workspace.id)))} browsing={browsing} setBrowsing={setBrowsing} />}
     </AppDialog>
   );
 }
 
 /** The name of a new workspace, on its folder as you type it, and where that folder goes. Change turns the dialog to the folders of this computer. */
-function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsing: boolean; setBrowsing: (browsing: boolean) => void }) {
+function NewWorkspaceForm({ onMade, browsing, setBrowsing }: { onMade: (workspace: OpenedWorkspace) => () => void; browsing: boolean; setBrowsing: (browsing: boolean) => void }) {
   const [name, setName] = useState("");
   const [parent, setParent] = useParentFolder();
   const action = useAction();
@@ -56,7 +57,7 @@ function NewWorkspaceForm({ goTo, browsing, setBrowsing }: { goTo: GoTo; browsin
                 event.preventDefault();
                 action.run(async () => {
                   const workspace = await api.post("workspaces", OpenedWorkspace, { parent, name });
-                  return goTo(workspaceHref(workspace.id));
+                  return onMade(workspace);
                 });
               }}
             >

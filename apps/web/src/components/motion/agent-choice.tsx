@@ -3,8 +3,8 @@
 import { type AiModel, DEFAULT_RUN_CHOICE, RunEffort, RunModel } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
-import { Check, ChevronDown, Shield, ShieldCheck } from "lucide-react";
-import { useState } from "react";
+import { Check, ChevronDown, type LucideIcon, Shield, ShieldCheck } from "lucide-react";
+import { type ReactNode, useState } from "react";
 import { infoOf, modelFor } from "@/components/provider/providers";
 import { useModelList, useModels } from "@/components/provider/use-providers";
 import { ProviderMark } from "@/components/provider-mark";
@@ -65,6 +65,8 @@ function effortFor(effort: RunEffort, model: AiModel | undefined): RunEffort {
   return below.find((option) => takes.includes(option)) ?? takes[0];
 }
 
+/** What a run with several steps of its own does when you pick no effort. `now`: nothing is picked. */
+type AutoEffort = { now: boolean; about: string; onAuto: () => void };
 type MenuProps = { choice: AgentChoice; onChoice: (change: Partial<AgentChoice>) => void; onOpenChange?: (open: boolean) => void };
 
 /**
@@ -73,7 +75,7 @@ type MenuProps = { choice: AgentChoice; onChoice: (change: Partial<AgentChoice>)
  * search finds a model by its name, and pointing at one says what it is for. The effort is a slider over the efforts the model takes, its slats brighter and livelier the
  * more effort. More effort and a bigger model find more, and cost more.
  */
-export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
+export function ChoiceMenu({ choice, onChoice, onOpenChange, auto, whole }: MenuProps & { auto?: AutoEffort; /** Its words are never cut: what stands beside it makes room. */ whole?: boolean }) {
   const { provider } = useSavedChoices();
   const { models, asked } = useModelList(provider);
   // Until an AI is chosen, the models are Claude's.
@@ -88,6 +90,7 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
   const found = words ? models.filter((model) => model.name.toLowerCase().includes(words)) : models;
   const efforts = effortsOf(current);
   const at = Math.max(0, efforts.indexOf(choice.effort));
+  const shownEffort = auto?.now ? t("chat.model.autoEffort") : effortName(choice.effort);
   return (
     <Popover
       onOpenChange={(open) => {
@@ -96,13 +99,13 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
       }}
     >
       <PopoverTrigger
-        render={<Button type="button" variant="quiet" size="sm" className="min-w-0 shrink gap-1.5 px-1.5 font-normal text-muted-foreground" aria-label={t("chat.model.chosen", { model: name, effort: effortName(choice.effort) })} />}
+        render={<Button type="button" variant="quiet" size="sm" className={cn("gap-1.5 px-1.5 font-normal text-muted-foreground", !whole && "min-w-0 shrink")} aria-label={t("chat.model.chosen", { model: name, effort: shownEffort })} />}
       >
         <ProviderMark kind={mark} />
         {/* With too little room, only the model's name is cut. */}
         <span className="flex min-w-0 whitespace-pre">
           <span className="truncate">{name}</span>
-          <span className="shrink-0"> · {effortName(choice.effort)}</span>
+          <span className="shrink-0"> · {shownEffort}</span>
         </span>
         <ChevronDown size={12} className="-ml-0.5 shrink-0" />
       </PopoverTrigger>
@@ -142,8 +145,18 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
         <div className="flex flex-col gap-2 border-t px-2 pt-2.5 pb-3">
           <div className="flex items-center px-2 text-[13px]">
             {t("chat.model.effort")}
-            <span className="ml-auto text-muted-foreground">{effortName(choice.effort)}</span>
+            <span className="ml-auto text-muted-foreground">{shownEffort}</span>
           </div>
+          {auto && (
+            <div className="flex items-center gap-2 px-2 text-xs text-muted-foreground">
+              <span className="flex-1">{auto.about}</span>
+              {!auto.now && (
+                <Button type="button" variant="link" size="sm" className="-mr-2.5 h-4 text-xs" onClick={auto.onAuto}>
+                  {t("chat.model.autoEffort")}
+                </Button>
+              )}
+            </div>
+          )}
           <Slider
             label={t("chat.model.effort")}
             min={0}
@@ -162,32 +175,54 @@ export function ChoiceMenu({ choice, onChoice, onOpenChange }: MenuProps) {
 }
 
 /** Whether the next run asks first, with its icon. */
-const ASKING = { no: Shield, yes: ShieldCheck } as const;
+export const ASKING = { no: Shield, yes: ShieldCheck } as const;
+
+/** A quiet button of a box you write in, with its icon and words, and the small menu that rises from it. */
+export function BoxMenu({ icon: Icon, shown, bare, label, className, menuClassName = "w-72", disabled, onOpenChange, children }: { icon: LucideIcon; shown: string; /** Its icon alone. Left out, a slim box decides. */ bare?: boolean; label: string; className?: string; menuClassName?: string; disabled?: boolean; onOpenChange?: (open: boolean) => void; children: ReactNode }) {
+  return (
+    <DropdownMenu onOpenChange={onOpenChange}>
+      <DropdownMenuTrigger render={<Button type="button" variant="quiet" size="sm" className={cn("shrink-0 gap-1.5 px-1.5 font-normal text-muted-foreground", className)} disabled={disabled} aria-label={label} data-says={label} />}>
+        <Icon size={14} />
+        {/* In a slim box its words make room for the model's name; its icon and its tooltip still say it. */}
+        <span className={cn("truncate", bare === undefined ? "@max-[20rem]/box:sr-only" : bare && "sr-only")}>{shown}</span>
+        <ChevronDown size={12} className={cn("-ml-0.5", bare === undefined ? "@max-[20rem]/box:hidden" : bare && "hidden")} />
+      </DropdownMenuTrigger>
+      <DropdownMenuContent side="top" align="start" sideOffset={8} className={menuClassName}>
+        {children}
+      </DropdownMenuContent>
+    </DropdownMenu>
+  );
+}
+
+/** The title over the rows of such a menu. */
+export const BoxMenuTitle = ({ children }: { children: string }) => <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">{children}</p>;
+
+/** The ways to go on in such a menu, one of which is chosen, each with a line that says what it does or where it is. */
+export function Ways<V extends string>({ title, value, ways, onChoose }: { title: string; value: V; ways: readonly { value: V; label: string; about: string }[]; onChoose: (value: V) => void }) {
+  return (
+    <>
+      <BoxMenuTitle>{title}</BoxMenuTitle>
+      <DropdownMenuRadioGroup aria-label={title} value={value} onValueChange={(next) => onChoose(next as V)}>
+        {ways.map((way) => (
+          <DropdownMenuCheckItem key={way.value} value={way.value} className="h-auto py-1.5">
+            <span className="flex min-w-0 flex-1 flex-col">
+              <span className="truncate">{way.label}</span>
+              <span className="text-xs text-muted-foreground">{way.about}</span>
+            </span>
+          </DropdownMenuCheckItem>
+        ))}
+      </DropdownMenuRadioGroup>
+    </>
+  );
+}
 
 /** Whether the next run asks you before each tool use, in the bar beside the model. */
 export function AskMenu({ choice, onChoice, onOpenChange }: MenuProps) {
   const now = choice.ask ? "yes" : "no";
-  const Icon = ASKING[now];
+  const ways = (["no", "yes"] as const).map((value) => ({ value, label: t(`chat.tools.choices.${value}`), about: t(`chat.tools.about.${value}`) }));
   return (
-    <DropdownMenu onOpenChange={onOpenChange}>
-      <DropdownMenuTrigger render={<Button type="button" variant="quiet" size="sm" className="shrink-0 gap-1.5 px-1.5 font-normal text-muted-foreground" aria-label={t("chat.tools.now", { choice: t(`chat.tools.choices.${now}`) })} />}>
-        <Icon size={14} />
-        {t(`chat.tools.choices.${now}`)}
-        <ChevronDown size={12} className="-ml-0.5" />
-      </DropdownMenuTrigger>
-      <DropdownMenuContent side="top" align="start" sideOffset={8} className="w-72">
-        <p className="px-2 pt-1 pb-1 text-xs text-muted-foreground">{t("chat.tools.name")}</p>
-        <DropdownMenuRadioGroup aria-label={t("chat.tools.name")} value={now} onValueChange={(value) => onChoice({ ask: value === "yes" })}>
-          {(["no", "yes"] as const).map((value) => (
-            <DropdownMenuCheckItem key={value} value={value} className="h-auto py-1.5">
-              <span className="flex min-w-0 flex-1 flex-col">
-                <span>{t(`chat.tools.choices.${value}`)}</span>
-                <span className="text-xs text-muted-foreground">{t(`chat.tools.about.${value}`)}</span>
-              </span>
-            </DropdownMenuCheckItem>
-          ))}
-        </DropdownMenuRadioGroup>
-      </DropdownMenuContent>
-    </DropdownMenu>
+    <BoxMenu icon={ASKING[now]} shown={t(`chat.tools.choices.${now}`)} label={t("chat.tools.now", { choice: t(`chat.tools.choices.${now}`) })} onOpenChange={onOpenChange}>
+      <Ways title={t("chat.tools.name")} value={now} ways={ways} onChoose={(value) => onChoice({ ask: value === "yes" })} />
+    </BoxMenu>
   );
 }

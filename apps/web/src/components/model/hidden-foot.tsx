@@ -37,7 +37,7 @@ export function FootLine({ icon, sub = false, children, buttons }: { icon?: Reac
  * and someone who only watches has no Show all.
  * Nothing hidden and no fasteners: no foot. It stays while the list scrolls, so it has a line on top.
  */
-export function HiddenFoot({ hiding, fasteners, canEdit, hintsRest, onlyWords, onSelect }: { hiding: ShownHiding; fasteners: Fasteners; canEdit: boolean; /** Whether the key of Show only ends it now. */ hintsRest: boolean; /** What stands for the parts that show alone: a name, or how many. */ onlyWords: string; onSelect: (path: string) => void }) {
+export function HiddenFoot({ hiding, fasteners, canEdit, hintsRest, onlyWords, onSelect }: { hiding: ShownHiding; fasteners: Pick<Fasteners, "paths" | "check" | "mark">; canEdit: boolean; /** Whether the key of Show only ends it now. */ hintsRest: boolean; /** What stands for the parts that show alone: a name, or how many. */ onlyWords: string; onSelect: (path: string) => void }) {
   const foot = useRef<HTMLDivElement>(null);
   const check = canEdit ? fasteners.check : [];
   const hasFasteners = fasteners.paths.length > 0;

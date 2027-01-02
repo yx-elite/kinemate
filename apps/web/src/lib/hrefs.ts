@@ -5,7 +5,7 @@ export const workspaceHref = (id: string) => `/workspaces/${id}`;
 export const moduleHref = (workspaceId: string, moduleId: string) => `${workspaceHref(workspaceId)}/modules/${encodeURIComponent(moduleId)}`;
 
 /** The helper route for one module, for `api`, such as "workspaces/<id>/modules/infeed/lock". */
-export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "look" | "placement" | "motion" | "cycles" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/looked" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb" | "compare" | "update" | "update/preview" | "update/ask"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
+export const moduleApi = (workspaceId: string, moduleId: string, route: "lock" | "changed" | "make" | `make/${string}` | "change" | `change/${string}` | "look" | "placement" | "motion" | "cycles" | "revisions" | "versions" | "jobs" | "proposals" | "share" | "share/preview" | "share/size" | "share/page" | "share/video" | "ai/looked" | "ai/runs" | "ai/runs/current" | `ai/runs/${string}` | "ai/chats" | `ai/chats/${string}` | `versions/${string}` | "history" | `revisions/${string}/${"tree" | "model" | "fasteners" | "model/model.glb" | "model/model-far.glb" | "compare" | "update" | "update/preview" | "update/ask"}`) => `${moduleHref(workspaceId, moduleId).slice(1)}/${route}`;
 /** The Model page, which shows the revision the module is on, or `revision` when you name one. */
 export const modelHref = (workspaceId: string, moduleId: string, revision?: string) => `${moduleHref(workspaceId, moduleId)}/model${revision ? `?revision=${revision}` : ""}`;
 /** The Look page: the same stage as the Model page, with the look settings beside it, of `revision` when you name one. */
@@ -17,6 +17,12 @@ export const compareFilesHref = (workspaceId: string, moduleId: string, one: str
   const [from, to] = [one, other].sort((a, b) => a.localeCompare(b, undefined, { numeric: true })) as [string, string];
   return compareHref(workspaceId, moduleId, { from, to });
 };
+/** A new design, before its module: Kinora makes the machine from words. Without a workspace it goes to the one used last. */
+export const designHref = (workspaceId?: string, name = "") => `/design${workspaceId ? `?${new URLSearchParams({ in: workspaceId, ...(name && { name }) })}` : ""}`;
+/** The Make page: Kinora makes the machine from words. */
+export const makeHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/make`;
+/** The Change page: Kinora changes the machine of this module to fit something new. */
+export const changeHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/change`;
 /** The Versions page: every saved version of the module, to view or to bring back. */
 export const versionsHref = (workspaceId: string, moduleId: string) => `${moduleHref(workspaceId, moduleId)}/versions`;
 /** What the 3D stage shows in place of the module as it is now: a saved version, or one of its STEP files. Empty for the module as it is now. */

@@ -12,6 +12,7 @@
   --btn-padding-x: 12px;
   --btn-gap: 4px;
   --btn-icon: 14px;
+  --btn-rim: 1px;  /* the crisp outer edge of the main button */
   /* The height every control of a page shares: buttons, inputs and tab groups. */
   --control: var(--btn-height);
 }
@@ -118,12 +119,15 @@
   background: var(--btn-accent);
   color: var(--btn-on-accent);
   box-shadow:
-    0 0 0 1px var(--btn-accent),  /* crisp outer edge */
+    0 0 0 var(--btn-rim) var(--btn-accent),  /* crisp outer edge */
     0 4px 4px -3px rgb(from var(--btn-accent) r g b / 0.40),  /* tight colored shadow */
     0 2px 4px 0 rgb(from var(--btn-accent) r g b / 0.12),  /* soft colored shadow */
     inset 0 -2px 3px 0 rgba(0, 0, 0, 0.08);  /* darker bottom lip */
   transition: background-color 120ms var(--btn-ease), opacity 120ms var(--btn-ease);
 }
+
+/* On a stage the light ring of the other buttons is the colour of the ground. A dark one would make the main button look 2px higher than they are. */
+.stage-floor { --btn-rim: 0px; }
 
 /* 1px inner stroke: white at the top, fading out towards the bottom */
 .btn-primary::before {

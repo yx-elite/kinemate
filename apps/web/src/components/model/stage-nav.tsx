@@ -9,6 +9,7 @@ import { useIconHover } from "@/components/animated-icon";
 import type { AnimatedIcon } from "@/components/still-icon";
 import { useFold } from "@/components/app-shell/app-shell";
 import { MODULE_PAGES, type ModulePage } from "@/components/app-shell/nav";
+import { MakeLink } from "@/components/make/make-link";
 import { ArrowLeftIcon } from "@/components/icons/arrow-left";
 import { buttonVariants } from "@/components/ui/button";
 import { Tooltip, TooltipContent, TooltipTrigger } from "@/components/ui/tooltip";
@@ -95,7 +96,7 @@ export function StageNav({
           </WithPanelShut>
         </div>
         <div className="flex items-center justify-between gap-2 md:justify-self-end">
-          {phone ? choose(true) : <span />}
+          {phone ? choose(true) : <MakeLink workspaceId={workspace.id} moduleId={module.id} hasMachine={shown.on !== null} onMotion={current === "motion"} />}
           {children}
         </div>
       </div>

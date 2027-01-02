@@ -757,7 +757,7 @@ function keptList(kept: string | undefined | null): string[] {
  * The box a chat scrolls in, the live one and a past one alike. While the newest words are out of
  * sight, a small button at its foot glides back down to them. With `stick` it follows new words.
  */
-function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode }) {
+export function ChatScroll({ stick, children }: { stick?: boolean; children: ReactNode }) {
   const box = useRef<HTMLElement>(null);
   const [atBottom, setAtBottom] = useState(true);
   const still = useReducedMotion();

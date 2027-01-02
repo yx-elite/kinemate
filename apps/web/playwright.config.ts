@@ -7,6 +7,8 @@ const port = firstPort;
 const secondPort = port + 10;
 /** For a third helper that a test starts itself (pieces.spec.ts). */
 export const thirdPort = port + 20;
+/** For a fourth one, with the Design page turned on (design.spec.ts). */
+export const fourthPort = port + 30;
 /** Where the first helper asks for the list of samples. Nothing answers there, but while library.spec.ts serves one. */
 export const libraryPort = port + 25;
 // Settings for test runs live here, never in your real settings folder.

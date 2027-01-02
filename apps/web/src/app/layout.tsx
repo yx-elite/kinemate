@@ -11,6 +11,7 @@ import { Says } from "@/components/says";
 import { ShownTheme } from "@/components/settings/theme-picker";
 import { WindowEdge } from "@/components/window-edge";
 import "./globals.css";
+import { makeIsOn } from "@/server/make-is-on";
 
 // Geist has no Chinese. The computer's own font for the page's language writes it, such as Microsoft YaHei.
 const geistSans = Geist({
@@ -43,10 +44,11 @@ async function savedLook() {
 const MARK_DESKTOP = "if(window.kinemateDesktop)document.documentElement.dataset.desktop=window.kinemateDesktop.platform";
 
 export default async function RootLayout({ children }: LayoutProps<"/">) {
-  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide, provider } = await savedLook();
+  const { theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide, suppliers, provider } = await savedLook();
   return (
     <html
       lang={locale()}
+      data-make={makeIsOn() ? "" : undefined}
       data-theme={theme}
       data-solid={seeThrough ? undefined : ""}
       data-text={textSize}
@@ -59,7 +61,7 @@ export default async function RootLayout({ children }: LayoutProps<"/">) {
         <WindowEdge />
         <FreshOnBack />
         <InLanguage locale={locale()}>
-          <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide }} provider={provider?.kind ?? null}>
+          <SavedChoices saved={{ theme, seeThrough, floorGrid, counters, motionArrows, arrowSize, motionLabels, panels, textSize, share, video, models, pinned, askBeforeChange, spendingLimitUsd, spendingLimitOn, guide, suppliers }} provider={provider?.kind ?? null}>
             <ShownTheme />
             {children}
             <Says />

@@ -1,5 +1,5 @@
 /** How wide the open sidebar is, in pixels: at first, and the least and the most you can drag it to. */
-export const SIDE_WIDTH = { start: 280, least: 200, most: 420 };
+export const SIDE_WIDTH = { start: 264, least: 200, most: 420 };
 
 export const clampSideWidth = (width: number) => Math.min(SIDE_WIDTH.most, Math.max(SIDE_WIDTH.least, Math.round(width)));
 

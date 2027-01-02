@@ -4,8 +4,8 @@
    shown or hidden, so nothing moves inside it while it opens. On a page, the page beside it glides along (`width`). On a 3D
    stage it lies over the stage on a ground of its own (`side-ground`), so the 3D view never changes size. `data-open` says
    it is open, `data-over` that the page is a stage, `data-within` that its list shows where you are.
-   How wide its rows are is one number, `--side-row`, which itself glides from one width to the other: a row, the raised fill
-   behind the one you are on and the search field all read it, so none of them can lag behind the sidebar's edge. */
+   How wide its rows are is one number, `--side-row`, which itself glides from one width to the other: a row and the raised fill
+   behind the one you are on both read it, so neither of them can lag behind the sidebar's edge. */
 @property --side-row {
   syntax: "<length>";
   inherits: true;
@@ -117,6 +117,7 @@
   color: var(--km-muted);
   font-size: 13px;
   text-align: left;
+  cursor: pointer;
   &:hover,
   &[aria-current="page"] {
     color: var(--km-ink);
@@ -160,40 +161,6 @@
   }
   @media (prefers-reduced-motion: reduce) {
     transition: none;
-  }
-}
-
-/* Search: an icon like the others while shut, a field you click while open. The field grows out of the icon. */
-@utility side-search {
-  @apply side-row;
-  margin-bottom: 8px;
-  &::before {
-    content: "";
-    position: absolute;
-    inset: 0 auto 0 0;
-    z-index: -1;
-    width: var(--side-row);
-    border-radius: var(--radius-lg);
-    background-color: var(--fill-field);
-    box-shadow: var(--shadow-field);
-    opacity: 0;
-    transition: opacity 200ms ease-out;
-  }
-  isolation: isolate;
-  .side[data-open] & {
-    cursor: text;
-    &:hover {
-      background-color: transparent;
-    }
-    &::before {
-      opacity: 1;
-    }
-  }
-  @media (width < 48rem) {
-    margin: 0;
-    &::before {
-      display: none;
-    }
   }
 }
 

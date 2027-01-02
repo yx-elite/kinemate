@@ -17,7 +17,7 @@ export function StatusDot({ state, children, className, wraps = false }: { state
   return (
     <span className={cn("inline-flex min-w-0 gap-[7px]", wraps ? "items-start" : "items-center whitespace-nowrap", className)}>
       <span aria-hidden className={cn("size-2 shrink-0 rounded-full", wraps && "mt-[calc((1lh-0.5rem)/2)]", DOTS[state])} />
-      <span className={wraps ? "text-pretty" : "truncate"}>{children}</span>
+      {children && <span className={wraps ? "text-pretty" : "truncate"}>{children}</span>}
     </span>
   );
 }

@@ -4,6 +4,7 @@ import { ArrowSize, type Counters } from "@kinemate/schema";
 import { t } from "@kinemate/words";
 import { cn } from "cn";
 import { SlidersHorizontal } from "lucide-react";
+import type { ReactNode } from "react";
 import { ErrorNote } from "@/components/error-note";
 import { EVEN, Row, Setting } from "@/components/look/parts";
 import { type Choices, notSaved, useSavedChoices } from "@/components/saved-choices";
@@ -36,6 +37,8 @@ type Props = {
   smallParts?: { under: number; hidden: number; onChange: (mm: number) => void };
   /** On the Motion page, where the cycle plays: its arrows and labels may show. */
   onMotion?: boolean;
+  /** Rows before the rest, such as tools the bar has no room for. */
+  top?: ReactNode;
 };
 
 /**
@@ -44,7 +47,7 @@ type Props = {
  * own), saved on this computer; and the small parts hidden, on this browser. Never saved for anyone else.
  * Hiding small parts makes a big machine easier to read and faster to turn.
  */
-export function DisplayMenu({ counts = false, smallParts, onMotion = false }: Props) {
+export function DisplayMenu({ counts = false, smallParts, onMotion = false, top }: Props) {
   const { choices, choose, errors } = useSavedChoices();
   const { counters } = choices;
   const panels = usePanelLayout();
@@ -52,6 +55,7 @@ export function DisplayMenu({ counts = false, smallParts, onMotion = false }: Pr
   const roomy = useRoomy();
   return (
     <BarCard label={t("model.display.name")} icon={<SlidersHorizontal size={16} />} className="w-fit min-w-68">
+        {top}
         <div className="px-2">
           {roomy && !phone && (
             <div className="pb-1.5">

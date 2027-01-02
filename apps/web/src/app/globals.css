@@ -15,6 +15,7 @@
 @import "./dialogs.css";
 @import "./welcome.css";
 @import "./guide.css";
+@import "./make.css";
 @import "./waiting.css";
 
 /* Dark when chosen, or when the system is dark and light was not chosen. Matches theme.css. */
@@ -83,6 +84,7 @@
   --shadow-track: inset 0 0 0 1px var(--edge), inset 0 1px 2px color-mix(in oklab, var(--km-carbon) 5%, transparent);
   --fill-tray: color-mix(in oklab, var(--km-hover) 85%, var(--km-shell));
   --tray-inset: 5px;
+  --radius-idea: 22px;
   --shadow-tray: inset 0 1px 3px color-mix(in oklab, var(--km-carbon) 6%, transparent);
   --fill-sheet: var(--km-surface);
   --shadow-card:
@@ -547,6 +549,22 @@
 @utility field-inset {
   @apply field;
   border-radius: calc(var(--radius-xl) - 4px);
+}
+/* Where you write to Kinora about a design. At the start it is a `sheet` in this tray, which floats; anywhere else it stands alone, with an edge. */
+@utility box-tray {
+  @apply tray;
+  box-shadow: var(--shadow-float);
+}
+@utility box-field {
+  @apply field;
+  border-radius: calc(var(--radius-xl) - var(--tray-inset));
+  background-color: var(--fill-sheet);
+}
+/* What you can click in and over that box is in the full text colour. Only its hint is grey. */
+@utility box-words {
+  & .item {
+    color: var(--km-ink);
+  }
 }
 @utility pane-inset {
   @apply pane;

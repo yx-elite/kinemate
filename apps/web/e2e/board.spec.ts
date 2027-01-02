@@ -97,21 +97,21 @@ test("the side panel comes back as wide as you left it, and a double-click sets 
   await page.goto(here());
   const nav = page.getByRole("navigation", { name: "Main" });
   const edge = page.getByRole("separator", { name: "Resize side panel" });
-  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  await expect(edge).toHaveAttribute("aria-valuenow", "264");
   const box = (await edge.boundingBox())!;
   await page.mouse.move(box.x + 6, box.y + 200);
   await page.mouse.down();
   await page.mouse.move(box.x + 66, box.y + 200, { steps: 4 });
   await page.mouse.up();
-  await expect(edge).toHaveAttribute("aria-valuenow", "340");
-  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("340");
+  await expect(edge).toHaveAttribute("aria-valuenow", "324");
+  await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("324");
   await page.reload();
-  await expect(nav).toHaveCSS("width", "340px");
+  await expect(nav).toHaveCSS("width", "324px");
   await edge.dblclick();
-  await expect(edge).toHaveAttribute("aria-valuenow", "280");
+  await expect(edge).toHaveAttribute("aria-valuenow", "264");
   await expect.poll(async () => (await page.context().cookies()).find(({ name }) => name === "km-side-width")?.value).toBe("");
   await page.reload();
-  await expect(nav).toHaveCSS("width", "280px");
+  await expect(nav).toHaveCSS("width", "264px");
 });
 
 test("a workspace comes back in the view you left it in", { tag: ["@home"] }, async ({ page }) => {

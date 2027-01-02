@@ -1,0 +1,262 @@
+/* The bar at the foot of a stage that is as wide as what it holds (`GrowBar`). Its glass is one piece that is cut to size (`grow-glass`). Its edge and its shadow (`grow-edge`) are two
+   halves that meet in the middle, each cut there by a box that stands still (`grow-half`), so it gets wider with its corners and its shadow whole. What is in it is cut at its end by a box
+   that goes with that end. Nothing of it is laid out again on the way. */
+@utility grow-half {
+  position: absolute;
+  inset-block: -48px;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+@utility grow-edge {
+  background: none !important;
+  backdrop-filter: none !important;
+}
+
+@utility grow-glass {
+  box-shadow: none !important;
+}
+
+@utility grow-glide {
+  transition:
+    transform 600ms var(--ease-fluid),
+    clip-path 600ms var(--ease-fluid),
+    opacity 350ms var(--ease-fluid);
+  @media (prefers-reduced-motion: reduce) {
+    transition: none;
+  }
+}
+
+/* The layer the plan's drawing stands on (`PaperLayer`): a drag moves it. Once it folds (`data-folds`) the 3D view under it draws its lines, in the same place, and only its words are left. */
+@utility paper-layer {
+  touch-action: none;
+  &[data-folds] {
+    pointer-events: none;
+
+    & [data-view] path {
+      visibility: hidden;
+    }
+  }
+}
+
+/* The plan as a drawing on the Make page (`SheetView`): ink on the page's own ground, in both themes. */
+@utility plan-sheet {
+  --ink: var(--km-ink);
+  --paper: var(--fill-stage);
+  font-size: var(--fs-note);
+  user-select: none;
+  /* You move it past its own box. */
+  overflow: visible;
+
+  & path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: calc(1px / var(--zoom, 1));
+    stroke-linejoin: round;
+  }
+  /* Each body covers what is behind it, so only what you would see shows. Its lines are as wide as those of the outline style, which take over from them. */
+  & [data-kind="body"] {
+    fill: var(--paper);
+    stroke-width: calc(1.15px / var(--zoom, 1));
+    cursor: pointer;
+  }
+  & [data-kind="body"]:hover {
+    fill: color-mix(in oklab, var(--ink) 6%, var(--paper));
+  }
+  & [data-kind="detail"] {
+    stroke-width: calc(0.75px / var(--zoom, 1));
+    pointer-events: none;
+  }
+  & [data-kind="product"] {
+    stroke: var(--muted-foreground);
+    stroke-dasharray: 10 3 2 3;
+  }
+  & [data-kind="far"] {
+    stroke: var(--muted-foreground);
+    stroke-dasharray: 4 3;
+    opacity: 0.7;
+    pointer-events: none;
+  }
+  & [data-kind="body"][data-chosen] {
+    fill: color-mix(in oklab, var(--km-live) 22%, var(--paper));
+    stroke: var(--ink);
+  }
+  & text {
+    fill: var(--ink);
+    font-variant-numeric: tabular-nums;
+    text-anchor: middle;
+  }
+  & .plan-title {
+    fill: var(--muted-foreground);
+    text-anchor: start;
+  }
+  & .plan-size path {
+    stroke: var(--muted-foreground);
+    stroke-width: 0.75;
+  }
+  & .plan-size text {
+    paint-order: stroke;
+    stroke: var(--paper);
+    stroke-width: 4px;
+  }
+  & .plan-size [data-head] {
+    fill: var(--muted-foreground);
+    stroke: none;
+  }
+  & .plan-number {
+    cursor: pointer;
+  }
+  & .plan-number path {
+    stroke: var(--muted-foreground);
+    stroke-width: 0.75;
+  }
+  & .plan-number circle {
+    fill: var(--paper);
+    stroke: var(--muted-foreground);
+  }
+  & .plan-number [data-end] {
+    fill: var(--muted-foreground);
+  }
+  & .plan-number text {
+    dominant-baseline: central;
+  }
+  & .plan-number[data-chosen] circle {
+    fill: var(--km-live);
+    stroke: var(--km-live);
+  }
+  & .plan-number[data-chosen] text {
+    fill: var(--km-on-live);
+  }
+}
+
+/* One of two ideas side by side: a `tray` with a `sheet`, rounder than other cards. The sheet's corner and that of its picture are 5 px tighter, so all stay parallel. */
+@utility idea-card {
+  @apply tray;
+  --idea-in: calc(var(--radius-idea) - var(--tray-inset));
+  border-radius: var(--radius-idea);
+}
+@utility idea-sheet {
+  @apply sheet;
+  border-radius: var(--idea-in);
+}
+@utility idea-picture {
+  @apply focus-ring;
+  border-radius: var(--idea-in) var(--idea-in) var(--radius-lg) var(--radius-lg);
+}
+
+/* How a machine works, as a sketch (`SketchLines`): the same ink on the page's own ground, thick for what moves. */
+@utility concept-sheet {
+  --ink: var(--km-ink);
+  --paper: var(--fill-stage);
+  font-size: var(--fs-row);
+  user-select: none;
+
+  :is(.tray, .idea-card) & {
+    --paper: var(--km-surface);
+  }
+  & path {
+    fill: none;
+    stroke: var(--ink);
+    stroke-width: 1.15;
+    stroke-linejoin: round;
+    stroke-linecap: round;
+  }
+  & :is([data-kind="fixed"], [data-kind="place"]) {
+    stroke: var(--muted-foreground);
+  }
+  & [data-kind="place"] {
+    fill: color-mix(in oklab, var(--ink) 4%, var(--paper));
+  }
+  & [data-kind="moving"] {
+    stroke-width: 2.5;
+  }
+  & [data-kind="product"] {
+    fill: color-mix(in oklab, var(--ink) 16%, var(--paper));
+  }
+  & [data-kind="ground"] {
+    stroke-width: 1.5;
+  }
+  & [data-kind="fine"] {
+    stroke: var(--muted-foreground);
+    stroke-width: 0.75;
+  }
+  & path[data-kind="filled"] {
+    fill: var(--ink);
+    stroke: none;
+  }
+  & [data-kind="way"] {
+    stroke: var(--muted-foreground);
+    stroke-dasharray: 4 4;
+  }
+  & [data-kind="centre"] {
+    stroke: var(--muted-foreground);
+    stroke-width: 0.75;
+    stroke-dasharray: 8 3 2 3;
+  }
+  & [data-blocked] {
+    stroke: var(--km-bad);
+  }
+  & path[data-kind="filled"][data-blocked] {
+    fill: var(--km-bad);
+  }
+  & text {
+    fill: var(--ink);
+    font-variant-numeric: tabular-nums;
+    paint-order: stroke;
+    stroke: var(--paper);
+    stroke-width: 4px;
+  }
+  & text[data-kind="title"],
+  & text[data-kind="name"] {
+    fill: var(--muted-foreground);
+  }
+  & text[data-kind="sign"] {
+    dominant-baseline: central;
+    stroke: none;
+    font-weight: 600;
+  }
+  /* A small picture on a card. */
+  .tray & :is([data-kind="moving"], [data-kind="ground"]) {
+    stroke-width: 1.75;
+  }
+  /* What you pull to change a size. */
+  & [data-handle] {
+    fill: var(--paper);
+    stroke: var(--ink);
+    stroke-width: 1.5;
+    cursor: grab;
+    touch-action: none;
+  }
+  & [data-handle]:hover {
+    fill: color-mix(in oklab, var(--ink) 25%, var(--paper));
+  }
+  & [data-handle="held"] {
+    fill: var(--ink);
+    cursor: grabbing;
+  }
+}
+
+/* Kinora's cursor on the sheet (`SheetCursor`), in the live colour: it is where she draws. Its tip stands on the point it is moved to. */
+@utility sheet-cursor {
+  position: absolute;
+  width: max-content;
+  will-change: transform;
+
+  & svg {
+    display: block;
+    margin: -3px 0 0 -3px;
+    fill: var(--km-live);
+    stroke: var(--fill-stage);
+  }
+  & span {
+    display: block;
+    margin: -2px 0 0 12px;
+    padding: 1px 6px;
+    border-radius: var(--radius-md);
+    background: var(--km-live);
+    color: var(--km-on-live);
+    font-size: 11px;
+    line-height: 16px;
+    font-weight: 500;
+  }
+}

@@ -11,7 +11,7 @@ import { useKeptWidth } from "@/hooks/use-kept-width";
 import { useRoomy } from "@/hooks/use-roomy";
 import { CORNERS_KEY, type Drop, EDGE, frontOf, type Ground, moved, placesFor, shareStack, type Side, SIDE_WIDTH, sideOf, stackOf, STRIP, without } from "./panels";
 
-export type StagePage = "model" | "look" | "motion" | "compare";
+export type StagePage = "model" | "look" | "motion" | "compare" | "make";
 export type Point = { x: number; y: number };
 const SIDES = ["left", "right"] as const;
 const ALL_HERE: readonly PanelId[] = [];
@@ -44,7 +44,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, lacks = AL
   const all = useMemo(() => (docks ? saved : placesFor("float")), [docks, saved]);
   const places = useMemo(() => without(all, lacks), [all, lacks]);
   /** The panels you opened, the last one first: of the panels that share a place, the first of these is in front. */
-  const [recent, setRecent] = useState<readonly PanelId[]>(page === "look" || linked ? ["details"] : []);
+  const [recent, setRecent] = useState<readonly PanelId[]>(page === "make" ? ["chat"] : page === "look" || linked ? ["details"] : []);
   const [chatFloats, setChatFloats] = useState(false);
   // Another page shuts the chat, so the page shows its own panels.
   const [pageWas, setPageWas] = useState(page);
@@ -65,7 +65,7 @@ export function usePanels({ page, linked, phone, stage, bottom, here, lacks = AL
 
   const width = { left: leftWidth, right: rightWidth };
   /** Whether a side is folded to its strip: as you left it on this page, else open where the page needs it. */
-  const foldedOf = (side: Side) => folds[side] ?? !places[side].flat().some((id) => id === (page === "look" ? "details" : "parts") || (linked && id === "details"));
+  const foldedOf = (side: Side) => folds[side] ?? !places[side].flat().some((id) => id === (page === "look" ? "details" : "parts") || (page === "make" && id === "chat") || (linked && id === "details"));
   const sides = Object.fromEntries(
     SIDES.map((side) => {
       const stacks = places[side];

@@ -5,6 +5,7 @@ import type { ReactNode } from "react";
 import { KeepLanguage } from "@/components/in-language";
 import { PAGE_COOKIES } from "@/lib/page-cookies";
 import { REPORT_PROBLEM_URL, VERSION } from "@/server/about";
+import { makeIsOn } from "@/server/make-is-on";
 import { FrameShell } from "./frame-shell";
 import type { SideWorkspace } from "./sidebar";
 
@@ -32,6 +33,7 @@ export async function Frame({ panel, title, current, stage, menu, children }: Pr
     <FrameShell
       panel={panel}
       title={title}
+      designs={makeIsOn()}
       menu={menu}
       stage={stage ? { panelOpen: (await cookies()).get(PAGE_COOKIES.stagePanel)?.value === "open" } : undefined}
       current={current === undefined ? await lastOpened() : current}
