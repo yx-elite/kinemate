@@ -133,13 +133,13 @@ export const settings = {
       // Under the folder's path, when you never chose one.
       picked: "Set by Kinemate.",
     },
-    // The workspaces you opened before, as Home lists them.
+    // The workspaces you opened before, as the first page lists them.
     recent: {
       name: "Recent list",
       about: "Clearing the list never deletes a folder.",
       clear: "Clear recent list",
       ask: "Clear the recent list?",
-      warning: "Removes every workspace from Home.",
+      warning: "Removes every workspace from the list.",
       cleared: "Recent list cleared",
       empty: "Empty",
       count_one: "{{count}} workspace",

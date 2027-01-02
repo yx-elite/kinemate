@@ -1,0 +1,1423 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "type": "object",
+  "properties": {
+    "format": {
+      "type": "number",
+      "const": 1
+    },
+    "idea": {
+      "anyOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "type": "string",
+              "maxLength": 40,
+              "pattern": "^[a-z][a-z0-9_]*$"
+            },
+            "name": {
+              "type": "string",
+              "maxLength": 32,
+              "description": "How it works, in two or three words, such as \"Swing arm\" or \"Two-axis gantry\"."
+            },
+            "how": {
+              "type": "string",
+              "maxLength": 200,
+              "description": "How it works, in one sentence."
+            },
+            "good": {
+              "maxItems": 2,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "maxLength": 90
+              },
+              "description": "Its two strong points."
+            },
+            "weak": {
+              "type": "string",
+              "maxLength": 90,
+              "description": "Its weak point."
+            },
+            "parts": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 400,
+              "description": "About how many parts it will have."
+            },
+            "best": {
+              "description": "true for the one you recommend.",
+              "type": "boolean"
+            },
+            "views": {
+              "maxItems": 2,
+              "type": "array",
+              "items": {
+                "type": "string",
+                "enum": [
+                  "front",
+                  "side",
+                  "top"
+                ]
+              },
+              "description": "The one or two views that show it best. front: x and z, side: y and z, top: x and y."
+            },
+            "sizes": {
+              "maxItems": 10,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40,
+                    "description": "What an engineer reads, such as \"Table width\". Never its unit."
+                  },
+                  "value": {
+                    "type": "number"
+                  },
+                  "min": {
+                    "type": "number"
+                  },
+                  "max": {
+                    "type": "number"
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12,
+                    "description": "As an engineer writes it: \"mm\", \"deg\", \"kg\", \"N\", \"Nm\", \"bar\", \"s\", \"rpm\", \"rad/s²\", \"kg·m²\". \"pcs\" only for a number of things. A bare number, such as a friction or a ratio: \"none\"."
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "description": "Where the number comes from: the words, a sum, a standard, or your guess."
+                  },
+                  "source": {
+                    "description": "The address of the web page its numbers come from. Only for what a search gave you.",
+                    "type": "string",
+                    "maxLength": 600
+                  }
+                },
+                "required": [
+                  "name",
+                  "label",
+                  "value",
+                  "min",
+                  "max",
+                  "unit",
+                  "why"
+                ],
+                "additionalProperties": false
+              },
+              "description": "3 to 8 sizes that make the mechanism what it is, for the engineer to play with."
+            },
+            "derived": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "label": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "is": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 12,
+                    "description": "As an engineer writes it: \"mm\", \"deg\", \"kg\", \"N\", \"Nm\", \"bar\", \"s\", \"rpm\", \"rad/s²\", \"kg·m²\". \"pcs\" only for a number of things. A bare number, such as a friction or a ratio: \"none\"."
+                  }
+                },
+                "required": [
+                  "name",
+                  "label",
+                  "is",
+                  "unit"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "points": {
+              "maxItems": 40,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "name": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "at": {
+                    "type": "array",
+                    "prefixItems": [
+                      {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ]
+                      },
+                      {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ]
+                      }
+                    ],
+                    "items": false,
+                    "minItems": 3,
+                    "maxItems": 3
+                  },
+                  "meets": {
+                    "description": "Instead of `at`: where a link from `a` and a link from `b` meet, such as the joint of a crank's rod or a four-bar. The program works it out again when a length changes.",
+                    "type": "object",
+                    "properties": {
+                      "a": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      "long": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ],
+                        "description": "Its distance from `a`."
+                      },
+                      "b": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      "far": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ],
+                        "description": "Its distance from `b`."
+                      },
+                      "side": {
+                        "type": "string",
+                        "enum": [
+                          "+x",
+                          "-x",
+                          "+y",
+                          "-y",
+                          "+z",
+                          "-z"
+                        ],
+                        "description": "On which side of the line from a to b."
+                      }
+                    },
+                    "required": [
+                      "a",
+                      "long",
+                      "b",
+                      "far",
+                      "side"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "name"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "bodies": {
+              "maxItems": 16,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "frame",
+                      "moves",
+                      "product",
+                      "place"
+                    ],
+                    "description": "frame: stands still. place: where the product is taken or set down, such as a table. product: what the machine handles."
+                  },
+                  "lines": {
+                    "description": "Links, arms, rods and columns as lines from point to point.",
+                    "maxItems": 8,
+                    "type": "array",
+                    "items": {
+                      "minItems": 2,
+                      "maxItems": 8,
+                      "type": "array",
+                      "items": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]*$"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      }
+                    }
+                  },
+                  "boxes": {
+                    "description": "Plates, tables, the product: x, y, z size.",
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 40,
+                              "pattern": "^[a-z][a-z0-9_]*$"
+                            },
+                            {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                },
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                },
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          ],
+                          "description": "The middle of its underside."
+                        },
+                        "size": {
+                          "type": "array",
+                          "prefixItems": [
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              ]
+                            },
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              ]
+                            },
+                            {
+                              "anyOf": [
+                                {
+                                  "type": "number"
+                                },
+                                {
+                                  "type": "string",
+                                  "maxLength": 200
+                                }
+                              ]
+                            }
+                          ],
+                          "items": false,
+                          "minItems": 3,
+                          "maxItems": 3
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "size"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "rounds": {
+                    "description": "Anything round: turntables, discs, wheels, rollers, round columns, a round product. Never corners of a line.",
+                    "maxItems": 6,
+                    "type": "array",
+                    "items": {
+                      "type": "object",
+                      "properties": {
+                        "at": {
+                          "anyOf": [
+                            {
+                              "type": "string",
+                              "maxLength": 40,
+                              "pattern": "^[a-z][a-z0-9_]*$"
+                            },
+                            {
+                              "type": "array",
+                              "prefixItems": [
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                },
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                },
+                                {
+                                  "anyOf": [
+                                    {
+                                      "type": "number"
+                                    },
+                                    {
+                                      "type": "string",
+                                      "maxLength": 200
+                                    }
+                                  ]
+                                }
+                              ],
+                              "items": false,
+                              "minItems": 3,
+                              "maxItems": 3
+                            }
+                          ],
+                          "description": "The middle of its first end: of its underside when it stands."
+                        },
+                        "axis": {
+                          "description": "The way it goes from there. Left out: +z, up.",
+                          "type": "string",
+                          "enum": [
+                            "+x",
+                            "-x",
+                            "+y",
+                            "-y",
+                            "+z",
+                            "-z"
+                          ]
+                        },
+                        "d": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          ]
+                        },
+                        "h": {
+                          "anyOf": [
+                            {
+                              "type": "number"
+                            },
+                            {
+                              "type": "string",
+                              "maxLength": 200
+                            }
+                          ],
+                          "description": "How thick or how long, along its axis."
+                        }
+                      },
+                      "required": [
+                        "at",
+                        "d",
+                        "h"
+                      ],
+                      "additionalProperties": false
+                    }
+                  },
+                  "on": {
+                    "description": "The body it lies on or is fixed to, when no joint moves it itself.",
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "grip": {
+                    "description": "Where it holds the product: in the middle of the face it touches.",
+                    "type": "object",
+                    "properties": {
+                      "at": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]*$"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      },
+                      "by": {
+                        "type": "string",
+                        "enum": [
+                          "suction",
+                          "jaws",
+                          "magnet",
+                          "fork",
+                          "nest"
+                        ]
+                      }
+                    },
+                    "required": [
+                      "at",
+                      "by"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "kg": {
+                    "description": "Its mass with all that is fixed to it. For the product, and for what moves your guess. A weight that one of your `sums` uses is one of `sizes`.",
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ]
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "joints": {
+              "maxItems": 8,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 40
+                  },
+                  "kind": {
+                    "type": "string",
+                    "enum": [
+                      "slide",
+                      "turn"
+                    ]
+                  },
+                  "moves": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$",
+                    "description": "The body it moves. One joint for each body."
+                  },
+                  "on": {
+                    "description": "The body it runs on, when that moves too. Left out: the frame.",
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "at": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200
+                              }
+                            ]
+                          },
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200
+                              }
+                            ]
+                          },
+                          {
+                            "anyOf": [
+                              {
+                                "type": "number"
+                              },
+                              {
+                                "type": "string",
+                                "maxLength": 200
+                              }
+                            ]
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 3,
+                        "maxItems": 3
+                      }
+                    ],
+                    "description": "A point of the turning axis, or where the guide of a slide is drawn."
+                  },
+                  "axis": {
+                    "anyOf": [
+                      {
+                        "type": "string",
+                        "enum": [
+                          "+x",
+                          "-x",
+                          "+y",
+                          "-y",
+                          "+z",
+                          "-z"
+                        ]
+                      },
+                      {
+                        "type": "array",
+                        "prefixItems": [
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^[a-z][a-z0-9_]*$"
+                              },
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 3,
+                                "maxItems": 3
+                              }
+                            ]
+                          },
+                          {
+                            "anyOf": [
+                              {
+                                "type": "string",
+                                "maxLength": 40,
+                                "pattern": "^[a-z][a-z0-9_]*$"
+                              },
+                              {
+                                "type": "array",
+                                "prefixItems": [
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  },
+                                  {
+                                    "anyOf": [
+                                      {
+                                        "type": "number"
+                                      },
+                                      {
+                                        "type": "string",
+                                        "maxLength": 200
+                                      }
+                                    ]
+                                  }
+                                ],
+                                "items": false,
+                                "minItems": 3,
+                                "maxItems": 3
+                              }
+                            ]
+                          }
+                        ],
+                        "items": false,
+                        "minItems": 2,
+                        "maxItems": 2
+                      }
+                    ],
+                    "description": "The way of a slide or the axis of a turn, or from one point to another."
+                  },
+                  "from": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ],
+                    "description": "Lower limit, mm or degrees. At most 0."
+                  },
+                  "to": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ],
+                    "description": "Upper limit. At least 0."
+                  },
+                  "go": {
+                    "description": "What a button says that moves it to its far end, such as \"Lift\" or \"Swing to B\".",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24
+                  },
+                  "back": {
+                    "description": "And back to rest, such as \"Lower\".",
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 24
+                  },
+                  "drive": {
+                    "description": "Left out: a follower, or what a pin moves.",
+                    "type": "object",
+                    "properties": {
+                      "by": {
+                        "type": "string",
+                        "enum": [
+                          "cylinder",
+                          "motor",
+                          "belt",
+                          "screw",
+                          "rack",
+                          "gears",
+                          "hand",
+                          "spring",
+                          "weight"
+                        ]
+                      },
+                      "from": {
+                        "description": "cylinder: its fixed end, on the body the joint runs on. belt or screw: its first end.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]*$"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      },
+                      "to": {
+                        "description": "cylinder: the end of its rod, on the moving body. The program works out its stroke and its force also when it stands at an angle or pushes a lever. belt or screw: its other end.",
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]*$"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      },
+                      "n": {
+                        "description": "How many work side by side. Left out: 1.",
+                        "type": "integer",
+                        "minimum": 1,
+                        "maximum": 8
+                      }
+                    },
+                    "required": [
+                      "by"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "follows": {
+                    "description": "Moved by another joint over gears, a belt or a rack.",
+                    "type": "object",
+                    "properties": {
+                      "joint": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      "ratio": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ],
+                        "description": "Its mm or degrees for each one of the other."
+                      }
+                    },
+                    "required": [
+                      "joint",
+                      "ratio"
+                    ],
+                    "additionalProperties": false
+                  },
+                  "pin": {
+                    "description": "The body it moves is pinned to the body `to` at this point, which closes a loop of exactly three joints, such as crank, rod and slide, or the three links of a four-bar. One of the three has the drive, and the pin moves the other two.",
+                    "type": "object",
+                    "properties": {
+                      "to": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      "at": {
+                        "anyOf": [
+                          {
+                            "type": "string",
+                            "maxLength": 40,
+                            "pattern": "^[a-z][a-z0-9_]*$"
+                          },
+                          {
+                            "type": "array",
+                            "prefixItems": [
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              },
+                              {
+                                "anyOf": [
+                                  {
+                                    "type": "number"
+                                  },
+                                  {
+                                    "type": "string",
+                                    "maxLength": 200
+                                  }
+                                ]
+                              }
+                            ],
+                            "items": false,
+                            "minItems": 3,
+                            "maxItems": 3
+                          }
+                        ]
+                      }
+                    },
+                    "required": [
+                      "to",
+                      "at"
+                    ],
+                    "additionalProperties": false
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "kind",
+                  "moves",
+                  "at",
+                  "axis",
+                  "from",
+                  "to"
+                ],
+                "additionalProperties": false
+              }
+            },
+            "cycle": {
+              "maxItems": 24,
+              "type": "array",
+              "items": {
+                "anyOf": [
+                  {
+                    "type": "object",
+                    "properties": {
+                      "joint": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$"
+                      },
+                      "to": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ]
+                      },
+                      "time": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ],
+                        "description": "Seconds."
+                      },
+                      "beside": {
+                        "description": "true: starts together with the step before it. Left out: after it.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "joint",
+                      "to",
+                      "time"
+                    ],
+                    "additionalProperties": false
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "hold": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$",
+                        "description": "The product."
+                      },
+                      "by": {
+                        "type": "string",
+                        "maxLength": 40,
+                        "pattern": "^[a-z][a-z0-9_]*$",
+                        "description": "The body that has it from now on: a gripping one takes it, a place gets it back."
+                      },
+                      "time": {
+                        "anyOf": [
+                          {
+                            "type": "number"
+                          },
+                          {
+                            "type": "string",
+                            "maxLength": 200
+                          }
+                        ]
+                      },
+                      "beside": {
+                        "description": "true: starts together with the step before it. Left out: after it.",
+                        "type": "boolean"
+                      }
+                    },
+                    "required": [
+                      "hold",
+                      "by",
+                      "time"
+                    ],
+                    "additionalProperties": false
+                  }
+                ]
+              }
+            },
+            "sums": {
+              "description": "The few sums that choose a drive which is no cylinder. Cylinders are worked out by the program.",
+              "maxItems": 4,
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "id": {
+                    "type": "string",
+                    "maxLength": 40,
+                    "pattern": "^[a-z][a-z0-9_]*$"
+                  },
+                  "name": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 60
+                  },
+                  "formula": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 160,
+                    "description": "As an engineer writes it, such as \"F = p · A · η\"."
+                  },
+                  "is": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ]
+                  },
+                  "unit": {
+                    "type": "string",
+                    "maxLength": 12
+                  },
+                  "atLeast": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ]
+                  },
+                  "atMost": {
+                    "anyOf": [
+                      {
+                        "type": "number"
+                      },
+                      {
+                        "type": "string",
+                        "maxLength": 200
+                      }
+                    ]
+                  },
+                  "why": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 200
+                  }
+                },
+                "required": [
+                  "id",
+                  "name",
+                  "formula",
+                  "is",
+                  "unit",
+                  "why"
+                ],
+                "additionalProperties": false
+              }
+            }
+          },
+          "required": [
+            "id",
+            "name",
+            "how",
+            "good",
+            "weak",
+            "parts",
+            "views",
+            "sizes",
+            "points",
+            "bodies",
+            "joints",
+            "cycle"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "null"
+        }
+      ]
+    },
+    "plan": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "line": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "change": {
+            "type": "object",
+            "propertyNames": {
+              "type": "string"
+            },
+            "additionalProperties": {}
+          },
+          "step": {
+            "type": "string",
+            "enum": [
+              "concept",
+              "layout",
+              "details"
+            ]
+          }
+        },
+        "required": [
+          "at",
+          "line",
+          "change"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "parts": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "at": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "id": {
+            "type": "string"
+          }
+        },
+        "required": [
+          "at",
+          "id"
+        ],
+        "additionalProperties": false
+      }
+    }
+  },
+  "required": [
+    "format",
+    "idea",
+    "plan",
+    "parts"
+  ],
+  "additionalProperties": false
+}

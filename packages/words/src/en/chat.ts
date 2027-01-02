@@ -201,6 +201,7 @@ export const chat = {
     none: "No models match “{{words}}”.",
     // How hard the model thinks. More finds more, and costs more.
     effort: "Effort",
+    autoEffort: "Auto",
     // From least to most. `xhigh` is more than high.
     efforts: { low: "Low", medium: "Medium", high: "High", xhigh: "Extra", max: "Max" },
   },

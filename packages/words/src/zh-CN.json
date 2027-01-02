@@ -173,6 +173,10 @@
   "builder": {
     "checking": "正在检查编辑者…",
     "viewing": "查看中 · {{who}}",
+    "short": {
+      "you": "你",
+      "unknown": "未知"
+    },
     "free": {
       "chip": "无人编辑",
       "title": "目前无人编辑",
@@ -185,9 +189,7 @@
       "detail": "从 {{time}} 开始。其他人只能查看。"
     },
     "otherWindow": {
-      "chip": "编辑者：你，在另一个窗口",
-      "title": "你正在另一个窗口中编辑",
-      "detail": "同一时间只有一个窗口可以更改。",
+      "chip": "在另一个窗口中",
       "reason": "你正在另一个窗口中编辑。"
     },
     "yourLast": {
@@ -245,7 +247,7 @@
     "steps": {
       "start": "开始编辑",
       "stop": "停止编辑",
-      "here": "在此窗口中编辑",
+      "here": "在此编辑",
       "resume": "恢复编辑",
       "resumeIn": "{{time}} 后恢复编辑",
       "takeOver": "接管",
@@ -423,6 +425,7 @@
       "asking": "正在向 {{ai}} 查询 AI 模型…",
       "none": "没有与“{{words}}”匹配的 AI 模型。",
       "effort": "思考强度",
+      "autoEffort": "自动",
       "efforts": {
         "low": "低",
         "medium": "中",
@@ -1041,6 +1044,9 @@
     "newerFormat": "{{file}} 的格式版本为 {{found}}，而当前 Kinemate 最高支持 {{known}}。更新 Kinemate 后即可打开。",
     "newerModule": "此模块由更新版本的 Kinemate 保存。更新 Kinemate 后即可更改。",
     "newerMeanwhile": "你的更改没有保存。此模块由更新版本的 Kinemate 保存，更新 Kinemate 后即可更改。",
+    "designDamaged": "此设计的文件已损坏，无法显示。如果重新开始，旧文件会保留为 {{file}}。",
+    "designNotSaved": "此设计没有保存。{{why}}",
+    "kinoraBusy": "{{agent}} 仍在工作。等它完成或先停止它，然后再发送消息。",
     "fileBusy": "另一个程序仍在使用此文件。关闭该程序后重试。",
     "notAllowed": "你没有此文件夹的权限。请联系文件夹的所有者，然后重试。",
     "notAllowedOrBusy": "这里有文件正在使用，或者你没有此文件夹的权限。关闭其他程序，或联系文件夹的所有者，然后重试。",
@@ -1110,6 +1116,7 @@
     },
     "checkpointGone": "Kinemate 为此消息保留的设备状态已丢失或损坏。没有任何更改。",
     "sampleNotFound": "此示例已不再提供。重启 Kinemate 后重试。",
+    "noPage": "没有这个页面。",
     "noRecording": "这台电脑上没有此录制内容。请重新开始入门引导。"
   },
   "guide": {
@@ -1232,7 +1239,7 @@
   },
   "home": {
     "description": "用 AI 为 STEP 文件制作设备动画。",
-    "title": "主页",
+    "title": "工作区",
     "workspaces": "工作区",
     "openFolder": "打开文件夹…",
     "newWorkspace": "新建工作区",
@@ -1602,6 +1609,483 @@
       "youStopped": "你正在编辑，无响应",
       "builds": "{{person}} 正在编辑",
       "stopped": "{{person}} 正在编辑，无响应"
+    }
+  },
+  "make": {
+    "pageTitle": "{{module}} · 设计",
+    "entry": "让 {{agent}} 设计",
+    "noIdea": "还没有概念。请重新描述设备。",
+    "noPlan": "还没有计划。请重新描述设备。",
+    "cantTake": "设备无法采用这个尺寸。",
+    "notWhole": "计划还没有完成。说明下一步做什么。",
+    "helperLeft": "计划中还有只用于规划的零件：{{parts}}。让 {{agent}} 去掉它们。",
+    "noSize": "图纸上没有这些尺寸：{{sizes}}。",
+    "noDrawings": "无法生成图纸：{{why}}",
+    "noView": "此浏览器无法显示 3D。",
+    "view": "{{name}} 的 3D 视图",
+    "draft": "草稿",
+    "approve": "批准计划",
+    "approveLayout": "批准布局",
+    "buildParts": "生成零件",
+    "goOn": "继续计划",
+    "goOnWords": "继续完成计划。",
+    "openMotion": "打开运动",
+    "behind": {
+      "making": "正在更新图纸和检查…",
+      "stopped": "图纸不是最新的。",
+      "update": "更新图纸"
+    },
+    "openDesign": "打开设计",
+    "play": "播放循环",
+    "pause": "暂停",
+    "cycle": "循环",
+    "seconds": "{{s}} s",
+    "numbers": "零件序号",
+    "assembly": {
+      "title": "爆炸视图",
+      "step": "{{n}} / {{all}}：{{name}}",
+      "done": "已装配"
+    },
+    "drawingOf": "{{name}} 的图纸",
+    "place": "{{step}}，第 {{n}} 步，共 {{all}} 步",
+    "places": {
+      "plan": "计划",
+      "changes": "更改的零件"
+    },
+    "now": {
+      "thinking": "正在思考整台设备",
+      "sketching": "正在画草图，{{letters}}k 个字符",
+      "writing": "正在编写计划，{{letters}}k 个字符",
+      "checkingPlan": "正在检查计划",
+      "building": "正在生成零件",
+      "checking": "正在检查设备",
+      "mending": "正在修正发现的问题",
+      "looking": "正在查看完成的设备",
+      "drawings": "正在生成图纸",
+      "saving": "正在保存模块",
+      "reading": "正在读取设备",
+      "playing": "正在用精确形状播放循环"
+    },
+    "thinks": {
+      "concept": "正在思考工作原理，可能需要一分钟。",
+      "layout": "正在思考布局，可能需要几分钟。",
+      "details": "正在思考细节，可能需要几分钟。",
+      "change": "正在思考如何更改，可能需要几分钟。"
+    },
+    "start": {
+      "page": "新建设计",
+      "title": "今天想设计什么？",
+      "example": "描述一台设备",
+      "recent": "最近的设计",
+      "workspace": "工作区",
+      "workspaceNow": "工作区：{{name}}",
+      "failed": "无法开始设计：{{why}}",
+      "ideas": {
+        "label": "示例",
+        "hide": "隐藏此示例",
+        "lift": {
+          "name": "设计一台 20 kg 箱子的升降台",
+          "short": "升降台",
+          "words": "一台升降台，用于 20 kg、400 x 300 x 250 mm 的箱子。用气缸在 2 s 内升高 200 mm。"
+        },
+        "table": {
+          "name": "设计一台 8 工位分度转台",
+          "short": "分度转台",
+          "words": "一台 8 工位的分度转台，零件重 2 kg，间距 60 mm，每个工位有一个锁紧销。"
+        },
+        "picture": {
+          "name": "从图片或草图开始"
+        }
+      }
+    },
+    "suppliers": {
+      "name": "供应商",
+      "chosen": "供应商：{{makers}}",
+      "kinds": {
+        "air": "气缸和接头",
+        "profiles": "铝型材"
+      },
+      "auto": "自动",
+      "autoAbout": "自动：{{agent}} 选择最合适的。",
+      "ask": "{{kind}}：用哪个品牌？{{maker}} 的整套零件在这里都有真实尺寸。",
+      "none": "不指定"
+    },
+    "sketchWaits": {
+      "title": "{{agent}} 正在确定运动方式",
+      "about": "草图会在这里一笔一笔画出。",
+      "none": "还没有草图"
+    },
+    "waits": {
+      "title": "{{agent}} 正在规划设备",
+      "about": "图纸会在这里逐步画出。",
+      "none": "还没有计划"
+    },
+    "box": {
+      "label": "给 {{agent}} 的消息",
+      "pictures": "图片",
+      "picture": "图片 {{n}}",
+      "addPicture": "添加图片",
+      "removePicture": "移除图片",
+      "badPicture": "无法读取这张图片。",
+      "fromPicture": "设计图片中的设备。",
+      "autoEffort": "自动：每一步都用中等强度。",
+      "setEffort": "用于最难的一步。高于中等时，其他步骤低一级。",
+      "steps": {
+        "now": "步骤：{{choice}}",
+        "no": {
+          "name": "自动",
+          "about": "一直运行到最后一步，检查照常进行。"
+        },
+        "yes": {
+          "name": "先询问",
+          "about": "每一步都由你批准。"
+        }
+      }
+    },
+    "chat": {
+      "chooseIdea": "选择一个概念，或说明要更改或组合什么。",
+      "useIdea": "采用这个概念，或说明要更改什么。",
+      "approveLayout": "批准布局，或说明要更改什么。",
+      "approveOrChange": "批准计划，或说明要更改什么。",
+      "half": "计划还没有完成。继续计划，或说明要更改什么。",
+      "change": "说明要更改什么",
+      "built": "已生成并检查，没有遗留问题。",
+      "builtLook_other": "已生成。还有 {{count}} 项需要查看，在“计划 › 检查”中。",
+      "mended_other": "上次检查发现的 {{count}} 个问题已修正。",
+      "stopped": "已停止。说明下一步做什么。",
+      "cost": "{{time}} 分钟 · {{tokens}} token · 按标价 {{usd}} USD"
+    },
+    "corner": "计划或对话",
+    "looks": {
+      "label": "视图",
+      "sheet": "图纸",
+      "model": "3D",
+      "replay": "回放"
+    },
+    "replay": {
+      "concept": "概念：{{name}}",
+      "plan": "计划",
+      "sizes": "尺寸已更改",
+      "blocks": "3D 计划",
+      "part": "{{n}} / {{all}}：{{name}}"
+    },
+    "steps": {
+      "label": "步骤",
+      "concept": "概念",
+      "layout": "布局",
+      "details": "细节",
+      "later": {
+        "layout": "先选择工作原理。",
+        "details": "先批准布局。"
+      },
+      "change": {
+        "concept": "更改概念",
+        "layout": "更改布局"
+      },
+      "backTitle": {
+        "concept": "返回概念？",
+        "layout": "返回布局？"
+      },
+      "goesLayout": "布局会被删除，概念会保留。",
+      "goesAll_other": "布局和 {{count}} 个零件会被删除，概念会保留。",
+      "goesDetails": "所有细节和由此生成的零件会被删除，布局会保留。",
+      "back": "返回"
+    },
+    "concept": {
+      "mm": "{{n}} mm",
+      "sketch": "设备工作原理草图",
+      "title": "机构",
+      "none": "尺寸和驱动会随草图显示在这里。",
+      "compare": "比较概念",
+      "notKept": "未满足：{{needs}}",
+      "tooWeak": "需要缸径大于 63 mm 的气缸",
+      "use": "采用概念",
+      "useThis": "采用此概念",
+      "try": "打开",
+      "open": "打开 {{name}}",
+      "good": "优点",
+      "weak": "缺点",
+      "only": "为什么只有一个概念",
+      "movements": "运动",
+      "grip": "夹取",
+      "release": "放下",
+      "free": "草图上没有阻挡。线条还没有厚度。",
+      "worked": "计算结果",
+      "workedAbout": "按 6 bar、80% 效率和两倍负载计算，不含导向件的摩擦。",
+      "drives_other": "{{count}} 个驱动",
+      "parts_other": "约 {{count}} 个零件",
+      "cycle": "每个循环 {{s}} s",
+      "cylinder": "气缸 {{bore}} × {{stroke}}",
+      "tooBig": "缸径大于 63 mm",
+      "need": "需要 {{n}} {{unit}}",
+      "gives": "提供 {{n}} N",
+      "speed": "{{n}} mm/s",
+      "air": "每个循环耗气 {{n}} l",
+      "by": {
+        "cylinder": "气缸",
+        "motor": "电机",
+        "belt": "同步带驱动",
+        "screw": "丝杠驱动",
+        "rack": "齿轮齿条",
+        "gears": "减速电机",
+        "hand": "手动",
+        "spring": "弹簧",
+        "weight": "配重"
+      },
+      "blocked": {
+        "limit": "{{name}} 无法到达 {{to}}，行程在 {{end}} 处结束。",
+        "clash": "{{name}} 在 {{at}} 处受阻：{{a}} 会碰到 {{b}}。",
+        "open": "{{name}} 无法到达 {{to}}，连杆只能闭合到 {{end}}。",
+        "grip": "{{by}} 在这里无法夹取 {{thing}}，相距 {{mm}} mm。",
+        "beside": "{{thing}} 会掉落：{{by}} 不在它下方。",
+        "falls": "{{thing}} 会掉落：它高出 {{by}} {{mm}} mm。",
+        "deep": "{{thing}} 会陷入 {{by}} {{mm}} mm。"
+      }
+    },
+    "needs": {
+      "title": "要求",
+      "guessed": "估计值",
+      "least": "至少",
+      "most": "最多",
+      "measured": "测得：{{value}}",
+      "over": "超出 {{value}}",
+      "under": "不足 {{value}}",
+      "unchecked": "没有程序检查此项。"
+    },
+    "degrees": "{{n}}°",
+    "turns_other": "{{n}} 圈",
+    "sheet": {
+      "label": "计划图纸",
+      "views": {
+        "front": "主视图",
+        "side": "左视图",
+        "top": "俯视图"
+      }
+    },
+    "parts": {
+      "title": "零件",
+      "none": "零件会随计划显示在这里。",
+      "ready": "已完成 {{ready}} / {{all}}",
+      "detailed": "已细化 {{done}} / {{all}}",
+      "planned": {
+        "now": "正在处理",
+        "done": "已细化",
+        "open": "仍为方块"
+      },
+      "kinds": {
+        "made": "加工件",
+        "bought": "外购件",
+        "product": "产品"
+      },
+      "copies": "{{n}}×",
+      "states": {
+        "waiting": "等待中",
+        "drawing": "正在绘制",
+        "checking": "正在检查",
+        "ready": "已完成",
+        "fault": "需要查看"
+      },
+      "size": "{{size}} mm",
+      "mass": "{{mass}} kg",
+      "noMass": "重量未知",
+      "type": {
+        "label": "型材类型",
+        "standard": "标准型",
+        "light": "轻型"
+      },
+      "head": {
+        "label": "螺钉头，{{where}}",
+        "joins": "{{through}} 到 {{into}}",
+        "socket": "圆柱头内六角",
+        "button": "半圆头",
+        "countersunk": "沉头",
+        "hexagon": "六角头"
+      },
+      "sizedBy": {
+        "usual": "常用尺寸：购买前请核对",
+        "outline": "仅为外形：选择实际的驱动"
+      },
+      "drawing": "图纸",
+      "alsoBuy": {
+        "title": "还需购买，未画出",
+        "valve_other": "二位五通阀",
+        "regulator": "气源过滤减压阀",
+        "tube": "气管 {{mm}} mm，{{code}}"
+      }
+    },
+    "sizes": {
+      "hint": "拖动尺寸即可更改设备。",
+      "reset": "还原尺寸",
+      "of": "{{part}} 的尺寸",
+      "others": "其他尺寸",
+      "took": "下一个标准尺寸：{{size}}",
+      "becomes": "变为 {{name}}",
+      "clash": "{{a}} 与 {{b}} 碰撞",
+      "holes": "孔距太近：{{part}}",
+      "sum": "{{name}}：要求 {{must}}"
+    },
+    "plan": {
+      "title": "计划",
+      "none": "尺寸、检查和公差会随计划显示在这里。",
+      "notYet": "计划完成后，检查会显示在这里。",
+      "tabs": {
+        "sizes": "尺寸",
+        "checks": "检查",
+        "tolerances": "公差"
+      },
+      "checksLeft_other": "检查 · {{count}}",
+      "youCanChange": "可以更改的尺寸",
+      "workedOut": "计算得出",
+      "notes": "假设或省略",
+      "lookAt": "需要查看",
+      "programs": "由程序检查",
+      "sums": "计算",
+      "chosen": {
+        "title": "有意为之",
+        "whole": "整台设备",
+        "rules": {
+          "round_edges": "倒圆的边",
+          "groove": "接缝处的线",
+          "step": "接缝处的台阶",
+          "fitting": "气管接头",
+          "tube": "板件围成的空腔",
+          "place": "连接及其定位销"
+        }
+      },
+      "must": "要求 {{must}}",
+      "source": "来自 {{site}}",
+      "machining": {
+        "title": "各零件的加工方式",
+        "milled_other": "铣削，{{count}} 面",
+        "turned_other": "车削，{{count}} 次装夹",
+        "welded_other": "焊接，{{count}} 件",
+        "none": "未检查",
+        "unseen": {
+          "rubber": "模制件，未检查切削加工。",
+          "written": "用文字描述的形状未检查。",
+          "teeth": "这里未检查它的齿。"
+        }
+      },
+      "sources": "找到的网页",
+      "allSources": "显示全部 {{n}} 个",
+      "general": "一般公差",
+      "datum": "基准 {{letter}}",
+      "rough": "Ra {{um}}",
+      "roughUnit": "µm",
+      "kinds": {
+        "position": "位置度",
+        "flatness": "平面度",
+        "perpendicularity": "垂直度",
+        "parallelism": "平行度"
+      }
+    },
+    "checks": {
+      "plan": {
+        "name": "每个零件都有定位",
+        "not": "未检查：是否便于装配。"
+      },
+      "sums": {
+        "name": "受力、弯曲和公差链",
+        "not": "未检查：异形零件的应力，以及磨损。"
+      },
+      "holes": {
+        "name": "螺钉、孔和壁厚",
+        "not": "未检查：螺钉强度和拧紧力矩。"
+      },
+      "teeth": {
+        "name": "齿轮啮合：中心距、传动比和旋向",
+        "not": "未检查：齿的强度和磨损。"
+      },
+      "machining": {
+        "name": "车间能加工的零件",
+        "not": "未检查：装夹、刀柄和价格。"
+      },
+      "pins": {
+        "name": "定位销：精确定位",
+        "not": "未检查：外购件的哪些连接需要自带的定位套。"
+      },
+      "welds": {
+        "name": "焊缝：可达性和空间",
+        "not": "未检查：疲劳，以及受热变形。"
+      },
+      "clashes": {
+        "name": "静止时和整个循环中的碰撞",
+        "not": "未检查：各时刻之间、气管、电缆和手的操作空间。",
+        "every": "每移动 {{mm}} mm 检查一次。未检查：气管、电缆和手的操作空间。"
+      },
+      "flush": {
+        "name": "板件平齐",
+        "not": "未检查：在设备中倾斜的连接。"
+      },
+      "air": {
+        "name": "气管接头和扳手的空间",
+        "not": "未检查：气管第一个弯之后的走向。"
+      },
+      "floating": {
+        "name": "悬空的零件",
+        "not": "未检查：连接是否足够牢固。"
+      },
+      "hands": {
+        "name": "循环中夹取和放下的零件",
+        "not": "未检查：夹持是否足够牢固。"
+      },
+      "needs": {
+        "name": "概念的运动和要求",
+        "not": "未检查：“要求”中已注明的各项。"
+      },
+      "shapes": {
+        "name": "完成的零件与计划对照",
+        "not": "未检查：只用文字描述的形状。"
+      },
+      "mended_other": "已修正 {{count}} 个",
+      "left": "{{found}} 个中还剩 {{left}} 个"
+    },
+    "change": {
+      "pageTitle": "{{module}} · 更改设计",
+      "open": "更改设计",
+      "title": "现在有什么不同？",
+      "about": "{{agent}} 会找出让设备重新适用的最小更改。",
+      "example": "新产品宽了 20 mm。更改必须更改的部分。",
+      "approve": "生成更改",
+      "approveOrChange": "生成更改，或说明要怎样调整。",
+      "compare": "比较",
+      "downloads": {
+        "machine": "整台设备，STEP",
+        "parts": "更改的零件，STEP 和图纸"
+      },
+      "list": {
+        "title": "更改",
+        "none": "更改的零件会显示在这里。",
+        "count": "{{n}} / {{all}} 个零件",
+        "kinds": {
+          "product": "产品",
+          "made": "重新加工",
+          "moved": "仅移动"
+        },
+        "size": "{{was}} → {{now}} mm",
+        "moved": "移动了 {{mm}} mm",
+        "changed": "形状已更改，尺寸仍为 {{size}} mm",
+        "nothing": "图形还没有变化。查看 {{agent}} 的说明。",
+        "same": "设备可以直接适用，没有零件需要更改。"
+      },
+      "why": {
+        "title": "原因",
+        "none": "原因和检查会显示在这里。",
+        "does": "更改内容",
+        "ends": "更改的行程",
+        "end": "{{name}}：现在到 {{to}} {{unit}}",
+        "turnedDown": "未采用",
+        "checked": "由程序检查",
+        "cycle": "用精确形状检查碰撞，循环中的 {{moments}} 个时刻",
+        "still": "按图纸位置用精确形状检查碰撞。设备还没有运动。",
+        "not": "未检查：各时刻之间、电缆、受力和强度。",
+        "notes": "需要自行检查"
+      }
+    },
+    "export": {
+      "title": "导出",
+      "step": "STEP 文件",
+      "drawings": "图纸，PDF、DXF 和 DWG"
     }
   },
   "model": {
@@ -2339,7 +2823,7 @@
         "about": "清除列表不会删除任何文件夹。",
         "clear": "清除最近列表",
         "ask": "清除最近列表？",
-        "warning": "会从主页移除所有工作区。",
+        "warning": "会从列表中移除所有工作区。",
         "cleared": "最近列表已清除",
         "empty": "空",
         "count_other": "{{count}} 个工作区"
@@ -2589,8 +3073,8 @@
       "close": "关闭面板"
     },
     "main": "主菜单",
-    "logo": "Kinemate 主页",
-    "home": "主页",
+    "logo": "Kinemate 工作区",
+    "home": "工作区",
     "search": "搜索",
     "searchBox": "搜索…",
     "currentWorkspace": "当前工作区：{{name}}",

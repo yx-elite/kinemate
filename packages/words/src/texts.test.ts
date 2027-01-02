@@ -52,6 +52,11 @@ describe("the English texts", () => {
 });
 
 describe("the texts a bundle keeps", () => {
+  it("are also those of a key with its blank in the middle", () => {
+    const texts = { checks: { plan: { name: "Plan", not: "Not checked" } }, steps: { plan: { name: "Plan" } } };
+    expect(usedTexts(texts, "t(`checks.${check}.name`)")).toEqual({ checks: { plan: { name: "Plan" } } });
+  });
+
   it("are those its code asks for, with both forms of a count", () => {
     const texts = { page: { play: "Play", pause: "Pause" }, side: { left: "Left", right: "Right" }, parts_one: "{{count}} part", parts_other: "{{count}} parts", away: { gone: "Gone" } };
     expect(usedTexts(texts, 't("page.play"),t("parts",{count:e}),t(`side.${e}`)')).toEqual({ page: { play: "Play" }, side: { left: "Left", right: "Right" }, parts_one: "{{count}} part", parts_other: "{{count}} parts" });

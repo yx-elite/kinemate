@@ -5,8 +5,24 @@ export const FORM = /_(zero|one|two|few|many|other)$/;
 /** The key `t` takes: the forms of a count, `parts_one` and `parts_other`, are one key. */
 export const keyOf = (key: string) => key.replace(FORM, "");
 
-/** Whether `code` asks for a key: by its whole name, or as one of a group that it picks from, t(`speech.quality.${quality}`). */
-export const asksFor = (code: string, key: string) => code.includes(`"${key}"`) || code.includes(`\`${key.slice(0, key.lastIndexOf(".") + 1)}\${`);
+/** What `code` asks for: whole names, groups it picks from, and keys with a blank further up, as their names with "" for a blank. */
+type Asked = { code: string; whole: ReadonlySet<string>; groups: ReadonlySet<string>; blanks: readonly string[][] };
+let asked: Asked = { code: "", whole: new Set(), groups: new Set(), blanks: [] };
+/** Looked for once in each `code`, which is long. */
+function askedIn(code: string): Asked {
+  if (asked.code === code) return asked;
+  const all = (pattern: RegExp) => Array.from(code.matchAll(pattern), ([, key]) => key!);
+  const blanks = [...new Set(all(/`(\w+(?:\.(?:\w+|\$\{[^}]*\}))+)`/g))].filter((key) => key.includes("$"));
+  asked = { code, whole: new Set(all(/"([\w.-]+)"/g)), groups: new Set(all(/`([\w.-]+)\.(?=\$\{)/g)), blanks: blanks.map((key) => key.replace(/\$\{[^}]*\}/g, "").split(".")) };
+  return asked;
+}
+/** Whether `code` asks for a key: by its whole name, or as one of a group that it picks from, t(`speech.quality.${quality}`), with the blank at the end or further up. */
+export const asksFor = (code: string, key: string) => {
+  const { whole, groups, blanks } = askedIn(code);
+  const names = key.split(".");
+  if (whole.has(key) || groups.has(names.slice(0, -1).join("."))) return true;
+  return blanks.some((one) => one.length === names.length && one.every((name, k) => name === names[k] || (name === "" && k > 0)));
+};
 
 /** The part of `texts` that `code` asks for. */
 export function usedTexts(texts: Texts, code: string, at = ""): Texts {

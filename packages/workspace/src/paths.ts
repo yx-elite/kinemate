@@ -91,6 +91,10 @@ export function modulePaths(root: string, moduleId: string) {
       note: path.join(folder, "versions", id, "note.json"),
       ...machineFiles(path.join(folder, "versions", id)),
     }),
+    /** A machine Kinora makes: its plan, parts and drawings. */
+    make: path.join(folder, "make"),
+    /** The files that say how a design is. */
+    design: { make: path.join(folder, "make", "make.json"), made: path.join(folder, "make", "made.json"), story: path.join(folder, "make", "story.json"), change: path.join(folder, "make", "change", "change.json") },
     /** What AI runs handed in, one numbered folder each. */
     proposals: path.join(folder, "proposals"),
     /** One saved proposal: `id` is its folder name, such as "p001". */

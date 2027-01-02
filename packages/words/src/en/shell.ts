@@ -12,10 +12,10 @@ export const shell = {
   },
   // The app's main menu, said by a screen reader.
   main: "Main",
-  // The logo, which leads to Home.
-  logo: "Kinemate home",
-  // The first page. Not the home folder of the computer.
-  home: "Home",
+  // The logo, which leads to the first page.
+  logo: "Kinemate workspaces",
+  // The first page, with all workspaces.
+  home: "Workspace",
   search: "Search",
   // The same on the wide button, which looks like a box to type in.
   searchBox: "Search…",

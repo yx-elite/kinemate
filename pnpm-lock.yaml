@@ -294,6 +294,9 @@ importers:
       '@kinemate/library':
         specifier: workspace:*
         version: link:../../packages/library
+      '@kinemate/make':
+        specifier: workspace:*
+        version: link:../../packages/make
       '@kinemate/schema':
         specifier: workspace:*
         version: link:../../packages/schema
@@ -548,6 +551,34 @@ importers:
       fflate:
         specifier: ^0.8.4
         version: 0.8.4
+      typescript:
+        specifier: ^6.0.3
+        version: 6.0.3
+
+  packages/make:
+    dependencies:
+      '@kinemate/ai':
+        specifier: workspace:*
+        version: link:../ai
+      '@kinemate/programs':
+        specifier: workspace:*
+        version: link:../programs
+      '@kinemate/schema':
+        specifier: workspace:*
+        version: link:../schema
+      '@kinemate/words':
+        specifier: workspace:*
+        version: link:../words
+      '@kinemate/workspace':
+        specifier: workspace:*
+        version: link:../workspace
+      zod:
+        specifier: ^4.6.7
+        version: 4.6.7
+    devDependencies:
+      '@types/node':
+        specifier: ^26.6.12
+        version: 26.6.12
       typescript:
         specifier: ^6.0.3
         version: 6.0.3

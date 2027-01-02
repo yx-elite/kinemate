@@ -84,12 +84,13 @@ export function updateSettings(change: (settings: AppSettings) => AppSettings): 
   return saved;
 }
 
-/** Changes the fields sent and keeps the rest. `models` is kept per AI and `pin` changes one pin, so a window never drops what another one chose. */
+/** Changes the fields sent and keeps the rest. `models` is kept per AI, `suppliers` per kind, and `pin` changes one pin, so a window never drops what another one chose. */
 export function saveSettings({ pin, ...change }: SettingsChange): Promise<AppSettings> {
   return updateSettings((settings) => ({
     ...settings,
     ...change,
     ...(change.models && { models: { ...settings.models, ...change.models } }),
+    ...(change.suppliers && { suppliers: { ...settings.suppliers, ...change.suppliers } }),
     ...(pin && { pinned: withPin(settings.pinned, pin) }),
   }));
 }

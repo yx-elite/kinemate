@@ -11,5 +11,6 @@ export { chatSoFar, savedProposal, sessionOf, type Turn, turnsOf } from "./chat-
 export { checkText, chosenRefsText, chosenShotsText, chosenText, cyclesText, type PartBoxes, timelineNow } from "./timeline-text.ts";
 export { tourText } from "./tour-text.ts";
 export { answerFrom, QUESTION_INSTRUCTIONS, questionMessage } from "./update-question.ts";
+export { type Making, type MakingEvent, type MakingSettings, type MakingTool, type Picture, runMaking, type Source } from "./claude/making.ts";
 export type { Offer } from "./messages.ts";
 export { cutText, SAME_TIMELINE, saidNow, screenNow, turnMessage } from "./run-prompt.ts";

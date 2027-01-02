@@ -7,6 +7,7 @@ import { HeartbeatFile, LockFile } from "./lock.ts";
 import { SavedMotion } from "./cycles.ts";
 import { LookFile } from "./look.ts";
 import { ModuleFile } from "./module.ts";
+import { ChangeFile, MadeFile, MakeFile, StoryFile } from "./make-files.ts";
 import { PlacementFile } from "./placement.ts";
 import { RevisionFile } from "./revision.ts";
 import { AppSettings } from "./settings.ts";
@@ -18,7 +19,7 @@ import { WorkspaceFile } from "./workspace.ts";
 // never change while its `format` stays. See "Raise a format" in docs/workspace-files.md.
 
 /** The files of a workspace. Teammates read them, each with the Kinemate on their own computer. */
-export const TEAM_FILES = { WorkspaceFile, ModuleFile, LockFile, HeartbeatFile, RevisionFile, VersionFile, NoteFile, CurrentFile, HistoryFile, MotionFile: SavedMotion, LookFile, PlacementFile, ProposalFile, TreeFile, PartsFile, ModelFile, JobFile };
+export const TEAM_FILES = { WorkspaceFile, ModuleFile, LockFile, HeartbeatFile, RevisionFile, VersionFile, NoteFile, CurrentFile, HistoryFile, MotionFile: SavedMotion, LookFile, PlacementFile, ProposalFile, TreeFile, PartsFile, ModelFile, JobFile, MakeFile, MadeFile, StoryFile, ChangeFile };
 
 /** The files next to settings.json. Only this computer reads them. */
 export const OWN_FILES = { AppSettings, ChatHead, UsageLine };

@@ -1,0 +1,11 @@
+export { angleText } from "../angle.ts";
+export { BAR, GOOD, RESERVE } from "../effort.ts";
+export { type DriveSum, drivesOf } from "./drives.ts";
+export { followed } from "./follow.ts";
+export { changeIdea, type IdeaChange, ideaSoFar, ideaWords, lookOverIdea, NO_IDEA } from "./idea.ts";
+export { type Act, type Body, type Mechanism, mechanismOf, type Mover } from "./mechanism.ts";
+export { checkNeeds, type Measured, measuredMachine, measuredOf, needFaults, type NeedFound, needWords } from "./needs.ts";
+export { drawn, type Drawn, type Frame, frameOf, type Handle, handlesOf, type Kind, pulled } from "./sketch.ts";
+export { airOf } from "../room.ts";
+export { planOf, strayed } from "./to-plan.ts";
+export { atRest, type Blocked, blockedOn, handOver, type Play, playOf, posesOf, type Stand, wayOf } from "./stand.ts";
